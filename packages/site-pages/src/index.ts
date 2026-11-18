@@ -6,17 +6,20 @@
 
 export type * from "./data/types.ts";
 export { compareVersions, kindOf, parseVersion, versionOfTag, type ParsedVersion, type TagVersion } from "./data/versions.ts";
-export { changelogFaults, changelogVersions, firstSentence, headingAnchor, parseChangelog, releaseBodyEntries, sectionMarksBreak, type ChangelogEntry, type ChangelogFault, type ChangelogFaultKind, type ChangelogFaultOptions, type ChangelogSection } from "./data/changelog.ts";
+export { changelogFaults, changelogGateProblem, changelogReading, changelogVersions, firstSentence, headingAnchor, parseChangelog, releaseBodyEntries, sectionMarksBreak, type ChangelogEntry, type ChangelogFault, type ChangelogFaultKind, type ChangelogFaultOptions, type ChangelogSection } from "./data/changelog.ts";
 export {
   checkStateOf,
   githubGreenRun,
   githubOpenWork,
+  githubReleaseLag,
   githubReleases,
   greenRunOf,
   GITHUB_API,
   GITHUB_GRAPHQL,
+  releaseLagOf,
   type GitHubGreenRun,
   type GitHubOptions,
+  type GitHubReleaseLag,
   type WorkflowRunEnd,
 } from "./data/github.ts";
 export { npmPublishTimes, NPM_REGISTRY, type NpmOptions } from "./data/npm.ts";
@@ -25,6 +28,7 @@ export { globFiles } from "./data/glob.ts";
 export {
   DEFAULT_CHANGELOGS,
   mergeReleases,
+  readChangelogFrom,
   readChangelogs,
   readReleases,
   ReleaseDataError,
@@ -56,6 +60,7 @@ export {
 } from "./data/status.ts";
 export { KPI_FILE, KPI_FORMAT, KpiError, kpiFile, kpiProblems, kpiText, readKpi, writeKpi, type KpiInput } from "./data/kpi.ts";
 export { escapeHtml, inlineMarkdown, safeUrl } from "./render/html.ts";
+export { hasIconLink, iconLink, SITE_ICON_HREF, SITE_ICON_SVG } from "./render/icon.ts";
 export { dayRange, longDate, shortDate, utcDay } from "./render/dates.ts";
 export { BASE_CSS, pageShell, type PageOptions, type PageParts } from "./render/theme.ts";
 export {
@@ -73,23 +78,27 @@ export {
 export { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./render/releases.ts";
 export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, type BoardSection, type ItemGroup } from "./render/status.ts";
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
+export { cronLines, type CronLine } from "./check/schedule.ts";
 export {
   checkFreshness,
-  cronLines,
   DATA_STAMP_SCHEMA,
   failingCases,
   latestAt,
   MAX_DATA_AGE_DAYS,
+  LAST_LIMIT_START,
   MAX_LIMIT_DAYS_WITHOUT_RULING,
   MAX_MINORS_BEHIND,
+  MAX_STUDY_LIMIT_DAYS,
   minorsBehind,
   parseDataStamps,
-  type CronLine,
+  VERSION_GRACE_DAYS,
+  WORKSPACE_RULE_START,
   type DataLimit,
   type DataRun,
   type DataStamps,
   type DataStampsParse,
   type FailingCase,
+  type NoAgeLimit,
   type FreshnessCheck,
   type FreshnessOptions,
   type PageStamp,

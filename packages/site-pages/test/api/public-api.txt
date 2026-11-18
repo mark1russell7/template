@@ -4,7 +4,7 @@
 # and private members. The command `api-report check` compares this file with the built .d.ts files.
 # To accept a change of the API, start the build, then `api-report update`, and review the diff.
 
-## . (build/index.d.ts): 158 names
+## . (build/index.d.ts): names
 
 BASE_CSS: build/index.d.ts#BASE_CSS
 type BoardIssue: build/chunks/freshness.d.ts#BoardIssue
@@ -17,11 +17,13 @@ type ChangelogEntry: build/index.d.ts#ChangelogEntry
 type ChangelogFault: build/index.d.ts#ChangelogFault
 type ChangelogFaultKind: build/index.d.ts#ChangelogFaultKind
 type ChangelogFaultOptions: build/index.d.ts#ChangelogFaultOptions
+type ChangelogFileFault: build/chunks/freshness.d.ts#ChangelogFileFault
+type ChangelogReading: build/chunks/freshness.d.ts#ChangelogReading
 type ChangelogSection: build/index.d.ts#ChangelogSection
 type ChangelogSource: build/index.d.ts#ChangelogSource
 type CheckState: build/chunks/freshness.d.ts#CheckState
 type CliIo: build/index.d.ts#CliIo
-type CronLine: build/chunks/freshness.d.ts#CronLine
+type CronLine: build/index.d.ts#CronLine
 DATA_STAMP_SCHEMA: build/chunks/freshness.d.ts#DATA_STAMP_SCHEMA
 DEFAULT_CHANGELOGS: build/index.d.ts#DEFAULT_CHANGELOGS
 type DataLimit: build/chunks/freshness.d.ts#DataLimit
@@ -37,6 +39,7 @@ type GitHubGreenRun: build/index.d.ts#GitHubGreenRun
 type GitHubOpenWork: build/chunks/freshness.d.ts#GitHubOpenWork
 type GitHubOptions: build/index.d.ts#GitHubOptions
 type GitHubRelease: build/chunks/freshness.d.ts#GitHubRelease
+type GitHubReleaseLag: build/index.d.ts#GitHubReleaseLag
 type GitHubReleases: build/chunks/freshness.d.ts#GitHubReleases
 HELP: build/index.d.ts#HELP
 type ItemGroup: build/index.d.ts#ItemGroup
@@ -47,13 +50,17 @@ KpiError: build/chunks/freshness.d.ts#KpiError
 type KpiFile: build/chunks/freshness.d.ts#KpiFile
 type KpiInput: build/chunks/freshness.d.ts#KpiInput
 type KpiMeasure: build/chunks/freshness.d.ts#KpiMeasure
+type KpiTarget: build/chunks/freshness.d.ts#KpiTarget
+LAST_LIMIT_START: build/chunks/freshness.d.ts#LAST_LIMIT_START
 type Link: build/chunks/freshness.d.ts#Link
 type LinkOptions: build/index.d.ts#LinkOptions
 MAX_DATA_AGE_DAYS: build/chunks/freshness.d.ts#MAX_DATA_AGE_DAYS
 MAX_LIMIT_DAYS_WITHOUT_RULING: build/chunks/freshness.d.ts#MAX_LIMIT_DAYS_WITHOUT_RULING
 MAX_MINORS_BEHIND: build/chunks/freshness.d.ts#MAX_MINORS_BEHIND
+MAX_STUDY_LIMIT_DAYS: build/chunks/freshness.d.ts#MAX_STUDY_LIMIT_DAYS
 type MarkdownTable: build/index.d.ts#MarkdownTable
 NPM_REGISTRY: build/index.d.ts#NPM_REGISTRY
+type NoAgeLimit: build/chunks/freshness.d.ts#NoAgeLimit
 type NpmOptions: build/index.d.ts#NpmOptions
 type NpmPublishTimes: build/chunks/freshness.d.ts#NpmPublishTimes
 type NpmVersionTime: build/chunks/freshness.d.ts#NpmVersionTime
@@ -77,6 +84,8 @@ type ReleaseReading: build/index.d.ts#ReleaseReading
 type ReleaseSources: build/index.d.ts#ReleaseSources
 type ReleaseSummary: build/index.d.ts#ReleaseSummary
 RoadmapParseError: build/index.d.ts#RoadmapParseError
+SITE_ICON_HREF: build/index.d.ts#SITE_ICON_HREF
+SITE_ICON_SVG: build/index.d.ts#SITE_ICON_SVG
 STATUS_CLASSES: build/index.d.ts#STATUS_CLASSES
 STATUS_SCRIPT: build/index.d.ts#STATUS_SCRIPT
 type StatusBoardData: build/chunks/freshness.d.ts#StatusBoardData
@@ -90,16 +99,21 @@ type TimelineLayout: build/index.d.ts#TimelineLayout
 type TimelineMark: build/index.d.ts#TimelineMark
 type TimelineOptions: build/index.d.ts#TimelineOptions
 UsageError: build/index.d.ts#UsageError
+VERSION_GRACE_DAYS: build/chunks/freshness.d.ts#VERSION_GRACE_DAYS
+WORKSPACE_RULE_START: build/chunks/freshness.d.ts#WORKSPACE_RULE_START
 type WorkflowRunEnd: build/index.d.ts#WorkflowRunEnd
+type WorkspaceVersion: build/chunks/freshness.d.ts#WorkspaceVersion
 build: build/index.d.ts#build
 buildStatusBoard: build/index.d.ts#buildStatusBoard
 changelogFaults: build/index.d.ts#changelogFaults
+changelogGateProblem: build/index.d.ts#changelogGateProblem
+changelogReading: build/index.d.ts#changelogReading
 changelogVersions: build/index.d.ts#changelogVersions
 checkFreshness: build/chunks/freshness.d.ts#checkFreshness
 checkStateOf: build/index.d.ts#checkStateOf
 classCounts: build/index.d.ts#classCounts
 compareVersions: build/index.d.ts#compareVersions
-cronLines: build/chunks/freshness.d.ts#cronLines
+cronLines: build/index.d.ts#cronLines
 dayRange: build/index.d.ts#dayRange
 escapeHtml: build/index.d.ts#escapeHtml
 failingCases: build/chunks/freshness.d.ts#failingCases
@@ -107,12 +121,15 @@ firstSentence: build/index.d.ts#firstSentence
 gitTagDates: build/index.d.ts#gitTagDates
 githubGreenRun: build/index.d.ts#githubGreenRun
 githubOpenWork: build/index.d.ts#githubOpenWork
+githubReleaseLag: build/index.d.ts#githubReleaseLag
 githubReleases: build/index.d.ts#githubReleases
 globFiles: build/index.d.ts#globFiles
 greenRunOf: build/index.d.ts#greenRunOf
+hasIconLink: build/index.d.ts#hasIconLink
 headCommit: build/index.d.ts#headCommit
 headingAnchor: build/index.d.ts#headingAnchor
 headingDate: build/index.d.ts#headingDate
+iconLink: build/index.d.ts#iconLink
 inlineMarkdown: build/index.d.ts#inlineMarkdown
 isShallow: build/index.d.ts#isShallow
 kindOf: build/index.d.ts#kindOf
@@ -138,11 +155,13 @@ parseRoadmap: build/index.d.ts#parseRoadmap
 parseVersion: build/index.d.ts#parseVersion
 plainText: build/index.d.ts#plainText
 probeScript: build/index.d.ts#probeScript
+readChangelogFrom: build/index.d.ts#readChangelogFrom
 readChangelogs: build/index.d.ts#readChangelogs
 readKpi: build/chunks/freshness.d.ts#readKpi
 readReleases: build/index.d.ts#readReleases
 readStatusBoard: build/index.d.ts#readStatusBoard
 releaseBodyEntries: build/index.d.ts#releaseBodyEntries
+releaseLagOf: build/index.d.ts#releaseLagOf
 releaseReading: build/index.d.ts#releaseReading
 releaseSummary: build/index.d.ts#releaseSummary
 releasesLead: build/index.d.ts#releasesLead
@@ -165,12 +184,15 @@ versionCommitTime: build/index.d.ts#versionCommitTime
 versionOfTag: build/index.d.ts#versionOfTag
 writeKpi: build/chunks/freshness.d.ts#writeKpi
 
-## ./chrome (build/chrome.d.ts): 15 names
+## ./chrome (build/chrome.d.ts): names
 
 AttributeValue: build/chrome.d.ts#AttributeValue
 BuildInfo: build/chrome.d.ts#BuildInfo
 Child: build/chrome.d.ts#Child
+Choice: build/chrome.d.ts#Choice
 CopyTextOptions: build/chrome.d.ts#CopyTextOptions
+RovingAxis: build/chrome.d.ts#RovingAxis
+Segmented: build/chrome.d.ts#Segmented
 THEMES: build/chrome.d.ts#THEMES
 Theme: build/chrome.d.ts#Theme
 applyTheme: build/chrome.d.ts#applyTheme
@@ -180,10 +202,21 @@ copyToClipboard: build/chrome.d.ts#copyToClipboard
 currentTheme: build/chrome.d.ts#currentTheme
 h: build/chrome.d.ts#h
 nextTheme: build/chrome.d.ts#nextTheme
+rovingIndex: build/chrome.d.ts#rovingIndex
 setupTheme: build/chrome.d.ts#setupTheme
 showBuild: build/chrome.d.ts#showBuild
+svg: build/chrome.d.ts#svg
 
-## ./explorer (build/explorer/index.d.ts): 35 names
+## ./demo (build/demo.d.ts): names
+
+Example: build/demo.d.ts#Example
+TextPart: build/demo.d.ts#TextPart
+examples: build/demo.d.ts#examples
+markedText: build/demo.d.ts#markedText
+setField: build/demo.d.ts#setField
+verdict: build/demo.d.ts#verdict
+
+## ./explorer (build/explorer/index.d.ts): names
 
 type AxisSlot: build/explorer/index.d.ts#AxisSlot
 type AxisSpec: build/explorer/index.d.ts#AxisSpec
@@ -221,7 +254,21 @@ setMeasure: build/explorer/index.d.ts#setMeasure
 settle: build/explorer/index.d.ts#settle
 viewOf: build/explorer/index.d.ts#viewOf
 
-## ./vite (build/vite.d.ts): 24 names
+## ./config (build/config/site-config.d.ts): names
+
+SITE_CONFIG_KEYS: build/config/site-config.d.ts#SITE_CONFIG_KEYS
+SITE_CONFIG_PATH: build/config/site-config.d.ts#SITE_CONFIG_PATH
+SiteConfig: build/config/site-config.d.ts#SiteConfig
+SiteConfigInput: build/config/site-config.d.ts#SiteConfigInput
+SiteConfigKey: build/config/site-config.d.ts#SiteConfigKey
+SiteConfigKeySpec: build/config/site-config.d.ts#SiteConfigKeySpec
+SiteConfigKind: build/config/site-config.d.ts#SiteConfigKind
+SiteConfigResult: build/config/site-config.d.ts#SiteConfigResult
+fillRepository: build/config/site-config.d.ts#fillRepository
+inputsGiven: build/config/site-config.d.ts#inputsGiven
+resolveSiteConfig: build/config/site-config.d.ts#resolveSiteConfig
+
+## ./vite (build/vite.d.ts): names
 
 type BuildInfo: build/chrome.d.ts#BuildInfo
 RehypeNode: build/vite.d.ts#RehypeNode
@@ -233,6 +280,7 @@ SiteKpiInput: build/vite.d.ts#SiteKpiInput
 SiteKpiPlugin: build/vite.d.ts#SiteKpiPlugin
 SiteShellConfig: build/vite.d.ts#SiteShellConfig
 SiteShellConfigInput: build/vite.d.ts#SiteShellConfigInput
+SiteShellIconTag: build/vite.d.ts#SiteShellIconTag
 SiteShellOptions: build/vite.d.ts#SiteShellOptions
 SiteShellPlugin: build/vite.d.ts#SiteShellPlugin
 SiteShellTag: build/vite.d.ts#SiteShellTag
@@ -260,6 +308,10 @@ file ./shell.css: styles/shell.css
 
 file ./explorer.css: styles/explorer.css
 
+## ./demo.css: no declaration file for ./styles/demo.css
+
+file ./demo.css: styles/demo.css
+
 ## bin: 1 commands
 
 site-pages: ./build/cli.js
@@ -279,11 +331,28 @@ export interface BuildInfo {
 ### build/chrome.d.ts#Child
 export type Child = Node | string | null | undefined | false;
 
+### build/chrome.d.ts#Choice
+export interface Choice<T extends string> {
+  readonly value: T;
+  readonly label: string;
+  readonly title?: string;
+}
+
 ### build/chrome.d.ts#CopyTextOptions
 export interface CopyTextOptions {
   readonly copied?: string;
   readonly failed?: string;
   readonly ms?: number;
+}
+
+### build/chrome.d.ts#RovingAxis
+export type RovingAxis = "horizontal" | "vertical" | "both";
+
+### build/chrome.d.ts#Segmented
+export declare class Segmented<T extends string> {
+  constructor(container: HTMLElement, choices: readonly Choice<T>[], current: T, onChange: (value: T) => void, axis?: RovingAxis);
+  get value(): T;
+  set(value: T): void;
 }
 
 ### build/chrome.d.ts#THEMES
@@ -313,11 +382,17 @@ export declare function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?:
 ### build/chrome.d.ts#nextTheme
 export declare function nextTheme(storageKey: string): Theme;
 
+### build/chrome.d.ts#rovingIndex
+export declare function rovingIndex(key: string, index: number, count: number, axis?: RovingAxis): number | undefined;
+
 ### build/chrome.d.ts#setupTheme
 export declare function setupTheme(button: HTMLButtonElement, storageKey: string): void;
 
 ### build/chrome.d.ts#showBuild
 export declare function showBuild(element: HTMLElement, build: BuildInfo, repository: string): void;
+
+### build/chrome.d.ts#svg
+export declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): SVGElementTagNameMap[K];
 
 ### build/chunks/freshness.d.ts#BoardIssue
 interface BoardIssue {
@@ -358,14 +433,23 @@ interface BoardPullRequest {
   checks: CheckState;
 }
 
+### build/chunks/freshness.d.ts#ChangelogFileFault
+interface ChangelogFileFault {
+  file: string;
+  version: string;
+  kind: "no-statement" | "version-kind-only" | "break-unmarked" | "mark-without-break";
+  statement: string;
+}
+
+### build/chunks/freshness.d.ts#ChangelogReading
+interface ChangelogReading {
+  from: string | null;
+  sections: number;
+  faults: ChangelogFileFault[];
+}
+
 ### build/chunks/freshness.d.ts#CheckState
 type CheckState = "success" | "failure" | "pending" | "none";
-
-### build/chunks/freshness.d.ts#CronLine
-interface CronLine {
-  readonly line: number;
-  readonly cron: string;
-}
 
 ### build/chunks/freshness.d.ts#DATA_STAMP_SCHEMA
 declare const DATA_STAMP_SCHEMA = "data-stamp/1";
@@ -376,6 +460,7 @@ interface DataLimit {
   readonly reason: string;
   readonly workflow: string;
   readonly ruling?: string;
+  readonly startsAt?: string;
 }
 
 ### build/chunks/freshness.d.ts#DataRun
@@ -385,6 +470,7 @@ interface DataRun {
   readonly date: string;
   readonly engines: Readonly<Record<string, string>>;
   readonly method?: string;
+  readonly commit?: string;
 }
 
 ### build/chunks/freshness.d.ts#DataStamps
@@ -413,6 +499,7 @@ interface FailingCase {
 interface FreshnessCheck {
   readonly faults: readonly string[];
   readonly notRun: readonly string[];
+  readonly warnings: readonly string[];
 }
 
 ### build/chunks/freshness.d.ts#FreshnessOptions
@@ -422,6 +509,9 @@ interface FreshnessOptions {
   readonly maxAgeDays?: number;
   readonly maxMinorsBehind?: number;
   readonly schedules?: Readonly<Record<string, number | string>>;
+  readonly workspace?: Readonly<Record<string, readonly WorkspaceVersion[]>>;
+  readonly versionGraceDays?: number;
+  readonly workspaceStartsAt?: string;
 }
 
 ### build/chunks/freshness.d.ts#GitHubOpenWork
@@ -492,7 +582,17 @@ interface KpiMeasure {
   unit?: string;
   at?: string;
   notCounted?: string;
+  targets?: KpiTarget[];
 }
+
+### build/chunks/freshness.d.ts#KpiTarget
+interface KpiTarget {
+  value: number;
+  by: string;
+}
+
+### build/chunks/freshness.d.ts#LAST_LIMIT_START
+declare const LAST_LIMIT_START = "2026-12-07T00:00:00Z";
 
 ### build/chunks/freshness.d.ts#Link
 interface Link {
@@ -508,6 +608,15 @@ declare const MAX_LIMIT_DAYS_WITHOUT_RULING = 14;
 
 ### build/chunks/freshness.d.ts#MAX_MINORS_BEHIND
 declare const MAX_MINORS_BEHIND = 1;
+
+### build/chunks/freshness.d.ts#MAX_STUDY_LIMIT_DAYS
+declare const MAX_STUDY_LIMIT_DAYS = 30;
+
+### build/chunks/freshness.d.ts#NoAgeLimit
+interface NoAgeLimit {
+  readonly reproduce: string;
+  readonly today: string;
+}
 
 ### build/chunks/freshness.d.ts#NpmPublishTimes
 interface NpmPublishTimes {
@@ -535,6 +644,7 @@ interface PageStamp {
   readonly inFlight?: DataRun;
   readonly study?: true;
   readonly limit?: DataLimit;
+  readonly noLimit?: NoAgeLimit;
 }
 
 ### build/chunks/freshness.d.ts#Release
@@ -573,16 +683,26 @@ interface StatusBoardData {
     totals?: OpenWorkTotals;
   };
   kpi?: KpiFile;
+  changelog?: ChangelogReading;
 }
 
 ### build/chunks/freshness.d.ts#StatusClass
 type StatusClass = "waiting" | "blocked" | "progress" | "open" | "later" | "done";
 
+### build/chunks/freshness.d.ts#VERSION_GRACE_DAYS
+declare const VERSION_GRACE_DAYS = 3;
+
+### build/chunks/freshness.d.ts#WORKSPACE_RULE_START
+declare const WORKSPACE_RULE_START = "2026-11-30T00:00:00Z";
+
+### build/chunks/freshness.d.ts#WorkspaceVersion
+interface WorkspaceVersion {
+  version: string;
+  since?: string;
+}
+
 ### build/chunks/freshness.d.ts#checkFreshness
 declare function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck;
-
-### build/chunks/freshness.d.ts#cronLines
-declare function cronLines(workflow: string): CronLine[];
 
 ### build/chunks/freshness.d.ts#failingCases
 declare function failingCases(stamps: DataStamps, options: FreshnessOptions): readonly FailingCase[];
@@ -610,6 +730,103 @@ declare function readKpi(text: string, now?: number): KpiFile;
 
 ### build/chunks/freshness.d.ts#writeKpi
 declare function writeKpi(out: string, input: KpiInput, now?: number): string;
+
+### build/config/site-config.d.ts#SITE_CONFIG_KEYS
+export declare const SITE_CONFIG_KEYS: { readonly [K in SiteConfigKey]: SiteConfigKeySpec<SiteConfig[K]>; };
+
+### build/config/site-config.d.ts#SITE_CONFIG_PATH
+export declare const SITE_CONFIG_PATH = ".github/site.json";
+
+### build/config/site-config.d.ts#SiteConfig
+export interface SiteConfig {
+  readonly build: string;
+  readonly out: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly "github-token": boolean;
+  readonly "node-version": string;
+  readonly "node-version-file": string;
+  readonly "site-pages": boolean;
+  readonly "site-pages-version": string;
+  readonly roadmap: string;
+  readonly base: string;
+  readonly packages: string;
+  readonly changesets: string;
+  readonly group: string;
+  readonly css: string;
+  readonly "site-name": string;
+  readonly "data-only": boolean;
+  readonly "data-stamps": string;
+  readonly "site-check": boolean;
+  readonly "site-check-pages": string;
+  readonly "site-check-widths": string;
+  readonly "site-check-probe": string;
+  readonly "site-check-playwright": string;
+  readonly "playwright-browsers": string;
+  readonly "playwright-command": string;
+  readonly "site-bar": boolean;
+  readonly "site-bar-pages": string;
+  readonly "site-bar-npm": string;
+  readonly "scroll-cue": boolean;
+  readonly "indexnow-key": string;
+}
+
+### build/config/site-config.d.ts#SiteConfigInput
+export interface SiteConfigInput {
+  readonly file: string | undefined;
+  readonly path: string;
+  readonly inputs: Readonly<Record<string, unknown>> | undefined;
+  readonly repository: string;
+}
+
+### build/config/site-config.d.ts#SiteConfigKey
+export type SiteConfigKey = keyof SiteConfig;
+
+### build/config/site-config.d.ts#SiteConfigKeySpec
+export interface SiteConfigKeySpec<T> {
+  readonly kind: SiteConfigKind;
+  readonly default: T;
+}
+
+### build/config/site-config.d.ts#SiteConfigKind
+export type SiteConfigKind = "string" | "boolean" | "env";
+
+### build/config/site-config.d.ts#SiteConfigResult
+export type SiteConfigResult = {
+  readonly config: SiteConfig;
+  readonly source: "file" | "inputs";
+} | {
+  readonly error: string;
+};
+
+### build/config/site-config.d.ts#fillRepository
+export declare function fillRepository(value: string, repository: string): string;
+
+### build/config/site-config.d.ts#inputsGiven
+export declare function inputsGiven(inputs: Readonly<Record<string, unknown>>): SiteConfigKey[];
+
+### build/config/site-config.d.ts#resolveSiteConfig
+export declare function resolveSiteConfig(input: SiteConfigInput): SiteConfigResult;
+
+### build/demo.d.ts#Example
+export type Example = readonly [label: string, value: string];
+
+### build/demo.d.ts#TextPart
+export interface TextPart {
+  readonly text: string;
+  readonly hit: boolean;
+}
+
+### build/demo.d.ts#examples
+export declare function examples(row: HTMLElement, items: readonly Example[], pick: (value: string) => void): HTMLButtonElement[];
+
+### build/demo.d.ts#markedText
+export declare function markedText(parts: readonly TextPart[], label: string): HTMLPreElement;
+
+### build/demo.d.ts#setField
+export declare function setField(field: HTMLInputElement | HTMLTextAreaElement, value: string): void;
+
+### build/demo.d.ts#verdict
+export declare function verdict(pass: boolean, title: Child, ...reason: readonly Child[]): HTMLDivElement;
 
 ### build/explorer/index.d.ts#AxisSlot
 type AxisSlot = "x" | "y";
@@ -874,6 +1091,12 @@ interface CliIo {
   now?: string;
 }
 
+### build/index.d.ts#CronLine
+interface CronLine {
+  readonly line: number;
+  readonly cron: string;
+}
+
 ### build/index.d.ts#DEFAULT_CHANGELOGS
 export declare const DEFAULT_CHANGELOGS: readonly string[];
 
@@ -901,6 +1124,17 @@ interface GitHubOptions {
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
+
+### build/index.d.ts#GitHubReleaseLag
+type GitHubReleaseLag = {
+  available: true;
+  value: number;
+  at: string;
+  release: string;
+} | {
+  available: false;
+  reason: string;
+};
 
 ### build/index.d.ts#HELP
 export declare const HELP = "Usage: site-pages build --out <dir> [options]\n\nWrites <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html\nand <out>/status/index.html. Start it in the repository, after the build of the site.\n\nOptions:\n  --out <dir>           The built output folder of the site (necessary)\n  --repo <owner/name>   The GitHub repository (default: $GITHUB_REPOSITORY, else the remote \"origin\")\n  --base </name/>       The path of the site home (default: \"/<name>/\", or \"/\" for <owner>.github.io)\n  --roadmap <file>      The roadmap file (default: none, the status page has only the GitHub part)\n  --packages <names>    npm names or a @scope, separated by commas, for the npm dates\n  --changesets <glob>   The changelog files (default: packages/*/CHANGELOG.md, else CHANGELOG.md)\n  --group <name>        The npm name of the package whose changelog gives the versions\n  --token <token>       A GitHub token with read access (default: $GITHUB_TOKEN)\n  --css <file>          A CSS file for the pages, after the default CSS\n  --site-name <name>    The name of the site in the header (default: the repository name)\n  --data-only           Write only the JSON data, not the pages\n  -h, --help            Show this help\n\nUsage: site-pages check (--out <dir> | --url <url>) [options]\n\nOpens the pages of the site in a headless Chromium at phone and desktop widths. Start\n\"site-pages check --help\" for its options.\n\nUsage: site-pages freshness --stamps <file> [options]\n\nExamine the data stamps of the measured pages of a site. See\n\"site-pages freshness --help\" for its options.\n";
@@ -951,6 +1185,7 @@ interface PageOptions {
   extraCss?: string | undefined;
   generatedAt: string;
   commit: string | null;
+  icon?: string | undefined;
 }
 
 ### build/index.d.ts#PageParts
@@ -1057,6 +1292,12 @@ interface ReleaseSummary {
 ### build/index.d.ts#RoadmapParseError
 export declare class RoadmapParseError extends Error {}
 
+### build/index.d.ts#SITE_ICON_HREF
+export declare const SITE_ICON_HREF: string;
+
+### build/index.d.ts#SITE_ICON_SVG
+export declare const SITE_ICON_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" rx=\"7\" fill=\"#2346c4\"/><path d=\"M10 7h8l5 5v13H10z\" fill=\"#fff\"/><path d=\"M18 7v5h5z\" fill=\"#e7ecfd\"/></svg>";
+
 ### build/index.d.ts#STATUS_CLASSES
 export declare const STATUS_CLASSES: readonly StatusClass[];
 
@@ -1149,6 +1390,15 @@ export declare function buildStatusBoard(input: StatusBoardInput): StatusBoardDa
 ### build/index.d.ts#changelogFaults
 export declare function changelogFaults(markdown: string, options?: ChangelogFaultOptions): ChangelogFault[];
 
+### build/index.d.ts#changelogGateProblem
+export declare function changelogGateProblem(reading: ChangelogReading, limit?: number): string | null;
+
+### build/index.d.ts#changelogReading
+export declare function changelogReading(changelogs: readonly {
+  file: string;
+  markdown: string;
+}[], from: string | null): ChangelogReading;
+
 ### build/index.d.ts#changelogVersions
 export declare function changelogVersions(markdown: string): string[];
 
@@ -1162,6 +1412,9 @@ export declare function classCounts(items: readonly BoardItem[]): Record<StatusC
 
 ### build/index.d.ts#compareVersions
 export declare function compareVersions(a: string, b: string): number;
+
+### build/index.d.ts#cronLines
+export declare function cronLines(workflow: string): CronLine[];
 
 ### build/index.d.ts#dayRange
 export declare function dayRange(start: number, end: number): string;
@@ -1188,6 +1441,16 @@ export declare function githubOpenWork(options: GitHubOptions & {
   first?: number;
 }): Promise<GitHubOpenWork>;
 
+### build/index.d.ts#githubReleaseLag
+export declare function githubReleaseLag(options: GitHubOptions & {
+  tagPrefix: string;
+  branch?: string;
+  endpoint?: string;
+  maxPages?: number;
+  now?: string;
+  paths?: readonly string[];
+}): Promise<GitHubReleaseLag>;
+
 ### build/index.d.ts#githubReleases
 export declare function githubReleases(options: GitHubOptions & {
   endpoint?: string;
@@ -1203,6 +1466,9 @@ export declare function greenRunOf(runs: readonly WorkflowRunEnd[]): {
   at: string;
 } | null;
 
+### build/index.d.ts#hasIconLink
+export declare function hasIconLink(html: string): boolean;
+
 ### build/index.d.ts#headCommit
 export declare function headCommit(repoDir: string): string | null;
 
@@ -1211,6 +1477,9 @@ export declare function headingAnchor(heading: string): string;
 
 ### build/index.d.ts#headingDate
 export declare function headingDate(repoDir: string, version: string, file: string): string | null;
+
+### build/index.d.ts#iconLink
+export declare function iconLink(href?: string): string;
 
 ### build/index.d.ts#inlineMarkdown
 export declare function inlineMarkdown(markdown: string): string;
@@ -1272,6 +1541,9 @@ export declare function plainText(markdown: string | null | undefined): string;
 ### build/index.d.ts#probeScript
 export declare function probeScript(source: string): string;
 
+### build/index.d.ts#readChangelogFrom
+export declare function readChangelogFrom(repoDir: string): string | null;
+
 ### build/index.d.ts#readChangelogs
 export declare function readChangelogs(repoDir: string, pattern?: string): ChangelogSource[];
 
@@ -1284,6 +1556,9 @@ export declare function readStatusBoard(options: ReadStatusBoardOptions): Promis
 ### build/index.d.ts#releaseBodyEntries
 export declare function releaseBodyEntries(body: string): ChangelogEntry[];
 
+### build/index.d.ts#releaseLagOf
+export declare function releaseLagOf(oldest: string | undefined, now: string): number;
+
 ### build/index.d.ts#releaseReading
 export declare function releaseReading(listed: readonly string[], sources: ReleaseListSources, now?: number): ReleaseReading;
 
@@ -1294,7 +1569,7 @@ export declare function releaseSummary(releases: readonly ReleasePoint[]): Relea
 export declare function releasesLead(releases: readonly Release[]): string;
 
 ### build/index.d.ts#renderDataStamp
-export declare function renderDataStamp(stamp: PageStamp): string;
+export declare function renderDataStamp(stamp: PageStamp, now?: string): string;
 
 ### build/index.d.ts#renderReleasesPage
 export declare function renderReleasesPage(releases: readonly Release[], options: PageOptions): string;
@@ -1400,17 +1675,28 @@ export interface SiteShellConfigInput {
   } | null | undefined;
 }
 
+### build/vite.d.ts#SiteShellIconTag
+export interface SiteShellIconTag {
+  readonly tag: "link";
+  readonly attrs: {
+    readonly rel: "icon";
+    readonly href: string;
+  };
+  readonly injectTo: "head";
+}
+
 ### build/vite.d.ts#SiteShellOptions
 export interface SiteShellOptions {
   readonly themeKey: string;
   readonly packageFile?: string | false | undefined;
+  readonly icon?: string | false | undefined;
 }
 
 ### build/vite.d.ts#SiteShellPlugin
 export interface SiteShellPlugin {
   readonly name: string;
   config(config: SiteShellConfigInput): SiteShellConfig;
-  transformIndexHtml(): SiteShellTag[];
+  transformIndexHtml(html?: string): (SiteShellTag | SiteShellIconTag)[];
 }
 
 ### build/vite.d.ts#SiteShellTag

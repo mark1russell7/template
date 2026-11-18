@@ -8,6 +8,7 @@ import { buildStatusBoard, roadmapItems } from "../data/status.ts";
 import type { BoardPullRequest, Release, StatusBoardData } from "../data/types.ts";
 import { dayRange, longDate, shortDate } from "./dates.ts";
 import { escapeHtml, inlineMarkdown, safeUrl } from "./html.ts";
+import { iconLink, SITE_ICON_HREF } from "./icon.ts";
 import { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./releases.ts";
 import { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, STATUS_SCRIPT_HELPERS } from "./status.ts";
 import { BASE_CSS, type PageOptions } from "./theme.ts";
@@ -46,7 +47,10 @@ function absoluteUrls(html: string): Array<{ attribute: string; url: string }> {
 /** This function checks that a page makes no request to another server. */
 function expectNoExternalRequest(html: string, allowed: (url: string) => boolean): void {
   expect(html).not.toMatch(/\ssrc=/);
-  expect(html).not.toMatch(/<link\b/);
+  // The only link element is the icon of the page, as a data URL: the browser asks no server for it
+  const links = [...html.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag);
+  expect(links).toEqual([iconLink()]);
+  expect(SITE_ICON_HREF.startsWith("data:")).toBe(true);
   expect(html).not.toMatch(/@import|url\(/);
   for (const { attribute, url } of absoluteUrls(html)) {
     expect(attribute).toBe("href");
@@ -163,6 +167,13 @@ describe("the timeline layout", () => {
 
 describe("the releases page", () => {
   const html = renderReleasesPage(RELEASES, PAGE);
+
+  it("has an icon link in its head, so the browser does not ask for /favicon.ico", () => {
+    expect(html.slice(0, html.indexOf("</head>"))).toContain(iconLink());
+    const own = renderReleasesPage(RELEASES, { ...PAGE, icon: "/widgets/icon.svg" });
+    expect(own).toContain('<link rel="icon" href="/widgets/icon.svg">');
+    expect(own).not.toContain(iconLink());
+  });
 
   it("has the lead line from the data", () => {
     expect(releasesLead(RELEASES)).toBe("4 versions from Oct 12 to Oct 18, 2026. 2 MINOR releases and 1 PATCH release came after the first release.");
@@ -290,6 +301,36 @@ function board(github: Parameters<typeof buildStatusBoard>[0]["github"], roadmap
     generatedAt: "2026-10-19T14:05:00Z",
   });
 }
+
+describe("the targets on the status page", () => {
+  const base = board({ available: true, pullRequests: [PULL], issues: [], totals: { pullRequests: 9, issues: 0 } });
+  const kpi = {
+    format: "kpi/1" as const,
+    project: "widgets",
+    at: "2026-11-16T09:00:00Z",
+    commit: "c".repeat(40),
+    measures: [
+      { id: "operators", value: 130, targets: [{ value: 120, by: "2026-11-15" }, { value: 250, by: "2026-11-22" }] },
+      { id: "late", value: 3, targets: [{ value: 5, by: "2026-11-01" }] },
+      { id: "cases", value: 12, unit: "cases" },
+      { id: "open", value: 12, unit: "cases", targets: [{ value: 20, by: "2026-11-22" }] },
+    ],
+  };
+  const html = renderStatusPage({ ...base, kpi }, PAGE);
+
+  it("shows the first target on or after the date of the data, else the last target as past", () => {
+    expect(html).toContain('<th scope="col">Next target</th>');
+    expect(html).toContain('<td>250 by <time datetime="2026-11-22">Nov 22, 2026</time></td>');
+    expect(html).toContain('<td>5 by <time datetime="2026-11-01">Nov 1, 2026</time> (past)</td>');
+    expect(html).toContain('<td>12 cases</td><td>20 cases by <time datetime="2026-11-22">Nov 22, 2026</time></td>');
+    expect(html).toContain("<td>12 cases</td><td></td>");
+  });
+
+  it("has no target column when no measure has targets", () => {
+    const plain = renderStatusPage({ ...base, kpi: { ...kpi, measures: [{ id: "cases", value: 12 }] } }, PAGE);
+    expect(plain).not.toContain("Next target");
+  });
+});
 
 describe("the status page", () => {
   const data = board({ available: true, pullRequests: [PULL], issues: [], totals: { pullRequests: 9, issues: 0 } });

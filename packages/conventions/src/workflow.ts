@@ -12,6 +12,39 @@ export const indentOf = (line: string): number => line.length - line.trimStart()
 /** This function gives the lines of a workflow, with each line of a comment made empty. */
 export const workflowLines = (text: string): string[] => text.split(/\r?\n/).map((line) => (line.trimStart().startsWith("#") ? "" : line));
 
+/**
+ * This function gives a line of a shell script with each quoted text as `""` and with no comment. A word in a quote or a
+ * comment is thus not a command. A double quote can hold `\"`. A quote that does not close stays as it is.
+ *
+ * The function reads the line one time. The regular expression `"(?:[^"\\]|\\.)*"` starts a new search at each `"`.
+ * On a line of many `\"` with no closing quote, its time is the square of the length (CodeQL `js/polynomial-redos`).
+ * Here, a failed search for the closing `"` reads the line to its end. Each later `"` then has no closing quote too.
+ * Thus each kind of quote fails at most one time.
+ */
+export function shellCode(line: string): string {
+  let out = "";
+  let open: { readonly double: boolean; readonly single: boolean } = { double: true, single: true };
+  let i = 0;
+  while (i < line.length) {
+    const char = line.charAt(i);
+    const double = char === '"' && open.double;
+    if (double || (char === "'" && open.single)) {
+      let end = i + 1;
+      while (end < line.length && line.charAt(end) !== char) end += double && line.charAt(end) === "\\" ? 2 : 1;
+      if (end < line.length) {
+        out += '""';
+        i = end + 1;
+        continue;
+      }
+      open = double ? { ...open, double: false } : { ...open, single: false };
+    }
+    out += char;
+    i += 1;
+  }
+  const comment = out.search(/(?:^|\s)#/);
+  return comment >= 0 ? out.slice(0, comment) : out;
+}
+
 /** This function removes a comment at the end of a value, and the quotes around it. */
 export function valueOf(raw: string): string {
   // YAML starts a comment at a "#" after a space or a tab.
@@ -56,6 +89,31 @@ export function childKeys(lines: readonly string[], index: number): number[] {
   const keys: number[] = [];
   for (let i = index + 1; i < blockEnd(lines, index); i++) if ((lines[i] ?? "").trim() !== "" && indentOf(lines[i] ?? "") === indent) keys.push(i);
   return keys;
+}
+
+/** This function gives the end of the list under the key at the line `key`, for example `steps`. A list can have the same indent as its key. */
+export function listEnd(lines: readonly string[], key: number): number {
+  const indent = indentOf(lines[key] ?? "");
+  for (let at = key + 1; at < lines.length; at++) {
+    const line = lines[at] ?? "";
+    if (line.trim() === "") continue;
+    if (indentOf(line) < indent || (indentOf(line) === indent && !line.trimStart().startsWith("- "))) return at;
+  }
+  return lines.length;
+}
+
+/** This function gives the lines of the items (`- `) of the list under the key at the line `key`. */
+export function listItems(lines: readonly string[], key: number): number[] {
+  const end = listEnd(lines, key);
+  let indent: number | undefined;
+  const starts: number[] = [];
+  for (let at = key + 1; at < end; at++) {
+    const line = lines[at] ?? "";
+    if (line.trim() === "") continue;
+    indent ??= indentOf(line);
+    if (indentOf(line) === indent && line.trimStart().startsWith("- ")) starts.push(at);
+  }
+  return starts;
 }
 
 /** A change of the lines: at the index `at`, remove `remove` lines and put `insert` in their place. */
@@ -104,10 +162,12 @@ export interface WorkflowJob {
   readonly steps: readonly WorkflowStep[];
 }
 
-/** A shared workflow of the repository. */
+/** A shared workflow of the repository, or a composite action in the same form. */
 export interface Workflow {
   /** The file name, for example `reusable-pages.yml`. */
   readonly file: string;
+  /** The value `action` marks a composite action of {@link readAction}. A workflow has no value here. */
+  readonly kind?: "action";
   /** The value of `name`. */
   readonly name: string;
   /** The first lines of the comment at the top of the file. */
@@ -235,19 +295,52 @@ export function readWorkflow(file: string, text: string): Workflow {
     for (const [id, entry] of childrenOf(lines, jobsEntry.line)) {
       const keys = childrenOf(lines, entry.line);
       const stepsEntry = keys.get("steps");
-      const steps: WorkflowStep[] = [];
-      if (stepsEntry) {
-        const items = itemsOf(lines, stepsEntry.line);
-        const last = blockEnd(lines, stepsEntry.line);
-        items.forEach((start, n) => {
-          const step = entries(lines, start, items[n + 1] ?? last, indentOf(lines[start] ?? "") + 2);
-          steps.push({ label: stepLabel(step), if: step.get("if")?.value ?? "", uses: actionOf(step.get("uses")?.value ?? "") });
-        });
-      }
+      const steps: WorkflowStep[] = stepsEntry ? stepsOf(lines, stepsEntry.line) : [];
       const uses = keys.get("uses")?.value;
       if (steps.length === 0 && uses) steps.push({ label: `calls ${actionOf(uses)}`, if: "", uses: actionOf(uses) });
       jobs.push({ id, if: keys.get("if")?.value ?? "", needs: listOf(lines, keys.get("needs")), steps });
     }
   }
   return { file, name: top.get("name")?.value ?? file, summary: summaryOf(raw), inputs, jobs };
+}
+
+/** This function gives the steps of the list under the line `index`. */
+function stepsOf(lines: readonly string[], index: number): WorkflowStep[] {
+  const items = itemsOf(lines, index);
+  const last = blockEnd(lines, index);
+  return items.map((start, n) => {
+    const step = entries(lines, start, items[n + 1] ?? last, indentOf(lines[start] ?? "") + 2);
+    return { label: stepLabel(step), if: step.get("if")?.value ?? "", uses: actionOf(step.get("uses")?.value ?? "") };
+  });
+}
+
+/**
+ * This function reads a composite action (`action.yml`) in the form of a workflow. The steps of `runs` are the steps of
+ * one job `steps`. An input of a composite action has no type, so an input with the default `true` or `false` gets the
+ * type `boolean`. The value of such an input is still a string for the runner. The description of the action is the
+ * summary. An action that is not composite gives no job.
+ */
+export function readAction(file: string, text: string): Workflow {
+  const lines = workflowLines(text);
+  const top = entries(lines, 0, lines.length, 0);
+  const inputs: WorkflowInput[] = [];
+  const inputsEntry = top.get("inputs");
+  if (inputsEntry) {
+    for (const [name, entry] of childrenOf(lines, inputsEntry.line)) {
+      const keys = childrenOf(lines, entry.line);
+      const value = keys.get("default")?.value ?? "";
+      inputs.push({
+        name,
+        type: value === "true" || value === "false" ? "boolean" : "string",
+        description: keys.get("description")?.value ?? "",
+        default: value,
+        required: keys.get("required")?.value === "true",
+      });
+    }
+  }
+  const runs = top.get("runs");
+  const keys = runs ? childrenOf(lines, runs.line) : new Map<string, Entry>();
+  const stepsEntry = keys.get("using")?.value === "composite" ? keys.get("steps") : undefined;
+  const jobs: WorkflowJob[] = stepsEntry ? [{ id: "steps", if: "", needs: [], steps: stepsOf(lines, stepsEntry.line) }] : [];
+  return { file, kind: "action", name: top.get("name")?.value ?? file, summary: top.get("description")?.value ?? "", inputs, jobs };
 }

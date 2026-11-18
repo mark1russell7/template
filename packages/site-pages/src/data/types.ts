@@ -63,6 +63,14 @@ export interface NpmVersionTime {
   date: string;
 }
 
+/** A version of a package of the repository, and the time from which the repository has it. */
+export interface WorkspaceVersion {
+  /** The version in the `package.json` of the package. */
+  version: string;
+  /** The ISO time of the commit that set the version. It is absent when the clone does not have that commit. */
+  since?: string;
+}
+
 /** The result of `npmPublishTimes`: the times that npm gave, and a message for each package that failed. */
 export interface NpmPublishTimes {
   times: NpmVersionTime[];
@@ -143,6 +151,16 @@ export interface KpiMeasure {
   at?: string;
   /** The things that this count does not read, in plain words. So a 0 does not seem to tell more than the count measured. */
   notCounted?: string;
+  /** The values that the project plans for this measure, each with its date. The list is in the order of the dates. */
+  targets?: KpiTarget[];
+}
+
+/** One planned value of a measure, with the date for it. */
+export interface KpiTarget {
+  /** The planned value. It is a finite number that is not negative. */
+  value: number;
+  /** The date of the plan in UTC, as `YYYY-MM-DD`. */
+  by: string;
 }
 
 /** One engine that made the data of `kpi.json`. */
@@ -166,6 +184,30 @@ export interface KpiFile {
   engines?: KpiEngine[];
 }
 
+/** One fault of a version section, with the changelog file that has it. */
+export interface ChangelogFileFault {
+  /** The path of the changelog file in the repository, with `/`. */
+  file: string;
+  version: string;
+  /** The kind of the fault, as `changelogFaults` gives it. */
+  kind: "no-statement" | "version-kind-only" | "break-unmarked" | "mark-without-break";
+  /** The first statement of the section, or an empty text when it has none. */
+  statement: string;
+}
+
+/** The reading of the changelogs of a repository against the rules of a version section. */
+export interface ChangelogReading {
+  /**
+   * The oldest version that the gate examines: the field `sitePages.changelogFrom` of the root
+   * `package.json`. It is null when the repository has no such field. Then the reading only reports.
+   */
+  from: string | null;
+  /** The count of the version sections of the changelogs that the reading examined. */
+  sections: number;
+  /** The faults of those sections, in the order of the files. */
+  faults: ChangelogFileFault[];
+}
+
 /** The data of the status page, as `status.json` holds it. */
 export interface StatusBoardData {
   /** The ISO time of the build that read the data. */
@@ -181,4 +223,6 @@ export interface StatusBoardData {
   github: { available: boolean; reason?: string; totals?: OpenWorkTotals };
   /** The content of `kpi.json`, when the site has that file. */
   kpi?: KpiFile;
+  /** The reading of the changelogs, when the repository has a changelog. */
+  changelog?: ChangelogReading;
 }

@@ -1,12 +1,14 @@
 /**
  * The commands `check`, `fix` and `--list` of the bin `conventions`, as functions. `runChecks` starts the
  * rules, `runFix` writes the edits of the breaks, and `runCli` reads the arguments and writes the result.
+ * The commands `pre-push` and `hook install` are in `pre-push.ts`.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { addedFiles } from "./change.ts";
 import { findHomes, HOMES, mapMarkdown, mapText, mergeHomes, readOverlay, type Home } from "./map.ts";
 import { parseConfig, type ConventionsConfig } from "./config.ts";
+import { installHook, prePush } from "./pre-push.ts";
 import { matchesAny, runGit, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
 import { RULES } from "./rules/index.ts";
 import { packageFolders, relativePath } from "./workspace.ts";
@@ -16,8 +18,11 @@ export interface RuleResult {
   readonly id: string;
   readonly title: string;
   readonly fix: string;
-  /** `pass`: no break. `break`: one or more breaks. `off`: the configuration turns the rule off. `skipped`: the rule did not start. `error`: the rule threw. */
-  readonly status: "pass" | "break" | "off" | "skipped" | "error";
+  /**
+   * `pass`: no break. `break`: one or more breaks. `warn`: one or more breaks before the day `failsFrom` of the rule, so the
+   * check passes. `off`: the configuration turns the rule off. `skipped`: the rule did not start. `error`: the rule threw.
+   */
+  readonly status: "pass" | "break" | "warn" | "off" | "skipped" | "error";
   readonly breaks: readonly Break[];
   /** The number of breaks in the files of `ignore`. */
   readonly ignored: number;
@@ -43,6 +48,8 @@ export interface CheckOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** The rules. The default is `RULES`. */
   readonly rules?: readonly Rule[];
+  /** The day of the check (`YYYY-MM-DD`, UTC), for `failsFrom`. The default is the day of the clock. */
+  readonly today?: string;
 }
 
 /** This function reads a `package.json` file. */
@@ -62,7 +69,7 @@ export function readConfig(root: string, rules: readonly Rule[] = RULES): Conven
 }
 
 /** This function gives the facts of the repository at `root` that the rules read. */
-export function createContext(root: string, config: ConventionsConfig, options: Pick<CheckOptions, "base" | "env"> = {}): RuleContext {
+export function createContext(root: string, config: ConventionsConfig, options: Pick<CheckOptions, "base" | "env" | "today"> = {}): RuleContext {
   const rootPackage = readPackage(root, root);
   const packages = packageFolders(root, config.packages ?? undefined)
     .filter((dir) => resolve(dir) !== resolve(root))
@@ -74,6 +81,7 @@ export function createContext(root: string, config: ConventionsConfig, options: 
     packages,
     env: options.env ?? {},
     ...(options.base === undefined ? {} : { base: options.base }),
+    ...(options.today === undefined ? {} : { today: options.today }),
     gitFiles() {
       if (files === null) {
         const out = runGit(root, ["ls-files", "-z", "--cached"]);
@@ -93,6 +101,7 @@ export function runChecks(options: CheckOptions): CheckResult {
   if (unknown.length > 0) throw new Error(`Unknown rule: ${unknown.join(", ")}. The rules are: ${rules.map((rule) => rule.id).join(", ")}.`);
   const config = readConfig(root, rules);
   const context = createContext(root, config, options);
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
   const results: RuleResult[] = [];
   for (const rule of rules) {
     if (options.only !== undefined && options.only.length > 0 && !options.only.includes(rule.id)) continue;
@@ -115,9 +124,12 @@ export function runChecks(options: CheckOptions): CheckResult {
     }
     // `ignore` keeps the exceptions that exist. A file that the change adds is not one of them, so `ignore` does not
     // cover it: the glob scripts/*.mjs let new JavaScript files in with no check (client, 11-02).
+    // `generated` is build output: a build adds a file there for each new source file, so it covers added files too.
+    const generated = ruleConfig.generated ?? [];
     const added = ruleConfig.ignore.length > 0 ? addedFiles(context) : undefined;
     const breaks: Break[] = [];
     for (const item of outcome) {
+      if (matchesAny(item.file, generated)) continue;
       if (!matchesAny(item.file, ruleConfig.ignore)) breaks.push(item);
       else if (added?.has(item.file) === true) breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.` });
     }
@@ -125,13 +137,18 @@ export function runChecks(options: CheckOptions): CheckResult {
     // An entry of `ignore` that matches no break is stale. A converted file stays on the list, and a new file with
     // the same name later passes with no check (found on 11-03).
     if (rule.changeScoped !== true) {
-      for (const glob of ruleConfig.ignore) {
-        if (outcome.some((item) => matchesAny(item.file, [glob]))) continue;
-        breaks.push({ file: "package.json", message: `The entry \`${glob}\` of \`ignore\` matches no break of this rule. Remove it from the field \`conventions\`.` });
+      for (const [field, globs] of [["ignore", ruleConfig.ignore], ["generated", generated]] as const) {
+        for (const glob of globs) {
+          if (outcome.some((item) => matchesAny(item.file, [glob]))) continue;
+          breaks.push({ file: "package.json", message: `The entry \`${glob}\` of \`${field}\` matches no break of this rule. Remove it from the field \`conventions\`.` });
+        }
       }
     }
-    const note = ruleConfig.reason === undefined ? {} : { note: ruleConfig.reason };
-    results.push({ ...base, status: breaks.length > 0 ? "break" : "pass", breaks, ignored, ...note });
+    // A new rule warns until its day `failsFrom`. The owners fix the breaks in that time, and the update pull requests merge.
+    const warns = breaks.length > 0 && rule.failsFrom !== undefined && today < rule.failsFrom;
+    const reason = warns ? [ruleConfig.reason, `The rule fails from ${rule.failsFrom ?? ""}.`].filter((text) => text !== undefined).join(" ") : ruleConfig.reason;
+    const note = reason === undefined ? {} : { note: reason };
+    results.push({ ...base, status: breaks.length === 0 ? "pass" : warns ? "warn" : "break", breaks, ignored, ...note });
   }
   return { rules: results, failed: results.some((result) => result.status === "break" || result.status === "error") };
 }
@@ -197,12 +214,12 @@ const placeOf = (item: Break): string => (item.line === undefined ? item.file : 
 /** This function gives the text of a result for a terminal or a CI log. */
 export function formatResult(result: CheckResult): string {
   const count = (status: RuleResult["status"]): number => result.rules.filter((rule) => rule.status === status).length;
-  const breaks = result.rules.reduce((sum, rule) => sum + rule.breaks.length, 0);
+  const breaks = result.rules.filter((rule) => rule.status === "break").reduce((sum, rule) => sum + rule.breaks.length, 0);
   const out: string[] = [
-    `conventions: ${result.rules.length} rules: ${count("pass")} pass, ${count("break")} with ${breaks} break(s), ${count("off")} off, ${count("skipped")} skipped, ${count("error")} error(s).`,
+    `conventions: ${result.rules.length} rules: ${count("pass")} pass, ${count("break")} with ${breaks} break(s), ${count("warn")} warn, ${count("off")} off, ${count("skipped")} skipped, ${count("error")} error(s).`,
     "",
   ];
-  const label: Record<RuleResult["status"], string> = { pass: "pass ", break: "BREAK", off: "off  ", skipped: "skip ", error: "ERROR" };
+  const label: Record<RuleResult["status"], string> = { pass: "pass ", break: "BREAK", warn: "warn ", off: "off  ", skipped: "skip ", error: "ERROR" };
   for (const rule of result.rules) {
     const extra = rule.ignored > 0 ? ` (${rule.ignored} ignored: ${rule.note ?? ""})` : rule.note !== undefined && rule.status !== "pass" ? ` (${rule.note})` : "";
     out.push(`${label[rule.status]}  ${rule.id}${rule.breaks.length > 0 ? `: ${rule.breaks.length} break(s)` : ""}${extra}`);
@@ -224,7 +241,7 @@ const cell = (text: string): string => text.replace(/\\/g, "\\\\").replace(/\|/g
 export function summaryMarkdown(result: CheckResult): string {
   const out = ["### Conventions", "", "| Rule | Result | Note |", "|---|---|---|"];
   for (const rule of result.rules) {
-    const shown = rule.status === "break" ? `${rule.breaks.length} break(s)` : rule.status;
+    const shown = rule.status === "break" ? `${rule.breaks.length} break(s)` : rule.status === "warn" ? `warn: ${rule.breaks.length} break(s)` : rule.status;
     const note = rule.ignored > 0 ? `${rule.ignored} ignored: ${rule.note ?? ""}` : (rule.note ?? "");
     out.push(`| \`${rule.id}\` | ${shown} | ${cell(note)} |`);
   }
@@ -242,13 +259,16 @@ export function summaryMarkdown(result: CheckResult): string {
 const escapeData = (text: string): string => text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const escapeProperty = (text: string): string => escapeData(text).replace(/:/g, "%3A").replace(/,/g, "%2C");
 
-/** This function gives an `::error` workflow command for each break, so that GitHub shows each break on its line in the pull request. */
+/**
+ * This function gives an `::error` workflow command for each break, so that GitHub shows each break on its line in the pull request.
+ * A break of a rule that only warns gives a `::warning` command.
+ */
 export function annotations(result: CheckResult): string {
   const out: string[] = [];
   for (const rule of result.rules) {
     for (const item of rule.breaks) {
       const line = item.line === undefined ? "" : `,line=${item.line}`;
-      out.push(`::error file=${escapeProperty(item.file)}${line},title=${escapeProperty(`conventions ${rule.id}`)}::${escapeData(`${item.message} Fix: ${item.fix ?? rule.fix}`)}`);
+      out.push(`::${rule.status === "warn" ? "warning" : "error"} file=${escapeProperty(item.file)}${line},title=${escapeProperty(`conventions ${rule.id}`)}::${escapeData(`${item.message} Fix: ${item.fix ?? rule.fix}`)}`);
     }
   }
   return out.length === 0 ? "" : `${out.join("\n")}\n`;
@@ -278,6 +298,8 @@ export interface CliIo {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
+  /** The standard input. The bin reads it only for the command `pre-push`, which reads the refs of the push from git. */
+  readonly stdin?: string;
 }
 
 /** The help text of the bin. */
@@ -285,20 +307,33 @@ export const USAGE: string = `Usage: conventions check [options]
        conventions fix [options]
        conventions --list
        conventions map [words] [--markdown | --json] [--overlay <file>]
+       conventions pre-push <remote> [<url>]
+       conventions hook install
 
   check                 Start each rule. Exit code 1 when a rule has a break.
   fix                   Write the fixes of the breaks that have one, and check again. Exit code 1 when a break stays.
   --list                Show each rule: why, fix, options, state and the audit rows that it comes from.
   map                   Show the home package of each area of code, or of the areas that match the words.
                         --markdown writes the table with the rule, and --overlay adds the homes of a JSON file.
+  pre-push              The git hook pre-push starts it. It reads the refs of the push on the standard input, and
+                        examines each new commit with the private name list: the message, the paths and the added
+                        lines. Exit code 1 on a break. The list is the JSON file of CONVENTIONS_PRIVATE_NAMES_FILE, else
+                        of the git config conventions.privateNamesFile. CONVENTIONS_PRIVATE_PATTERNS adds one regular
+                        expression on each line. With neither, it writes a "No read" line and gives 0.
+  hook install          Write the hook pre-push into the hooks folder of git. It keeps a hook that it did not write.
+                        In CI, or outside a git repository, it does nothing.
 
   --root <folder>       The root of the repository. The default is the current folder.
   --rule <id>           Only this rule. Use it again for more rules.
-  --base <ref>          The base commit of the change, for the rules that examine a change. On a pull request, the
-                        rules find it. Outside CI, the default is the default branch of origin.
-  --no-base             Do not use the default base.
+  --base <ref>          The base commit of the change, for the rules that examine a change. The first default is the
+                        variable CONVENTIONS_BASE, when it is not empty. Outside CI, the next default is the default
+                        branch of origin. With no base, the rules find the base in the merge commit of a pull request.
+  --no-base             Do not use a default base.
   --json                Write the result as JSON.
   -h, --help            Show this text.
+
+The variable CONVENTIONS_PULL_REQUEST names a JSON file with the pull request of the run (title, body,
+commits). The rules then read that file, not the event file. The shared CI writes it on a dispatched run.
 
 The field "conventions" of the root package.json turns a rule off with a reason, keeps an exception
 with a reason, and sets the options of a rule with a reason:
@@ -322,12 +357,24 @@ export function localBase(root: string, env: Readonly<Record<string, string | un
   return undefined;
 }
 
+/**
+ * This function gives the base of the variable CONVENTIONS_BASE, or undefined when it is empty or not set. The event of a
+ * run that `workflow_dispatch` starts gives no base. For such a run of a pull request, the shared CI sets the variable to
+ * the tip of the base branch.
+ */
+function environmentBase(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  const base = env["CONVENTIONS_BASE"]?.trim();
+  return base === undefined || base === "" ? undefined : base;
+}
+
 /** An error of the arguments: exit code 2 and the help text. */
 class UsageError extends Error {}
 
 /** This function starts the bin with the arguments `args`, and gives its exit code. */
 export function runCli(args: readonly string[], io: CliIo): number {
   if (args[0] === "map") return runMap(args.slice(1), io);
+  if (args[0] === "pre-push") return runPrePush(args.slice(1), io);
+  if (args[0] === "hook") return runHook(args.slice(1), io);
   let check = false;
   let fix = false;
   let list = false;
@@ -377,7 +424,7 @@ export function runCli(args: readonly string[], io: CliIo): number {
   let result: CheckResult;
   let fixed: FixResult | undefined;
   try {
-    const change = noBase ? undefined : (base ?? localBase(root, io.env));
+    const change = noBase ? undefined : (base ?? environmentBase(io.env) ?? localBase(root, io.env));
     const options = { root, only, env: io.env, ...(change === undefined ? {} : { base: change }) };
     if (fix) {
       fixed = runFix(options);
@@ -433,4 +480,26 @@ function runMap(args: readonly string[], io: CliIo): number {
   else if (format === "markdown") io.stdout(mapMarkdown(found));
   else io.stdout(mapText(found));
   return 0;
+}
+
+/** The command `pre-push`: the arguments of the git hook, the remote and its URL. */
+function runPrePush(args: readonly string[], io: CliIo): number {
+  const remote = args[0];
+  if (remote === undefined || remote.startsWith("-") || args.length > 2) {
+    io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL.\n\n${USAGE}`);
+    return 2;
+  }
+  const top = runGit(io.cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? "";
+  const root = top === "" ? io.cwd : top;
+  const url = args[1];
+  return prePush({ remote, ...(url === undefined ? {} : { url }), input: io.stdin ?? "", env: io.env, root, git: (gitArgs) => runGit(root, gitArgs) }, io);
+}
+
+/** The command `hook install`: it writes the git hook pre-push. */
+function runHook(args: readonly string[], io: CliIo): number {
+  if (args.length !== 1 || args[0] !== "install") {
+    io.stderr(`conventions: The command hook takes one argument: install.\n\n${USAGE}`);
+    return 2;
+  }
+  return installHook({ cwd: io.cwd, env: io.env, git: (gitArgs) => runGit(io.cwd, gitArgs) }, io);
 }

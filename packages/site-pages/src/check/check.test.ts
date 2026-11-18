@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRequire } from "node:module";
 import { Script } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
-import { cell, checkSite, cutProblems, pageSlug, PHONE_WIDTH, runCheckCli, summary, type CheckOptions } from "./check.ts";
+import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut } from "./measure.ts";
 import { resolveFile, serve } from "./serve.ts";
 
@@ -57,7 +59,7 @@ beforeAll(() => {
   write("wide/index.html", page(`<h1>Wide</h1><div id="wide" style="width: 900px">A wide block</div>`));
   write("fixed-empty/index.html", page(`<h1>Panel</h1><aside id="panel" style="position: fixed; top: 0; left: 200px; width: 100%; height: 100vh"><div id="inner" style="width: 100%"><p style="width: 100px">Short</p></div></aside>`));
   write("fixed-text/index.html", page(`<h1>Panel</h1><aside id="over" style="position: fixed; top: 0; left: 200px; width: 100%; white-space: nowrap">This text is long, and the screen cuts it at the right edge of the view</aside>`));
-  write("scroller/index.html", page(`<h1>Scroller</h1><div data-overflow-ok style="overflow-x: auto"><table><tr><td style="min-width: 900px">A wide table in a scroller</td></tr></table></div><pre style="overflow-x:auto">a long line of code that is wider than a phone screen, in a pre that scrolls</pre>`));
+  write("scroller/index.html", page(`<h1>Scroller</h1><div data-overflow-ok style="overflow-x: auto"><table><tr><td style="min-width: 900px">A wide table in a scroller</td></tr></table></div><pre class="scroll-cue" style="overflow-x:auto; background-image: linear-gradient(#fff, #eee)">a long line of code that is wider than a phone screen, in a pre that scrolls</pre>`));
   write("broken/index.html", page(`<h1>Broken</h1><img src="missing.png" alt=""><script>console.error("bad thing")</script>`));
   write("throws/index.html", page(`<h1>Throws</h1><script>throw new Error("boom")</script>`));
   write("empty/index.html", page(``));
@@ -83,6 +85,9 @@ beforeAll(() => {
   write("clip-table/index.html", page(`<h1>Clip</h1><div id="card" style="overflow: hidden"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`));
   write("clip-text/index.html", page(`<h1>Clip</h1><div id="card" style="overflow-x: clip"><p id="line" style="${NOWRAP}">${LONG} ${LONG}</p></div>`));
   write("clip-scroller/index.html", page(`<h1>Clip</h1><div id="card" style="overflow: hidden"><div style="width: 4000px; overflow-x: auto"><p style="${NOWRAP}">${LONG} ${LONG}</p></div></div>`));
+  // A code block of a highlighter: the text is in a span in a code element in the pre that scrolls.
+  write("wide-code/index.html", page(`<h1>Wide code</h1><pre id="wide-code" style="overflow-x: auto"><code><span>${LONG} ${LONG} ${LONG} ${LONG}</span></code></pre>`));
+  write("dead-code-cue/index.html", page(`<h1>Dead cue</h1><pre class="scroll-cue" style="overflow-x: auto">${LONG} ${LONG}</pre>`));
   write("wide-table/index.html", page(`<h1>Wide table</h1><div style="overflow-x: auto"><table style="min-width: 2000px"><tr><td>${LONG} ${LONG} ${LONG}</td></tr></table></div>`));
   write("over-1px/index.html", page(`<h1>Over</h1>${fit(-3)}`));
   write("under-1px/index.html", page(`<h1>Under</h1>${fit(-0.6)}`));
@@ -91,8 +96,8 @@ beforeAll(() => {
     page(
       [
         `<h1>Fine</h1>`,
-        `<pre id="code" style="overflow-x: auto">${LONG}</pre>`,
-        `<div style="overflow: hidden"><pre id="code-in-card" style="overflow-x: auto">${LONG}</pre></div>`,
+        `<pre id="code" class="scroll-cue" style="overflow-x: auto; background-image: linear-gradient(#fff, #eee)">${LONG}</pre>`,
+        `<div style="overflow: hidden"><pre id="code-in-card" data-overflow-ok style="overflow-x: auto">${LONG}</pre></div>`,
         `<div id="hex" style="overflow-x: auto; ${NOWRAP}; font-family: monospace"><div>00000000  47 49 46 38 39 61 01 00  01 00 80 00 00 ff ff ff 00 00 00 21 f9 04 01 00 00 00 00 2c 00 00 00 00</div></div>`,
         `<nav style="overflow-x: auto; ${NOWRAP}">${LONG}</nav>`,
         `<div data-overflow-ok style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`,
@@ -111,6 +116,26 @@ beforeAll(() => {
     ),
   );
   write("404.html", page(`<h1>Not found</h1>`));
+  // The islands of Astro: an island with client:visible starts when one of its children comes into view, and then removes the
+  // attribute ssr. The island of coeval /learn/replay/ is below the first screen, and its content is wider than a phone.
+  const island = (client: string, child: string, extra = "") =>
+    `<astro-island ssr client="${client}" component-url="/_astro/${client}.js"${extra}><div class="child" ${child}>The content before the start</div></astro-island>`;
+  const start = (delay: number) =>
+    `<script>for (const island of document.querySelectorAll("astro-island[client=visible]")) new IntersectionObserver((entries, observer) => { if (!entries.some((entry) => entry.isIntersecting)) return; observer.disconnect(); setTimeout(() => { island.firstElementChild.innerHTML = '<div style="width: 900px">The journal of the replay, in one wide row</div>'; island.removeAttribute("ssr"); }, ${String(delay)}); }).observe(island.firstElementChild);</script>`;
+  const islandCss = `<style>astro-island { display: contents }</style>`;
+  write("island-below/index.html", page(`<h1>Replay</h1><div style="height: 3000px">The text above the island</div>${island("visible", "")}${start(50)}`, islandCss));
+  write(
+    "island-stuck/index.html",
+    page(
+      [
+        `<h1>Stuck</h1><div style="height: 3000px">The text above the islands</div>`,
+        island("load", ""),
+        island("visible", `style="display: none"`),
+        island("media", "", ` opts='{"name":"Menu","value":"(max-width: 1px)"}'`),
+      ].join(""),
+      islandCss,
+    ),
+  );
 });
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -155,6 +180,32 @@ describe("serve", () => {
   });
 });
 
+describe("scrollGaps", () => {
+  const code: Cut = { kind: "code", box: "pre#a", element: "pre#a", scrollWidth: 736, clientWidth: 302, text: "pnpm add" };
+  const table: Cut = { kind: "table", box: "div.card", element: "table.api", scrollWidth: 736, clientWidth: 302, text: "run", deadCue: true };
+  const clip: Cut = { kind: "clip", box: "div.x", element: "p", scrollWidth: 736, clientWidth: 302, text: "cut" };
+  const view = (page: string, width: number, scheme: "light" | "dark", cut: Cut[]): ViewResult => ({
+    page, width, scheme, ok: cut.length === 0, problems: [],
+    measure: { innerWidth: width, scrollWidth: width, height: 900, text: 400, past: [], clipped: [], cut, labels: [] } as ViewResult["measure"],
+  });
+
+  it("gives each block one time, at its smallest width, and keeps the dead cue", () => {
+    const gaps = scrollGaps({ views: [view("/", 400, "light", [code, table]), view("/", 360, "dark", [code]), view("/", 360, "light", [code, table])] });
+    expect(gaps).toEqual([
+      { page: "/", box: "pre#a", element: "pre#a", width: 360, deadCue: false },
+      { page: "/", box: "div.card", element: "table.api", width: 360, deadCue: true },
+    ]);
+  });
+
+  it("counts the same block on two pages two times", () => {
+    expect(scrollGaps({ views: [view("/", 360, "light", [code]), view("/docs/", 360, "light", [code])] })).toHaveLength(2);
+  });
+
+  it("does not count a clip, a desktop view, or a view with no measure", () => {
+    expect(scrollGaps({ views: [view("/", 360, "light", [clip]), view("/", PHONE_WIDTH, "light", [code]), { ...view("/", 360, "light", []), measure: undefined }] })).toEqual([]);
+  });
+});
+
 describe("pageSlug", () => {
   it("names the pages", () => {
     expect(pageSlug("/")).toBe("home");
@@ -178,6 +229,13 @@ describe("cutProblems", () => {
     expect(cutProblems([cut("table")], 360)).toEqual([`a table goes out of view at 360 px: table.api in div.card: content of 736 px in a box of 302 px, "runMigrations". Make the table fit, give the box the class scroll-cue, or add data-overflow-ok to the box.`]);
     expect(cutProblems([cut("clip")], 400)).toEqual([`a box cuts text at 400 px: table.api in div.card: content of 736 px in a box of 302 px, "runMigrations". Make the content fit, or add data-overflow-ok to the box.`]);
   });
+  it("names a code block in the text of its problem", () => {
+    const code: Cut = { kind: "code", box: "pre#x", element: "pre#x", scrollWidth: 736, clientWidth: 302, text: "pnpm add" };
+    expect(cutProblems([code], 360)).toEqual([`a code block goes out of view at 360 px: pre#x in pre#x: content of 736 px in a box of 302 px, "pnpm add". Make the lines fit, give the box the class scroll-cue, or add data-overflow-ok to the box.`]);
+    expect(cutProblems([{ ...code, deadCue: true }], 360)[0]).toMatch(/^a code block goes out of view at 360 px: .* The box has the class scroll-cue, but its computed style has no animation and no shade\./);
+    expect(cutProblems([code], PHONE_WIDTH)).toEqual([]);
+  });
+
   it("reports a clip at each width, and a table in a scroller only on a phone", () => {
     expect(cutProblems([cut("clip")], 1280)).toHaveLength(1);
     expect(cutProblems([cut("table")], PHONE_WIDTH - 1)).toHaveLength(1);
@@ -192,6 +250,20 @@ describe("MEASURE", () => {
   });
   it("gets a whitespace class into the page, not a bare letter", () => {
     expect(MEASURE).toContain(String.raw`replace(/\s+/g, " ")`);
+  });
+});
+
+describe("pageProbes", () => {
+  it("gives probe to the first page and each entry of probes to its page, and no probe to the other pages", () => {
+    expect(pageProbes({ pages: ["/", "/a/", "/b/"], probe: "home" })).toEqual(["home", undefined, undefined]);
+    expect(pageProbes({ pages: ["/", "/a/", "/b/"], probe: "home", probes: { "/b/": "b" } })).toEqual(["home", undefined, "b"]);
+    expect(pageProbes({ pages: ["/", "/a/"], probes: { "/": "first", "/a/": "a" } })).toEqual(["first", "a"]);
+    expect(pageProbes({ pages: ["/", "/a/"] })).toEqual([undefined, undefined]);
+  });
+
+  it("refuses an entry for a page that the check does not open, and two probes for the first page", () => {
+    expect(() => pageProbes({ pages: ["/"], probes: { "/nope/": "x" } })).toThrow("a probe names a page that the check does not open: /nope/");
+    expect(() => pageProbes({ pages: ["/", "/a/"], probe: "home", probes: { "/": "first" } })).toThrow("the first page / has two probes");
   });
 });
 
@@ -212,6 +284,35 @@ describe("runCheckCli", () => {
       expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
       expect(run.err.join("")).toContain("site-pages check:");
     }
+  });
+  it("refuses a wrong --page-probe with code 2 and tells why", async () => {
+    writeFileSync(join(root, "page-probe.js"), `check("ok", true)`);
+    const cases: [string[], string][] = [
+      [["--page-probe", "/wide/"], "--page-probe must be <page>=<file>"],
+      [["--page-probe", "=page-probe.js"], "--page-probe must be <page>=<file>"],
+      [["--page-probe", "/nope/=page-probe.js"], "a probe names a page that the check does not open: /nope/"],
+      [["--page-probe", "/wide/=no-such-file.js"], "the probe file no-such-file.js cannot be read"],
+      [["--page-probe", "/wide/=page-probe.js", "--page-probe", "/wide/=page-probe.js"], "two probes for the page /wide/"],
+      [["--probe", "page-probe.js", "--page-probe", "/=page-probe.js"], "the first page / has two probes"],
+    ];
+    for (const [extra, message] of cases) {
+      const run = io();
+      const argv = ["--url", "http://x/", "--pages", "/,/wide/", ...extra];
+      expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
+      expect(run.err.join("")).toContain(message);
+    }
+  });
+});
+
+describe("checkSite when the browser does not start", () => {
+  // Node is the browser here: it refuses the flags of Chromium and stops at once, so the launch throws.
+  it("stops the server of out, so the check ends", async () => {
+    const servers = (): number => process.getActiveResourcesInfo().filter((name) => name === "TCPServerWrap").length;
+    const before = servers();
+    const check = checkSite({ out: root, base: "/site/", pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, browser: process.execPath, timeoutMs: 10_000 });
+    await expect(check).rejects.toThrow(/the browser (stopped|did not start)/);
+    // The handle of a closed server goes some milliseconds after the close. A server that stays open does not go.
+    await expect.poll(servers, { timeout: 3000, interval: 50 }).toBe(before);
   });
 });
 
@@ -251,6 +352,55 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     const problems = (page: string) => result.views.find((view) => view.page === page)?.problems;
     expect(problems("/dead-cue/")?.join(" ")).toContain("The box has the class scroll-cue, but its computed style has no animation and no shade.");
     expect(problems("/live-cue/")).toEqual([]);
+  }, 60_000);
+
+  it("tries a view whose page does not answer again in a new browser, fails it when it hangs again, and checks the next view in a new browser", async () => {
+    // The probe blocks the page at each try, so each later call of that browser gets no reply.
+    const lines: string[] = [];
+    const result = await checkSite(options(["/", "/scroller/"], { widths: [360], schemes: ["light"], probes: { "/": "for (;;) {}" }, callMs: 2_000, log: (line) => lines.push(line) }));
+    expect(result.views).toHaveLength(2);
+    const [hung, next] = result.views;
+    expect(hung).toMatchObject({ page: "/", width: 360, ok: false });
+    expect(hung?.problems.join(" ")).toContain("the browser did not answer Runtime.evaluate in 2000 ms");
+    expect(hung?.retried?.join(" ")).toContain("the browser did not answer Runtime.evaluate in 2000 ms");
+    expect(next).toMatchObject({ page: "/scroller/", width: 360, ok: true, problems: [] });
+    expect(next?.retried).toBeUndefined();
+    expect(lines).toContain("the browser did not answer at / 360 light: the check starts a new browser and tries the view again");
+    expect(lines).toContain("the browser did not answer again at / 360 light: the check starts a new browser");
+    expect(summary(result)).toContain("1 of 2 views passed, at ");
+    expect(summary(result)).not.toContain("on a second try");
+    expect(summary(result)).toContain("| `/` | 360 | light | **fail** (retried) |");
+  }, 60_000);
+
+  it("passes a view whose page hangs only at the first try, and marks it as retried", async () => {
+    // The first answer gives a page that blocks itself after its load. Each later answer gives a good page.
+    let answers = 0;
+    const server = createServer((request, response) => {
+      if (request.url !== "/") {
+        response.writeHead(204).end();
+        return;
+      }
+      answers += 1;
+      const hang = answers === 1 ? `<script>addEventListener("load", () => setTimeout(() => { for (;;) {} }));</script>` : "";
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page(`<h1>Home</h1><p>A page</p>${hang}`, `<link rel="icon" href="data:,">`));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const lines: string[] = [];
+      const result = await checkSite({ url, pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 30_000, callMs: 2_000, log: (line) => lines.push(line) });
+      expect(result.ok).toBe(true);
+      expect(result.views).toHaveLength(1);
+      expect(result.views[0]).toMatchObject({ page: "/", width: 360, ok: true, problems: [] });
+      expect(result.views[0]?.retried?.join(" ")).toMatch(/the browser did not answer Runtime\.evaluate in 2000 ms/);
+      expect(answers).toBe(2);
+      expect(lines).toContain("the browser did not answer at / 360 light: the check starts a new browser and tries the view again");
+      expect(lines.some((line) => line.startsWith("PASS (retried) / 360 light"))).toBe(true);
+      expect(summary(result)).toContain(`1 of 1 views passed, at ${url}. 1 of them passed only on a second try, after the browser did not answer.`);
+      expect(summary(result)).toContain("| `/` | 360 | light | pass (retried) |");
+    } finally {
+      await new Promise((done) => server.close(done));
+    }
   }, 60_000);
 
   it("passes a good page and writes a screenshot of each view", async () => {
@@ -330,6 +480,16 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(at("/clip-scroller/", 360)).toContain("a box cuts text at 360 px: p in div#card");
   }, 120_000);
 
+  it("finds a code block wider than its box with no cue on a phone, and a dead cue on a code block", async () => {
+    const result = await checkSite(options(["/wide-code/", "/dead-code-cue/"], { widths: [360, 1280], schemes: ["light"] }));
+    const at = (page: string, width: number) => result.views.find((view) => view.page === page && view.width === width);
+    expect(at("/wide-code/", 360)?.problems.join(" ")).toContain("a code block goes out of view at 360 px: pre#wide-code in pre#wide-code");
+    expect(at("/wide-code/", 1280)?.problems).toEqual([]);
+    expect(at("/wide-code/", 1280)?.measure?.cut[0]).toMatchObject({ kind: "code", element: "pre#wide-code", box: "pre#wide-code" });
+    expect(at("/dead-code-cue/", 360)?.problems.join(" ")).toContain("a code block goes out of view at 360 px: pre.scroll-cue in pre.scroll-cue");
+    expect(at("/dead-code-cue/", 360)?.problems.join(" ")).toContain("The box has the class scroll-cue, but its computed style has no animation and no shade.");
+  }, 120_000);
+
   it("reports a table in a scroller on a desktop in the measure, not as a problem", async () => {
     const result = await checkSite(options(["/wide-table/"], { schemes: ["light"] }));
     const [phone, desktop] = result.views;
@@ -360,5 +520,39 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(thrown.views[0]?.problems.join("\n")).toContain("probe: the probe runs to its end (Error: no element: #missing");
     const none = await checkSite(options(["/"], { widths: [1280], schemes: ["light"], probe: `await wait(1)` }));
     expect(none.views[0]?.problems).toEqual(["the probe made no check"]);
+  }, 120_000);
+
+  it("runs the probe of each page on its page, fails the page whose probe fails, and runs no probe on a page with no entry", async () => {
+    const result = await checkSite(
+      options(["/", "/wide/", "/scroller/"], {
+        widths: [1280],
+        probe: `click("#go"); check("the button writes done", await until(() => $("#out").textContent === "done"));`,
+        probes: { "/wide/": `check("the wide block is narrow", $("#wide").offsetWidth < 500, String($("#wide").offsetWidth))` },
+      }),
+    );
+    expect(result.views.map((view) => [view.page, view.scheme, view.probe?.length ?? 0])).toEqual([
+      ["/", "light", 1],
+      ["/", "dark", 0],
+      ["/wide/", "light", 1],
+      ["/wide/", "dark", 0],
+      ["/scroller/", "light", 0],
+      ["/scroller/", "dark", 0],
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.views.filter((view) => !view.ok).map((view) => [view.page, view.problems])).toEqual([["/wide/", ["probe: the wide block is narrow (900)"]]]);
+    expect(summary(result)).toContain("| `/wide/` | 1280 | light | **fail** (probe 0/1) | probe: the wide block is narrow (900) |");
+  }, 120_000);
+
+  it("scrolls to the end before the measure, so an island below the first screen starts and its content counts", async () => {
+    const result = await checkSite(options(["/island-below/"], { schemes: ["light"] }));
+    const at = (width: number) => result.views.find((view) => view.width === width)?.problems ?? [];
+    expect(at(360).join("\n")).toMatch(/wider than the screen|past the right edge/);
+    expect(at(360).join("\n")).not.toContain("an island did not start");
+    expect(at(1280)).toEqual([]);
+  }, 120_000);
+
+  it("fails an island that does not start in the time limit, and does not wait for a hidden island or an island of another media query", async () => {
+    const result = await checkSite(options(["/island-stuck/"], { widths: [360], schemes: ["light"], islandMs: 500 }));
+    expect(result.views[0]?.problems).toEqual(["an island did not start in 500 ms after a scroll to the end: load.js (client:load)"]);
   }, 120_000);
 });

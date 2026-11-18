@@ -4,7 +4,7 @@
  * rule and each number, and this module connects the core to the page.
  */
 
-import { h, type Child } from "../chrome.ts";
+import { h, svg as s, type Child } from "../chrome.ts";
 import {
   axisChoices,
   axisTicks,
@@ -67,7 +67,6 @@ export interface ExplorerHandle {
   destroy(): void;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
 /** The most faults that the view lists. */
 const MAX_FAULTS = 20;
 /** The width of a chart with no layout, for example in a test. */
@@ -77,14 +76,6 @@ const MARGIN = { top: 10, right: 14, bottom: 42, left: 50 };
 const CHAR_WIDTH = 6.4;
 
 let mounts = 0;
-
-/** This function makes an SVG element with attributes and children. */
-function s(tag: string, attrs: Readonly<Record<string, string | number>>, ...children: readonly (Node | string)[]): SVGElement {
-  const el = document.createElementNS(SVG, tag);
-  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
-  el.append(...children);
-  return el;
-}
 
 /** The plot of a chart: the pixels of its area and of its axes. */
 interface Plot {
@@ -306,7 +297,7 @@ function surfaceChart(view: ExplorerView, panel: SurfacePanel, width: number, te
       const upper = plot.bottom - (yEdges[j + 1] as number) * height;
       const box = { x: left + gap / 2, y: upper + gap / 2, width: Math.max(0.5, right - left - gap + (gap === 0 ? 0.6 : 0)), height: Math.max(0.5, lower - upper - gap + (gap === 0 ? 0.6 : 0)) };
       const step = heatStep(band.value, range, view.log);
-      const parts = [s("rect", { ...box, class: `rx-h${step}` })];
+      const parts: SVGElement[] = [s("rect", { ...box, class: `rx-h${step}` })];
       const veil = veilOf(band.nearest);
       if (veil > 0.02) parts.push(s("rect", { ...box, class: "rx-veil", "fill-opacity": veil.toFixed(3) }));
       if (panel.cells && box.width > 34 && box.height > 18) parts.push(s("text", { class: `rx-cell-text ${step > HEAT_STEPS / 2 ? "rx-on-dark" : "rx-on-light"}`, x: box.x + box.width / 2, y: box.y + box.height / 2 + 4, "text-anchor": "middle" }, formatValue(band.value)));
@@ -507,6 +498,8 @@ function mountRecord(host: HTMLElement, record: ResponseRecord, options: Explore
   let frame = 0;
   let drawnWidth = 0;
   let view: ExplorerView | undefined;
+  // The fold of the held values that do not apply stays open or closed when the controls draw again.
+  let idleOpen = false;
 
   const controls = h("div", { class: "rx-controls" });
   const panels = h("div", { class: "rx-panels" });
@@ -595,7 +588,7 @@ function mountRecord(host: HTMLElement, record: ResponseRecord, options: Explore
       dimensionSelect("Up", "y", axisChoices(record, state, "y"), state.y, "None (a curve)", (id) => update(setAxis(record, state, "y", id))),
       dimensionSelect("Panels", "facet", facetChoices(record, state), state.facet, "One panel", (id) => update(setFacet(record, state, id))),
     );
-    const holds = holdControls(record, state).map((control) => {
+    const holdOf = (control: HoldControl): HTMLElement => {
       if (control.kind === "stops") {
         return stopSlider(control, `hold:${control.id}`, (value) => {
           state = setHold(record, state, control.id, value);
@@ -604,8 +597,15 @@ function mountRecord(host: HTMLElement, record: ResponseRecord, options: Explore
       }
       const levels = control.options.map((option) => ({ text: option.text, checked: option.value === control.value, disabled: option.disabled, reason: option.reason, choose: () => update(setHold(record, state, control.id, option.value)) }));
       return levelGroup(control.label, `hold:${control.id}`, `rx-${mount}-${control.id}`, levels, control.note);
+    };
+    // A held value that does not apply at the level of its parent goes in one closed fold, so the visitor sees first the values that change the view.
+    const holds = holdControls(record, state);
+    const idle = holds.filter((control) => !control.applies);
+    const fold = idle.length === 0 ? null : h("details", { class: "rx-idle", open: idleOpen }, h("summary", {}, `Held values that do not apply (${idle.length})`), h("div", { class: "rx-idle-list" }, ...idle.map(holdOf)));
+    fold?.addEventListener("toggle", () => {
+      idleOpen = fold.open;
     });
-    const held = holds.length === 0 ? [] : [h("p", { class: "rx-section" }, "Held values"), ...holds];
+    const held = holds.length === 0 ? [] : [h("p", { class: "rx-section" }, "Held values"), ...holds.filter((control) => control.applies).map(holdOf), ...(fold === null ? [] : [fold])];
     controls.replaceChildren(measures, axes, ...held);
     if (focused !== undefined) {
       const keyed = [...controls.querySelectorAll<HTMLElement>("[data-key]")].find((el) => el.dataset["key"] === focused);

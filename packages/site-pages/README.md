@@ -59,6 +59,8 @@ site-pages check --out dist --repo owner/name --pages /,/releases/ --probe site-
 site-pages check --url https://owner.github.io/name/
 ```
 
+Before the measure, the check scrolls each view to its end, one screen at a time, and back to the top. Thus a part that starts when it comes into view starts first. An example is an Astro island with `client:visible` below the first screen. Then the check waits until no Astro island has the attribute `ssr`, for at most 10 seconds.
+
 A view fails for each of these problems:
 
 - The page is wider than the screen, or an element goes past the right edge. An element in a box that scrolls or clips does not count here.
@@ -70,6 +72,7 @@ A view fails for each of these problems:
 - A request to the site fails, or gets a status of 400 or more.
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
+- An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
 
@@ -77,17 +80,13 @@ The text of the problem has the element, the box, the two widths, the width of t
 a table goes out of view at 360 px: table.api-table in div.table-scroll: content of 736 px in a box of 344 px, "Note". Make the table fit, give the box the class scroll-cue, or add data-overflow-ok to the box.
 ```
 
-A control fails when its label leaves out its visible text. A visitor who speaks the visible words to voice control then gets no match. The rule follows `label-content-name-mismatch` of axe-core 4.14:
+A code block gets the same problem, with the words "a code block" and "Make the lines fit".
 
-```text
-a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
-```
+The rule for a box that scrolls examines only tables and code blocks (`pre`), for these reasons:
 
-The rule for a box that scrolls examines only tables, for these reasons:
-
-- A code block, a hex view, a row of tabs and a carousel are meant to scroll, and a visitor sees that they scroll.
-- A table in a box that scrolls looks complete on a phone, with no scroll bar. The visitor does not see the last columns.
-- The class `scroll-cue` shows a fade at the edge of the box, so a table in such a box does not count. The check reads the computed style of the box. A box with the class, with no animation and no background image, counts.
+- A table or a code block in a box that scrolls looks complete on a phone, with no scroll bar. The visitor does not see the end of the lines.
+- A hex view, a row of tabs and a carousel are meant to scroll, and a visitor sees that they scroll.
+- The class `scroll-cue` shows a fade at the edge of the box. So a table or a code block in such a box does not count. The check reads the computed style of the box. A box with the class, with no animation and no background image, counts.
 - A false alarm costs more than a miss, because each false alarm needs an exception in the site.
 
 A table is `table`, `role="table"` or `role="grid"`. A desktop view has a scroll bar, so a table in a box that scrolls is not a problem there. `report.json` still shows the table in `measure.cut`.
@@ -109,6 +108,12 @@ The attribute `data-overflow-ok` marks a box that is meant to scroll or to clip.
 ```
 
 Use the attribute for a data table with many columns, a marquee or a slider. For an API table, the better fix is a layout that fits the phone.
+
+A control fails when its label leaves out its visible text. A visitor who speaks the visible words to voice control then gets no match. The rule follows `label-content-name-mismatch` of axe-core 4.14:
+
+```text
+a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
+```
 
 The check serves one site, so a request to another site of the same origin gets a 404. A page that links to other sites names their paths in a meta tag. The content is a regular expression for the full path:
 
@@ -136,9 +141,71 @@ check("the linter finds a word", await until(() => $$(".finding").length === 1),
 
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. Declare the functions of the table with `declare const`, and add `export {};` at the end, so the file is a module. `probeScript` does the same operation for a script of your own.
 
-The check runs the probe on the first page, in the first scheme, at each width. The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view passes, 1 when a view fails, and 2 for an incorrect command line.
+The check runs the probe on the first page, in the first scheme, at each width.
+
+To probe other pages, give `--page-probe <page>=<file>` one time for each page, for example `--page-probe /structures/=structures-probe.ts`. A page with no probe has none. The first page takes `--probe` or `--page-probe`, not both. In `checkSite`, the option `probes` is the same map, from a page to the code of its probe.
+
+The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view passes, 1 when a view fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
+
+The browser starts with no graphics card, and it draws WebGL in software (`--enable-unsafe-swiftshader`). Thus a page with a 3D picture shows the same picture on Windows, on macOS and on Linux.
+
+## The site bar
+
+The command `site-pages bar` writes one shared bar into each HTML page of a built site. The bar comes first in the body of each page.
+
+```sh
+site-pages bar --out dist --repo owner/name --pages "Demo=demo/,Docs=docs/" --site-pages --npm @owner/name
+```
+
+- The bar has the portfolio of the owner and the name of the site. The name links to the home.
+- It has a link to the home, to each page of `--pages`, and to Releases and Status with `--site-pages`. The link of the current page has `aria-current="page"`.
+- It also links to the repository on GitHub, and to npm with `--npm`.
+- The bar takes the place of the header of the Releases page and the Status page.
+- Its CSS has its own class names, so the CSS of the site does not change the bar. It follows the light and the dark scheme. Its rows wrap at 360 px.
+- The command can start two times on one folder. The second start gives the same pages.
+
+In `reusable-pages.yml`, the input `site-bar: true` starts the command before the upload. Then `site-pages nav --require-bar` crawls the built site, and a failure stops the deploy.
+
+## The scroll cue of the built pages
+
+The command `site-pages cue` changes each code block (`pre`) of each HTML page of a built site. Each block gets the class `scroll-cue` and a place in the tab order. It also writes the style `scroll-cue.css` into each changed page.
+
+```sh
+site-pages cue --out dist
+```
+
+- A code block that is wider than its box shows a fade at the edge with more content. A block that is not wider shows no cue.
+- A block with `data-overflow-ok` or with the class `scroll-cue` stays as it is. The text of `script`, `style` and `textarea` does not change.
+- In a browser with no scroll timelines, a small script gives `--scroll-cue-bg` the background color of the block. Thus the block keeps the color of its theme.
+- A script of a page can make a code block in the browser, for example from Markdown. Thus a page with a script of its own also gets the style and a small script. That script gives the cue to each code block that the page makes, by the same rules.
+- A page can put a code block in a box of its own that scrolls, and give the block the width of its text. When that box holds only the block and the text is wider than the box, the script gives the box the cue.
+- The command can start two times on one folder. The second start gives the same pages.
+
+In `reusable-pages.yml`, the input `scroll-cue` (default `true`) starts the command before the site check and the upload.
+
+## The navigation of a site
+
+The command `site-pages nav` opens the home page of a site in a headless Chromium. It follows the links that the page shows, page by page, and counts the clicks from home.
+
+```sh
+site-pages nav --url https://owner.github.io/name/ --shots nav
+site-pages nav --out dist --repo owner/name --max-clicks 2
+```
+
+The command fails for each of these problems:
+
+- A page of `sitemap.xml` is more than `--max-clicks` clicks from home, or no chain of links from home reaches it.
+- A page shows no link back to home at 1280 px or at 360 px. A hidden link does not count.
+- A link to a page of the site opens a new tab. Then the back button of the browser cannot go back.
+- A link goes to a page that gives a status of 400 or more.
+- A click on a link to `releases/` or `status/` does not show the page of site-pages. A single-page application can catch the click and show its own page.
+- With `--require-bar`, a page has no shared site bar.
+
+The crawl opens at most `--max-pages` pages (default: 60). When it stops at this limit, the pages that it did not open are a "no read". A no-read is not a pass: the command fails, and `report.json` lists the pages in `unread`. The summary shows their count and their paths. In `site-audit.yml`, each no-read is a warning on the check of the pull request.
+
+The folder of `--shots` gets `report.json`, `summary.md` and screenshots of the home, the releases and the status pages, at 1280 px and 360 px.
 
 ## The freshness of a measured page
 
@@ -165,18 +232,22 @@ The gate has three rules. A fault of one rule gives the exit code 1.
 
 1. Each page names a run, and each run has an id, a link, a date and its engine versions.
 2. The data of a page is at most 3 days old (`MAX_DATA_AGE_DAYS`), or a run on newer engines is in flight. The stamp of that run is at most 3 days old, so an old stamp does not hold the gate open.
-3. The engines of the newest run are at most 1 minor version behind npm at the start of the run (`MAX_MINORS_BEHIND`). A release during a long run does not fail the gate.
+3. The engines of the newest run are at most 1 minor version behind npm at the start of the run (`MAX_MINORS_BEHIND`). A release during a long run does not fail the gate. An engine that is a package of the same repository has its version from its `package.json` at the build commit, not from npm. The gate reads each `package.json` that git tracks.
 
-Stamps that pass also show one failing case for each page, in the log of each build. A measured page must fail one day after its limit. A fixed study must fail before the date of its run. A page with no failing case gives the exit code 1, so each site that uses the gate shows that the gate holds it.
+For an engine of the same repository, a break of rule 3 is a warning for 3 days (`VERSION_GRACE_DAYS`). The 3 days start at the commit that raised the version past the limit. Then the break is a fault, and the failing case is the end of the grace. The rule starts on 2026-11-30 (`WORKSPACE_RULE_START`). Before that start, each break is a warning. In a shallow clone, the gate cannot find the commit, so a break has no grace.
+
+Stamps that pass also show one failing case for each page, in the log of each build. The case is the first time at which the gate fails on the page. A measured page must fail one day after the limit of its data. When the data is old at the start of the limit, it fails at that start. A study with no limit must fail before the date of its run. A page with no failing case gives the exit code 1, so each site that uses the gate shows that the gate holds it.
 
 Two fields of a stamp change the age rule:
 
-- `"study": true` marks a fixed study. The data has no age limit, and the rule 3 does not apply. The run names the method or the run, the date and the engine version. The stamp line tells in plain words that the page is a fixed study of that version. A page with a claim about the current engine is not a fixed study.
-- `"limit"` sets a longer age limit: `{ "days": 7, "reason": "The scan is weekly.", "workflow": ".github/workflows/scan.yml" }`. The stamp line shows the limit and the reason. The schedule of that workflow must meet the limit, or the gate fails. A limit with no schedule fails. A limit over 14 days (`MAX_LIMIT_DAYS_WITHOUT_RULING`) also needs a `ruling`, a public https link for that site.
+- `"study": true` marks a study of the versions of its runs. The rule 3 does not apply. A study has a `limit`, or it has the field `noLimit`. Each other study fails the gate.
+- `"noLimit"` is for a study that no scheduled run can refresh: `{ "reproduce": "The code of the study is gone.", "today": "The page tells of one day." }`. The first text tells why no run of the current code can reproduce the numbers. It names the subject of the study, pinned to an exact version. The second text tells why the page claims nothing about today. The stamp line shows both, and tells that the page is a fixed study of that version.
+- `"limit"` sets a longer age limit: `{ "days": 7, "reason": "The scan is weekly.", "workflow": ".github/workflows/scan.yml" }`. The stamp line shows the limit and the reason. The schedule of that workflow must meet the limit, or the gate fails. A limit with no schedule fails. A limit over 14 days (`MAX_LIMIT_DAYS_WITHOUT_RULING`) also needs a `ruling`, a public https link for that site. A study has the same line, and its limit is at most 30 days (`MAX_STUDY_LIMIT_DAYS`), also with a ruling. Each run of the study names the full `commit` of the code that ran. A monthly line has a gap of 31 days, so it fails a limit of 30.
+- `"startsAt"` in a limit is the time at which the age rule and the commit rule start. Before it, a break of these rules is a warning: `::warning::` in GitHub Actions. The start does not change the age, which is always the time of the check minus the date of the data. The schedule rule applies at once. A site removes the field at the first green read of its workflow. The gate refuses a time after 2026-12-07 (`LAST_LIMIT_START`), so each limit turns on by that date.
 
-When npm does not answer, the gate prints the rule 3 under `Not run` and does not fail. A workflow turns the gate on with the input `data-stamps` of `reusable-pages.yml`. A site with its own Pages workflow uses the action `data-stamps` of the template. The gate then runs from the template commit, so it needs no install.
+When npm does not answer for an engine that is not a package of the repository, the gate prints the rule 3 under `Not run`. It does not fail. A workflow turns the gate on with the input `data-stamps` of `reusable-pages.yml`. A site with its own Pages workflow uses the action `data-stamps` of the template. The gate then runs from the template commit, so it needs no install.
 
-`renderDataStamp(stamp)` gives the line that the page shows with its data: the run, its date, its engine versions and the run in flight.
+`renderDataStamp(stamp)` gives the line that the page shows with its data: the run, its date, its engine versions and the run in flight. The line also shows the age of the oldest run at the build.
 
 A Vite site uses the plugin `siteStamps` from `@mark1russell7/site-pages/vite`. Give the stamps, or a function that reads them from the record of the run. The plugin replaces `<!-- data-stamp -->` in each measured page. It also adds `data-stamps.json` to the built site. So the page and the gate read one record:
 
@@ -216,6 +287,20 @@ For a monorepo with one version for all its packages, give `--group` and the nam
 - A mark on a release with no break.
 
 The option `from` leaves out older sections. The option `fixedGroup` passes a section with no change or with only PATCH changes, because its raise comes from another package of the group.
+
+### The changelog gate
+
+The command `build` reads each changelog with `changelogReading`. A repository puts the oldest version of its gate in its root `package.json`:
+
+```json
+{ "sitePages": { "changelogFrom": "0.1.0" } }
+```
+
+- With the field, a fault in a section of that version or newer stops the build with code 1. The error names each section and its fault.
+- Without the field, the build gives a warning with the count of the sections with a fault, and it does not fail.
+- In both cases, `status.json` holds the reading in the field `changelog`, and the Status page shows the count. A reader of all the sites can thus list each repository, also a repository with no gate.
+
+To join the gate, a repository adds the field with no change to its code. Older sections can follow older habits, so the repository picks the first version that has no fault.
 
 `sectionMarksBreak(section)` tells if the text of a section marks a break. The marks are the heading `### Breaking` and the words "has breaking changes". A page that counts breaks uses this function.
 
@@ -366,7 +451,7 @@ The functions of the command are also in the package:
 | `versionCommitTime(repoDir, file)` | The time of the commit that set the version of a `package.json`, for the version in flight |
 | `changelogVersions(markdown)` | The versions of the headings of a changelog |
 | `readStatusBoard(options)` | The status data of a repository on disk, with GitHub |
-| `githubReleases`, `githubOpenWork`, `npmPublishTimes` | The data of one source. After an error, each function gives `{ available: false, reason }`. It does not throw. |
+| `githubReleases`, `githubOpenWork`, `githubGreenRun`, `githubReleaseLag`, `npmPublishTimes` | The data of one source. After an error, each function gives `{ available: false, reason }`. It does not throw. |
 | `renderReleasesPage(releases, options)`, `renderStatusPage(data, options)` | The HTML of a page |
 | `timelineLayout(releases, { width })` | The positions of the marks of the timeline |
 
@@ -410,15 +495,23 @@ import "@mark1russell7/site-pages/scroll-cue.css";
 <pre class="scroll-cue">pnpm add @mark1russell7/site-pages</pre>
 ```
 
-The class sets `overflow-x: auto` and the background color of the box. Set `--scroll-cue-bg` to the background color of the box. In a browser with no scroll timelines, `--scroll-cue-shade` is the color of the shade:
+The class sets `overflow-x: auto`. A browser with scroll timelines keeps the background of the box, so a code block keeps the color of its theme. A browser with no scroll timelines gets the background color `--scroll-cue-bg` and a shade of the color `--scroll-cue-shade`. Set `--scroll-cue-bg` to the background color of the box:
 
 ```css
-.code {
+.code.scroll-cue {
   --scroll-cue-bg: var(--code-bg);
 }
 ```
 
-Markdown has no way to set the class of a table. For a Markdown page, add the plugin `rehypeScrollCue` of the entry `@mark1russell7/site-pages/vite`. It gives the class, a tab stop and a label to each table:
+The rule that sets `--scroll-cue-bg` must be more specific than `.scroll-cue`, which sets the default `Canvas`. The command `site-pages cue` puts its style last in `<head>`. Thus a rule with only `pre` or `.code` loses, and the fade gets the wrong color.
+
+The fades run on a scroll timeline (`animation-timeline: scroll(self inline)`). In Chromium, `document.getAnimations()` gives each fade as a running animation with one iteration, and the fade does not end. A test that waits for the end of each animation, for example before an axe check of the contrast, then stops at its time limit. Such a test must skip each animation whose timeline is not `document.timeline`:
+
+```ts
+const running = document.getAnimations().filter((a) => a.timeline === document.timeline && a.playState === "running");
+```
+
+Markdown has no way to set the class of a table or a code block. For a Markdown page, add the plugin `rehypeScrollCue` of the entry `@mark1russell7/site-pages/vite`. It gives the class and a tab stop to each table and each code block. A table also gets a label. A code block keeps a tab stop that it has:
 
 ```js
 import { rehypeScrollCue } from "@mark1russell7/site-pages/vite";
@@ -433,12 +526,18 @@ The entry `@mark1russell7/site-pages/chrome` has small helpers for the script of
 | Function | Operation |
 | --- | --- |
 | `h(tag, attrs, ...children)` | Makes an element. The attribute `class` sets the class name. `false`, `null` and `undefined` give no attribute and no child. |
+| `svg(tag, attrs, ...children)` | Makes an SVG element, with the rules of `h`. The attribute `class` sets the attribute `class`. |
 | `byId(id)` | Gives the element with the ID. It throws when the page has no such element. |
 | `setupTheme(button, storageKey)` | Makes a theme button: auto, light, dark, in turn. It sets `data-theme` on the `html` element and keeps the choice in `localStorage`. |
 | `currentTheme()`, `nextTheme(storageKey)`, `applyTheme(theme, storageKey)` | Read the theme, set the next theme, or set one theme. A site with its own button, for example a React component, uses them. |
 | `copyText(button, text, options)` | Copies a text. The button shows "Copied" or "Copy failed" for 1600 ms. |
 | `copyToClipboard(text)` | Copies a text with the Clipboard API, else with `document.execCommand`. It gives `true` after a copy. |
 | `showBuild(element, build, repository)` | Adds "Version 1.2.3, build abc1234 of 2026-11-03" to an element. The commit is a link to GitHub. |
+| `new Segmented(container, choices, current, onChange, axis)` | Makes a radio group with one focus stop. The arrow keys select the next button and move the focus to it. `set(value)` changes the value with no event. |
+| `rovingIndex(key, index, count, axis)` | Gives the index after an arrow key, with a wrap at each end. A tab list or a list of results uses it. |
+
+Put the role and the label of the group on the container, for example `<div role="radiogroup" aria-label="Unit">`. The axis `horizontal` uses only the left and right arrows, and `vertical` uses only the up and down arrows. The default `both` uses the four arrows.
+Add the class `sp-choices` of `demo.css` to the container. Then the buttons show as a row, and the button of the value shows as chosen.
 
 ```ts
 import { byId, copyText, h, setupTheme } from "@mark1russell7/site-pages/chrome";
@@ -459,6 +558,48 @@ The theme `auto` removes `data-theme`, and the CSS of the site then obeys `prefe
   } catch {}
 </script>
 ```
+
+## The parts of a live demo
+
+A home page shows the package at work: a visitor types or clicks, and the page shows the result of the real functions. The entry `@mark1russell7/site-pages/demo` has the parts that each demo uses. Like `./chrome`, it imports no Node.js module. The file `@mark1russell7/site-pages/demo.css` has their style.
+
+| Function | Operation |
+| --- | --- |
+| `examples(row, items, pick)` | Fills a row with one button for each example `[label, value]`. A click starts `pick` with the value. |
+| `verdict(pass, title, ...reason)` | Makes the line of a verdict: a check or a cross, a title in bold and a reason. The mark has the label "Pass" or "Fail". |
+| `setField(field, value)` | Sets the value of a field and sends an `input` event, as typing does. |
+| `markedText(parts, label)` | Shows a text in a box, with a `mark` element on each part with `hit`. `partsAt` and `partsOf` of `@mark1russell7/text/parts` give the parts. |
+
+The style gives these classes:
+
+| Class | Element |
+| --- | --- |
+| `sp-demo` | A section of the page with one demo. |
+| `sp-field` | A label with its input, its text box or its range. Put the text of the label in a `span`. |
+| `sp-pair` | Two or three fields side by side. On a phone, they are in one column. |
+| `sp-examples` | The row of `examples`. A button with `aria-pressed="true"` shows as chosen. |
+| `sp-choices` | A row of choices, for example a radio group. The button with `aria-checked="true"` shows as chosen. |
+| `sp-cards`, `sp-card` | One card for each version of a result. |
+
+```ts
+import "@mark1russell7/site-pages/demo.css";
+import { byId } from "@mark1russell7/site-pages/chrome";
+import { examples, markedText, setField, verdict } from "@mark1russell7/site-pages/demo";
+import { partsOf } from "@mark1russell7/text/parts";
+
+const input = byId<HTMLInputElement>("find");
+const result = byId("result");
+const show = (): void => {
+  const parts = partsOf("Is 1+1=2? Yes.", input.value);
+  const found = parts.some((part) => part.hit);
+  result.replaceChildren(verdict(found, found ? "Found:" : "Not found:", `the text has "${input.value}".`), markedText(parts, "The text"));
+};
+input.addEventListener("input", show);
+examples(byId("find-examples"), [["A question", "1+1=2?"], ["A word", "Yes"]], (value) => setField(input, value));
+show();
+```
+
+The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
 
 ## The measures of a site
 
@@ -481,24 +622,36 @@ interface KpiFile {
   project: string;
   at: string; // the ISO time of the data in UTC, never the time of the build
   commit: string; // the full commit of the build
-  measures: Array<{ id: string; value: number; unit?: string; at?: string; notCounted?: string }>;
+  measures: Array<{ id: string; value: number; unit?: string; at?: string; notCounted?: string; targets?: Array<{ value: number; by: string }> }>;
   engines?: Array<{ name: string; version: string }>; // the Status page shows them
 }
 ```
 
 - Give `at` from the record of the data. The writer has no default for this field, because a build time hides old data.
 - Give `at` on a measure when its data is from another time than the file. The Status page then shows a date for each measure.
+- Give `targets` on a measure with a plan. Each target has a value of 0 or more and a date `by` as `YYYY-MM-DD`. The dates go up from the first target to the last. The Status page shows the first target on or after the date of the data, with the unit of the measure. Without such a target, it shows the last target with the word "(past)".
 - Give `notCounted` on a count of faults, for example a count of old text. The text names what the count does not read, so a 0 does not seem to tell more than it measured. The Status page shows the text.
 - Without `commit`, the plugin takes `GITHUB_SHA`, else the head of the repository.
-- A fault in the data stops the build, and the old site stays. A fault is a wrong form, a value that is not finite, a repeated id or a time after the check. The time rules apply to the file and to each measure.
+- A fault in the data stops the build, and the old site stays. A fault is a wrong form, a value that is not finite, a repeated id, a time after the check or a wrong target. The time rules apply to the file and to each measure.
 - A site with no Vite build calls `writeKpi(out, input)` from the root entry, before `site-pages build`.
 - `site-pages build` reads the file from the output folder. It adds the file to `data/status.json`, and the Status page shows the measures, the data date and the engines.
+
+Two functions read a measure from GitHub at the build. Each result has the `at` of its data. Without a token, the result has only a reason, so leave the measure out.
+
+| Function | Measure |
+| --- | --- |
+| `githubGreenRun({ owner, repo, token, workflow })` | The scheduled runs of a workflow that passed in a row, from the newest run |
+| `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. The last entry that matches a file decides. |
 
 ## The shell of a site
 
 The shell is the part of a page that is not its content. The package has two parts of the shell, and each part is optional.
 
 The entry `@mark1russell7/site-pages/vite` is for `vite.config.ts`. The plugin `siteShell` sets `base` from `SITE_BASE`, sets `build.target` to `es2022`, defines `__BUILD__`, and adds the theme script to the `head` of each HTML page.
+
+The plugin also adds an icon link to each HTML page with no icon link. Without an icon link, the browser asks for `/favicon.ico`. A project site on GitHub Pages has no such file, so the console shows a 404 error. The option `icon` sets the `href` of the icon. The value `false` adds no icon.
+
+The releases page and the status page have the same icon. `PageOptions.icon` sets its `href`. The root entry exports `SITE_ICON_HREF`, `iconLink(href)` and `hasIconLink(html)`, for a page without the plugin.
 
 ```ts
 import { defineConfig } from "vite";
@@ -521,7 +674,7 @@ showBuild(byId("build"), __BUILD__, "owner/my-site");
 
 | Export of `./vite` | Operation |
 | --- | --- |
-| `siteShell({ themeKey, packageFile })` | Makes the plugin. A `base` or a `build.target` in the config of the site has priority. |
+| `siteShell({ themeKey, packageFile, icon })` | Makes the plugin. A `base` or a `build.target` in the config of the site has priority. |
 | `siteStamps(input)` | Makes the plugin of the data stamps of a site. |
 | `themeScript(storageKey)` | Gives the text of the theme script, for a page without the plugin. |
 | `siteBase(env)` | Gives `SITE_BASE` with one `/` at the end, or `/`. |
@@ -566,6 +719,7 @@ The explorer obeys these rules:
 
 - **A bad record.** The explorer reads a record only through `parseResponseRecord`. It shows each fault with its path, and it does not throw.
 - **Conditions.** A dimension with `when` has its parent at a level inside `when`. The controls disable a choice that a view refuses, and they tell why.
+- **Held values that do not apply.** A held dimension whose parent is at an other level goes in one closed fold, after the held values that change the view. The fold tells their count, and it stays open or closed when the view changes.
 - **The band.** The band shows `low` to `high`. It fades with the distance from the nearest measured point.
 - **The time of a surface.** The field `nearest` reads each point at each place. So `planSteps` bounds the grid from the point count before the call. After a surface that passes the budget, `nextStepsCap` makes the next grid smaller.
 - **A table model.** A table model has no smooth surface, so the view shows cells.

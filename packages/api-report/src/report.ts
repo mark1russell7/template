@@ -8,6 +8,14 @@
  * report has no comments and no private members. Thus a change of a comment or of a private field
  * does not change it.
  *
+ * A bundler gives a shared chunk a hash in its name, and the hash changes with the bundler and with
+ * private code. The report gives each such file a label without the hash, so an update of a tool does
+ * not change the report. A changed declaration in a chunk still changes the report. With the option
+ * `entriesOnly`, a declaration in a chunk is an error.
+ *
+ * The heading of an entry does not give a count of names. Two pull requests that each add a name
+ * change different lines, so they do not conflict on a count.
+ *
  * The text is the same on Windows and on Linux. The line ends
  * are LF, the paths use `/`, and the sort does not use the locale.
  */
@@ -25,6 +33,83 @@ export interface ReportOptions {
   readonly manifest?: Manifest;
   /** The command that the header names, for example `api-report` or `node scripts/api-report.mjs`. */
   readonly tool?: string;
+  /**
+   * When true, each declaration of the report is in the declaration file of an entry. A declaration in a
+   * different file, for example a chunk of a bundler, is an error. The default is false.
+   */
+  readonly entriesOnly?: boolean;
+}
+
+/** The most names of one file in the error of the option `entriesOnly`. */
+const SHOWN_NAMES = 3;
+
+/**
+ * This function gives the error of the option `entriesOnly`. `outside` has the names of each file that
+ * is not the declaration file of an entry, by the label of the file.
+ */
+function entriesOnlyError(packageName: string, outside: ReadonlyMap<string, ReadonlySet<string>>): Error {
+  const files = [...outside].sort(([a], [b]) => byCode(a, b)).map(([file, names]) => {
+    const sorted = [...names].sort(byCode);
+    const more = sorted.length - SHOWN_NAMES;
+    return `${file} (${sorted.slice(0, SHOWN_NAMES).join(", ")}${more > 0 ? ` and ${more} more` : ""})`;
+  });
+  return new Error(
+    `The report of ${packageName} has declarations in files that are not the declaration file of an entry (the option entriesOnly): ${files.join(", ")}. ` +
+      "Export each name from an entry of the exports field, or change the config of the bundler.",
+  );
+}
+
+/**
+ * The name of a chunk of a bundler: a stem, a hyphen, a hash of 8 characters and the extension of a
+ * declaration file. For example `html-o5bDHjNi.d.mts`.
+ */
+const CHUNK_NAME = /^(.+)-([A-Za-z0-9_-]{8})(\.d\.[cm]?ts)$/;
+
+/** A hash of a module path in a text, before its extension. It only sorts chunks that have one stem. */
+const HASH_IN_TEXT = /-[A-Za-z0-9_-]{8}(?=\.(?:d\.)?[cm]?[jt]s\b)/g;
+
+/**
+ * This function gives the stem and the extension of the name of a chunk, or null. A tail of small
+ * letters and hyphens is a word (`route-resolver.d.ts`), so the name stays. The hash of a chunk has only
+ * such characters in approximately 1 of 1,000 builds: then the report shows that hash until the next build.
+ */
+function chunkOf(name: string): { readonly stem: string; readonly extension: string } | null {
+  const match = CHUNK_NAME.exec(name);
+  if (match === null || /^[a-z-]+$/.test(match[2] ?? "")) return null;
+  return { stem: match[1] ?? "", extension: match[3] ?? "" };
+}
+
+/** This function gives the name of a declaration file without its extension: a module path holds that part. */
+const chunkStem = (file: string): string => basename(file).replace(/\.d\.[cm]?ts$/, "");
+
+/**
+ * This function gives the label of each chunk in `files`, by its path: `html.chunk.d.mts`, and then
+ * `html.chunk2.d.mts` for a second chunk of that stem. Chunks of one stem sort by their text without
+ * hashes, so the order does not depend on a hash. A file in `kept` is an entry, and keeps its name. A
+ * label does not take the name of a file that exists.
+ */
+function chunkLabels(files: readonly string[], kept: ReadonlySet<string>): ReadonlyMap<string, string> {
+  const groups = new Map<string, { readonly file: string; readonly stem: string; readonly extension: string; readonly text: string }[]>();
+  for (const file of files) {
+    const chunk = kept.has(file) ? null : chunkOf(basename(file));
+    if (chunk === null) continue;
+    const key = join(dirname(file), `${chunk.stem}${chunk.extension}`);
+    const text = readFileSync(file, "utf8").replace(HASH_IN_TEXT, "");
+    groups.set(key, [...(groups.get(key) ?? []), { file, ...chunk, text }]);
+  }
+  const labels = new Map<string, string>();
+  for (const [, group] of [...groups].sort(([a], [b]) => byCode(a, b))) {
+    let number = 1;
+    for (const { file, stem, extension } of group.sort((a, b) => byCode(a.text, b.text) || byCode(a.file, b.file))) {
+      let label: string;
+      do {
+        label = join(dirname(file), `${stem}.chunk${number === 1 ? "" : number}${extension}`);
+        number += 1;
+      } while (existsSync(label));
+      labels.set(file, label);
+    }
+  }
+  return labels;
 }
 
 /** The binding of an exported name. */
@@ -177,12 +262,49 @@ export const HEADER_LINES = 5;
  * entry, the bins of the manifest, and then the declaration of each name.
  */
 export function apiReport(packageName: string, root: string, entries: readonly Entry[], options: ReportOptions = {}): string {
+  return documentedReport(packageName, root, entries, options).text;
+}
+
+/** The report of a package, and the doc comments that the report does not have. */
+export interface DocumentedReport {
+  /** The name of the package. */
+  readonly packageName: string;
+  /** The text of the report, as `apiReport` gives it. */
+  readonly text: string;
+  /** The text of the doc comment of each declaration of the report, by its key. A declaration without a doc comment has no item. */
+  readonly docs: ReadonlyMap<string, string>;
+}
+
+/**
+ * This function gives the report of `apiReport`, and the doc comment of each declaration of the report.
+ *
+ * @throws Error when the option `entriesOnly` is true, and a declaration is not in the declaration file of an entry
+ */
+export function documentedReport(packageName: string, root: string, entries: readonly Entry[], options: ReportOptions = {}): DocumentedReport {
   const manifest = options.manifest ?? {};
   const reader = new Reader(root, manifest);
-  const path = (file: string): string => relativePath(root, file);
+  const entryFiles = entries.flatMap((entry) => (entry.types === undefined ? [] : [resolve(root, entry.types)])).filter((file) => existsSync(file));
+  const entrySet = new Set(entryFiles);
+  const labels = chunkLabels([...new Set(entryFiles.flatMap((file) => reader.reached(file)))], entrySet);
+  const path = (file: string): string => relativePath(root, labels.get(file) ?? file);
+  /** The names of the report in each file that is not the declaration file of an entry, by the label of the file. */
+  const outside = new Map<string, Set<string>>();
+  /** This function keeps a name of the report in `file` for the option `entriesOnly`. */
+  const noteOutside = (file: string, name: string): void => {
+    if (options.entriesOnly !== true || entrySet.has(file)) return;
+    const shown = path(file);
+    outside.set(shown, (outside.get(shown) ?? new Set()).add(name));
+  };
+  /** This function replaces the name of each chunk in a text with its label: a declaration can name a chunk in `import("./x")`. */
+  const plain = (text: string): string => {
+    let result = text;
+    for (const [file, label] of labels) result = result.replaceAll(chunkStem(file), chunkStem(label));
+    return result;
+  };
   const keyOf = (binding: Binding): string =>
     binding.kind === "declaration" ? `${path(binding.file)}#${binding.local}` : binding.kind === "namespace" ? `${path(binding.file)}#*` : `${binding.module}#${binding.name}`;
   const declarations = new Map<string, string>();
+  const docs = new Map<string, string>();
   const lines = header(packageName, options.tool ?? DEFAULT_TOOL);
   if (entries.every((entry) => entry.types === undefined)) {
     lines.push("", "This package has no type declarations: no entry of its package.json gives a .d.ts file.");
@@ -194,8 +316,13 @@ export function apiReport(packageName: string, root: string, entries: readonly E
       const key = keyOf(binding);
       const isType = typeOnly || binding.typeOnly;
       lines.push(`${isType ? "type " : ""}${prefix}${name}: ${key}${binding.kind === "declaration" ? "" : ` (${binding.kind})`}`);
+      if (binding.kind === "declaration") noteOutside(binding.file, binding.local);
+      else if (binding.kind === "namespace") noteOutside(binding.file, `* as ${prefix}${name}`);
       if (binding.kind === "declaration" && !declarations.has(key)) {
-        declarations.set(key, (reader.info(binding.file).locals.get(binding.local) ?? []).join("\n"));
+        const info = reader.info(binding.file);
+        declarations.set(key, plain((info.locals.get(binding.local) ?? []).join("\n")));
+        const doc = info.docs.get(binding.local);
+        if (doc !== undefined) docs.set(key, doc);
       }
       // The names of a namespace are part of the API: `ns.name`
       if (binding.kind === "namespace" && !parents.has(binding.file)) {
@@ -215,15 +342,16 @@ export function apiReport(packageName: string, root: string, entries: readonly E
     const file = resolve(root, entry.types);
     if (!existsSync(file)) throw new Error(`${entry.subpath}: ${entry.types} is missing. Build the package first.`);
     const bindings = reader.exportsOf(file);
-    lines.push("", `## ${entry.subpath} (${path(file)}): ${bindings.size} names`, "");
+    lines.push("", `## ${entry.subpath} (${path(file)}): names`, "");
     names(bindings, "", new Set([file]), false);
     // The ambient declarations of each file that the entry reaches
     const ambient: string[] = [];
     for (const reached of reader.reached(file)) {
       for (const [label, statements] of reader.info(reached).ambient) {
-        const key = `${path(reached)}#${label}`;
+        const key = plain(`${path(reached)}#${label}`);
+        noteOutside(reached, label);
         ambient.push(key);
-        if (!declarations.has(key)) declarations.set(key, statements.join("\n"));
+        if (!declarations.has(key)) declarations.set(key, plain(statements.join("\n")));
       }
     }
     for (const key of ambient.sort(byCode)) lines.push(`ambient: ${key}`);
@@ -237,7 +365,8 @@ export function apiReport(packageName: string, root: string, entries: readonly E
     lines.push("", "## Declarations");
     for (const key of [...declarations.keys()].sort(byCode)) lines.push("", `### ${key}`, declarations.get(key) ?? "");
   }
-  return `${lines.join("\n")}\n`;
+  if (outside.size > 0) throw entriesOnlyError(packageName, outside);
+  return { packageName, text: `${lines.join("\n")}\n`, docs };
 }
 
 /** The options of the report of a package folder. */
@@ -246,12 +375,23 @@ export interface PackageReportOptions {
   readonly tool?: string;
   /** When true (the default), the fields of `publishConfig` replace the fields of the source, as pnpm publishes them. */
   readonly publishConfig?: boolean;
+  /** When true, each declaration of the report is in the declaration file of an entry. Refer to `ReportOptions`. The default is false. */
+  readonly entriesOnly?: boolean;
 }
 
 /** This function gives the report of the package in the folder `dir`. */
 export function packageReport(dir: string, options: PackageReportOptions = {}): string {
+  return documentedPackageReport(dir, options).text;
+}
+
+/** This function gives the report of the package in the folder `dir`, and the doc comment of each declaration of the report. */
+export function documentedPackageReport(dir: string, options: PackageReportOptions = {}): DocumentedReport {
   const source = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
   const manifest = options.publishConfig === false ? source : publishedManifest(source);
   const name = typeof manifest.name === "string" ? manifest.name : basename(dir);
-  return apiReport(name, dir, entriesOf(manifest, dir), { manifest, ...(options.tool === undefined ? {} : { tool: options.tool }) });
+  return documentedReport(name, dir, entriesOf(manifest, dir), {
+    manifest,
+    ...(options.tool === undefined ? {} : { tool: options.tool }),
+    ...(options.entriesOnly === undefined ? {} : { entriesOnly: options.entriesOnly }),
+  });
 }

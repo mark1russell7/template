@@ -1,3 +1,7 @@
+# DEPRECATED: use the action .github/actions/security-scan. It runs the same scans in one job, so a run asks for one
+# runner, not four (CI.md, "Security"). This workflow stays for the repositories that pin it. A later release of
+# the template removes it.
+#
 # The shared security scans of the repositories of mark1russell7 (CI.md).
 #
 # The workflow has three jobs. On a pull request, a job fails only for a new finding at or above the
@@ -26,7 +30,6 @@
 #         security-events: write
 #         actions: read
 #
-# The template itself calls it by the local path, so each pull request of the template tests it.
 name: Reusable security
 
 on:
@@ -138,7 +141,7 @@ jobs:
         if: github.event_name == 'pull_request'
         # osv-scanner fails when it finds a vulnerability. The step "Compare" reads the results.
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --format=json
@@ -152,7 +155,7 @@ jobs:
       - name: Scan the pull request
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --format=json
@@ -251,7 +254,7 @@ jobs:
         if: github.event_name != 'pull_request'
         # osv-scanner fails when it finds a vulnerability. These findings go to the Security tab.
         continue-on-error: true
-        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
             --format=sarif
@@ -270,7 +273,7 @@ jobs:
 
       - name: Upload the results to code scanning
         if: github.event_name != 'pull_request'
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: osv.sarif
           category: osv-scanner
@@ -337,14 +340,14 @@ jobs:
 
       - name: Initialize CodeQL
         if: steps.languages.outputs.languages != ''
-        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           languages: ${{ steps.languages.outputs.languages }}
           build-mode: ${{ inputs.codeql-build-mode }}
 
       - name: Analyze
         if: steps.languages.outputs.languages != ''
-        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           # A pull request uploads nothing. The step "Fail on new alerts" examines its results.
           upload: ${{ github.event_name == 'pull_request' && 'never' || 'always' }}

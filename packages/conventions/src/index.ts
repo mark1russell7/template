@@ -8,6 +8,8 @@
  * conventions check
  * conventions fix
  * conventions --list
+ * conventions pre-push origin
+ * conventions hook install
  * ```
  */
 export { defaultOptions, parseConfig, type ConventionsConfig, type RuleConfig } from "./config.ts";
@@ -23,6 +25,7 @@ export {
   parseJsonc,
   readJsonc,
   replaceLine,
+  RULE_WARN_DAYS,
   runGit,
   specifiersOf,
   type AuditSource,
@@ -39,24 +42,36 @@ export {
 } from "./rule.ts";
 export {
   apiReportScript,
+  coverageProvider,
   cuePreset,
+  exportsRequire,
   gateTrigger,
+  homeModule,
   homePackage,
   licenseFile,
   mainCheck,
   noBuildOutput,
   noLocalPaths,
+  packNoBuildinfo,
   pagesAfterRelease,
   pagesSite,
   pinnedGitDeps,
   pipeFails,
+  jobFails,
   gateAfterCancel,
+  playwrightInstall,
+  publishTextSafe,
   pushMainOnly,
   releaseFiles,
   requiredScripts,
   roadmapParses,
   RULES,
   runnerBudget,
+  securityOneJob,
+  serviceRunMain,
+  setupCue,
+  sharedCi,
+  siteCheckInCi,
   sourceMain,
   testsRequired,
   trustPolicy,
@@ -65,17 +80,57 @@ export {
   typedFiles,
   typedScripts,
   unreleasedChange,
+  versionTitle,
+  workflowParses,
   workspaceProtocol,
 } from "./rules/index.ts";
-export { DEFAULT_ALLOWED, HOME_PATTERNS } from "./rules/no-local-paths.ts";
+export {
+  DEFAULT_ALLOWED,
+  HOME_PATTERNS,
+  invalidPatternBreaks,
+  PRIVATE_NAMES_FILE_CONFIG,
+  PRIVATE_NAMES_FILE_VARIABLE,
+  PRIVATE_PATTERNS_VARIABLE,
+  privateNamesFile,
+  privateNamesFiles,
+  privatePatterns,
+  privateTextBreaks,
+  type PrivatePattern,
+  type PrivateSources,
+  type TextBreakOptions,
+} from "./rules/no-local-paths.ts";
+export {
+  firstNameMatch,
+  isAllowedHit,
+  isCommonUse,
+  lineNameHit,
+  lineNameHits,
+  mergePrivateNames,
+  nameMatches,
+  parsePrivateNames,
+  pathNameHit,
+  PRIVATE_NAME_LIST,
+  PrivateNameListError,
+  type AllowedHit,
+  type LinePlace,
+  type NameHit,
+  type NameRule,
+  type PrivateNameList,
+} from "./private-names.ts";
+export { HOOK_MARKER, installHook, NO_READ_LINE, PRE_PUSH_HOOK, prePush, type HookOptions, type PrePushOptions } from "./pre-push.ts";
 export { hasImportMetaMain, REAL_COMPARE } from "./rules/main-check.ts";
 export { roadmapOfLine } from "./rules/roadmap-parses.ts";
 export { repositoryOfRemote, scheduleMinute } from "./rules/runner-budget.ts";
-export { declaredName, messageOf, repoOf, signaturesOf } from "./rules/home-package.ts";
+export { declaredName, messageOf, repoOf, reposOf, signaturesOf } from "./rules/home-package.ts";
+export { moduleMessage, modulesOf, moduleUses, type HomeModule, type ModuleUse } from "./rules/home-module.ts";
 export { HOME_EXPORTS } from "./home-exports.ts";
 export { authorOf, LICENSE_TEXTS, licenseFileOf, mitText, repositoryIsPublic } from "./rules/license-file.ts";
+export { GITHUB_YAML, yamlFaults, type YamlFault } from "./rules/workflow-parses.ts";
 export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.ts";
 export { ACTIONS_COMMIT, convertGate, prPathFilters, summaryName, type PathFilter } from "./rules/gate-trigger.ts";
+export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
+export { SERVICE_PACKAGE, runCalls } from "./rules/service-run-main.ts";
+export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
 export { isGitSpecifier, isPinned } from "./rules/pinned-git-deps.ts";
 export { isSourcePath, pathsOf } from "./rules/source-main.ts";
 export { STRICT_OPTIONS } from "./rules/cue-preset.ts";
@@ -84,7 +139,9 @@ export { IGNORE_AFTER, TRAIN_SCOPES } from "./rules/trust-policy.ts";
 export { configsOfScript, scriptsOf } from "./rules/typed-files.ts";
 export { lockedVersions, minorOf, publishedMinorRule, reachOf, type Minor } from "./rules/published-minor.ts";
 export { NPM_REGISTRY, npmLookup, SHIPPED_FIELDS, UNSHIPPED_FILES, unreleasedChangeRule, type RegistryAnswer, type RegistryLookup } from "./rules/unreleased-change.ts";
-export { readWorkflow, type Workflow, type WorkflowInput, type WorkflowJob, type WorkflowStep } from "./workflow.ts";
+export { namedVersions, setVersions } from "./rules/version-title.ts";
+export { hiddenFailures, parseAdvisory, startsTests, swallowsTests, type Advisory, type HiddenFailure } from "./rules/job-fails.ts";
+export { readAction, readWorkflow, type Workflow, type WorkflowInput, type WorkflowJob, type WorkflowStep } from "./workflow.ts";
 export { blockHash, githubFetch, HOME_TIMEOUT_MS, sharedDocsRule, type HomeAnswer, type HomeFetch } from "./rules/shared-docs.ts";
 export {
   annotations,
@@ -103,6 +160,7 @@ export {
   type FixResult,
   type RuleResult,
 } from "./run.ts";
-export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, readOverlay, type Home, type HomeState } from "./map.ts";
+export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, npmDrift, npmNames, readOverlay, type Home, type HomeState, type NpmDrift, type NpmDriftKind, type NpmPresence } from "./map.ts";
 export { changelogSection, MAX_NOTES, npmUrl, releaseNotes, tagName } from "./release-text.ts";
+export { OWNERS, ownerOf, ownersOf, sharedNames, type Owner } from "./owners.ts";
 export { globFolders, globToRegExp, packageFolders, workspaceGlobs } from "./workspace.ts";
