@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkReport, httpStatusOf, missingChecks, settingsFaults, type SettingsRead } from "./ruleset-ci-ok.ts";
+import { NO_SECURITY, checkReport, httpStatusOf, missingChecks, settingsFaults, type SettingsRead } from "./ruleset-ci-ok.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -49,6 +49,13 @@ describe("checkReport", () => {
     assert.doesNotMatch(text, /\| o\/fork \|/);
   });
 
+  it("names the repositories with no security scans on one line, with no settings command for them", () => {
+    const { code, text } = checkReport([{ repo: "o/a", state: "missing", missing: [], faults: [NO_SECURITY] }]);
+    assert.equal(code, 1);
+    assert.match(text, /^Add the security scans .* to: o\/a\.$/m);
+    assert.doesNotMatch(text, /Set the settings of o\/a/);
+  });
+
   it("keeps a repository with no CI out of the count line when there is none", () => {
     const { text } = checkReport([{ repo: "o/a", state: "have", checks: ["CI OK"] }]);
     assert.doesNotMatch(text, /no CI/);
@@ -87,7 +94,7 @@ describe("checkReport", () => {
 });
 
 describe("settingsFaults", () => {
-  const ok: SettingsRead = { fork: false, required: ["CI OK"], workflows: [".github/workflows/ci.yml", ".github/workflows/pages.yml"], hasPages: true, sbom: 200 };
+  const ok: SettingsRead = { fork: false, required: ["CI OK"], workflows: [".github/workflows/ci.yml", ".github/workflows/pages.yml", ".github/workflows/security.yml"], hasPages: true, sbom: 200 };
 
   it("finds no fault for a repository with each setting", () => {
     assert.deepEqual(settingsFaults(ok), { faults: [], unread: [] });
@@ -98,6 +105,12 @@ describe("settingsFaults", () => {
     assert.deepEqual(settingsFaults({ ...ok, required: [], workflows: [] }).faults, []);
   });
 
+  it("gives a fault for a repository with ci.yml and no security.yml, and none with no CI", () => {
+    assert.deepEqual(settingsFaults({ ...ok, workflows: [".github/workflows/ci.yml"] }).faults, [NO_SECURITY]);
+    assert.deepEqual(settingsFaults({ ...ok, workflows: [".github/workflows/pages.yml"] }).faults, []);
+    assert.deepEqual(settingsFaults({ ...ok, fork: true, workflows: [".github/workflows/ci.yml"] }).faults, []);
+  });
+
   it("finds the dependency graph off at HTTP 404, and gives another answer as a no read", () => {
     assert.deepEqual(settingsFaults({ ...ok, sbom: 404 }).faults, ["the dependency graph is off"]);
     assert.deepEqual(settingsFaults({ ...ok, sbom: 403 }), { faults: [], unread: ["the dependency graph gave HTTP 403"] });
@@ -105,7 +118,7 @@ describe("settingsFaults", () => {
 
   it("finds a repository with pages.yml and no Pages source", () => {
     assert.deepEqual(settingsFaults({ ...ok, hasPages: false }).faults, ["no Pages source"]);
-    assert.deepEqual(settingsFaults({ ...ok, hasPages: false, workflows: [".github/workflows/ci.yml"] }).faults, []);
+    assert.deepEqual(settingsFaults({ ...ok, hasPages: false, workflows: [".github/workflows/ci.yml", ".github/workflows/security.yml"] }).faults, []);
   });
 
   it("reads no setting of a fork", () => {

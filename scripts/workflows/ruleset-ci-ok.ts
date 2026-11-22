@@ -36,7 +36,8 @@
 //
 // --check also reads the settings of each repository that is not a fork, as anyone can read them (settingsFaults):
 // a ruleset when the repository has the workflow ci.yml, the dependency graph (the SBOM request gives 404 when it is
-// off), and a Pages source when the repository has the workflow pages.yml. A fault of a setting fails the check also
+// off), a Pages source when the repository has the workflow pages.yml, and the workflow security.yml when the
+// repository has the workflow ci.yml: each public repository with CI has the security scans. A fault of a setting fails the check also
 // for a new repository with no merged pull request, so the window between the first push and the first merge is held.
 // scripts/stamp/settings.ts sets the settings. Another answer of the SBOM request is a no read, never a pass.
 //
@@ -55,6 +56,10 @@ export const ACTIONS_APP = 15368;
 // The workflows of the template that need a setting of the repository: CI needs a ruleset, Pages needs a Pages source.
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
 export const PAGES_WORKFLOW = ".github/workflows/pages.yml";
+const SECURITY_WORKFLOW = ".github/workflows/security.yml";
+
+/** The fault of a public repository with CI and no security scans. The stamp writes the workflow (pinWorkflow of scripts/stamp/stamp.ts). */
+export const NO_SECURITY = "no workflow security.yml";
 
 function gh(args: readonly string[], input?: string): string {
   return execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] });
@@ -115,6 +120,8 @@ export function settingsFaults(read: SettingsRead): { faults: string[]; unread: 
   if (read.sbom === 404) faults.push("the dependency graph is off");
   else if (read.sbom !== 200) unread.push(`the dependency graph gave HTTP ${String(read.sbom)}`);
   if (!read.hasPages && read.workflows.includes(PAGES_WORKFLOW)) faults.push("no Pages source");
+  // A public repository with CI has the security scans, and the ruleset names "Security OK" (CI.md, "Security")
+  if (read.workflows.includes(CI_WORKFLOW) && !read.workflows.includes(SECURITY_WORKFLOW)) faults.push(NO_SECURITY);
   return { faults, unread };
 }
 
@@ -258,9 +265,13 @@ export function checkReport(states: readonly CheckState[]): { text: string; code
   if (noCi.length > 0) lines.push("", `No CI (no active workflow ci.yml, so no check to require): ${noCi.join(", ")}.`);
   const missing = sorted.filter((s) => s.state === "missing");
   const checks = missing.filter((s) => s.missing.length > 0);
-  const settings = missing.filter((s) => (s.faults ?? []).length > 0);
+  const settings = missing.filter((s) => (s.faults ?? []).some((fault) => fault !== NO_SECURITY));
+  const scans = missing.filter((s) => (s.faults ?? []).includes(NO_SECURITY));
   if (checks.length > 0) {
     lines.push("", "Add the rulesets: `node scripts/workflows/ruleset-ci-ok.ts " + checks.map((s) => s.repo).join(" ") + " --only-summary --apply`");
+  }
+  if (scans.length > 0) {
+    lines.push("", `Add the security scans (the workflow security.yml of the template, pinned as the stamp pins it, CI.md "Security") to: ${scans.map((s) => s.repo).join(", ")}.`);
   }
   for (const s of settings) {
     lines.push("", `Set the settings of ${s.repo}, with its clone next to the clone of the template: \`node scripts/stamp/settings.ts ${s.repo} --apply\``);
