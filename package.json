@@ -34,11 +34,11 @@
   "devDependencies": {
     "@mark1russell7/api-report": "workspace:*",
     "@mark1russell7/boundaries": "workspace:*",
-    "@mark1russell7/code-shape": "^0.0.1",
+    "@mark1russell7/code-shape": "^0.0.2",
     "@mark1russell7/conventions": "workspace:*",
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/service": "^0.9.3",
-    "@mark1russell7/ste-lint": "^0.7.0",
+    "@mark1russell7/ste-lint": "^0.8.0",
     "@mark1russell7/text": "^0.0.21",
     "@swc/core": "^1.15.0",
     "@types/node": "^26.6.5",
