@@ -147,7 +147,7 @@ jobs:
           if [ -f pnpm-workspace.yaml ]; then root=-w; else root=; fi
           pnpm add -D $root "$CHANGESETS_CLI" --ignore-scripts
           pnpm exec changeset add --empty
-          git add -A .changeset package.json pnpm-lock.yaml
+          git add -A .changeset package.json pnpm-lock.yaml $(test -f pnpm-workspace.yaml && echo pnpm-workspace.yaml)
           git status --short
           git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
           echo "changed=true" >> "$GITHUB_OUTPUT"
