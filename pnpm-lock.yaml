@@ -207,11 +207,11 @@ importers:
         specifier: ^0.9.3
         version: 0.9.4(@opentelemetry/api@1.10.0)
       '@mark1russell7/ste-lint':
-        specifier: ^0.8.0
-        version: 0.8.0
+        specifier: ^0.9.0
+        version: 0.9.0
       '@mark1russell7/text':
-        specifier: ^0.0.21
-        version: 0.0.21
+        specifier: ^0.0.28
+        version: 0.0.28
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.22
@@ -383,8 +383,8 @@ importers:
         specifier: ^0.0.2
         version: 0.0.2
       '@mark1russell7/text':
-        specifier: ^0.0.21
-        version: 0.0.21
+        specifier: ^0.0.28
+        version: 0.0.28
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -396,8 +396,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.4
       '@mark1russell7/files':
-        specifier: ^0.0.8
-        version: 0.0.8
+        specifier: ^0.0.9
+        version: 0.0.9
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.1(@mark1russell7/rigor-generators@0.2.7)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
@@ -923,8 +923,8 @@ packages:
     resolution: {integrity: sha512-FiiKK/sAbp39ypGv+2XzYRc+s911pdCtu97UQ4LiKmQKHjqPiyocGO48r2YObucxUkQhnm9mCdkiQxW6rFjiAg==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/files@0.0.8':
-    resolution: {integrity: sha512-buuW544CdVJxxWQUb3fsTC7SxgbxGR9z8yw+KofMWm8x8Rms4bT003bOpk95Ue8wzGvzQfp9vDhuJ/cbzzfaBw==}
+  '@mark1russell7/files@0.0.9':
+    resolution: {integrity: sha512-oW5FtKnNhK9DrpraHSkeFr2XQkGFOihc2smAkoyrFbee8gJUgObmv6DxYSvq1fn8HRjFrbBQl710PrUWLdyojQ==}
     engines: {node: '>=22'}
 
   '@mark1russell7/layout-contract@0.3.12':
@@ -1144,8 +1144,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/ste-lint@0.8.0':
-    resolution: {integrity: sha512-kjXWhhaOPzXdF8Lo6pc7+yiTfO8J82fNp1vYlPGd6Dn7RL6qlWkUgCOLCBScwJdGI/wbtoFF2ELmUcnZ85qZ1Q==}
+  '@mark1russell7/ste-lint@0.9.0':
+    resolution: {integrity: sha512-6ramsnvDmNTcfxOkmUCLb831Of46huDqH8z33Rk1mhiaWaBP9AE5/U0W+8Os0ozuY5RybKzEIjb5ouxvlyEHyg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1153,8 +1153,8 @@ packages:
     resolution: {integrity: sha512-HrjBak4BE0fDC+bLzFi/c4NDCHqiUm7VhYR5YhJmkApRSB8mUOao4bFiO9Jy3xwpsCGJCj4echVDCUxXjV+3NA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.21':
-    resolution: {integrity: sha512-Y0ZNBrHHeIo9LPJc0dWJrhjQUoK+PQHgotitEaJo3J6xppYPIBqJ0AXQBHjzpdoL7xUWYCqriFNe+WA/4S15KQ==}
+  '@mark1russell7/text@0.0.28':
+    resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3034,7 +3034,7 @@ snapshots:
 
   '@mark1russell7/files@0.0.3': {}
 
-  '@mark1russell7/files@0.0.8': {}
+  '@mark1russell7/files@0.0.9': {}
 
   '@mark1russell7/layout-contract@0.3.12':
     dependencies:
@@ -3125,14 +3125,14 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@mark1russell7/ste-lint@0.8.0':
+  '@mark1russell7/ste-lint@0.9.0':
     dependencies:
-      '@mark1russell7/files': 0.0.8
+      '@mark1russell7/files': 0.0.9
       typescript: 6.0.3
 
   '@mark1russell7/text@0.0.20': {}
 
-  '@mark1russell7/text@0.0.21': {}
+  '@mark1russell7/text@0.0.28': {}
 
   '@mark1russell7/text@0.0.6': {}
 
