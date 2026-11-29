@@ -4,7 +4,62 @@
  * each version at the merge. A pull request does not set a version number, so a release of main during its CI cannot
  * take the number.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { lineOf, hasFile, type Break, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
+import { isWorkspaceFolder, parseWorkspaceGlobs } from "../workspace.ts";
+
+/** The workspace file of pnpm. Changesets finds its packages with the globs of this file (@manypkg/get-packages). */
+export const WORKSPACE_FILE = "pnpm-workspace.yaml";
+
+/**
+ * This function gives the text of `pnpm-workspace.yaml` with the glob `"."` as the first item of the block list
+ * `packages`. The new item has the indent of the other items. The function gives undefined when the file has no block
+ * list `packages`, so a flow list `[...]` gets no edit.
+ */
+export function withRootGlob(text: string): string | undefined {
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^packages\s*:\s*(#.*)?$/.test(line));
+  if (start < 0) return undefined;
+  let indent = "  ";
+  for (const line of lines.slice(start + 1)) {
+    const item = /^(\s*)-\s/.exec(line);
+    if (item) {
+      indent = item[1] ?? indent;
+      break;
+    }
+    if (/^\S/.test(line)) break;
+  }
+  lines.splice(start + 1, 0, `${indent}- "."`);
+  return lines.join(eol);
+}
+
+/**
+ * This function gives the break of a workspace whose globs do not name the root, when the root goes to npm.
+ * Changesets takes as packages only the folders of the globs, so it then sees no root package. Then
+ * `changeset version` does not raise the version of the root. And `changeset add` stops with "No versionable packages
+ * found".
+ */
+function rootGlobBreak(context: Pick<RuleContext, "root" | "rootPackage">): Break | undefined {
+  if (!published(context.rootPackage) || !hasFile(context.root, WORKSPACE_FILE)) return undefined;
+  const text = readFileSync(join(context.root, WORKSPACE_FILE), "utf8");
+  let globs: string[] | undefined;
+  try {
+    globs = parseWorkspaceGlobs(text);
+  } catch {
+    return undefined;
+  }
+  if (globs === undefined || isWorkspaceFolder(".", globs)) return undefined;
+  const after = withRootGlob(text);
+  const line = lineOf(text, "packages:");
+  return {
+    file: WORKSPACE_FILE,
+    ...(line === undefined ? {} : { line }),
+    message: `The root package goes to npm, and the globs of ${WORKSPACE_FILE} do not name the root. Changesets takes only the folders of the globs as packages, so it does not see the root: the version of the root does not change, and \`changeset add\` stops with "No versionable packages found".`,
+    ...(after === undefined ? { fix: `Add the glob "." to the list packages of ${WORKSPACE_FILE}.` } : { edits: [{ file: WORKSPACE_FILE, before: text, after }] }),
+  };
+}
 
 /** The file of the release workflow that the template gives each repository. */
 export const RELEASE_WORKFLOW = ".github/workflows/release.yml";
@@ -88,6 +143,8 @@ export const changesetsConfig: Rule = {
         fix: `Run \`pnpm add -Dw ${CHANGESET_CLI}\`, so that the lockfile has it too.`,
       });
     }
+    const rootGlob = rootGlobBreak(context);
+    if (rootGlob !== undefined) breaks.push(rootGlob);
     return breaks;
   },
 };

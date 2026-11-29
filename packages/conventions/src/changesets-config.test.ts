@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
+import { withRootGlob } from "./rules/changesets-config.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-changesets-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -68,5 +69,31 @@ describe("changesets-config", () => {
     const config = JSON.parse(readFileSync(join(root, ".changeset/config.json"), "utf8")) as Record<string, unknown>;
     expect(config).toMatchObject({ access: "public", baseBranch: "main", commit: false, ignore: ["@x/site"] });
     expect(check(root).breaks).toEqual([]);
+  });
+
+  it("breaks when the root goes to npm and the globs of the workspace do not name it, as optional on 11-29", () => {
+    const files = {
+      ...RELEASE,
+      "package.json": { name: "@x/optional", version: "1.5.1", ...CLI },
+      ".changeset/config.json": { baseBranch: "main" },
+      "pnpm-workspace.yaml": '# The site is private.\npackages:\n  - "site"\n\nallowBuilds:\n  esbuild: true\n',
+      "site/package.json": { name: "site", private: true },
+    };
+    const root = repo(files);
+    const result = check(root);
+    expect(result.breaks.map((b) => b.file)).toEqual(["pnpm-workspace.yaml"]);
+    expect(result.breaks[0]?.line).toBe(2);
+    runFix({ root, only: ["changesets-config"], today: "2026-12-14" });
+    expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).toBe('# The site is private.\npackages:\n  - "."\n  - "site"\n\nallowBuilds:\n  esbuild: true\n');
+    expect(check(root).breaks).toEqual([]);
+    // A private root, and a root that a glob names, need no glob
+    expect(check(repo({ ...files, "package.json": { name: "root", private: true, ...CLI } })).breaks).toEqual([]);
+    expect(check(repo({ ...files, "pnpm-workspace.yaml": "packages: ['.', site]\n" })).breaks).toEqual([]);
+  });
+
+  it("withRootGlob keeps the indent and the line ends, and gives undefined for a flow list", () => {
+    expect(withRootGlob("packages:\r\n    - a\r\n")).toBe('packages:\r\n    - "."\r\n    - a\r\n');
+    expect(withRootGlob("packages: [a]\n")).toBeUndefined();
+    expect(withRootGlob("other: 1\n")).toBeUndefined();
   });
 });
