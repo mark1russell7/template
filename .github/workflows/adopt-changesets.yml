@@ -110,30 +110,26 @@ jobs:
           owner: ${{ steps.parts.outputs.owner }}
           repositories: ${{ steps.parts.outputs.name }}
       - id: open
-        name: An open pull request of an earlier run
+        name: An open pull request of an earlier run (the run then writes its branch again, so a rerun fixes it)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPOSITORY: ${{ matrix.repository }}
         run: |
           count=$(gh pr list -R "$REPOSITORY" --head adopt-changesets --state open --json number --jq length)
           echo "open=$count" >> "$GITHUB_OUTPUT"
-          if [ "$count" != "0" ]; then echo "$REPOSITORY has an open pull request from the branch adopt-changesets: nothing to do." >> "$GITHUB_STEP_SUMMARY"; fi
-      - if: steps.open.outputs.open == '0'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          if [ "$count" != "0" ]; then echo "$REPOSITORY has an open pull request from the branch adopt-changesets: the run writes its branch again." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.repository }}
           token: ${{ steps.app.outputs.token }}
           path: target
-      - if: steps.open.outputs.open == '0'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: target/package.json
-      - if: steps.open.outputs.open == '0'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - id: change
-        if: steps.open.outputs.open == '0'
         name: Write the config, the CLI and an empty changeset
         working-directory: target
         run: |
@@ -160,6 +156,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPOSITORY: ${{ matrix.repository }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          OPEN: ${{ steps.open.outputs.open }}
         run: |
           set -euo pipefail
           user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
@@ -168,6 +165,7 @@ jobs:
           git switch -c adopt-changesets
           git commit -m "build: versions come from Changesets (the conventions rule changesets-config)"
           git push --force origin adopt-changesets
+          if [ "$OPEN" != "0" ]; then echo "The open pull request of $REPOSITORY has the new commit." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           gh pr create -R "$REPOSITORY" --base main --head adopt-changesets \
             --title "build: versions come from Changesets" \
             --body "A pull request then states the kind of its change (a changeset: patch, minor or major), and the release computes the version at the merge. A release of main during the CI of a pull request then takes no number from it.
