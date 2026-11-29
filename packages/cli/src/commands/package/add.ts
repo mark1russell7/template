@@ -5,17 +5,97 @@ import { execSync } from "node:child_process";
 import * as p from "@clack/prompts";
 import { cliManifest, presetDir, repoRoot, type Manifest } from "../../paths.ts";
 
+/**
+ * This function gives the scope of the new packages from the name of the root package. The scope of
+ * `demo-monorepo` is `demo`. The scope of a root package with a scope, for example `@demo/tool`, is also
+ * `demo`. Another name is the scope.
+ */
+export function scopeOf(rootName: string): string {
+  const scoped = /^@([a-z0-9][a-z0-9._-]*)\//.exec(rootName);
+  if (scoped?.[1] !== undefined) return scoped[1];
+  return rootName.endsWith("-monorepo") ? rootName.slice(0, -"-monorepo".length) : rootName;
+}
+
 async function getScope(root: string): Promise<string> {
   const raw = await readFile(resolve(root, "package.json"), "utf8");
   const pkg = JSON.parse(raw) as { name?: string };
-  const name = pkg.name ?? "";
-  return name.endsWith("-monorepo") ? name.slice(0, -"-monorepo".length) : name;
+  return scopeOf(pkg.name ?? "");
+}
+
+/** The glob of `pnpm-workspace.yaml` that holds each new package */
+const PACKAGES_GLOB = "packages/*";
+
+/**
+ * This function gives the text of `pnpm-workspace.yaml` with the glob `packages/*` in its list `packages`, so that
+ * the install finds the new package. A repository with one root package and a site has no such glob. It gives
+ * `undefined` when the list has the glob.
+ */
+export function withPackagesGlob(workspace: string): string | undefined {
+  const lines = workspace.split("\n");
+  const key = lines.findIndex((line) => /^packages:\s*$/.test(line));
+  const entry = `  - "${PACKAGES_GLOB}"`;
+  if (key < 0) return `packages:\n${entry}\n${workspace.length > 0 && !workspace.startsWith("\n") ? "\n" : ""}${workspace}`;
+  let end = key + 1;
+  while (end < lines.length && /^\s+-\s/.test(lines[end] ?? "")) {
+    if (/^\s+-\s+["']?packages\/\*["']?\s*$/.test(lines[end] ?? "")) return undefined;
+    end++;
+  }
+  return [...lines.slice(0, end), entry, ...lines.slice(end)].join("\n");
 }
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 // @vitest/coverage-v8: the coverage of the shared CI (action coverage) needs it in each package with Vitest.
 const DEV_DEPENDENCIES = ["@mark1russell7/cue", "@types/node", "@vitest/coverage-v8", "typescript", "vitest"] as const;
+
+/**
+ * The packages of the telemetry of a service: otel-ts, and each package that the entries `/node/context` and
+ * `/node/export` of otel-ts load. The run of `@mark1russell7/service` starts the context of otel-ts when it finds
+ * otel-ts, and it exports the spans when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. A test holds this list against
+ * the table of the peers of each entry in the README of otel-ts.
+ */
+export const SERVICE_TELEMETRY = [
+  "@mark1russell7/otel-ts",
+  "@opentelemetry/api",
+  "@opentelemetry/context-async-hooks",
+  "@opentelemetry/core",
+  "@opentelemetry/exporter-logs-otlp-http",
+  "@opentelemetry/exporter-logs-otlp-proto",
+  "@opentelemetry/exporter-metrics-otlp-http",
+  "@opentelemetry/exporter-metrics-otlp-proto",
+  "@opentelemetry/exporter-trace-otlp-http",
+  "@opentelemetry/exporter-trace-otlp-proto",
+  "@opentelemetry/resources",
+  "@opentelemetry/sdk-logs",
+  "@opentelemetry/sdk-metrics",
+  "@opentelemetry/sdk-trace",
+  "@opentelemetry/semantic-conventions",
+] as const;
+
+/**
+ * The packages of the telemetry of a page: otel-ts, its own OpenTelemetry API, and each package that the root entry
+ * of otel-ts loads. The entries `/error` and `/error-view` load no other package. One copy of the API serves otel-ts
+ * and the SDK. A test holds this list against the table of the peers of each entry in the README of otel-ts.
+ */
+export const BROWSER_TELEMETRY = [
+  "@mark1russell7/otel-ts",
+  "@grafana/faro-web-sdk",
+  "@opentelemetry/api",
+  "@opentelemetry/auto-instrumentations-web",
+  "@opentelemetry/core",
+  "@opentelemetry/exporter-logs-otlp-http",
+  "@opentelemetry/exporter-metrics-otlp-http",
+  "@opentelemetry/exporter-trace-otlp-http",
+  "@opentelemetry/instrumentation",
+  "@opentelemetry/instrumentation-long-task",
+  "@opentelemetry/resources",
+  "@opentelemetry/sdk-logs",
+  "@opentelemetry/sdk-metrics",
+  "@opentelemetry/sdk-trace",
+  "@opentelemetry/semantic-conventions",
+  "async-browser-context",
+  "page-lifecycle-tracker",
+] as const;
 
 /** Each dependency that releases with the same versions as its partner. */
 const LOCKSTEP: Readonly<Record<string, string>> = { "@vitest/coverage-v8": "vitest" };
@@ -178,18 +258,28 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
   node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node" },
   "node-cjs": { label: "node-cjs — Node.js library (CJS)", tsconfig: "node-cjs" },
   ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts" },
-  // The vite and react presets reference types (vite/client, react-jsx) that only these packages provide.
-  vite: { label: "vite — browser/bundler (Vite)", tsconfig: "vite", install: { dependencies: [], devDependencies: ["vite"] } },
+  // The vite and react presets reference types (vite/client, react-jsx) that only these packages provide. A page starts
+  // with the telemetry of otel-ts: the context of each call, a logger and the record of each error.
+  vite: {
+    label: "vite — browser/bundler (Vite)",
+    tsconfig: "vite",
+    dependencies: BROWSER_TELEMETRY,
+    install: { dependencies: [], devDependencies: ["vite"] },
+    files: "browser",
+  },
   react: {
     label: "react — React + Vite",
     tsconfig: "react",
+    dependencies: BROWSER_TELEMETRY,
+    files: "browser",
     install: { dependencies: ["react", "react-dom"], devDependencies: ["vite", "@vitejs/plugin-react", "@types/react", "@types/react-dom"] },
   },
-  // A server on the one service runner: a component, a declaration, and an entry that alone uses run().
+  // A server on the one service runner: a component, a declaration, and an entry that alone uses run(). The run starts
+  // the context of otel-ts, so each log and span of the service has the context of its request.
   service: {
     label: "service — HTTP server on @mark1russell7/service",
     tsconfig: "node",
-    dependencies: ["@mark1russell7/service"],
+    dependencies: ["@mark1russell7/service", ...SERVICE_TELEMETRY],
     scripts: { start: "node src/main.ts" },
     files: "service",
   },
@@ -206,7 +296,7 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
   electron: {
     label: "electron — desktop app (Electron)",
     tsconfig: "node",
-    install: { dependencies: [], devDependencies: ["electron", "tsdown"] },
+    install: { dependencies: ["@mark1russell7/text"], devDependencies: ["electron", "tsdown"] },
     scripts: { build: "tsdown", start: "tsdown && electron build/main/main.js", smoke: "tsdown && electron build/main/main.js --smoke" },
     files: "electron",
     allowBuilds: { electron: "electron: its install script downloads the Electron binary (the preset electron)." },
@@ -308,7 +398,7 @@ export async function writePackage(
 ): Promise<WrittenPackage> {
   const scope = await getScope(root);
   if (!scope) {
-    throw new Error("Could not derive package scope from root package.json (expected name to end with -monorepo).");
+    throw new Error("Could not derive package scope from root package.json (expected a name <scope>-monorepo or @<scope>/<name>).");
   }
   if (!NAME_RE.test(name)) {
     throw new Error(`Invalid package name "${name}". Allowed: ^[a-z0-9][a-z0-9-]*$`);
@@ -419,6 +509,10 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
   // pnpm refuses the install script of a package that allowBuilds does not name, so the CLI names it before the install
   let allowed: readonly string[] = [];
   const workspace = resolve(root, "pnpm-workspace.yaml");
+  if (existsSync(workspace)) {
+    const withGlob = withPackagesGlob(await readFile(workspace, "utf8"));
+    if (withGlob !== undefined) await writeFile(workspace, withGlob);
+  }
   if (preset.allowBuilds && existsSync(workspace)) {
     const result = withAllowBuilds(await readFile(workspace, "utf8"), preset.allowBuilds);
     if (result.added.length > 0) await writeFile(workspace, result.text);
@@ -431,7 +525,7 @@ export async function addPackage(args: string[]): Promise<void> {
   const root = repoRoot();
   const scope = await getScope(root);
   if (!scope) {
-    throw new Error("Could not derive package scope from root package.json (expected name to end with -monorepo).");
+    throw new Error("Could not derive package scope from root package.json (expected a name <scope>-monorepo or @<scope>/<name>).");
   }
   const parsed = parseArgs(args);
   let name = parsed.name;

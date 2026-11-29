@@ -43,9 +43,13 @@ describe("the search", () => {
     expect(findHomes("quantile")[0]?.area).toBe("statistics");
     expect(findHomes("seeded random")[0]?.area).toBe("random");
     expect(findHomes("math")[0]?.area).toBe("exact-math");
+    expect(findHomes("simplex")[0]?.area).toBe("exact-math");
+    expect(findHomes("linear program")[0]?.area).toBe("exact-math");
     expect(findHomes("line break")[0]?.area).toBe("text");
     expect(findHomes("atomic write")[0]?.area).toBe("system-io");
     expect(findHomes("expand home")[0]?.area).toBe("files");
+    expect(findHomes("zip archive")[0]?.area).toBe("files");
+    expect(findHomes("unzip")[0]?.area).toBe("files");
     expect(findHomes("html escape")[0]?.area).toBe("plain-text");
     expect(findHomes("camel case")[0]?.area).toBe("plain-text");
     expect(findHomes("event emitter")[0]?.area).toBe("data-structures");
@@ -83,6 +87,9 @@ describe("the search", () => {
     expect(findHomes("docker compose")[0]?.area).toBe("network-labs");
     expect(findHomes("traceroute")[0]?.area).toBe("network-diagnosis");
     expect(findHomes("dns lookup jitter")[0]?.area).toBe("network-diagnosis");
+    expect(findHomes("domain name host")[0]?.area).toBe("network-names");
+    expect(findHomes("cidr ipv6")[0]?.area).toBe("network-names");
+    expect(findHomes("backup snapshot restore")[0]?.area).toBe("backups");
     expect(findHomes("three.js")[0]?.area).toBe("3d-stages");
     expect(findHomes("camera picking")[0]?.area).toBe("3d-stages");
     expect(findHomes("lens timeline")[0]?.area).toBe("3d-stages");
@@ -115,7 +122,7 @@ describe("the command map", () => {
     expect(stdout).toMatch(/^Before you write a helper, find its home in this map\./);
     expect(stdout).toContain("| Statistics | `@mark1russell7/rigor-statistics` |");
     expect(stdout).toContain("| Benchmarks and speed gates | `@mark1russell7/rigor-bench` |");
-    expect(stdout).toContain("`@mark1russell7/rational`, `@mark1russell7/expression` (not on npm) |");
+    expect(stdout).toContain("`@mark1russell7/rational`, `@mark1russell7/expression` (not on npm), `@mark1russell7/linear` |");
   });
 
   it("finds the areas of words, and reads an overlay", () => {

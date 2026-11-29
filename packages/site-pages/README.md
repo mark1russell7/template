@@ -139,7 +139,27 @@ The check runs the probe on the first page, in the first scheme, at each width.
 
 To probe other pages, give `--page-probe <page>=<file>` one time for each page, for example `--page-probe /structures/=structures-probe.ts`. A page with no probe has none. The first page takes `--probe` or `--page-probe`, not both. In `checkSite`, the option `probes` is the same map, from a page to the code of its probe.
 
-The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view passes, 1 when a view fails, and 2 for an incorrect command line.
+To hold the size of the built files, give `--budget <glob>=<size>` one time for each budget, for example `--budget assets/index-*.js=280kB`. The glob starts at the folder of `--out`. Each file of the glob fails the check when its gzip size is larger than the size. A glob with no file also fails, so a new file name does not escape its budget.
+
+The unit of a size is `B`, `kB` or `MB`, and a number with no unit is in kB. The option needs `--out`. The log, `report.json` and `summary.md` give the size of each budget.
+
+### Error texts with no error view
+
+A page that shows `TypeError: Failed to fetch` gives the user no context, no retry and nothing to copy or report. The check finds each such text that a page shows outside an error view:
+
+- The text has the shape of a thrown value (`Error: x`, `TypeError: x`, `DOMException: x`), or a message of the browser (`Failed to fetch`, `Cannot read properties of undefined`, `is not a function`, `[object Object]`).
+- A script starts in each page before its own scripts and watches each text that the page adds or changes. Thus a text that shows for a short time also counts, and so does a text that an action of the probe shows.
+- A text in an error view does not count: `<otel-error>` of `@mark1russell7/otel-ts/error-view`, or an element with `data-error-view`. A text in `pre`, `code`, `kbd`, `samp`, `textarea` or a hidden element does not count either.
+
+By default, the check only reports each text, and the view does not fail. The log, `summary.md` and `report.json` (the field `bareErrors` of a view) give the texts. To make each text fail its view, set the field `sitePages.bareErrors` to `"fail"` in the `package.json` of the working folder:
+
+```json
+{ "sitePages": { "bareErrors": "fail" } }
+```
+
+The option `--bare-errors fail` or `--bare-errors report` overrides the field. In `reusable-pages.yml`, the key `site-check-bare-errors` of `.github/site.json` gives the option. A repository with one package uses the key: the field changes the `package.json` of its npm release. Turn the failure on when the report of the site gives no text.
+
+The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
 
@@ -721,6 +741,24 @@ The worker answers a request of a kept file from its cache. The path of a folder
 
 The name of the cache has the base of the site and a SHA-256 hash of the kept files. A new build with a changed file gives a new name. The new worker then removes the old cache of the same base, and only that cache.
 
+The register script also tells the state of the offline copy to the page. It sets the attribute `data-offline` of the root element, and it sends the event `site-offline` on `window` at each change. Show the state to the visitor. A phone that closes the page before the end of the copy keeps no copy.
+
+| State | Meaning |
+| --- | --- |
+| `none` | The browser has no service worker. The site has no offline copy. |
+| `outside` | The page is outside the scope of the worker, for example the home address with no slash at its end. |
+| `saving` | The worker keeps the files. The copy is not complete. |
+| `ready` | An active worker kept each file. The site opens with no network. |
+| `failed` | The browser refused the worker, or the worker did not keep each file. |
+
+`watchOffline(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with the current state and with each change. It gives the function that stops the calls.
+
+```ts
+import { watchOffline } from "@mark1russell7/site-pages/chrome";
+
+watchOffline((state) => (byId("offline").textContent = state === "ready" ? "This page opens with no network." : ""));
+```
+
 The worker keeps only the built files. It keeps no data of the site. Data that the site reads or writes goes offline through its own store.
 
 The base of the site must be a path from the root of the origin, for example `/` or `/name/`. A relative base, for example `./`, stops the build.
@@ -732,7 +770,8 @@ The base of the site must be a path from the root of the origin, for example `/`
 | `offlineCacheName(base, files)` | Gives the name of the cache from the URLs and the contents of the kept files. |
 | `serviceWorkerSource({ base, cache, urls })` | Gives the source of the service worker. |
 | `webManifest(options, base)` | Gives the web manifest. |
-| `registerScript(base)` | Gives the script that registers the worker, for a page without the plugin. |
+| `registerScript(base)` | Gives the script that registers the worker and tells the state of the copy, for a page without the plugin. |
+| `OFFLINE_STATES`, `OFFLINE_EVENT`, `OFFLINE_ATTRIBUTE` | Give the states of the copy, the name of the event and the name of the attribute. |
 
 The command `site-pages check --out <dir> --offline` is the gate of the offline shell. After the usual views, it opens the home page in a new browser and waits until a service worker controls the page. Then it stops its server, cuts the network of the page, and opens each page again, at the first width and in the first scheme. An offline view fails for each of these problems:
 

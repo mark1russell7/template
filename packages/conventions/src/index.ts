@@ -42,6 +42,7 @@ export {
   type PackageInfo,
   type Rule,
   type RuleContext,
+  type RuleState,
   type RuleOutcome,
 } from "./rule.ts";
 export {
@@ -52,9 +53,11 @@ export {
   gateTrigger,
   homeModule,
   homePackage,
+  homeShape,
   licenseFile,
   mainCheck,
   noBuildOutput,
+  noConsole,
   noLocalPaths,
   packNoBuildinfo,
   pagesAfterRelease,
@@ -71,6 +74,7 @@ export {
   roadmapParses,
   RULES,
   runnerBudget,
+  runnerPeak,
   securityGate,
   securityOneJob,
   serviceRunMain,
@@ -136,11 +140,28 @@ export {
   type PrePushOptions,
 } from "./pre-push.ts";
 export { hasImportMetaMain, REAL_COMPARE } from "./rules/main-check.ts";
+export { CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, NOT_SOURCE, type ConsoleGate, type ConsoleKind } from "./rules/no-console.ts";
 export { roadmapOfLine } from "./rules/roadmap-parses.ts";
 export { scheduleMinute } from "./rules/runner-budget.ts";
+export {
+  calledJobs,
+  eventClass,
+  matrixPeak,
+  runsAtOnce,
+  TEMPLATE_CALLED,
+  UNKNOWN_MATRIX_JOBS,
+  workflowPeaks,
+  type EventClass,
+  type JobPeak,
+  type PeakOptions,
+  type WorkflowPeak,
+} from "./rules/runner-peak.ts";
+export { evaluateExpression, groupParts, mayRun, type ExpressionValue, type RunPart } from "./workflow-expression.ts";
 export { declaredName, messageOf, repoOf, reposOf, signaturesOf } from "./rules/home-package.ts";
 export { moduleMessage, modulesOf, moduleUses, type HomeModule, type ModuleUse } from "./rules/home-module.ts";
 export { HOME_EXPORTS } from "./home-exports.ts";
+export { containedHome, homeShapesOf, shapeMessage, shapesOfSource, spansOf, type HomeShape } from "./rules/home-shape.ts";
+export { HOME_SHAPES } from "./home-shapes.ts";
 export { authorOf, LICENSE_TEXTS, licenseFileOf, mitText, repositoryIsPublic } from "./rules/license-file.ts";
 export { GITHUB_YAML, yamlFaults, type YamlFault } from "./rules/workflow-parses.ts";
 export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.ts";
@@ -161,9 +182,12 @@ export { NPM_REGISTRY, npmLookup, SHIPPED_FIELDS, UNSHIPPED_FILES, unreleasedCha
 export { namedVersions, setVersions } from "./rules/version-title.ts";
 export { hiddenFailures, parseAdvisory, startsTests, swallowsTests, type Advisory, type HiddenFailure } from "./rules/job-fails.ts";
 export {
+  MATRIX_EXPAND_MAX,
   parseWorkflow,
+  type KeyLines,
   readAction,
   readWorkflow,
+  type ParsedConcurrency,
   type ParsedJob,
   type ParsedStep,
   type ParsedWorkflow,

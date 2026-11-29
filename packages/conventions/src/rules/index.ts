@@ -14,11 +14,15 @@ import { sharedCi } from "./shared-ci.ts";
 import { serviceRunMain } from "./service-run-main.ts";
 import { homeModule } from "./home-module.ts";
 import { homePackage } from "./home-package.ts";
+import { homeShape } from "./home-shape.ts";
 import { licenseFile } from "./license-file.ts";
 import { coverageProvider } from "./coverage-provider.ts";
 import { mainCheck } from "./main-check.ts";
 import { mainRunsFinish } from "./main-runs-finish.ts";
+import { movedRepoCalls } from "./moved-repo-calls.ts";
+import { movedRepoNames } from "./moved-repo-names.ts";
 import { noBuildOutput } from "./no-build-output.ts";
+import { noConsole } from "./no-console.ts";
 import { noLocalPaths } from "./no-local-paths.ts";
 import { packNoBuildinfo } from "./pack-no-buildinfo.ts";
 import { publishTextSafe } from "./publish-text-safe.ts";
@@ -37,6 +41,8 @@ import { releaseFiles } from "./release-files.ts";
 import { requiredScripts } from "./required-scripts.ts";
 import { roadmapParses } from "./roadmap-parses.ts";
 import { runnerBudget } from "./runner-budget.ts";
+import { runnerPeak } from "./runner-peak.ts";
+import { scheduleLiterals } from "./schedule-literals.ts";
 import { sharedDocs } from "./shared-docs.ts";
 import { sourceMain } from "./source-main.ts";
 import { testsRequired } from "./tests-required.ts";
@@ -63,6 +69,7 @@ export const RULES: readonly Rule[] = [
   requiredScripts,
   noBuildOutput,
   noLocalPaths,
+  noConsole,
   apiReportScript,
   releaseFiles,
   unreleasedChange,
@@ -76,6 +83,7 @@ export const RULES: readonly Rule[] = [
   roadmapParses,
   workflowParses,
   runnerBudget,
+  runnerPeak,
   mainRunsFinish,
   pushMainOnly,
   pipeFails,
@@ -88,7 +96,11 @@ export const RULES: readonly Rule[] = [
   sharedCi,
   setupCue,
   playwrightInstall,
+  movedRepoCalls,
+  movedRepoNames,
+  scheduleLiterals,
   homePackage,
+  homeShape,
   homeModule,
   licenseFile,
   coverageProvider,
@@ -102,4 +114,4 @@ export const RULES: readonly Rule[] = [
 ];
 
 export { publishedMinor };
-export { apiReportScript, changelogVersion, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, homeModule, homePackage, jobFails, licenseFile, mainCheck, mainRunsFinish, noBuildOutput, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pushMainOnly, releaseFiles, requiredScripts, roadmapParses, runnerBudget, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, changelogVersion, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pushMainOnly, releaseFiles, requiredScripts, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

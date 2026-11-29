@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { authorOf, convertGate, declaredName, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { authorOf, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
 import { minuteField } from "./rules/runner-budget.ts";
 import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
@@ -628,6 +628,83 @@ describe("tests-required", () => {
   });
 });
 
+describe("no-console", () => {
+  const files = {
+    "src/cli.ts": '#!/usr/bin/env node\nconsole.log("done");\nconsole.debug("raw args");\n',
+    "src/lib.ts": '// console.log("an example in a comment")\nexport const f = (): void => { console.warn("slow"); console.table([]); };\n',
+    "src/lib.test.ts": "console.log(1);\n",
+    "scripts/build.ts": "console.log(1);\n",
+    "README.md": "console.log(1)\n",
+  };
+  const found = (result: RuleResult): string[] => result.breaks.map((item) => `${item.file}:${String(item.line)} ${item.message.includes("output to a person") ? "output" : "diagnostic"}`);
+
+  const withOptions = (options: Record<string, unknown>): string => {
+    const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-console": { ...options, reason: "the census of the repository" } } } }, ...files });
+    commitAll(root);
+    return root;
+  };
+
+  it("names the kind of each call in a source file, and warns until the last day with no options", () => {
+    const root = fixture({ "package.json": { name: "one" }, ...files });
+    expect(rule(root, "no-console").status).toBe("skipped");
+    commitAll(root);
+    const result = rule(root, "no-console", { today: "2027-01-01" });
+    expect(found(result)).toEqual(["src/cli.ts:2 output", "src/cli.ts:3 diagnostic", "src/lib.ts:2 diagnostic", "src/lib.ts:2 output"]);
+    expect(result.status).toBe("warn");
+    expect(result.note).toBe("Each console call fails from 2027-01-20. Set the option baseline to 4, so the count cannot grow.");
+    expect(rule(root, "no-console", { today: "2027-01-20" }).status).toBe("break");
+  });
+
+  it("holds the count at the baseline: a new call fails, and a fix must lower the baseline", () => {
+    const at = withOptions({ baseline: 4 });
+    expect(rule(at, "no-console", { today: "2026-11-25" }).status).toBe("warn");
+    const above = rule(withOptions({ baseline: 3 }), "no-console", { today: "2026-11-25" });
+    expect(above.status).toBe("break");
+    expect(above.breaks[0]).toEqual({ file: "package.json", message: "The sources have 4 console calls, more than the baseline 3 of no-console. Remove the new calls." });
+    const below = rule(withOptions({ baseline: 5 }), "no-console", { today: "2026-11-25" });
+    expect(below.status).toBe("break");
+    expect(below.breaks[0]?.message).toContain("Set the option baseline to 4.");
+  });
+
+  it("fails from the day failFrom of the repository, and refuses a day after the last day", () => {
+    const early = withOptions({ failFrom: "2026-12-09", baseline: 4 });
+    expect(rule(early, "no-console", { today: "2026-12-08" }).status).toBe("warn");
+    expect(rule(early, "no-console", { today: "2026-12-09" }).status).toBe("break");
+    const late = rule(withOptions({ failFrom: "2027-02-01" }), "no-console", { today: "2026-11-25" });
+    expect(late.status).toBe("break");
+    expect(late.breaks[0]?.message).toContain("after the last day 2027-01-20");
+    expect(rule(withOptions({ fail: true }), "no-console", { today: "2026-11-25" }).status).toBe("break");
+  });
+
+  it("decides from the options, the count and the day", () => {
+    expect(consoleGate({}, 0, "2027-02-01")).toEqual({ fails: false, summary: false, why: "" });
+    expect(consoleGate({ baseline: 2 }, 0, "2026-11-25")).toMatchObject({ fails: true, summary: true });
+    expect(consoleGate({ baseline: 2 }, 2, "2026-11-25")).toMatchObject({ fails: false, why: "Each console call fails from 2027-01-20. The count 2 is the baseline." });
+    expect(consoleGate({ failFrom: "2026-12-23" }, 1, "2026-12-23")).toMatchObject({ fails: true, summary: false });
+  });
+
+  it("passes a repository with no call in its sources", () => {
+    const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-console": { fail: true, reason: "the count is 0" } } } }, "src/lib.ts": "export const f = 1;\n", "test/a.test.ts": "console.log(1);\n" });
+    commitAll(root);
+    expect(rule(root, "no-console", { today: "2027-01-01" }).status).toBe("pass");
+  });
+
+  it("tells a CLI file by its first line, its path or process.argv", () => {
+    expect(isCliFile("src/a.ts", "#!/usr/bin/env node\n")).toBe(true);
+    expect(isCliFile("src/cli.ts", "")).toBe(true);
+    expect(isCliFile("packages/x/src/cli/run.ts", "")).toBe(true);
+    expect(isCliFile("src/commands/add.ts", "")).toBe(true);
+    expect(isCliFile("src/main.ts", "")).toBe(true);
+    expect(isCliFile("src/a.ts", "const [, , name] = process.argv;\n")).toBe(true);
+    expect(isCliFile("src/client.ts", "")).toBe(false);
+    expect(isCliFile("src/domain.ts", "")).toBe(false);
+    expect(consoleKind(true, "error")).toBe("output");
+    expect(consoleKind(true, "trace")).toBe("diagnostic");
+    expect(consoleKind(false, "log")).toBe("diagnostic");
+    expect(consoleKind(false, "table")).toBe("output");
+  });
+});
+
 describe("roadmap-parses", () => {
   const roadmap = "# Roadmap\n\n| ID | Item | Status |\n| --- | --- | --- |\n| a1 | First | done |\n";
   const pages = "jobs:\n  pages:\n    uses: o/template/.github/workflows/reusable-pages.yml@0123abc\n    with:\n      roadmap: docs/ROADMAP.md # the Status page\n";
@@ -1090,6 +1167,10 @@ describe("home-package", () => {
     expect(signatures.some((item) => item.pattern.test("parseArgs")), "parseArgs").toBe(false);
     // geography is on npm since @mark1russell7/geo 0.1.0, so its signatures break, in one home only
     expect(signatures.filter((item) => item.pattern.test("greatCircleKm")).map((item) => item.home.area)).toEqual(["geography"]);
+    // The copies of the tenets audit of 2026-11-26: system-stack#172 (recordOf, numberOf, textOf), headroom#295 (inRequestSpan), room-view#86 (signedArea, ringDistance)
+    for (const [name, area] of [["recordOf", "optional"], ["numberOf", "optional"], ["textOf", "optional"], ["isRecord", "optional"], ["inRequestSpan", "browser-monitoring"], ["signedArea", "geometry"], ["ringDistance", "geometry"]] as const)
+      expect(signatures.filter((item) => item.pattern.test(name)).map((item) => item.home.area), name).toEqual([area]);
+    for (const name of ["recordsOf", "textOfLine", "isRecordKind"]) expect(signatures.some((item) => item.pattern.test(name)), name).toBe(false);
   });
 });
 

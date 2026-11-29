@@ -24,11 +24,25 @@ pnpm package add <name> --preset=<node|node-cjs|ts|vite|react|service|site|elect
 ```
 
 - The command makes `packages/<name>` with `package.json`, `tsconfig.json`, `tsconfig.test.json`, `src/index.ts` and `vitest.config.ts`.
-- The name of the package is `@<scope>/<name>`. The scope is the name of the root `package.json` without `-monorepo`.
+- The name of the package is `@<scope>/<name>`. The scope is the name of the root `package.json` without `-monorepo`. For a root package with a scope, for example `@demo/tool`, the scope is `demo`.
+- A repository with one root package can also get packages. When the list `packages` of `pnpm-workspace.yaml` has no `packages/*`, the CLI adds it.
 - The package is a source package. Its `main` is `src/index.ts`, so the other packages import its source.
 - `tsconfig.json` extends the preset of `@mark1russell7/cue`. The `vite` and `react` presets also add their packages with `pnpm add`.
 - Each development dependency gets the range that the repository uses: the root `package.json`, then the packages in name order. A dependency that the repository does not have gets the range of the CLI. Thus `pnpm up -r --latest` keeps the new packages current.
 - Without a name or a preset, the command asks for them.
+
+### A page with telemetry
+
+The presets `vite` and `react` start with the telemetry of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts).
+
+| File | What it does |
+| --- | --- |
+| `src/index.ts` | `startTelemetry()` starts traces, metrics and logs with the context of each call. `reportFailure()` makes the record of a failed procedure. |
+| `src/index.test.ts` | The tests: the entry loads, and a failure gives a record with its procedure. |
+
+- The package gets otel-ts, its OpenTelemetry API and each package that the root entry of otel-ts loads. Each gets the range of the repository or of the CLI.
+- Show a record with `errorView` of the entry `/error-view`. The entries `/error` and `/error-view` need no other package.
+- `startTelemetry()` sends to `http://localhost:4318` when you give no endpoint.
 
 ### A server package
 
@@ -52,6 +66,9 @@ The preset `service` makes an HTTP server on the one service runner, [`@mark1rus
 | `src/index.test.ts` | The tests: the declaration passes `describe()` and `lint()`, and the server answers and exits 0. |
 
 - The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI.
+- The run starts the context of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts). Thus each log and each span of a request has the context of that request.
+- The package gets otel-ts and each package that its entries `/node/context` and `/node/export` load, with the ranges of the repository or of the CLI.
+- With a value in `OTEL_EXPORTER_OTLP_ENDPOINT`, the run exports the spans. Without it, the service exports nothing.
 - `PORT` (8080), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports and the profile.
 - The profile `pod` is for Kubernetes with a grace of 30 s. Make its grace equal to the grace of the pod.
 ### A desktop app

@@ -8,6 +8,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/workflows/reusable-release-build.yml` | Workflow | Builds and packs the published packages, and writes the plan of the tags. |
 | `.github/actions/npm-publish` | Action | Publishes the tarballs to npm with trusted publishing (OIDC) and provenance. |
 | `.github/workflows/reusable-release-tag.yml` | Workflow | Makes a git tag and a GitHub release for each published version. |
+| `.github/workflows/reusable-release-version.yml` | Workflow | Opens or updates the Changesets pull request "Version the packages" when changesets wait (`RELEASING.md`, "Changesets"). |
 | `.github/workflows/reusable-mutation.yml` | Workflow | Starts the mutation tests of each package with Stryker, with a gate for each package. |
 | `.github/workflows/reusable-pages.yml` | Workflow | Builds a site, adds the Releases page and the Status page, and deploys it to GitHub Pages. |
 | `.github/workflows/reusable-pages-check.yml` | Workflow | Builds and checks the site of a pull request in the job `site` of CI, with no deploy. |
@@ -170,6 +171,8 @@ On a pull request, the job `release-check` starts the release build on the commi
 
 - The job uses the merge commit of the pull request, not its head. That commit is the `main` of the release after the merge.
 - On a dispatched run of a pull request, the job uses the commit of the run, that is the head of the pull request.
+- Before the comparison with npm, the job waits while a run of `release.yml` of the repository is queued or running (input `wait-minutes` of the action, default 10). Such a run can publish a version after the comparison. On 2026-11-24, a check read a version as new while the release of the pull request before it published that version. The check passed, and the release after the merge refused the version.
+- A release run that is still open at the limit fails the check: start the check again after the release ends. A token of a private repository cannot read the runs. There the job gives a notice and compares with npm as it is at that time. The release itself still refuses a version that npm has.
 - The job does not compare with the base branch. When `main` already has such a change, each pull request fails until a pull request raises the version.
 - A repository with no published package passes at once, with a notice. The job does no install.
 - In a private repository, the job starts only with `release-check-private: true`. A private repository pays for each job start, also for a job with no published package.
@@ -269,7 +272,7 @@ Then the run examines that change, as a `pull_request` run does:
 - The job `release-check` starts the release build on the commit of the run.
 - The job `checks` deepens the checkout to the merge base. It gives the tip of the base branch to `check:conventions` in the variable `CONVENTIONS_BASE`.
 - The job `pull` saves the pull request as the artifact `pull-request-of-run`: its title, its body and its number of commits, in a JSON file. The job `checks` downloads it, and the variable `CONVENTIONS_PULL_REQUEST` gives its path. The job uses a file, not an output: a step gets an output of a job through an environment variable. On Windows, an environment variable takes at most 32,767 characters, and a body can be longer.
-- Thus the rules `release-files`, `unreleased-change`, `home-package`, `home-module`, `version-title` and `no-local-paths` examine the change. The README of `@mark1russell7/conventions` tells how.
+- Thus the rules `release-files`, `unreleased-change`, `home-package`, `home-shape`, `home-module`, `version-title` and `no-local-paths` examine the change. The README of `@mark1russell7/conventions` tells how.
 - A gate with paths finds the pull request with the same action. It skips its jobs when no file of the gate changes (refer to "A dispatched run of a gate").
 
 The job `pull` fails when it cannot tell the change, and a failure of the job `pull` fails `CI OK`:
@@ -602,6 +605,8 @@ The `release.yml` of a repository keeps four jobs:
 3. `publish` is a job of `release.yml`. Its one step is the action `npm-publish`.
 4. `tag` uses `reusable-release-tag.yml`.
 
+A repository with Changesets has a fifth job, `version`. It uses `reusable-release-version.yml` (`RELEASING.md`, "Changesets").
+
 ```yaml
   publish:
     name: Publish to npm
@@ -821,6 +826,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - A page that links to other sites of its origin names their paths in the meta tag `site-check-other-paths`. The `README.md` of `site-pages` tells the rule.
 - `site-check-probe` is a JavaScript or TypeScript file that tests the interactive core of the home. Its checks run at each width. The check removes the types of a `.ts` file, so the site needs no build step for its probe. `site-pages check --help` tells its functions.
 - `site-check-probe` also takes a probe for other pages, as `<page>=<file>` pairs separated by commas, for example `test-probe.js, /structures/=src/structures-probe.ts`. A file with no page is the probe of the first page. A page with no probe has none.
+- `site-check-bare-errors` is `fail` or `report`. With `fail`, a text with the shape of an error outside an error view fails its view. Empty reads the field `sitePages.bareErrors` of `package.json`.
+- A repository with one package sets `site-check-bare-errors`, not the field. The field changes the `package.json` of its npm release.
 - The check uses the Chromium of `playwright-core` at `site-check-playwright`, from the action `setup-playwright`. The artifact `site-check` has the screenshots and `report.json`.
 - `playwright-browsers` names the Playwright browsers that the build needs, for example `chromium`. The action `setup-playwright` installs them before the build.
 - `playwright-command` is the Playwright CLI of the repository, for example `pnpm --filter @vex/site exec playwright`. Its version is the version of the build.
