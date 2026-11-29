@@ -213,6 +213,8 @@ test("a file belongs to the deepest package folder", () => {
 test("parseChangeset reads the front matter", () => {
   assert.deepEqual(parseChangeset('---\n"@x/a": minor\n\'@x/b\': patch\n---\n\nText.\n'), { "@x/a": "minor", "@x/b": "patch" });
   assert.deepEqual(parseChangeset("---\n---\n"), {});
+  // `changeset add --empty` of @changesets/cli 3 writes the empty map (the adoption pull requests of 11-29)
+  assert.deepEqual(parseChangeset("---\n{}\n\n---\n\n"), {});
   assert.throws(() => parseChangeset("no front matter"));
   assert.throws(() => parseChangeset('---\n"@x/a": huge\n---\n'));
 });

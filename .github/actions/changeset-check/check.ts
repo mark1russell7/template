@@ -96,14 +96,17 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${out}$`);
 }
 
-/** The packages of a changeset file: { name: bump }. An empty front matter is a changeset with no release. */
+/**
+ * The packages of a changeset file: { name: bump }. An empty front matter is a changeset with no release. The empty
+ * YAML map `{}` is one too: `changeset add --empty` of @changesets/cli 3 writes it.
+ */
 export function parseChangeset(text: string): Record<string, Bump> {
   const match = /^---\r?\n([\s\S]*?)\r?\n?---/.exec(text);
   if (!match) throw new Error("it has no front matter (--- ... ---)");
   const releases: Record<string, Bump> = {};
   for (const raw of (match[1] ?? "").split(/\r?\n/)) {
     const line = raw.trim();
-    if (line === "") continue;
+    if (line === "" || line === "{}") continue;
     const m = /^["']?([^"':]+)["']?\s*:\s*["']?(\w+)["']?$/.exec(line);
     if (!m) throw new Error(`the line "${line}" is not "<package>": <patch|minor|major>`);
     const name = m[1] ?? "";
