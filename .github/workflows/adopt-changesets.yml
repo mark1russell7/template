@@ -138,7 +138,7 @@ jobs:
         working-directory: target
         run: |
           set -euo pipefail
-          npx --yes "$CONVENTIONS" fix --only changesets-config
+          npx --yes "$CONVENTIONS" fix --rule changesets-config
           if [ ! -f .changeset/config.json ]; then
             echo "The fix wrote no .changeset/config.json: the repository publishes no package." >> "$GITHUB_STEP_SUMMARY"
             echo "changed=false" >> "$GITHUB_OUTPUT"
