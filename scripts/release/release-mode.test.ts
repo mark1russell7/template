@@ -238,8 +238,7 @@ describe("the release scripts import only files of the checkout", () => {
     it(file, () => {
       const steps = Object.values(workflow(file).jobs).flatMap((job) => job.steps ?? []);
       const checkout = steps.find((item) => item.with?.["sparse-checkout"] !== undefined && String(item.with?.["path"]) === ".release-template");
-      const folders = String(checkout?.with?.["sparse-checkout"] ?? "").split("
-").map((line) => line.trim()).filter((line) => line !== "");
+      const folders = String(checkout?.with?.["sparse-checkout"] ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
       assert.ok(folders.includes("scripts/release"));
       const seen = new Set<string>();
       const queue = readdirSync(join(root, "scripts", "release"))
@@ -251,7 +250,7 @@ describe("the release scripts import only files of the checkout", () => {
         seen.add(path);
         const inside = relative(root, path).split("\\").join("/");
         assert.ok(folders.some((folder) => inside.startsWith(`${folder}/`)), `${inside} is not in the sparse checkout of ${file}: ${folders.join(", ")}`);
-        for (const match of readFileSync(path, "utf8").matchAll(/^import [^;]*? from "(.{1,2}/[^"]+)";/gmu)) {
+        for (const match of readFileSync(path, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+)";/gmu)) {
           queue.push(resolve(dirname(path), match[1] ?? ""));
         }
       }
