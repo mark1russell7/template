@@ -1,0 +1,177 @@
+# The adoption of Changesets in each repository that publishes from its release workflow (the conventions rule
+# changesets-config, which fails from 2026-12-14). The owner or a session starts it by hand. The job targets lists the
+# repositories of each owner that have .github/workflows/release.yml and no .changeset/config.json. The job adopt opens
+# one pull request in each: the fix of the rule writes .changeset/config.json, pnpm adds @changesets/cli to the root
+# devDependencies, and an empty changeset tells the check that the pull request changes no published code. A repository
+# that publishes no package gets no pull request, because the fix then writes nothing.
+#
+# The pull requests come from the version App (the variable VERSION_PR_APP_ID and the secret VERSION_PR_APP_KEY), so
+# their checks start at once. The App must be installed on the repositories of each owner. A dry run (the default)
+# shows the diff of each repository and opens nothing. The run needs no paid minutes: the template is public.
+name: Adopt Changesets
+
+on:
+  workflow_dispatch:
+    inputs:
+      repositories:
+        description: "owner/name of each target, separated by commas. Empty: each repository without .changeset/config.json"
+        required: false
+        default: ""
+      include-private:
+        description: "Also the private repositories (the checks of their pull requests use the paid minutes)"
+        type: boolean
+        default: false
+      dry-run:
+        description: "Show the diff of each repository, and open no pull request"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: adopt-changesets
+  cancel-in-progress: false
+
+env:
+  OWNERS: "mark1russell7 metrograph-labs"
+  CONVENTIONS: "@mark1russell7/conventions@0.57.4"
+  CHANGESETS_CLI: "@changesets/cli@^3.1.0"
+
+jobs:
+  targets:
+    name: The repositories without Changesets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      repositories: ${{ steps.list.outputs.repositories }}
+    steps:
+      - id: first
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.VERSION_PR_APP_ID }}
+          private-key: ${{ secrets.VERSION_PR_APP_KEY }}
+          owner: mark1russell7
+      - id: second
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.VERSION_PR_APP_ID }}
+          private-key: ${{ secrets.VERSION_PR_APP_KEY }}
+          owner: metrograph-labs
+      - id: list
+        env:
+          GIVEN: ${{ inputs.repositories }}
+          PRIVATE: ${{ inputs.include-private }}
+          TOKEN_mark1russell7: ${{ steps.first.outputs.token }}
+          TOKEN_metrograph_labs: ${{ steps.second.outputs.token }}
+        run: |
+          set -euo pipefail
+          query='query($owner:String!,$endCursor:String){repositoryOwner(login:$owner){repositories(first:100,after:$endCursor,isFork:false){pageInfo{hasNextPage endCursor} nodes{nameWithOwner isArchived isPrivate release:object(expression:"HEAD:.github/workflows/release.yml"){id} config:object(expression:"HEAD:.changeset/config.json"){id}}}}}'
+          : > all.txt
+          for owner in $OWNERS; do
+            var="TOKEN_${owner//-/_}"
+            GH_TOKEN="${!var}" gh api graphql --paginate -f owner="$owner" -f query="$query" \
+              --jq '.data.repositoryOwner.repositories.nodes[] | select(.isArchived | not) | select(.release != null and .config == null) | "\(.nameWithOwner) \(.isPrivate)"' >> all.txt
+          done
+          # A moved repository answers under its old owner too: nameWithOwner gives the new owner, so sort -u keeps one
+          awk -v all="$PRIVATE" '$2 == "false" || all == "true" { print $1 }' all.txt | sort -u > targets.txt
+          if [ -n "$GIVEN" ]; then
+            tr ',' '\n' <<< "$GIVEN" | sed 's/^ *//; s/ *$//' | grep -v '^$' | grep -x -F -f targets.txt > given.txt || true
+            mv given.txt targets.txt
+          fi
+          echo "Targets: $(wc -l < targets.txt)" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/- /' targets.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "repositories=$(jq -R -s -c 'split("\n") | map(select(. != ""))' targets.txt)" >> "$GITHUB_OUTPUT"
+
+  adopt:
+    name: Adopt in ${{ matrix.repository }}
+    needs: targets
+    if: needs.targets.outputs.repositories != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        repository: ${{ fromJSON(needs.targets.outputs.repositories) }}
+    steps:
+      - id: parts
+        env:
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          echo "owner=${REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.VERSION_PR_APP_ID }}
+          private-key: ${{ secrets.VERSION_PR_APP_KEY }}
+          owner: ${{ steps.parts.outputs.owner }}
+          repositories: ${{ steps.parts.outputs.name }}
+      - id: open
+        name: An open pull request of an earlier run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          count=$(gh pr list -R "$REPOSITORY" --head adopt-changesets --state open --json number --jq length)
+          echo "open=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" != "0" ]; then echo "$REPOSITORY has an open pull request from the branch adopt-changesets: nothing to do." >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: steps.open.outputs.open == '0'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          token: ${{ steps.app.outputs.token }}
+          path: target
+      - if: steps.open.outputs.open == '0'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: target/package.json
+      - if: steps.open.outputs.open == '0'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: change
+        if: steps.open.outputs.open == '0'
+        name: Write the config, the CLI and an empty changeset
+        working-directory: target
+        run: |
+          set -euo pipefail
+          npx --yes "$CONVENTIONS" fix --only changesets-config
+          if [ ! -f .changeset/config.json ]; then
+            echo "The fix wrote no .changeset/config.json: the repository publishes no package." >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -f pnpm-workspace.yaml ]; then root=-w; else root=; fi
+          pnpm add -D $root "$CHANGESETS_CLI" --ignore-scripts
+          pnpm exec changeset add --empty
+          git add -A .changeset package.json pnpm-lock.yaml
+          git status --short
+          git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.change.outputs.changed == 'true' && !inputs.dry-run
+        name: Open the pull request
+        working-directory: target
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ matrix.repository }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c adopt-changesets
+          git commit -m "build: versions come from Changesets (the conventions rule changesets-config)"
+          git push --force origin adopt-changesets
+          gh pr create -R "$REPOSITORY" --base main --head adopt-changesets \
+            --title "build: versions come from Changesets" \
+            --body "A pull request then states the kind of its change (a changeset: patch, minor or major), and the release computes the version at the merge. A release of main during the CI of a pull request then takes no number from it.
+
+          This pull request writes \`.changeset/config.json\` (the fix of the conventions rule \`changesets-config\`, which fails from 2026-12-14), adds \`@changesets/cli\` to the root devDependencies and adds an empty changeset: it changes no published code.
+
+          From now on, a pull request that changes a published package adds a changeset (\`pnpm exec changeset\`) and does not change the version field.
+
+          The template workflow adopt-changesets.yml opened it." >> "$GITHUB_STEP_SUMMARY"
