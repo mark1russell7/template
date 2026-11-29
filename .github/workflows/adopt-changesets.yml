@@ -92,7 +92,7 @@ jobs:
     permissions: {}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix:
         repository: ${{ fromJSON(needs.targets.outputs.repositories) }}
     steps:
