@@ -65,7 +65,10 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .release-template
-          sparse-checkout: scripts/release
+          # The release scripts, and each file that they import (the test "the release scripts import only files of the checkout").
+          sparse-checkout: |
+            scripts/release
+            .github/actions/changeset-check
           persist-credentials: false
       - name: Move the release scripts out of the workspace
         run: mv .release-template "$RUNNER_TEMP/release-template"

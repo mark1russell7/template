@@ -98,7 +98,10 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .release-template
-          sparse-checkout: scripts/release
+          # The release scripts, and each file that they import (the test "the release scripts import only files of the checkout").
+          sparse-checkout: |
+            scripts/release
+            .github/actions/changeset-check
           persist-credentials: false
       # checkout writes only into the workspace. The scripts go out of it before the pack, because a package at the
       # root with no "files" field and no .npmignore packs each file that .gitignore does not name.
