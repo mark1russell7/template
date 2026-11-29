@@ -169,6 +169,17 @@ export const HOMES: readonly Home[] = [
     signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries"],
   },
   {
+    area: "backups",
+    title: "Content-addressed storage and backups",
+    covers: "a content-addressed blob store (the id of a blob is the SHA-256 of its bytes) with store adapters (a local folder, the S3 API: Backblaze B2 first); snapshots of a folder or a stream as a manifest of blob ids, sizes and times; encryption of each blob and of the manifest with a key given as input (AES-256-GCM); replication of a store to a second store; retention rules as data (keep daily, weekly, monthly); restore; the verify check: each manifest entry has its bytes in each copy, with the right hash. The core names no app and no data kind",
+    packages: [],
+    repo: "mark1russell7/backup",
+    pending: ["@mark1russell7/backup"],
+    state: "planned",
+    words: ["backup", "backups", "off-site copy", "offsite", "snapshot", "restore", "retention", "replicate", "replication", "content addressed", "content-addressed", "blob store", "manifest", "s3", "b2", "backblaze", "encrypt at rest", "verify copy"],
+    note: "Hashes come from rigor-generators, the loop from @mark1russell7/service, fetches of the S3 API through polite-crawler/api. Media documents (MD1) use its blob store. Each app backup moves its upload and its encryption onto it, and keeps its own schedule and its own data rules. Keys are input data: the repository holds no key.",
+  },
+  {
     area: "media-documents",
     title: "File uploads and media documents",
     covers: "uploads as media documents: a small JSON record with a table of its files (`$media`: an id that is the SHA-256 of the bytes, a JSON Pointer into `$data`, the type, the size and a state: pending, partial, complete, embedded or linked), stored at once; then each missing file streams in parallel, in chunks that resume after a cut; a content-addressed blob store; the procedures on @procedures/peer",
@@ -176,7 +187,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/client",
     state: "planned",
     words: ["upload", "uploads", "file upload", "media", "media document", "attachment", "blob", "blob store", "content addressed", "chunk", "chunked upload", "resumable upload", "multipart", "sha-256 id"],
-    note: "Planned as item MD1. Hashes come from rigor-generators. Do not grow a local upload.",
+    note: "Planned as item MD1. Hashes come from rigor-generators. The content-addressed blob store and its store adapters come from the home backups (mark1russell7/backup). Do not grow a local upload.",
   },
   {
     area: "system-io",
