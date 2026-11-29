@@ -50,6 +50,17 @@ test("Changesets with changesets: the mode version, with the files in order", ()
   assert.match(decision.reason, /^2 changesets wait: \.changeset\/a-one\.md, \.changeset\/b-two\.md\./u);
 });
 
+test("only empty changesets: the mode publish, because no version rises; one that releases gives the mode version", () => {
+  const empty = { ".changeset/adopt.md": "---\n---\n\nNo release.\n", ".changeset/map.md": "---\n{}\n\n---\n\n" };
+  const decision = releaseMode(repo({ ...ROOT, ...CONFIG, ...empty }));
+  assert.equal(decision.mode, "publish");
+  assert.deepEqual(decision.changesets, [".changeset/adopt.md", ".changeset/map.md"]);
+  assert.match(decision.reason, /^Only empty changesets wait/u);
+  assert.equal(releaseMode(repo({ ...ROOT, ...CONFIG, ...empty, ".changeset/fix.md": FIX })).mode, "version");
+  // A changeset that does not parse counts as one that releases, so the version step stops on it
+  assert.equal(releaseMode(repo({ ...ROOT, ...CONFIG, ...empty, ".changeset/bad.md": "no front matter" })).mode, "version");
+});
+
 test("the reason lists at most 10 changesets, then a count", () => {
   const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`.changeset/c${String(i).padStart(2, "0")}.md`, FIX]));
   assert.match(releaseMode(repo({ ...ROOT, ...CONFIG, ...files })).reason, /\.changeset\/c09\.md and 2 more\./u);

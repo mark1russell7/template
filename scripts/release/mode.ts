@@ -11,6 +11,10 @@
 //            release.yml opens or updates the pull request "Version the packages", and the run publishes nothing.
 //            The merge of that pull request removes the changesets, so the run of the merge publishes.
 //
+// An empty changeset (a front matter with no package) raises no version, so only empty changesets give the mode publish:
+// a version pull request would raise nothing, and the next one removes them. A changeset that does not parse counts as
+// one that releases, so the version step stops on it.
+//
 // A pending changeset is a file .changeset/*.md other than README.md. In the pre mode of Changesets
 // (.changeset/pre.json, "mode": "pre"), the version step keeps each changeset and writes its name into pre.json.
 // Thus a changeset that pre.json names is not pending. After `changeset pre exit` ("mode": "exit"), the next version
@@ -21,6 +25,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseChangeset } from "../../.github/actions/changeset-check/check.ts";
 import { root } from "./workspace.ts";
 
 /** The two modes of a release run. */
@@ -70,6 +75,15 @@ function listFiles(files: readonly string[]): string {
   return files.length > 10 ? `${files.slice(0, 10).join(", ")} and ${String(files.length - 10)} more` : files.join(", ");
 }
 
+/** True when the changeset names a package, or when it does not parse (then the version step stops on it). */
+function releases(repo: string, file: string): boolean {
+  try {
+    return Object.keys(parseChangeset(readFileSync(join(repo, file), "utf8"))).length > 0;
+  } catch {
+    return true;
+  }
+}
+
 /** This function gives the mode of a release run of a repository. */
 export function releaseMode(repo: string): ModeDecision {
   const changesets = pendingChangesetFiles(repo);
@@ -78,6 +92,15 @@ export function releaseMode(repo: string): ModeDecision {
   }
   if (changesets.length === 0) {
     return { mode: "publish", changesets, reason: "No changeset waits. The release publishes each version that npm does not have." };
+  }
+  if (!changesets.some((file) => releases(repo, file))) {
+    return {
+      mode: "publish",
+      changesets,
+      reason:
+        `Only empty changesets wait: ${listFiles(changesets)}. They raise no version, so the release publishes each version that ` +
+        "npm does not have. The next version pull request removes them.",
+    };
   }
   return {
     mode: "version",
