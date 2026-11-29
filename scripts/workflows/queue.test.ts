@@ -559,7 +559,7 @@ describe("queue: the workflows", () => {
     assert.ok(uses.length > 0);
     for (const use of uses) assert.match(use, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     assert.match(shared, /run: node \.queue-template\/scripts\/workflows\/queue\.ts\n/);
-    assert.match(shared, /node-version: "24"/);
+    assert.match(shared, /node-version: "26"/);
   });
 
   it("the job starts in a private repository only when the input private is true, and the input is false by default", () => {
