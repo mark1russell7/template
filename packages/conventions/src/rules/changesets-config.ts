@@ -60,7 +60,7 @@ export const changesetsConfig: Rule = {
   title: "A repository with a release workflow and a published package has `.changeset/config.json` and the CLI of Changesets.",
   reason:
     "With a version number in each pull request, each release of main during the CI of a pull request takes that number, and the pull request must bump again. On 11-27 alerts PR 634 took 5 CI runs: main took 0.5.7, 0.6.0, 0.6.1 and 0.6.2. With Changesets, a pull request states only the kind of its change, and the release computes the version at the merge. Open pull requests then also change no version, so the pin moves of the template (bump-pins) can go at any time.",
-  fix: "Run `conventions fix --only changesets-config` to write `.changeset/config.json`, then add `@changesets/cli` to the root devDependencies (`pnpm add -Dw @changesets/cli`). From then on, each pull request that changes a published package adds a changeset (`pnpm exec changeset`), and it does not change the version field.",
+  fix: "Run `conventions fix --rule changesets-config` to write `.changeset/config.json`, then add `@changesets/cli` to the root devDependencies (`pnpm add -Dw @changesets/cli`). From then on, each pull request that changes a published package adds a changeset (`pnpm exec changeset`), and it does not change the version field.",
   sources: [
     { repo: "vex", rule: "changesets", doc: ".changeset/config.json" },
     { repo: "client", rule: "changesets", doc: ".changeset/config.json" },
