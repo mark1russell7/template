@@ -146,7 +146,9 @@ jobs:
           fi
           if [ -f pnpm-workspace.yaml ]; then root=-w; else root=; fi
           pnpm add -D $root "$CHANGESETS_CLI" --ignore-scripts
-          pnpm exec changeset add --empty
+          # An empty changeset with an empty front matter. `changeset add --empty` of @changesets/cli 3 writes the YAML map
+          # "{}", and the changeset check of a template commit before 11-29 cannot read it.
+          printf -- '---\n---\n\nThe adoption of Changesets: no release.\n' > .changeset/adopt-changesets.md
           git add -A .changeset package.json pnpm-lock.yaml $(test -f pnpm-workspace.yaml && echo pnpm-workspace.yaml)
           git status --short
           git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
