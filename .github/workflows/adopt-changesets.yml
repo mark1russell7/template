@@ -34,7 +34,7 @@ concurrency:
 
 env:
   OWNERS: "mark1russell7 metrograph-labs"
-  CONVENTIONS: "@mark1russell7/conventions@0.57.4"
+  CONVENTIONS: "@mark1russell7/conventions@0.57.5"
   CHANGESETS_CLI: "@changesets/cli@^3.1.0"
 
 jobs:
