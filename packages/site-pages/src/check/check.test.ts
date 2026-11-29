@@ -271,7 +271,7 @@ describe("runCheckCli", () => {
     expect(run.out.join("")).toContain("Usage: site-pages check");
   });
   it("refuses a wrong command line with code 2", async () => {
-    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--nope"]]) {
+    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--nope"]]) {
       const run = io();
       expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
       expect(run.err.join("")).toContain("site-pages check:");

@@ -135,6 +135,8 @@ check("the linter finds a word", await until(() => $$(".finding").length === 1),
 
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. Declare the functions of the table with `declare const`, and add `export {};` at the end, so the file is a module. `probeScript` does the same operation for a script of your own.
 
+The probe runs in one call of the browser. Each call has a time limit of 60 s (`CALL_LIMIT_MS`). A probe that waits for a long job of the page needs a larger limit: give `--call-limit <ms>`, or the option `callMs`.
+
 The check runs the probe on the first page, in the first scheme, at each width.
 
 To probe other pages, give `--page-probe <page>=<file>` one time for each page, for example `--page-probe /structures/=structures-probe.ts`. A page with no probe has none. The first page takes `--probe` or `--page-probe`, not both. In `checkSite`, the option `probes` is the same map, from a page to the code of its probe.
