@@ -710,8 +710,11 @@ jobs:
         mv "$RUNNER_TEMP/plan.json" "$TAGS_FILE"
         echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt")" >> "$GITHUB_OUTPUT"
 
+  # In the mode "version" (changesets wait on main, so also in the merge commit of a pull request), the build packs
+  # nothing, and the publish dry run has no tarball. Then release-version-mode tests that mode instead.
   release-publish:
     needs: release-build
+    if: needs.release-build.outputs.mode == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # No "id-token: write": npm cannot accept a publish from this job.
@@ -738,6 +741,20 @@ jobs:
         run: |
           echo "after-pack: $PACKAGES packages"
           [ "$PACKAGES" -gt 0 ]
+
+  release-version-mode:
+    needs: release-build
+    if: needs.release-build.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: In the mode "version", the build packs nothing and runs no after-pack command
+        env:
+          AFTER_PACK: ${{ needs.release-build.outputs.after-pack }}
+        run: |
+          echo "after-pack: $AFTER_PACK"
+          [ "$AFTER_PACK" = "{}" ]
 
   release-tag:
     needs: [release-build, release-publish]
@@ -909,7 +926,7 @@ jobs:
   actions-ok:
     name: Actions OK
     if: ${{ !cancelled() }}
-    needs: [changes, green-main, setup-cue, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, release-build, release-publish, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    needs: [changes, green-main, setup-cue, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -921,3 +938,6 @@ jobs:
       - uses: ./.github/actions/gate-summary
         with:
           needs: ${{ toJSON(needs) }}
+          # The mode of release-build starts one of release-publish (with release-tag) and release-version-mode.
+          # release-build must pass, so its mode is known.
+          allow-skip: release-publish release-tag release-version-mode

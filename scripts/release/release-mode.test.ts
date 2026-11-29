@@ -166,6 +166,12 @@ describe("release.yml in the two modes", () => {
     assert.equal(release.jobs["version"]?.steps, undefined, "No steps in release.yml: the shared workflow has them.");
   });
 
+  it("gives the version App to the job version, so the checks of the version pull request start with no approval", () => {
+    const job = release.jobs["version"] as { with?: Record<string, string>; secrets?: Record<string, string> } | undefined;
+    assert.equal(job?.with?.["app-id"], "${{ vars.VERSION_PR_APP_ID }}");
+    assert.equal(job?.secrets?.["app-key"], "${{ secrets.VERSION_PR_APP_KEY }}");
+  });
+
   it("starts on the files of a version and on the changesets", () => {
     assert.deepEqual(release.on.push?.paths, ["package.json", "packages/*/package.json", ".changeset/*.md"]);
   });
