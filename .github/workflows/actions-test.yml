@@ -938,3 +938,6 @@ jobs:
       - uses: ./.github/actions/gate-summary
         with:
           needs: ${{ toJSON(needs) }}
+          # The mode of release-build starts one of release-publish (with release-tag) and release-version-mode.
+          # release-build must pass, so its mode is known.
+          allow-skip: release-publish release-tag release-version-mode
