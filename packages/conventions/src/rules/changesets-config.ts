@@ -14,8 +14,8 @@ export const WORKSPACE_FILE = "pnpm-workspace.yaml";
 
 /**
  * This function gives the text of `pnpm-workspace.yaml` with the glob `"."` as the first item of the block list
- * `packages`, with the indent of the items of the list. It gives undefined when the file has no block list `packages`
- * (a flow list `[...]` gets no edit).
+ * `packages`. The new item has the indent of the other items. The function gives undefined when the file has no block
+ * list `packages`, so a flow list `[...]` gets no edit.
  */
 export function withRootGlob(text: string): string | undefined {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
@@ -37,8 +37,9 @@ export function withRootGlob(text: string): string | undefined {
 
 /**
  * This function gives the break of a workspace whose globs do not name the root, when the root goes to npm.
- * Changesets takes as packages only the folders of the globs, so it then sees no root package: `changeset version`
- * does not raise its version, and `changeset add` stops with "No versionable packages found".
+ * Changesets takes as packages only the folders of the globs, so it then sees no root package. Then
+ * `changeset version` does not raise the version of the root. And `changeset add` stops with "No versionable packages
+ * found".
  */
 function rootGlobBreak(context: Pick<RuleContext, "root" | "rootPackage">): Break | undefined {
   if (!published(context.rootPackage) || !hasFile(context.root, WORKSPACE_FILE)) return undefined;
