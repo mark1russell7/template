@@ -87,6 +87,8 @@ describe("the search", () => {
     expect(findHomes("docker compose")[0]?.area).toBe("network-labs");
     expect(findHomes("traceroute")[0]?.area).toBe("network-diagnosis");
     expect(findHomes("dns lookup jitter")[0]?.area).toBe("network-diagnosis");
+    expect(findHomes("domain name host")[0]?.area).toBe("network-names");
+    expect(findHomes("cidr ipv6")[0]?.area).toBe("network-names");
     expect(findHomes("three.js")[0]?.area).toBe("3d-stages");
     expect(findHomes("camera picking")[0]?.area).toBe("3d-stages");
     expect(findHomes("lens timeline")[0]?.area).toBe("3d-stages");
