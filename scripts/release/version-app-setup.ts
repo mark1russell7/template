@@ -22,8 +22,8 @@
 //   --dry-run          Shows the repositories. It changes nothing.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { githubRepository } from "./workspace.ts";
 
 /** The name of the variable that holds the ID of the App. */
@@ -91,6 +91,11 @@ if (import.meta.main) {
   const dryRun = argv.includes("--dry-run");
   const keyFile = value("--key");
   if (keyFile === undefined && !dryRun) fail("usage: node scripts/release/version-app-setup.ts --key <file.pem> (--app-id <id> | --from <owner/repo>) [--owner <login>]... [--only <a,b>] [--dry-run]");
+  if (keyFile !== undefined && !existsSync(resolve(keyFile))) {
+    const folder = dirname(resolve(keyFile));
+    const found = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".pem")) : [];
+    fail(`${resolve(keyFile)} does not exist.${found.length > 0 ? ` The .pem files in ${folder}: ${found.join(", ")}` : ""}`);
+  }
   const key = keyFile === undefined ? "" : readFileSync(resolve(keyFile), "utf8");
   if (keyFile !== undefined && !isPrivateKey(key)) fail(`${keyFile} is not a PEM private key. Download a private key in the settings of the App.`);
 
