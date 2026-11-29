@@ -5,8 +5,8 @@
 // nothing. They read the workflows with a YAML parser.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { parse } from "yaml";
 
@@ -229,4 +229,31 @@ describe("reusable-release-version.yml", () => {
     assert.equal(checkouts.length, 2);
     for (const step of checkouts) assert.equal(step.with?.["persist-credentials"], false);
   });
+});
+
+describe("the release scripts import only files of the checkout", () => {
+  // The release jobs check out only some folders of the template. On 11-29, mode.ts imported check.ts from a folder
+  // that the checkout did not have, and the build stopped with ERR_MODULE_NOT_FOUND.
+  for (const file of ["reusable-release-build.yml", "reusable-release-version.yml"]) {
+    it(file, () => {
+      const steps = Object.values(workflow(file).jobs).flatMap((job) => job.steps ?? []);
+      const checkout = steps.find((item) => item.with?.["sparse-checkout"] !== undefined && String(item.with?.["path"]) === ".release-template");
+      const folders = String(checkout?.with?.["sparse-checkout"] ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
+      assert.ok(folders.includes("scripts/release"));
+      const seen = new Set<string>();
+      const queue = readdirSync(join(root, "scripts", "release"))
+        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+        .map((name) => join(root, "scripts", "release", name));
+      while (queue.length > 0) {
+        const path = queue.pop() ?? "";
+        if (seen.has(path)) continue;
+        seen.add(path);
+        const inside = relative(root, path).split("\\").join("/");
+        assert.ok(folders.some((folder) => inside.startsWith(`${folder}/`)), `${inside} is not in the sparse checkout of ${file}: ${folders.join(", ")}`);
+        for (const match of readFileSync(path, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+)";/gmu)) {
+          queue.push(resolve(dirname(path), match[1] ?? ""));
+        }
+      }
+    });
+  }
 });
