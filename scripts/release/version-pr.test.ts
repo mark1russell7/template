@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Gh } from "./dispatch.ts";
-import { addNote, headCheck, main, NOTE, NOTE_MARK, startHeldChecks, withNote } from "./version-pr.ts";
+import { addNote, headCheck, main, NOTE, NOTE_MARK, refusedCheck, startHeldChecks, VERSION_BRANCH, withNote } from "./version-pr.ts";
 
 const folders: string[] = [];
 after(() => {
@@ -165,4 +165,32 @@ test("main gives 1 for an error of gh, and 2 for a wrong command", () => {
   assert.equal(main(["note", "12; rm"], env, fakeGh([]).run), 2);
   assert.equal(main(["checks", "-1"], env, fakeGh([]).run), 2);
   assert.equal(main(["publish"], env, fakeGh([]).run), 2);
+});
+
+const BRANCH = `api repos/o/r/commits/${VERSION_BRANCH}`;
+const LINE = "\n";
+
+test("refusedCheck: a version commit on the commit of the run is a refused pull request, with the fix of the App", () => {
+  const { run } = fakeGh([[BRANCH, `${SHA}${LINE}`]]);
+  const result = refusedCheck("o/r", SHA, run);
+  assert.equal(result.refused, true);
+  assert.match(result.line, /^::warning title=Version pull request::/u);
+  assert.match(result.line, /VERSION_PR_APP_ID/u);
+});
+
+test("refusedCheck: an old branch or a branch that does not read is a failure", () => {
+  assert.equal(refusedCheck("o/r", SHA, fakeGh([[BRANCH, `${"b".repeat(40)}${LINE}`]]).run).refused, false);
+  const missing = refusedCheck("o/r", SHA, fakeGh([[BRANCH, new Error("HTTP 404: Branch not found")]]).run);
+  assert.equal(missing.refused, false);
+  assert.match(missing.line, /^::error title=Version pull request::.*HTTP 404/u);
+});
+
+test("main refused: exit 0 and a summary line for a refused pull request, exit 1 for a failure", () => {
+  const folder = mkdtempSync(join(tmpdir(), "version-pr-refused-"));
+  folders.push(folder);
+  const summary = join(folder, "summary.md");
+  const env = { GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, GITHUB_STEP_SUMMARY: summary };
+  assert.equal(main(["refused"], env, fakeGh([[BRANCH, `${SHA}${LINE}`]]).run), 0);
+  assert.match(readFileSync(summary, "utf8"), /^The branch changeset-release\/main has the versions/u);
+  assert.equal(main(["refused"], env, fakeGh([[BRANCH, `${"c".repeat(40)}${LINE}`]]).run), 1);
 });

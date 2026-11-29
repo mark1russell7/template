@@ -6,6 +6,8 @@
 //   node scripts/release/version-pr.ts checks <number>
 //                                                    Starts each workflow whose pull_request run of the version pull
 //                                                    request GitHub holds, again with workflow_dispatch on its branch.
+//   node scripts/release/version-pr.ts refused       After a failure of the Changesets action with the workflow token:
+//                                                    a warning and exit 0 when only the pull request was refused.
 //
 // head: the release runs of two commits do not wait for each other. When a run of an older commit opened the version
 // pull request after the run of a newer commit, the pull request would lose the newer changesets. Thus only the run of
@@ -20,6 +22,13 @@
 // jobs land on the head commit of the branch with the same names. So the step finds the held runs of the head commit and
 // starts each of their workflows with workflow_dispatch on the branch. A workflow with no workflow_dispatch trigger gets
 // a warning: add the trigger to it. (On 2026-11-26 client#796 and client#798 waited for an approval by a person.)
+//
+// refused: a repository can refuse each pull request of a workflow (the setting "Allow GitHub Actions to create and
+// approve pull requests" is off). Then the action pushes the branch changeset-release/main, and its pull request fails.
+// Main must not turn red for each merge with a changeset until the App is there (alerts, 2026-11-29). So when the head of
+// the branch is a child of the commit of the run, the push worked, and only the pull request was refused: the step writes
+// a warning with the fix (the version App, scripts/release/version-app-setup.ts) and gives exit 0. Each other failure
+// stays a failure, for example a changeset that `changeset version` refuses.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -160,6 +169,37 @@ export function startHeldChecks(repository: string, number: string, run: Gh = gh
   return { started, lines };
 }
 
+/** The branch of the version pull request that the Changesets action pushes. */
+export const VERSION_BRANCH = "changeset-release/main";
+
+/** The result of the check of a failure of the Changesets action: only the pull request was refused, or another failure. */
+export interface RefusedCheck {
+  readonly refused: boolean;
+  readonly line: string;
+}
+
+/**
+ * This function tells if a failure of the Changesets action was only the refusal of its pull request. That is so when the
+ * head of the branch changeset-release/main is a child of the commit of the run: the version commit got its push.
+ */
+export function refusedCheck(repository: string, sha: string, run: Gh = gh): RefusedCheck {
+  let parents: string[];
+  try {
+    parents = run(["api", `repos/${repository}/commits/${VERSION_BRANCH}`, "--jq", ".parents[].sha"]).split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  } catch (error) {
+    return { refused: false, line: `::error title=Version pull request::The Changesets action failed, and the branch ${VERSION_BRANCH} does not read (${errorText(error)}). Read the log of the step.` };
+  }
+  if (!parents.includes(sha)) {
+    return { refused: false, line: `::error title=Version pull request::The Changesets action failed before its push: the branch ${VERSION_BRANCH} has no version commit on ${sha}. Read the log of the step.` };
+  }
+  return {
+    refused: true,
+    line:
+      `::warning title=Version pull request::The branch ${VERSION_BRANCH} has the versions of ${sha}, but the repository refuses a pull request of a workflow, and it has no version App. ` +
+      "Give the repository the App: the variable VERSION_PR_APP_ID and the secret VERSION_PR_APP_KEY (node scripts/release/version-app-setup.ts, RELEASING.md). The next release run then opens the version pull request.",
+  };
+}
+
 /** This function starts one command of the script. It gives the exit code. */
 export function main(
   args: readonly string[],
@@ -182,6 +222,13 @@ export function main(
       process.stdout.write(changed ? `The text of pull request #${number} has the steps for a person now.\n` : `The text of pull request #${number} has the steps.\n`);
       return 0;
     }
+    if (command === "refused") {
+      const result = refusedCheck(repository, env["GITHUB_SHA"] ?? "", run);
+      process.stdout.write(`${result.line}\n`);
+      const summary = env["GITHUB_STEP_SUMMARY"];
+      if (summary && result.refused) appendFileSync(summary, `${result.line.replace(/^::warning title=Version pull request::/u, "")}\n`);
+      return result.refused ? 0 : 1;
+    }
     if (command === "checks" && number !== undefined && /^[1-9][0-9]*$/u.test(number)) {
       for (const line of startHeldChecks(repository, number, run, wait).lines) process.stdout.write(`${line}\n`);
       return 0;
@@ -190,7 +237,7 @@ export function main(
     process.stdout.write(`::error title=Version pull request::${errorText(error)}\n`);
     return 1;
   }
-  process.stderr.write("usage: node scripts/release/version-pr.ts head | note <number> | checks <number>\n");
+  process.stderr.write("usage: node scripts/release/version-pr.ts head | note <number> | checks <number> | refused\n");
   return 2;
 }
 
