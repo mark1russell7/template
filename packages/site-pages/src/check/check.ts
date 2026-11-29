@@ -12,7 +12,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
+import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
@@ -618,6 +618,8 @@ Options:
                        Playwright, else Chrome or Edge)
   --settle <ms>        The wait after the load event (default: 1500)
   --timeout <ms>       The time limit of a page load (default: 30000)
+  --call-limit <ms>    The time limit of one call of the browser, also of a probe (default: 60000).
+                       Give a larger limit to a probe that waits for a long job of the page.
   --offline            Also opens each page with the network off, at the first width and scheme.
                        A new browser opens the home page and waits for the service worker of the
                        site. Then the check stops the server. A page fails when the worker does not
@@ -656,6 +658,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         browser: { type: "string" },
         settle: { type: "string" },
         timeout: { type: "string" },
+        "call-limit": { type: "string" },
         offline: { type: "boolean" },
         budget: { type: "string", multiple: true },
         "bare-errors": { type: "string" },
@@ -699,6 +702,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const settleMs = Number(text("settle") ?? 1500);
   const timeoutMs = Number(text("timeout") ?? 30000);
   if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
+  const callMs = Number(text("call-limit") ?? CALL_LIMIT_MS);
+  if (!Number.isSafeInteger(callMs) || callMs < 1) return usage("--call-limit must be a positive number of milliseconds");
   let base = text("base");
   if (out !== undefined && base === undefined) {
     const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
@@ -762,6 +767,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     browser: text("browser"),
     settleMs,
     timeoutMs,
+    callMs,
     offline: values["offline"] === true,
     budgets,
     bareErrors: bareErrors as BareErrorMode,
