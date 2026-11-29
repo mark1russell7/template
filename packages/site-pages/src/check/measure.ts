@@ -173,13 +173,14 @@ export const MEASURE = `(() => {
 export interface ProbeCheck {
   name: string;
   ok: boolean;
+  /** The detail that the probe gave, as text. A passed check keeps it too, for example a measured time. */
   detail?: string;
 }
 
 /**
  * This function wraps the code of a probe file into an expression. The code is the body of an async
  * function with these names:
- * - `check(name, ok, detail)` records a check,
+ * - `check(name, ok, detail)` records a check and its detail. The report keeps the detail of each check, also of a passed check,
  * - `wait(ms)` waits,
  * - `until(fn, ms)` waits until `fn()` gives a true value, at most `ms` (default 5000), and returns the value,
  * - `$(selector)` and `$$(selector)` find elements,
@@ -191,7 +192,7 @@ export function probeExpression(code: string): string {
   return `(async () => {
   const __checks = [];
   const __text = (v) => { if (v === undefined) return undefined; if (typeof v === "string") return v; try { return JSON.stringify(v); } catch { return String(v); } };
-  const check = (name, ok, detail) => { __checks.push({ name: String(name), ok: !!ok, ...(ok ? {} : { detail: __text(detail) }) }); return !!ok; };
+  const check = (name, ok, detail) => { __checks.push({ name: String(name), ok: !!ok, ...(detail === undefined ? {} : { detail: __text(detail) }) }); return !!ok; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return v; await wait(50); } };
   const $ = (s) => document.querySelector(s);
