@@ -1,6 +1,6 @@
 /**
- * The rule `release-mode`: a release.yml that calls `reusable-release-build.yml` of the template has the job `version`
- * and starts its jobs publish and tag only out of the mode `version`, as the release.yml of the template.
+ * The rule `release-mode`: a release.yml that calls `reusable-release-build.yml` of the template has the job `version`.
+ * Its jobs publish and tag start only out of the mode `version`, as in the release.yml of the template.
  *
  * From 2026-11-29, the build gives the mode of the run (scripts/release/mode.ts of the template). With a changeset on
  * `main`, the mode is `version`, and the build packs nothing. A release.yml that was copied before the mode has no job
@@ -144,8 +144,9 @@ function addChangesetPath(lines: string[]): string | undefined {
 }
 
 /**
- * This function gives the release.yml with the job `version` (pinned to the commit of its build job) before the job
- * publish, the condition of the mode in the jobs publish and tag, and `.changeset/*.md` in the path filter of `on.push`.
+ * This function gives the release.yml with three changes. The job `version` (pinned to the commit of its build job)
+ * comes before the job publish. The jobs publish and tag get the condition of the mode. The path filter of `on.push`
+ * gets `.changeset/*.md`.
  * For a form that it does not know, it gives a reason and the text as it is. A file that has all three already does not change.
  */
 export function addReleaseMode(text: string): { text: string; reason?: string } {
