@@ -249,7 +249,16 @@ export function evaluate({
     if (ignoredNames.length > 0 && releasedNames.length > 0) {
       errors.push(
         `${cs.file}: the changeset names packages that changesets ignores (${ignoredNames.join(", ")}) and packages that it releases ` +
-          `(${releasedNames.join(", ")}). changesets version stops at a mixed changeset. Put each set in a changeset of its own.`,
+          `(${releasedNames.join(", ")}). changesets version stops at a mixed changeset. Remove the ignored packages from it: ` +
+          "changesets never versions them.",
+      );
+    }
+    // A changeset of only ignored packages raises no version, and changesets version keeps it for good (alerts PR 725 on
+    // 11-30 was an empty version pull request because of two such files).
+    if (ignoredNames.length > 0 && releasedNames.length === 0 && ignoredNames.length === names.length) {
+      errors.push(
+        `${cs.file}: the changeset names only packages that changesets ignores (${ignoredNames.join(", ")}). It raises no ` +
+          "version, and changesets version never removes it. Delete it: a change of an ignored package needs no changeset.",
       );
     }
     for (const name of names) {

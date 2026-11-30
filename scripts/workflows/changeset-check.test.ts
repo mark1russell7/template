@@ -257,14 +257,14 @@ test("a changeset that names an ignored and a released package fails, as alerts 
   // The "ignore" of the config, with a glob, also makes a mixed changeset.
   const byIgnore = evaluate({ ...input, changesets: [{ file: ".changeset/n.md", releases: { "@x/a": "patch", "@x/b": "minor" } }], releaseIgnore: ["@x/b*"] });
   assert.match(byIgnore.errors.join(" "), /n\.md: .*ignores \(@x\/b\)/);
-  // Two changesets, one for each set, pass.
-  const split = evaluate({
-    ...input,
-    versionPrivate: false,
-    changesets: [
-      { file: ".changeset/p.md", releases: { "@x/a": "patch" } },
-      { file: ".changeset/q.md", releases: { "@x/site": "patch" } },
-    ],
-  });
-  assert.deepEqual(split.errors, []);
+  assert.match(byIgnore.errors.join(" "), /Remove the ignored packages/);
+  // The fix: the changeset names only the released package.
+  const fixed = evaluate({ ...input, versionPrivate: false, changesets: [{ file: ".changeset/p.md", releases: { "@x/a": "patch" } }] });
+  assert.deepEqual(fixed.errors, []);
+  // A changeset of only ignored packages fails: changesets version keeps it for good (alerts PR 725, 11-30).
+  const only = evaluate({ ...input, versionPrivate: false, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
+  assert.match(only.errors.join(" "), /q\.md: the changeset names only packages that changesets ignores \(@x\/site\)/);
+  // With the default (private packages are versioned), the changeset is not "only ignored".
+  const versioned = evaluate({ ...input, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
+  assert.doesNotMatch(versioned.errors.join(" "), /names only packages/);
 });

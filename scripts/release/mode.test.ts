@@ -61,6 +61,33 @@ test("only empty changesets: the mode publish, because no version rises; one tha
   assert.equal(releaseMode(repo({ ...ROOT, ...CONFIG, ...empty, ".changeset/bad.md": "no front matter" })).mode, "version");
 });
 
+test("changesets of only unversioned packages: the mode publish, as alerts PR 725 on 11-30 (an empty version pull request)", () => {
+  const files = {
+    ...ROOT,
+    "packages/run/package.json": { name: "@x/run", version: "0.1.0", private: true },
+    "packages/site/package.json": { name: "@x/site-docs", version: "0.1.0" },
+    ".changeset/README.md": "# Changesets\n",
+    ".changeset/run.md": '---\n"@x/run": patch\n---\n\nA private fix.\n',
+  };
+  // privatePackages version false: changesets never versions @x/run, so the changeset raises no version
+  const off = releaseMode(repo({ ...files, ".changeset/config.json": { privatePackages: { version: false, tag: false } } }));
+  assert.equal(off.mode, "publish");
+  assert.match(off.reason, /^No changeset raises a version: \.changeset\/run\.md\. .*Delete those files\./u);
+  // The short form "privatePackages": false is the same
+  assert.equal(releaseMode(repo({ ...files, ".changeset/config.json": { privatePackages: false } })).mode, "publish");
+  // The default versions private packages: the mode version
+  assert.equal(releaseMode(repo({ ...files, ".changeset/config.json": {} })).mode, "version");
+  // The "ignore" of the config, with a glob, also makes a package unversioned
+  const ignored = repo({ ...files, ".changeset/config.json": { ignore: ["@x/site-*"] }, ".changeset/run.md": '---\n"@x/site-docs": minor\n---\n\nDocs.\n' });
+  assert.equal(releaseMode(ignored).mode, "publish");
+  // One changeset that names a versioned package gives the mode version
+  const both = repo({ ...files, ".changeset/config.json": { privatePackages: false }, ".changeset/fix.md": FIX });
+  assert.equal(releaseMode(both).mode, "version");
+  // A name that is not in the workspace counts as one that releases, so the version step stops on it
+  const unknown = repo({ ...files, ".changeset/config.json": { privatePackages: false }, ".changeset/x.md": '---\n"@x/gone": patch\n---\n\nX.\n' });
+  assert.equal(releaseMode(unknown).mode, "version");
+});
+
 test("the reason lists at most 10 changesets, then a count", () => {
   const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`.changeset/c${String(i).padStart(2, "0")}.md`, FIX]));
   assert.match(releaseMode(repo({ ...ROOT, ...CONFIG, ...files })).reason, /\.changeset\/c09\.md and 2 more\./u);

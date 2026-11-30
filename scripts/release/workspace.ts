@@ -67,14 +67,22 @@ function packageFolders(repo: string, ref?: string): string[] {
 }
 
 /**
+ * This function gives each package of a repository that has a name, private or not: the root package.json and each
+ * one in packages/*, in the order of the folders. With a git ref, it reads the package.json files of that commit.
+ */
+export function workspacePackages(repo: string = root, ref?: string): PublishedPackage[] {
+  return ["", ...packageFolders(repo, ref)]
+    .map((folder) => ({ folder, text: readRepoFile(repo, folder ? `${folder}/package.json` : "package.json", ref) }))
+    .flatMap(({ folder, text }) => (text === undefined ? [] : [{ dir: join(repo, folder), manifest: JSON.parse(text) as Manifest }]))
+    .filter((entry): entry is PublishedPackage => typeof entry.manifest.name === "string");
+}
+
+/**
  * This function gives the published packages of a repository, in the sequence of their dependencies.
  * With a git ref (for example `origin/main`), it reads the package.json files of that commit.
  */
 export function publishedPackages(repo: string = root, ref?: string): PublishedPackage[] {
-  const packages = ["", ...packageFolders(repo, ref)]
-    .map((folder) => ({ folder, text: readRepoFile(repo, folder ? `${folder}/package.json` : "package.json", ref) }))
-    .flatMap(({ folder, text }) => (text === undefined ? [] : [{ dir: join(repo, folder), manifest: JSON.parse(text) as Manifest }]))
-    .filter((entry): entry is PublishedPackage => !entry.manifest.private && typeof entry.manifest.name === "string");
+  const packages = workspacePackages(repo, ref).filter((entry) => !entry.manifest.private);
 
   const byName = new Map(packages.map((entry) => [entry.manifest.name, entry]));
   const ordered: PublishedPackage[] = [];
