@@ -81,11 +81,11 @@ describe("boundaryRules", () => {
     ];
     const cycle = (options: Parameters<typeof boundaryRules>[1]) => boundaryRules(packages, options).find((r) => r.name === "no-import-cycle");
     const rule = cycle({});
-    expect(rule?.severity).toBe("error");
+    expect(rule?.severity).toBe("warn");
     expect(rule?.to).toEqual({ circular: true });
     const path = new RegExp(String(rule?.from["path"]));
     expect(["packages/a/src/x.ts", "packages/b.c/src/y.ts", "packages/bxc/src/z.ts", "scripts/w.ts"].map((file) => path.test(file))).toEqual([true, true, false, false]);
-    expect(cycle({ cycles: "warn" })?.severity).toBe("warn");
+    expect(cycle({ cycles: "error" })?.severity).toBe("error");
     expect(cycle({ cycles: "off" })).toBeUndefined();
     expect(boundaryRules([], {}).find((r) => r.name === "no-import-cycle")).toBeUndefined();
   });

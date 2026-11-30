@@ -86,7 +86,8 @@ export interface BoundaryOptions {
   sourceFolders?: string[];
   /**
    * The severity of the rule no-import-cycle: a source file imports itself through other files, also through a
-   * type-only import. The default is "error". "off" turns off the rule.
+   * type-only import. The default is "warn", so a repository sees its cycles and fails on none. "error" makes each
+   * cycle fail the check. "off" turns off the rule.
    */
   cycles?: "error" | "warn" | "off";
   /** More rules, after the rules of the boundaries. */
@@ -388,7 +389,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       to: { path: `^${escape(app.dir)}/` },
     });
   }
-  const cycles = opts.cycles ?? "error";
+  const cycles = opts.cycles ?? "warn";
   if (cycles !== "off" && anyPackage.length > 0) {
     rules.push({
       name: "no-import-cycle",

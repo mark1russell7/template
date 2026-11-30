@@ -37,6 +37,7 @@ export interface BoundaryOptions {
   buildFolders?: string[];
   bundled?: string[];
   sourceFolders?: string[];
+  cycles?: "error" | "warn" | "off";
   forbidden?: Rule[];
   options?: Record<string, unknown>;
 }
@@ -63,7 +64,7 @@ export interface Rule {
 }
 
 ### build/index.d.ts#RuleOptions
-export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders"> {
+export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles"> {
   dependencies?: string[];
 }
 
