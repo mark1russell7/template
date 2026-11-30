@@ -15,6 +15,10 @@
 // a version pull request would raise nothing, and the next one removes them. A changeset that does not parse counts as
 // one that releases, so the version step stops on it.
 //
+// A changeset that names only packages that changesets does not version (the "ignore" of the config, or private packages
+// with "privatePackages" version false) also raises no version, and `changeset version` keeps it for good: without this
+// rule it held the mode version for good, and the version pull request was empty (alerts PR 725, 11-30).
+//
 // A pending changeset is a file .changeset/*.md other than README.md. In the pre mode of Changesets
 // (.changeset/pre.json, "mode": "pre"), the version step keeps each changeset and writes its name into pre.json.
 // Thus a changeset that pre.json names is not pending. After `changeset pre exit` ("mode": "exit"), the next version
@@ -25,8 +29,8 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseChangeset } from "../../.github/actions/changeset-check/check.ts";
-import { root } from "./workspace.ts";
+import { globToRegExp, parseChangeset } from "../../.github/actions/changeset-check/check.ts";
+import { root, workspacePackages } from "./workspace.ts";
 
 /** The two modes of a release run. */
 export type ReleaseMode = "publish" | "version";
@@ -75,12 +79,47 @@ function listFiles(files: readonly string[]): string {
   return files.length > 10 ? `${files.slice(0, 10).join(", ")} and ${String(files.length - 10)} more` : files.join(", ");
 }
 
-/** True when the changeset names a package, or when it does not parse (then the version step stops on it). */
-function releases(repo: string, file: string): boolean {
+/**
+ * This function gives the names of the packages that `changeset version` never versions: each package that matches
+ * the "ignore" of .changeset/config.json (names or globs), and each private package when "privatePackages" is false or
+ * its "version" is false. A config that does not parse gives no name, so the version step stops on it.
+ */
+export function unversionedPackages(repo: string): ReadonlySet<string> {
+  let config: Record<string, unknown>;
   try {
-    return Object.keys(parseChangeset(readFileSync(join(repo, file), "utf8"))).length > 0;
+    config = JSON.parse(readFileSync(join(repo, ".changeset", "config.json"), "utf8")) as Record<string, unknown>;
+  } catch {
+    return new Set();
+  }
+  const ignore = (Array.isArray(config["ignore"]) ? config["ignore"] : []).filter((x): x is string => typeof x === "string").map(globToRegExp);
+  // "privatePackages": false is the short form of { version: false, tag: false }.
+  const privatePackages = config["privatePackages"];
+  const versionPrivate = privatePackages !== false && (privatePackages as { version?: unknown } | undefined)?.version !== false;
+  return new Set(
+    workspacePackages(repo)
+      .filter(({ manifest }) => ignore.some((re) => re.test(manifest.name)) || (manifest.private === true && !versionPrivate))
+      .map(({ manifest }) => manifest.name),
+  );
+}
+
+/**
+ * True when the changeset names a package that `changeset version` versions, or when it does not parse (then the
+ * version step stops on it). A name that is not in the workspace also counts, so the version step stops on it.
+ */
+function releases(repo: string, file: string, unversioned: ReadonlySet<string>): boolean {
+  try {
+    return Object.keys(parseChangeset(readFileSync(join(repo, file), "utf8"))).some((name) => !unversioned.has(name));
   } catch {
     return true;
+  }
+}
+
+/** True when the changeset parses and names no package. */
+function empty(repo: string, file: string): boolean {
+  try {
+    return Object.keys(parseChangeset(readFileSync(join(repo, file), "utf8"))).length === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -93,13 +132,25 @@ export function releaseMode(repo: string): ModeDecision {
   if (changesets.length === 0) {
     return { mode: "publish", changesets, reason: "No changeset waits. The release publishes each version that npm does not have." };
   }
-  if (!changesets.some((file) => releases(repo, file))) {
+  const unversioned = unversionedPackages(repo);
+  if (!changesets.some((file) => releases(repo, file, unversioned))) {
+    if (changesets.every((file) => empty(repo, file))) {
+      return {
+        mode: "publish",
+        changesets,
+        reason:
+          `Only empty changesets wait: ${listFiles(changesets)}. They raise no version, so the release publishes each version that ` +
+          "npm does not have. The next version pull request removes them.",
+      };
+    }
+    const dead = changesets.filter((file) => !empty(repo, file));
     return {
       mode: "publish",
       changesets,
       reason:
-        `Only empty changesets wait: ${listFiles(changesets)}. They raise no version, so the release publishes each version that ` +
-        "npm does not have. The next version pull request removes them.",
+        `No changeset raises a version: ${listFiles(changesets)}. ${listFiles(dead)} name only packages that changesets does not ` +
+        'version (the "ignore" of .changeset/config.json, or private packages with "privatePackages" version false). ' +
+        "changeset version keeps such a file for good, so the release publishes each version that npm does not have. Delete those files.",
     };
   }
   return {
