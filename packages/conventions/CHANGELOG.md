@@ -1,5 +1,17 @@
 # @mark1russell7/conventions
 
+## 0.59.0
+
+### Minor Changes
+
+- 676bfb3: The rule `call-permissions`: a job that calls a shared workflow of the template grants each permission that the called jobs ask for. This includes nested calls. GitHub refuses such a run at its start. The new entry `@mark1russell7/conventions/permissions` has the functions of the check (moved from the release train), with `walkGaps`, a walk that reads no file. The rule fails from 2026-12-13.
+
+### Patch Changes
+
+- ac2fb5d: The fix of the rule changesets-config writes `.changeset/config.json` only when the root has `@changesets/cli`. A config with no CLI turned the release of cue to its Changesets path, and its version job failed.
+- cc871b0: The map gives the home of backups as published: @mark1russell7/backup 0.1.0 is on npm.
+- c084c1c: The map names the homes of the parts of media documents. The SHA-256 of raw bytes, also incremental, goes to rigor-generators. The strict base64 codec goes to @mark1russell7/text. Integer range sets go to @mark1russell7/collections.
+
 ## 0.58.0
 
 ### Minor Changes

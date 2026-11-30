@@ -1,5 +1,15 @@
 # @mark1russell7/api-report
 
+## 0.5.28
+
+### Patch Changes
+
+- Updated dependencies [676bfb3]
+- Updated dependencies [ac2fb5d]
+- Updated dependencies [cc871b0]
+- Updated dependencies [c084c1c]
+  - @mark1russell7/conventions@0.59.0
+
 ## 0.5.27
 
 ### Patch Changes
