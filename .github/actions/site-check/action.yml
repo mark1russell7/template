@@ -52,7 +52,7 @@ runs:
         VERSION: ${{ inputs.site-check-playwright }}
       run: npm install --prefix "$RUNNER_TEMP/site-check-playwright" --no-save --no-package-lock --no-audit --no-fund "playwright-core@$VERSION"
     # A composite action resolves a local path from the workspace, not from its own folder. So this step names a commit.
-    - uses: mark1russell7/template/.github/actions/setup-playwright@0d4587a864aeaee425144f4c0a2c833fbf0759f6 # main
+    - uses: mark1russell7/template/.github/actions/setup-playwright@c93255236adea9e9ede1e1a78faa222c2de74755 # main
       with:
         command: ${{ runner.temp }}/site-check-playwright/node_modules/.bin/playwright-core
         browsers: chromium
