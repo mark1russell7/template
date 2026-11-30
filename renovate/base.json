@@ -61,6 +61,14 @@
       "groupSlug": "npm-zero-minor"
     },
     {
+      "description": "A major of Vite and the majors of the plugins of @vitejs go in one PR. A new major of a plugin needs the new major of Vite (@vitejs/plugin-react 6 needs vite ^8.0.0), so each update alone fails.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["vite", "@vitejs/plugin-*"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "Vite (major)",
+      "groupSlug": "vite-major"
+    },
+    {
       "description": "A peer dependency range is a promise to the users. Change it by hand. Renovate lists each new version on the Dependency Dashboard and opens no pull request until a person ticks it.",
       "matchDepTypes": ["peerDependencies"],
       "rangeStrategy": "widen",
