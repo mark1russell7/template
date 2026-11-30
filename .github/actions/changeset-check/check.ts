@@ -37,6 +37,10 @@ export interface EvaluateInput {
   readonly labels?: readonly string[];
   readonly ignore?: readonly string[];
   readonly fixed?: readonly (readonly string[])[];
+  /** The "ignore" of .changeset/config.json: names or globs of the packages that changesets does not release. */
+  readonly releaseIgnore?: readonly string[];
+  /** The "privatePackages.version" of .changeset/config.json (changesets default: true). False: changesets ignores each private package. */
+  readonly versionPrivate?: boolean;
 }
 
 /** A row of the summary table. */
@@ -175,6 +179,8 @@ export function evaluate({
   labels = [],
   ignore = DEFAULT_IGNORE,
   fixed = [],
+  releaseIgnore = [],
+  versionPrivate = true,
 }: EvaluateInput): Evaluation {
   if (headRef.startsWith("changeset-release/")) return { skipped: "the version pull request of changesets", errors: [], rows: [], notes: [] };
   if (labels.includes("no-changeset")) return { skipped: 'the label "no-changeset"', errors: [], rows: [], notes: [] };
@@ -224,6 +230,7 @@ export function evaluate({
   }
 
   const bumps = new Map<string, Bump>();
+  const releaseIgnoreRes = releaseIgnore.map(globToRegExp);
   let emptyChangeset = false;
   for (const cs of changesets) {
     if (cs.error !== undefined) {
@@ -232,6 +239,19 @@ export function evaluate({
     }
     const names = Object.keys(cs.releases);
     if (names.length === 0) emptyChangeset = true;
+    // changesets version stops at a changeset that names an ignored package and a released one ("Found mixed
+    // changeset"), and then the release of the main branch fails (alerts run 46359630934 on 11-30). Catch it here.
+    const ignoredNames = names.filter((name) => {
+      const pkg = byName.get(name);
+      return pkg !== undefined && (releaseIgnoreRes.some((re) => re.test(name)) || (pkg.private === true && !versionPrivate));
+    });
+    const releasedNames = names.filter((name) => byName.has(name) && !ignoredNames.includes(name));
+    if (ignoredNames.length > 0 && releasedNames.length > 0) {
+      errors.push(
+        `${cs.file}: the changeset names packages that changesets ignores (${ignoredNames.join(", ")}) and packages that it releases ` +
+          `(${releasedNames.join(", ")}). changesets version stops at a mixed changeset. Put each set in a changeset of its own.`,
+      );
+    }
     for (const name of names) {
       const bump = cs.releases[name];
       const pkg = byName.get(name);
@@ -357,6 +377,9 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     labels: JSON.parse(env["LABELS"] || "[]") as string[],
     ignore: [...DEFAULT_IGNORE, ...extra],
     fixed: (config["fixed"] as string[][] | undefined) ?? [],
+    releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
+    // "privatePackages": false is the short form of { version: false, tag: false }.
+    versionPrivate: config["privatePackages"] !== false && (config["privatePackages"] as { version?: unknown } | undefined)?.version !== false,
   });
 
   const summary: string[] = [];
