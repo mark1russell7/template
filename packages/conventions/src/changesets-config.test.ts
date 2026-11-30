@@ -51,6 +51,14 @@ describe("changesets-config", () => {
     expect(result.status).toBe("break");
   });
 
+  it("fix does not write the config while the root has no CLI, as cue#135 on 11-30", () => {
+    const root = repo({ ...RELEASE, "package.json": { name: "@x/lib", version: "2.1.4", devDependencies: { vitest: "^4.1.12" } } });
+    expect(check(root).breaks[0]?.edits).toBeUndefined();
+    expect(check(root).breaks[0]?.fix).toMatch(/Add @changesets\/cli first/);
+    runFix({ root, only: ["changesets-config"], today: "2026-12-14" });
+    expect(() => readFileSync(join(root, ".changeset/config.json"), "utf8")).toThrow();
+  });
+
   it("warns before its day failsFrom", () => {
     const root = repo({ ...RELEASE, "package.json": { name: "@x/lib", version: "1.0.0", ...CLI } });
     expect(check(root, "2026-12-01").status).toBe("warn");

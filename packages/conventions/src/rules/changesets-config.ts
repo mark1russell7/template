@@ -127,14 +127,19 @@ export const changesetsConfig: Rule = {
     if (!hasFile(context.root, RELEASE_WORKFLOW)) return { skipped: `the repository has no ${RELEASE_WORKFLOW}` };
     if (publishedPackages(context).length === 0) return { skipped: "the repository publishes no package to npm" };
     const breaks: Break[] = [];
+    const cli = hasCli(context.rootPackage);
     if (!hasFile(context.root, CHANGESET_CONFIG)) {
+      // The config turns the release workflow to its Changesets path, and that path runs the CLI. Thus the fix writes the
+      // config only when the root has the CLI: else a fix with no install (the release train, cue#135 on 11-30) breaks the release
       breaks.push({
         file: CHANGESET_CONFIG,
         message: `The repository publishes from ${RELEASE_WORKFLOW}, and it has no ${CHANGESET_CONFIG}. Each pull request then sets a version number, and each release of main during its CI takes that number.`,
-        edits: [{ file: CHANGESET_CONFIG, before: "", after: defaultConfig(context) }],
+        ...(cli
+          ? { edits: [{ file: CHANGESET_CONFIG, before: "", after: defaultConfig(context) }] }
+          : { fix: `Add ${CHANGESET_CLI} first (\`pnpm add -Dw ${CHANGESET_CLI}\`), then run \`conventions fix --rule changesets-config\`. The fix does not write the config before the CLI is in the install.` }),
       });
     }
-    if (!hasCli(context.rootPackage)) {
+    if (!cli) {
       const line = lineOf(context.rootPackage.text, '"devDependencies"');
       breaks.push({
         file: context.rootPackage.file,
