@@ -70,5 +70,12 @@
         "reason": "The script build:actions of conventions makes these bundles from TypeScript source that the rules examine. The script check:actions examines that each bundle is current."
       }
     }
+  },
+  "releaseTrain": {
+    "keep": {
+      "packages/site": {
+        "@mark1russell7/packing": "The data stamp of the packing explorer is a study of packing 0.6.1 (src/data-stamps.ts). A newer packing gives no number of that record, so the site keeps this exact version."
+      }
+    }
   }
 }
