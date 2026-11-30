@@ -244,3 +244,27 @@ test("in a fixed group, a changeset of one member covers the other changed membe
   assert.doesNotMatch(r.errors[0] ?? "", /@g\/two/);
   assert.match(r.notes.join(" "), /also release @g\/two/);
 });
+
+test("a changeset that names an ignored and a released package fails, as alerts run 46359630934 on 11-30", () => {
+  const changesets = [{ file: ".changeset/m.md", releases: { "@x/a": "patch" as const, "@x/site": "patch" as const } }];
+  const input = { packages, changedFiles: ["packages/a/src/index.ts", "packages/site/src/x.ts"], changesets };
+  // privatePackages.version false: changesets ignores the private @x/site.
+  const mixed = evaluate({ ...input, versionPrivate: false });
+  assert.equal(mixed.errors.length, 1);
+  assert.match(mixed.errors[0] ?? "", /ignores \(@x\/site\) and packages that it releases \(@x\/a\)/);
+  // The default versions private packages: the changeset is not mixed.
+  assert.deepEqual(evaluate(input).errors, []);
+  // The "ignore" of the config, with a glob, also makes a mixed changeset.
+  const byIgnore = evaluate({ ...input, changesets: [{ file: ".changeset/n.md", releases: { "@x/a": "patch", "@x/b": "minor" } }], releaseIgnore: ["@x/b*"] });
+  assert.match(byIgnore.errors.join(" "), /n\.md: .*ignores \(@x\/b\)/);
+  // Two changesets, one for each set, pass.
+  const split = evaluate({
+    ...input,
+    versionPrivate: false,
+    changesets: [
+      { file: ".changeset/p.md", releases: { "@x/a": "patch" } },
+      { file: ".changeset/q.md", releases: { "@x/site": "patch" } },
+    ],
+  });
+  assert.deepEqual(split.errors, []);
+});
