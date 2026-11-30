@@ -56,6 +56,8 @@ export interface CheckRule {
 /** The part of the JSON output of `conventions check` that the compare reads. */
 export interface CheckResult {
   readonly rules: readonly CheckRule[];
+  /** The count of the tracked source files that the exclude patterns of a check of the import boundaries remove. */
+  readonly excluded?: number;
 }
 
 /** One failure of a check: a break of a rule with the status `break`, or a rule that threw. */
@@ -157,6 +159,8 @@ interface Read {
   readonly retold: readonly Failure[];
   /** The failures of the base that the pull request does not give, in the first pair. */
   readonly gone: readonly Failure[];
+  /** The counts of the excluded files of the base and of the pull request, in the first pair. Only a check of the import boundaries gives them. */
+  readonly excluded?: { readonly base?: number | undefined; readonly next?: number | undefined };
 }
 
 /** The result of the compare of one repository. */
@@ -174,10 +178,12 @@ export function outcome(repo: string, first: Pair, second?: Pair): RepoOutcome {
   if (first.next === undefined) return { repo, kind: "next-unread", reason: "the check of the pull request gave no result, and the check of the base gave one" };
   const skipped = first.next.rules.filter((rule) => rule.status === "skipped").map((rule) => rule.id);
   const { fresh, retold, gone } = newFailures(first.base, first.next);
-  if (fresh.length === 0) return { repo, kind: "same", rules: first.next.rules.length, skipped, retold, gone };
-  if (second?.base === undefined || second.next === undefined) return { repo, kind: "once", failures: fresh, skipped, retold, gone };
+  const counts = first.base.excluded === undefined && first.next.excluded === undefined ? {} : { excluded: { base: first.base.excluded, next: first.next.excluded } };
+  const read = { skipped, retold, gone, ...counts };
+  if (fresh.length === 0) return { repo, kind: "same", rules: first.next.rules.length, ...read };
+  if (second?.base === undefined || second.next === undefined) return { repo, kind: "once", failures: fresh, ...read };
   const both = confirmed(fresh, newFailures(second.base, second.next).fresh);
-  return both.length > 0 ? { repo, kind: "new", failures: both, skipped, retold, gone } : { repo, kind: "once", failures: fresh, skipped, retold, gone };
+  return both.length > 0 ? { repo, kind: "new", failures: both, ...read } : { repo, kind: "once", failures: fresh, ...read };
 }
 
 /** This function tells if an outcome fails the compare: a confirmed new failure, or no result of the pull request only. */
@@ -301,7 +307,31 @@ interface Violation {
 
 /** The part of the JSON output of `depcruise` that the compare reads. */
 interface CruiseOutput {
-  readonly summary?: { readonly violations?: unknown; readonly ruleSetUsed?: { readonly forbidden?: unknown; readonly required?: unknown } };
+  readonly summary?: {
+    readonly violations?: unknown;
+    readonly ruleSetUsed?: { readonly forbidden?: unknown; readonly required?: unknown };
+    readonly optionsUsed?: { readonly exclude?: unknown };
+  };
+}
+
+/** The source files of JavaScript and TypeScript. The count of the excluded files reads only these. */
+export const SOURCE_FILE: RegExp = /\.[cm]?[jt]sx?$/;
+
+/**
+ * This function gives the count of the files of `files` that the option `exclude` of `depcruise` removes. The option is a
+ * pattern, a list of patterns, or an object with the field `path`. A file is a path from the root of the repository, with "/".
+ * It counts only the source files that are not in `node_modules`. A pattern that does not compile gives undefined.
+ */
+export function excludedCount(exclude: unknown, files: readonly string[]): number | undefined {
+  const raw = typeof exclude === "object" && exclude !== null && !Array.isArray(exclude) ? (exclude as { path?: unknown }).path : exclude;
+  const texts = (Array.isArray(raw) ? raw : [raw]).filter((item): item is string => typeof item === "string");
+  let patterns: RegExp[];
+  try {
+    patterns = texts.map((text) => new RegExp(text));
+  } catch {
+    return undefined;
+  }
+  return files.filter((file) => SOURCE_FILE.test(file) && !file.split("/").includes("node_modules") && patterns.some((pattern) => pattern.test(file))).length;
 }
 
 /** This function gives the names of the rules of a list of the rule set of `depcruise`. */
@@ -312,7 +342,7 @@ const ruleNames = (list: unknown): string[] => (Array.isArray(list) ? list.flatM
  * an output. Each rule of the rule set is a rule of the result. A violation of a rule with the severity `error` is a
  * break, and each other severity warns. The place of a violation is the file of the import, and its text tells the target.
  */
-export function boundaryResult(text: string): CheckResult | undefined {
+export function boundaryResult(text: string, files?: readonly string[]): CheckResult | undefined {
   let output: CruiseOutput;
   try {
     output = JSON.parse(text) as CruiseOutput;
@@ -332,7 +362,9 @@ export function boundaryResult(text: string): CheckResult | undefined {
     entry.breaks.push({ file: from, message: item.type === "module" || to === from ? `${item.type ?? "module"} ${from}` : `${item.type ?? "dependency"} to ${to}` });
     rules.set(id, entry);
   }
-  return { rules: [...rules].map(([id, entry]) => ({ id, status: entry.status, breaks: entry.breaks })) };
+  const list = [...rules].map(([id, entry]) => ({ id, status: entry.status, breaks: entry.breaks }));
+  const excluded = files === undefined ? undefined : excludedCount(summary.optionsUsed?.exclude, files);
+  return excluded === undefined ? { rules: list } : { rules: list, excluded };
 }
 
 /** The variables of this run that tell a rule about the event or the pull request of the template. checkEnv() removes them. */
@@ -396,6 +428,20 @@ export function summaryLines(outcomes: readonly RepoOutcome[], tool: Tool = TOOL
         `| ${escapeMarkdown(each.repo)} | ${word[each.kind]} | ${"failures" in each ? String(each.failures.length) : "0"} | ${"retold" in each ? String(each.retold.length) : "0"} | ${"gone" in each ? String(each.gone.length) : "0"} |`,
     ),
   ];
+  const counted = examined.filter((each): each is Extract<RepoOutcome, Read> => "excluded" in each && each.excluded !== undefined);
+  if (counted.length > 0) {
+    const number = (value: number | undefined): string => (value === undefined ? "no read" : String(value));
+    lines.push(
+      "",
+      "### The excluded files",
+      "",
+      "The tracked source files that the exclude patterns remove, so no rule reads them. More files in the pull request is a warning.",
+      "",
+      "| Repository | Base | Pull request |",
+      "| --- | ---: | ---: |",
+      ...counted.map((each) => `| ${escapeMarkdown(each.repo)} | ${number(each.excluded?.base)} | ${number(each.excluded?.next)} |`),
+    );
+  }
   for (const each of examined) {
     if (each.kind === "new" || each.kind === "once") {
       lines.push("", `### ${escapeMarkdown(each.repo)}: ${word[each.kind]}`, "");
@@ -420,6 +466,10 @@ export function annotations(outcomes: readonly RepoOutcome[], tool: Tool = TOOLS
       for (const item of each.failures) say(each.kind === "new" ? "error" : "warning", `${each.repo} ${item.rule} ${item.place}: ${item.message} (${why})`);
     }
     if (each.kind === "next-unread") say("error", `${each.repo}: ${each.reason}`);
+    const counts = "excluded" in each ? each.excluded : undefined;
+    if (counts?.base !== undefined && counts.next !== undefined && counts.next > counts.base) {
+      say("warning", `${each.repo}: the exclude patterns of the pull request remove ${String(counts.next - counts.base)} more source files (${String(counts.base)} to ${String(counts.next)}), so no rule reads them`);
+    }
     if (each.kind === "unread") say("warning", `${each.repo}: no read, because ${each.reason}`);
   }
   return lines;
@@ -519,7 +569,7 @@ function depcruiseBin(clone: string): string | undefined {
  * This function starts one check of the import boundaries of a checkout in an installed clone. It links the package of
  * the checkout into the `node_modules` of the clone, and starts `depcruise`. It keeps the summary of the output, and the log, in `file`.
  */
-async function runBoundaryCheck(checkout: string, clone: string, bin: string, args: readonly string[], outFile: string, file: string): Promise<CheckResult | undefined> {
+async function runBoundaryCheck(checkout: string, clone: string, bin: string, args: readonly string[], outFile: string, file: string, files?: readonly string[]): Promise<CheckResult | undefined> {
   const began = Date.now();
   const link = join(clone, "node_modules", ...BOUNDARIES.split("/"));
   const old = lstatSync(link, { throwIfNoEntry: false });
@@ -530,7 +580,7 @@ async function runBoundaryCheck(checkout: string, clone: string, bin: string, ar
   rmSync(outFile, { force: true });
   const result = await start(process.execPath, [bin, ...args], { cwd: clone, timeout: 8 * 60_000 });
   const text = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
-  const parsed = boundaryResult(text);
+  const parsed = boundaryResult(text, files);
   writeFileSync(`${file}.json`, `${JSON.stringify(parsed ?? null, null, 2)}\n`);
   writeFileSync(`${file}.log`, `${result.stdout}${result.stderr}\nexit ${String(result.code)} after ${String(Math.round((Date.now() - began) / 1000))} s\n`);
   // depcruise exits with the count of the errors, so each exit code with an output is a result. A start that fails gives -1.
@@ -555,9 +605,12 @@ async function compareBoundaries(repo: string, options: Options): Promise<RepoOu
   if (installed.code !== 0) return { repo, kind: "unread", reason: `the install failed: ${installed.stderr.trim().split("\n").at(-1) ?? ""}` };
   const bin = depcruiseBin(clone);
   if (bin === undefined) return { repo, kind: "unread", reason: "the install has no command depcruise of dependency-cruiser" };
+  // The tracked files of the clone, for the count of the files that the exclude patterns remove. A failed list gives no count.
+  const listed = await start("git", ["ls-files", "-z"], { cwd: clone, timeout: 60_000 });
+  const files = listed.code === 0 ? listed.stdout.split("\0").filter((path) => path !== "") : undefined;
   const pair = async (round: number): Promise<Pair> => ({
-    base: await runBoundaryCheck(options.base, clone, bin, scope.args, outFile, join(dir, `base-${String(round)}`)),
-    next: await runBoundaryCheck(options.next, clone, bin, scope.args, outFile, join(dir, `next-${String(round)}`)),
+    base: await runBoundaryCheck(options.base, clone, bin, scope.args, outFile, join(dir, `base-${String(round)}`), files),
+    next: await runBoundaryCheck(options.next, clone, bin, scope.args, outFile, join(dir, `next-${String(round)}`), files),
   });
   const first = await pair(1);
   const once = outcome(repo, first);

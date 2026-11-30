@@ -20,8 +20,10 @@ defaultOptions: build/index.d.ts#defaultOptions
 devOnlyDependencies: build/index.d.ts#devOnlyDependencies
 doNotFollowPaths: build/index.d.ts#doNotFollowPaths
 entryPattern: build/index.d.ts#entryPattern
+excludedSourceFolders: build/index.d.ts#excludedSourceFolders
 packageEntries: build/index.d.ts#packageEntries
 parserOptions: build/index.d.ts#parserOptions
+testFolders: build/index.d.ts#testFolders
 workspaceGlobs: build/index.d.ts#workspaceGlobs
 workspacePackages: build/index.d.ts#workspacePackages
 workspaceScopes: build/index.d.ts#workspaceScopes
