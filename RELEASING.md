@@ -268,6 +268,14 @@ node scripts/release/npm-bootstrap.ts --replace-trust --dispatch
 
 The script removes a trust that does not agree with `release.yml`, for example a trust with an environment. Then it adds a trust with no environment, because `release.yml` names none.
 
+npm still lists a trust that expired, so for `ENEEDAUTH` the script says "trusts already" and changes nothing. Then use `--renew-trust`. It revokes the listed trust and adds it again, in the same 2FA:
+
+```sh
+node scripts/release/npm-bootstrap.ts --renew-trust --dispatch
+```
+
+The script renews only the trust of a package with a version to publish. A trust that no publish uses expires again in 2 days.
+
 ## Limits of npm
 
 - npm limits the new packages of one account. On 2026-10-12, npm refused new packages with HTTP 429 after 25 new packages in one day. Bootstrap fewer than 25 packages each day.

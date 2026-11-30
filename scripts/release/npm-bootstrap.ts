@@ -33,6 +33,10 @@
 //   --only <a,b>      Only these packages.
 //   --replace-trust   Replaces a trust that names a different workflow (only for a package with a
 //                     version to publish).
+//   --renew-trust     Revokes and adds again a trust that names the right workflow (only for a package
+//                     with a version to publish). npm still lists a trust that expired after 2 days
+//                     with no publish, so a listed trust is no proof that it works. Use it when a
+//                     release fails with E404 or ENEEDAUTH on a package that "trusts already".
 //   --no-lock         Does not set "disallow tokens".
 //   --lock-only       Only sets "disallow tokens" on each package that exists.
 //   --dispatch        Starts the release workflow on main, for each repository that got a new trust.
@@ -91,6 +95,7 @@ const environmentOption = value("--env");
 const ref = value("--ref") ?? "origin/main";
 const only = value("--only")?.split(",").map((s) => s.trim());
 const replaceTrust = flag("--replace-trust");
+const renewTrust = flag("--renew-trust");
 const lock = !flag("--no-lock");
 const lockOnly = flag("--lock-only");
 const dispatch = flag("--dispatch");
@@ -288,15 +293,18 @@ async function bootstrapRepo(repo: string): Promise<void> {
     if (!pending) {
       steps.push(`${version} is on npm: no new trust (a trust that no publish uses expires in 2 days)`);
     } else if (dryRun) {
-      steps.push(`would make sure that it trusts ${repository} ${workflow}${environment ? ` (environment ${environment})` : ""}`);
+      const verb = renewTrust ? "renew the trust of" : "make sure that it trusts";
+      steps.push(`would ${verb} ${repository} ${workflow}${environment ? ` (environment ${environment})` : ""}`);
     } else {
       const listed = data === undefined ? { ok: true, json: [] } : await npmWrite(["trust", "list", name]);
       const list = listed.ok ? listed.json : undefined;
-      if (trustMatches(list, repository, environment)) {
-        steps.push(`trusts ${repository} ${workflow} already`);
+      const matches = trustMatches(list, repository, environment);
+      if (matches && !renewTrust) {
+        steps.push(`trusts ${repository} ${workflow} already (an expired trust stays listed: use --renew-trust if a publish fails)`);
       } else {
         const ids = trustIds(list);
-        if (ids.length > 0 && !replaceTrust) {
+        // --renew-trust revokes the listed trust of the right workflow, then adds it again
+        if (ids.length > 0 && !matches && !replaceTrust) {
           steps.push(`trusts a different workflow (${JSON.stringify(list)}): use --replace-trust`);
         } else {
           for (const id of ids) await npmWrite(["trust", "revoke", name, "--id", id]);
@@ -310,7 +318,7 @@ async function bootstrapRepo(repo: string): Promise<void> {
           }
           if (!r.ok) throw new Error(`npm did not add the trust of ${name}:\n${r.text.trim()}`);
           trusted.add(repository);
-          steps.push(`trusts ${repository} ${workflow} now (publish ${version} in the next 2 days)`);
+          steps.push(`${matches ? "renewed the trust of" : "trusts"} ${repository} ${workflow} now (publish ${version} in the next 2 days)`);
         }
       }
     }
