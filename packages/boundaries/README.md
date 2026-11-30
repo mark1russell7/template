@@ -101,6 +101,11 @@ To change a default option, give the option in `options`. For example, `options:
 
 dependency-cruiser reads TypeScript with the TypeScript compiler of the repository only for TypeScript 2 to 6. With TypeScript 7, or with no TypeScript, `boundaries()` sets the parser `swc` when `@swc/core` is installed. Without `@swc/core`, dependency-cruiser reads only JavaScript. For a check of built JavaScript, set `buildFolders: []`.
 
+## Changes in 0.3.5
+
+- A package folder with the name of a test folder, for example `packages/bench`, is not a test folder. Before 0.3.5, the default options excluded each file of such a package, so no rule read them. The new function `testFolders` gives the pattern from the packages.
+- `boundaries()` throws an error if the exclude patterns remove a source folder of a package. The new function `excludedSourceFolders` finds these folders.
+
 ## Changes in 0.3.4
 
 - The new rule `no-import-cycle` finds an import cycle in the files of the packages, also a cycle of type-only imports. By default it is a warning, so no check fails after the update. To break a cycle, move the shared values or types to a leaf module. Then set `cycles: "error"`, so that a new cycle fails the check.

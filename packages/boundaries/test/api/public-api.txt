@@ -106,11 +106,17 @@ export declare function doNotFollowPaths(packages: Pick<WorkspacePackage, "dir">
 ### build/index.d.ts#entryPattern
 export declare function entryPattern(dir: string, target: string): string;
 
+### build/index.d.ts#excludedSourceFolders
+export declare function excludedSourceFolders(packages: Pick<WorkspacePackage, "dir">[], exclude: unknown, sourceFolders?: string[]): string[];
+
 ### build/index.d.ts#packageEntries
 export declare function packageEntries(dir: string, manifest: Record<string, unknown>): string[];
 
 ### build/index.d.ts#parserOptions
 export declare function parserOptions(root?: string): Record<string, unknown>;
+
+### build/index.d.ts#testFolders
+export declare function testFolders(packages?: Pick<WorkspacePackage, "dir">[]): string;
 
 ### build/index.d.ts#workspaceGlobs
 export declare function workspaceGlobs(yaml: string): string[];
