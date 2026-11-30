@@ -16,7 +16,7 @@
 // The function install takes the process work (the runner, the repair, the start check, the log, the platform) as
 // arguments, so that the tests give fakes and start no process.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -135,6 +135,35 @@ export interface Work {
   readonly starts: (name: string, args: readonly string[]) => Promise<boolean>;
   readonly log: (line: string) => void;
   readonly platform: NodeJS.Platform;
+  /**
+   * This function gives the "Origin" of each Release file in /var/lib/apt/lists (Linux), or none when it cannot read
+   * them.
+   */
+  readonly aptOrigins?: () => readonly string[];
+}
+
+/** The folder of the package lists that apt-get update writes. */
+export const APT_LISTS = "/var/lib/apt/lists";
+
+/** This function gives the field "Origin" of the text of a Release or InRelease file, or `undefined`. */
+export function releaseOrigin(text: string): string | undefined {
+  return /^Origin:[ \t]*(.+?)[ \t]*$/m.exec(text)?.[1];
+}
+
+/**
+ * This function gives the error text when the Release files of apt name no Ubuntu or Debian archive, or `undefined`.
+ * The names of the list files do not tell it: packages.microsoft.com also serves a path /ubuntu/. The field Origin
+ * does: "Ubuntu" or "Debian" for the archives. alerts run 46374177523 (11-30, ubuntu-26.04 image 20261122.9.1): the
+ * apt-get update of install-deps fetched only packages.microsoft.com, so no font package was found (exit 100), and
+ * the second try failed the same way. With no Release file at all, the cause is not known: `undefined`.
+ */
+export function aptSourceProblem(origins: readonly string[]): string | undefined {
+  if (origins.length === 0 || origins.some((origin) => /^(Ubuntu|Debian)$/i.test(origin))) return undefined;
+  return (
+    `The package lists of apt name no Ubuntu or Debian archive, only the origins ${[...new Set(origins)].sort().join(", ")}. ` +
+    "The apt sources of this runner image name no archive, so install-deps cannot find the system packages, and a new " +
+    "try cannot change that. Start the job again (it can get another runner), and report the image when it comes again."
+  );
 }
 
 /** The result of {@link install}. */
@@ -177,7 +206,10 @@ export async function install(inputs: Inputs, work: Work): Promise<Outcome> {
     return false;
   };
 
-  // The tries of one step. "broken" tells that a repair failed.
+  // After a failed install-deps: the error text when apt has no archive source, which no try can change.
+  const noSource = (): string | undefined => (linux && work.aptOrigins ? aptSourceProblem(work.aptOrigins()) : undefined);
+
+  // The tries of one step. "broken" tells that a repair failed or that apt has no archive source.
   const tries = async (step: readonly string[], withRepair: boolean): Promise<"passed" | "failed" | "broken"> => {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const result = await work.run([...command, ...step], minutes * 60_000);
@@ -185,6 +217,11 @@ export async function install(inputs: Inputs, work: Work): Promise<Outcome> {
       const what = result.stopped ? `took more than ${minutesText(minutes)}` : `ended with code ${result.code}`;
       work.log(`::warning::Try ${attempt} of ${attempts} of ${name(step)} ${what}.`);
       if (result.stopped && withRepair && !(await repaired())) return "broken";
+      const problem = withRepair && !result.stopped ? noSource() : undefined;
+      if (problem !== undefined) {
+        work.log(`::error::${problem}`);
+        return "broken";
+      }
     }
     return "failed";
   };
@@ -411,6 +448,15 @@ function realWork(inputs: Inputs): Work {
     },
     log,
     platform: process.platform,
+    aptOrigins: () => {
+      try {
+        return readdirSync(APT_LISTS)
+          .filter((file) => /_(In)?Release$/.test(file))
+          .flatMap((file) => releaseOrigin(readFileSync(join(APT_LISTS, file), "utf8").slice(0, 4096)) ?? []);
+      } catch {
+        return [];
+      }
+    },
   };
 }
 

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  aptSourceProblem,
   browserArguments,
   FIRST_VERSION_OF_HOST,
   hostOf,
@@ -13,6 +14,7 @@ import {
   parseProcesses,
   processTree,
   readInputs,
+  releaseOrigin,
   stopTree,
   type Inputs,
   type ProcessRow,
@@ -44,7 +46,7 @@ interface Fake {
 /** A fake of the process work. `results` gives the results of each step in order, and the last one repeats. */
 function fake(
   results: Record<string, readonly RunResult[]>,
-  options: { repair?: boolean; starts?: boolean; platform?: NodeJS.Platform } = {},
+  options: { repair?: boolean; starts?: boolean; platform?: NodeJS.Platform; origins?: readonly string[] } = {},
 ): Fake {
   const count = new Map<string, number>();
   const state: Fake = {
@@ -71,6 +73,7 @@ function fake(
       },
       log: (line) => state.lines.push(line),
       platform: options.platform ?? "linux",
+      ...(options.origins === undefined ? {} : { aptOrigins: () => options.origins ?? [] }),
     },
   };
   return state;
@@ -203,6 +206,30 @@ describe("setup-playwright: the browsers and required", () => {
     assert.deepEqual(outcome, { code: 1 });
     assert.equal(f.runs.filter((r) => r.command.includes("install-deps")).length, 1);
     assert.match(f.lines.at(-1) ?? "", /^::error::The repair of the package database/);
+  });
+
+  it("stops required after the first failed try when apt has no Ubuntu archive, as alerts run 46374177523 (11-30)", async () => {
+    const f = fake({ "install-deps": [failed] }, { origins: ["microsoft-ubuntu-noble-prod noble"] });
+    const outcome = await install(inputs({ ATTEMPTS: "3" }), f.work);
+    assert.deepEqual(outcome, { code: 1 });
+    assert.equal(f.runs.filter((r) => r.command.includes("install-deps")).length, 1);
+    assert.match(f.lines.at(-1) ?? "", /^::error::The package lists of apt name no Ubuntu or Debian archive, only the origins microsoft-ubuntu-noble-prod noble\./);
+  });
+
+  it("tries again as before when apt has an Ubuntu archive, or when the origins are not known", async () => {
+    for (const origins of [["Ubuntu", "microsoft-ubuntu-noble-prod noble"], []]) {
+      const f = fake({ "install-deps": [failed] }, { origins });
+      assert.deepEqual(await install(inputs({ ATTEMPTS: "2" }), f.work), { code: 1 });
+      assert.equal(f.runs.filter((r) => r.command.includes("install-deps")).length, 2, origins.join(", "));
+      assert.ok(f.lines.includes('::error::"playwright install-deps chromium" failed 2 times.'));
+    }
+  });
+
+  it("reads the field Origin of a Release file, and knows Debian", () => {
+    assert.equal(releaseOrigin("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA512\n\nOrigin: Ubuntu\nLabel: Ubuntu\nSuite: noble\n"), "Ubuntu");
+    assert.equal(releaseOrigin("Label: x\n"), undefined);
+    assert.equal(aptSourceProblem(["Debian", "Debian"]), undefined);
+    assert.equal(aptSourceProblem([]), undefined);
   });
 
   for (const packages of ["required", "best-effort"]) {
