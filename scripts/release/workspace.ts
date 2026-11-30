@@ -101,6 +101,22 @@ export function publishedPackages(repo: string = root, ref?: string): PublishedP
 }
 
 /**
+ * This function gives the lines of needs.txt: "name dependency..." for each package that depends on other packages of
+ * the list (dependencies, peerDependencies and optionalDependencies), in the order of the list. A package with no such
+ * dependency has no line.
+ */
+export function needsLines(packages: readonly PublishedPackage[]): string[] {
+  const names = new Set(packages.map(({ manifest }) => manifest.name));
+  return packages.flatMap(({ manifest }) => {
+    const { dependencies = {}, peerDependencies = {}, optionalDependencies = {} } = manifest;
+    const needs = [...new Set(Object.keys({ ...dependencies, ...peerDependencies, ...optionalDependencies }))].filter(
+      (name) => name !== manifest.name && names.has(name),
+    );
+    return needs.length > 0 ? [`${manifest.name} ${needs.join(" ")}`] : [];
+  });
+}
+
+/**
  * This function gives the dependencies that npm users cannot install: git, file and link specifiers.
  * A package can use them during development, but not in a release.
  */

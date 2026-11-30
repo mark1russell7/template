@@ -5,6 +5,11 @@
 // pnpm packs each package: it applies publishConfig, and it replaces each workspace: range with a
 // real range. The script writes <folder>/packages.txt with one line for each tarball,
 // "name version file", a package after the packages of this repository that it depends on.
+// It also writes <folder>/needs.txt with one line "name dependency..." for each packed package that
+// depends on other published packages of this repository. The publish step reads it: before it
+// publishes a package, it waits until npm serves each of those dependencies that the same run
+// published. npm can serve a new version some minutes after its publish, and a dependent that npm
+// serves first cannot install (client run 46369929508 on 11-30: geo 0.68.19 pins client 0.68.19).
 // Build the packages first. The script stops when a package depends on a git, file or link
 // specifier, because npm users cannot install that package. It also stops when a version is not
 // SemVer, or is not greater than the "latest" version on npm (a version that is on npm is skipped).
@@ -31,7 +36,7 @@ import { missingEntryPoints } from "./entries.ts";
 import { awaitReleased, readRemoteTags } from "./released.ts";
 import { tagName } from "./tags.ts";
 import { differenceText, fetchListedTarball, pendingPackages, shippedDifferences, tarballFiles } from "./unchanged.ts";
-import { publishedPackages, root, unpublishableDependencies, versionProblem, type Packument } from "./workspace.ts";
+import { needsLines, publishedPackages, root, unpublishableDependencies, versionProblem, type Packument } from "./workspace.ts";
 
 const out = process.argv[2];
 if (out === undefined) {
@@ -154,4 +159,6 @@ if (changed.length > 0) {
   process.exit(1);
 }
 writeFileSync(join(out, "packages.txt"), lines.length > 0 ? `${lines.join("\n")}\n` : "");
+const needs = needsLines(packages);
+writeFileSync(join(out, "needs.txt"), needs.length > 0 ? `${needs.join("\n")}\n` : "");
 if (lines.length === 0) process.stdout.write("This repository has no published package.\n");

@@ -148,6 +148,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     registry: Record<string, unknown>,
     packages: readonly string[],
     fakeNpm: readonly string[] = [],
+    needs?: readonly string[],
   ): { status: number | null; log: string; npm: string[]; output: string; summary: string; looks: number } => {
     const folder = mkdtempSync(join(tmpdir(), "npm-publish-step-"));
     try {
@@ -157,6 +158,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
       for (const path of [bin, store, join(work, "release")]) mkdirSync(path, { recursive: true });
       for (const [name, packument] of Object.entries(registry)) writeFileSync(join(store, `${name.replace("/", "__")}.json`), JSON.stringify(packument));
       writeFileSync(join(work, "release", "packages.txt"), `${packages.join("\n")}\n`);
+      if (needs !== undefined) writeFileSync(join(work, "release", "needs.txt"), `${needs.join("\n")}\n`);
       writeFileSync(
         join(bin, "curl"),
         [
@@ -281,5 +283,41 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     assert.equal(result.output, "published=\n");
     assert.equal(result.looks, 21, result.log);
     assert.match(result.log, /::error::npm gave a conflict for a 0\.1\.1, but the version did not come on npm in 20 looks/u);
+  });
+
+  // A fake npm that puts the published a 0.1.1 on the registry, as npm does once it serves the version.
+  const serves = [
+    'case "$2" in',
+    "  *a-0.1.1.tgz)",
+    `    echo '${JSON.stringify({ "dist-tags": { latest: "0.1.1" }, versions: { "0.1.0": {}, "0.1.1": {} } })}' > "$FAKE_REGISTRY/a.json" ;;`,
+    "esac",
+  ];
+
+  it("waits until npm serves a dependency that the run published before it publishes the dependent (client run 46369929508)", () => {
+    const result = publish(before, ["a 0.1.1 a-0.1.1.tgz", "b 0.2.0 b-0.2.0.tgz"], serves, ["b a"]);
+    assert.equal(result.status, 0, result.log);
+    assert.equal(result.npm.length, 2, result.npm.join("\n"));
+    assert.match(result.log, /npm serves a 0\.1\.1, a dependency of b\./u);
+    // a, b, then one look for a before the publish of b
+    assert.equal(result.looks, 3, result.log);
+    assert.equal(result.output, "published=a@0.1.1 b@0.2.0\n");
+  });
+
+  it("publishes the dependent with a warning when npm does not serve the dependency in 20 looks", () => {
+    const result = publish(before, ["a 0.1.1 a-0.1.1.tgz", "b 0.2.0 b-0.2.0.tgz"], [], ["b a"]);
+    assert.equal(result.status, 0, result.log);
+    assert.equal(result.npm.length, 2, result.npm.join("\n"));
+    assert.equal(result.looks, 22, result.log);
+    assert.match(result.log, /::warning::npm did not serve a 0\.1\.1 in 20 looks\. b goes to npm before it/u);
+  });
+
+  it("does not wait for a dependency that the run did not publish, nor with no needs.txt", () => {
+    const onNpm = { ...before, a: { "dist-tags": { latest: "0.1.1" }, versions: { "0.1.0": {}, "0.1.1": {} } } };
+    const skipped = publish(onNpm, ["a 0.1.1 a-0.1.1.tgz", "b 0.2.0 b-0.2.0.tgz"], [], ["b a"]);
+    assert.equal(skipped.status, 0, skipped.log);
+    assert.equal(skipped.looks, 2, skipped.log);
+    const none = publish(before, ["a 0.1.1 a-0.1.1.tgz", "b 0.2.0 b-0.2.0.tgz"]);
+    assert.equal(none.status, 0, none.log);
+    assert.equal(none.looks, 2, none.log);
   });
 });
