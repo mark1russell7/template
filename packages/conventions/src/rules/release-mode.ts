@@ -178,6 +178,7 @@ export const releaseModeRule: Rule = {
     'From 2026-11-29, the build of the template packs nothing while a changeset waits (the mode "version"). A release.yml with no job version then fails its publish ("Artifact not found for name: release") and opens no pull request "Version the packages", so the repository releases nothing. On 2026-11-30, 48 callers had this form, and three had a changeset that waited.',
   fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag, and add ".changeset/*.md" to the paths of on.push.',
   sources: [{ repo: "private", rule: "release-mode", doc: "a decision of 2026-11-30 (the guidebook release failure of 01:05Z)" }],
+  options: {},
   check(context) {
     const files = context.gitFiles();
     if (files === undefined) return { skipped: "the root is not in a git repository" };
