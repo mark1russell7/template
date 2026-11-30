@@ -30,6 +30,7 @@
     ".": "./src/index.ts",
     "./workspace": "./src/workspace-entry.ts",
     "./owners": "./src/owners.ts",
+    "./permissions": "./src/permissions.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -58,6 +59,11 @@
         "types": "./build/owners.d.ts",
         "import": "./build/owners.js",
         "default": "./build/owners.js"
+      },
+      "./permissions": {
+        "types": "./build/permissions.d.ts",
+        "import": "./build/permissions.js",
+        "default": "./build/permissions.js"
       },
       "./package.json": "./package.json"
     },
