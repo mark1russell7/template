@@ -1,6 +1,7 @@
 # The adoption of Changesets in each repository that publishes from its release workflow (the conventions rule
 # changesets-config, which fails from 2026-12-14). The owner or a session starts it by hand. The job targets lists the
-# repositories of each owner that have .github/workflows/release.yml and no .changeset/config.json. The job adopt opens
+# repositories of each owner that have .github/workflows/release.yml, and no .changeset/config.json or no @changesets/cli
+# in the root package.json (the version job then fails: "Command changeset not found", guidebook 11-30). The job adopt opens
 # one pull request in each: the fix of the rule writes .changeset/config.json, pnpm adds @changesets/cli to the root
 # devDependencies, and an empty changeset tells the check that the pull request changes no published code. A repository
 # that publishes no package gets no pull request, because the fix then writes nothing.
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       repositories:
-        description: "owner/name of each target, separated by commas. Empty: each repository without .changeset/config.json"
+        description: "owner/name of each target, separated by commas. Empty: each repository without .changeset/config.json or without @changesets/cli"
         required: false
         default: ""
       include-private:
@@ -66,12 +67,14 @@ jobs:
           TOKEN_metrograph_labs: ${{ steps.second.outputs.token }}
         run: |
           set -euo pipefail
-          query='query($owner:String!,$endCursor:String){repositoryOwner(login:$owner){repositories(first:100,after:$endCursor,isFork:false){pageInfo{hasNextPage endCursor} nodes{nameWithOwner isArchived isPrivate release:object(expression:"HEAD:.github/workflows/release.yml"){id} config:object(expression:"HEAD:.changeset/config.json"){id}}}}}'
+          query='query($owner:String!,$endCursor:String){repositoryOwner(login:$owner){repositories(first:100,after:$endCursor,isFork:false){pageInfo{hasNextPage endCursor} nodes{nameWithOwner isArchived isPrivate release:object(expression:"HEAD:.github/workflows/release.yml"){id} config:object(expression:"HEAD:.changeset/config.json"){id} package:object(expression:"HEAD:package.json"){... on Blob{text}}}}}}'
+          # The CLI is in devDependencies or dependencies of the root package.json. A package.json that is not JSON counts as one without the CLI.
+          cli='((.package.text // "{}") | (try fromjson catch {}) | ((.devDependencies // {})["@changesets/cli"] // (.dependencies // {})["@changesets/cli"])) != null'
           : > all.txt
           for owner in $OWNERS; do
             var="TOKEN_${owner//-/_}"
             GH_TOKEN="${!var}" gh api graphql --paginate -f owner="$owner" -f query="$query" \
-              --jq '.data.repositoryOwner.repositories.nodes[] | select(.isArchived | not) | select(.release != null and .config == null) | "\(.nameWithOwner) \(.isPrivate)"' >> all.txt
+              --jq '.data.repositoryOwner.repositories.nodes[] | select(.isArchived | not) | select(.release != null and (.config == null or ('"$cli"' | not))) |"\(.nameWithOwner) \(.isPrivate)"' >> all.txt
           done
           # A moved repository answers under its old owner too: nameWithOwner gives the new owner, so sort -u keeps one
           awk -v all="$PRIVATE" '$2 == "false" || all == "true" { print $1 }' all.txt | sort -u > targets.txt
