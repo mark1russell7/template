@@ -1,4 +1,4 @@
-import type { CommandGroup } from "../index.ts";
+import type { CommandGroup } from "../types.ts";
 import { renameRepo } from "./rename.ts";
 
 export const repoCommands: CommandGroup = {
