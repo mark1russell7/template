@@ -202,7 +202,7 @@ importers:
         version: link:packages/conventions
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@mark1russell7/service':
         specifier: ^0.9.3
         version: 0.9.4(@opentelemetry/api@1.10.0)
@@ -242,7 +242,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.11
@@ -263,7 +263,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.22
@@ -297,7 +297,7 @@ importers:
         version: 2.15.0
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@mark1russell7/otel-ts':
         specifier: ^0.11.2
         version: 0.11.2(22758c2bb502cebf54abcfdc748aec94)
@@ -394,7 +394,7 @@ importers:
         version: 0.12.1
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@mark1russell7/files':
         specifier: ^0.0.9
         version: 0.0.9
@@ -427,7 +427,7 @@ importers:
         version: link:../conventions
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@mark1russell7/packing':
         specifier: 0.6.1
         version: 0.6.1
@@ -467,7 +467,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.4
+        version: 2.1.5
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.11
@@ -914,8 +914,8 @@ packages:
     resolution: {integrity: sha512-3TG8Thm1dAa5yNfsSe3g2z/KI+tzEAuuiIaRTIQs7eH1EZqWCoAqZ5llWFhGUjRl9b6y7Z266qfllAguIJ9eew==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/cue@2.1.4':
-    resolution: {integrity: sha512-+EEUBpLrTBcJoMIOF3C5XMVpzO7eYrermtdleEvWLGNJK9/HGPT9o6GgbsW+Vl+s3/0QrXksc0qOIUlE70HI9Q==}
+  '@mark1russell7/cue@2.1.5':
+    resolution: {integrity: sha512-mmlHp9mw0YL7NCwF0bZclVclRkycDL7+hPTPyOqvKDjLz5U1ebSKlxb5VMKm5RMZyjGxwzEQdyJ+I15XaP63kQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -2927,7 +2927,7 @@ snapshots:
     dependencies:
       '@mark1russell7/optional': 1.5.1
 
-  '@mark1russell7/cue@2.1.4': {}
+  '@mark1russell7/cue@2.1.5': {}
 
   '@mark1russell7/files@0.0.3': {}
 
