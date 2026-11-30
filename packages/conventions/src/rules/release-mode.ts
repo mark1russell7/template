@@ -92,37 +92,91 @@ function guard(lines: string[], name: string): string | undefined {
   return `the job "${name}" has no condition and no needs`;
 }
 
+/** The path filter of the changesets: the merge of a changeset starts the release, which opens the version pull request. */
+const CHANGESET_PATH = ".changeset/*.md";
+const PATHS_FLOW = /^( {4}paths:\s*\[)(.*)(\]\s*(#.*)?)$/u;
+const PATHS_BLOCK = /^ {4}paths:\s*(#.*)?$/u;
+
+/**
+ * This function tells if path items are the filter of the template: the root package.json, and no changeset path. A
+ * different filter (for example only packages/client/package.json, with its own gate of the version) is the own model of
+ * its repository, and does not change.
+ */
+function isTemplateFilter(items: readonly string[]): boolean {
+  const paths = items.map((item) => item.trim().replace(/^-\s*/u, "").replace(/^["']|["']$/gu, ""));
+  return paths.includes("package.json") && !paths.some((path) => path.startsWith(".changeset/"));
+}
+
+/**
+ * This function adds `.changeset/*.md` to the path filter of `on.push`, when the filter has `package.json` and no
+ * changeset path. Without it, the merge of a changeset does not start the release, and no version pull request opens
+ * until the next change of a package.json. It gives the reason for a filter that it cannot read.
+ */
+function addChangesetPath(lines: string[]): string | undefined {
+  const on = lines.findIndex((line) => /^on:\s*$/u.test(line));
+  if (on < 0) return undefined;
+  let end = on + 1;
+  while (end < lines.length && !/^\S/u.test(lines[end] ?? "")) end += 1;
+  const push = lines.findIndex((line, i) => i > on && i < end && /^ {2}push:\s*$/u.test(line));
+  if (push < 0) return undefined;
+  let pushEnd = push + 1;
+  while (pushEnd < end && !/^ {0,2}\S/u.test(lines[pushEnd] ?? "")) pushEnd += 1;
+  for (let i = push + 1; i < pushEnd; i += 1) {
+    const line = lines[i] ?? "";
+    if (!/^ {4}paths:/u.test(line)) continue;
+    const comment = "    # .changeset/*.md: the merge of a changeset opens or updates the version pull request";
+    const flow = PATHS_FLOW.exec(line);
+    if (flow !== null) {
+      const items = flow[2] ?? "";
+      if (!isTemplateFilter(items.split(","))) return undefined;
+      lines.splice(i, 1, comment, `${flow[1]}${items.trimEnd()}, "${CHANGESET_PATH}"${flow[3]}`);
+      return undefined;
+    }
+    if (!PATHS_BLOCK.test(line)) return "the path filter of on.push is not a list in [ ] or a block list";
+    let last = i;
+    while (last + 1 < pushEnd && /^ {6}- /u.test(lines[last + 1] ?? "")) last += 1;
+    if (!isTemplateFilter(lines.slice(i + 1, last + 1))) return undefined;
+    lines.splice(last + 1, 0, `      - "${CHANGESET_PATH}"`);
+    lines.splice(i, 0, comment);
+    return undefined;
+  }
+  return undefined;
+}
+
 /**
  * This function gives the release.yml with the job `version` (pinned to the commit of its build job) before the job
- * publish, and the condition of the mode in the jobs publish and tag. It gives a reason for a form that it does not know,
- * and the same text for a file that has the mode already.
+ * publish, the condition of the mode in the jobs publish and tag, and `.changeset/*.md` in the path filter of `on.push`.
+ * It gives a reason for a form that it does not know, and the same text for a file that has all three already.
  */
 export function addReleaseMode(text: string): { text: string } | { reason: string } {
-  if (hasReleaseMode(text)) return { text };
-  const sha = BUILD_USES.exec(text)?.[1];
-  if (sha === undefined) return { reason: "release.yml calls no reusable-release-build.yml of the template at a full commit" };
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/u);
-  for (const name of ["publish", "tag"]) {
-    const reason = guard(lines, name);
-    if (reason !== undefined) return { reason };
+  if (!hasReleaseMode(text)) {
+    const sha = BUILD_USES.exec(text)?.[1];
+    if (sha === undefined) return { reason: "release.yml calls no reusable-release-build.yml of the template at a full commit" };
+    for (const name of ["publish", "tag"]) {
+      const reason = guard(lines, name);
+      if (reason !== undefined) return { reason };
+    }
+    const publish = jobRange(lines, "publish");
+    if (publish === undefined) return { reason: 'release.yml has no job "publish"' };
+    // The comments directly above the job publish stay with it
+    let at = publish.start;
+    while (at > 0 && /^ {2}#/u.test(lines[at - 1] ?? "")) at -= 1;
+    lines.splice(at, 0, ...versionJob(sha));
   }
-  const publish = jobRange(lines, "publish");
-  if (publish === undefined) return { reason: 'release.yml has no job "publish"' };
-  // The comments directly above the job publish stay with it
-  let at = publish.start;
-  while (at > 0 && /^ {2}#/u.test(lines[at - 1] ?? "")) at -= 1;
-  lines.splice(at, 0, ...versionJob(sha));
+  const reason = addChangesetPath(lines);
+  if (reason !== undefined) return { reason };
   return { text: lines.join(eol) };
 }
 
 export const releaseModeRule: Rule = {
   id: "release-mode",
   failsFrom: "2026-12-07",
-  title: "A release.yml that calls the build of the template has the job version, and its jobs publish and tag skip the mode version.",
+  title: "A release.yml that calls the build of the template has the job version, its jobs publish and tag skip the mode version, and it starts on a change of .changeset/*.md.",
   reason:
     'From 2026-11-29, the build of the template packs nothing while a changeset waits (the mode "version"). A release.yml with no job version then fails its publish ("Artifact not found for name: release") and opens no pull request "Version the packages", so the repository releases nothing. On 2026-11-30, 48 callers had this form, and three had a changeset that waited.',
-  fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), and add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag.',
+  fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag, and add ".changeset/*.md" to the paths of on.push.',
   sources: [{ repo: "private", rule: "release-mode", doc: "a decision of 2026-11-30 (the guidebook release failure of 01:05Z)" }],
   check(context) {
     const files = context.gitFiles();
@@ -135,12 +189,15 @@ export const releaseModeRule: Rule = {
       return { skipped: "release.yml cannot be read" };
     }
     if (!callsReleaseBuild(text)) return { skipped: "release.yml calls no reusable-release-build.yml of the template" };
-    if (hasReleaseMode(text)) return [];
     const added = addReleaseMode(text);
+    if ("text" in added && added.text === text) return [];
+    const message = hasReleaseMode(text)
+      ? `${RELEASE} does not start on a change of .changeset/*.md: a merged changeset opens no pull request "Version the packages" until a package.json changes.`
+      : `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`;
     const breaks: Break[] = [
       {
         file: RELEASE,
-        message: `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`,
+        message,
         ...("text" in added ? { edits: [{ file: RELEASE, before: text, after: added.text }] } : { fix: `A person must change it, because ${added.reason}. ${releaseModeRule.fix}` }),
       },
     ];

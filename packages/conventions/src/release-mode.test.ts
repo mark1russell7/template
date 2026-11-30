@@ -137,6 +137,27 @@ describe("addReleaseMode", () => {
     for (const name of ["version", "publish", "tag"]) expect(ifOf(changed, name), name).toBe(ifOf(template, name));
   });
 
+  it("adds .changeset/*.md to a path filter of on.push that has package.json, in the flow and the block form", () => {
+    const flow = OLD.replace("    branches: [main]\n", '    branches: [main]\n    paths: ["package.json", "packages/*/package.json"]\n');
+    const text = textOf(addReleaseMode(flow));
+    expect(text).toContain('    paths: ["package.json", "packages/*/package.json", ".changeset/*.md"]');
+    expect(textOf(addReleaseMode(text))).toBe(text);
+    const block = OLD.replace("    branches: [main]\n", '    branches: [main]\n    paths:\n      - "package.json"\n');
+    const blockText = textOf(addReleaseMode(block));
+    expect(blockText).toContain('    paths:\n      - "package.json"\n      - ".changeset/*.md"\n');
+    expect(textOf(addReleaseMode(blockText))).toBe(blockText);
+    // A file with the mode and no changeset path changes only its filter
+    const modeOnly = textOf(addReleaseMode(OLD)).replace("    branches: [main]\n", '    branches: [main]\n    paths: ["package.json"]\n');
+    expect(textOf(addReleaseMode(modeOnly)).replace("    # .changeset/*.md: the merge of a changeset opens or updates the version pull request\n", "")).toBe(
+      modeOnly.replace('paths: ["package.json"]', 'paths: ["package.json", ".changeset/*.md"]'),
+    );
+    // A filter with no root package.json is not the release filter of the template (the own gate of client), so it does not change
+    for (const filter of ['["src/**"]', "[packages/client/package.json]"]) {
+      const other = OLD.replace("    branches: [main]\n", `    branches: [main]\n    paths: ${filter}\n`);
+      expect(textOf(addReleaseMode(other))).not.toContain(".changeset/*.md");
+    }
+  });
+
   it("keeps CRLF line ends", () => {
     const text = textOf(addReleaseMode(OLD.replace(/\n/gu, "\r\n")));
     expect(text.replace(/\r\n/gu, "")).not.toMatch(/\n/u);
