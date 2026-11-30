@@ -80,6 +80,7 @@ export {
   serviceRunMain,
   summaryJobRule,
   releaseModeRule,
+  callPermissions,
   setupCue,
   sharedCi,
   siteCheckInCi,
@@ -169,6 +170,7 @@ export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.
 export { ACTIONS_COMMIT, convertGate, prPathFilters, skippableJobs, summaryJob, summaryName, type SummaryJob, type PathFilter } from "./rules/gate-trigger.ts";
 export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
 export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
+export { callPermissionsRule } from "./rules/call-permissions.ts";
 export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/security-gate.ts";
 export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
 export { SERVICE_PACKAGE, runCalls } from "./rules/service-run-main.ts";
