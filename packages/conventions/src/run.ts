@@ -10,6 +10,7 @@ import { applyMoves, movePlan, movePlanText, type PlanFile } from "./move-plan.t
 import { MOVES, parseMove, type RepoMove } from "./moves.ts";
 import { findHomes, HOMES, mapMarkdown, mapText, mergeHomes, readOverlay, type Home } from "./map.ts";
 import { parseConfig, type ConventionsConfig } from "./config.ts";
+import type { CliIo } from "./io.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
 import { RULES } from "./rules/index.ts";
@@ -330,15 +331,8 @@ export function listRules(config: ConventionsConfig | undefined, rules: readonly
   return `${out.join("\n")}`;
 }
 
-/** The input and output of `runCli`. */
-export interface CliIo {
-  readonly cwd: string;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly stdout: (text: string) => void;
-  readonly stderr: (text: string) => void;
-  /** The standard input. The bin reads it only for the command `pre-push`, which reads the refs of the push from git. */
-  readonly stdin?: string;
-}
+// The type CliIo is in the leaf io.ts. The root entry gives it from here.
+export type { CliIo } from "./io.ts";
 
 /** The help text of the bin. */
 export const USAGE: string = `Usage: conventions check [options]

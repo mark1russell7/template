@@ -19,7 +19,7 @@ import {
   privateTextBreaks,
   type PrivateSources,
 } from "./rules/no-local-paths.ts";
-import type { CliIo } from "./run.ts";
+import type { CliIo } from "./io.ts";
 
 /** The line of `conventions pre-push` when no setting names a private name list and no environment variable has a pattern. */
 export const NO_READ_LINE: string = `conventions pre-push: No read: no private name list. Set ${PRIVATE_NAMES_FILE_VARIABLE} or the git config ${PRIVATE_NAMES_FILE_CONFIG}.`;

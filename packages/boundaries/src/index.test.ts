@@ -69,8 +69,25 @@ describe("boundaryRules", () => {
       "unknown-workspace-package",
       "run-time-import-of-a-dev-dependency",
       "import-of-the-app-x-app",
+      "no-import-cycle",
     ]);
     expect(rules.every((r) => r.comment?.startsWith("ADR-1. "))).toBe(true);
+  });
+
+  it("makes no-import-cycle for the files of each package, with the severity of the option cycles", () => {
+    const packages = [
+      { name: "@x/a", dir: "packages/a", private: false, entries: [] },
+      { name: "@x/b.c", dir: "packages/b.c", private: false, entries: [] },
+    ];
+    const cycle = (options: Parameters<typeof boundaryRules>[1]) => boundaryRules(packages, options).find((r) => r.name === "no-import-cycle");
+    const rule = cycle({});
+    expect(rule?.severity).toBe("warn");
+    expect(rule?.to).toEqual({ circular: true });
+    const path = new RegExp(String(rule?.from["path"]));
+    expect(["packages/a/src/x.ts", "packages/b.c/src/y.ts", "packages/bxc/src/z.ts", "scripts/w.ts"].map((file) => path.test(file))).toEqual([true, true, false, false]);
+    expect(cycle({ cycles: "error" })?.severity).toBe("error");
+    expect(cycle({ cycles: "off" })).toBeUndefined();
+    expect(boundaryRules([], {}).find((r) => r.name === "no-import-cycle")).toBeUndefined();
   });
 
   it("makes unknown-workspace-package for the scopes of the packages, with the workspace packages and the declared dependencies as known names", () => {
@@ -305,6 +322,8 @@ describe("boundaries with dependency-cruiser", () => {
         "unknown-workspace-package: packages/a/src/index.js -> @f/typo",
         "run-time-import-of-a-dev-dependency: packages/a/src/index.js -> node_modules/dev-only/index.js",
         "run-time-import-of-a-dev-workspace-package-in-f-a: packages/a/src/index.js -> packages/tool/src/index.js",
+        // The app imports @f/a, and a imports the app: a cycle across two packages.
+        "no-import-cycle: packages/a/src/index.js -> packages/app/src/main.js",
       ].sort(),
     );
   });
@@ -327,6 +346,9 @@ describe("boundaries on TypeScript source", () => {
     write("packages/b/package.json", JSON.stringify({ name: "@t/b", type: "module", main: "./src/index.ts" }));
     write("packages/b/src/index.ts", "export interface B { b: number }\nexport const b: number = 1;\n");
     write("packages/b/src/secret.ts", "export type Secret = { s: string };\n");
+    // Two files that import each other only with type-only imports: a cycle all the same.
+    write("packages/b/src/one.ts", 'import type { Two } from "./two.ts";\nexport interface One { two?: Two }\n');
+    write("packages/b/src/two.ts", 'import type { One } from "./one.ts";\nexport interface Two { one?: One }\n');
     write(
       "packages/a/src/index.ts",
       [
@@ -352,7 +374,7 @@ describe("boundaries on TypeScript source", () => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  it("uses swc, finds a type-only deep import, and passes a type-only import of a dev dependency", async () => {
+  it("uses swc, finds a type-only deep import and a type-only import cycle, and passes a type-only import of a dev dependency", async () => {
     const config = boundaries(root);
     expect(config.options["parser"]).toBe("swc");
     const cwd = process.cwd();
@@ -364,9 +386,13 @@ describe("boundaries on TypeScript source", () => {
       process.chdir(cwd);
     }
     const output = result.output as { summary: { violations: { rule: { name: string }; from: string; to: string }[] } };
-    expect(output.summary.violations.map((v) => `${v.rule.name}: ${v.from} -> ${v.to}`)).toEqual([
-      "deep-import-into-t-b: packages/a/src/index.ts -> packages/b/src/secret.ts",
-    ]);
+    const found = output.summary.violations.map((v) => `${v.rule.name}: ${v.from} -> ${v.to}`);
+    expect(found.filter((v) => !v.startsWith("no-import-cycle: "))).toEqual(["deep-import-into-t-b: packages/a/src/index.ts -> packages/b/src/secret.ts"]);
+    const cycles = found.filter((v) => v.startsWith("no-import-cycle: "));
+    expect(cycles.length).toBeGreaterThan(0);
+    for (const v of cycles) {
+      expect(["no-import-cycle: packages/b/src/one.ts -> packages/b/src/two.ts", "no-import-cycle: packages/b/src/two.ts -> packages/b/src/one.ts"]).toContain(v);
+    }
   });
 });
 

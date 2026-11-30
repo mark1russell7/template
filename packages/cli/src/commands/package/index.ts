@@ -1,4 +1,4 @@
-import type { CommandGroup } from "../index.ts";
+import type { CommandGroup } from "../types.ts";
 import { addPackage } from "./add.ts";
 
 export const packageCommands: CommandGroup = {

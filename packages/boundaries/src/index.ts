@@ -84,6 +84,12 @@ export interface BoundaryOptions {
    * applies to their files. A test, a config file and a script outside these folders can import a dev dependency.
    */
   sourceFolders?: string[];
+  /**
+   * The severity of the rule no-import-cycle: a source file imports itself through other files, also through a
+   * type-only import. The default is "warn", so a repository sees its cycles and fails on none. "error" makes each
+   * cycle fail the check. "off" turns off the rule.
+   */
+  cycles?: "error" | "warn" | "off";
   /** More rules, after the rules of the boundaries. */
   forbidden?: Rule[];
   /** More options of dependency-cruiser. They replace the default options with the same key. */
@@ -285,7 +291,7 @@ function hasBundlerConfig(dir: string): boolean {
 }
 
 /** The options of `boundaryRules()`. */
-export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders"> {
+export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles"> {
   /** More declared dependencies, for example the dependencies of the root package.json. */
   dependencies?: string[];
 }
@@ -381,6 +387,16 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       comment: why(`A package imports the app ${app.name}. An app is a leaf: no other package imports it. Move the shared code to a library package.`),
       from: { pathNot: `^${escape(app.dir)}/` },
       to: { path: `^${escape(app.dir)}/` },
+    });
+  }
+  const cycles = opts.cycles ?? "warn";
+  if (cycles !== "off" && anyPackage.length > 0) {
+    rules.push({
+      name: "no-import-cycle",
+      severity: cycles,
+      comment: why("A file imports itself through other files, also through a type-only import. Move the shared values or types to a leaf module that the files import."),
+      from: { path: `(${anyPackage.join("|")})` },
+      to: { circular: true },
     });
   }
   return rules;

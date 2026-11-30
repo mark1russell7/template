@@ -13,6 +13,7 @@ This package gives the import boundaries of a pnpm workspace as a [dependency-cr
 | `import-of-the-app-<package>` | A package imports an app. An app is a leaf of the graph. This rule is only on with the option `apps`. |
 | `run-time-import-of-a-dev-dependency` | A source file imports an npm package that is only in `devDependencies`. An install with `--prod` does not have the package. |
 | `run-time-import-of-a-dev-workspace-package-in-<package>` | A source file imports a workspace package that is only in `devDependencies` of its package. An install with `--prod` does not link it. |
+| `no-import-cycle` | A file of a package imports itself through other files, also through a type-only import. The option `cycles` sets its severity. |
 
 A type-only import is a boundary too. Tests, the helpers of the tests, fixtures and declaration files are not part of a boundary.
 
@@ -63,6 +64,7 @@ Add the script `"check:boundaries": "depcruise --config .dependency-cruiser.ts p
 | `buildFolders` | `["dist", "build"]` | The build folders of each package. The analysis does not follow them. `[]` follows them. |
 | `sourceFolders` | `["src"]` | The source folders of each package. The rules of the dev dependencies examine their files. `[]` turns off these rules. |
 | `bundled` | each package with a config file of a bundler | The names of the packages whose build holds each import. The rules of the dev dependencies do not examine them. |
+| `cycles` | `"warn"` | The severity of `no-import-cycle`: `"error"`, `"warn"` or `"off"`. |
 | `forbidden` | none | More rules of the repository, after the rules of the boundaries. |
 | `options` | the default options | More options of dependency-cruiser. They replace the default options that have the same key. |
 
@@ -98,6 +100,10 @@ To change a default option, give the option in `options`. For example, `options:
 ## The parser
 
 dependency-cruiser reads TypeScript with the TypeScript compiler of the repository only for TypeScript 2 to 6. With TypeScript 7, or with no TypeScript, `boundaries()` sets the parser `swc` when `@swc/core` is installed. Without `@swc/core`, dependency-cruiser reads only JavaScript. For a check of built JavaScript, set `buildFolders: []`.
+
+## Changes in 0.3.4
+
+- The new rule `no-import-cycle` finds an import cycle in the files of the packages, also a cycle of type-only imports. By default it is a warning, so no check fails after the update. To break a cycle, move the shared values or types to a leaf module. Then set `cycles: "error"`, so that a new cycle fails the check.
 
 ## Changes in 0.3.2
 
