@@ -55,15 +55,17 @@ jobs:
       published: \${{ needs.publish.outputs.published }}
 `;
 
-/** This function gives the text of a result, or fails the test with its reason. */
-function textOf(result: { text: string } | { reason: string }): string {
-  if ("reason" in result) throw new Error(result.reason);
+/** This function gives the changed text of a result, and fails the test when the result has a reason. */
+function expectChanged(result: { text: string; reason?: string }): string {
+  expect(result.reason).toBeUndefined();
   return result.text;
 }
 
-/** This function gives the reason of a result, or fails the test. */
-function reasonOf(result: { text: string } | { reason: string }): string {
-  if ("text" in result) throw new Error("the form was changed");
+/** This function gives the reason for the text, and fails the test when it has none or the text changed. */
+function expectReason(before: string): string {
+  const result = addReleaseMode(before);
+  expect(result.text).toBe(before);
+  if (result.reason === undefined) throw new Error("the result has no reason");
   return result.reason;
 }
 
@@ -101,7 +103,7 @@ function check(root: string): RuleResult {
 
 describe("addReleaseMode", () => {
   it("gives an old release.yml the job version and the mode in publish and tag", () => {
-    const text = textOf(addReleaseMode(OLD));
+    const text = expectChanged(addReleaseMode(OLD));
     const version = job(text, "version");
     expect(version).toContain("    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.mode == 'version' }}");
     expect(version).toContain(`    uses: mark1russell7/template/.github/workflows/reusable-release-version.yml@${SHA} # main`);
@@ -117,62 +119,62 @@ describe("addReleaseMode", () => {
 
   it("gives a job publish with no condition success() and the mode after its needs (the form of rigor on 11-30)", () => {
     const plain = OLD.replace("    # The condition names the result of build.\n    if: ${{ !cancelled() && needs.build.result == 'success' }}\n", "");
-    const text = textOf(addReleaseMode(plain));
+    const text = expectChanged(addReleaseMode(plain));
     const publish = job(text, "publish");
     expect(publish[publish.indexOf("    needs: build") + 1]).toBe("    if: ${{ success() && needs.build.outputs.mode != 'version' }}");
-    expect(textOf(addReleaseMode(text))).toBe(text);
-    expect(reasonOf(addReleaseMode(plain.replace("    needs: build\n    runs-on", "    needs: other\n    runs-on")))).toMatch(/does not need the job build/u);
+    expect(expectChanged(addReleaseMode(text))).toBe(text);
+    expect(expectReason(plain.replace("    needs: build\n    runs-on", "    needs: other\n    runs-on"))).toMatch(/does not need the job build/u);
   });
 
   it("changes nothing on a second run", () => {
-    const once = textOf(addReleaseMode(OLD));
+    const once = expectChanged(addReleaseMode(OLD));
     expect(hasReleaseMode(once)).toBe(true);
-    expect(textOf(addReleaseMode(once))).toBe(once);
+    expect(expectChanged(addReleaseMode(once))).toBe(once);
   });
 
   it("gives the same conditions as the release.yml of the template, and leaves that file as it is", () => {
     const template = readFileSync(TEMPLATE_RELEASE, "utf8");
-    expect(textOf(addReleaseMode(template))).toBe(template);
-    const changed = textOf(addReleaseMode(OLD));
+    expect(expectChanged(addReleaseMode(template))).toBe(template);
+    const changed = expectChanged(addReleaseMode(OLD));
     for (const name of ["version", "publish", "tag"]) expect(ifOf(changed, name), name).toBe(ifOf(template, name));
   });
 
   it("adds .changeset/*.md to a path filter of on.push that has package.json, in the flow and the block form", () => {
     const flow = OLD.replace("    branches: [main]\n", '    branches: [main]\n    paths: ["package.json", "packages/*/package.json"]\n');
-    const text = textOf(addReleaseMode(flow));
+    const text = expectChanged(addReleaseMode(flow));
     expect(text).toContain('    paths: ["package.json", "packages/*/package.json", ".changeset/*.md"]');
-    expect(textOf(addReleaseMode(text))).toBe(text);
+    expect(expectChanged(addReleaseMode(text))).toBe(text);
     const block = OLD.replace("    branches: [main]\n", '    branches: [main]\n    paths:\n      - "package.json"\n');
-    const blockText = textOf(addReleaseMode(block));
+    const blockText = expectChanged(addReleaseMode(block));
     expect(blockText).toContain('    paths:\n      - "package.json"\n      - ".changeset/*.md"\n');
-    expect(textOf(addReleaseMode(blockText))).toBe(blockText);
+    expect(expectChanged(addReleaseMode(blockText))).toBe(blockText);
     // A file with the mode and no changeset path changes only its filter
-    const modeOnly = textOf(addReleaseMode(OLD)).replace("    branches: [main]\n", '    branches: [main]\n    paths: ["package.json"]\n');
-    expect(textOf(addReleaseMode(modeOnly)).replace("    # .changeset/*.md: the merge of a changeset opens or updates the version pull request\n", "")).toBe(
+    const modeOnly = expectChanged(addReleaseMode(OLD)).replace("    branches: [main]\n", '    branches: [main]\n    paths: ["package.json"]\n');
+    expect(expectChanged(addReleaseMode(modeOnly)).replace("    # .changeset/*.md: the merge of a changeset opens or updates the version pull request\n", "")).toBe(
       modeOnly.replace('paths: ["package.json"]', 'paths: ["package.json", ".changeset/*.md"]'),
     );
     // A filter with no root package.json is not the release filter of the template (the own gate of client), so it does not change
     for (const filter of ['["src/**"]', "[packages/client/package.json]"]) {
       const other = OLD.replace("    branches: [main]\n", `    branches: [main]\n    paths: ${filter}\n`);
-      expect(textOf(addReleaseMode(other))).not.toContain(".changeset/*.md");
+      expect(expectChanged(addReleaseMode(other))).not.toContain(".changeset/*.md");
     }
   });
 
   it("keeps CRLF line ends", () => {
-    const text = textOf(addReleaseMode(OLD.replace(/\n/gu, "\r\n")));
+    const text = expectChanged(addReleaseMode(OLD.replace(/\n/gu, "\r\n")));
     expect(text.replace(/\r\n/gu, "")).not.toMatch(/\n/u);
   });
 
   it("gives a reason, and no text, for a form that it does not know", () => {
     const unpinned = OLD.replace(/reusable-release-build\.yml@[0-9a-f]{40}/u, "reusable-release-build.yml@main");
     expect(callsReleaseBuild(unpinned)).toBe(false);
-    expect(reasonOf(addReleaseMode(unpinned))).toMatch(/full commit/u);
+    expect(expectReason(unpinned)).toMatch(/full commit/u);
     const multiLine = OLD.replace(
       "    # The condition names the result of build.\n    if: ${{ !cancelled() && needs.build.result == 'success' }}",
       "    if: >-\n      ${{ !cancelled() && needs.build.result == 'success' }}",
     );
-    expect(reasonOf(addReleaseMode(multiLine))).toMatch(/not on one line/u);
-    expect(reasonOf(addReleaseMode(OLD.replace(/\n {2}tag:[\s\S]*$/u, "\n")))).toMatch(/no job "tag"/u);
+    expect(expectReason(multiLine)).toMatch(/not on one line/u);
+    expect(expectReason(OLD.replace(/\n {2}tag:[\s\S]*$/u, "\n"))).toMatch(/no job "tag"/u);
   });
 });
 
@@ -182,13 +184,13 @@ describe("the rule release-mode", () => {
     const before = check(root);
     expect(before.breaks).toHaveLength(1);
     expect(runFix({ root, only: [ID] }).changed).toEqual([RELEASE]);
-    expect(readFileSync(join(root, RELEASE), "utf8")).toBe(textOf(addReleaseMode(OLD)));
+    expect(readFileSync(join(root, RELEASE), "utf8")).toBe(expectChanged(addReleaseMode(OLD)));
     expect(check(root).breaks).toHaveLength(0);
   });
 
   it("skips a repository with no release.yml or one that does not call the build of the template", () => {
-    expect(check(repository({ "README.md": "x\n" })).skipped).toMatch(/no release\.yml/u);
-    expect(check(repository({ [RELEASE]: "jobs:\n  build:\n    runs-on: ubuntu-latest\n" })).skipped).toMatch(/calls no reusable-release-build/u);
+    expect(check(repository({ "README.md": "x\n" })).note).toMatch(/no release\.yml/u);
+    expect(check(repository({ [RELEASE]: "jobs:\n  build:\n    runs-on: ubuntu-latest\n" })).note).toMatch(/calls no reusable-release-build/u);
   });
 
   it("gives a fix for a person, and no edit, for a form that it does not know", () => {

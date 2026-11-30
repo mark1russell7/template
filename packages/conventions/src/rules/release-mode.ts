@@ -94,7 +94,7 @@ function guard(lines: string[], name: string): string | undefined {
 
 /** The path filter of the changesets: the merge of a changeset starts the release, which opens the version pull request. */
 const CHANGESET_PATH = ".changeset/*.md";
-const PATHS_FLOW = /^( {4}paths:\s*\[)(.*)(\]\s*(#.*)?)$/u;
+const PATHS_FLOW = /^( {4}paths:[ \t]*\[)([^\]]*)(\][ \t]*(#.*)?)$/u;
 const PATHS_BLOCK = /^ {4}paths:\s*(#.*)?$/u;
 
 /**
@@ -146,27 +146,27 @@ function addChangesetPath(lines: string[]): string | undefined {
 /**
  * This function gives the release.yml with the job `version` (pinned to the commit of its build job) before the job
  * publish, the condition of the mode in the jobs publish and tag, and `.changeset/*.md` in the path filter of `on.push`.
- * It gives a reason for a form that it does not know, and the same text for a file that has all three already.
+ * For a form that it does not know, it gives a reason and the text as it is. A file that has all three already does not change.
  */
-export function addReleaseMode(text: string): { text: string } | { reason: string } {
+export function addReleaseMode(text: string): { text: string; reason?: string } {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/u);
   if (!hasReleaseMode(text)) {
     const sha = BUILD_USES.exec(text)?.[1];
-    if (sha === undefined) return { reason: "release.yml calls no reusable-release-build.yml of the template at a full commit" };
+    if (sha === undefined) return { text, reason: "release.yml calls no reusable-release-build.yml of the template at a full commit" };
     for (const name of ["publish", "tag"]) {
       const reason = guard(lines, name);
-      if (reason !== undefined) return { reason };
+      if (reason !== undefined) return { text, reason };
     }
     const publish = jobRange(lines, "publish");
-    if (publish === undefined) return { reason: 'release.yml has no job "publish"' };
+    if (publish === undefined) return { text, reason: 'release.yml has no job "publish"' };
     // The comments directly above the job publish stay with it
     let at = publish.start;
     while (at > 0 && /^ {2}#/u.test(lines[at - 1] ?? "")) at -= 1;
     lines.splice(at, 0, ...versionJob(sha));
   }
   const reason = addChangesetPath(lines);
-  if (reason !== undefined) return { reason };
+  if (reason !== undefined) return { text, reason };
   return { text: lines.join(eol) };
 }
 
@@ -191,7 +191,7 @@ export const releaseModeRule: Rule = {
     }
     if (!callsReleaseBuild(text)) return { skipped: "release.yml calls no reusable-release-build.yml of the template" };
     const added = addReleaseMode(text);
-    if ("text" in added && added.text === text) return [];
+    if (added.reason === undefined && added.text === text) return [];
     const message = hasReleaseMode(text)
       ? `${RELEASE} does not start on a change of .changeset/*.md: a merged changeset opens no pull request "Version the packages" until a package.json changes.`
       : `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`;
@@ -199,7 +199,7 @@ export const releaseModeRule: Rule = {
       {
         file: RELEASE,
         message,
-        ...("text" in added ? { edits: [{ file: RELEASE, before: text, after: added.text }] } : { fix: `A person must change it, because ${added.reason}. ${releaseModeRule.fix}` }),
+        ...(added.reason === undefined ? { edits: [{ file: RELEASE, before: text, after: added.text }] } : { fix: `A person must change it, because ${added.reason}. ${releaseModeRule.fix}` }),
       },
     ];
     return breaks;

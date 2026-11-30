@@ -122,12 +122,14 @@ type WorkflowPeak: build/index.d.ts#WorkflowPeak
 type WorkflowPermissions: build/index.d.ts#WorkflowPermissions
 type WorkflowStep: build/index.d.ts#WorkflowStep
 type YamlFault: build/index.d.ts#YamlFault
+addReleaseMode: build/index.d.ts#addReleaseMode
 addSummaryJob: build/index.d.ts#addSummaryJob
 annotations: build/index.d.ts#annotations
 apiReportScript: build/index.d.ts#apiReportScript
 authorOf: build/index.d.ts#authorOf
 blockHash: build/index.d.ts#blockHash
 calledJobs: build/index.d.ts#calledJobs
+callsReleaseBuild: build/index.d.ts#callsReleaseBuild
 callsSharedCi: build/index.d.ts#callsSharedCi
 changelogSection: build/index.d.ts#changelogSection
 cleanPath: build/index.d.ts#cleanPath
@@ -157,6 +159,7 @@ globToRegExp: build/workspace.chunk.d.ts#globToRegExp
 groupParts: build/index.d.ts#groupParts
 hasFile: build/index.d.ts#hasFile
 hasImportMetaMain: build/index.d.ts#hasImportMetaMain
+hasReleaseMode: build/index.d.ts#hasReleaseMode
 hasSummaryJob: build/index.d.ts#hasSummaryJob
 hasTests: build/index.d.ts#hasTests
 hiddenFailures: build/index.d.ts#hiddenFailures
@@ -245,6 +248,7 @@ readJsonc: build/index.d.ts#readJsonc
 readOverlay: build/index.d.ts#readOverlay
 readWorkflow: build/index.d.ts#readWorkflow
 releaseFiles: build/index.d.ts#releaseFiles
+releaseModeRule: build/index.d.ts#releaseModeRule
 releaseNotes: build/index.d.ts#releaseNotes
 replaceLine: build/index.d.ts#replaceLine
 repoKeyer: build/owners.d.ts#repoKeyer
@@ -989,6 +993,12 @@ interface YamlFault {
   readonly message: string;
 }
 
+### build/index.d.ts#addReleaseMode
+export declare function addReleaseMode(text: string): {
+  text: string;
+  reason?: string;
+};
+
 ### build/index.d.ts#addSummaryJob
 export declare function addSummaryJob(text: string, file: string, commit?: string): {
   text: string;
@@ -1010,6 +1020,9 @@ export declare const blockHash: (body: readonly string[]) => string;
 
 ### build/index.d.ts#calledJobs
 export declare function calledJobs(values: readonly string[]): Record<string, number>;
+
+### build/index.d.ts#callsReleaseBuild
+export declare function callsReleaseBuild(text: string): boolean;
 
 ### build/index.d.ts#callsSharedCi
 export declare function callsSharedCi(file: string, text: string): boolean;
@@ -1095,6 +1108,9 @@ export declare const hasFile: (dir: string, file: string) => boolean;
 
 ### build/index.d.ts#hasImportMetaMain
 export declare function hasImportMetaMain(range: unknown): boolean;
+
+### build/index.d.ts#hasReleaseMode
+export declare function hasReleaseMode(text: string): boolean;
 
 ### build/index.d.ts#hasSummaryJob
 export declare function hasSummaryJob(text: string): boolean;
@@ -1344,6 +1360,9 @@ export declare function readWorkflow(file: string, text: string): Workflow;
 
 ### build/index.d.ts#releaseFiles
 export declare const releaseFiles: Rule;
+
+### build/index.d.ts#releaseModeRule
+export declare const releaseModeRule: Rule;
 
 ### build/index.d.ts#releaseNotes
 export declare function releaseNotes(name: string, version: string, changelog: string | undefined): string;
