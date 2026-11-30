@@ -1,5 +1,15 @@
 # @mark1russell7/conventions
 
+## 0.58.0
+
+### Minor Changes
+
+- e963529: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 11e5b5c: The rule `release-mode`: a release.yml that calls the build of the template has the job `version`, its jobs publish and tag skip the mode `version`, and it starts on a change of `.changeset/*.md`. The fix adds them (`addReleaseMode`). It warns until 2026-12-07.
+
 ## 0.57.5
 
 ### Patch Changes
