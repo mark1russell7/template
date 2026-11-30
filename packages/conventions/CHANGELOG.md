@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.59.1
+
+### Patch Changes
+
+- 086d219: The types `CliIo` of conventions and `CommandGroup` of template-cli move to leaf modules, so no file imports itself through other files. The public API does not change.
+
 ## 0.59.0
 
 ### Minor Changes
