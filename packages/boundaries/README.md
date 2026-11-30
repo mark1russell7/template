@@ -101,10 +101,10 @@ To change a default option, give the option in `options`. For example, `options:
 
 dependency-cruiser reads TypeScript with the TypeScript compiler of the repository only for TypeScript 2 to 6. With TypeScript 7, or with no TypeScript, `boundaries()` sets the parser `swc` when `@swc/core` is installed. Without `@swc/core`, dependency-cruiser reads only JavaScript. For a check of built JavaScript, set `buildFolders: []`.
 
-## Changes in 0.3.5
+## Changes in 0.4.0
 
-- A package folder with the name of a test folder, for example `packages/bench`, is not a test folder. Before 0.3.5, the default options excluded each file of such a package, so no rule read them. The new function `testFolders` gives the pattern from the packages.
-- `boundaries()` throws an error if the exclude patterns remove a source folder of a package. The new function `excludedSourceFolders` finds these folders.
+- A package folder with the name of a test folder, for example `packages/bench`, is not a test folder. Before 0.4.0, the default options excluded each file of such a package, so no rule read them. The new function `testFolders` gives the pattern from the packages.
+- `boundaries()` throws an error if the exclude patterns remove a source folder of a package. The new function `excludedSourceFolders` finds these folders. This is a breaking change: a config that passes on 0.3.4 can throw. Such a config has a pattern in `options.exclude` that matches `<package>/src/index.ts`, for example `^packages/tool/`. To fix it, make the pattern match only the files to exclude, for example `^packages/tool/src/generated/`. Or remove the package from the globs of the option `packages`.
 
 ## Changes in 0.3.4
 

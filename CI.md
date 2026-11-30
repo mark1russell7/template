@@ -907,7 +907,7 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
 - Each rule of the rule set is a rule of the result. A violation of a rule with the severity `error` is a failure. A violation of each other severity warns.
 - A place is a rule and the file of the import. The text of a failure tells the target of the import.
 - New failures, changed texts and gone failures follow the rules of the compare of the conventions rules.
-- Each check also counts the excluded files: the tracked source files of the clone that the option `exclude` of the JSON output removes. The summary has a table of the counts of the base and of the pull request. A pull request that excludes more files of a repository gives a warning. Before 0.3.5, the boundaries excluded each file of a package folder with the name `bench`, and no check told about it.
+- Each check also counts the excluded files: the tracked source files of the clone that the option `exclude` of the JSON output removes. The summary has a table of the counts of the base and of the pull request. A pull request that excludes more files of a repository gives a warning. Before 0.4.0, the boundaries excluded each file of a package folder with the name `bench`, and no check told about it.
 - The artifact `rule-compare` has the folder `boundaries`. It has `rule-compare.json`, the install log of each clone, and the result and the log of each check.
 
 ### The site config
