@@ -23,6 +23,7 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
   - The minor updates of the development dependencies and of pnpm (also the field `packageManager` of `package.json`): one pull request.
   - The minor updates of the runtime dependencies: one pull request.
   - A minor update before 1.0.0 can break (SemVer). These updates get a group of their own, for a review.
+  - A major of Vite and the majors of the plugins `@vitejs/plugin-*`: one pull request. A new major of a plugin needs the new major of Vite, so each update alone fails.
   - The GitHub Actions (minor, patch, digest): one pull request. A major update gets a pull request of its own.
   - The shared workflows and actions of the template: no pull request. The release train moves these pins ("The pins of the template").
   - The Claude Code CLI of a workflow (`CLAUDE_CODE_VERSION`): one pull request, "Claude Code CLI", for a review.
