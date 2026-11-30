@@ -116,7 +116,40 @@ const SOURCE_FOLDERS = ["src"];
  * @mark1russell7/rigor-bench. CI starts them with the dev dependencies.
  */
 const TEST_FILES = "\\.(test|spec|e2e|bench)(\\.|-[a-z]+\\.)[cm]?[jt]sx?$";
-const TEST_FOLDERS = "/(test|tests|e2e|__tests__|fixtures|bench|benchmarks)/";
+const TEST_FOLDER_NAMES = ["test", "tests", "e2e", "__tests__", "fixtures", "bench", "benchmarks"];
+
+/**
+ * This function gives the pattern of the test folders: a whole path segment with a name of `TEST_FOLDER_NAMES`, for
+ * example `packages/core/test/`. The folder of a package is not a test folder, also if its name is `bench` or `test`.
+ * So for each such package, the pattern does not match the segment of the package folder: `packages/bench/src/a.ts`
+ * is a source file.
+ */
+export function testFolders(packages: Pick<WorkspacePackage, "dir">[] = []): string {
+  const parents = new Set<string>();
+  for (const pkg of packages) {
+    const dir = pkg.dir.replace(/\/$/, "");
+    const cut = dir.lastIndexOf("/");
+    // A package folder at the root has no "/" before its name, so the pattern does not match it.
+    if (cut > 0 && TEST_FOLDER_NAMES.includes(dir.slice(cut + 1))) parents.add(dir.slice(0, cut));
+  }
+  const skips = [...parents].sort().map((parent) => `(?<!^${escape(parent)})`).join("");
+  return `${skips}/(${TEST_FOLDER_NAMES.join("|")})/`;
+}
+
+/**
+ * This function gives the source folders of the packages that a list of exclude patterns removes from the analysis.
+ * It reads one probe file, `<package>/<source folder>/index.ts`, for each package. An excluded source folder is a fault:
+ * the rules do not see its files, and the check passes with no read of them.
+ */
+export function excludedSourceFolders(packages: Pick<WorkspacePackage, "dir">[], exclude: unknown, sourceFolders: string[] = SOURCE_FOLDERS): string[] {
+  const raw = typeof exclude === "object" && exclude !== null && !Array.isArray(exclude) ? (exclude as { path?: unknown }).path : exclude;
+  const patterns = (Array.isArray(raw) ? raw : [raw]).filter((item): item is string => typeof item === "string").map((item) => new RegExp(item));
+  const folders = sourceFolders.map((folder) => folder.replace(/^\.\//, "").replace(/\/$/, "")).filter((folder) => folder !== "");
+  return packages
+    .filter((pkg) => pkg.dir !== "" && pkg.dir !== ".")
+    .flatMap((pkg) => folders.map((folder) => `${pkg.dir.replace(/\/$/, "")}/${folder}`))
+    .filter((folder) => patterns.some((pattern) => pattern.test(`${folder}/index.ts`)));
+}
 
 /**
  * A config file of a bundler. Its package is bundled: the build holds each import. A tsdown build, for example,
@@ -358,7 +391,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       comment: why(
         "A source file imports a package that is only in devDependencies. An install with --prod does not have it, so the import fails at run time. Move the package to dependencies, or import only its types.",
       ),
-      from: { path: `^(${run.join("|")})/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, TEST_FOLDERS] },
+      from: { path: `^(${run.join("|")})/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
       // A package in devDependencies and in one more field (a peer, for example) is not only a dev dependency.
       to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only", "npm", "npm-peer", "npm-optional"] },
     });
@@ -373,7 +406,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
         comment: why(
           `A source file of ${pkg.name} imports a workspace package that is only in its devDependencies. An install with --prod does not link it, so the import fails at run time. Move the package to dependencies, or import only its types.`,
         ),
-        from: { path: `^${escape(pkg.dir)}/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, TEST_FOLDERS] },
+        from: { path: `^${escape(pkg.dir)}/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
         to: { path: targets, dependencyTypesNot: ["type-only"] },
       });
     }
@@ -465,7 +498,7 @@ export function defaultOptions(root?: string, input: DefaultOptionsInput = {}): 
     // node_modules is not in the exclude list: the rule run-time-import-of-a-dev-dependency needs each import of a
     // package in the graph. The analysis does not follow node_modules (doNotFollow), so a package is a leaf.
     exclude: {
-      path: [TEST_FILES, "\\.d\\.[cm]?ts$", TEST_FOLDERS],
+      path: [TEST_FILES, "\\.d\\.[cm]?ts$", testFolders(packages)],
     },
     doNotFollow: { path: doNotFollowPaths(packages, input.buildFolders) },
     enhancedResolveOptions: {
@@ -483,7 +516,11 @@ function withReference(rule: Rule, reference?: string): Rule {
   return { ...rule, comment: rule.comment ? `${reference} ${rule.comment}` : reference };
 }
 
-/** The dependency-cruiser configuration of the boundaries for the workspace in the folder `root`. */
+/**
+ * The dependency-cruiser configuration of the boundaries for the workspace in the folder `root`.
+ *
+ * @throws Error if the exclude patterns of the options remove a source folder of a package (`excludedSourceFolders`).
+ */
 export function boundaries(root: string, opts: BoundaryOptions = {}): Config {
   const packages = workspacePackages(root, opts.packages);
   let rootManifest: Record<string, unknown> = {};
@@ -493,6 +530,10 @@ export function boundaries(root: string, opts: BoundaryOptions = {}): Config {
     // No package.json at the root
   }
   const options = { ...defaultOptions(root, { packages, ...(opts.buildFolders ? { buildFolders: opts.buildFolders } : {}) }), ...opts.options };
+  const lost = excludedSourceFolders(packages, options["exclude"], opts.sourceFolders);
+  if (lost.length > 0) {
+    throw new Error(`The exclude patterns remove the source folders ${lost.join(", ")}, so no rule reads their files. Correct the patterns of options.exclude.`);
+  }
   const rules = boundaryRules(packages, { ...opts, dependencies: declaredDependencies(rootManifest) });
   return {
     forbidden: [...rules, ...(opts.forbidden ?? []).map((rule) => withReference(rule, opts.reference))],
