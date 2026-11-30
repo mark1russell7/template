@@ -69,13 +69,13 @@ export const HOMES: readonly Home[] = [
   {
     area: "random",
     title: "Seeded random and generated inputs",
-    covers: "seeded random numbers, seeds from names, hashes for seeds, canonical JSON (RFC 8785) and content hashes (SHA-256), draws, input families with dimensions and ranges",
+    covers: "seeded random numbers, seeds from names, hashes for seeds, canonical JSON (RFC 8785) and content hashes (SHA-256, also of raw bytes and incremental over a stream of chunks), draws, input families with dimensions and ranges",
     packages: ["@mark1russell7/rigor-generators"],
     repo: "mark1russell7/rigor",
     alsoIn: ["mark1russell7/algebra", "mark1russell7/math"],
     state: "published",
-    words: ["seed", "prng", "mulberry32", "fnv", "hash", "shuffle", "sample", "fixture", "generator", "random", "rng", "seeded", "xorshift", "splitmix", "latin", "hypercube", "saltelli", "sobol", "halton", "sampler", "canonical json", "canonical", "content hash", "sha256", "sha-256", "rfc 8785", "jcs", "stable stringify"],
-    signatures: ["mulberry32", "splitmix[A-Za-z0-9]*", "xorshift[A-Za-z0-9]*", "sfc32", "xoshiro[A-Za-z0-9]*", "fnv1a[A-Za-z0-9]*", "deriveSeed", "seededRandom", "seededRng", "makeRng", "createRng", "canonicalJson", "canonicalHash", "sha256Hex", "stableStringify", "canonicalStringify"],
+    words: ["seed", "prng", "mulberry32", "fnv", "hash", "shuffle", "sample", "fixture", "generator", "random", "rng", "seeded", "xorshift", "splitmix", "latin", "hypercube", "saltelli", "sobol", "halton", "sampler", "canonical json", "canonical", "content hash", "sha256", "sha-256", "rfc 8785", "jcs", "stable stringify", "incremental hash", "streaming hash", "hash of bytes", "blob id"],
+    signatures: ["mulberry32", "splitmix[A-Za-z0-9]*", "xorshift[A-Za-z0-9]*", "sfc32", "xoshiro[A-Za-z0-9]*", "fnv1a[A-Za-z0-9]*", "deriveSeed", "seededRandom", "seededRng", "makeRng", "createRng", "canonicalJson", "canonicalHash", "sha256Hex", "stableStringify", "canonicalStringify", "sha256Bytes", "sha256Stream", "incrementalSha256"],
   },
   {
     area: "bench",
@@ -267,12 +267,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "data-structures",
     title: "Collections and graphs of dependencies",
-    covers: "lists, deques, maps, trees and heaps; DAGs, cycles, topological order, strongly connected components, the minimum hitting set (the vertex cover of a hypergraph); the typed event emitter that evented collections use. @procedures/collections and @procedures/dag are the same code as procedures: new code goes to @mark1russell7/collections",
+    covers: "lists, deques, maps, trees and heaps; DAGs, cycles, topological order, strongly connected components, the minimum hitting set (the vertex cover of a hypergraph); integer range sets (RangeSet: normalize, add, remove, the missing ranges, a chunk plan on a grid); the typed event emitter that evented collections use. @procedures/collections and @procedures/dag are the same code as procedures: new code goes to @mark1russell7/collections",
     packages: ["@mark1russell7/collections", "@procedures/collections", "@procedures/dag"],
     repo: "mark1russell7/collections",
     state: "published",
-    words: ["list", "queue", "deque", "heap", "tree map", "graph", "dag", "topological", "cycle", "strongly connected", "hitting set", "vertex cover", "hypergraph", "event emitter", "emitter", "listener", "subscribe", "unsubscribe"],
-    signatures: ["topoSort", "topologicalSort", "toposort", "topoOrder", "detectCycles?", "findCycles?"],
+    words: ["list", "queue", "deque", "heap", "tree map", "graph", "dag", "topological", "cycle", "strongly connected", "hitting set", "vertex cover", "hypergraph", "event emitter", "emitter", "listener", "subscribe", "unsubscribe", "range set", "interval set", "missing ranges", "chunk plan", "byte ranges"],
+    signatures: ["topoSort", "topologicalSort", "toposort", "topoOrder", "detectCycles?", "findCycles?", "missingRanges", "normalizeRanges", "chunkPlan"],
   },
   {
     area: "optional",
@@ -460,12 +460,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "plain-text",
     title: "Plain text helpers",
-    covers: "escaping for HTML, attributes, regular expressions and Markdown, case conversion, padding and truncation, templates, English word forms (plurals, lists), the text of a thrown value (it never throws), the redaction of known secrets in a text (the raw form, the URL form and the Basic form), a printer of lines and tables to injected streams (entry /print: the output of a CLI for a person; a diagnostic goes to a log record of otel-ts), a BM25 search of a set of texts with no index server (entry /bm25). Escaping comes first",
+    covers: "escaping for HTML, attributes, regular expressions and Markdown, case conversion, padding and truncation, templates, English word forms (plurals, lists), the text of a thrown value (it never throws), the redaction of known secrets in a text (the raw form, the URL form and the Basic form), a printer of lines and tables to injected streams (entry /print: the output of a CLI for a person; a diagnostic goes to a log record of otel-ts), a BM25 search of a set of texts with no index server (entry /bm25), a strict base64 and base64url codec (entry /base64, planned). Escaping comes first",
     packages: ["@mark1russell7/text"],
     repo: "mark1russell7/text",
     state: "published",
-    words: ["escape", "word search", "count", "html escape", "case", "camel case", "kebab case", "pad", "truncate", "template", "plural", "slug", "redact", "secret", "mask", "error message", "thrown value", "printer", "cli output", "status line", "console", "bm25", "text search", "full-text search", "ranking", "retrieval"],
-    signatures: ["escapeHtml", "escapeAttribute", "escapeRegExp", "escapeMarkdown", "kebabCase", "camelCase", "pascalCase", "snakeCase", "pluralize", "redactSecrets", "errorMessage", "createPrinter"],
+    words: ["escape", "word search", "count", "html escape", "case", "camel case", "kebab case", "pad", "truncate", "template", "plural", "slug", "redact", "secret", "mask", "error message", "thrown value", "printer", "cli output", "status line", "console", "bm25", "text search", "full-text search", "ranking", "retrieval", "base64", "base64url", "codec"],
+    signatures: ["escapeHtml", "escapeAttribute", "escapeRegExp", "escapeMarkdown", "kebabCase", "camelCase", "pascalCase", "snakeCase", "pluralize", "redactSecrets", "errorMessage", "createPrinter", "toBase64", "fromBase64", "encodeBase64", "decodeBase64", "base64Encode", "base64Decode"],
   },
   {
     area: "guidebook",
