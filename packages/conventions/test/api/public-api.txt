@@ -128,6 +128,8 @@ annotations: build/index.d.ts#annotations
 apiReportScript: build/index.d.ts#apiReportScript
 authorOf: build/index.d.ts#authorOf
 blockHash: build/index.d.ts#blockHash
+callPermissions: build/index.d.ts#callPermissions
+callPermissionsRule: build/index.d.ts#callPermissionsRule
 calledJobs: build/index.d.ts#calledJobs
 callsReleaseBuild: build/index.d.ts#callsReleaseBuild
 callsSharedCi: build/index.d.ts#callsSharedCi
@@ -332,6 +334,28 @@ ownerOf: build/owners.d.ts#ownerOf
 ownersOf: build/owners.d.ts#ownersOf
 repoKeyer: build/owners.d.ts#repoKeyer
 sharedNames: build/owners.d.ts#sharedNames
+
+## ./permissions (build/permissions.d.ts): names
+
+Access: build/permissions.d.ts#Access
+GapWalk: build/permissions.d.ts#GapWalk
+Grant: build/permissions.d.ts#Grant
+KnownFiles: build/permissions.d.ts#KnownFiles
+MissingPermission: build/permissions.d.ts#MissingPermission
+PERMISSION_SCOPES: build/permissions.d.ts#PERMISSION_SCOPES
+PermissionGap: build/permissions.d.ts#PermissionGap
+ReadAt: build/permissions.d.ts#ReadAt
+TemplateCall: build/permissions.d.ts#TemplateCall
+TemplateFile: build/permissions.d.ts#TemplateFile
+callGaps: build/permissions.d.ts#callGaps
+checkedCalls: build/permissions.d.ts#checkedCalls
+fileKey: build/permissions.d.ts#fileKey
+gapLine: build/permissions.d.ts#gapLine
+grantOf: build/permissions.d.ts#grantOf
+missingPermissions: build/permissions.d.ts#missingPermissions
+templateCalls: build/permissions.d.ts#templateCalls
+walkGaps: build/permissions.d.ts#walkGaps
+workflowGaps: build/permissions.d.ts#workflowGaps
 
 ## bin: 1 commands
 
@@ -1018,6 +1042,12 @@ export declare function authorOf(author: unknown): string | undefined;
 ### build/index.d.ts#blockHash
 export declare const blockHash: (body: readonly string[]) => string;
 
+### build/index.d.ts#callPermissions
+export declare const callPermissions: Rule;
+
+### build/index.d.ts#callPermissionsRule
+export declare function callPermissionsRule(fetchFiles?: HomeFetch): Rule;
+
 ### build/index.d.ts#calledJobs
 export declare function calledJobs(values: readonly string[]): Record<string, number>;
 
@@ -1577,6 +1607,94 @@ export declare function repoKeyer(repos: readonly RepoRef[], separator?: string)
 
 ### build/owners.d.ts#sharedNames
 export declare function sharedNames(repos: readonly RepoRef[]): string[];
+
+### build/permissions.d.ts#Access
+export type Access = "none" | "read" | "write";
+
+### build/permissions.d.ts#GapWalk
+export interface GapWalk {
+  readonly gaps: readonly PermissionGap[];
+  readonly needs: readonly TemplateFile[];
+}
+
+### build/permissions.d.ts#Grant
+export interface Grant {
+  readonly base: Access;
+  readonly scopes: Readonly<Record<string, Access>>;
+}
+
+### build/permissions.d.ts#KnownFiles
+export type KnownFiles = ReadonlyMap<string, string | null>;
+
+### build/permissions.d.ts#MissingPermission
+export interface MissingPermission {
+  readonly scope: string;
+  readonly asked: Access;
+  readonly granted: Access;
+}
+
+### build/permissions.d.ts#PERMISSION_SCOPES
+export declare const PERMISSION_SCOPES: readonly string[];
+
+### build/permissions.d.ts#PermissionGap
+export interface PermissionGap {
+  readonly job: string;
+  readonly workflow: string;
+  readonly sha: string;
+  readonly calledJob: string | null;
+  readonly missing: readonly MissingPermission[];
+  readonly unread: boolean;
+}
+
+### build/permissions.d.ts#ReadAt
+export type ReadAt = (path: string, sha: string) => Promise<string | null>;
+
+### build/permissions.d.ts#TemplateCall
+export interface TemplateCall {
+  readonly job: string;
+  readonly path: string;
+  readonly sha: string;
+  readonly grant: Grant | null;
+}
+
+### build/permissions.d.ts#TemplateFile
+export interface TemplateFile {
+  readonly path: string;
+  readonly sha: string;
+}
+
+### build/permissions.d.ts#callGaps
+export declare function callGaps(call: TemplateCall & {
+  readonly grant: Grant;
+}, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
+
+### build/permissions.d.ts#checkedCalls
+export declare function checkedCalls(text: string, owner: string, template?: string): (TemplateCall & {
+  readonly grant: Grant;
+})[];
+
+### build/permissions.d.ts#fileKey
+export declare const fileKey: (file: TemplateFile) => string;
+
+### build/permissions.d.ts#gapLine
+export declare function gapLine(path: string, g: PermissionGap): string;
+
+### build/permissions.d.ts#grantOf
+export declare function grantOf(value: unknown): Grant | null;
+
+### build/permissions.d.ts#missingPermissions
+export declare function missingPermissions(granted: Grant, asked: Grant): MissingPermission[];
+
+### build/permissions.d.ts#templateCalls
+export declare function templateCalls(text: string, owner: string, template?: string): TemplateCall[];
+
+### build/permissions.d.ts#walkGaps
+export declare function walkGaps(calls: readonly (TemplateCall & {
+  readonly grant: Grant;
+})[], owner: string, known: KnownFiles, template?: string): GapWalk;
+
+### build/permissions.d.ts#workflowGaps
+export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
 
 ### build/workspace.chunk.d.ts#globFolders
 declare function globFolders(root: string, glob: string): string[];
