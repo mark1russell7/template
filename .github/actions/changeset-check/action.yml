@@ -6,7 +6,7 @@ inputs:
   ignore:
     description: >-
       More globs of files that need no changeset, separated by spaces (from the root or from the package folder).
-      Markdown, tests and fixtures are already ignored.
+      Markdown, tests, fixtures, lockfiles, the files of .github and renovate.json are already ignored.
     default: ""
   changeset-dir:
     description: The folder of the changesets.

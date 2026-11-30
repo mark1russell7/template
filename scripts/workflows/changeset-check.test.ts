@@ -61,6 +61,20 @@ test("the ignore input adds globs", () => {
   assert.deepEqual(r.errors, []);
 });
 
+// The class of a dev-only update of Renovate in a repository whose root is a published package: the lockfile,
+// the CI files and the dev ranges are no change of the package. A change of its source still needs a changeset.
+test("the lockfile, the CI files and renovate.json of a published root package need no changeset", () => {
+  const root = [{ name: "@x/root", dir: ".", version: "0.3.0", private: false }];
+  const devOnly = ["pnpm-lock.yaml", ".github/workflows/ci.yml", "renovate.json", "package.json", "packages/tool/pnpm-lock.yaml"];
+  const r = evaluate({ packages: root, changedFiles: devOnly, packageJsonChanges: { "package.json": false }, changesets: [] });
+  assert.deepEqual(r.errors, []);
+  const s = evaluate({ packages: root, changedFiles: ["pnpm-lock.yaml", "src/index.ts"], changesets: [] });
+  assert.equal(s.errors.length, 1);
+  assert.match(s.errors[0] ?? "", /@x\/root/);
+  const t = evaluate({ packages: root, changedFiles: ["pnpm-workspace.yaml"], changesets: [] });
+  assert.equal(t.errors.length, 1, "pnpm-workspace.yaml can hold a catalog, and a catalog changes the published ranges");
+});
+
 test("a package.json change of only devDependencies or scripts needs no changeset", () => {
   const before = { name: "@x/a", version: "0.4.1", dependencies: { y: "^1.0.0" }, devDependencies: { z: "^1.0.0" } };
   assert.equal(packageJsonChanged(before, { ...before, devDependencies: { z: "^2.0.0" }, scripts: { t: "x" } }), false);

@@ -67,6 +67,13 @@ export const DEFAULT_IGNORE: readonly string[] = [
   "**/tests/**",
   "**/__tests__/**",
   "**/fixtures/**",
+  // The lockfiles, the CI files and the Renovate config are not in a published package. They count when the root of a
+  // repository is a published package. A change of a version range is in a package.json, and packageJsonChanged reads it.
+  "**/pnpm-lock.yaml",
+  "**/package-lock.json",
+  "**/yarn.lock",
+  ".github/**",
+  "renovate.json",
 ];
 
 // package.json fields that do not go into the published package's behavior.
