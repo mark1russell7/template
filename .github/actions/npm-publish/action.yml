@@ -120,6 +120,29 @@ runs:
           [ "$status" = "200" ] && node -e 'process.exit(require("./packument.json").versions?.[process.argv[1]] ? 0 : 1)' "$2"
         }
         poll_seconds="${NPM_PUBLISH_POLL_SECONDS:-30}"
+        # The version that this run published of each package, for the waits of needs.txt.
+        declare -A run_version=()
+        # Before the publish of $1, wait until npm serves each dependency of needs.txt that this run published: npm
+        # serves a new version some minutes after the publish, and a dependent that it serves first cannot install
+        # (client run 46369929508 on 11-30). A dependency that npm does not serve in 20 looks gets a warning: the
+        # publish goes on, because a stop leaves the rest of the release unpublished.
+        wait_for_needs() {
+          local dependency
+          [ -f release/needs.txt ] || return 0
+          for dependency in $(awk -v name="$1" '$1 == name { $1 = ""; print }' release/needs.txt); do
+            [ -n "${run_version[$dependency]:-}" ] || continue
+            for look in {1..20}; do
+              if on_npm "$dependency" "${run_version[$dependency]}"; then
+                echo "npm serves $dependency ${run_version[$dependency]}, a dependency of $1."
+                continue 2
+              fi
+              [ "$look" != 20 ] || break
+              echo "npm does not serve $dependency ${run_version[$dependency]} yet, a dependency of $1. Look $look of 20; the next look starts in $poll_seconds seconds."
+              sleep "$poll_seconds"
+            done
+            echo "::warning::npm did not serve $dependency ${run_version[$dependency]} in 20 looks. $1 goes to npm before it, so for some minutes an install of $1 can fail."
+          done
+        }
         new_packages=()
         while read -r name version file; do
           [ -n "$name" ] || continue
@@ -152,6 +175,7 @@ runs:
             echo "Dry run: npm publish ./release/$file --access public --provenance --tag $tag"
             continue
           fi
+          wait_for_needs "$name"
           other_run=false
           for attempt in 1 2 3; do
             rm -rf npm-logs
@@ -185,6 +209,7 @@ runs:
           done
           [ "$other_run" = false ] || continue
           published+=("$name@$version")
+          run_version[$name]="$version"
           if [ -n "$above" ]; then superseded+=("\`$name@$version\`: dist-tag \`$tag\`, superseded by $above"); fi
         done < release/packages.txt
         if [ ${#new_packages[@]} -gt 0 ] && [ "$NEW_PACKAGES" = warning ]; then
