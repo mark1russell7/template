@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.59.3
+
+### Patch Changes
+
+- a9f18e4: The rule `shared-ci` knows the new shared action `give-way`. A repository that copies it gets a break, as for the other shared actions.
+- 4355164: An automated dependency update changes the shipped files, so this PATCH ships them.
+
 ## 0.59.2
 
 ### Patch Changes
