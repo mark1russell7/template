@@ -302,8 +302,8 @@ importers:
         specifier: ^0.11.2
         version: 0.11.2(22758c2bb502cebf54abcfdc748aec94)
       '@mark1russell7/service':
-        specifier: ^0.13.0
-        version: 0.13.3(@mark1russell7/otel-ts@0.11.2(22758c2bb502cebf54abcfdc748aec94))(@opentelemetry/api@1.10.0)
+        specifier: ^0.13.1
+        version: 0.13.3(@mark1russell7/otel-ts@0.11.2(22758c2bb502cebf54abcfdc748aec94))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -340,6 +340,9 @@ importers:
       '@opentelemetry/instrumentation-long-task':
         specifier: ^0.69.0
         version: 0.69.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
+      '@opentelemetry/instrumentation-runtime-node':
+        specifier: ^0.38.0
+        version: 0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
       '@opentelemetry/resources':
         specifier: ^3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
@@ -1242,6 +1245,12 @@ packages:
 
   '@opentelemetry/instrumentation-long-task@0.69.0':
     resolution: {integrity: sha512-AJz6IfmQnJwkKupOBvF1IiGg+ssHrui9KUCBer6fa5Spq4Pf/Rpmxq0U8s2HtBsIUc+dMHy+/kd+K7tLX2RLvQ==}
+    engines: {node: '>=22.15.0'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.10.0
+
+  '@opentelemetry/instrumentation-runtime-node@0.38.0':
+    resolution: {integrity: sha512-+q1AaCRYNujeNz/cY4lcw8l+Tnw6O6jmJd8Y+wd/7DaJpwNypHfDN7ZCwPzZXf5KgEJIdgISy/nAamkD4shb8g==}
     engines: {node: '>=22.15.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.10.0
@@ -2962,7 +2971,7 @@ snapshots:
       '@opentelemetry/sdk-metrics': 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@mark1russell7/service@0.13.3(@mark1russell7/otel-ts@0.11.2(22758c2bb502cebf54abcfdc748aec94))(@opentelemetry/api@1.10.0)':
+  '@mark1russell7/service@0.13.3(@mark1russell7/otel-ts@0.11.2(22758c2bb502cebf54abcfdc748aec94))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))':
     dependencies:
       '@mark1russell7/algebra': 0.9.13
       '@mark1russell7/collections': 0.11.6
@@ -2974,6 +2983,7 @@ snapshots:
     optionalDependencies:
       '@mark1russell7/otel-ts': 0.11.2(22758c2bb502cebf54abcfdc748aec94)
       '@opentelemetry/api': 1.10.0
+      '@opentelemetry/instrumentation-runtime-node': 0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
 
   '@mark1russell7/service@0.9.4(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -3099,6 +3109,14 @@ snapshots:
       - supports-color
 
   '@opentelemetry/instrumentation-long-task@0.69.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
+      '@opentelemetry/instrumentation': 0.301.2(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - supports-color
+
+  '@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)

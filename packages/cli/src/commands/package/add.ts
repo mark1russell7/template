@@ -49,10 +49,11 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const DEV_DEPENDENCIES = ["@mark1russell7/cue", "@types/node", "@vitest/coverage-v8", "typescript", "vitest"] as const;
 
 /**
- * The packages of the telemetry of a service: otel-ts, and each package that the entries `/node/context` and
- * `/node/export` of otel-ts load. The run of `@mark1russell7/service` starts the context of otel-ts when it finds
- * otel-ts, and it exports the spans when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. A test holds this list against
- * the table of the peers of each entry in the README of otel-ts.
+ * The packages of the telemetry of a service: otel-ts, each package that the entries `/node/context` and
+ * `/node/export` of otel-ts load, and each OpenTelemetry peer of `@mark1russell7/service`. The run of service starts
+ * the context of otel-ts when it finds otel-ts, and it exports the spans when `OTEL_EXPORTER_OTLP_ENDPOINT` has a
+ * value. Its optional peer `@opentelemetry/instrumentation-runtime-node` gives the runtime metrics of Node. A test
+ * holds this list against the table of the peers of each entry in the README of otel-ts and the peers of service.
  */
 export const SERVICE_TELEMETRY = [
   "@mark1russell7/otel-ts",
@@ -65,6 +66,7 @@ export const SERVICE_TELEMETRY = [
   "@opentelemetry/exporter-metrics-otlp-proto",
   "@opentelemetry/exporter-trace-otlp-http",
   "@opentelemetry/exporter-trace-otlp-proto",
+  "@opentelemetry/instrumentation-runtime-node",
   "@opentelemetry/resources",
   "@opentelemetry/sdk-logs",
   "@opentelemetry/sdk-metrics",
