@@ -32,6 +32,8 @@ export interface RunsInput {
   readonly repository: string;
   /** The file name of the release workflow, for example `release.yml`. */
   readonly workflow: string;
+  /** The query of each read. The default lists the 30 newest runs: `per_page=30&exclude_pull_requests=true`. */
+  readonly query?: string;
 }
 
 /** The clock of the step. The tests give a clock that does not wait. */
@@ -49,6 +51,8 @@ export interface OpenRun {
   readonly id: number;
   readonly status: string;
   readonly url: string;
+  /** The event that started the run, for example `pull_request`, when the body gives it. */
+  readonly event?: string;
 }
 
 /** The result of the step. */
@@ -74,7 +78,8 @@ export function openRuns(body: unknown): OpenRun[] | undefined {
     const id = run?.["id"];
     if (typeof status !== "string" || typeof id !== "number") return undefined;
     const url = run?.["html_url"];
-    if (status !== "completed") open.push({ id, status, url: typeof url === "string" ? url : "" });
+    const event = run?.["event"];
+    if (status !== "completed") open.push({ id, status, url: typeof url === "string" ? url : "", ...(typeof event === "string" ? { event } : {}) });
   }
   return open;
 }
@@ -84,7 +89,7 @@ type Read = { readonly runs: OpenRun[] } | { readonly level: "notice" | "warning
 /** This function reads the newest runs of the workflow once, with the reads again of a failed read. */
 async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) => Promise<void>, waitMs: number): Promise<Read> {
   const path = `repos/${input.repository.split("/").map(encodeURIComponent).join("/")}/actions/workflows/${encodeURIComponent(input.workflow)}/runs`;
-  const url = `${input.api.replace(/\/+$/u, "")}/${path}?per_page=30&exclude_pull_requests=true`;
+  const url = `${input.api.replace(/\/+$/u, "")}/${path}?${input.query ?? "per_page=30&exclude_pull_requests=true"}`;
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (input.token !== "") headers["Authorization"] = `Bearer ${input.token}`;
   let last = "";
@@ -120,21 +125,37 @@ async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) =>
 }
 
 /**
- * This function waits while a run of the release workflow is open, up to the limit of the timing. Each read lists the
- * 30 newest runs of the workflow. A run that a read sees open and a later read sees completed is in `ended`.
+ * This function waits while `slots` or more open runs of the workflow are in `ahead`, up to the limit of the timing.
+ * The function `ahead` selects the open runs that count. A run that a read counts and a later read does not is in
+ * `ended`. The result `open` gives the counted runs at the limit. The action give-way uses it with a filter.
  */
-export async function waitForReleases(fetcher: Fetch, input: RunsInput, timing: RunsTiming): Promise<RunsResult> {
+export async function waitWhileOpen(
+  fetcher: Fetch,
+  input: RunsInput,
+  timing: RunsTiming,
+  ahead: (runs: readonly OpenRun[]) => readonly OpenRun[] = (runs) => runs,
+  slots = 1,
+): Promise<RunsResult> {
   const start = timing.now();
   const seen = new Set<number>();
   for (;;) {
     const read = await readOnce(fetcher, input, timing.sleep, timing.waitMs);
     if ("reason" in read) return { kind: "unread", level: read.level, reason: read.reason };
     const waitedMs = timing.now() - start;
-    if (read.runs.length === 0) return { kind: "clear", waitedMs, ended: [...seen] };
-    for (const run of read.runs) seen.add(run.id);
-    if (waitedMs + timing.waitMs > timing.limitMs) return { kind: "open", waitedMs, runs: read.runs };
+    const counted = ahead(read.runs);
+    if (counted.length < slots) return { kind: "clear", waitedMs, ended: [...seen].filter((id) => !counted.some((run) => run.id === id)) };
+    for (const run of counted) seen.add(run.id);
+    if (waitedMs + timing.waitMs > timing.limitMs) return { kind: "open", waitedMs, runs: counted };
     await timing.sleep(timing.waitMs);
   }
+}
+
+/**
+ * This function waits while a run of the release workflow is open, up to the limit of the timing. Each read lists the
+ * 30 newest runs of the workflow. A run that a read sees open and a later read sees completed is in `ended`.
+ */
+export async function waitForReleases(fetcher: Fetch, input: RunsInput, timing: RunsTiming): Promise<RunsResult> {
+  return waitWhileOpen(fetcher, input, timing);
 }
 
 /** This function gives the log line and the exit code of a result. */
