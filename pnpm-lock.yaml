@@ -391,7 +391,7 @@ importers:
     devDependencies:
       '@mark1russell7/collections':
         specifier: ^0.12.1
-        version: 0.12.2
+        version: 0.12.3
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
@@ -906,8 +906,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/collections@0.12.2':
-    resolution: {integrity: sha512-aCDQ8mtRds+Y4+YllPyuAbzBvlxV98m+AV2ThroVScLizfDRrf+nJn7sf/T9c3/naSZXV4g32P7ZYuOtgG8GKg==}
+  '@mark1russell7/collections@0.12.3':
+    resolution: {integrity: sha512-Av5cb5vPngHjBgO8/myG3unveKlYLv8OacsUBV9pP+8U5wBNxQDfJdfdAUTvFVzZkhqQYlrx3fGXnuSGUpU9JA==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/collections@0.9.11':
@@ -2915,7 +2915,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/collections@0.12.2':
+  '@mark1russell7/collections@0.12.3':
     dependencies:
       '@mark1russell7/algebra': 0.9.12
       '@mark1russell7/optional': 1.5.1
