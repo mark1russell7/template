@@ -153,11 +153,13 @@ describe("the telemetry of the preset service", () => {
     expect(service.peerDependencies?.["@mark1russell7/otel-ts"]).toBeDefined();
   });
 
-  it("gives each package the range of otel-ts, so a new service installs with no peer warning", () => {
+  it("gives each package the range of otel-ts or of service, so a new service installs with no peer warning", () => {
     const own = manifestOf(readFileSync(join(cliDir, "package.json"), "utf8")).devDependencies ?? {};
     for (const name of SERVICE_TELEMETRY) {
       if (name === "@mark1russell7/otel-ts") continue;
-      expect(own[name], name).toBe(otel.peerDependencies?.[name] ?? otel.dependencies?.[name]);
+      const range = otel.peerDependencies?.[name] ?? otel.dependencies?.[name] ?? service.peerDependencies?.[name];
+      expect(range, name).toBeDefined();
+      expect(own[name], name).toBe(range);
     }
   });
 });
