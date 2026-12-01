@@ -6,6 +6,7 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 |---|---|
 | `site-pages` | Writes `releases/index.html`, `status/index.html`, `data/releases.json` and `data/status.json` into the built site (`@mark1russell7/site-pages`). |
 | `green-main` | Gives the commit for a scheduled build: the newest commit of `main`, or the newest commit that passed CI when the newest one failed. The site does not get a red commit at any time. It does not step back behind a push deploy at any time. `pending: green` waits for CI in place of the newest commit. With `commit`, it reads the CI state of that commit. |
+| `give-way` | Counts the open runs of a heavy workflow that come before this run. A late schedule gives way to the runs of pull requests (`clear=false`). A run waits for a slot while `slots` earlier runs are open. The wait has a limit (`wait-minutes`, 60): at the limit, the run goes on with `timed-out=true` and a notice. A failed read gives `clear=true`. The script `give-way.ts` uses `waitWhileOpen` of `release-check`. |
 | `build-ref` | Decides if `reusable-pages.yml` builds and deploys the commit of the event. The job build checks out that commit with no ref. The action reads the event file and fails closed: it stops the job for an event or a field that it does not know. A `workflow_run` takes only a passed run of a push or of `workflow_dispatch`, on the default branch, of the same repository. Thus a run of a fork does not deploy at any time. |
 | `npm-publish` | Publishes the tarballs of the release build to npm, with trusted publishing (OIDC) and provenance. The publish job of `release.yml` uses it (`RELEASING.md`). |
 | `setup-playwright` | Installs the Playwright browsers first and their system packages second, for a browser job. The browsers and the downloaded `.deb` files come from a cache with a key on the runner image and the Playwright version, so only the first run of a version downloads from the package mirror. apt waits for the dpkg lock and tries a failed download again. Each install has 2 tries, and each try has a time limit (12 minutes). At its limit, the step stops each process of the try and repairs the package database (`dpkg --configure -a`). The input `packages` tells what a failure of the system packages does (the list below tells its values). The output `packages` is `installed` or `missing`, and the output `packages-cause` tells why they are missing. The log tells the time and the exit code of each try. Before the cache, the step reads the runner image from `/etc/os-release`. When the Playwright version is older than the first version for that image, the step stops with the fix. Ubuntu 26.04 needs Playwright 1.61.0 or later. The logic is in `install.ts`, so the step needs Node.js 22.18 or later. The step saves the cache only when the output is `installed`. Use it in place of `playwright install --with-deps`. When a job can run in a container, the Playwright image (`mcr.microsoft.com/playwright:v<version>-noble`) is faster still: it needs no install. |
@@ -24,6 +25,33 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | `env-json` | Sets the environment variables of a JSON object for the next steps. The jobs `checks` and `coverage` of `reusable-ci.yml` use it with the input `env`. |
 | `release-check` | Starts the release build on the commit of a pull request: the install, the build, `pack.ts` and `tags.ts` of `scripts/release`. It fails when the release build fails on the same commit, for example when a shipped file changes at a version that npm has. A repository with no published package passes at once. In a repository with Changesets, a package that a pending changeset raises passes. Before the comparison with npm, it waits up to `wait-minutes` (10) while a release run of the repository is open. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
 | `pull-of-run` | Finds the open pull request of the branch of a run that `workflow_dispatch` starts, for example a run by hand. It gives the tip of the base branch, the head, the labels and the pull request as JSON. When the head of the pull request is not the commit of the run, it reads again 3 times, 10 s apart, and then fails. Two pull requests of one branch, or a refused read, also fail the step. A branch with no pull request gives `found=false`. The job `pull` of `reusable-ci.yml` uses it (`CI.md`, "The queue"). The job `changes` of a gate with paths uses it too, with `continue-on-error`, and gives its number to `changes`. |
+
+A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
+
+```yaml
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/setup-node@<commit> # v7
+        with:
+          node-version: 26
+      - id: way
+        uses: mark1russell7/template/.github/actions/give-way@<commit> # main
+        with:
+          workflow: lab.yml
+          events: ${{ github.event_name == 'schedule' && 'pull_request' || 'pull_request,workflow_dispatch' }}
+          slots: ${{ github.event_name == 'schedule' && '1' || '3' }}
+          earlier: ${{ github.event_name != 'schedule' }}
+          wait-minutes: ${{ github.event_name == 'schedule' && '0' || '60' }}
+```
+
+- A schedule run with `clear=false` plans no job. The next schedule starts the work again.
+- The waiting run holds one runner, not the runners of its matrix. The run with the lowest id goes first, so the wait ends.
+- Only a step with `wait-minutes: 0` gives `clear=false`. A slot step gives `clear=true` also at its limit, so a gate on `clear` does not drop the work.
+- Each read lists the queued runs and the runs in progress, with all their pages. A run that waits for its concurrency group holds no runner, so it does not count.
+- Each read is 2 requests or more, and a waiting run reads every 120 seconds: 60 requests in an hour.
+- The token of a job has 1,000 requests in an hour for each repository, and `release-check` uses the same limit. So 8 waiting runs use approximately half of it.
+- Before you change the slots, the poll time or the queries, calculate the requests again.
 
 A browser job uses `setup-playwright` after the install of its dependencies:
 

@@ -1,0 +1,59 @@
+name: give-way
+description: Counts the open runs of a heavy workflow that come before this run. A schedule gives way to them, or a run waits for a slot, with a time limit.
+inputs:
+  workflow:
+    description: The file name of the workflow, for example lab.yml.
+    required: true
+  events:
+    description: The events of the runs that count, separated by commas. For example pull_request,workflow_dispatch.
+    default: pull_request
+  slots:
+    description: The step waits while this count or more runs count.
+    default: "1"
+  earlier:
+    description: With "true", only a run with a lower id than this run counts. With "false", each open run of the events counts.
+    default: "true"
+  wait-minutes:
+    description: >-
+      The most time that the step waits, in minutes. At the limit, the step passes with clear=true, timed-out=true and a
+      notice. 0 reads one time and does not wait: then clear=false tells the caller to give way.
+    default: "60"
+  token:
+    description: A GitHub token that can read the Actions runs of the repository (permission "actions read").
+    default: ${{ github.token }}
+outputs:
+  clear:
+    description: >-
+      "false" only with wait-minutes 0, when slots or more runs count: the caller gives way and plans no job. Else "true",
+      also after a wait to the limit and when the step cannot read the runs.
+    value: ${{ steps.way.outputs.clear }}
+  timed-out:
+    description: "\"true\" when the step waited to its limit and slots or more runs still counted. The run goes on."
+    value: ${{ steps.way.outputs.timed-out }}
+  ahead:
+    description: The count of the runs that count, at the end of the step.
+    value: ${{ steps.way.outputs.ahead }}
+  waited:
+    description: The seconds that the step waited.
+    value: ${{ steps.way.outputs.waited }}
+runs:
+  using: composite
+  steps:
+    # The script needs Node.js 22.18 or later (TypeScript with no build).
+    - id: way
+      name: Give way to the earlier runs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        EVENTS: ${{ inputs.events }}
+        SLOTS: ${{ inputs.slots }}
+        EARLIER: ${{ inputs.earlier }}
+        WAIT_MINUTES: ${{ inputs.wait-minutes }}
+        SCRIPT: ${{ github.action_path }}/give-way.ts
+      run: |
+        if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          echo "::error::Node.js $(node --version) cannot start the script of the action give-way (Node.js 22.18 or later can)."
+          exit 1
+        fi
+        node "$SCRIPT"
