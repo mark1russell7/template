@@ -108,5 +108,9 @@ test("bodyTokens gives the tokens in the braces after the parameters, with no fi
 test("the index has the body of isRecord of @mark1russell7/optional, and stays small", () => {
   const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item.name === "isRecord");
   assert.equal(isRecord?.tokens.join(" "), "typeof $id === $str && $id !== null && ! $id . $id ( $id )");
-  assert.ok(readFileSync(SHAPES_FILE).byteLength < 300 * 1024, "home-shapes.ts is bigger than 300 KB");
+  // The limit is for each package, so a new home does not break it: 3.4 KB a package on 11-26 (291 KB, 88 packages) and
+  // 3.3 KB on 12-01 (308 KB, 94 packages). Bodies of up to 400 tokens gave 31 KB a package, so the limit catches them.
+  const packages = Object.keys(HOME_SHAPES).length;
+  const bytes = readFileSync(SHAPES_FILE).byteLength;
+  assert.ok(bytes < packages * 4 * 1024, `home-shapes.ts has ${bytes} bytes for ${packages} packages: more than 4 KB a package`);
 });
