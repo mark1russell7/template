@@ -32,6 +32,13 @@ export interface RunsInput {
   readonly repository: string;
   /** The file name of the release workflow, for example `release.yml`. */
   readonly workflow: string;
+  /**
+   * The query of each read, or a list of queries that each read joins. The default lists the 30 newest runs:
+   * `per_page=30&exclude_pull_requests=true`.
+   */
+  readonly query?: string | readonly string[];
+  /** With `allPages`, each read follows the pages of each query up to `total_count`. Without it, it reads one page. */
+  readonly allPages?: boolean;
 }
 
 /** The clock of the step. The tests give a clock that does not wait. */
@@ -49,6 +56,8 @@ export interface OpenRun {
   readonly id: number;
   readonly status: string;
   readonly url: string;
+  /** The event that started the run, for example `pull_request`, when the body gives it. */
+  readonly event?: string;
 }
 
 /** The result of the step. */
@@ -74,17 +83,39 @@ export function openRuns(body: unknown): OpenRun[] | undefined {
     const id = run?.["id"];
     if (typeof status !== "string" || typeof id !== "number") return undefined;
     const url = run?.["html_url"];
-    if (status !== "completed") open.push({ id, status, url: typeof url === "string" ? url : "" });
+    const event = run?.["event"];
+    if (status !== "completed") open.push({ id, status, url: typeof url === "string" ? url : "", ...(typeof event === "string" ? { event } : {}) });
   }
   return open;
 }
 
-type Read = { readonly runs: OpenRun[] } | { readonly level: "notice" | "warning"; readonly reason: string };
+type Fail = { readonly level: "notice" | "warning"; readonly reason: string };
+type Read = { readonly runs: OpenRun[] } | Fail;
+type Page = { readonly runs: OpenRun[]; readonly items: number; readonly total: number | undefined } | Fail;
 
-/** This function reads the newest runs of the workflow once, with the reads again of a failed read. */
+/** The query of a read with no query: the 30 newest runs. */
+const DEFAULT_QUERY = "per_page=30&exclude_pull_requests=true";
+
+/** This function reads the runs of each query once, and joins the open runs. A run in two answers counts once. */
 async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) => Promise<void>, waitMs: number): Promise<Read> {
+  const queries = input.query === undefined ? [DEFAULT_QUERY] : typeof input.query === "string" ? [input.query] : input.query;
+  const runs = new Map<number, OpenRun>();
+  for (const query of queries) {
+    for (let page = 1, items = 0; ; page++) {
+      const read = await readPage(fetcher, input, input.allPages === true ? `${query}&page=${String(page)}` : query, sleep, waitMs);
+      if ("reason" in read) return read;
+      for (const run of read.runs) runs.set(run.id, run);
+      items += read.items;
+      if (input.allPages !== true || read.items === 0 || read.total === undefined || items >= read.total) break;
+    }
+  }
+  return { runs: [...runs.values()] };
+}
+
+/** This function reads one page of runs, with the reads again of a failed read. */
+async function readPage(fetcher: Fetch, input: RunsInput, query: string, sleep: (ms: number) => Promise<void>, waitMs: number): Promise<Page> {
   const path = `repos/${input.repository.split("/").map(encodeURIComponent).join("/")}/actions/workflows/${encodeURIComponent(input.workflow)}/runs`;
-  const url = `${input.api.replace(/\/+$/u, "")}/${path}?per_page=30&exclude_pull_requests=true`;
+  const url = `${input.api.replace(/\/+$/u, "")}/${path}?${query}`;
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (input.token !== "") headers["Authorization"] = `Bearer ${input.token}`;
   let last = "";
@@ -114,9 +145,37 @@ async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) =>
       return { level: "warning", reason: `GET ${path} gave a body that is not JSON.` };
     }
     const runs = openRuns(body);
-    return runs === undefined ? { level: "warning", reason: `GET ${path} gave a body with no list workflow_runs.` } : { runs };
+    if (runs === undefined) return { level: "warning", reason: `GET ${path} gave a body with no list workflow_runs.` };
+    const total = record(body)?.["total_count"];
+    return { runs, items: (record(body)?.["workflow_runs"] as unknown[]).length, total: typeof total === "number" ? total : undefined };
   }
   return { level: "warning", reason: `${last} The step read it ${String(TRANSIENT_RETRIES + 1)} times.` };
+}
+
+/**
+ * This function waits while `slots` or more open runs of the workflow are in `ahead`, up to the limit of the timing.
+ * The function `ahead` selects the open runs that count. A run that a read counts and a later read does not is in
+ * `ended`. The result `open` gives the counted runs at the limit. The action give-way uses it with a filter.
+ */
+export async function waitWhileOpen(
+  fetcher: Fetch,
+  input: RunsInput,
+  timing: RunsTiming,
+  ahead: (runs: readonly OpenRun[]) => readonly OpenRun[] = (runs) => runs,
+  slots = 1,
+): Promise<RunsResult> {
+  const start = timing.now();
+  const seen = new Set<number>();
+  for (;;) {
+    const read = await readOnce(fetcher, input, timing.sleep, timing.waitMs);
+    if ("reason" in read) return { kind: "unread", level: read.level, reason: read.reason };
+    const waitedMs = timing.now() - start;
+    const counted = ahead(read.runs);
+    if (counted.length < slots) return { kind: "clear", waitedMs, ended: [...seen].filter((id) => !counted.some((run) => run.id === id)) };
+    for (const run of counted) seen.add(run.id);
+    if (waitedMs + timing.waitMs > timing.limitMs) return { kind: "open", waitedMs, runs: counted };
+    await timing.sleep(timing.waitMs);
+  }
 }
 
 /**
@@ -124,17 +183,7 @@ async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) =>
  * 30 newest runs of the workflow. A run that a read sees open and a later read sees completed is in `ended`.
  */
 export async function waitForReleases(fetcher: Fetch, input: RunsInput, timing: RunsTiming): Promise<RunsResult> {
-  const start = timing.now();
-  const seen = new Set<number>();
-  for (;;) {
-    const read = await readOnce(fetcher, input, timing.sleep, timing.waitMs);
-    if ("reason" in read) return { kind: "unread", level: read.level, reason: read.reason };
-    const waitedMs = timing.now() - start;
-    if (read.runs.length === 0) return { kind: "clear", waitedMs, ended: [...seen] };
-    for (const run of read.runs) seen.add(run.id);
-    if (waitedMs + timing.waitMs > timing.limitMs) return { kind: "open", waitedMs, runs: read.runs };
-    await timing.sleep(timing.waitMs);
-  }
+  return waitWhileOpen(fetcher, input, timing);
 }
 
 /** This function gives the log line and the exit code of a result. */

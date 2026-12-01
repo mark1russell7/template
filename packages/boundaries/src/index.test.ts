@@ -11,7 +11,9 @@ import {
   devOnlyDependencies,
   doNotFollowPaths,
   entryPattern,
+  excludedSourceFolders,
   packageEntries,
+  testFolders,
   type Rule,
   workspaceGlobs,
   workspacePackages,
@@ -198,6 +200,36 @@ describe("defaultOptions", () => {
       expect(excluded(file), file).toBe(false);
     }
   });
+
+  it("keeps the source files of a package with the name of a test folder, and excludes the test folders in it", () => {
+    const packages = [
+      { name: "@x/bench", dir: "packages/bench", private: false, entries: [] },
+      { name: "@x/test", dir: "tools/nested/test", private: false, entries: [] },
+      { name: "@x/core", dir: "packages/core", private: false, entries: [] },
+    ];
+    const { path } = defaultOptions(undefined, { packages })["exclude"] as { path: string[] };
+    const excluded = (file: string): boolean => path.some((pattern) => new RegExp(pattern).test(file));
+    for (const file of ["packages/bench/src/index.ts", "packages/bench/src/fresh.ts", "tools/nested/test/src/index.ts", "packages/core/src/index.ts"]) {
+      expect(excluded(file), file).toBe(false);
+    }
+    for (const file of ["packages/bench/test/a.ts", "packages/bench/src/fixtures/a.ts", "packages/core/bench/a.ts", "packages/bench/src/a.test.ts", "tools/nested/test/test/a.ts"]) {
+      expect(excluded(file), file).toBe(true);
+    }
+    expect(testFolders([])).toBe("/(test|tests|e2e|__tests__|fixtures|bench|benchmarks)/");
+    expect(excludedSourceFolders(packages, defaultOptions(undefined, { packages })["exclude"])).toEqual([]);
+  });
+
+  it("finds each source folder that an exclude pattern removes", () => {
+    const packages = [
+      { dir: "packages/bench" },
+      { dir: "packages/core" },
+      { dir: "." },
+    ];
+    expect(excludedSourceFolders(packages, { path: [testFolders([])] })).toEqual(["packages/bench/src"]);
+    expect(excludedSourceFolders(packages, { path: testFolders(packages) })).toEqual([]);
+    expect(excludedSourceFolders(packages, "^packages/core/", ["src", "./lib/"])).toEqual(["packages/core/src", "packages/core/lib"]);
+    expect(excludedSourceFolders(packages, undefined)).toEqual([]);
+  });
 });
 
 // A small workspace on disk, cruised by dependency-cruiser with the configuration of boundaries().
@@ -298,6 +330,10 @@ describe("boundaries with dependency-cruiser", () => {
       ["@f/site", true],
       ["@f/tool", false],
     ]);
+  });
+
+  it("refuses exclude patterns that remove the source folder of a package", () => {
+    expect(() => boundaries(root, { options: { exclude: { path: ["^packages/a/"] } } })).toThrow(/packages\/a\/src/);
   });
 
   it("reports each break of a boundary, and nothing for the entries", async () => {

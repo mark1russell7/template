@@ -1,5 +1,24 @@
 # @mark1russell7/conventions
 
+## 0.59.3
+
+### Patch Changes
+
+- a9f18e4: The rule `shared-ci` knows the new shared action `give-way`. A repository that copies it gets a break, as for the other shared actions.
+- 4355164: An automated dependency update changes the shipped files, so this PATCH ships them.
+
+## 0.59.2
+
+### Patch Changes
+
+- 6a4dcfb: The home capacity is on npm (@mark1russell7/capacity 0.1.1), so its state is published. The row of system stacks names the entry /capital of stack-spend: spend options with their costs as intervals, the exact payment and balance of a loan, and the choice of buys under a cash limit and a monthly limit.
+
+## 0.59.1
+
+### Patch Changes
+
+- 086d219: The types `CliIo` of conventions and `CommandGroup` of template-cli move to leaf modules, so no file imports itself through other files. The public API does not change.
+
 ## 0.59.0
 
 ### Minor Changes

@@ -20,6 +20,7 @@ import {
   confirmed,
   CONVENTIONS,
   dispatchEvent,
+  excludedCount,
   failures,
   fails,
   GONE_LIST,
@@ -266,6 +267,37 @@ describe("boundaryResult", () => {
     assert.ok(before !== undefined && after !== undefined);
     assert.equal(newFailures(before, after).fresh.length, 1);
     assert.equal(newFailures(after, before).gone.length, 1);
+  });
+});
+
+describe("excludedCount", () => {
+  const files = ["packages/bench/src/a.ts", "packages/core/test/a.ts", "packages/core/src/a.ts", "packages/core/README.md", "node_modules/x/test/a.js", "packages/core/src/a.d.ts"];
+
+  it("counts the tracked source files that a pattern, a list or an object with a path removes", () => {
+    assert.equal(excludedCount("/(test|bench)/", files), 2);
+    assert.equal(excludedCount(["/(test|bench)/", "\\.d\\.ts$"], files), 3);
+    assert.equal(excludedCount({ path: "(?<!^packages)/(test|bench)/" }, files), 1);
+    assert.equal(excludedCount(undefined, files), 0);
+  });
+
+  it("gives undefined for a pattern that does not compile", () => {
+    assert.equal(excludedCount("(", files), undefined);
+  });
+
+  it("gives the counts through boundaryResult and outcome, and warns when the pull request excludes more files", () => {
+    const cruise = (exclude: unknown) => JSON.stringify({ modules: [], summary: { violations: [], ruleSetUsed: { forbidden: [] }, optionsUsed: { exclude } } });
+    const base = boundaryResult(cruise({ path: "/(test)/" }), files);
+    const next = boundaryResult(cruise({ path: "/(test|bench)/" }), files);
+    assert.equal(base?.excluded, 1);
+    assert.equal(boundaryResult(cruise({ path: "/(test)/" }))?.excluded, undefined);
+    assert.ok(base !== undefined && next !== undefined);
+    const each = outcome("o/rigor", { base, next });
+    assert.deepEqual("excluded" in each ? each.excluded : undefined, { base: 1, next: 2 });
+    const lines = summaryLines([each], TOOLS.boundaries);
+    assert.ok(lines.includes(`| ${escapeMarkdown("o/rigor")} | 1 | 2 |`));
+    assert.equal(annotations([each], TOOLS.boundaries).filter((line) => line.startsWith("::warning") && line.includes("1 more source files")).length, 1);
+    assert.deepEqual(annotations([outcome("o/rigor", { base: next, next: base })], TOOLS.boundaries), []);
+    assert.ok(!summaryLines([outcome("o/rigor", { base: result(), next: result() })]).includes("### The excluded files"));
   });
 });
 
