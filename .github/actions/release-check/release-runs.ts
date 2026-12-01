@@ -32,8 +32,13 @@ export interface RunsInput {
   readonly repository: string;
   /** The file name of the release workflow, for example `release.yml`. */
   readonly workflow: string;
-  /** The query of each read. The default lists the 30 newest runs: `per_page=30&exclude_pull_requests=true`. */
-  readonly query?: string;
+  /**
+   * The query of each read, or a list of queries that each read joins. The default lists the 30 newest runs:
+   * `per_page=30&exclude_pull_requests=true`.
+   */
+  readonly query?: string | readonly string[];
+  /** With `allPages`, each read follows the pages of each query up to `total_count`. Without it, it reads one page. */
+  readonly allPages?: boolean;
 }
 
 /** The clock of the step. The tests give a clock that does not wait. */
@@ -84,12 +89,33 @@ export function openRuns(body: unknown): OpenRun[] | undefined {
   return open;
 }
 
-type Read = { readonly runs: OpenRun[] } | { readonly level: "notice" | "warning"; readonly reason: string };
+type Fail = { readonly level: "notice" | "warning"; readonly reason: string };
+type Read = { readonly runs: OpenRun[] } | Fail;
+type Page = { readonly runs: OpenRun[]; readonly items: number; readonly total: number | undefined } | Fail;
 
-/** This function reads the newest runs of the workflow once, with the reads again of a failed read. */
+/** The query of a read with no query: the 30 newest runs. */
+const DEFAULT_QUERY = "per_page=30&exclude_pull_requests=true";
+
+/** This function reads the runs of each query once, and joins the open runs. A run in two answers counts once. */
 async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) => Promise<void>, waitMs: number): Promise<Read> {
+  const queries = input.query === undefined ? [DEFAULT_QUERY] : typeof input.query === "string" ? [input.query] : input.query;
+  const runs = new Map<number, OpenRun>();
+  for (const query of queries) {
+    for (let page = 1, items = 0; ; page++) {
+      const read = await readPage(fetcher, input, input.allPages === true ? `${query}&page=${String(page)}` : query, sleep, waitMs);
+      if ("reason" in read) return read;
+      for (const run of read.runs) runs.set(run.id, run);
+      items += read.items;
+      if (input.allPages !== true || read.items === 0 || read.total === undefined || items >= read.total) break;
+    }
+  }
+  return { runs: [...runs.values()] };
+}
+
+/** This function reads one page of runs, with the reads again of a failed read. */
+async function readPage(fetcher: Fetch, input: RunsInput, query: string, sleep: (ms: number) => Promise<void>, waitMs: number): Promise<Page> {
   const path = `repos/${input.repository.split("/").map(encodeURIComponent).join("/")}/actions/workflows/${encodeURIComponent(input.workflow)}/runs`;
-  const url = `${input.api.replace(/\/+$/u, "")}/${path}?${input.query ?? "per_page=30&exclude_pull_requests=true"}`;
+  const url = `${input.api.replace(/\/+$/u, "")}/${path}?${query}`;
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (input.token !== "") headers["Authorization"] = `Bearer ${input.token}`;
   let last = "";
@@ -119,7 +145,9 @@ async function readOnce(fetcher: Fetch, input: RunsInput, sleep: (ms: number) =>
       return { level: "warning", reason: `GET ${path} gave a body that is not JSON.` };
     }
     const runs = openRuns(body);
-    return runs === undefined ? { level: "warning", reason: `GET ${path} gave a body with no list workflow_runs.` } : { runs };
+    if (runs === undefined) return { level: "warning", reason: `GET ${path} gave a body with no list workflow_runs.` };
+    const total = record(body)?.["total_count"];
+    return { runs, items: (record(body)?.["workflow_runs"] as unknown[]).length, total: typeof total === "number" ? total : undefined };
   }
   return { level: "warning", reason: `${last} The step read it ${String(TRANSIENT_RETRIES + 1)} times.` };
 }

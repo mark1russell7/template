@@ -15,8 +15,8 @@ inputs:
     default: "true"
   wait-minutes:
     description: >-
-      The most time that the step waits, in minutes. At the limit, the step passes with clear=false and a notice.
-      0 reads one time and does not wait.
+      The most time that the step waits, in minutes. At the limit, the step passes with clear=true, timed-out=true and a
+      notice. 0 reads one time and does not wait: then clear=false tells the caller to give way.
     default: "60"
   token:
     description: A GitHub token that can read the Actions runs of the repository (permission "actions read").
@@ -24,9 +24,12 @@ inputs:
 outputs:
   clear:
     description: >-
-      "true" when fewer runs than slots count, or when the step cannot read the runs. "false" when the count is still
-      slots or more at the limit.
+      "false" only with wait-minutes 0, when slots or more runs count: the caller gives way and plans no job. Else "true",
+      also after a wait to the limit and when the step cannot read the runs.
     value: ${{ steps.way.outputs.clear }}
+  timed-out:
+    description: "\"true\" when the step waited to its limit and slots or more runs still counted. The run goes on."
+    value: ${{ steps.way.outputs.timed-out }}
   ahead:
     description: The count of the runs that count, at the end of the step.
     value: ${{ steps.way.outputs.ahead }}

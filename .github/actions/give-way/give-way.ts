@@ -6,9 +6,13 @@
 //     request gives `clear=false`. The caller then plans no job. The next schedule starts the work again.
 //   - A slot: with `events: pull_request,workflow_dispatch`, `slots: 3` and `earlier: true`, the run waits while 3 or more
 //     earlier runs of those events are open. The run with the lowest id always goes first, so the wait ends.
-// The wait has a limit (`wait-minutes`). At the limit the step passes with `clear=false` and a notice, so a stuck count
-// cannot hold a runner at any time. A failed read gives a notice or a warning, and `clear=true`: the run goes on as
-// with no step. A gap: each read lists the 100 newest runs of the workflow, so an older open run is not counted.
+// The wait has a limit (`wait-minutes`). At the limit the step passes with `clear=true`, `timed-out=true` and a
+// notice, so a stuck count cannot hold a runner at any time, and the caller does not drop the work. A failed read gives
+// a notice or a warning, and `clear=true`: the run goes on as with no step.
+// Each read lists the queued runs and the runs in progress, with all their pages, so no open run is missed. A run that
+// waits for its concurrency group holds no runner, so it does not count. Each read is 2 requests or more, and a waiting
+// run reads every 120 seconds: 60 requests in an hour. The token of a job has 1,000 requests in an hour for each
+// repository, and release-check uses the same limit. So 8 waiting runs use approximately half of it.
 // The read and the wait are waitWhileOpen of release-runs.ts of the action release-check. The tests give a fake fetch
 // and a fake clock (.github/actions/give-way.test.ts). main() reads the environment of the step. It uses only node:
 // modules, because the step can start before the install.
@@ -28,30 +32,42 @@ export interface WayRule {
   readonly self: number;
 }
 
-/** The query of each read: the 100 newest runs of the workflow. */
-export const QUERY = "per_page=100&exclude_pull_requests=true";
+/** The queries of each read: the queued runs and the runs in progress, 100 on each page. */
+export const QUERIES: readonly string[] = ["status=queued&per_page=100&exclude_pull_requests=true", "status=in_progress&per_page=100&exclude_pull_requests=true"];
 
-/** The time before each read again: 60 seconds. */
-export const POLL_MS = 60_000;
+/** The time before each read again: 120 seconds. A change of it or of the slots changes the use of the request limit. */
+export const POLL_MS = 120_000;
 
 /** This function gives the open runs that count by the rule. */
 export function aheadOf(rule: WayRule): (runs: readonly OpenRun[]) => readonly OpenRun[] {
-  return (runs) => runs.filter((run) => run.id !== rule.self && run.event !== undefined && rule.events.includes(run.event) && (!rule.earlier || run.id < rule.self));
+  return (runs) =>
+    runs.filter((run) => run.id !== rule.self && run.event !== undefined && rule.events.includes(run.event) && (!rule.earlier || run.id < rule.self)).sort((a, b) => a.id - b.id);
+}
+
+/** The outputs and the log line of the step. */
+export interface WayReport {
+  /** `false` only when a step with no wait (`wait-minutes: 0`) gives way. The caller then plans no job. */
+  readonly clear: boolean;
+  /** `true` when the step waited to its limit and the count was still `slots` or more. The run goes on. */
+  readonly timedOut: boolean;
+  readonly ahead: number;
+  readonly waited: number;
+  readonly line: string;
 }
 
 /** This function gives the outputs and the log line of a result. */
-export function wayReportOf(result: RunsResult, workflow: string, rule: WayRule, minutes: number): { readonly clear: boolean; readonly ahead: number; readonly waited: number; readonly line: string } {
+export function wayReportOf(result: RunsResult, workflow: string, rule: WayRule, minutes: number): WayReport {
   const events = rule.events.join(", ");
-  if (result.kind === "unread") return { clear: true, ahead: 0, waited: 0, line: `::${result.level} title=Give way::${result.reason} The run goes on.` };
+  if (result.kind === "unread") return { clear: true, timedOut: false, ahead: 0, waited: 0, line: `::${result.level} title=Give way::${result.reason} The run goes on.` };
   const waited = Math.round(result.waitedMs / 1000);
   if (result.kind === "clear") {
     const after = waited === 0 ? "" : ` after a wait of ${String(waited)} s`;
-    return { clear: true, ahead: 0, waited, line: `Fewer than ${String(rule.slots)} open runs of ${workflow} (${events}) count${after}. The run goes on.` };
+    return { clear: true, timedOut: false, ahead: 0, waited, line: `Fewer than ${String(rule.slots)} open runs of ${workflow} (${events}) count${after}. The run goes on.` };
   }
   const ids = result.runs.map((run) => `${String(run.id)} (${run.event ?? ""}, ${run.status})`).join(", ");
   const head = `The open runs of ${workflow} (${events}) that count: ${ids}.`;
-  const line = minutes === 0 ? `::notice title=Give way::${head} This run gives way to them.` : `::notice title=Give way::${head} The step waited ${String(minutes)} minutes, its limit, and the run goes on.`;
-  return { clear: false, ahead: result.runs.length, waited, line };
+  if (minutes === 0) return { clear: false, timedOut: false, ahead: result.runs.length, waited, line: `::notice title=Give way::${head} This run gives way to them.` };
+  return { clear: true, timedOut: true, ahead: result.runs.length, waited, line: `::notice title=Give way::${head} The step waited ${String(minutes)} minutes, its limit, and the run goes on.` };
 }
 
 const flag = (text: string | undefined, fallback: boolean): boolean | undefined => (text === undefined || text === "" ? fallback : text === "true" ? true : text === "false" ? false : undefined);
@@ -80,14 +96,14 @@ export async function main(
     return 1;
   }
   const rule: WayRule = { events, slots, earlier: earlier ?? true, self };
-  const input = { api: env["GITHUB_API_URL"] ?? "https://api.github.com", token: env["GH_TOKEN"] ?? "", repository: env["GITHUB_REPOSITORY"] ?? "", workflow, query: QUERY };
+  const input = { api: env["GITHUB_API_URL"] ?? "https://api.github.com", token: env["GH_TOKEN"] ?? "", repository: env["GITHUB_REPOSITORY"] ?? "", workflow, query: QUERIES, allPages: true };
   const result = await waitWhileOpen(fetcher, input, { ...timing, limitMs: minutes * 60_000, waitMs: POLL_MS }, aheadOf(rule), slots);
   const report = wayReportOf(result, workflow, rule, minutes);
   console.log(report.line);
   const output = env["GITHUB_OUTPUT"];
-  if (output !== undefined && output !== "") appendFileSync(output, `clear=${String(report.clear)}\nahead=${String(report.ahead)}\nwaited=${String(report.waited)}\n`);
+  if (output !== undefined && output !== "") appendFileSync(output, `clear=${String(report.clear)}\ntimed-out=${String(report.timedOut)}\nahead=${String(report.ahead)}\nwaited=${String(report.waited)}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"];
-  if (!report.clear && summary !== undefined && summary !== "") appendFileSync(summary, `### Give way\n\n${report.line.replace(/^::\w+ title=[^:]+::/u, "")}\n`);
+  if ((!report.clear || report.timedOut) && summary !== undefined && summary !== "") appendFileSync(summary, `### Give way\n\n${report.line.replace(/^::\w+ title=[^:]+::/u, "")}\n`);
   return 0;
 }
 
