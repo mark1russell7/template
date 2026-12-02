@@ -5,11 +5,16 @@ import {
   type Exception,
   type RepoFacts,
   annotation,
+  consoleAnnotation,
+  consoleCount,
   consoleOptions,
+  consoleOptionsOf,
+  consoleRise,
   exceptionProblems,
   exitCode,
   failing,
   judge,
+  previousCounts,
   render,
   runRunsCheck,
   scriptRunsCheck,
@@ -186,11 +191,70 @@ test("the list of exceptions needs a repository, a reason and a last day", () =>
 
 test("the summary gives the gaps and the baselines of no-console", () => {
   const withConsole = pkg(FULL, { conventions: { rules: { "no-console": { baseline: 12, failFrom: "2026-12-23" } } } });
-  assert.deepEqual(consoleOptions(JSON.parse(withConsole) as Record<string, unknown>), { baseline: 12, failFrom: "2026-12-23", off: null });
-  const covered = judge(facts(withConsole, { "ci.yml": sharedCi(`  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml${PIN}\n`) }), DEFAULT, [], TODAY);
-  const gap = judge(facts(pkg({}), {}, { repo: "o/gap" }), DEFAULT, [], TODAY);
+  assert.deepEqual(consoleOptions(JSON.parse(withConsole) as Record<string, unknown>), { baseline: 12, failFrom: "2026-12-23", off: null, skip: null });
+  const covered = judge(facts(withConsole, { "ci.yml": sharedCi(`  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml${PIN}\n`) }, { console: { count: 12, previous: 13 } }), DEFAULT, [], TODAY);
+  const gap = judge(facts(pkg({}), {}, { repo: "o/gap", console: { count: 4, previous: null } }), DEFAULT, [], TODAY);
   const text = render([covered, gap], []).join("\n");
   assert.match(text, /1 of 2 repositories run it in CI, 1 gaps/);
   assert.match(text, /\| o\/gap \| has no script check:conventions \| none \|/);
-  assert.match(text, /12 console calls in the baselines of 1 repositories/);
+  assert.match(text, /16 console calls in the sources of 2 repositories, 12 in the baselines of 1 repositories/);
+  assert.match(text, /\| o\/r \| 12 \| -1 \| 12 \| 2026-12-23 \|/);
+  assert.match(text, /\| o\/gap \| 4 \| first count \| none \|/);
+});
+
+/** A fixture repository: the paths of its files and their texts. */
+const FIXTURE: Readonly<Record<string, string>> = {
+  "package.json": "{}",
+  "src/cache.ts": 'export function get(key: string) {\n  // console.log("a comment is not a call")\n  return key;\n}\n',
+  "src/store.ts": "export const store = new Map<string, string>();\n",
+  "test/cache.test.ts": 'console.log("a test is not a source");\n',
+  "README.md": "Call console.log in a script.\n",
+};
+
+const countOf = (files: Readonly<Record<string, string>>, skip: readonly string[] | null = null): number => consoleCount(Object.keys(files), (path) => files[path] ?? null, skip);
+
+test("the audit counts the console calls of the sources as the rule does: no test, no comment, no other file", () => {
+  assert.equal(countOf(FIXTURE), 0);
+  const two = { ...FIXTURE, "src/store.ts": 'console.warn("full");\nexport const store = new Map();\nconsole.error("gone");\n' };
+  assert.equal(countOf(two), 2);
+  // The option skip of the repository replaces the default globs
+  assert.equal(countOf(two, ["src/**", "test/**"]), 0);
+  assert.equal(countOf({ ...FIXTURE, "test/cache.test.ts": 'console.log("x");\n' }, []), 1);
+});
+
+test("a fixture repository with 2 new console calls and no baseline gives the fault, and it fails a strict audit from its day", () => {
+  const two = { ...FIXTURE, "src/store.ts": 'console.warn("full");\nexport const store = new Map();\nconsole.error("gone");\n' };
+  const before = countOf(FIXTURE);
+  const after = countOf(two);
+  const rose = judge(facts(pkg(FULL), {}, { console: { count: after, previous: before } }), DEFAULT, [], TODAY);
+  assert.match(consoleRise(rose) ?? "", /^o\/r has 2 console calls in its sources, 2 more than the last run \(0\), and no baseline of no-console\./);
+  assert.match(render([rose], []).join("\n"), /- The console calls rose: o\/r has 2 console calls/);
+  assert.match(consoleAnnotation(rose, "2026-12-16", TODAY) ?? "", /^::warning title=Console calls%3A o\/r::.*From 2026-12-16, a rise fails the audit\.$/);
+  assert.match(consoleAnnotation(rose, "2026-12-16", "2026-12-16") ?? "", /^::error /);
+  // The fault fails a strict audit from its day only, and gives a warning when the run has no day for it
+  assert.equal(exitCode([rose], [], true, "2030-01-01", TODAY, "2026-12-16"), 0);
+  assert.equal(exitCode([rose], [], true, "2030-01-01", "2026-12-16", "2026-12-16"), 1);
+  assert.equal(exitCode([rose], [], true, "2030-01-01", "2026-12-16"), 0);
+  assert.equal(exitCode([rose], [], false, "2030-01-01", "2026-12-16", "2026-12-16"), 0);
+});
+
+test("a count with a baseline, a turned-off rule, a fall or a first count gives no fault", () => {
+  const counted = { console: { count: 5, previous: 3 } };
+  const withBaseline = pkg(FULL, { conventions: { rules: { "no-console": { baseline: 3 } } } });
+  const off = pkg(FULL, { conventions: { rules: { "no-console": { off: "a CLI that prints for its user" } } } });
+  assert.equal(consoleRise(judge(facts(withBaseline, {}, counted), DEFAULT, [], TODAY)), null);
+  assert.equal(consoleRise(judge(facts(off, {}, counted), DEFAULT, [], TODAY)), null);
+  assert.equal(consoleRise(judge(facts(pkg(FULL), {}, { console: { count: 3, previous: 5 } }), DEFAULT, [], TODAY)), null);
+  assert.equal(consoleRise(judge(facts(pkg(FULL), {}, { console: { count: 5, previous: null } }), DEFAULT, [], TODAY)), null);
+  assert.equal(consoleAnnotation(judge(facts(pkg(FULL), {}, { console: { count: 3, previous: 5 } }), DEFAULT, [], TODAY), "2026-12-16", TODAY), null);
+});
+
+test("the counts of the last run come from its report, by repository in any case", () => {
+  const report = { results: [{ repo: "O/R", console: { count: 7, previous: null } }, { repo: "o/old" }, { repo: "o/bad", console: { count: "7" } }] };
+  assert.deepEqual([...previousCounts(report)], [["o/r", 7]]);
+  assert.equal(previousCounts(null).size, 0);
+  assert.equal(previousCounts({ results: "x" }).size, 0);
+  assert.deepEqual(consoleOptionsOf(pkg(FULL, { conventions: { rules: { "no-console": { options: { skip: ["lib/**"] } } } } }))?.skip, ["lib/**"]);
+  assert.equal(consoleOptionsOf("not json"), null);
+  assert.equal(consoleOptionsOf(null), null);
 });
