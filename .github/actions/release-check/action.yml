@@ -3,7 +3,9 @@ description: >-
   Starts the release build on the commit of a pull request: the install, the build, scripts/release/pack.ts and
   scripts/release/tags.ts, as the build job of reusable-release-build.yml. It fails when the release build fails on the same commit.
   For example, a shipped file changes and the version of its package is already on npm. A repository with no published
-  package passes at once. In a repository with Changesets, a package whose version a pending changeset raises passes.
+  package passes at once. In a repository with Changesets, a package whose version a pending changeset raises passes,
+  and so does a drift (scripts/release/drift.ts): a package that the pull request changes only in its dependency files,
+  for example a lock file update of Renovate. The release run of main writes a patch changeset for a drift.
   Before the comparison with npm, it waits while a release run of the repository is open, because that run can publish a version.
 inputs:
   working-directory:
@@ -35,6 +37,9 @@ outputs:
   pending:
     description: The packages whose version a pending changeset raises, separated by spaces.
     value: ${{ steps.plan.outputs.pending }}
+  drift:
+    description: The drift packages (drift.ts), separated by spaces. The release run of main writes a patch changeset for them.
+    value: ${{ steps.pack.outputs.drift }}
   notice:
     description: The notice of the plan, or empty.
     value: ${{ steps.plan.outputs.notice }}
@@ -67,6 +72,30 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: RELEASE_REPO="$PWD" node "$RELEASE_CHECK_DIR/template/scripts/release/check-plan.ts"
     # The pnpm version comes from "packageManager" in package.json
+    - name: Changed paths of the pull request
+      if: >-
+        steps.plan.outputs.run == 'true' && steps.plan.outputs.changesets == 'true'
+        && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+        FOLDER: ${{ inputs.working-directory }}
+      run: |
+        # A drift needs the changed paths: without them, a code change of a person would pass. So a failed read fails.
+        if ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$RELEASE_CHECK_DIR/changed.all"; then
+          echo "::error title=Release check::GitHub did not give the changed files of pull request $PR. Start the check again."
+          exit 1
+        fi
+        folder=${FOLDER#./}
+        folder=${folder%/}
+        if [ -z "$folder" ] || [ "$folder" = . ]; then
+          cp "$RELEASE_CHECK_DIR/changed.all" "$RELEASE_CHECK_DIR/changed.txt"
+        else
+          # The paths relative to the folder of the repository package.json. A path out of the folder ships nothing.
+          { grep "^$folder/" "$RELEASE_CHECK_DIR/changed.all" || true; } | sed "s#^$folder/##" > "$RELEASE_CHECK_DIR/changed.txt"
+        fi
+        echo "The pull request changes $(wc -l < "$RELEASE_CHECK_DIR/changed.all") paths."
     - if: steps.plan.outputs.run == 'true'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
@@ -124,7 +153,10 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         RELEASE_PENDING: ${{ steps.plan.outputs.pending }}
+        CHANGESETS: ${{ steps.plan.outputs.changesets }}
       run: |
+        if [ "$CHANGESETS" = true ]; then export RELEASE_DRIFT_FILE="$RELEASE_CHECK_DIR/drift.txt"; fi
+        if [ -f "$RELEASE_CHECK_DIR/changed.txt" ]; then export RELEASE_CHANGED_FILE="$RELEASE_CHECK_DIR/changed.txt"; fi
         status=0
         RELEASE_REPO="$PWD" node "$RELEASE_CHECK_DIR/template/scripts/release/pack.ts" "$RELEASE_CHECK_DIR/release" 2> "$RELEASE_CHECK_DIR/pack.err" || status=$?
         cat "$RELEASE_CHECK_DIR/pack.err" >&2
@@ -137,6 +169,11 @@ runs:
           delimiter="RELEASE_CHECK_$(openssl rand -hex 8)"
           { echo "message<<$delimiter"; printf '%s\n' "$text"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
           { echo "### Release check"; echo; echo "The release build fails on this commit:"; echo; echo '```'; printf '%s\n' "$text"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ -s "$RELEASE_CHECK_DIR/drift.txt" ]; then
+          names=$(paste -sd ' ' "$RELEASE_CHECK_DIR/drift.txt")
+          echo "drift=$names" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Release check::Drift (no code change, new shipped files): $names. The release run of main writes a patch changeset for them."
         fi
         exit "$status"
     - name: Plan the tags

@@ -38,6 +38,13 @@ on:
         type: string
         required: false
         default: ""
+      drift:
+        description: >-
+          The drift packages of the build job (scripts/release/drift.ts), separated by spaces. The job writes one patch
+          changeset for them before `changeset version`. Empty writes no changeset.
+        type: string
+        required: false
+        default: ""
     secrets:
       app-key:
         description: The private key of the App of app-id
@@ -92,6 +99,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node "$RUNNER_TEMP/release-template/scripts/release/version-pr.ts" head
+      - name: The patch changeset of a drift
+        if: steps.head.outputs.head == 'true' && inputs.drift != ''
+        env:
+          DRIFT: ${{ inputs.drift }}
+          RELEASE_REPO: ${{ github.workspace }}
+        run: node "$RUNNER_TEMP/release-template/scripts/release/drift.ts" "$DRIFT"
       - name: Make the token of the App
         id: app
         if: steps.head.outputs.head == 'true' && inputs.app-id != ''

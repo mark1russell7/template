@@ -53,7 +53,7 @@ test("a repository with no published package: no run, and a notice", () => {
 });
 
 test("a repository with no .changeset/config.json: a run with no pending package and no notice", () => {
-  assert.deepEqual(plan(repo({ ...ROOT, ...A })), { run: true, pending: [], notice: "" });
+  assert.deepEqual(plan(repo({ ...ROOT, ...A })), { run: true, changesets: false, pending: [], notice: "" });
   assert.equal(pendingChangesets(repo({ ...ROOT, ...A }), ["@x/a"]), undefined);
 });
 
@@ -96,14 +96,15 @@ test("a changeset that Changesets cannot read stops the plan, and the error name
   assert.throws(() => plan(folder), /\.changeset\/bad\.md: it has no front matter/u);
 });
 
-test("main writes run, pending and notice to GITHUB_OUTPUT", () => {
+test("main writes run, changesets, pending and notice to GITHUB_OUTPUT", () => {
   const folder = repo({ ...ROOT, ...A, ...CONFIG, ".changeset/one.md": '---\n"@x/a": patch\n---\n\nA fix.\n' });
   const output = join(folder, "output.txt");
   assert.equal(main(folder, { GITHUB_OUTPUT: output }), 0);
   const lines = readFileSync(output, "utf8").split("\n");
   assert.equal(lines[0], "run=true");
-  assert.equal(lines[1], "pending=@x/a");
-  assert.match(lines[2] ?? "", /^notice=This repository uses Changesets\./u);
+  assert.equal(lines[1], "changesets=true");
+  assert.equal(lines[2], "pending=@x/a");
+  assert.match(lines[3] ?? "", /^notice=This repository uses Changesets\./u);
 });
 
 test("main gives 1 for a changeset that Changesets cannot read", () => {

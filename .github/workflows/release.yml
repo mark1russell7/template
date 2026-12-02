@@ -8,9 +8,11 @@
 #             the run (scripts/release/mode.ts). In the mode "publish", it builds and packs each
 #             published package (scripts/release/pack.ts), and writes the plan of the git tags and the
 #             GitHub releases (scripts/release/tags.ts). In the mode "version", it packs nothing.
-#   version   reusable-release-version.yml, only in the mode "version": changesets wait (RELEASING.md,
+#   version   reusable-release-version.yml, in the mode "version": changesets wait (RELEASING.md,
 #             "Changesets"). The Changesets action opens or updates the pull request "Version the
-#             packages". This job runs code of the repository (the install and `changeset version`),
+#             packages". It also starts in the mode "publish" when build found a drift
+#             (scripts/release/drift.ts): shipped files that differ from npm at the same version, with
+#             no code change. Then it writes a patch changeset for the drift packages first. This job runs code of the repository (the install and `changeset version`),
 #             so it gets no OIDC token. Only this job holds "pull-requests: write".
 #   publish   The npm-publish action of the template: publishes each tarball whose version npm does
 #             not have. Only this job holds "id-token: write", and it runs no code of the
@@ -58,7 +60,8 @@ on:
   push:
     branches: [main]
     # .changeset/*.md: the merge of a changeset opens or updates the version pull request
-    paths: ["package.json", "packages/*/package.json", ".changeset/*.md"]
+    # pnpm-lock.yaml: a lock file update can change the shipped files (a drift, scripts/release/drift.ts)
+    paths: ["package.json", "packages/*/package.json", ".changeset/*.md", "pnpm-lock.yaml"]
   workflow_dispatch:
 
 permissions: {}
@@ -108,7 +111,7 @@ jobs:
   version:
     name: Version pull request
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.mode == 'version' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}
     uses: ./.github/workflows/reusable-release-version.yml
     permissions:
       # The branch changeset-release/main and the pull request
@@ -118,6 +121,7 @@ jobs:
     # checks with no approval. With no variable, app-id is empty, and the job uses the workflow token.
     with:
       app-id: ${{ vars.VERSION_PR_APP_ID }}
+      drift: ${{ needs.build.outputs.drift }}
     secrets:
       app-key: ${{ secrets.VERSION_PR_APP_KEY }}
 
