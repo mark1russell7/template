@@ -400,6 +400,17 @@ export const HOMES: readonly Home[] = [
     note: "Each viewer maps its records to these marks. 3D geometry records go to layout-contract. Points on the Earth and great circles go to geo.",
   },
   {
+    area: "boards",
+    title: "Drawing boards",
+    covers: "a board document as data (shapes, arrows, text, sticky notes, layers), its checks, versions and proposals (a set of changes against a version that a person keeps or drops one by one)",
+    packages: ["@mark1russell7/board"],
+    pending: ["@mark1russell7/board"],
+    repo: "mark1russell7/board",
+    state: "unpublished",
+    words: ["board", "whiteboard", "drawing", "diagram", "sticky note", "shapes", "arrows", "canvas", "proposal", "brainstorm", "flowchart"],
+    note: "The core names no topic. Geometry comes from layout-contract, arrow routes from highways, the render from visuals and splay, the store and sync from the sync engine of mark1russell7/client (client-store, not a second store). A site keeps only its page and procedures.",
+  },
+  {
     area: "room-view",
     title: "3D room viewer",
     covers: "the core of a room model: rooms, walls, openings, placed objects and anchors, with no topic. Each topic is an add-on package in the same repository, with its records on the anchors, its checks, its Vex formulas and its marks: electrical first, then plumbing, light and sound. The add-ons do not know each other. The viewer maps the records to the marks of visuals",
