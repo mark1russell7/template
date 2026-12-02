@@ -180,6 +180,13 @@ export function replacePins(text: string, target: string): string {
   return text.replace(PIN, (_: string, path: string) => `${path}@${target}`);
 }
 
+/**
+ * The reason line of each commit that changes release.yml. The conventions rule `release-files` breaks on a change of
+ * release.yml with no `Release-Edit:` line, also for a move of the pins only.
+ */
+export const RELEASE_EDIT =
+  "Release-Edit: the release session moves the template pins of release.yml with scripts/release/bump-pins.ts of the template.";
+
 /** The paragraph of the pull request for the drift condition. */
 export const DRIFT_NOTE =
   "The job `version` also gets the drift condition of the conventions rule `release-mode`. A lock file update that changes the shipped files then opens the version pull request with a patch changeset (RELEASING.md, \"Drift\").";
@@ -357,6 +364,8 @@ export function commitMessage({
     "",
     `The pins of ${TEMPLATE} in ${fileName(workflow)} go from ${from} to ${short(target)} (scripts/release/bump-pins.ts of the template).`,
   ];
+  // The conventions rule release-files needs this line for each change of release.yml, also for a move of the pins only.
+  if (fileName(workflow) === fileName(WORKFLOW)) lines.push("", RELEASE_EDIT);
   if (coAuthor) lines.push("", `Co-Authored-By: ${coAuthor}`);
   return lines.join("\n");
 }
