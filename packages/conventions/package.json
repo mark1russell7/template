@@ -84,7 +84,7 @@
   "devDependencies": {
     "@mark1russell7/collections": "^0.12.1",
     "@mark1russell7/cue": "^2.0.0",
-    "@mark1russell7/files": "^0.0.9",
+    "@mark1russell7/files": "^0.0.10",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@mark1russell7/site-pages": "workspace:*",
     "@types/node": "^26.6.4",
@@ -95,7 +95,7 @@
   },
   "dependencies": {
     "@mark1russell7/code-shape": "^0.0.2",
-    "@mark1russell7/text": "^0.0.28",
+    "@mark1russell7/text": "^0.0.29",
     "yaml": "^2.9.1"
   }
 }
