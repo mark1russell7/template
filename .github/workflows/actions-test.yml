@@ -693,7 +693,7 @@ jobs:
   # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
   rigs:
     needs: changes
-    if: needs.changes.outputs.match == true
+    if: needs.changes.outputs.match == 'true'
     uses: ./.github/workflows/reusable-rigs.yml
     permissions:
       contents: read

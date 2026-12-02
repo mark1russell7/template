@@ -24,6 +24,7 @@ export const SHARED_WORKFLOWS: readonly string[] = [
   "reusable-release-tag.yml",
   "reusable-release-tree.yml",
   "reusable-release-version.yml",
+  "reusable-rigs.yml",
   "reusable-security.yml",
 ];
 
