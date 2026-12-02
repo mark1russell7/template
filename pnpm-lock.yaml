@@ -210,8 +210,8 @@ importers:
         specifier: ^0.9.0
         version: 0.9.0
       '@mark1russell7/text':
-        specifier: ^0.0.28
-        version: 0.0.28
+        specifier: ^0.0.29
+        version: 0.0.29
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.22
@@ -386,21 +386,21 @@ importers:
         specifier: ^0.0.2
         version: 0.0.2
       '@mark1russell7/text':
-        specifier: ^0.0.28
-        version: 0.0.28
+        specifier: ^0.0.29
+        version: 0.0.29
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
     devDependencies:
       '@mark1russell7/collections':
         specifier: ^0.12.1
-        version: 0.12.3
+        version: 0.12.4
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
       '@mark1russell7/files':
-        specifier: ^0.0.9
-        version: 0.0.9
+        specifier: ^0.0.10
+        version: 0.0.10
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.5(@mark1russell7/rigor-generators@0.2.9)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
@@ -900,8 +900,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/collections@0.12.3':
-    resolution: {integrity: sha512-Av5cb5vPngHjBgO8/myG3unveKlYLv8OacsUBV9pP+8U5wBNxQDfJdfdAUTvFVzZkhqQYlrx3fGXnuSGUpU9JA==}
+  '@mark1russell7/collections@0.12.4':
+    resolution: {integrity: sha512-Z4a8ZO7JjgcKNbyAtSDHux3PAPuhsAEulk5cxJ3gRRyRgVKbJwJUdEGOPYCWIvOiNScZ/p0fRDBD6ZaAMZgjmg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/collections@0.9.11':
@@ -912,6 +912,10 @@ packages:
     resolution: {integrity: sha512-mmlHp9mw0YL7NCwF0bZclVclRkycDL7+hPTPyOqvKDjLz5U1ebSKlxb5VMKm5RMZyjGxwzEQdyJ+I15XaP63kQ==}
     engines: {node: '>=22'}
     hasBin: true
+
+  '@mark1russell7/files@0.0.10':
+    resolution: {integrity: sha512-E0QFAslI3kJmoZ8yUeeCssVmms101qgTBResu5TwSnmpjpv901K360iyYHCWwQhz6GEzFZaMv3gGONF0LYOW/Q==}
+    engines: {node: '>=22'}
 
   '@mark1russell7/files@0.0.3':
     resolution: {integrity: sha512-FiiKK/sAbp39ypGv+2XzYRc+s911pdCtu97UQ4LiKmQKHjqPiyocGO48r2YObucxUkQhnm9mCdkiQxW6rFjiAg==}
@@ -1150,8 +1154,8 @@ packages:
     resolution: {integrity: sha512-HrjBak4BE0fDC+bLzFi/c4NDCHqiUm7VhYR5YhJmkApRSB8mUOao4bFiO9Jy3xwpsCGJCj4echVDCUxXjV+3NA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.28':
-    resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
+  '@mark1russell7/text@0.0.29':
+    resolution: {integrity: sha512-LM1uVuIOSrGd2oOOJ2gOMHNX5DbLc7PRqyH5eT93Na26thdNyTb7nQ3RhB6N0WuhcdmFDvlMGF2rDWQ/3uLowg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -2889,7 +2893,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/collections@0.12.3':
+  '@mark1russell7/collections@0.12.4':
     dependencies:
       '@mark1russell7/algebra': 0.9.13
       '@mark1russell7/optional': 1.6.0
@@ -2902,6 +2906,8 @@ snapshots:
       '@mark1russell7/optional': 1.6.0
 
   '@mark1russell7/cue@2.1.5': {}
+
+  '@mark1russell7/files@0.0.10': {}
 
   '@mark1russell7/files@0.0.3': {}
 
@@ -3004,7 +3010,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.20': {}
 
-  '@mark1russell7/text@0.0.28': {}
+  '@mark1russell7/text@0.0.29': {}
 
   '@mark1russell7/text@0.0.6': {}
 
