@@ -40,7 +40,7 @@ For each repository, the script does these steps with the GitHub API (`gh api`).
 2. It finds each `mark1russell7/template/...@<commit> # main` pin.
 3. It skips the repository when it has no pin, or when each pin is at the target.
 4. It refuses the repository when a release can start (the check below).
-5. It makes a branch, commits the new `release.yml` on it, and opens a pull request.
+5. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
 6. It shows the address of the pull request.
 
 The text of the pull request lists the new commits of the template. `--notes` adds a paragraph. `--co-author` adds a `Co-Authored-By` line to the commit message. `--footer` adds a last line to the text of the pull request.

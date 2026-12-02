@@ -17,7 +17,9 @@
 //      "version" of a package.json, for example "Version the packages" of Changesets. Or a pull
 //      request is on a branch release/<version>. Or GitHub has a run of release.yml that is not complete.
 //   4. Makes a branch from main, commits the new workflow on it (contents API) and opens a pull
-//      request (pulls API). The script makes no clone.
+//      request (pulls API). The script makes no clone. In release.yml, the commit also gives the job
+//      version the drift condition of the conventions rule release-mode (withDrift). Without it, the rule
+//      breaks after the next conventions update. A repository with only that change also gets a pull request.
 //   5. Shows the address of the pull request.
 //
 // After a refusal or an error, the script goes to the next repository. The summary at the end shows
@@ -43,6 +45,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { withDrift } from "../../packages/conventions/src/rules/release-mode.ts";
 import { ON_MAIN, compareWithMain, errorText } from "./dispatch.ts";
 
 /** A function that starts gh with these arguments and the text on its input, and gives its output text. */
@@ -175,6 +178,21 @@ export function findPins(text: string): Pin[] {
 /** This function gives the workflow text with each pin of the template at the target commit. The other text stays the same. */
 export function replacePins(text: string, target: string): string {
   return text.replace(PIN, (_: string, path: string) => `${path}@${target}`);
+}
+
+/** The paragraph of the pull request for the drift condition. */
+export const DRIFT_NOTE =
+  "The job `version` also gets the drift condition of the conventions rule `release-mode`. A lock file update that changes the shipped files then opens the version pull request with a patch changeset (RELEASING.md, \"Drift\").";
+
+/**
+ * This function gives the new text of a workflow: the pins at the target and, in release.yml, the drift condition of
+ * the job version (withDrift). `drift` is true when the drift condition is new.
+ */
+export function nextText(text: string, target: string, workflow: string): { text: string; drift: boolean } {
+  const pinned = replacePins(text, target);
+  if (fileName(workflow) !== "release.yml") return { text: pinned, drift: false };
+  const next = withDrift(pinned);
+  return { text: next, drift: next !== pinned };
 }
 
 /**
@@ -427,7 +445,8 @@ export function bumpRepo(
   const pins = findPins(text);
   if (pins.length === 0) return done("skipped", `${workflow} has no pin of ${TEMPLATE} ("@<commit> # main")`);
   const old = pins.filter(({ sha }) => sha !== target);
-  if (old.length === 0) return done("skipped", `each pin is at ${short(target)}`);
+  const next = nextText(text, target, workflow);
+  if (old.length === 0 && !next.drift) return done("skipped", `each pin is at ${short(target)}`);
 
   // The new commits of the template, and a target that is older than a pin.
   const commits = new Map<string, Commit>();
@@ -470,7 +489,9 @@ export function bumpRepo(
   if (check.blockers.length > 0) return done("refused", `a release can start (HTTP 403 of the tag job): ${check.blockers.join("; ")}`);
 
   const changed = old.map(({ path, sha }) => ({ path, sha }));
-  const plan = `${changed.length} of ${pins.length} pins from ${[...new Set(changed.map(({ sha }) => short(sha)))].join(", ")} to ${short(target)}`;
+  const moves = `${changed.length} of ${pins.length} pins from ${[...new Set(changed.map(({ sha }) => short(sha)))].join(", ")} to ${short(target)}`;
+  const plan = !next.drift ? moves : changed.length === 0 ? "the drift condition of the job version" : `${moves}, and the drift condition of the job version`;
+  const allNotes = next.drift ? [notes, DRIFT_NOTE].filter((part) => part !== undefined).join("\n\n") : notes;
   if (dryRun) return done("planned", `${plan}, on the branch ${branch}`);
 
   try {
@@ -483,7 +504,7 @@ export function bumpRepo(
       ["api", "-X", "PUT", `repos/${repository}/contents/${workflow}`, "--input", "-", "--jq", ".commit.sha"],
       JSON.stringify({
         message: commitMessage({ target, pins: changed, coAuthor, workflow }),
-        content: Buffer.from(replacePins(text, target), "utf8").toString("base64"),
+        content: Buffer.from(next.text, "utf8").toString("base64"),
         sha: file.sha,
         branch,
       }),
@@ -494,7 +515,7 @@ export function bumpRepo(
         title: prTitle(target, workflow),
         head: branch,
         base: BASE,
-        body: prBody({ repository, target, pins: changed, commits: [...commits.values()], notes, footer, workflow }),
+        body: prBody({ repository, target, pins: changed, commits: [...commits.values()], notes: allNotes, footer, workflow }),
       }),
     ).trim();
     return done("opened", plan, url);
