@@ -117,6 +117,16 @@ function addDrift(lines: string[]): void {
   }
 }
 
+/**
+ * This function gives a release.yml with the drift condition in its job version (addDrift). Other text does not change.
+ * bump-pins.ts of the template uses it, so that each pin move also gives the condition.
+ */
+export function withDrift(text: string): string {
+  const lines = text.split("\n");
+  addDrift(lines);
+  return lines.join("\n");
+}
+
 /** The path filter of the changesets: the merge of a changeset starts the release, which opens the version pull request. */
 const CHANGESET_PATH = ".changeset/*.md";
 const PATHS_FLOW = /^( {4}paths:[ \t]*\[)([^\]]*)(\][ \t]*(#.*)?)$/u;

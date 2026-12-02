@@ -10,6 +10,7 @@ import {
   commitSubject,
   findPins,
   flatBranchName,
+  nextText,
   parseArgs,
   prTitle,
   releaseBlockers,
@@ -225,6 +226,30 @@ test("bumpRepo() skips a repository with no pin, or with each pin at the target"
   }
   const missing = github({ fail: { "contents/": "gh: Not Found (HTTP 404)" } });
   assert.deepEqual(bumpRepo(REPO, { target: TARGET }, missing.run).result, "skipped");
+});
+
+test("bumpRepo() gives the job version of release.yml the drift condition, also when each pin is at the target", () => {
+  const job = (condition: string): string =>
+    ["  version:", "    needs: build", `    if: \${{ !cancelled() && needs.build.result == 'success' && ${condition} }}`, ""].join("\n");
+  const before = job("needs.build.outputs.mode == 'version'");
+  const after = job("(needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '')");
+  for (const pin of [OLD, TARGET]) {
+    const gh = github({ text: `${workflow(pin, pin, pin)}${before}` });
+    const result = bumpRepo(REPO, { target: TARGET, notes: "NOTES" }, gh.run);
+    assert.equal(result.result, "opened");
+    assert.match(result.text, /the drift condition of the job version$/);
+    const put = gh.sent(1);
+    assert.equal(Buffer.from(put.content ?? "", "base64").toString("utf8"), `${workflow(TARGET, TARGET, TARGET)}${after}`);
+    assert.match(gh.sent(2).body ?? "", /NOTES\n\nThe job `version` also gets the drift condition/);
+  }
+  // With the condition and each pin at the target: nothing to do.
+  const done = github({ text: `${workflow(TARGET, TARGET, TARGET)}${after}` });
+  assert.equal(bumpRepo(REPO, { target: TARGET }, done.run).result, "skipped");
+  // A different workflow keeps its text other than the pins.
+  assert.deepEqual(nextText(`${workflow()}${before}`, TARGET, ".github/workflows/ai-review.yml"), {
+    text: `${workflow(TARGET, TARGET, TARGET)}${before}`,
+    drift: false,
+  });
 });
 
 test("bumpRepo() moves only the old pins", () => {
