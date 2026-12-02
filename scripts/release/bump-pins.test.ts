@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  RELEASE_EDIT,
   branchFolders,
   branchName,
   bumpRepo,
@@ -200,7 +201,7 @@ test("bumpRepo() makes a branch, commits the new release.yml and opens the pull 
   assert.equal(put.sha, BLOB);
   assert.equal(Buffer.from(put.content ?? "", "base64").toString("utf8"), workflow(TARGET, TARGET, TARGET));
   assert.match(put.message ?? "", /^ci: move the template release pins to 40b0fbd\n/);
-  assert.ok((put.message ?? "").endsWith("\n\nCo-Authored-By: A <a@b.c>"));
+  assert.ok((put.message ?? "").endsWith(`\n\n${RELEASE_EDIT}\n\nCo-Authored-By: A <a@b.c>`));
   assert.equal(pull.title, prTitle(TARGET));
   assert.equal(pull.head, branchName(TARGET));
   assert.equal(pull.base, "main");
@@ -377,6 +378,7 @@ test("bumpRepo() with a workflow moves the pins of that file, and does the relea
   assert.equal(put.branch, "ci/template-ai-review-pins-40b0fbd");
   assert.equal(Buffer.from(put.content ?? "", "base64").toString("utf8"), text.replace(OLD, TARGET));
   assert.match(put.message ?? "", /^ci: move the template ai-review pins to 40b0fbd\n\nThe pins of mark1russell7\/template in ai-review\.yml go from 1111111/);
+  assert.doesNotMatch(put.message ?? "", /Release-Edit:/);
   assert.equal(pull.title, "ci: move the template ai-review pins to 40b0fbd");
   assert.equal(pull.head, "ci/template-ai-review-pins-40b0fbd");
   assert.match(pull.body ?? "", /in `\.github\/workflows\/ai-review\.yml`/);
