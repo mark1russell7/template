@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.61.1
+
+### Patch Changes
+
+- f8afa1d: The map of homes has the area boards: the repository mark1russell7/board, with the package @mark1russell7/board before its first publish.
+- 82167ed: The rule `release-mode` gives the function `withDrift`: the drift condition of the job `version` in a release.yml, and no other change. `bump-pins.ts` of the template uses it, so that each pin move also gives the condition.
+
 ## 0.61.0
 
 ### Minor Changes
