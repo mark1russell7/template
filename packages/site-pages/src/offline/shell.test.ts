@@ -164,10 +164,10 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   };
   /** This function sends a request to the worker. It gives the answer of the worker, or undefined when the worker does not answer. */
   const pending: Promise<unknown>[] = [];
-  const request = async (url: string, init: { method?: string; mode?: string } = {}): Promise<Response | undefined> => {
+  const request = async (url: string, init: { method?: string; mode?: string; cache?: string } = {}): Promise<Response | undefined> => {
     let answer: Promise<Response> | undefined;
     listeners.get("fetch")!({
-      request: { url: new URL(url, origin).href, method: init.method ?? "GET", mode: init.mode ?? "cors" },
+      request: { url: new URL(url, origin).href, method: init.method ?? "GET", mode: init.mode ?? "cors", cache: init.cache ?? "default" },
       respondWith: (promise: Promise<Response>) => (answer = promise),
       waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
     });
@@ -243,6 +243,22 @@ describe("serviceWorkerSource", () => {
     // A request of a kept file that is not a navigation stays cache first.
     network.on = true;
     expect(await (await worker.request("/site/app.js"))!.text()).toBe("run()");
+  });
+
+  it("gives the network copy of a kept page to a fetch that refuses the HTTP cache, so a page reads its new HTML", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), network);
+    await worker.lifecycle("install");
+    network.served = { ...served, "/site/": "<h1>Home 2</h1>", "/site/app.js": "run(2)" };
+    for (const mode of ["no-store", "reload", "no-cache"]) {
+      expect(await (await worker.request("/site/", { cache: mode }))!.text()).toBe("<h1>Home 2</h1>");
+    }
+    // A fetch with the default cache mode stays cache first.
+    expect(await (await worker.request("/site/app.js"))!.text()).toBe("run()");
+    expect(await (await worker.request("/site/app.js", { cache: "force-cache" }))!.text()).toBe("run()");
+    // With no network, the fetch gets the kept copy.
+    network.on = false;
+    expect(await (await worker.request("/site/", { cache: "no-store" }))!.text()).toBe("<h1>Home 2</h1>");
   });
 
   it("gives the kept copy of a page when the network gives an error status, and keeps the copy", async () => {

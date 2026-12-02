@@ -138,7 +138,9 @@ export interface ServiceWorkerInput {
  *
  * A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good
  * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is
- * slower than `pageWaitMs`. Another request of a kept URL gets the copy from the cache.
+ * slower than `pageWaitMs`. A request of a kept URL with the cache mode `no-store`, `reload` or `no-cache` also goes to
+ * the network first. Thus a page that reads its own HTML again gets the new copy. Another request of a kept URL gets the
+ * copy from the cache.
  *
  * A navigation to a URL that is not kept goes to the network. With no network, it gets the home page from the cache, with the
  * header `FALLBACK_HEADER`. The worker does not answer other requests, so they go to the network as usual.
@@ -160,6 +162,7 @@ const URLS = ${JSON.stringify(input.urls)};
 const KEPT = new Set(URLS);
 const FALLBACK = ${JSON.stringify(FALLBACK_HEADER)};
 const WAIT = ${JSON.stringify(wait)};
+const FRESH_MODES = new Set(["no-store", "reload", "no-cache"]);
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -216,7 +219,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const key = keyOf(url);
-  if (KEPT.has(key) && request.mode === "navigate") {
+  // A navigation, and a request that refuses the HTTP cache, want the new copy of the page.
+  const fresh = request.mode === "navigate" || FRESH_MODES.has(request.cache);
+  if (KEPT.has(key) && fresh) {
     event.respondWith(freshPage(event, key));
   } else if (KEPT.has(key)) {
     event.respondWith(kept(key).then((copy) => copy || fetch(request)));
