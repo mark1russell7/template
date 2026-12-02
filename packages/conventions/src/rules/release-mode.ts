@@ -8,9 +8,9 @@
  * release"), and no pull request "Version the packages" opens: the repository releases nothing. On 2026-11-30, 48
  * callers had this form, and guidebook, Logger and docker-mongo had a changeset that waited.
  *
- * From 2026-12-02, the build also gives the output `drift` (scripts/release/drift.ts of the template): shipped files
- * that differ from npm at the same version, with no code change, for example after a lock file update of Renovate. The
- * job `version` then also starts, and writes a patch changeset for them. Its condition reads the output drift. The
+ * From 2026-12-02, the build also gives the output `drift` (scripts/release/drift.ts of the template). A drift is a
+ * set of shipped files that differ from npm at the same version, with no code change. An example is a lock file update
+ * of Renovate. The job `version` then also starts, and writes a patch changeset for them. Its condition reads the output drift. The
  * condition is safe at each pin of the template, because an older build job gives no output drift.
  */
 import { readFileSync } from "node:fs";
