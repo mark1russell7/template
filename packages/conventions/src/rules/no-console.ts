@@ -4,7 +4,7 @@
  * - Output for a person: the text, the tables and the status lines of a command-line tool. It goes to the printer of
  *   `@mark1russell7/text/print` (`createPrinter`), with the streams as parameters.
  * - A diagnostic of a library or a service: a warning, a debug line, a caught error. It goes to a log record through the
- *   logger of `@mark1russell7/otel-ts` (`getLogger`), with its trace context, and not to a printer.
+ *   logger of `@mark1russell7/otel-ts/log` (`diagnostics(name)`), with its trace context, and not to a printer.
  *
  * A call in a CLI file is output, except `console.debug` and `console.trace`. A CLI file starts with `#!`, has the name
  * `cli`, `main` or a folder `bin` or `commands` in its path, or reads `process.argv`. Each other call is a diagnostic,
@@ -75,7 +75,7 @@ export function consoleKind(cli: boolean, method: string): ConsoleKind {
 function messageOf(file: string, method: string, kind: ConsoleKind): string {
   return kind === "output"
     ? `${file} calls console.${method} for output to a person. Write it with createPrinter of @mark1russell7/text/print.`
-    : `${file} calls console.${method} for a diagnostic. Emit a log record with the logger of @mark1russell7/otel-ts (getLogger), with its trace context.`;
+    : `${file} calls console.${method} for a diagnostic. Emit a log record with diagnostics(name) of @mark1russell7/otel-ts/log, with its trace context.`;
 }
 
 /** This function gives a break for each call of `console` in the text of one source file. */
@@ -133,10 +133,10 @@ export function consoleGate(options: Options, count: number, today: string): Con
 
 export const noConsole: Rule = {
   id: "no-console",
-  title: "No source file calls `console`: output for a person goes to the printer of `@mark1russell7/text/print`, and a diagnostic goes to a log record of `@mark1russell7/otel-ts`.",
+  title: "No source file calls `console`: output for a person goes to the printer of `@mark1russell7/text/print`, and a diagnostic goes to a log record of `@mark1russell7/otel-ts/log`.",
   reason:
     "A console line has no trace id, no level that a collector reads and no redaction of secrets. A diagnostic then does not join the trace of its request, and the output of a CLI cannot go to a buffer in a test. A census of 2026-11-25 found 1549 console calls in the sources of 36 repositories.",
-  fix: "Write the output of a CLI with createPrinter({ out: process.stdout, err: process.stderr }) of @mark1russell7/text/print. Emit each diagnostic of a library or a service with the logger of @mark1russell7/otel-ts. After each fix, set the option baseline to the new count.",
+  fix: "Write the output of a CLI with createPrinter({ out: process.stdout, err: process.stderr }) of @mark1russell7/text/print. Emit each diagnostic of a library or a service with diagnostics(name) of @mark1russell7/otel-ts/log. After each fix, set the option baseline to the new count.",
   sources: [{ repo: "private", rule: "no-console", doc: "a decision of 2026-11-25: no raw console, one printer for output and one logger for diagnostics" }],
   options: {
     fail: { type: "boolean", default: false, description: "Each call fails the check also before the day failFrom." },
