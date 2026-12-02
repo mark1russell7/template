@@ -118,7 +118,7 @@ export function cachePrefix(base: string): string {
 }
 
 /** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
-export const PAGE_WAIT_MS = 3000;
+export const PAGE_WAIT_MS: number = 3000;
 
 /** The input of `serviceWorkerSource`. */
 export interface ServiceWorkerInput {

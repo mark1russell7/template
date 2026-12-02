@@ -1696,7 +1696,7 @@ interface OfflineIcon {
 }
 
 ### build/offline/index.d.ts#PAGE_WAIT_MS
-export declare const PAGE_WAIT_MS = 3000;
+export declare const PAGE_WAIT_MS: number;
 
 ### build/offline/index.d.ts#PrecacheList
 interface PrecacheList {
