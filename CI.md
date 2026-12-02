@@ -20,6 +20,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/workflows/reusable-ai-review.yml` | Workflow | Gives a pull request a review by Claude on request (the `ai-review` label), comment only (`AI-REVIEW.md`). |
 | `.github/workflows/reusable-codex-review.yml` | Workflow | Gives a pull request a second review by an OpenAI model, comment only (`CODEX-REVIEW.md`). |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
+| `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
 
 ## CI
 
@@ -595,6 +596,43 @@ A run does these steps:
 - The branch also needs the file. Merge the default branch into it first.
 - The caller has no `pull_request` trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
 - The stamp gives each new repository this `lockfile.yml`.
+
+## The rig records
+
+A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:
+
+```yaml
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rigs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rigs:
+    uses: mark1russell7/template/.github/workflows/reusable-rigs.yml@<commit> # main
+    permissions:
+      contents: read
+      pull-requests: read
+```
+
+The job "Rig records" does these steps:
+
+1. It reads the files of the pull request with the action `changes`. A pull request that changes no file of the check passes with no check.
+2. It installs `@mark1russell7/rigor-testkit` at the version of the input `testkit-version`, and `@mark1russell7/rigor-generators` at the range of the testkit.
+3. The bin `rigor-rigs check` reads the map and the file of each source from GitHub, and compares the coverage with and without the change.
+
+- The check fails on a problem of the file: a bad format, an unknown word, or a cell that cannot exist.
+- The check fails on a change that makes a combination worse, loses a combination or adds a gap.
+- A gain passes. The log tells the next step: add the gain to `docs/rig-baseline.json` of rigor.
+- The file must be a source of the map. Add it to the field `sources` of `docs/rigs.json` of rigor first.
+- The token of the run reads the map and the sources, so each source is a public repository.
+- The input `paths` adds the files that make the file of rig records, for example a generator.
+- The caller has no `paths` on its trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
 
 ## Release
 

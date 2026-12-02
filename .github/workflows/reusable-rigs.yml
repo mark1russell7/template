@@ -1,0 +1,135 @@
+# The check of the rig records of a repository (CI.md, "The rig records"). The file docs/rigs.json of a repository
+# names its test rigs, and the cells of each rig: environment, fault, layer and load. The map of the rigs in
+# mark1russell7/rigor joins the files of the repositories. The bin rigor-rigs of @mark1russell7/rigor-testkit checks the
+# file of the run against the map and the files of the other repositories, before the change lands.
+#
+# The check fails on a problem of the file: a bad format, an unknown word, or a cell that cannot exist. It also fails on
+# a change that makes a combination worse, loses a combination or adds a gap. A gain passes. Then the log tells the
+# next step: a change of docs/rig-baseline.json of rigor keeps the gain.
+#
+# The file must be a source of the map (the field "sources" of docs/rigs.json of rigor). The check reads the map and the
+# files of the sources from GitHub with the token of the run, so each source is a public repository.
+#
+# A repository calls it from its rigs.yml. The workflow starts on each pull request: the job reads the files of the pull
+# request, and a pull request that does not change the file passes with no check.
+#
+#   name: Rigs
+#   on:
+#     pull_request:
+#     workflow_dispatch:
+#   permissions: {}
+#   concurrency:
+#     group: rigs-${{ github.ref }}
+#     cancel-in-progress: true
+#   jobs:
+#     rigs:
+#       uses: mark1russell7/template/.github/workflows/reusable-rigs.yml@<commit> # main
+#       permissions:
+#         contents: read
+#         pull-requests: read
+name: Reusable rigs
+
+on:
+  workflow_call:
+    inputs:
+      file:
+        description: The path of the file of rig records in the repository.
+        type: string
+        default: docs/rigs.json
+      map:
+        description: The file of the map of the rigs, as <owner/name:path>.
+        type: string
+        default: mark1russell7/rigor:docs/rigs.json
+      map-ref:
+        description: The branch of the map.
+        type: string
+        default: main
+      repository:
+        description: >-
+          The repository of the file. Empty gives the repository of the run, at the commit of the run. A different
+          repository gives its default branch. The test of the template gives a source of the map.
+        type: string
+        default: ""
+      paths:
+        description: >-
+          More patterns of files that start the check, one on each line, for example the files that make the file of
+          rig records. The file and .github/workflows/rigs.yml always start it.
+        type: string
+        default: ""
+      testkit-version:
+        description: The exact version of @mark1russell7/rigor-testkit that gives the bin rigor-rigs (0.2.7 or later).
+        type: string
+        default: 0.2.7
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rigs:
+    name: Rig records
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The action comes from the commit of this workflow. A pull_request run reads the files of its pull request. A
+      # different event, or a failed read, gives a match.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-actions
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: changes
+        uses: ./.shared-actions/.github/actions/changes
+        with:
+          paths: |
+            ${{ inputs.file }}
+            .github/workflows/rigs.yml
+            ${{ inputs.paths }}
+      - name: No change of the file
+        if: steps.changes.outputs.match != 'true'
+        env:
+          FILE: ${{ inputs.file }}
+        run: echo "The pull request does not change $FILE, so the check does not run." >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository != '' && inputs.repository || github.repository }}
+          path: repo
+          sparse-checkout: ${{ inputs.file }}
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+      # The testkit marks its peer dependencies optional, so npx does not install them. The bin needs only rigor-generators:
+      # the step installs it at the range of the testkit. The bin reads GitHub with gh and the token of the run.
+      - name: The check of the rig records
+        if: steps.changes.outputs.match == 'true'
+        working-directory: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ inputs.file }}
+          MAP: ${{ inputs.map }}
+          MAP_REF: ${{ inputs.map-ref }}
+          REPO: ${{ inputs.repository != '' && inputs.repository || github.repository }}
+          VERSION: ${{ inputs.testkit-version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Give testkit-version as an exact version, not \"$VERSION\"."
+            exit 1
+          fi
+          generators=$(npm view "@mark1russell7/rigor-testkit@$VERSION" "peerDependencies.@mark1russell7/rigor-generators")
+          if [ -z "$generators" ]; then
+            echo "::error::@mark1russell7/rigor-testkit@$VERSION gives no range of @mark1russell7/rigor-generators."
+            exit 1
+          fi
+          npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" --package "@mark1russell7/rigor-generators@$generators" -- \
+            rigor-rigs check --file "$FILE" --repo "$REPO" --map "$MAP" --ref "$MAP_REF"

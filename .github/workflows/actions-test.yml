@@ -29,6 +29,8 @@
 #   release-tag     reusable-release-tag.yml examines the plan, the tarballs and the tags with "dry-run".
 #                   Its log shows the flags of each release: --latest for the entry with "latest",
 #                   and --latest=false for the others.
+#   rigs            reusable-rigs.yml checks the rig records of wirelab, a source of the map of rigor, on its default
+#                   branch. The file is the same as the source, so the check holds with no change.
 #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
 #                   pull request run is a merge with two parents, so its answer is no with the reason not-one-parent.
 #   release-check   The action release-check on a test repository of each case (release-check/fixture.ts): a shipped
@@ -50,6 +52,7 @@ on:
       - ".github/workflows/reusable-release-*.yml"
       - ".github/workflows/reusable-ci.yml"
       - ".github/workflows/reusable-lockfile.yml"
+      - ".github/workflows/reusable-rigs.yml"
       - "scripts/release/**"
       - "scripts/workflows/verified-tree.ts"
       # The test site installs the workspace, so a change of a package file can break it
@@ -123,6 +126,7 @@ jobs:
             .github/workflows/reusable-release-*.yml
             .github/workflows/reusable-ci.yml
             .github/workflows/reusable-lockfile.yml
+            .github/workflows/reusable-rigs.yml
             scripts/release/**
             scripts/workflows/verified-tree.ts
             package.json
@@ -686,6 +690,20 @@ jobs:
     permissions:
       contents: read
 
+  # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
+  rigs:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    uses: ./.github/workflows/reusable-rigs.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      repository: mark1russell7/wirelab
+      paths: |
+        .github/workflows/actions-test.yml
+        .github/workflows/reusable-rigs.yml
+
   release-build:
     needs: changes
     if: needs.changes.outputs.match == 'true'
@@ -926,7 +944,7 @@ jobs:
   actions-ok:
     name: Actions OK
     if: ${{ !cancelled() }}
-    needs: [changes, green-main, setup-cue, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    needs: [changes, green-main, setup-cue, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
