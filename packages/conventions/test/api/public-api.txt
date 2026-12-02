@@ -717,6 +717,7 @@ interface ParsedJob {
   readonly if: string;
   readonly needs: readonly string[];
   readonly uses: string;
+  readonly with: Readonly<Record<string, string>>;
   readonly permissions: WorkflowPermissions;
   readonly secrets: readonly string[];
   readonly steps: readonly ParsedStep[];
@@ -729,6 +730,7 @@ interface ParsedStep {
   readonly uses: string;
   readonly secrets: readonly string[];
   readonly with: Readonly<Record<string, string>>;
+  readonly run: string;
 }
 
 ### build/index.d.ts#ParsedWorkflow
