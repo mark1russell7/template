@@ -57,9 +57,9 @@ on:
         type: string
         default: ""
       testkit-version:
-        description: The exact version of @mark1russell7/rigor-testkit that gives the bin rigor-rigs (0.2.7 or later).
+        description: The exact version of @mark1russell7/rigor-testkit that gives the bin rigor-rigs (0.2.8 or later).
         type: string
-        default: 0.2.7
+        default: 0.2.8
 
 permissions: {}
 
@@ -109,8 +109,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-      # The testkit marks its peer dependencies optional, so npx does not install them. The bin needs only rigor-generators:
-      # the step installs it at the range of the testkit. The bin reads GitHub with gh and the token of the run.
+      # From 0.2.8, rigor-generators is a dependency of the testkit, so npx installs it. The bin reads GitHub with gh and
+      # the token of the run.
       - name: The check of the rig records
         if: steps.changes.outputs.match == 'true'
         working-directory: repo
@@ -126,10 +126,5 @@ jobs:
             echo "::error::Give testkit-version as an exact version, not \"$VERSION\"."
             exit 1
           fi
-          generators=$(npm view "@mark1russell7/rigor-testkit@$VERSION" "peerDependencies.@mark1russell7/rigor-generators")
-          if [ -z "$generators" ]; then
-            echo "::error::@mark1russell7/rigor-testkit@$VERSION gives no range of @mark1russell7/rigor-generators."
-            exit 1
-          fi
-          npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" --package "@mark1russell7/rigor-generators@$generators" -- \
+          npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" -- \
             rigor-rigs check --file "$FILE" --repo "$REPO" --map "$MAP" --ref "$MAP_REF"
