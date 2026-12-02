@@ -94,7 +94,7 @@ jobs:
           echo "MAIN=$main" >> "$GITHUB_ENV"
           echo "Merged $DEFAULT at $main. Conflicts: ${conflicts:-none}" >> "$GITHUB_STEP_SUMMARY"
       # The pnpm version comes from "packageManager" in package.json
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"

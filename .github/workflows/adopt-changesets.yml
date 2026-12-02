@@ -126,9 +126,9 @@ jobs:
           repository: ${{ matrix.repository }}
           token: ${{ steps.app.outputs.token }}
           path: target
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
         with:
-          package_json_file: target/package.json
+          package-json-file: target/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
