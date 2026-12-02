@@ -68,6 +68,8 @@ export interface OwnedRepo {
   readonly owner: string;
   readonly name: string;
   readonly default_branch: string;
+  /** True when the repository is a fork of another repository. */
+  readonly fork?: boolean;
 }
 
 /**
@@ -80,7 +82,7 @@ export async function publicRepos(owners: readonly string[], options?: GhOptions
     repos.push(
       ...(await lines<OwnedRepo>(
         `users/${owner}/repos?per_page=100`,
-        ".[] | select((.private | not) and (.archived | not)) | {owner: .owner.login, name, default_branch} | tojson",
+        ".[] | select((.private | not) and (.archived | not)) | {owner: .owner.login, name, default_branch, fork} | tojson",
         options,
       )),
     );
