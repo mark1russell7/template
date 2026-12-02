@@ -243,7 +243,9 @@ describe("reusable-release-version.yml", () => {
 
 describe("the release scripts import only files of the checkout", () => {
   // The release jobs check out only some folders of the template. On 11-29, mode.ts imported check.ts from a folder
-  // that the checkout did not have, and the build stopped with ERR_MODULE_NOT_FOUND.
+  // that the checkout did not have, and the build stopped with ERR_MODULE_NOT_FOUND. The test starts at each script that
+  // a step of the workflow starts, and follows the imports. A tool that no release job starts (bump-pins.ts) can import
+  // other files of the template.
   for (const file of ["reusable-release-build.yml", "reusable-release-version.yml"]) {
     it(file, () => {
       const steps = Object.values(workflow(file).jobs).flatMap((job) => job.steps ?? []);
@@ -251,9 +253,13 @@ describe("the release scripts import only files of the checkout", () => {
       const folders = String(checkout?.with?.["sparse-checkout"] ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
       assert.ok(folders.includes("scripts/release"));
       const seen = new Set<string>();
-      const queue = readdirSync(join(root, "scripts", "release"))
-        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-        .map((name) => join(root, "scripts", "release", name));
+      const started = new Set(
+        steps.flatMap((step) => [...(step.run ?? "").matchAll(/scripts\/release\/([\w.-]+\.ts)\b/gu)].map((match) => match[1] ?? "")),
+      );
+      assert.ok(started.size > 0, `${file} starts no script of scripts/release.`);
+      const known = new Set(readdirSync(join(root, "scripts", "release")));
+      for (const name of started) assert.ok(known.has(name), `${file} starts scripts/release/${name}, which does not exist.`);
+      const queue = [...started].map((name) => join(root, "scripts", "release", name));
       while (queue.length > 0) {
         const path = queue.pop() ?? "";
         if (seen.has(path)) continue;
