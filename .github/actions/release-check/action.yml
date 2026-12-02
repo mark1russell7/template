@@ -68,9 +68,9 @@ runs:
       run: RELEASE_REPO="$PWD" node "$RELEASE_CHECK_DIR/template/scripts/release/check-plan.ts"
     # The pnpm version comes from "packageManager" in package.json
     - if: steps.plan.outputs.run == 'true'
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
       with:
-        package_json_file: ${{ inputs.working-directory }}/package.json
+        package-json-file: ${{ inputs.working-directory }}/package.json
     # The dependency cache of the job checks (the same key). The install still uses the lockfile only.
     - if: steps.plan.outputs.run == 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
