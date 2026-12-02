@@ -623,7 +623,7 @@ jobs:
 The job "Rig records" does these steps:
 
 1. It reads the files of the pull request with the action `changes`. A pull request that changes no file of the check passes with no check.
-2. It installs `@mark1russell7/rigor-testkit` at the version of the input `testkit-version`, with its peer dependencies.
+2. It installs `@mark1russell7/rigor-testkit` at the version of the input `testkit-version`, and `@mark1russell7/rigor-generators` at the range of the testkit.
 3. The bin `rigor-rigs check` reads the map and the file of each source from GitHub, and compares the coverage with and without the change.
 
 - The check fails on a problem of the file: a bad format, an unknown word, or a cell that cannot exist.

@@ -109,7 +109,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-      # npm installs the peer dependencies of the testkit with it. The bin reads GitHub with gh and the token of the run.
+      # The testkit marks its peer dependencies optional, so npx does not install them. The bin needs only rigor-generators:
+      # the step installs it at the range of the testkit. The bin reads GitHub with gh and the token of the run.
       - name: The check of the rig records
         if: steps.changes.outputs.match == 'true'
         working-directory: repo
@@ -125,5 +126,10 @@ jobs:
             echo "::error::Give testkit-version as an exact version, not \"$VERSION\"."
             exit 1
           fi
-          npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" -- \
+          generators=$(npm view "@mark1russell7/rigor-testkit@$VERSION" "peerDependencies.@mark1russell7/rigor-generators")
+          if [ -z "$generators" ]; then
+            echo "::error::@mark1russell7/rigor-testkit@$VERSION gives no range of @mark1russell7/rigor-generators."
+            exit 1
+          fi
+          npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" --package "@mark1russell7/rigor-generators@$generators" -- \
             rigor-rigs check --file "$FILE" --repo "$REPO" --map "$MAP" --ref "$MAP_REF"
