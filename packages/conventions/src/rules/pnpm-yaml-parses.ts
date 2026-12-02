@@ -19,6 +19,9 @@ export const pnpmYamlParses: Rule = {
   fix: "Remove the second copy of each duplicate key, in `packages:` and in `snapshots:`. Then check the file with `pnpm install --frozen-lockfile --lockfile-only --ignore-scripts`.",
   sources: [
     { repo: "private", rule: "pnpm-yaml-parses", doc: "a merge of 2026-12-02: two equal blocks of one package in packages and in snapshots, ERR_PNPM_BROKEN_LOCKFILE in CI" },
+    { repo: "template", rule: "frozen-lockfile", doc: "reusable-ci.yml and ci.yml install with pnpm install --frozen-lockfile, so a lockfile that does not parse stops the install" },
+    { repo: "client", rule: "frozen-lockfile", doc: "ci.yml starts its jobs with pnpm install --frozen-lockfile (3 times), and nightly.yml too" },
+    { repo: "Vex", rule: "frozen-lockfile", doc: "ci.yml calls reusable-ci.yml of the template and starts its own jobs with pnpm install --frozen-lockfile" },
   ],
   options: {},
   failsFrom: "2026-12-16",
