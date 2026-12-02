@@ -148,7 +148,9 @@ export { scheduleMinute } from "./rules/runner-budget.ts";
 export {
   calledJobs,
   eventClass,
+  giveWaySlots,
   matrixPeak,
+  repositoryPeak,
   runsAtOnce,
   TEMPLATE_CALLED,
   UNKNOWN_MATRIX_JOBS,

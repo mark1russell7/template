@@ -400,6 +400,8 @@ export interface ParsedStep {
   readonly uses: string;
   /** The secrets that the expressions of the step read. The name `*` is the whole context, as in `toJSON(secrets)`. */
   readonly secrets: readonly string[];
+  /** The inputs of the action of the step (`with`), each as text. An expression stays as it is. A step with no inputs has an empty map. */
+  readonly with: Readonly<Record<string, string>>;
 }
 
 /** The `concurrency` of a workflow or of a job. GitHub runs at most one run of a group, and one more run of it waits. */
@@ -543,7 +545,8 @@ function parsedStep(value: unknown): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)] };
+  const inputs = isObject(step["with"]) ? step["with"] : {};
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, optionalText(value)])) };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
