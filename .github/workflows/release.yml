@@ -121,7 +121,6 @@ jobs:
     # checks with no approval. With no variable, app-id is empty, and the job uses the workflow token.
     with:
       app-id: ${{ vars.VERSION_PR_APP_ID }}
-      drift: ${{ needs.build.outputs.drift }}
     secrets:
       app-key: ${{ secrets.VERSION_PR_APP_KEY }}
 

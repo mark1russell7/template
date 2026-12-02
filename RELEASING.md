@@ -147,19 +147,17 @@ A drift is a package whose shipped files differ from npm at the same version, wi
 
 - The release check of a pull request gives a note for a drift. The pull request must change no file of the package other than its dependency files (CI.md, "The release check of a pull request").
 - In the mode `publish`, the build job of a repository with Changesets writes the drift packages to its output `drift`. The run publishes the other new versions as usual.
-- The job `version` then also starts. It writes `.changeset/release-drift.md` with a patch for each drift package, and the version pull request carries the patch versions. Its merge publishes them.
+- The job `version` then also starts. It reads the drift list from the artifact `release-drift` of the build job. It writes `.changeset/release-drift.md` with a patch for each drift package, and the version pull request carries the patch versions. Its merge publishes them.
 - A repository without Changesets has no version step. There a drift still stops the release: set a greater version.
 - `pnpm-lock.yaml` is in the `paths` of `release.yml`, so the merge of a lock file update starts the release run that finds the drift.
 
-The caller job `version` of `release.yml` needs two changes for a drift. Copy them from the template:
+The caller job `version` of `release.yml` needs one change for a drift: its condition. The conventions rule `release-mode` makes it (`conventions fix`). The condition is safe at each pin of the template, because an older build job gives no output `drift`:
 
 ```yaml
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}
-    with:
-      drift: ${{ needs.build.outputs.drift }}
 ```
 
-Without them, the build job gives a warning for a drift, and the drift waits for the next changeset of its package.
+Without it, the build job gives a warning for a drift, and the drift waits for the next changeset of its package.
 
 ### The job version
 

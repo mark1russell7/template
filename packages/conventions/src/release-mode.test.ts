@@ -126,6 +126,19 @@ describe("addReleaseMode", () => {
     expect(expectReason(plain.replace("    needs: build\n    runs-on", "    needs: other\n    runs-on"))).toMatch(/does not need the job build/u);
   });
 
+  it("gives an old condition of the job version the output drift, once, and leaves a different form", () => {
+    const once = expectChanged(addReleaseMode(OLD));
+    const drift = "(needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}";
+    expect(ifOf(once, "version")).toContain(drift);
+    const old = once.replace(drift, "needs.build.outputs.mode == 'version' }}");
+    expect(old).not.toContain("needs.build.outputs.drift");
+    const fixed = expectChanged(addReleaseMode(old));
+    expect(fixed).toBe(once);
+    expect(expectChanged(addReleaseMode(fixed))).toBe(fixed);
+    const own = old.replace("needs.build.outputs.mode == 'version' }}", "needs.build.outputs.mode == 'version' && vars.RELEASE != 'off' }}");
+    expect(expectChanged(addReleaseMode(own))).toBe(own);
+  });
+
   it("changes nothing on a second run", () => {
     const once = expectChanged(addReleaseMode(OLD));
     expect(hasReleaseMode(once)).toBe(true);
