@@ -8,6 +8,11 @@
  * A step of the action `give-way` of the template holds the jobs after its job to its `slots` runs at one time. The
  * runs that wait still hold the runner of the job of the step. Each other event (a schedule, a dispatch) gives one run.
  * The repository counts the class `other` one time: its peak is the largest peak of that class of each workflow.
+ *
+ * The option `runs` gives the measured runs at one time of a workflow and a class. A model of the run records gives
+ * them. The model is Little's law `L = λ·W`, with the law of the run minutes in place of one `W`. The measured runs
+ * replace the burst. A measured class `other` adds to the peak of the repository. The burst and the class `other` one
+ * time are the cases with no records.
  */
 import { maxWeightAntichain } from "@mark1russell7/collections/graph";
 import { readFileSync } from "node:fs";
@@ -40,6 +45,8 @@ export interface PeakOptions {
   readonly pushBurst?: number;
   /** The jobs of each run of a called workflow of another repository, by its file name (`reusable-ci.yml`). */
   readonly called: Readonly<Record<string, number>>;
+  /** The measured runs at one time of a workflow and a class, by `<file>@<class>` (`lab.yml@pull`). They replace the burst. */
+  readonly runs?: Readonly<Record<string, number>>;
 }
 
 /** The peak of one job: the jobs of one run, and the runs at one time. */
@@ -59,21 +66,25 @@ export interface WorkflowPeak {
   readonly file: string;
   readonly peak: number;
   /** The peak of each class of events. The peak of the workflow is their sum. */
-  readonly classes: Readonly<Partial<Record<EventClass, { readonly event: string; readonly peak: number; readonly jobs: readonly JobPeak[] }>>>;
+  readonly classes: Readonly<Partial<Record<EventClass, { readonly event: string; readonly peak: number; readonly jobs: readonly JobPeak[]; readonly measured?: number }>>>;
 }
 
 /**
  * This function gives the runs of a concurrency group that run at one time on the event. A group that depends on the commit
  * or the run, or no group, gives a burst on `push` and on pull requests. A group of the branch gives one run on `push` (the
  * default branch) and a burst of pull requests. Each other event gives one run. The burst of `push` is `pushBurst`, and its default is `burst`.
+ *
+ * The measured runs replace the burst. On an other event, they hold when the group depends on the commit, the run, the
+ * branch or an input. A group that all runs share gives one run.
  */
-export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst): number {
+export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst, measured?: number): number {
   const kind = eventClass(event);
-  if (kind === undefined || kind === "other") return 1;
-  const many = kind === "push" ? pushBurst : burst;
+  if (kind === undefined || (kind === "other" && measured === undefined)) return 1;
+  const many = measured ?? (kind === "push" ? pushBurst : burst);
   if (concurrency === null) return many;
   const parts = groupParts(concurrency.group, event);
   if (parts.has("commit") || parts.has("run")) return many;
+  if (kind === "other") return parts.has("ref") || parts.has("input") ? many : 1;
   return parts.has("ref") && kind === "pull" ? many : 1;
 }
 
@@ -221,25 +232,27 @@ function jobOfRun(job: ParsedJob, event: string, local: ReadonlyMap<string, Pars
  * event with the most jobs. Each job has its jobs of one run and the runs of its group (the group at the top of the file,
  * else the group of the job). A job that `needs` a different job does not run at the same time as it in one run. Thus the
  * peak is the sum of the antichains of the layers of runs (`layeredPeak`). The peak is exact for the graph of the needs.
+ * The option `runs` replaces the burst of a workflow and a class with its measured runs.
  */
 export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: PeakOptions): WorkflowPeak[] {
   const local = new Map(workflows.map((workflow) => [workflow.file, workflow]));
   return workflows.flatMap((workflow) => {
-    const classes: Partial<Record<EventClass, { event: string; peak: number; jobs: JobPeak[] }>> = {};
+    const classes: Partial<Record<EventClass, { event: string; peak: number; jobs: JobPeak[]; measured?: number }>> = {};
     for (const event of workflow.triggers) {
       const kind = eventClass(event);
       if (kind === undefined) continue;
       const running = workflow.jobs.filter((job) => mayRun(job.if, event));
       const slots = slotsOfJobs(running, event);
+      const measured = options.runs?.[`${workflow.file}@${kind}`];
       const jobs = running.map((job): JobPeak => {
         const one = jobOfRun(job, event, local, options, new Set([workflow.file]));
-        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst);
+        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst, measured);
         const cap = slots.get(job.id);
         const held = cap !== undefined && cap < runs;
         return { id: job.id, line: job.line, jobs: one.jobs, runs: held ? cap : runs, ...(held ? { slots: cap } : {}), known: one.known };
       });
       const peak = layeredPeak(jobs.map((job, at) => ({ ...job, needs: running[at]?.needs ?? [] })));
-      if (peak > (classes[kind]?.peak ?? -1)) classes[kind] = { event, peak, jobs };
+      if (peak > (classes[kind]?.peak ?? -1)) classes[kind] = { event, peak, jobs, ...(measured === undefined ? {} : { measured }) };
     }
     const peak = Object.values(classes).reduce((sum, item) => sum + item.peak, 0);
     return Object.keys(classes).length === 0 ? [] : [{ file: workflow.file, peak, classes }];
@@ -248,15 +261,17 @@ export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: Pea
 
 /**
  * This function gives the most jobs of the workflows of a repository at one time in a busy minute. The classes `push` and
- * `pull` of each workflow add up. The class `other` counts one time for the repository: one schedule or one dispatch, the
- * largest of each workflow.
+ * `pull` of each workflow add up. A class `other` with measured runs adds up too. The class `other` with no measured
+ * runs counts one time for the repository: one schedule or one dispatch, the largest of each workflow.
  */
 export function repositoryPeak(peaks: readonly WorkflowPeak[]): number {
   const bursts = peaks.reduce((sum, item) => sum + (item.classes.push?.peak ?? 0) + (item.classes.pull?.peak ?? 0), 0);
-  return bursts + Math.max(0, ...peaks.map((item) => item.classes.other?.peak ?? 0));
+  const others = peaks.flatMap((item) => (item.classes.other === undefined ? [] : [item.classes.other]));
+  const measured = others.reduce((sum, item) => sum + (item.measured === undefined ? 0 : item.peak), 0);
+  return bursts + measured + Math.max(0, ...others.map((item) => (item.measured === undefined ? item.peak : 0)));
 }
 
-/** This function reads the option `called`: a list of `<file>=<jobs>`. A pair that does not parse is left out. */
+/** This function reads the options `called` and `runs`: a list of `<key>=<count>`. A pair that does not parse is left out. */
 export function calledJobs(values: readonly string[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const value of values) {
@@ -273,7 +288,8 @@ function peakText(item: WorkflowPeak): string {
     const unknown = value.jobs.some((job) => !job.known) ? ", a call of an unknown workflow counts 1" : "";
     const held = value.jobs.filter((job) => job.slots !== undefined).map((job) => job.id);
     const slots = held.length === 0 ? "" : `, give-way holds ${held.join(", ")}`;
-    return `${kind} ${String(value.peak)} on ${value.event} (up to ${String(runs)} runs at one time${slots}${unknown})`;
+    const measured = value.measured === undefined ? "" : ", measured";
+    return `${kind} ${String(value.peak)} on ${value.event} (up to ${String(runs)} runs at one time${measured}${slots}${unknown})`;
   });
   return `${item.file.slice(item.file.lastIndexOf("/") + 1)} ${String(item.peak)}: ${parts.join("; ")}`;
 }
@@ -316,6 +332,12 @@ export const runnerPeak: Rule = {
     },
     burst: { type: "number", default: 5, description: "The runs of pull requests that start in a busy minute when each run has its own group. It is also the burst of push when pushBurst is 0." },
     pushBurst: { type: "number", default: 0, description: "The runs of push (a burst of merges) that start in a busy minute when each run has its own group. 0 uses the option burst." },
+    runs: {
+      type: "strings",
+      default: [],
+      description:
+        "The measured runs at one time of a workflow and a class, as `<file>@<class>=<runs>` (`lab.yml@pull=13`). The class is push, pull or other. They replace the burst. A model of the run records gives them.",
+    },
     called: {
       type: "strings",
       default: TEMPLATE_CALLED,
@@ -340,7 +362,8 @@ export const runnerPeak: Rule = {
     const called = calledJobs(Array.isArray(options["called"]) ? (options["called"] as readonly string[]) : []);
     const burst = Math.max(1, Number(options["burst"]));
     const push = Number(options["pushBurst"]);
-    const peaks = workflowPeaks(workflows, { burst, pushBurst: push >= 1 ? push : burst, called }).sort((a, b) => b.peak - a.peak);
+    const runs = calledJobs(Array.isArray(options["runs"]) ? (options["runs"] as readonly string[]) : []);
+    const peaks = workflowPeaks(workflows, { burst, pushBurst: push >= 1 ? push : burst, called, runs }).sort((a, b) => b.peak - a.peak);
     const total = repositoryPeak(peaks);
     if (total <= share) return [];
     const top = peaks[0];

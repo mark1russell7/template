@@ -756,6 +756,7 @@ interface PeakOptions {
   readonly burst: number;
   readonly pushBurst?: number;
   readonly called: Readonly<Record<string, number>>;
+  readonly runs?: Readonly<Record<string, number>>;
 }
 
 ### build/index.d.ts#PrePushArgs
@@ -1002,6 +1003,7 @@ interface WorkflowPeak {
     readonly event: string;
     readonly peak: number;
     readonly jobs: readonly JobPeak[];
+    readonly measured?: number;
   }>>>;
 }
 
@@ -1460,7 +1462,7 @@ export declare const runnerBudget: Rule;
 export declare const runnerPeak: Rule;
 
 ### build/index.d.ts#runsAtOnce
-export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number): number;
+export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number): number;
 
 ### build/index.d.ts#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;
