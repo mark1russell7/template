@@ -12,8 +12,8 @@
 #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
 #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
 #                   the output of after-pack.
-#   setup-pnpm      The action passes on its first try, passes on its second try after a failed install, and fails
-#                   after two failed tries.
+#   setup-pnpm      The action passes on its first try, passes on its second try after a failed install or a failed
+#                   start, and fails after two failed tries.
 #   setup-cue       The action installs the cue CLI on Linux, macOS and Windows. A wrong sha256 fails it, also on a
 #                   cache hit.
 #   setup-playwright Five legs, each on a fresh runner with one font removed. With a mirror that answers, each
@@ -497,24 +497,35 @@ jobs:
           check refused 'ended with code [0-9]+'
           check hang 'took more than 1 minute'
 
-  # The action setup-pnpm: a first try that passes, a first try that fails (a file in place of its folder) and a second
-  # try that passes, and two tries that fail (a package.json that is not there).
+  # The action setup-pnpm: a first try that passes, a first install that fails, a first pnpm that does not start, and two
+  # tries that fail (a package.json that is not there). A copy of the action gets the fault of the first try of each case.
   setup-pnpm:
     needs: changes
     if: needs.changes.outputs.match == 'true'
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         include:
           - case: first-try
+            fault: ""
             package-json-file: package.json
             tries: "1"
             outcome: success
-          - case: second-try
+          # The first install reads a package.json that is not there.
+          - case: install-fails
+            fault: '0,/package_json_file: .*/s//package_json_file: no\/package.json/'
+            package-json-file: package.json
+            tries: "2"
+            outcome: success
+          # The first start check fails.
+          - case: start-fails
+            fault: '0,/run: pnpm --version/s//run: exit 1/'
             package-json-file: package.json
             tries: "2"
             outcome: success
           - case: no-package-json
+            fault: ""
             package-json-file: no/package.json
             tries: "2"
             outcome: failure
@@ -528,12 +539,17 @@ jobs:
         with:
           sparse-checkout: .github/actions
           persist-credentials: false
-      - name: A file in place of the folder of the install
-        if: matrix.case == 'second-try'
-        run: touch "$HOME/setup-pnpm"
+      - name: The copy of the action, with the fault of the case
+        env:
+          FAULT: ${{ matrix.fault }}
+        run: |
+          cp -r .github/actions/setup-pnpm .github/actions/setup-pnpm-case
+          [ -z "$FAULT" ] || sed -i "$FAULT" .github/actions/setup-pnpm-case/action.yml
+          # A fault that changes nothing tests nothing.
+          [ -z "$FAULT" ] || ! cmp -s .github/actions/setup-pnpm/action.yml .github/actions/setup-pnpm-case/action.yml || { echo "::error title=setup-pnpm::the fault changed nothing"; exit 1; }
       - id: setup
         continue-on-error: true
-        uses: ./.github/actions/setup-pnpm
+        uses: ./.github/actions/setup-pnpm-case
         with:
           package-json-file: ${{ matrix.package-json-file }}
       - name: The result
