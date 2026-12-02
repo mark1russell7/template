@@ -66,6 +66,31 @@ test("a job of the shared CI whose input scripts has no check:conventions does n
   assert.equal(judge(facts(pkg(FULL), { "ci.yml": withCheck }), DEFAULT, [], TODAY).verdict, "covered");
 });
 
+test("a local call of the shared CI in its own repository is the shared CI, and in another repository it is not", () => {
+  // The form of the template: its CI calls the shared CI by a local path, and the scripts come from the input.
+  const ci = sharedCi(`  ci:
+    uses: ./.github/workflows/reusable-ci.yml
+    with:
+      scripts: typecheck check:conventions test
+`);
+  const reusable = `on:
+  workflow_call:
+    inputs:
+      scripts:
+        type: string
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - run: for script in $SCRIPTS; do pnpm run "$script"; done
+`;
+  const workflows = { "ci.yml": ci, "reusable-ci.yml": reusable };
+  const template = judge(facts(pkg(FULL), workflows, { repo: "Mark1Russell7/Template" }), DEFAULT, [], TODAY);
+  assert.equal(template.verdict, "covered");
+  assert.deepEqual(template.runs, ["ci.yml / ci"]);
+  assert.equal(judge(facts(pkg(FULL), workflows), DEFAULT, [], TODAY).verdict, "not in CI");
+});
+
 test("a step that starts the script runs the check, and a workflow that only a person starts does not count", () => {
   const steps = (on: string): string => `on:
 ${on}
