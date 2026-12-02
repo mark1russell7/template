@@ -51,6 +51,36 @@ describe("parseWorkflow", () => {
     expect(parsed(lines("on: push", "jobs: {}")).permissions).toBeNull();
   });
 
+  it("reads the inputs of a called workflow and of a step, and the script of a step", () => {
+    const workflow = parsed(
+      lines(
+        "on: push",
+        "jobs:",
+        "  ci:",
+        "    uses: o/r/.github/workflows/ci.yml@v1",
+        "    with:",
+        "      scripts: typecheck test",
+        "      retries: 2",
+        "  steps:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/setup-node@v6",
+        "        with:",
+        "          node-version: 26",
+        "      - run: |",
+        "          pnpm install",
+        "          pnpm check:conventions",
+      ),
+    );
+    const [ci, steps] = workflow.jobs;
+    expect(ci?.with).toEqual({ scripts: "typecheck test", retries: "2" });
+    expect(steps?.with).toEqual({});
+    expect(steps?.steps.map((step) => [step.with, step.run])).toEqual([
+      [{ "node-version": "26" }, ""],
+      [{}, "pnpm install\npnpm check:conventions"],
+    ]);
+  });
+
   it("finds each reference to a secret in an expression, and no word secrets outside one", () => {
     const workflow = parsed(
       lines(

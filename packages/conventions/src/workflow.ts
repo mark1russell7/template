@@ -402,6 +402,8 @@ export interface ParsedStep {
   readonly secrets: readonly string[];
   /** The inputs of the action of the step (`with`), each as text. An expression stays as it is. A step with no inputs has an empty map. */
   readonly with: Readonly<Record<string, string>>;
+  /** The shell script of the step (`run`), or an empty text. */
+  readonly run: string;
 }
 
 /** The `concurrency` of a workflow or of a job. GitHub runs at most one run of a group, and one more run of it waits. */
@@ -442,6 +444,8 @@ export interface ParsedJob {
   readonly needs: readonly string[];
   /** The workflow that the job calls (`uses`), with no pin, or an empty text. */
   readonly uses: string;
+  /** The inputs of the workflow that the job calls (`with`), each as text. An expression stays as it is. A job with no inputs has an empty map. */
+  readonly with: Readonly<Record<string, string>>;
   readonly permissions: WorkflowPermissions;
   /** The secrets that the job and its steps read. The name `inherit` is `secrets: inherit`, and `*` is the whole context. */
   readonly secrets: readonly string[];
@@ -540,13 +544,18 @@ function secretsOf(value: unknown): Set<string> {
   return secrets;
 }
 
+/** This function gives the inputs (`with`) of a step, or of a job that calls a workflow, each as text. */
+function inputsOf(owner: Readonly<Record<string, unknown>>): Record<string, string> {
+  const inputs = isObject(owner["with"]) ? owner["with"] : {};
+  return Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, optionalText(value)]));
+}
+
 /** This function reads a step: the same label as the line reader gives, its condition, its action and its secrets. */
 function parsedStep(value: unknown): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  const inputs = isObject(step["with"]) ? step["with"] : {};
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, optionalText(value)])) };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]) };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
@@ -627,6 +636,7 @@ function parsedJob(id: string, value: unknown, line: number, lines: KeyLines): P
     if: optionalText(job["if"]),
     needs: listValues(job["needs"]),
     uses: actionOf(optionalText(job["uses"])),
+    with: inputsOf(job),
     permissions: permissionsOf(job),
     secrets: [...secrets],
     steps: Array.isArray(job["steps"]) ? job["steps"].map(parsedStep) : [],

@@ -930,6 +930,23 @@ A change of a rule of `@mark1russell7/conventions` can fail a repository that pa
 - The artifact `rule-compare` has the folder `conventions`. It has `rule-compare.json`, and the output, the log and the event file of each check.
 - The fix of a new failure merges with its migration. An example is a sync rule of the release train that changes each repository before the rule fails.
 
+### The audit of the conventions check
+
+A rule holds only in a repository whose CI starts the full check. The workflow `conventions-audit.yml` of the template finds each public repository that does not, each day.
+
+- `scripts/conventions-audit/main.ts` lists the public repositories that are not archived, of each owner of `packages/conventions/src/owners.ts`. It reads the root `package.json` and the workflow files of the default branch.
+- A workflow counts only when a push, a pull request or the merge queue starts it. A job with `if: false` does not count.
+- A job that calls `reusable-ci.yml` starts the check when its input `scripts` has `check:conventions`. A job with no input `scripts` gets the default list of this file.
+- A step starts the check when its script starts the command `conventions check`, or a script of `package.json` that starts it. A loop over script names also counts.
+- A check with `--rule` is partial: it does not count. A job that calls a workflow of the same repository starts the check of that workflow.
+- The verdict of a repository is one of these. "covered": a workflow starts the full check. "no dependency": the root `package.json` has no `@mark1russell7/conventions`.
+- "no script": the repository has no script `check:conventions`. "partial script": the script has `--rule`. "not in CI": the script exists, and no workflow starts it.
+- A fork and a repository with no `package.json` are out of scope.
+- An entry of `scripts/conventions-audit/exceptions.json` covers a gap of one repository. It has the repository, the reason and its last day (`until`).
+- The summary has a table of the gaps and the baselines of the rule `no-console` of each repository. The artifact `conventions-audit` has `conventions-audit.json`.
+- The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
+- The audit is not a gate of pull requests. To test a change, start the workflow by hand on its branch, with `strict` false.
+
 ### The compare of the import boundaries
 
 A change of `@mark1russell7/boundaries` can also fail a repository that passed before. The same job `rules` examines it with `rule-compare.ts --tool boundaries`.
