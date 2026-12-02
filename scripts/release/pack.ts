@@ -21,6 +21,13 @@
 // changeset raises later (check-plan.ts). For these packages, a difference is a note, not a stop.
 // A release run does not set the variable, so it stops for each difference.
 //
+// Drift (drift.ts): in a repository with Changesets, the release run and the release check set RELEASE_DRIFT_FILE.
+// A difference of a package that no pending changeset raises is then a drift, not a stop, when no person changed the
+// code of the package: on a release run of main always, and on a pull request when RELEASE_CHANGED_FILE (the changed
+// paths of the pull request) names no file of the package other than its dependency files. The script writes the
+// names of the drift packages to RELEASE_DRIFT_FILE, one on each line. The job "version" of release.yml writes a patch
+// changeset for them.
+//
 // npm shows a publish some minutes after it. A version that has its release tag and that npm does
 // not show is not new: the script reads npm again, up to RELEASE_NPM_WAIT_SECONDS (300), and stops
 // at the limit (released.ts).
@@ -30,13 +37,14 @@
 // when the build of the package did not run (entries.ts).
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { classifyDifference, codeChanges, packageFolder, readList } from "./drift.ts";
 import { missingEntryPoints } from "./entries.ts";
 import { awaitReleased, readRemoteTags } from "./released.ts";
 import { tagName } from "./tags.ts";
 import { differenceText, fetchListedTarball, pendingPackages, shippedDifferences, tarballFiles } from "./unchanged.ts";
-import { needsLines, publishedPackages, root, unpublishableDependencies, versionProblem, type Packument } from "./workspace.ts";
+import { needsLines, publishedPackages, root, unpublishableDependencies, versionProblem, workspacePackages, type Packument } from "./workspace.ts";
 
 const out = process.argv[2];
 if (out === undefined) {
@@ -115,6 +123,13 @@ const pending = pendingPackages(process.env["RELEASE_PENDING"]);
 const lines: string[] = [];
 const changed: string[] = [];
 const raisedLater: string[] = [];
+const driftFile = process.env["RELEASE_DRIFT_FILE"] || undefined;
+const changedFile = process.env["RELEASE_CHANGED_FILE"] || undefined;
+if (changedFile !== undefined && !existsSync(changedFile)) throw new Error(`RELEASE_CHANGED_FILE names ${changedFile}, and that file does not exist.`);
+const changedPaths = changedFile === undefined ? undefined : readList(readFileSync(changedFile, "utf8"));
+const folders = workspacePackages(root).map(({ dir }) => packageFolder(root, dir));
+const drifted: string[] = [];
+const driftNotes: string[] = [];
 const unbuilt: string[] = [];
 for (const { dir, manifest } of packages) {
   // The new file in the folder is the tarball. The output of pnpm is not used: it also holds the
@@ -136,7 +151,17 @@ for (const { dir, manifest } of packages) {
     const bytes = await fetchListedTarball(tarball, { fetch, sleep });
     const differences = shippedDifferences(tarballFiles(bytes), packed);
     if (differences.length > 0) {
-      (pending.has(manifest.name) ? raisedLater : changed).push(differenceText(`${manifest.name}@${manifest.version}`, differences));
+      const text = differenceText(`${manifest.name}@${manifest.version}`, differences);
+      const code = changedPaths === undefined ? undefined : codeChanges(packageFolder(root, dir), changedPaths, folders);
+      const decision = classifyDifference({ pending: pending.has(manifest.name), driftAllowed: driftFile !== undefined, codeChanges: code });
+      if (decision === "pending") raisedLater.push(text);
+      else if (decision === "drift") {
+        drifted.push(manifest.name);
+        driftNotes.push(text);
+      } else {
+        const why = code !== undefined && code.length > 0 ? `\n    (the pull request changes code of the package: ${code.slice(0, 5).join(", ")}${code.length > 5 ? " and more" : ""})` : "";
+        changed.push(`${text}${why}`);
+      }
     }
   }
   process.stdout.write(`${manifest.name}@${manifest.version}: ${file}\n`);
@@ -152,6 +177,12 @@ if (raisedLater.length > 0) {
     `A pending changeset raises the version of these packages, so these changes ship with the next version:\n  ${raisedLater.join("\n  ")}\n`,
   );
 }
+if (driftNotes.length > 0) {
+  process.stdout.write(
+    `No person changed the code of these packages, but their shipped files differ from npm (a dependency or tool update). The release writes a patch changeset for them:\n  ${driftNotes.join("\n  ")}\n`,
+  );
+}
+if (driftFile !== undefined) writeFileSync(driftFile, drifted.length > 0 ? `${drifted.join("\n")}\n` : "");
 if (changed.length > 0) {
   process.stderr.write(
     `The release skips a version that is on npm, so these changes would not ship. Set a greater version (SemVer) in each package.json:\n  ${changed.join("\n  ")}\n`,

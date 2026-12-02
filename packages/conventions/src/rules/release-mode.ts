@@ -7,6 +7,11 @@
  * `version`, and its jobs publish and tag start after each build. Then the publish fails ("Artifact not found for name:
  * release"), and no pull request "Version the packages" opens: the repository releases nothing. On 2026-11-30, 48
  * callers had this form, and guidebook, Logger and docker-mongo had a changeset that waited.
+ *
+ * From 2026-12-02, the build also gives the output `drift` (scripts/release/drift.ts of the template). A drift is a
+ * set of shipped files that differ from npm at the same version, with no code change. An example is a lock file update
+ * of Renovate. The job `version` then also starts, and writes a patch changeset for them. Its condition reads the output drift. The
+ * condition is safe at each pin of the template, because an older build job gives no output drift.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +21,9 @@ import type { Break, Rule } from "../rule.ts";
 const RELEASE = ".github/workflows/release.yml";
 /** The condition of the mode in the jobs publish and tag. */
 const GUARD = "needs.build.outputs.mode != 'version'";
+/** The end of the condition of the job version before the drift, and after it. */
+const VERSION_ONLY = "&& needs.build.outputs.mode == 'version' }}";
+const VERSION_OR_DRIFT = "&& (needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}";
 const BUILD_USES = /^\s+uses:\s*["']?mark1russell7\/template\/\.github\/workflows\/reusable-release-build\.yml@([0-9a-f]{40})\b/mu;
 const JOB = /^ {2}([A-Za-z0-9_-]+):\s*$/u;
 const IF_ONE_LINE = /^( {4}if:\s*\$\{\{)(.*)\}\}\s*$/u;
@@ -50,7 +58,7 @@ function versionJob(sha: string): string[] {
     "  version:",
     "    name: Version pull request",
     "    needs: build",
-    "    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.mode == 'version' }}",
+    `    if: \${{ !cancelled() && needs.build.result == 'success' ${VERSION_OR_DRIFT}`,
     `    uses: mark1russell7/template/.github/workflows/reusable-release-version.yml@${sha} # main`,
     "    permissions:",
     "      # The branch changeset-release/main and the pull request",
@@ -90,6 +98,23 @@ function guard(lines: string[], name: string): string | undefined {
     return undefined;
   }
   return `the job "${name}" has no condition and no needs`;
+}
+
+/**
+ * This function gives the condition of the job version the output drift of the build: a condition that ends with
+ * VERSION_ONLY gets VERSION_OR_DRIFT. A condition of a different form is the own model of its repository, and does not change.
+ */
+function addDrift(lines: string[]): void {
+  const range = jobRange(lines, "version");
+  if (range === undefined) return;
+  for (let i = range.start + 1; i < range.end; i += 1) {
+    const line = lines[i] ?? "";
+    if (!/^ {4}if:/u.test(line)) continue;
+    if (!line.includes("needs.build.outputs.drift") && line.trimEnd().endsWith(VERSION_ONLY)) {
+      lines[i] = `${line.trimEnd().slice(0, -VERSION_ONLY.length)}${VERSION_OR_DRIFT}`;
+    }
+    return;
+  }
 }
 
 /** The path filter of the changesets: the merge of a changeset starts the release, which opens the version pull request. */
@@ -144,9 +169,9 @@ function addChangesetPath(lines: string[]): string | undefined {
 }
 
 /**
- * This function gives the release.yml with three changes. The job `version` (pinned to the commit of its build job)
+ * This function gives the release.yml with four changes. The job `version` (pinned to the commit of its build job)
  * comes before the job publish. The jobs publish and tag get the condition of the mode. The path filter of `on.push`
- * gets `.changeset/*.md`.
+ * gets `.changeset/*.md`. The condition of the job version reads the output drift of the build (addDrift).
  * For a form that it does not know, it gives a reason and the text as it is. A file that has all three already does not change.
  */
 export function addReleaseMode(text: string): { text: string; reason?: string } {
@@ -166,6 +191,7 @@ export function addReleaseMode(text: string): { text: string; reason?: string } 
     while (at > 0 && /^ {2}#/u.test(lines[at - 1] ?? "")) at -= 1;
     lines.splice(at, 0, ...versionJob(sha));
   }
+  addDrift(lines);
   const reason = addChangesetPath(lines);
   if (reason !== undefined) return { text, reason };
   return { text: lines.join(eol) };
@@ -174,10 +200,10 @@ export function addReleaseMode(text: string): { text: string; reason?: string } 
 export const releaseModeRule: Rule = {
   id: "release-mode",
   failsFrom: "2026-12-07",
-  title: "A release.yml that calls the build of the template has the job version, its jobs publish and tag skip the mode version, and it starts on a change of .changeset/*.md.",
+  title: "A release.yml that calls the build of the template has the job version, which also starts for a drift, its jobs publish and tag skip the mode version, and it starts on a change of .changeset/*.md.",
   reason:
     'From 2026-11-29, the build of the template packs nothing while a changeset waits (the mode "version"). A release.yml with no job version then fails its publish ("Artifact not found for name: release") and opens no pull request "Version the packages", so the repository releases nothing. On 2026-11-30, 48 callers had this form, and three had a changeset that waited.',
-  fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag, and add ".changeset/*.md" to the paths of on.push.',
+  fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag, add ".changeset/*.md" to the paths of on.push, and let the condition of the job version also start on needs.build.outputs.drift.',
   sources: [{ repo: "private", rule: "release-mode", doc: "a decision of 2026-11-30 (the guidebook release failure of 01:05Z)" }],
   options: {},
   check(context) {
@@ -193,9 +219,12 @@ export const releaseModeRule: Rule = {
     if (!callsReleaseBuild(text)) return { skipped: "release.yml calls no reusable-release-build.yml of the template" };
     const added = addReleaseMode(text);
     if (added.reason === undefined && added.text === text) return [];
-    const message = hasReleaseMode(text)
-      ? `${RELEASE} does not start on a change of .changeset/*.md: a merged changeset opens no pull request "Version the packages" until a package.json changes.`
-      : `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`;
+    const noDrift = hasReleaseMode(text) && !text.includes("needs.build.outputs.drift") && added.text.includes("needs.build.outputs.drift");
+    const message = !hasReleaseMode(text)
+      ? `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`
+      : noDrift
+        ? `${RELEASE}: the job "version" does not start for a drift (needs.build.outputs.drift), so a lock file update of Renovate waits for a person to add a changeset.`
+        : `${RELEASE} does not start on a change of .changeset/*.md: a merged changeset opens no pull request "Version the packages" until a package.json changes.`;
     const breaks: Break[] = [
       {
         file: RELEASE,

@@ -92,6 +92,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node "$RUNNER_TEMP/release-template/scripts/release/version-pr.ts" head
+      # The build job of the same run uploads the artifact release-drift when it finds a drift (scripts/release/drift.ts).
+      # In the mode version there is no such artifact, and the step finds none.
+      - name: The drift list of the build
+        id: drift-list
+        if: steps.head.outputs.head == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-drift
+          path: ${{ runner.temp }}/drift
+          merge-multiple: true
+      - name: The patch changeset of a drift
+        if: steps.head.outputs.head == 'true'
+        env:
+          RELEASE_REPO: ${{ github.workspace }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/drift/drift.txt" ]; then echo "No drift."; exit 0; fi
+          node "$RUNNER_TEMP/release-template/scripts/release/drift.ts" $(cat "$RUNNER_TEMP/drift/drift.txt")
       - name: Make the token of the App
         id: app
         if: steps.head.outputs.head == 'true' && inputs.app-id != ''

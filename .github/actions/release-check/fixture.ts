@@ -11,7 +11,12 @@
 //   greater             README.md changes, and the version is the next patch. The check passes.
 //   none                The package is private: no published package. The check passes with a notice.
 //   changesets-pending  Changesets, and a changeset raises the package. README.md changes. The check passes.
-//   changesets-missing  Changesets, and no changeset. README.md changes. The check fails.
+//   changesets-missing  Changesets, and no changeset. README.md changes, and the pull request changes it. The check fails.
+//   changesets-drift    Changesets, and no changeset. README.md changes, but the pull request changes only pnpm-lock.yaml:
+//                       a drift (scripts/release/drift.ts). The check passes, with the package in its output drift.
+//
+// For the two last cases, the script also writes the changed paths of the pull request to GITHUB_OUTPUT (changed), for
+// the input changed-paths of the action.
 //
 // After the script, "pnpm install --lockfile-only" in the folder writes the lockfile.
 
@@ -20,7 +25,7 @@ import { dirname, join } from "node:path";
 import { tarballFiles } from "../../../scripts/release/unchanged.ts";
 
 const NAME = "@mark1russell7/boundaries";
-const CASES = ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing"];
+const CASES = ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing", "changesets-drift"];
 
 const [kind, folder] = process.argv.slice(2);
 if (kind === undefined || folder === undefined || !CASES.includes(kind)) {
@@ -93,5 +98,6 @@ if (kind.startsWith("changesets-")) {
 }
 
 const output = process.env["GITHUB_OUTPUT"];
-if (output) appendFileSync(output, `name=${NAME}\nversion=${version}\n`);
+const changed = kind === "changesets-missing" ? "packages/boundaries/README.md" : kind === "changesets-drift" ? "pnpm-lock.yaml" : "";
+if (output) appendFileSync(output, `name=${NAME}\nversion=${version}\nchanged=${changed}\n`);
 process.stdout.write(`${kind}: ${NAME}@${version} in ${folder}\n`);

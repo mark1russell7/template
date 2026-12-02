@@ -53,11 +53,19 @@ function bare(condition: string | undefined): string | undefined {
 /** A condition on the mode, as a part of a condition with "&&". */
 const MODE_PART = /^(?:steps\.mode\.outputs\.mode|needs\.build\.outputs\.mode) (==|!=) '(publish|version)'$/u;
 
+/** The condition of the job version: the mode version, or a drift of the build (scripts/release/drift.ts). */
+const DRIFT_PART = "(needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '')";
+
 /**
  * This function splits a condition at its "&&" into the parts on the mode and the other parts. It gives the value of
- * the parts on the mode for a mode, and the other parts as one condition: the condition before the mode.
+ * the parts on the mode for a mode, and the other parts as one condition: the condition before the mode. `drift` is the
+ * output drift of the build: true when it names a package.
  */
-function splitMode(condition: string | undefined, mode: "publish" | "version"): { runs: boolean; rest: string | undefined } {
+function splitMode(
+  condition: string | undefined,
+  mode: "publish" | "version",
+  drift = false,
+): { runs: boolean; rest: string | undefined } {
   const text = bare(condition);
   if (text === undefined) return { runs: true, rest: undefined };
   const parts = text.split(" && ");
@@ -65,7 +73,8 @@ function splitMode(condition: string | undefined, mode: "publish" | "version"): 
   const rest: string[] = [];
   for (const part of parts) {
     const match = MODE_PART.exec(part);
-    if (match) runs &&= match[1] === "==" ? match[2] === mode : match[2] !== mode;
+    if (part === DRIFT_PART) runs &&= mode === "version" || drift;
+    else if (match) runs &&= match[1] === "==" ? match[2] === mode : match[2] !== mode;
     else {
       assert.ok(!part.includes(".mode"), `The part "${part}" names the mode in a form that the test does not read.`);
       rest.push(part);
@@ -104,7 +113,7 @@ describe("reusable-release-build.yml in the two modes", () => {
     // The conditions other than the mode: only the input after-pack, as before the mode.
     assert.deepEqual(
       publish.filter((step) => step.rest !== undefined).map((step) => `${step.key}: ${String(step.rest)}`),
-      ["After the pack: inputs.after-pack != ''"],
+      ["The drift list: steps.pack.outputs.drift != ''", "After the pack: inputs.after-pack != ''"],
     );
     // The steps of the release: the install, the build, the pack, the plan of the tags, and the two uploads.
     const text = steps.slice(modeIndex + 1).map((step) => `${step.uses ?? ""} ${step.run ?? ""}`).join("\n");
@@ -143,11 +152,12 @@ describe("release.yml in the two modes", () => {
     for (const name of ["publish", "tag"]) assert.equal(splitMode(release.jobs[name]?.if, "version").runs, false, `The job ${name}.`);
   });
 
-  it("starts the job version only in the mode version, after the build", () => {
+  it("starts the job version in the mode version, or in the mode publish after a drift, after the build", () => {
     const version = release.jobs["version"];
     assert.equal(version?.needs, "build");
     assert.deepEqual(splitMode(version?.if, "version"), { runs: true, rest: before });
     assert.equal(splitMode(version?.if, "publish").runs, false);
+    assert.equal(splitMode(version?.if, "publish", true).runs, true);
   });
 
   it("gives pull-requests: write only to the job version, and id-token only to the job publish", () => {
@@ -173,7 +183,7 @@ describe("release.yml in the two modes", () => {
   });
 
   it("starts on the files of a version and on the changesets", () => {
-    assert.deepEqual(release.on.push?.paths, ["package.json", "packages/*/package.json", ".changeset/*.md"]);
+    assert.deepEqual(release.on.push?.paths, ["package.json", "packages/*/package.json", ".changeset/*.md", "pnpm-lock.yaml"]);
   });
 });
 

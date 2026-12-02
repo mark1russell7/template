@@ -105,7 +105,9 @@ describe("addReleaseMode", () => {
   it("gives an old release.yml the job version and the mode in publish and tag", () => {
     const text = expectChanged(addReleaseMode(OLD));
     const version = job(text, "version");
-    expect(version).toContain("    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.mode == 'version' }}");
+    expect(version).toContain(
+      "    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}",
+    );
     expect(version).toContain(`    uses: mark1russell7/template/.github/workflows/reusable-release-version.yml@${SHA} # main`);
     expect(version).toContain("      app-id: ${{ vars.VERSION_PR_APP_ID }}");
     expect(version).toContain("      app-key: ${{ secrets.VERSION_PR_APP_KEY }}");
@@ -124,6 +126,19 @@ describe("addReleaseMode", () => {
     expect(publish[publish.indexOf("    needs: build") + 1]).toBe("    if: ${{ success() && needs.build.outputs.mode != 'version' }}");
     expect(expectChanged(addReleaseMode(text))).toBe(text);
     expect(expectReason(plain.replace("    needs: build\n    runs-on", "    needs: other\n    runs-on"))).toMatch(/does not need the job build/u);
+  });
+
+  it("gives an old condition of the job version the output drift, once, and leaves a different form", () => {
+    const once = expectChanged(addReleaseMode(OLD));
+    const drift = "(needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}";
+    expect(ifOf(once, "version")).toContain(drift);
+    const old = once.replace(drift, "needs.build.outputs.mode == 'version' }}");
+    expect(old).not.toContain("needs.build.outputs.drift");
+    const fixed = expectChanged(addReleaseMode(old));
+    expect(fixed).toBe(once);
+    expect(expectChanged(addReleaseMode(fixed))).toBe(fixed);
+    const own = old.replace("needs.build.outputs.mode == 'version' }}", "needs.build.outputs.mode == 'version' && vars.RELEASE != 'off' }}");
+    expect(expectChanged(addReleaseMode(own))).toBe(own);
   });
 
   it("changes nothing on a second run", () => {

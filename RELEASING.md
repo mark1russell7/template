@@ -141,6 +141,24 @@ A repository with no `.changeset/config.json` always gets the mode `publish`. It
 
 The job `version` writes steps 3 and 4 at the top of the text of the version pull request. The Changesets action writes the text again at each update, and the job then adds the steps again. The start of the held checks needs `actions: write` in the caller job `version` of `release.yml`, next to `contents: write` and `pull-requests: write`.
 
+### Drift
+
+A drift is a package whose shipped files differ from npm at the same version, with no code change of a person. A dependency or tool update causes it. For example, the lock file update of Renovate in vex PR 434 (12-02) gave the bundler new chunk names. Before `scripts/release/drift.ts`, the release check failed on each such pull request until a person added a changeset.
+
+- The release check of a pull request gives a note for a drift. The pull request must change no file of the package other than its dependency files (CI.md, "The release check of a pull request").
+- In the mode `publish`, the build job of a repository with Changesets writes the drift packages to its output `drift`. The run publishes the other new versions as usual.
+- The job `version` then also starts. It reads the drift list from the artifact `release-drift` of the build job. It writes `.changeset/release-drift.md` with a patch for each drift package, and the version pull request carries the patch versions. Its merge publishes them.
+- A repository without Changesets has no version step. There a drift still stops the release: set a greater version.
+- `pnpm-lock.yaml` is in the `paths` of `release.yml`, so the merge of a lock file update starts the release run that finds the drift.
+
+The caller job `version` of `release.yml` needs one change for a drift: its condition. The conventions rule `release-mode` makes it (`conventions fix`). The condition is safe at each pin of the template, because an older build job gives no output `drift`:
+
+```yaml
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.mode == 'version' || needs.build.outputs.drift != '') }}
+```
+
+Without it, the build job gives a warning for a drift, and the drift waits for the next changeset of its package.
+
 ### The job version
 
 The job `version` of `release.yml` uses `reusable-release-version.yml` of the template. Its steps are in that file.

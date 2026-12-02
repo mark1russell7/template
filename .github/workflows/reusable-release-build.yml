@@ -57,6 +57,9 @@ on:
       mode:
         description: '"publish" when the job packed the versions for the publish job. "version" when changesets wait: the job packed nothing, and reusable-release-version.yml opens the version pull request.'
         value: ${{ jobs.pack.outputs.mode }}
+      drift:
+        description: The drift packages of a repository with Changesets (scripts/release/drift.ts), separated by spaces, or empty. Their shipped files differ from npm at the same version. reusable-release-version.yml writes a patch changeset for them.
+        value: ${{ jobs.pack.outputs.drift }}
 
 jobs:
   pack:
@@ -68,6 +71,7 @@ jobs:
     outputs:
       after-pack: ${{ toJSON(steps.after-pack.outputs) }}
       mode: ${{ steps.mode.outputs.mode }}
+      drift: ${{ steps.pack.outputs.drift }}
     steps:
       # The first step, before the checkout: a release publishes only a commit on main. The GitHub
       # compare API (main...<commit>) gives "identical" for the head of main and "behind" for an
@@ -156,10 +160,33 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-      - if: steps.mode.outputs.mode == 'publish'
-        run: node "$RUNNER_TEMP/release-template/scripts/release/pack.ts" "$RUNNER_TEMP/release"
+      - name: Pack
+        id: pack
+        if: steps.mode.outputs.mode == 'publish'
+        shell: bash
         env:
           RELEASE_REPO: ${{ github.workspace }}
+        run: |
+          # With Changesets, a drift (drift.ts) does not stop the run: the job "version" writes a patch changeset for it.
+          if [ -f .changeset/config.json ]; then export RELEASE_DRIFT_FILE="$RUNNER_TEMP/drift.txt"; fi
+          node "$RUNNER_TEMP/release-template/scripts/release/pack.ts" "$RUNNER_TEMP/release"
+          if [ -s "$RUNNER_TEMP/drift.txt" ]; then
+            names=$(paste -sd ' ' "$RUNNER_TEMP/drift.txt")
+            echo "drift=$names" >> "$GITHUB_OUTPUT"
+            # A release.yml from before 12-02 starts no job version for a drift (RELEASING.md, Drift).
+            echo "::warning title=Drift::The shipped files of $names differ from npm at the same version, with no code change. The job version writes a patch changeset for them. Its condition in release.yml must read needs.build.outputs.drift (RELEASING.md, Drift)."
+            echo "Drift: $names. The job version writes a patch changeset for them (RELEASING.md, Drift)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # The drift list goes to the job version as the artifact release-drift, not as an input: a release.yml then needs
+      # only the condition of the job version, and an older pin of reusable-release-version.yml stays valid.
+      - name: The drift list
+        if: steps.mode.outputs.mode == 'publish' && steps.pack.outputs.drift != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-drift
+          path: ${{ runner.temp }}/drift.txt
+          if-no-files-found: error
+          retention-days: 7
       # The tag, the prerelease flag and the release text of each published package, for the tag job
       - if: steps.mode.outputs.mode == 'publish'
         run: node "$RUNNER_TEMP/release-template/scripts/release/tags.ts" "$RUNNER_TEMP/tags.json"

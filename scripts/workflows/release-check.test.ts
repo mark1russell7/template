@@ -80,7 +80,7 @@ describe("the release check", () => {
     const tests = read(".github/workflows/actions-test.yml");
     const fixture = read(".github/actions/release-check/fixture.ts");
     const cases = /const CASES = \[([^\]]+)\]/u.exec(fixture)?.[1]?.match(/[a-z-]+/gu) ?? [];
-    assert.deepEqual(cases, ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing"]);
+    assert.deepEqual(cases, ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing", "changesets-drift"]);
     assert.match(jobText(tests, "release-check"), new RegExp(`case: \\[${cases.join(", ")}\\]`, "u"));
     assert.match(jobText(tests, "actions-ok"), /needs: \[[^\]]*\brelease-check\b[^\]]*\]/u);
   });

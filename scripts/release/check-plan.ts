@@ -12,6 +12,9 @@
 //            package. The version step of Changesets raises these versions later, so pack.ts (RELEASE_PENDING)
 //            gives a note, not an error, for a shipped change of them. A shipped change of a different package at
 //            a version on npm fails: no step raises its version. An empty changeset raises no version.
+//   changesets true when the repository uses Changesets. Then the check allows a drift (drift.ts): a shipped change
+//            of a package that the pull request changes only in its dependency files passes with a note, because
+//            the release run of main writes a patch changeset for it.
 //
 // The script writes "run", "pending" and "notice" to GITHUB_OUTPUT, and the notice to the log. A changeset that
 // Changesets cannot read stops the check with an error: the version step fails on it too.
@@ -32,6 +35,7 @@ export interface PendingChangesets {
 /** The decision of the check, before the install. */
 export interface Plan {
   readonly run: boolean;
+  readonly changesets: boolean;
   readonly pending: readonly string[];
   readonly notice: string;
 }
@@ -93,28 +97,33 @@ export function plan(repo: string): Plan {
   if (packages.length === 0) {
     return {
       run: false,
+      changesets: false,
       pending: [],
       notice: "This repository has no published package, so its release publishes nothing. The release check passes.",
     };
   }
   const names = packages.map(({ manifest }) => manifest.name);
   const changesets = pendingChangesets(repo, names);
-  if (changesets === undefined) return { run: true, pending: [], notice: "" };
+  if (changesets === undefined) return { run: true, changesets: false, pending: [], notice: "" };
   const pending = changesets.raised.filter((name) => names.includes(name));
   if (pending.length === 0) {
     return {
       run: true,
+      changesets: true,
       pending,
       notice:
-        "This repository uses Changesets, and no changeset raises a version. A shipped change at a version on npm fails the check. Add a changeset that names its package.",
+        "This repository uses Changesets, and no changeset raises a version. A shipped change at a version on npm fails the check, " +
+        "except a drift: a pull request that changes only the dependency files of the package. Add a changeset that names its package.",
     };
   }
   return {
     run: true,
+    changesets: true,
     pending,
     notice:
       `This repository uses Changesets. ${changesets.files.length} pending changesets raise the version of ${pending.length} published packages later: ` +
-      `${listNames(pending)}. A shipped change of these packages passes. A shipped change of a different package at a version on npm fails.`,
+      `${listNames(pending)}. A shipped change of these packages passes. A shipped change of a different package at a version on npm fails, ` +
+      "except a drift: a pull request that changes only the dependency files of the package.",
   };
 }
 
@@ -130,7 +139,7 @@ export function main(repo: string = root, env: Readonly<Record<string, string | 
   if (result.notice) process.stdout.write(`::notice title=Release check::${result.notice}\n`);
   else process.stdout.write("The release check starts the release build.\n");
   const output = env["GITHUB_OUTPUT"];
-  if (output) appendFileSync(output, `run=${result.run}\npending=${result.pending.join(" ")}\nnotice=${result.notice}\n`);
+  if (output) appendFileSync(output, `run=${result.run}\nchangesets=${result.changesets}\npending=${result.pending.join(" ")}\nnotice=${result.notice}\n`);
   return 0;
 }
 
