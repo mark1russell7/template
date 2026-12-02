@@ -17,7 +17,7 @@ import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } fro
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
-import { serve } from "./serve.ts";
+import { parseHeader, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -67,6 +67,11 @@ export interface CheckOptions {
   offline?: boolean | undefined;
   /** The size budgets of the files of `out` (`checkBudgets`). A file over its limit, or a budget with no file, fails the check. It needs `out`. */
   budgets?: readonly Budget[] | undefined;
+  /**
+   * The headers that the server of `out` adds to each file, by name in lower case. Give the content security policy of the live
+   * host here, so the check finds a page that the policy breaks. It needs `out`.
+   */
+  headers?: Readonly<Record<string, string>> | undefined;
   /**
    * What a text with the shape of an error outside an error view does (`bare-errors.ts`). `fail` fails the view. `report`, the
    * default, gives the text in `bareErrors` of the view, and the view does not fail.
@@ -234,7 +239,8 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   if (budgetList.length > 0 && options.out === undefined) throw new Error("a size budget needs out: it reads the files of the folder");
   const budgets = options.out === undefined || budgetList.length === 0 ? undefined : checkBudgets(options.out, budgetList);
   for (const budget of budgets ?? []) log(budgetLine(budget));
-  const server = options.out !== undefined ? await serve(options.out, options.base ?? "/") : undefined;
+  if (options.headers !== undefined && Object.keys(options.headers).length > 0 && options.out === undefined) throw new Error("headers need out: only the server of the folder sends them");
+  const server = options.out !== undefined ? await serve(options.out, options.base ?? "/", options.headers) : undefined;
   const views: ViewResult[] = [];
   let homeUrl: URL;
   let browser: Browser | undefined;
@@ -373,11 +379,17 @@ async function offlineReady(page: Page, home: string, timeoutMs: number): Promis
  * A script that each page starts before its own scripts. A script or a style sheet that does not load fires `error` on its
  * element. This script writes that event as a console error. Thus a module script whose imports do not load is a problem too.
  * Such a script throws no exception. Its failed request can go to another origin, for example `node:perf_hooks` in a page bundle.
+ * The script also writes each refusal of the content security policy of the page as a console error. A page that catches the
+ * refused request shows no exception, so the refusal is the only sign of the fault.
  */
 export const LOAD_WATCH = `addEventListener("error", (event) => {
   const element = event.target;
   if (!(element instanceof HTMLScriptElement || element instanceof HTMLLinkElement)) return;
   console.error("failed to load " + element.tagName.toLowerCase() + ": " + (element.getAttribute("src") ?? element.getAttribute("href") ?? "(inline)"));
+}, true);
+addEventListener("securitypolicyviolation", (event) => {
+  const verb = event.disposition === "report" ? "the report-only content security policy reports " : "the content security policy refused ";
+  console.error(verb + (event.blockedURI || "(inline)") + " (" + event.effectiveDirective + ")");
 }, true);`;
 
 /** This expression reads the pattern of the paths that other sites of the origin serve. An empty text means no pattern. */
@@ -629,6 +641,11 @@ Options:
                        file of the glob fails the check when its gzip size is over the size. A
                        glob with no file fails too. The unit is B, kB or MB (default kB). Give
                        the option one time for each budget. It needs --out.
+  --header <name: value>
+                       A header that the server of --out adds to each file, for example
+                       "content-security-policy: default-src 'self'". Give the policy of the
+                       live host, so the check finds a page that the policy breaks. Give the
+                       option one time for each header. It needs --out.
   --bare-errors <mode> fail: an error text outside an error view fails the view. report: the
                        check reports it only. Default: the field sitePages.bareErrors of the
                        package.json in the working folder, else report.
@@ -661,6 +678,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "call-limit": { type: "string" },
         offline: { type: "boolean" },
         budget: { type: "string", multiple: true },
+        header: { type: "string", multiple: true },
         "bare-errors": { type: "string" },
         help: { type: "boolean" },
       },
@@ -690,6 +708,13 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     budgets.push(budget);
   }
   if (budgets.length > 0 && out === undefined) return usage("--budget needs --out: the check reads the files of the folder");
+  const headers: Record<string, string> = {};
+  for (const entry of (values["header"] as string[] | undefined) ?? []) {
+    const header = parseHeader(entry);
+    if (header instanceof Error) return usage(header.message);
+    headers[header[0]] = header[1];
+  }
+  if (Object.keys(headers).length > 0 && out === undefined) return usage("--header needs --out: only the server of the folder sends it");
   const widths = list("widths", "360,400,1280").map(Number);
   if (widths.length === 0 || widths.some((width) => !Number.isInteger(width) || width < 200 || width > 4000)) return usage("--widths must be whole numbers from 200 to 4000");
   const schemes = list("schemes", "light,dark");
@@ -770,6 +795,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     callMs,
     offline: values["offline"] === true,
     budgets,
+    headers,
     bareErrors: bareErrors as BareErrorMode,
     log: (line) => io.stdout(`${line}\n`),
   });
