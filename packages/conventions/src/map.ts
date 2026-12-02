@@ -507,12 +507,13 @@ export const HOMES: readonly Home[] = [
   {
     area: "reactive-ui",
     title: "Reactive expressions and rendering by type",
-    covers: "the reactive node store and expressions of render, its viewer; splay renders any data with a viewer for each type",
+    covers:
+      "the reactive node store and expressions of render, its viewer; splay renders any data with a viewer for each type; the context pool: the action ring of a node (the actions of each type as a tree of data, one ring for each level with a back circle, the open path, the parent chain, the geometry of the ring, its styles watch, bar and standard), with no framework in its core",
     packages: ["@mark1russell7/render-dsl", "@mark1russell7/render-node", "@mark1russell7/splay"],
     repo: "mark1russell7/render",
     state: "published",
-    words: ["reactive", "signal", "subscription", "viewer", "render", "react"],
-    note: "@mark1russell7/splay is in mark1russell7/splay.",
+    words: ["reactive", "signal", "subscription", "viewer", "render", "react", "context pool", "action ring", "radial menu", "context menu"],
+    note: "@mark1russell7/splay is in mark1russell7/splay. The context pool is planned as the package @mark1russell7/render-context-pool in mark1russell7/render.",
   },
   {
     area: "browser-monitoring",
