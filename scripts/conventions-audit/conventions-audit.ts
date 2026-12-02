@@ -96,8 +96,8 @@ export function scriptRunsCheck(scripts: Readonly<Record<string, string>>, name:
 }
 
 /**
- * This function tells if a shell script of a step runs the full check: a direct `conventions check`, a start of a
- * script that runs it, or a loop over script names that has one such name (`for script in lint check:conventions`).
+ * This function tells if a shell script of a step runs the full check. Three forms count: a direct `conventions check`,
+ * a start of a script that runs it, and a loop over script names with one such name (`for script in lint check:conventions`).
  */
 export function runRunsCheck(run: string, scripts: Readonly<Record<string, string>>): boolean {
   const code = codeOf(run);
@@ -122,8 +122,18 @@ function localCall(job: ParsedJob): string | undefined {
   return job.uses.startsWith(marker) ? job.uses.slice(marker.length) : undefined;
 }
 
+/**
+ * This function tells if a job calls the shared CI. A local call in the repository of the shared CI
+ * (`./.github/workflows/reusable-ci.yml` in the template) is the same workflow.
+ */
+export function callsSharedCi(job: ParsedJob, repo: string): boolean {
+  const called = job.uses.startsWith("./") ? `${repo}/${job.uses.slice(2)}` : job.uses;
+  return called.toLowerCase() === SHARED_CI.toLowerCase();
+}
+
 /** This function gives the jobs of a workflow that run the full check, also through the workflows of the repository that they call. */
 function checkJobs(
+  repo: string,
   workflow: ParsedWorkflow,
   byFile: ReadonlyMap<string, ParsedWorkflow>,
   scripts: Readonly<Record<string, string>>,
@@ -134,12 +144,13 @@ function checkJobs(
   for (const job of workflow.jobs) {
     const label = `${workflow.file} / ${job.id}`;
     if (job.if.trim() === "false") continue;
-    if (job.uses === SHARED_CI && sharedCiRunsCheck(job, scripts, defaultScripts)) out.push(label);
-    else if (job.steps.some((step) => step.if.trim() !== "false" && runRunsCheck(step.run, scripts))) out.push(label);
+    if (callsSharedCi(job, repo)) {
+      if (sharedCiRunsCheck(job, scripts, defaultScripts)) out.push(label);
+    } else if (job.steps.some((step) => step.if.trim() !== "false" && runRunsCheck(step.run, scripts))) out.push(label);
     else {
       const called = localCall(job);
       const target = called === undefined ? undefined : byFile.get(called);
-      if (target !== undefined && !seen.has(target.file) && checkJobs(target, byFile, scripts, defaultScripts, new Set([...seen, target.file])).length > 0) out.push(`${label} (${target.file})`);
+      if (target !== undefined && !seen.has(target.file) && checkJobs(repo, target, byFile, scripts, defaultScripts, new Set([...seen, target.file])).length > 0) out.push(`${label} (${target.file})`);
     }
   }
   return out;
@@ -193,7 +204,7 @@ export function judge(facts: RepoFacts, defaultScripts: string, exceptions: read
   const faults = workflows.flatMap((each) => each.faults.map((fault) => `${each.file}:${String(fault.line)}: ${fault.message}`));
   const runs = workflows
     .filter((each) => each.triggers.some((event) => CHANGE_EVENTS.includes(event)))
-    .flatMap((each) => checkJobs(each, byFile, scripts, defaultScripts, new Set([each.file])));
+    .flatMap((each) => checkJobs(facts.repo, each, byFile, scripts, defaultScripts, new Set([each.file])));
   const deps = { ...(isObject(pkg["dependencies"]) ? pkg["dependencies"] : {}), ...(isObject(pkg["devDependencies"]) ? pkg["devDependencies"] : {}) };
   const script = scripts[CHECK_SCRIPT] ?? null;
   const verdict: Verdict =
