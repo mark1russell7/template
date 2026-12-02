@@ -902,7 +902,7 @@ jobs:
       # The runners are shared by all repositories of the account (the rule runner-budget)
       max-parallel: 3
       matrix:
-        case: [same, changed, greater, none, changesets-pending, changesets-missing]
+        case: [same, changed, greater, none, changesets-pending, changesets-missing, changesets-drift]
     defaults:
       run:
         shell: bash
@@ -932,6 +932,8 @@ jobs:
           working-directory: fixture
           # The test repository has no release runs. A release run of the template must not hold the case.
           wait-minutes: "0"
+          # The changed paths of the case, not of the pull request of the template (fixture.ts)
+          changed-paths: ${{ steps.fixture.outputs.changed }}
       - name: The outcome, the message and the outputs
         env:
           CASE: ${{ matrix.case }}
@@ -940,10 +942,11 @@ jobs:
           RUN: ${{ steps.check.outputs.run }}
           PENDING: ${{ steps.check.outputs.pending }}
           NOTICE: ${{ steps.check.outputs.notice }}
+          DRIFT: ${{ steps.check.outputs.drift }}
           NAME: ${{ steps.fixture.outputs.name }}
           VERSION: ${{ steps.fixture.outputs.version }}
         run: |
-          printf 'case: %s\noutcome: %s\nrun: %s\npending: %s\nnotice: %s\nmessage:\n%s\n' "$CASE" "$OUTCOME" "$RUN" "$PENDING" "$NOTICE" "$MESSAGE"
+          printf 'case: %s\noutcome: %s\nrun: %s\npending: %s\ndrift: %s\nnotice: %s\nmessage:\n%s\n' "$CASE" "$OUTCOME" "$RUN" "$PENDING" "$DRIFT" "$NOTICE" "$MESSAGE"
           fail() { echo "::error title=release-check ($CASE)::$1"; exit 1; }
           case "$CASE" in
             changed|changesets-missing)
@@ -951,6 +954,7 @@ jobs:
               [[ "$MESSAGE" == *"The release skips a version that is on npm"* ]] || fail "The message does not have the first line of pack.ts."
               [[ "$MESSAGE" == *"$NAME@$VERSION is on npm"* ]] || fail "The message does not name $NAME@$VERSION."
               [[ "$MESSAGE" == *"README.md (changed)"* ]] || fail "The message does not name the file README.md."
+              [ -z "$DRIFT" ] || fail "The expected drift is empty."
               ;;
             *)
               [ "$OUTCOME" = success ] || fail "The expected outcome is success, but the outcome is $OUTCOME."
@@ -966,9 +970,10 @@ jobs:
               [ "$RUN" = true ] && [ "$PENDING" = "$NAME" ] || fail "The expected pending is $NAME."
               [[ "$NOTICE" == *"uses Changesets"* ]] || fail "The notice does not name Changesets."
               ;;
-            changesets-missing)
+            changesets-missing|changesets-drift)
               [ "$RUN" = true ] && [ -z "$PENDING" ] || fail "The expected pending is empty."
               [[ "$NOTICE" == *"no changeset raises a version"* ]] || fail "The notice does not say that no changeset raises a version."
+              if [ "$CASE" = changesets-drift ]; then [ "$DRIFT" = "$NAME" ] || fail "The expected drift is $NAME."; fi
               ;;
             *)
               [ "$RUN" = true ] && [ -z "$PENDING" ] && [ -z "$NOTICE" ] || fail "The expected run is true, with no pending package and no notice."
