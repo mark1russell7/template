@@ -13,6 +13,7 @@ import {
   flatBranchName,
   nextText,
   parseArgs,
+  openVersions,
   prTitle,
   releaseBlockers,
   replacePins,
@@ -160,7 +161,7 @@ test("changesVersion() finds a changed version field, and a package.json without
   assert.equal(changesVersion([]), false);
 });
 
-test("releaseBlockers() names each version pull request and each active release run", () => {
+test("openVersions() names each version pull request, and releaseBlockers() names each active release run", () => {
   const pulls = [
     { number: 1, head: "changeset-release/main", url: "u1" },
     { number: 2, head: "release/1.2.0", url: "u2" },
@@ -170,24 +171,24 @@ test("releaseBlockers() names each version pull request and each active release 
   ];
   const files: Readonly<Record<number, readonly PullFile[]>> = { 3: [{ filename: "package.json", patch: '+  "version": "2.0.0",' }], 4: [{ filename: "package.json", patch: '+    "tsx": "^4.23.16"' }] };
   const asked: number[] = [];
-  const reasons = releaseBlockers({
+  const reasons = openVersions({
     pulls,
     filesOf: (number) => {
       asked.push(number);
       return files[number] ?? [];
     },
-    runs: [{ status: "in_progress", url: "r1" }],
     ownBranch: branchName(TARGET),
   });
+  assert.deepEqual(releaseBlockers({ runs: [{ status: "in_progress", url: "r1" }] }), ["a run of release.yml is in progress: r1"]);
   assert.deepEqual(reasons, [
-    "a run of release.yml is in progress: r1",
     "the open pull request #1 is on the version branch changeset-release/main: u1",
     "the open pull request #2 is on the version branch release/1.2.0: u2",
     "the open pull request #3 changes the version of a package.json: u3",
   ]);
   // A version branch needs no files. The pull request of this script does not count.
   assert.deepEqual(asked, [3, 4]);
-  assert.deepEqual(releaseBlockers({ pulls: [], filesOf: () => [], runs: [] }), []);
+  assert.deepEqual(releaseBlockers({ runs: [] }), []);
+  assert.deepEqual(openVersions({ pulls: [], filesOf: () => [] }), []);
 });
 
 test("bumpRepo() makes a branch, commits the new release.yml and opens the pull request", () => {
@@ -261,19 +262,21 @@ test("bumpRepo() moves only the old pins", () => {
   assert.equal(Buffer.from(put.content ?? "", "base64").toString("utf8"), workflow(TARGET, TARGET, TARGET));
 });
 
-test("bumpRepo() refuses a repository where a release can start, and changes nothing", () => {
+test("bumpRepo() refuses a repository with an open release run, and changes nothing", () => {
+  const gh = github({ runs: [{ status: "queued", url: "run-url" }] });
+  const result = bumpRepo(REPO, { target: TARGET }, gh.run);
+  assert.equal(result.result, "refused");
+  assert.match(result.text, /a release is open.*run-url/);
+  assert.deepEqual(gh.writes(), []);
+});
+
+test("bumpRepo() continues past an open version pull request", () => {
+  // A version that merges after the change has the new workflow files, so GitHub accepts its tag.
   const cases = [
-    { runs: [{ status: "queued", url: "run-url" }] },
     { pulls: [{ number: 9, head: "changeset-release/main", url: "pr-url" }] },
     { pulls: [{ number: 9, head: "bump", url: "pr-url" }], files: { 9: [{ filename: "packages/x/package.json", patch: '-  "version": "0.1.0",\n+  "version": "0.2.0",' }] } },
   ];
-  for (const state of cases) {
-    const gh = github(state);
-    const result = bumpRepo(REPO, { target: TARGET }, gh.run);
-    assert.equal(result.result, "refused");
-    assert.match(result.text, /a release can start/);
-    assert.deepEqual(gh.writes(), []);
-  }
+  for (const state of cases) assert.equal(bumpRepo(REPO, { target: TARGET }, github(state).run).result, "opened");
 });
 
 test("bumpRepo() continues past a pull request that changes only dependencies", () => {
@@ -399,16 +402,13 @@ test("parseArgs() reads --file as the path of a workflow, and refuses a value th
   assert.match(parseArgs(["--file"]).error ?? "", /needs a value/);
 });
 
-test("bumpRepo() counts no release run in a repository without release.yml, and still refuses a version pull request", () => {
+test("bumpRepo() counts no release run in a repository without release.yml", () => {
   const path = ".github/workflows/ai-review.yml";
   const text = `jobs:\n  review:\n    uses: mark1russell7/template/.github/workflows/reusable-ai-review.yml@${OLD} # main\n`;
   const noRelease = { "actions/workflows/release.yml": "gh: Not Found (HTTP 404)" };
   assert.equal(bumpRepo(REPO, { target: TARGET, workflow: path }, github({ path, text, fail: noRelease }).run).result, "opened");
   const gh = github({ path, text, fail: noRelease, pulls: [{ number: 9, head: "changeset-release/main", url: "pr-url" }] });
-  const result = bumpRepo(REPO, { target: TARGET, workflow: path }, gh.run);
-  assert.equal(result.result, "refused");
-  assert.match(result.text, /version branch changeset-release\/main/);
-  assert.deepEqual(gh.writes(), []);
+  assert.equal(bumpRepo(REPO, { target: TARGET, workflow: path }, gh.run).result, "opened");
 });
 
 test("branchFolders() gives each folder of a branch name, and none for a name with no folder", () => {
