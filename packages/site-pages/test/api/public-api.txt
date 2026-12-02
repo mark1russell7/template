@@ -312,6 +312,7 @@ OFFLINE_STATES: build/chrome.d.ts#OFFLINE_STATES
 type OfflineFile: build/offline/index.d.ts#OfflineFile
 type OfflineIcon: build/offline/index.d.ts#OfflineIcon
 type OfflineState: build/chrome.d.ts#OfflineState
+PAGE_WAIT_MS: build/offline/index.d.ts#PAGE_WAIT_MS
 type PrecacheList: build/offline/index.d.ts#PrecacheList
 type PrecacheOptions: build/offline/index.d.ts#PrecacheOptions
 SERVICE_WORKER_FILE: build/offline/index.d.ts#SERVICE_WORKER_FILE
@@ -1694,6 +1695,9 @@ interface OfflineIcon {
   readonly purpose?: "any" | "maskable" | "monochrome" | undefined;
 }
 
+### build/offline/index.d.ts#PAGE_WAIT_MS
+export declare const PAGE_WAIT_MS: number;
+
 ### build/offline/index.d.ts#PrecacheList
 interface PrecacheList {
   readonly urls: readonly string[];
@@ -1715,6 +1719,7 @@ interface ServiceWorkerInput {
   readonly base: string;
   readonly cache: string;
   readonly urls: readonly string[];
+  readonly pageWaitMs?: number | undefined;
 }
 
 ### build/offline/index.d.ts#SiteOfflineConfig
@@ -1734,6 +1739,7 @@ interface SiteOfflineConfig {
 interface SiteOfflineOptions {
   readonly manifest: WebManifestOptions | false;
   readonly maxFileBytes?: number | undefined;
+  readonly pageWaitMs?: number | undefined;
   readonly exclude?: readonly RegExp[] | undefined;
   readonly onList?: ((list: PrecacheList & {
     readonly cache: string;

@@ -117,6 +117,9 @@ export function cachePrefix(base: string): string {
   return `site-offline ${offlineBase(base)} `;
 }
 
+/** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
+export const PAGE_WAIT_MS: number = 3000;
+
 /** The input of `serviceWorkerSource`. */
 export interface ServiceWorkerInput {
   /** The path of the site home, for example `/` or `/client/`. */
@@ -125,21 +128,29 @@ export interface ServiceWorkerInput {
   readonly cache: string;
   /** The URL paths that the worker keeps, from `precacheList`. */
   readonly urls: readonly string[];
+  /** The time in milliseconds that a navigation to a kept page waits for the network. The default is `PAGE_WAIT_MS`. */
+  readonly pageWaitMs?: number | undefined;
 }
 
 /**
- * This function gives the source of the service worker. The worker keeps each URL of the list when it installs. Then it
- * answers a request of a kept URL from the cache. A page of a folder (a path that ends with `/`) is its `index.html`.
+ * This function gives the source of the service worker. The worker keeps each URL of the list when it installs. A page of
+ * a folder (a path that ends with `/`) is its `index.html`.
+ *
+ * A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good
+ * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is
+ * slower than `pageWaitMs`. Another request of a kept URL gets the copy from the cache.
  *
  * A navigation to a URL that is not kept goes to the network. With no network, it gets the home page from the cache, with the
  * header `FALLBACK_HEADER`. The worker does not answer other requests, so they go to the network as usual.
  *
- * @throws RangeError when the cache name does not start with the prefix of the base
+ * @throws RangeError when the cache name does not start with the prefix of the base, or when `pageWaitMs` is not a positive number
  */
 export function serviceWorkerSource(input: ServiceWorkerInput): string {
   const base = offlineBase(input.base);
   const prefix = cachePrefix(base);
   if (!input.cache.startsWith(prefix)) throw new RangeError(`The cache name does not start with "${prefix}"`);
+  const wait = input.pageWaitMs ?? PAGE_WAIT_MS;
+  if (!(wait > 0) || !Number.isFinite(wait)) throw new RangeError("The wait of a page for the network is not a positive number");
   const start = `${base}index.html`;
   return `// The service worker of the offline copy of this site. @mark1russell7/site-pages/offline made it at the build.
 const CACHE = ${JSON.stringify(input.cache)};
@@ -148,6 +159,7 @@ const START = ${JSON.stringify(start)};
 const URLS = ${JSON.stringify(input.urls)};
 const KEPT = new Set(URLS);
 const FALLBACK = ${JSON.stringify(FALLBACK_HEADER)};
+const WAIT = ${JSON.stringify(wait)};
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -157,6 +169,32 @@ function marked(response) {
   const headers = new Headers(response.headers);
   headers.set(FALLBACK, "fallback");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function kept(key) {
+  return caches.open(CACHE).then((cache) => cache.match(key));
+}
+
+function home() {
+  return kept(START).then((copy) => (copy ? marked(copy) : Response.error()));
+}
+
+// A kept page: the network first, so the copy does not go old. A good answer replaces the copy. The clone comes before
+// the page reads the body. A failure, an error status or a slow network gives the kept copy.
+function freshPage(event, key) {
+  const network = fetch(event.request);
+  event.waitUntil(
+    network
+      .then((answer) => {
+        if (!answer.ok || answer.redirected) return undefined;
+        const copy = answer.clone();
+        return caches.open(CACHE).then((cache) => cache.put(key, copy));
+      })
+      .catch(() => undefined),
+  );
+  const answered = network.then((answer) => (answer.ok ? answer : kept(key).then((copy) => copy || answer)));
+  const late = new Promise((resolve) => setTimeout(resolve, WAIT)).then(() => kept(key).then((copy) => copy || network));
+  return Promise.race([answered, late]).catch(() => kept(key).then((copy) => copy || home()));
 }
 
 self.addEventListener("install", (event) => {
@@ -178,10 +216,12 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const key = keyOf(url);
-  if (KEPT.has(key)) {
-    event.respondWith(caches.open(CACHE).then((cache) => cache.match(key)).then((kept) => kept || fetch(request)));
+  if (KEPT.has(key) && request.mode === "navigate") {
+    event.respondWith(freshPage(event, key));
+  } else if (KEPT.has(key)) {
+    event.respondWith(kept(key).then((copy) => copy || fetch(request)));
   } else if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.open(CACHE).then((cache) => cache.match(START)).then((kept) => (kept ? marked(kept) : Response.error()))));
+    event.respondWith(fetch(request).catch(() => home()));
   }
 });
 `;

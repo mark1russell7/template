@@ -739,7 +739,11 @@ These files stay out of the cache:
 - each file larger than `maxFileBytes` (the default is 10 MiB),
 - each file that a pattern of `exclude` matches. A pattern examines the path from the root of the folder.
 
-The worker answers a request of a kept file from its cache. The path of a folder gives its `index.html`. A navigation to a page that the worker does not keep goes to the network. With no network, it gets the home page from the cache, with the header `x-site-offline: fallback`. The worker does not answer other requests.
+The worker answers a request of a kept file from its cache. The path of a folder gives its `index.html`.
+
+A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is slower than `pageWaitMs` (the default is 3 seconds).
+
+A navigation to a page that the worker does not keep goes to the network. With no network, it gets the home page from the cache, with the header `x-site-offline: fallback`. The worker does not answer other requests.
 
 The name of the cache has the base of the site and a SHA-256 hash of the kept files. A new build with a changed file gives a new name. The new worker then removes the old cache of the same base, and only that cache.
 
