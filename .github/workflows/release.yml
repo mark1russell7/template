@@ -12,7 +12,8 @@
 #             "Changesets"). The Changesets action opens or updates the pull request "Version the
 #             packages". It also starts in the mode "publish" when build found a drift
 #             (scripts/release/drift.ts): shipped files that differ from npm at the same version, with
-#             no code change. Then it writes a patch changeset for the drift packages first. This job runs code of the repository (the install and `changeset version`),
+#             no code change. Then it writes a patch changeset for the drift packages first. This job
+#             runs code of the repository (the install and `changeset version`),
 #             so it gets no OIDC token. Only this job holds "pull-requests: write".
 #   publish   The npm-publish action of the template: publishes each tarball whose version npm does
 #             not have. Only this job holds "id-token: write", and it runs no code of the

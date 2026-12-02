@@ -179,7 +179,8 @@ jobs:
           fi
       # The drift list goes to the job version as the artifact release-drift, not as an input: a release.yml then needs
       # only the condition of the job version, and an older pin of reusable-release-version.yml stays valid.
-      - if: steps.pack.outputs.drift != ''
+      - name: The drift list
+        if: steps.mode.outputs.mode == 'publish' && steps.pack.outputs.drift != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-drift
