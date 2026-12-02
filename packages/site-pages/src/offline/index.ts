@@ -17,6 +17,7 @@ export {
   MAX_FILE_BYTES,
   offlineBase,
   offlineCacheName,
+  PAGE_WAIT_MS,
   precacheList,
   registerScript,
   SERVICE_WORKER_FILE,

@@ -26,6 +26,8 @@ export interface SiteOfflineOptions {
   readonly manifest: WebManifestOptions | false;
   /** The limit of the size of one kept file. The default is `MAX_FILE_BYTES`. */
   readonly maxFileBytes?: number | undefined;
+  /** The time in milliseconds that a navigation to a kept page waits for the network. The default is `PAGE_WAIT_MS`. */
+  readonly pageWaitMs?: number | undefined;
   /** The patterns of the paths, from the root of the folder, that stay out of the cache. */
   readonly exclude?: readonly RegExp[] | undefined;
   /** This function gets the list of the kept files and of the files that stay out, after each build. */
@@ -97,7 +99,7 @@ export function siteOffline(options: SiteOfflineOptions): SiteOfflinePlugin {
       const kept = new Set(list.urls);
       const contents = files.filter((file) => kept.has(base() + file.path)).map((file) => ({ url: base() + file.path, content: readFileSync(file.file) }));
       const cache = offlineCacheName(base(), contents);
-      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls }));
+      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls, pageWaitMs: options.pageWaitMs }));
       config.logger?.info(`site-pages offline: the service worker keeps ${list.urls.length} files, and ${list.skipped.length} files stay out.`);
       options.onList?.({ ...list, cache });
     },

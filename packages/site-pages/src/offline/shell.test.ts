@@ -107,13 +107,26 @@ describe("offlineCacheName", () => {
 /** A cache of the fake worker: a map from the path of a URL to the body and headers of its answer. */
 type FakeCache = Map<string, Response>;
 
+/**
+ * The network of the fake worker. With `on: false`, each fetch fails. With `hang: true`, a fetch gives no answer.
+ * With `status`, each fetch gives that status.
+ */
+interface FakeNetwork {
+  on: boolean;
+  served: Record<string, string>;
+  hang?: boolean;
+  status?: number;
+}
+
 /** This function starts the source of a worker in a fake worker scope, with the given caches and network. */
-function startWorker(source: string, stores: Map<string, FakeCache>, network: { on: boolean; served: Record<string, string> }) {
+function startWorker(source: string, stores: Map<string, FakeCache>, network: FakeNetwork) {
   const origin = "https://example.test";
   const listeners = new Map<string, (event: unknown) => void>();
   const pathOf = (input: string | { url: string }) => new URL(typeof input === "string" ? input : input.url, origin).pathname;
   const fetch = async (input: string | { url: string }): Promise<Response> => {
     if (!network.on) throw new TypeError("Failed to fetch");
+    if (network.hang === true) return new Promise<Response>(() => undefined);
+    if (network.status !== undefined) return new Response("server error", { status: network.status });
     const body = network.served[pathOf(input)];
     return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
   };
@@ -126,6 +139,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: { 
       }
     },
     match: async (input: string) => store.get(pathOf(input))?.clone(),
+    put: async (input: string, answer: Response) => void store.set(pathOf(input), answer),
   });
   const caches = {
     open: async (name: string) => {
@@ -142,19 +156,26 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: { 
     skipWaiting: async () => void calls.push("skipWaiting"),
     clients: { claim: async () => void calls.push("claim") },
   };
-  new Script(source).runInContext(createContext({ self, caches, fetch, URL, Headers, Response, Set, Promise, JSON }));
+  new Script(source).runInContext(createContext({ self, caches, fetch, URL, Headers, Response, Set, Promise, JSON, setTimeout }));
   const lifecycle = async (type: "install" | "activate") => {
     const waits: Promise<unknown>[] = [];
     listeners.get(type)!({ waitUntil: (promise: Promise<unknown>) => waits.push(promise) });
     await Promise.all(waits);
   };
   /** This function sends a request to the worker. It gives the answer of the worker, or undefined when the worker does not answer. */
+  const pending: Promise<unknown>[] = [];
   const request = async (url: string, init: { method?: string; mode?: string } = {}): Promise<Response | undefined> => {
     let answer: Promise<Response> | undefined;
-    listeners.get("fetch")!({ request: { url: new URL(url, origin).href, method: init.method ?? "GET", mode: init.mode ?? "cors" }, respondWith: (promise: Promise<Response>) => (answer = promise) });
+    listeners.get("fetch")!({
+      request: { url: new URL(url, origin).href, method: init.method ?? "GET", mode: init.mode ?? "cors" },
+      respondWith: (promise: Promise<Response>) => (answer = promise),
+      waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
+    });
     return answer === undefined ? undefined : await answer;
   };
-  return { lifecycle, request, calls };
+  /** This function waits for the work of `waitUntil` of each fetch event, for example a write to the cache. */
+  const settle = async () => void (await Promise.all(pending.splice(0)));
+  return { lifecycle, request, settle, calls };
 }
 
 describe("serviceWorkerSource", () => {
@@ -207,8 +228,50 @@ describe("serviceWorkerSource", () => {
     expect(await worker.request("/site/data.json")).toBeUndefined();
   });
 
-  it("refuses a cache name of another base", () => {
+  it("gives the network copy of a kept page, and keeps it for a visit with no network", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), network);
+    await worker.lifecycle("install");
+    network.served = { ...served, "/site/": "<h1>Home 2</h1>", "/site/app.js": "run(2)" };
+    const online = (await worker.request("/site/", { mode: "navigate" }))!;
+    expect(await online.text()).toBe("<h1>Home 2</h1>");
+    await worker.settle();
+    network.on = false;
+    const offline = (await worker.request("/site/", { mode: "navigate" }))!;
+    expect(await offline.text()).toBe("<h1>Home 2</h1>");
+    expect(offline.headers.get(FALLBACK_HEADER)).toBeNull();
+    // A request of a kept file that is not a navigation stays cache first.
+    network.on = true;
+    expect(await (await worker.request("/site/app.js"))!.text()).toBe("run()");
+  });
+
+  it("gives the kept copy of a page when the network gives an error status, and keeps the copy", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), network);
+    await worker.lifecycle("install");
+    network.status = 503;
+    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+    await worker.settle();
+    delete network.status;
+    network.on = false;
+    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+  });
+
+  it("gives the kept copy of a page when the network is slower than the wait", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 20 }), new Map(), network);
+    await worker.lifecycle("install");
+    network.hang = true;
+    const answer = (await worker.request("/site/", { mode: "navigate" }))!;
+    expect(await answer.text()).toBe("<h1>Home</h1>");
+    expect(answer.headers.get(FALLBACK_HEADER)).toBeNull();
+  });
+
+  it("refuses a cache name of another base, and a wait that is not a positive number", () => {
     expect(() => serviceWorkerSource({ base: "/other/", cache, urls })).toThrow(RangeError);
+    for (const pageWaitMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs })).toThrow(RangeError);
+    }
   });
 });
 
