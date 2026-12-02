@@ -34,6 +34,7 @@ import { pagesAfterRelease } from "./pages-after-release.ts";
 import { pagesSite } from "./pages-site.ts";
 import { siteCheckInCi } from "./site-check-in-ci.ts";
 import { pinnedGitDeps } from "./pinned-git-deps.ts";
+import { pnpmYamlParses } from "./pnpm-yaml-parses.ts";
 import { pipeFails } from "./pipe-fails.ts";
 import { jobFails } from "./job-fails.ts";
 import { playwrightInstall } from "./playwright-install.ts";
@@ -86,6 +87,7 @@ export const RULES: readonly Rule[] = [
   testsRequired,
   roadmapParses,
   workflowParses,
+  pnpmYamlParses,
   runnerBudget,
   runnerPeak,
   mainRunsFinish,
@@ -120,4 +122,4 @@ export const RULES: readonly Rule[] = [
 ];
 
 export { publishedMinor };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pushMainOnly, releaseFiles, requiredScripts, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

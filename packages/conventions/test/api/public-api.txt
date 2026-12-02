@@ -64,6 +64,7 @@ type OptionValue: build/index.d.ts#OptionValue
 type Options: build/index.d.ts#Options
 type Owner: build/owners.d.ts#Owner
 PAGES_WORKFLOWS: build/index.d.ts#PAGES_WORKFLOWS
+PNPM_YAML: build/index.d.ts#PNPM_YAML
 PRE_PUSH_HOOK: build/index.d.ts#PRE_PUSH_HOOK
 PRIVATE_NAMES_FILE_CONFIG: build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
 PRIVATE_NAMES_FILE_VARIABLE: build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
@@ -234,6 +235,7 @@ pathsOf: build/index.d.ts#pathsOf
 pinnedGitDeps: build/index.d.ts#pinnedGitDeps
 pipeFails: build/index.d.ts#pipeFails
 playwrightInstall: build/index.d.ts#playwrightInstall
+pnpmYamlParses: build/index.d.ts#pnpmYamlParses
 prPathFilters: build/index.d.ts#prPathFilters
 prePush: build/index.d.ts#prePush
 privateNamesFile: build/index.d.ts#privateNamesFile
@@ -668,6 +670,9 @@ type Options = Readonly<Record<string, OptionValue>>;
 
 ### build/index.d.ts#PAGES_WORKFLOWS
 export declare const PAGES_WORKFLOWS: readonly string[];
+
+### build/index.d.ts#PNPM_YAML
+export declare const PNPM_YAML: RegExp;
 
 ### build/index.d.ts#PRE_PUSH_HOOK
 export declare const PRE_PUSH_HOOK: string;
@@ -1351,6 +1356,9 @@ export declare const pipeFails: Rule;
 
 ### build/index.d.ts#playwrightInstall
 export declare const playwrightInstall: Rule;
+
+### build/index.d.ts#pnpmYamlParses
+export declare const pnpmYamlParses: Rule;
 
 ### build/index.d.ts#prPathFilters
 export declare function prPathFilters(text: string): PathFilter[];
