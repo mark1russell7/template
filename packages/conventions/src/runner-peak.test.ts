@@ -271,6 +271,21 @@ describe("the burst of push, the step give-way and the class other", () => {
     expect(runsAtOnce(null, "push", 5)).toBe(5);
   });
 
+  it("gives the measured runs in place of the burst, and caps them by the group", () => {
+    const group = (text: string) => ({ group: text, cancelInProgress: false });
+    expect(runsAtOnce(null, "pull_request", 5, 2, 7)).toBe(7);
+    expect(runsAtOnce(group("x-${{ github.sha }}"), "push", 5, 2, 3)).toBe(3);
+    // A group of the branch gives one run on push: the default branch.
+    expect(runsAtOnce(group("x-${{ github.ref }}"), "push", 5, 2, 3)).toBe(1);
+    expect(runsAtOnce(group("x-${{ github.ref }}"), "pull_request", 5, 2, 3)).toBe(3);
+    // On an other event, the measured runs hold when the group depends on the run, the branch or an input.
+    expect(runsAtOnce(null, "workflow_dispatch", 5, 2, 4)).toBe(4);
+    expect(runsAtOnce(group("x-${{ inputs.plan }}"), "workflow_dispatch", 5, 2, 4)).toBe(4);
+    expect(runsAtOnce(group("x-${{ github.ref }}"), "schedule", 5, 2, 4)).toBe(4);
+    expect(runsAtOnce(group("pages"), "workflow_dispatch", 5, 2, 4)).toBe(1);
+    expect(runsAtOnce(null, "workflow_dispatch", 5, 2)).toBe(1);
+  });
+
   it("reads the slots of a step give-way on each event, with its expressions and its defaults", () => {
     const job = (steps: readonly string[]) => held(steps).jobs[0]!;
     expect(giveWaySlots(job(way), "pull_request")).toBe(2);
@@ -321,36 +336,76 @@ describe("the burst of push, the step give-way and the class other", () => {
     expect(repositoryPeak(peaks)).toBe(6 + 13 + 1 + 3);
     expect(repositoryPeak([])).toBe(0);
   });
+
+  it("uses the measured runs of the option runs, and adds a measured class other", () => {
+    const pages = parse("on: [push, schedule]\nconcurrency: pages\njobs:\n  a:\n    runs-on: x\n", "pages.yml");
+    const peaks = workflowPeaks([held(way), pages], { burst: 9, pushBurst: 2, called: {}, runs: { "lab.yml@pull": 4, "lab.yml@other": 3 } });
+    const lab = peaks.find((item) => item.file === "lab.yml");
+    // pull: 4 runs start, 2 go past the step. other: a schedule has no cap of the step, so 3 runs of 3 jobs.
+    expect(lab?.classes.pull?.jobs.map((job) => [job.id, job.runs])).toEqual([
+      ["plan", 4],
+      ["lab", 2],
+      ["ok", 2],
+    ]);
+    expect([lab?.classes.pull?.peak, lab?.classes.pull?.measured, lab?.classes.other?.peak, lab?.classes.other?.measured]).toEqual([2 + 2 * 3, 4, 3 * 3, 3]);
+    // The push of lab keeps its burst of 2, with no measured runs.
+    expect([lab?.classes.push?.peak, lab?.classes.push?.measured]).toEqual([6, undefined]);
+    // lab: push 6, pull 8, other 9 (measured). pages: push 1, other 1 (one time).
+    expect(repositoryPeak(peaks)).toBe(6 + 8 + 9 + 1 + 1);
+  });
 });
 
 /**
  * The gate of the model against a real repository. The fixture holds the workflow files of `metrograph-labs/capacity` at
- * commit 885bc07, with `lab.yml` from its pull request 194 (head ee8dbe4). The runs at one time are the most that its
- * Actions records show from 2026-11-24 to 2026-12-01. With a burst of 9 and a burst of push of 2, the model of each class
- * holds between the measured runs and two times them. The job total of the records (30) was censored by the pool of
- * runners, so it is a lower bound only.
+ * commit 885bc07, with `lab.yml` from its pull request 194 (head ee8dbe4). Its Actions records from 2026-11-25 to
+ * 2026-12-01 give the true runs at one time of each workflow and class: the most runs whose spans overlap.
+ *
+ * The measured runs come from a model of the same records: Little's law with the law of the run minutes, `L = ⌈Σⱼ S(N⁻¹(j))⌉`.
+ * `N⁻¹(j)` is the shortest window that holds `j` starts. `S(t)` is the part of the last 30 runs that are longer than `t` minutes.
+ * With these runs, the rule holds each class between the true runs and two times them. The records of 2026-11-24 are not
+ * in the gate. The pool of runners was full that day. Thus a run waited for runners, and its span held no runner.
+ *
+ * On push, `lab.yml`, `pages.yml` and `queue.yml` have a group that all runs share. GitHub runs one run of the group
+ * at a time, and the next run waits as pending with no runner. Their spans overlap 3, 2 and 2 times, but 1 run holds runners.
  */
 describe("the model against the records of a repository", () => {
   const folder = join(import.meta.dirname, "..", "test", "fixtures", "runner-peak", "capacity");
   const workflows = readdirSync(folder)
     .filter((file) => file.endsWith(".yml"))
     .map((file) => parse(readFileSync(join(folder, file), "utf8"), file));
-  const peaks = workflowPeaks(workflows, { burst: 9, pushBurst: 2, called: calledJobs(TEMPLATE_CALLED) });
-  const MEASURED: readonly (readonly [string, "push" | "pull", number])[] = [
-    ["lab.yml", "pull", 9],
-    ["ci.yml", "pull", 5],
-    ["ci.yml", "push", 2],
-    ["release.yml", "push", 1],
+  /** Each workflow and class: the runs of the model, and the true runs of the records. */
+  const RECORDS: readonly (readonly [string, "push" | "pull" | "other", number, number])[] = [
+    ["ai-review.yml", "pull", 2, 1],
+    ["ci.yml", "pull", 6, 5],
+    ["ci.yml", "push", 3, 2],
+    ["codex-review.yml", "pull", 2, 1],
+    ["lab.yml", "other", 5, 4],
+    ["lab.yml", "pull", 13, 10],
+    ["lab.yml", "push", 5, 1],
+    ["laws.yml", "other", 2, 1],
+    ["pages.yml", "other", 2, 1],
+    ["pages.yml", "push", 3, 1],
+    ["queue.yml", "pull", 1, 1],
+    ["queue.yml", "push", 3, 1],
+    ["release.yml", "other", 1, 1],
+    ["release.yml", "push", 1, 1],
+    ["security.yml", "other", 1, 1],
+    ["security.yml", "pull", 5, 4],
+    ["security.yml", "push", 3, 2],
+    ["start-gate.yml", "other", 2, 1],
   ];
+  const runs = calledJobs(RECORDS.map(([file, kind, model]) => `${file}@${kind}=${String(model)}`));
+  const peaks = workflowPeaks(workflows, { burst: 9, pushBurst: 2, called: calledJobs(TEMPLATE_CALLED), runs });
 
-  it.each(MEASURED)("holds the runs at one time of %s on %s between the measured %i and two times it", (file, kind, measured) => {
+  it.each(RECORDS)("holds the runs at one time of %s on %s (model %i) between the true %i and two times it", (file, kind, _model, measured) => {
     const value = peaks.find((item) => item.file === file)?.classes[kind];
-    const runs = Math.max(0, ...(value?.jobs.map((job) => job.runs) ?? []));
-    expect(runs).toBeGreaterThanOrEqual(measured);
-    expect(runs).toBeLessThanOrEqual(2 * measured);
+    const most = Math.max(0, ...(value?.jobs.map((job) => job.runs) ?? []));
+    expect(most).toBeGreaterThanOrEqual(measured);
+    expect(most).toBeLessThanOrEqual(2 * measured);
   });
 
   it("gives a job total at or above the censored total of the records", () => {
+    // The job total of the records (30) was censored by the pool of runners, so it is a lower bound only.
     expect(repositoryPeak(peaks)).toBeGreaterThanOrEqual(30);
   });
 });
