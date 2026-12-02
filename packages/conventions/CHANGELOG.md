@@ -1,5 +1,17 @@
 # @mark1russell7/conventions
 
+## 0.61.0
+
+### Minor Changes
+
+- ee4770d: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- ce5f378: The parser reader parseWorkflow gives two new fields: `with` of each job and each step (the inputs of the called workflow or action) and `run` of each step (its shell script). The audit of the conventions check reads them. PATCH: new fields, and each old field stays the same.
+- eef6e67: The rule release-mode also gives the job version of a release.yml the output drift of the build. A lock file update of Renovate then gets a patch changeset from the release run, with no hand-made changeset.
+- 70f126c: The rule `shared-ci` knows the new shared action `setup-pnpm`. A repository that copies it gets a break, as for the other shared actions.
+
 ## 0.60.1
 
 ### Patch Changes
