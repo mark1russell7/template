@@ -4,6 +4,10 @@
  * run at one time. A burst of merges on `push` and a burst of pull requests give these runs. A job that `needs` a
  * different job does not run at the same time as it. Thus the peak of one run is the antichain with the largest weight
  * of the graph of the needs. The peak is exact for that graph.
+ *
+ * A step of the action `give-way` of the template holds the jobs after its job to its `slots` runs at one time. The
+ * runs that wait still hold the runner of the job of the step. Each other event (a schedule, a dispatch) gives one run.
+ * The repository counts the class `other` one time: its peak is the largest peak of that class of each workflow.
  */
 import { maxWeightAntichain } from "@mark1russell7/collections/graph";
 import { readFileSync } from "node:fs";
@@ -11,7 +15,7 @@ import { join } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Rule } from "../rule.ts";
 import { WORKFLOW, parseWorkflow, type ParsedConcurrency, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
-import { groupParts, mayRun } from "../workflow-expression.ts";
+import { evaluateExpression, groupParts, mayRun } from "../workflow-expression.ts";
 
 /** The jobs of a matrix that the reader cannot count and that has no `max-parallel`: the most that the rule runner-budget lets run. */
 export const UNKNOWN_MATRIX_JOBS = 3;
@@ -30,8 +34,10 @@ export function eventClass(event: string): EventClass | undefined {
 
 /** The facts that the peak needs. */
 export interface PeakOptions {
-  /** The runs of one class of `push` or of pull requests that start in a busy minute. */
+  /** The runs of pull requests that start in a busy minute. It is also the runs of `push` when `pushBurst` is not given. */
   readonly burst: number;
+  /** The runs of `push` (a burst of merges) that start in a busy minute. The default is `burst`. */
+  readonly pushBurst?: number;
   /** The jobs of each run of a called workflow of another repository, by its file name (`reusable-ci.yml`). */
   readonly called: Readonly<Record<string, number>>;
 }
@@ -42,6 +48,8 @@ export interface JobPeak {
   readonly line: number;
   readonly jobs: number;
   readonly runs: number;
+  /** The `slots` of a step `give-way` in a job that the job needs, when the step holds its runs. Else undefined. */
+  readonly slots?: number;
   /** False when the reader could not count the jobs: a call of an unknown workflow counts 1. */
   readonly known: boolean;
 }
@@ -57,15 +65,70 @@ export interface WorkflowPeak {
 /**
  * This function gives the runs of a concurrency group that run at one time on the event. A group that depends on the commit
  * or the run, or no group, gives a burst on `push` and on pull requests. A group of the branch gives one run on `push` (the
- * default branch) and a burst of pull requests. Each other event gives one run.
+ * default branch) and a burst of pull requests. Each other event gives one run. The burst of `push` is `pushBurst`, and its default is `burst`.
  */
-export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number): number {
+export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst): number {
   const kind = eventClass(event);
   if (kind === undefined || kind === "other") return 1;
-  if (concurrency === null) return burst;
+  const many = kind === "push" ? pushBurst : burst;
+  if (concurrency === null) return many;
   const parts = groupParts(concurrency.group, event);
-  if (parts.has("commit") || parts.has("run")) return burst;
-  return parts.has("ref") && kind === "pull" ? burst : 1;
+  if (parts.has("commit") || parts.has("run")) return many;
+  return parts.has("ref") && kind === "pull" ? many : 1;
+}
+
+/** The action of the template that holds a run while earlier runs of a heavy workflow are open. */
+const GIVE_WAY = ".github/actions/give-way";
+
+/** This function gives the text of an input on the event: the text, or the value of an expression `${{ ... }}`. It gives undefined when the reader cannot read it. */
+function inputOn(value: string, event: string): string | undefined {
+  const text = value.trim();
+  if (!text.startsWith("${{") || !text.endsWith("}}")) return text;
+  return evaluateExpression(text.slice(3, -2), event)?.text;
+}
+
+/**
+ * This function gives the runs at one time that a step `give-way` of the job lets past on the event: its input `slots`.
+ * The default of `slots` is 1. The cap holds when the step can run on the event, and the event is in its input `events`.
+ * The default of `events` is `pull_request`. The step passes after its `wait-minutes`. Thus the cap holds in a busy
+ * minute, not in a long queue. A value that the reader cannot read gives no cap.
+ */
+export function giveWaySlots(job: ParsedJob, event: string): number | undefined {
+  let slots: number | undefined;
+  for (const step of job.steps) {
+    if (!step.uses.endsWith(GIVE_WAY) || !mayRun(step.if, event)) continue;
+    const events = inputOn(step.with["events"] ?? "pull_request", event)?.split(",").map((each) => each.trim());
+    const count = Number(inputOn(step.with["slots"] ?? "1", event));
+    if (events === undefined || !events.includes(event) || !Number.isSafeInteger(count) || count < 1) continue;
+    slots = Math.min(slots ?? count, count);
+  }
+  return slots;
+}
+
+/** This function gives the cap of the runs of each job on the event. The cap is the least `slots` of a step `give-way` in a job that it needs. */
+function slotsOfJobs(jobs: readonly ParsedJob[], event: string): ReadonlyMap<string, number> {
+  const byId = new Map(jobs.map((job) => [job.id, job]));
+  const caps = new Map<string, number | undefined>();
+  const visit = (id: string, path: ReadonlySet<string>): number | undefined => {
+    if (caps.has(id)) return caps.get(id);
+    const job = byId.get(id);
+    // GitHub refuses a cycle of needs. A cycle gives no cap here.
+    if (job === undefined || path.has(id)) return undefined;
+    let cap: number | undefined;
+    for (const need of job.needs) {
+      const above = byId.get(need);
+      if (above === undefined) continue;
+      for (const each of [giveWaySlots(above, event), visit(need, new Set([...path, id]))]) if (each !== undefined) cap = Math.min(cap ?? each, each);
+    }
+    caps.set(id, cap);
+    return cap;
+  };
+  const out = new Map<string, number>();
+  for (const job of jobs) {
+    const cap = visit(job.id, new Set());
+    if (cap !== undefined) out.set(job.id, cap);
+  }
+  return out;
 }
 
 /** The file name of the workflow that a job calls, and if it is a file of the same repository (`./.github/workflows/`). */
@@ -167,9 +230,13 @@ export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: Pea
       const kind = eventClass(event);
       if (kind === undefined) continue;
       const running = workflow.jobs.filter((job) => mayRun(job.if, event));
-      const jobs = running.map((job) => {
+      const slots = slotsOfJobs(running, event);
+      const jobs = running.map((job): JobPeak => {
         const one = jobOfRun(job, event, local, options, new Set([workflow.file]));
-        return { id: job.id, line: job.line, jobs: one.jobs, runs: runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst), known: one.known };
+        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst);
+        const cap = slots.get(job.id);
+        const held = cap !== undefined && cap < runs;
+        return { id: job.id, line: job.line, jobs: one.jobs, runs: held ? cap : runs, ...(held ? { slots: cap } : {}), known: one.known };
       });
       const peak = layeredPeak(jobs.map((job, at) => ({ ...job, needs: running[at]?.needs ?? [] })));
       if (peak > (classes[kind]?.peak ?? -1)) classes[kind] = { event, peak, jobs };
@@ -177,6 +244,16 @@ export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: Pea
     const peak = Object.values(classes).reduce((sum, item) => sum + item.peak, 0);
     return Object.keys(classes).length === 0 ? [] : [{ file: workflow.file, peak, classes }];
   });
+}
+
+/**
+ * This function gives the most jobs of the workflows of a repository at one time in a busy minute. The classes `push` and
+ * `pull` of each workflow add up. The class `other` counts one time for the repository: one schedule or one dispatch, the
+ * largest of each workflow.
+ */
+export function repositoryPeak(peaks: readonly WorkflowPeak[]): number {
+  const bursts = peaks.reduce((sum, item) => sum + (item.classes.push?.peak ?? 0) + (item.classes.pull?.peak ?? 0), 0);
+  return bursts + Math.max(0, ...peaks.map((item) => item.classes.other?.peak ?? 0));
 }
 
 /** This function reads the option `called`: a list of `<file>=<jobs>`. A pair that does not parse is left out. */
@@ -194,7 +271,9 @@ function peakText(item: WorkflowPeak): string {
   const parts = Object.entries(item.classes).map(([kind, value]) => {
     const runs = Math.max(...value.jobs.map((job) => job.runs), 0);
     const unknown = value.jobs.some((job) => !job.known) ? ", a call of an unknown workflow counts 1" : "";
-    return `${kind} ${String(value.peak)} on ${value.event} (up to ${String(runs)} runs at one time${unknown})`;
+    const held = value.jobs.filter((job) => job.slots !== undefined).map((job) => job.id);
+    const slots = held.length === 0 ? "" : `, give-way holds ${held.join(", ")}`;
+    return `${kind} ${String(value.peak)} on ${value.event} (up to ${String(runs)} runs at one time${slots}${unknown})`;
   });
   return `${item.file.slice(item.file.lastIndexOf("/") + 1)} ${String(item.peak)}: ${parts.join("; ")}`;
 }
@@ -234,7 +313,8 @@ export const runnerPeak: Rule = {
       description:
         "The most jobs that the workflows of the repository hold at one time in a busy minute. The organization gives each repository its share of the pool. 0 turns the rule off: the CI of the template alone can hold 148 jobs in a busy minute, so no one share fits each repository.",
     },
-    burst: { type: "number", default: 5, description: "The runs of push, or of pull requests, that start in a busy minute when each run has its own group." },
+    burst: { type: "number", default: 5, description: "The runs of pull requests that start in a busy minute when each run has its own group. It is also the burst of push when pushBurst is 0." },
+    pushBurst: { type: "number", default: 0, description: "The runs of push (a burst of merges) that start in a busy minute when each run has its own group. 0 uses the option burst." },
     called: {
       type: "strings",
       default: TEMPLATE_CALLED,
@@ -257,8 +337,10 @@ export const runnerPeak: Rule = {
       }
     }
     const called = calledJobs(Array.isArray(options["called"]) ? (options["called"] as readonly string[]) : []);
-    const peaks = workflowPeaks(workflows, { burst: Math.max(1, Number(options["burst"])), called }).sort((a, b) => b.peak - a.peak);
-    const total = peaks.reduce((sum, item) => sum + item.peak, 0);
+    const burst = Math.max(1, Number(options["burst"]));
+    const push = Number(options["pushBurst"]);
+    const peaks = workflowPeaks(workflows, { burst, pushBurst: push >= 1 ? push : burst, called }).sort((a, b) => b.peak - a.peak);
+    const total = repositoryPeak(peaks);
     if (total <= share) return [];
     const top = peaks[0];
     const file = `.github/workflows/${top?.file ?? ""}`;

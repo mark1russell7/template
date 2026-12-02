@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
-import { calledJobs, layeredPeak, matrixPeak, needsPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
+import { calledJobs, giveWaySlots, layeredPeak, matrixPeak, needsPeak, repositoryPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
 import { evaluateExpression, groupParts, mayRun } from "./workflow-expression.ts";
 import { parseWorkflow } from "./workflow.ts";
 
@@ -228,6 +228,133 @@ describe("the peak of the graph of the needs", () => {
   });
 });
 
+describe("the burst of push, the step give-way and the class other", () => {
+  const GIVE_WAY = "o/template/.github/actions/give-way@abc";
+  /** This function gives a workflow on pull requests, schedules and pushes: a plan job with the steps, and two jobs after it. */
+  const held = (steps: readonly string[]) =>
+    parse(
+      [
+        "on: [push, pull_request, schedule, workflow_dispatch]",
+        "concurrency:",
+        "  group: lab-${{ github.run_id }}",
+        "jobs:",
+        "  plan:",
+        "    runs-on: x",
+        "    steps:",
+        ...steps.map((line) => `      ${line}`),
+        "  lab:",
+        "    needs: plan",
+        "    strategy:",
+        "      matrix:",
+        "        n: [1, 2, 3]",
+        "  ok:",
+        "    needs: lab",
+        "    runs-on: x",
+        "",
+      ].join("\n"),
+      "lab.yml",
+    );
+  const way = [
+    "- id: way",
+    "  if: github.event_name != 'push'",
+    `  uses: ${GIVE_WAY}`,
+    "  with:",
+    "    events: ${{ github.event_name == 'schedule' && 'pull_request' || 'pull_request,workflow_dispatch' }}",
+    "    slots: ${{ github.event_name == 'schedule' && '1' || '2' }}",
+  ];
+
+  it("gives the burst of push from pushBurst, and the burst of pull requests from burst", () => {
+    expect(runsAtOnce(null, "push", 5, 2)).toBe(2);
+    expect(runsAtOnce(null, "pull_request", 5, 2)).toBe(5);
+    expect(runsAtOnce({ group: "x-${{ github.ref }}", cancelInProgress: false }, "push", 5, 2)).toBe(1);
+    expect(runsAtOnce({ group: "x-${{ github.sha }}", cancelInProgress: false }, "push", 5, 2)).toBe(2);
+    expect(runsAtOnce(null, "push", 5)).toBe(5);
+  });
+
+  it("reads the slots of a step give-way on each event, with its expressions and its defaults", () => {
+    const job = (steps: readonly string[]) => held(steps).jobs[0]!;
+    expect(giveWaySlots(job(way), "pull_request")).toBe(2);
+    expect(giveWaySlots(job(way), "workflow_dispatch")).toBe(2);
+    // On a schedule, the step counts the runs of pull requests, not the schedule runs. Thus it does not cap the schedule runs.
+    expect(giveWaySlots(job(way), "schedule")).toBeUndefined();
+    // The step does not run on push.
+    expect(giveWaySlots(job(way), "push")).toBeUndefined();
+    expect(giveWaySlots(job([`- uses: ${GIVE_WAY}`]), "pull_request")).toBe(1);
+    expect(giveWaySlots(job([`- uses: ${GIVE_WAY}`, "  with:", "    slots: three"]), "pull_request")).toBeUndefined();
+    expect(giveWaySlots(job([`- uses: ${GIVE_WAY}`, "  with:", "    slots: ${{ inputs.slots }}"]), "pull_request")).toBeUndefined();
+    expect(giveWaySlots(job([`- uses: ${GIVE_WAY}`, "  with:", "    slots: 4"]), "pull_request")).toBe(4);
+    expect(giveWaySlots(job([`- uses: ${GIVE_WAY}`, `- uses: ${GIVE_WAY}`, "  with:", "    slots: 3"]), "pull_request")).toBe(1);
+    expect(giveWaySlots(job(["- uses: o/r/.github/actions/other@abc"]), "pull_request")).toBeUndefined();
+  });
+
+  it("holds each job after a step give-way to its slots, and the job of the step keeps the burst", () => {
+    const [peak] = workflowPeaks([held(way)], { burst: 9, pushBurst: 2, called: {} });
+    const runs = (kind: "push" | "pull" | "other") => peak?.classes[kind]?.jobs.map((job) => [job.id, job.runs, job.slots]);
+    // 9 runs start. 2 runs go past the step, and their plan jobs end. The 7 plan jobs that wait each hold a runner.
+    expect(runs("pull")).toEqual([
+      ["plan", 9, undefined],
+      ["lab", 2, 2],
+      ["ok", 2, 2],
+    ]);
+    expect(peak?.classes.pull?.peak).toBe(7 + 2 * 3);
+    // The step does not run on push: each job keeps the burst of push.
+    expect(runs("push")).toEqual([
+      ["plan", 2, undefined],
+      ["lab", 2, undefined],
+      ["ok", 2, undefined],
+    ]);
+    expect(runs("other")).toEqual([
+      ["plan", 1, undefined],
+      ["lab", 1, undefined],
+      ["ok", 1, undefined],
+    ]);
+  });
+
+  it("counts the class other one time for the repository: its largest peak", () => {
+    const pages = parse("on: [push, schedule]\nconcurrency: pages\njobs:\n  a:\n    runs-on: x\n", "pages.yml");
+    const peaks = workflowPeaks([held(way), pages], { burst: 9, pushBurst: 2, called: {} });
+    // lab: push 2 × 3, pull 7 + 2 × 3, other 3. pages: push 1, other 1.
+    expect(peaks.map((item) => [item.file, item.classes.push?.peak, item.classes.pull?.peak, item.classes.other?.peak])).toEqual([
+      ["lab.yml", 6, 13, 3],
+      ["pages.yml", 1, undefined, 1],
+    ]);
+    expect(repositoryPeak(peaks)).toBe(6 + 13 + 1 + 3);
+    expect(repositoryPeak([])).toBe(0);
+  });
+});
+
+/**
+ * The gate of the model against a real repository. The fixture holds the workflow files of `metrograph-labs/capacity` at
+ * commit 885bc07, with `lab.yml` from its pull request 194 (head ee8dbe4). The runs at one time are the most that its
+ * Actions records show from 2026-11-24 to 2026-12-01. With a burst of 9 and a burst of push of 2, the model of each class
+ * holds between the measured runs and two times them. The job total of the records (30) was censored by the pool of
+ * runners, so it is a lower bound only.
+ */
+describe("the model against the records of a repository", () => {
+  const folder = join(import.meta.dirname, "..", "test", "fixtures", "runner-peak", "capacity");
+  const workflows = readdirSync(folder)
+    .filter((file) => file.endsWith(".yml"))
+    .map((file) => parse(readFileSync(join(folder, file), "utf8"), file));
+  const peaks = workflowPeaks(workflows, { burst: 9, pushBurst: 2, called: calledJobs(TEMPLATE_CALLED) });
+  const MEASURED: readonly (readonly [string, "push" | "pull", number])[] = [
+    ["lab.yml", "pull", 9],
+    ["ci.yml", "pull", 5],
+    ["ci.yml", "push", 2],
+    ["release.yml", "push", 1],
+  ];
+
+  it.each(MEASURED)("holds the runs at one time of %s on %s between the measured %i and two times it", (file, kind, measured) => {
+    const value = peaks.find((item) => item.file === file)?.classes[kind];
+    const runs = Math.max(0, ...(value?.jobs.map((job) => job.runs) ?? []));
+    expect(runs).toBeGreaterThanOrEqual(measured);
+    expect(runs).toBeLessThanOrEqual(2 * measured);
+  });
+
+  it("gives a job total at or above the censored total of the records", () => {
+    expect(repositoryPeak(peaks)).toBeGreaterThanOrEqual(30);
+  });
+});
+
 describe("runner-peak", () => {
   const workflow = ["on: [push, pull_request]", "concurrency:", `  group: ci-${OWN_GROUP}`, "jobs:", "  test:", "    strategy:", "      max-parallel: 2", "      matrix:", "        n: [1, 2, 3]", ""].join("\n");
 
@@ -248,5 +375,16 @@ describe("runner-peak", () => {
     ]);
     // A smaller burst brings the repository under its share.
     expect(check(root, { share: 19, burst: 4 }).breaks).toEqual([]);
+    // A burst of push of 1: push 2, pull 10, pages 1.
+    expect(check(root, { share: 13, pushBurst: 1 }).breaks).toEqual([]);
+    expect(check(root, { share: 12, pushBurst: 1 }).breaks).toHaveLength(1);
+  });
+
+  it("names the jobs that a step give-way holds", () => {
+    const lab = ["on: [pull_request]", "jobs:", "  plan:", "    runs-on: x", "    steps:", "      - uses: o/template/.github/actions/give-way@abc", "  lab:", "    needs: plan", "    runs-on: x", ""].join("\n");
+    const result = check(repository({ ".github/workflows/lab.yml": lab }), { share: 1 });
+    expect(result.breaks.map((item) => item.message)).toEqual([
+      "The workflows can hold 5 jobs at one time in a busy minute, and the share of the repository is 1. lab.yml 5: pull 5 on pull_request (up to 5 runs at one time, give-way holds lab).",
+    ]);
   });
 });

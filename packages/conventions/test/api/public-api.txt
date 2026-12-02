@@ -156,6 +156,7 @@ formatResult: build/index.d.ts#formatResult
 gateAfterCancel: build/index.d.ts#gateAfterCancel
 gateTrigger: build/index.d.ts#gateTrigger
 githubFetch: build/index.d.ts#githubFetch
+giveWaySlots: build/index.d.ts#giveWaySlots
 globFolders: build/workspace.chunk.d.ts#globFolders
 globToRegExp: build/workspace.chunk.d.ts#globToRegExp
 groupParts: build/index.d.ts#groupParts
@@ -258,6 +259,7 @@ repoOf: build/index.d.ts#repoOf
 reposOf: build/index.d.ts#reposOf
 repositoryIsPublic: build/index.d.ts#repositoryIsPublic
 repositoryOfRemote: build/index.d.ts#repositoryOfRemote
+repositoryPeak: build/index.d.ts#repositoryPeak
 requiredScripts: build/index.d.ts#requiredScripts
 roadmapOfLine: build/index.d.ts#roadmapOfLine
 roadmapParses: build/index.d.ts#roadmapParses
@@ -570,6 +572,7 @@ interface JobPeak {
   readonly line: number;
   readonly jobs: number;
   readonly runs: number;
+  readonly slots?: number;
   readonly known: boolean;
 }
 
@@ -725,6 +728,7 @@ interface ParsedStep {
   readonly if: string;
   readonly uses: string;
   readonly secrets: readonly string[];
+  readonly with: Readonly<Record<string, string>>;
 }
 
 ### build/index.d.ts#ParsedWorkflow
@@ -750,6 +754,7 @@ interface PathFilter {
 ### build/index.d.ts#PeakOptions
 interface PeakOptions {
   readonly burst: number;
+  readonly pushBurst?: number;
   readonly called: Readonly<Record<string, number>>;
 }
 
@@ -1130,6 +1135,9 @@ export declare const gateTrigger: Rule;
 ### build/index.d.ts#githubFetch
 export declare const githubFetch: HomeFetch;
 
+### build/index.d.ts#giveWaySlots
+export declare function giveWaySlots(job: ParsedJob, event: string): number | undefined;
+
 ### build/index.d.ts#groupParts
 export declare function groupParts(group: string, event: string): ReadonlySet<RunPart>;
 
@@ -1412,6 +1420,9 @@ export declare function repositoryIsPublic(context: RuleContext): boolean | unde
 ### build/index.d.ts#repositoryOfRemote
 export declare function repositoryOfRemote(url: string): string | undefined;
 
+### build/index.d.ts#repositoryPeak
+export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
+
 ### build/index.d.ts#requiredScripts
 export declare const requiredScripts: Rule;
 
@@ -1449,7 +1460,7 @@ export declare const runnerBudget: Rule;
 export declare const runnerPeak: Rule;
 
 ### build/index.d.ts#runsAtOnce
-export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number): number;
+export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number): number;
 
 ### build/index.d.ts#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;
