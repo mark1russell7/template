@@ -94,6 +94,7 @@ export {
   unreleasedChange,
   versionTitle,
   workflowParses,
+  pnpmYamlParses,
   workspaceProtocol,
 } from "./rules/index.ts";
 export {
@@ -168,6 +169,7 @@ export { containedHome, homeShapesOf, shapeMessage, shapesOfSource, spansOf, typ
 export { HOME_SHAPES } from "./home-shapes.ts";
 export { authorOf, LICENSE_TEXTS, licenseFileOf, mitText, repositoryIsPublic } from "./rules/license-file.ts";
 export { GITHUB_YAML, yamlFaults, type YamlFault } from "./rules/workflow-parses.ts";
+export { PNPM_YAML } from "./rules/pnpm-yaml-parses.ts";
 export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.ts";
 export { ACTIONS_COMMIT, convertGate, prPathFilters, skippableJobs, summaryJob, summaryName, type SummaryJob, type PathFilter } from "./rules/gate-trigger.ts";
 export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
