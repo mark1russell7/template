@@ -1,0 +1,54 @@
+name: setup-pnpm
+description: >-
+  Installs pnpm with pnpm/action-setup, at the version of "packageManager" in package.json. Then it starts pnpm. When the
+  install fails or its pnpm does not start, it removes the install and tries one more time. The second failure fails the step.
+# On 2026-12-02 an install took 3 minutes and passed, but the pnpm that it installed did not start. setup-node then failed
+# at "pnpm store path --silent" with no output (wirelab run 46857465050). The start check shows the error of pnpm.
+inputs:
+  package-json-file:
+    description: The package.json with the field "packageManager", relative to the workspace.
+    default: package.json
+outputs:
+  tries:
+    description: 1 when the first try passed, 2 when the second try started.
+    value: ${{ steps.setup.outcome == 'success' && steps.check.outcome == 'success' && '1' || '2' }}
+runs:
+  using: composite
+  steps:
+    - id: setup
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # A stalled fetch of the pnpm install ends after 60 s, with retries of at most 2 min, and not at the job limit.
+      # One run waited 16 minutes in this step.
+      continue-on-error: true
+      with:
+        package_json_file: ${{ inputs.package-json-file }}
+      env:
+        npm_config_fetch_timeout: "60000"
+        npm_config_fetch_retry_maxtimeout: "120000"
+    - id: check
+      name: Start pnpm
+      if: steps.setup.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      run: pnpm --version
+    # One more try from an empty folder. pnpm/action-setup installs into $HOME/setup-pnpm.
+    - name: Remove the pnpm of the first try
+      if: steps.setup.outcome != 'success' || steps.check.outcome != 'success'
+      shell: bash
+      env:
+        INSTALL: ${{ steps.setup.outcome }}
+        START: ${{ steps.check.outcome }}
+      run: |
+        echo "::warning title=pnpm setup::the first try failed (install $INSTALL, start $START). One more try starts."
+        rm -rf "$HOME/setup-pnpm"
+    - if: steps.setup.outcome != 'success' || steps.check.outcome != 'success'
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: ${{ inputs.package-json-file }}
+      env:
+        npm_config_fetch_timeout: "60000"
+        npm_config_fetch_retry_maxtimeout: "120000"
+    - name: Start pnpm, second try
+      if: steps.setup.outcome != 'success' || steps.check.outcome != 'success'
+      shell: bash
+      run: pnpm --version
