@@ -17,42 +17,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # The pnpm version comes from "packageManager" in package.json
-    - id: pnpm-setup
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # A stalled fetch of the pnpm install ends after 60 s, with retries of at most 2 min, and not at the job limit.
-      # One run waited 16 minutes in this step.
-      continue-on-error: true
-      env:
-        npm_config_fetch_timeout: "60000"
-        npm_config_fetch_retry_maxtimeout: "120000"
-    # On 2026-12-02 the install took 3 minutes and passed, but the pnpm that it installed did not start. setup-node
-    # then failed at "pnpm store path --silent" with no output. This step starts pnpm and shows its error.
-    - id: pnpm-check
-      name: Start pnpm
-      if: steps.pnpm-setup.outcome == 'success'
-      continue-on-error: true
-      shell: bash
-      run: pnpm --version
-    # One more try from an empty folder, when the install failed or its pnpm did not start
-    - name: Remove the pnpm of the first try
-      if: steps.pnpm-setup.outcome != 'success' || steps.pnpm-check.outcome != 'success'
-      shell: bash
-      env:
-        INSTALL: ${{ steps.pnpm-setup.outcome }}
-        START: ${{ steps.pnpm-check.outcome }}
-      run: |
-        echo "::warning title=pnpm setup::the first try failed (install $INSTALL, start $START). One more try starts."
-        rm -rf "$HOME/setup-pnpm"
-    - if: steps.pnpm-setup.outcome != 'success' || steps.pnpm-check.outcome != 'success'
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      env:
-        npm_config_fetch_timeout: "60000"
-        npm_config_fetch_retry_maxtimeout: "120000"
-    - name: Start pnpm, second try
-      if: steps.pnpm-setup.outcome != 'success' || steps.pnpm-check.outcome != 'success'
-      shell: bash
-      run: pnpm --version
+    # pnpm at the version of "packageManager" in package.json, with a start check and one more try
+    - uses: ./.shared-actions/.github/actions/setup-pnpm
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: ${{ fromJSON(inputs.config)['node-version-file'] == '' && fromJSON(inputs.config)['node-version'] || '' }}

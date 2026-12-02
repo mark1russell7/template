@@ -12,6 +12,8 @@
 #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
 #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
 #                   the output of after-pack.
+#   setup-pnpm      The action passes on its first try, passes on its second try after a failed install, and fails
+#                   after two failed tries.
 #   setup-cue       The action installs the cue CLI on Linux, macOS and Windows. A wrong sha256 fails it, also on a
 #                   cache hit.
 #   setup-playwright Five legs, each on a fresh runner with one font removed. With a mirror that answers, each
@@ -495,6 +497,61 @@ jobs:
           check refused 'ended with code [0-9]+'
           check hang 'took more than 1 minute'
 
+  # The action setup-pnpm: a first try that passes, a first try that fails (a file in place of its folder) and a second
+  # try that passes, and two tries that fail (a package.json that is not there).
+  setup-pnpm:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: first-try
+            package-json-file: package.json
+            tries: "1"
+            outcome: success
+          - case: second-try
+            package-json-file: package.json
+            tries: "2"
+            outcome: success
+          - case: no-package-json
+            package-json-file: no/package.json
+            tries: "2"
+            outcome: failure
+    name: setup-pnpm (${{ matrix.case }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: A file in place of the folder of the install
+        if: matrix.case == 'second-try'
+        run: touch "$HOME/setup-pnpm"
+      - id: setup
+        continue-on-error: true
+        uses: ./.github/actions/setup-pnpm
+        with:
+          package-json-file: ${{ matrix.package-json-file }}
+      - name: The result
+        env:
+          OUTCOME: ${{ steps.setup.outcome }}
+          TRIES: ${{ steps.setup.outputs.tries }}
+          WANT_OUTCOME: ${{ matrix.outcome }}
+          WANT_TRIES: ${{ matrix.tries }}
+        run: |
+          echo "outcome $OUTCOME, tries $TRIES"
+          [ "$OUTCOME" = "$WANT_OUTCOME" ] || { echo "::error title=setup-pnpm::the outcome is $OUTCOME, not $WANT_OUTCOME"; exit 1; }
+          [ "$WANT_OUTCOME" != success ] || [ "$TRIES" = "$WANT_TRIES" ] || { echo "::error title=setup-pnpm::the tries are $TRIES, not $WANT_TRIES"; exit 1; }
+      - name: The version of packageManager
+        if: matrix.outcome == 'success'
+        run: |
+          want=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")
+          [ "$(pnpm --version)" = "$want" ] || { echo "::error title=setup-pnpm::pnpm $(pnpm --version) is not $want"; exit 1; }
+
   cue-ci:
     needs: changes
     if: needs.changes.outputs.match == 'true'
@@ -944,7 +1001,7 @@ jobs:
   actions-ok:
     name: Actions OK
     if: ${{ !cancelled() }}
-    needs: [changes, green-main, setup-cue, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
