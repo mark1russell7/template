@@ -609,8 +609,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: rigs-${{ github.ref }}
-  cancel-in-progress: true
+  group: rigs-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rigs:
