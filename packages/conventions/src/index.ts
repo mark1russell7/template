@@ -190,6 +190,7 @@ export { NPM_REGISTRY, npmLookup, SHIPPED_FIELDS, UNSHIPPED_FILES, unreleasedCha
 export { namedVersions, setVersions } from "./rules/version-title.ts";
 export { hiddenFailures, parseAdvisory, startsTests, swallowsTests, type Advisory, type HiddenFailure } from "./rules/job-fails.ts";
 export {
+  FILTER_KEYS,
   MATRIX_EXPAND_MAX,
   parseWorkflow,
   type KeyLines,
@@ -198,6 +199,7 @@ export {
   type ParsedConcurrency,
   type ParsedJob,
   type ParsedStep,
+  type TriggerFilters,
   type ParsedWorkflow,
   type Workflow,
   type WorkflowInput,

@@ -460,6 +460,11 @@ export interface ParsedWorkflow {
   readonly name: string;
   /** The events of `on`, in the order of the file. */
   readonly triggers: readonly string[];
+  /**
+   * The filters of each event that has one. The keys are `paths`, `paths-ignore`, `branches`, `branches-ignore`, `tags`
+   * and `tags-ignore`, each with its patterns in the order of the file. An event with no filter is not a key.
+   */
+  readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
   /** The `concurrency` at the top of the file, or null when the file has none. */
   readonly concurrency: ParsedConcurrency | null;
@@ -491,6 +496,24 @@ function permissionsOf(owner: Readonly<Record<string, unknown>>): WorkflowPermis
   const value = owner["permissions"];
   if (!isObject(value)) return textOf(value);
   return Object.fromEntries(Object.entries(value).map(([scope, level]) => [scope, textOf(level)]));
+}
+
+/** The filter keys of an event of `on`. Each key holds patterns of files, branches or tags. */
+export const FILTER_KEYS = ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"] as const;
+
+/** The filters of one event: the patterns of each filter key that the event has. */
+export type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
+
+/** This function gives the filters of each event of the key `on` that has a filter key. */
+function filtersOf(on: unknown): Record<string, TriggerFilters> {
+  if (!isObject(on)) return {};
+  const found: Record<string, TriggerFilters> = {};
+  for (const [event, value] of Object.entries(on)) {
+    if (!isObject(value)) continue;
+    const keys = FILTER_KEYS.filter((key) => Object.hasOwn(value, key));
+    if (keys.length > 0) found[event] = Object.fromEntries(keys.map((key) => [key, listValues(value[key])]));
+  }
+  return found;
 }
 
 /** This function gives the events of the key `on`: one event, a list of events, or a map with an event as each key. */
@@ -670,7 +693,7 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
   if (second !== undefined) faults.push({ line: lineAt(text, second.range[0]), column: 1, message: `The file has ${documents.length} YAML documents, and a workflow is one document` });
   const version = first?.directives?.yaml.version ?? "1.2";
   if (version !== "1.2") faults.push({ line: 1, column: 1, message: `The file asks for YAML ${version}, and the reader takes only YAML 1.2` });
-  const none: ParsedWorkflow = { file, name: file, triggers: [], permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
+  const none: ParsedWorkflow = { file, name: file, triggers: [], filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
   if (first === undefined || faults.length > 0) return none;
   try {
     const top: unknown = first.toJS();
@@ -688,7 +711,7 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
     const secrets = secretsOf(top);
     if (jobs.some((job) => job.secrets.includes("inherit"))) secrets.add("inherit");
     const lines = keyLinesOf(first.contents, lineOf);
-    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
+    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
   } catch (error) {
     // The parser throws for too many aliases, and a deep value can stop the stack
     return { ...none, faults: [{ line: 1, column: 1, message: errorMessage(error) }] };

@@ -23,6 +23,7 @@ DEPENDENCY_FIELDS: build/index.d.ts#DEPENDENCY_FIELDS
 type Edit: build/index.d.ts#Edit
 type EventClass: build/index.d.ts#EventClass
 type ExpressionValue: build/index.d.ts#ExpressionValue
+FILTER_KEYS: build/index.d.ts#FILTER_KEYS
 type FixResult: build/index.d.ts#FixResult
 GITHUB_YAML: build/index.d.ts#GITHUB_YAML
 HOMES: build/index.d.ts#HOMES
@@ -113,6 +114,7 @@ type SummaryJob: build/index.d.ts#SummaryJob
 TEMPLATE_CALLED: build/index.d.ts#TEMPLATE_CALLED
 TRAIN_SCOPES: build/index.d.ts#TRAIN_SCOPES
 type TextBreakOptions: build/index.d.ts#TextBreakOptions
+type TriggerFilters: build/index.d.ts#TriggerFilters
 UNKNOWN_MATRIX_JOBS: build/index.d.ts#UNKNOWN_MATRIX_JOBS
 UNSHIPPED_FILES: build/index.d.ts#UNSHIPPED_FILES
 USAGE: build/index.d.ts#USAGE
@@ -469,6 +471,9 @@ interface ExpressionValue {
   readonly text?: string;
 }
 
+### build/index.d.ts#FILTER_KEYS
+export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"];
+
 ### build/index.d.ts#FixResult
 interface FixResult {
   readonly changed: readonly string[];
@@ -743,6 +748,7 @@ interface ParsedWorkflow {
   readonly file: string;
   readonly name: string;
   readonly triggers: readonly string[];
+  readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
   readonly concurrency: ParsedConcurrency | null;
   readonly secrets: readonly string[];
@@ -965,6 +971,9 @@ interface TextBreakOptions {
   readonly path?: string;
   readonly isPath?: boolean;
 }
+
+### build/index.d.ts#TriggerFilters
+type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
 
 ### build/index.d.ts#UNKNOWN_MATRIX_JOBS
 export declare const UNKNOWN_MATRIX_JOBS = 3;
