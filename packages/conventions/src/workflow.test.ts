@@ -15,6 +15,32 @@ function parsed(text: string): ParsedWorkflow {
 }
 
 describe("parseWorkflow", () => {
+  it("reads the filters of each event that has one, in each form of a list", () => {
+    const filters = parsed(
+      lines(
+        "on:",
+        "  pull_request:",
+        "    paths:",
+        "      - packages/rig/**",
+        "      - \"!packages/rig/docs/**\"",
+        "    branches: main",
+        "  push:",
+        "    branches: [main]",
+        "    paths-ignore: [docs/**]",
+        "  workflow_dispatch:",
+        "  schedule:",
+        "    - cron: \"4 6 * * 1\"",
+        "jobs: {}",
+      ),
+    ).filters;
+    expect(filters).toEqual({
+      pull_request: { paths: ["packages/rig/**", "!packages/rig/docs/**"], branches: ["main"] },
+      push: { branches: ["main"], "paths-ignore": ["docs/**"] },
+    });
+    expect(parsed(lines("on: [push, pull_request]", "jobs: {}")).filters).toEqual({});
+    expect(parsed(lines("on:", "  pull_request:", "    types: [opened]", "jobs: {}")).filters).toEqual({});
+  });
+
   it("reads the triggers in each form of on, also on as a quoted key", () => {
     expect(parsed(lines("on: push", "jobs: {}")).triggers).toEqual(["push"]);
     expect(parsed(lines("on: [pull_request_target, workflow_run]", "jobs: {}")).triggers).toEqual(["pull_request_target", "workflow_run"]);
@@ -323,7 +349,7 @@ describe("parseWorkflow", () => {
   });
 
   it("gives no fact and no fault for an empty file or a file that is not a map", () => {
-    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
+    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
     expect(parseWorkflow("demo.yml", "- push\n")).toMatchObject({ triggers: [], jobs: [], faults: [] });
   });
 
