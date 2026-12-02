@@ -13,9 +13,9 @@
 //   1. Reads .github/workflows/release.yml (or the --file workflow) of main with the GitHub API.
 //   2. Finds the pins of the template. It skips the repository when it has no pin, or when each pin
 //      is at the target commit. It refuses a target that is older than a pin.
-//   3. Refuses the repository when a release can start. An open pull request to main changes the
-//      "version" of a package.json, for example "Version the packages" of Changesets. Or a pull
-//      request is on a branch release/<version>. Or GitHub has a run of release.yml that is not complete.
+//   3. Refuses the repository when a release is open: GitHub has a run of release.yml that is not
+//      complete. An open pull request that changes a version does not block: a version that merges
+//      after the change has the new workflow files. The --check summary names these pull requests.
 //   4. Makes a branch from main, commits the new workflow on it (contents API) and opens a pull
 //      request (pulls API). The script makes no clone. In release.yml, the commit also gives the job
 //      version the drift condition of the conventions rule release-mode (withDrift). Without it, the rule
@@ -212,23 +212,31 @@ export function changesVersion(files: readonly PullFile[]): boolean {
 }
 
 /**
- * This function gives the reasons that a release can start in a repository, or an empty list. `pulls` has
- * { number, head, url } for each open pull request to main. `filesOf(number)` gives the package.json
- * files of a pull request ({ filename, patch }). `runs` has { status, url } for each run of release.yml
- * that is not complete. `ownBranch` is the branch of this script: its pull request does not count.
+ * This function gives the reasons that a release is open in a repository, or an empty list. `runs` has
+ * { status, url } for each run of release.yml that is not complete. Only an open run blocks a change of
+ * release.yml: its tag job tags a commit with the old workflow files (RELEASING.md, "A tag that GitHub refuses").
+ * The job release-window of the shared CI has the same rule.
  */
-export function releaseBlockers({
+export function releaseBlockers({ runs }: { readonly runs: readonly ReleaseRun[] }): string[] {
+  return runs.map(({ status, url }) => `a run of release.yml is ${status.replaceAll("_", " ")}: ${url}`);
+}
+
+/**
+ * This function gives the open pull requests that change a version, for the record. They do not block a change of
+ * release.yml: a version that merges after the change has the new workflow files, so GitHub accepts its tag.
+ * `pulls` has { number, head, url } for each open pull request to main. `filesOf(number)` gives the package.json
+ * files of a pull request ({ filename, patch }). `ownBranch` is the branch of this script: its pull request does not count.
+ */
+export function openVersions({
   pulls,
   filesOf,
-  runs,
   ownBranch,
 }: {
   readonly pulls: readonly Pull[];
   readonly filesOf: (number: number) => readonly PullFile[];
-  readonly runs: readonly ReleaseRun[];
   readonly ownBranch?: string | undefined;
 }): string[] {
-  const reasons = runs.map(({ status, url }) => `a run of release.yml is ${status.replaceAll("_", " ")}: ${url}`);
+  const reasons: string[] = [];
   for (const { number, head, url } of pulls) {
     if (head === ownBranch) continue;
     if (VERSION_BRANCH.test(head)) {
@@ -338,7 +346,8 @@ export function prBody({
     "## Before the merge",
     "",
     "A workflow change between the merge of a version and its release run makes the tag job fail with HTTP 403. " +
-      "When the script opened this pull request, no open pull request changed a package version, and no run of `release.yml` was active.",
+      "When the script opened this pull request, no run of `release.yml` was active. " +
+      "An open version pull request does not block this change: a version that merges after it has the new workflow files, so GitHub accepts its tag.",
     "",
     `Immediately before the merge, do the check again: \`node scripts/release/bump-pins.ts --check ${repository}\` in the template.`,
   );
@@ -381,19 +390,19 @@ export function resolveTarget(sha: string | undefined, run: Run = gh): string {
   return full;
 }
 
-/** This function gives the reasons that a release can start in a repository (step 3), with the open pull requests. */
+/** This function gives the open release runs of a repository (step 3), with the open pull requests and the open versions. */
 export function checkRepo(
   repository: string,
   { ownBranch }: { readonly ownBranch?: string | undefined } = {},
   run: Run = gh,
-): { pulls: Pull[]; blockers: string[] } {
+): { pulls: Pull[]; blockers: string[]; open: string[] } {
   let runs: ReleaseRun[];
   try {
     runs = jsonLines<ReleaseRun>(
       run(["api", `repos/${repository}/actions/workflows/release.yml/runs?per_page=30`, "--jq", '.workflow_runs[] | select(.status != "completed") | {status, url: .html_url}']),
     );
   } catch (error) {
-    // A repository without release.yml (HTTP 404) has no release run. The version pull requests still count.
+    // A repository without release.yml (HTTP 404) has no release run.
     if (!/HTTP 404|Not Found/.test(firstLine(error))) throw error;
     runs = [];
   }
@@ -410,7 +419,7 @@ export function checkRepo(
         '.[] | select(.filename == "package.json" or (.filename | endswith("/package.json"))) | {filename, patch}',
       ]),
     );
-  return { pulls, blockers: releaseBlockers({ pulls, filesOf, runs, ownBranch }) };
+  return { pulls, blockers: releaseBlockers({ runs }), open: openVersions({ pulls, filesOf, ownBranch }) };
 }
 
 /**
@@ -487,7 +496,7 @@ export function bumpRepo(
     return done("error", `GitHub did not give the branches of the pin branch name: ${firstLine(error)}`);
   }
 
-  let check: { pulls: Pull[]; blockers: string[] };
+  let check: { pulls: Pull[]; blockers: string[]; open: string[] };
   try {
     check = checkRepo(repository, { ownBranch: branch }, run);
   } catch (error) {
@@ -495,7 +504,7 @@ export function bumpRepo(
   }
   const own = check.pulls.find((pull) => pull.head === branch);
   if (own !== undefined) return done("skipped", `the pull request #${own.number} for ${short(target)} is open`, own.url);
-  if (check.blockers.length > 0) return done("refused", `a release can start (HTTP 403 of the tag job): ${check.blockers.join("; ")}`);
+  if (check.blockers.length > 0) return done("refused", `a release is open (HTTP 403 of the tag job): ${check.blockers.join("; ")}`);
 
   const changed = old.map(({ path, sha }) => ({ path, sha }));
   const moves = `${changed.length} of ${pins.length} pins from ${[...new Set(changed.map(({ sha }) => short(sha)))].join(", ")} to ${short(target)}`;
@@ -588,8 +597,9 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
   if (options.check) {
     for (const repository of repositories) {
       try {
-        const { blockers } = checkRepo(repository);
-        results.push({ repository, result: blockers.length === 0 ? "quiet" : "refused", text: blockers.join("; ") || "no version pull request and no active release run" });
+        const { blockers, open } = checkRepo(repository);
+        const record = open.length === 0 ? "" : ` (open versions, no block: ${open.join("; ")})`;
+        results.push({ repository, result: blockers.length === 0 ? "quiet" : "refused", text: (blockers.join("; ") || "no active release run") + record });
       } catch (error) {
         results.push({ repository, result: "error", text: `the release check failed: ${firstLine(error)}` });
       }

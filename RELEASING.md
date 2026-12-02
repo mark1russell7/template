@@ -39,7 +39,7 @@ For each repository, the script does these steps with the GitHub API (`gh api`).
 1. It reads `.github/workflows/release.yml` of `main`.
 2. It finds each `mark1russell7/template/...@<commit> # main` pin.
 3. It skips the repository when it has no pin, or when each pin is at the target.
-4. It refuses the repository when a release can start (the check below).
+4. It refuses the repository when a release is open (the check below).
 5. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
 6. It shows the address of the pull request.
 
@@ -51,16 +51,16 @@ The text of the pull request lists the new commits of the template. `--notes` ad
 
 The script refuses a repository in these conditions:
 
-- An open pull request to `main` changes the `version` of a `package.json`. An example is the "Version the packages" pull request of Changesets.
-- An open pull request is on a branch `release/<version>` or `changeset-release/<branch>`.
 - A run of `release.yml` is queued, in progress or waiting. A repository without `release.yml` has no such run.
 - The script cannot do the check, for example after an error of GitHub.
+
+An open version pull request does not block the change. Examples are the "Version the packages" pull request of Changesets, a branch `release/<version>`, and a pull request that changes the `version` of a `package.json`. A version that merges after the change has the new workflow files, so GitHub accepts its tag. Before 2026-12-02, the script also refused these repositories. That rule held 21 of 31 repositories with no gain, because some open pull requests stay open for weeks. The `--check` summary names them, for the record. The job `release-window` of the shared CI has the same rule: only an open run blocks.
 
 After a refusal, the script goes to the next repository. The exit code is 1 when a repository has a refusal or an error. Start the script again for that repository later.
 
 ### The merge
 
-A version pull request can open after the script made its pull request. Thus do the check again immediately before each merge:
+A release run can start after the script made its pull request. Thus do the check again immediately before each merge:
 
 Start each command of this file in `~/git/template`, with the path of the repository.
 
