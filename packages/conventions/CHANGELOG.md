@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.62.2
+
+### Patch Changes
+
+- 93a1d2f: The map of homes gives `@mark1russell7/board` as published. Its version 0.1.0 is on npm.
+
 ## 0.62.1
 
 ### Patch Changes
