@@ -43,6 +43,7 @@ import { pushMainOnly } from "./push-main-only.ts";
 import { publishedMinor } from "./published-minor.ts";
 import { releaseFiles } from "./release-files.ts";
 import { requiredScripts } from "./required-scripts.ts";
+import { retiredFiles } from "./retired-files.ts";
 import { roadmapParses } from "./roadmap-parses.ts";
 import { runnerBudget } from "./runner-budget.ts";
 import { runnerPeak } from "./runner-peak.ts";
@@ -121,7 +122,8 @@ export const RULES: readonly Rule[] = [
   siteCheckInCi,
   pagesAfterRelease,
   sharedDocs,
+  retiredFiles,
 ];
 
 export { publishedMinor };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

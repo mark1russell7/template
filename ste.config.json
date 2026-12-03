@@ -2,8 +2,6 @@
   "$schema": "./node_modules/@mark1russell7/ste-lint/ste.config.schema.json",
   "include": [
     "README.md",
-    "AI-REVIEW.md",
-    "CODEX-REVIEW.md",
     "CLAUDE.md",
     "RELEASING.md",
     "CI.md",

@@ -17,8 +17,8 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/actions/security-scan` | Action | Scans the dependencies and the code with the dependency review, osv-scanner and CodeQL, in one job. |
 | `.github/workflows/reusable-security.yml` | Workflow | Deprecated. The same scans in three jobs ("Security", "The old workflow"). |
 | `.github/workflows/reusable-queue.yml` | Workflow | Merges `main` into each pull request with auto-merge that is behind, and starts the held runs of its new head ("The queue"). |
-| `.github/workflows/reusable-ai-review.yml` | Workflow | Gives a pull request a review by Claude on request (the `ai-review` label), comment only (`AI-REVIEW.md`). |
-| `.github/workflows/reusable-codex-review.yml` | Workflow | Gives a pull request a second review by an OpenAI model, comment only (`CODEX-REVIEW.md`). |
+| `.github/workflows/reusable-ai-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a review by Claude on request, comment only. Do not add a caller. |
+| `.github/workflows/reusable-codex-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a second review by an OpenAI model, comment only. Do not add a caller. |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
 | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
 
@@ -1119,7 +1119,7 @@ The workflows of the template call the shared workflows and actions by a local p
 - "CI OK" needs the job `site`. Thus `gh pr merge --auto` waits for the probe of the site.
 - `release.yml` uses `ci.yml` with only `contents: read`. The job `site` needs no more permissions.
 - The job `pages` of `actions-test.yml` uses `reusable-pages.yml` with no site config. It tests the site inputs of a repository with no `.github/site.json`.
-- `ai-review.yml` tests `reusable-ai-review.yml`, and `codex-review.yml` tests `reusable-codex-review.yml`. Without its API key, a review stops at once with a note.
+- The AI review workflows are retired (the rule `retired-files` of conventions). The template has no caller of them. It deletes them when no repository calls them.
 - The tests of `scripts/ai-review/` examine the request, the redaction and the post of the second review, with no network.
 - `queue.yml` uses `reusable-queue.yml`, so each push to `main` of the template starts the queue. The tests of `scripts/workflows/queue.test.ts` examine the plan, the calls of the API, the summary and the two workflow files, with a fake API.
 - The job `lockfile` of `actions-test.yml` tests `reusable-lockfile.yml`. It merges `main`, makes the file and uploads the artifact, with no dispatch.

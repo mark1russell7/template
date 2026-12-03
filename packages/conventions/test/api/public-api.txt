@@ -86,11 +86,13 @@ PrivateNameListError: build/index.d.ts#PrivateNameListError
 type PrivatePattern: build/index.d.ts#PrivatePattern
 type PrivateSources: build/index.d.ts#PrivateSources
 REAL_COMPARE: build/index.d.ts#REAL_COMPARE
+RETIRED_FILES: build/index.d.ts#RETIRED_FILES
 RULES: build/index.d.ts#RULES
 RULE_WARN_DAYS: build/index.d.ts#RULE_WARN_DAYS
 type RegistryAnswer: build/index.d.ts#RegistryAnswer
 type RegistryLookup: build/index.d.ts#RegistryLookup
 type RepoRef: build/owners.d.ts#RepoRef
+type RetiredFile: build/index.d.ts#RetiredFile
 type Rule: build/index.d.ts#Rule
 type RuleConfig: build/index.d.ts#RuleConfig
 type RuleContext: build/index.d.ts#RuleContext
@@ -269,6 +271,8 @@ repositoryIsPublic: build/index.d.ts#repositoryIsPublic
 repositoryOfRemote: build/index.d.ts#repositoryOfRemote
 repositoryPeak: build/index.d.ts#repositoryPeak
 requiredScripts: build/index.d.ts#requiredScripts
+retiredFile: build/index.d.ts#retiredFile
+retiredFiles: build/index.d.ts#retiredFiles
 roadmapOfLine: build/index.d.ts#roadmapOfLine
 roadmapParses: build/index.d.ts#roadmapParses
 runCalls: build/index.d.ts#runCalls
@@ -825,6 +829,9 @@ interface PrivateSources {
 ### build/index.d.ts#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
 
+### build/index.d.ts#RETIRED_FILES
+export declare const RETIRED_FILES: readonly RetiredFile[];
+
 ### build/index.d.ts#RULES
 export declare const RULES: readonly Rule[];
 
@@ -842,6 +849,13 @@ type RegistryAnswer = {
 
 ### build/index.d.ts#RegistryLookup
 type RegistryLookup = (names: readonly string[], registry: string) => ReadonlyMap<string, RegistryAnswer>;
+
+### build/index.d.ts#RetiredFile
+interface RetiredFile {
+  readonly path: string;
+  readonly since: string;
+  readonly reason: string;
+}
 
 ### build/index.d.ts#Rule
 interface Rule {
@@ -1462,6 +1476,12 @@ export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
 
 ### build/index.d.ts#requiredScripts
 export declare const requiredScripts: Rule;
+
+### build/index.d.ts#retiredFile
+export declare function retiredFile(path: string): RetiredFile | undefined;
+
+### build/index.d.ts#retiredFiles
+export declare const retiredFiles: Rule;
 
 ### build/index.d.ts#roadmapOfLine
 export declare function roadmapOfLine(line: string): string | undefined;
