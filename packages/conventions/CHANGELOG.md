@@ -1,5 +1,18 @@
 # @mark1russell7/conventions
 
+## 0.62.0
+
+### Minor Changes
+
+- ee1f921: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+- 1592216: The result of `parseWorkflow` has the new field `filters`: the filters of each event of `on` that has one. The keys are `paths`, `paths-ignore`, `branches`, `branches-ignore`, `tags` and `tags-ignore`, each with its patterns. A probe can then tell if a change of a file starts a workflow. The export `FILTER_KEYS` lists the keys, and the type `TriggerFilters` is the filters of one event. The type needs the field, so code that makes its own `ParsedWorkflow` values adds it.
+
+### Patch Changes
+
+- 679bb73: The new export `isConsoleSource(path, skip)` tells if the rule `no-console` reads a file: a source of JavaScript or TypeScript, and no glob of `skip` matches it. The rule uses it, and the audit of the conventions check uses it to count the console calls of each repository.
+- 3d50752: The rule `no-console` names the logger of a diagnostic: `diagnostics(name)` of the entry `@mark1russell7/otel-ts/log`. The old text named `getLogger`, which otel-ts does not export.
+- ecc87a5: The new rule `pnpm-yaml-parses` checks that each file `pnpm-lock.yaml` and `pnpm-workspace.yaml` parses as YAML, with no duplicate key. Git can merge two branches that add the same package with no conflict, and the lockfile then holds the block of the package two times. Then pnpm refuses that lockfile, and each install of CI fails. The rule gives a warning until 2026-12-16, and a break after that day. The export `PNPM_YAML` is the pattern of the files that the rule reads.
+
 ## 0.61.1
 
 ### Patch Changes
