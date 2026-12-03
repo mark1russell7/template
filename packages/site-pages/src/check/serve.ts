@@ -3,7 +3,7 @@
  * site home, as GitHub Pages does. Thus the links of the site work as on the live site.
  */
 
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
@@ -78,6 +78,32 @@ export function parseHeader(entry: string): readonly [string, string] | Error {
   const value = at < 0 ? "" : entry.slice(at + 1).trim();
   if (!HEADER_NAME.test(name) || value === "" || /[\r\n]/.test(value)) return new Error(`--header must be <name>: <value>, not "${entry}"`);
   return [name.toLowerCase(), value];
+}
+
+/**
+ * This function reads the headers of the server of `--out` from the field `sitePages.headers` of the `package.json` in `cwd`.
+ * The field is an object of header names and values. Thus the build config of a site and its check can read one policy.
+ *
+ * @returns the headers by name in lower case (none when the file or the field is missing), or an Error that tells the problem
+ */
+export function readHeaders(cwd: string): Record<string, string> | Error {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+  } catch {
+    return {};
+  }
+  const pages = typeof manifest === "object" && manifest !== null ? (manifest as { sitePages?: unknown }).sitePages : undefined;
+  const value = typeof pages === "object" && pages !== null ? (pages as { headers?: unknown }).headers : undefined;
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return new Error(`the field sitePages.headers of package.json must be an object of header names and values, not ${JSON.stringify(value)}`);
+  const headers: Record<string, string> = {};
+  for (const [name, text] of Object.entries(value)) {
+    const header = typeof text === "string" ? parseHeader(`${name}: ${text}`) : new Error("");
+    if (header instanceof Error) return new Error(`the field sitePages.headers of package.json has a bad header ${JSON.stringify(name)}: ${JSON.stringify(text)}`);
+    headers[header[0]] = header[1];
+  }
+  return headers;
 }
 
 /**

@@ -17,7 +17,7 @@ import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } fro
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
-import { parseHeader, serve } from "./serve.ts";
+import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -654,7 +654,10 @@ Options:
                        A header that the server of --out adds to each file, for example
                        "content-security-policy: default-src 'self'". Give the policy of the
                        live host, so the check finds a page that the policy breaks. Give the
-                       option one time for each header. It needs --out.
+                       option one time for each header. It needs --out. The field
+                       sitePages.headers of the package.json in the working folder gives
+                       headers too, as an object of names and values. --header replaces a
+                       header of the same name.
   --bare-errors <mode> fail: an error text outside an error view fails the view. report: the
                        check reports it only. Default: the field sitePages.bareErrors of the
                        package.json in the working folder, else report.
@@ -717,13 +720,17 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     budgets.push(budget);
   }
   if (budgets.length > 0 && out === undefined) return usage("--budget needs --out: the check reads the files of the folder");
-  const headers: Record<string, string> = {};
+  const given: Record<string, string> = {};
   for (const entry of (values["header"] as string[] | undefined) ?? []) {
     const header = parseHeader(entry);
     if (header instanceof Error) return usage(header.message);
-    headers[header[0]] = header[1];
+    given[header[0]] = header[1];
   }
-  if (Object.keys(headers).length > 0 && out === undefined) return usage("--header needs --out: only the server of the folder sends it");
+  if (Object.keys(given).length > 0 && out === undefined) return usage("--header needs --out: only the server of the folder sends it");
+  // The headers of package.json are for the server of the folder only. A live host at --url sends its own headers.
+  const configured = out === undefined ? {} : readHeaders(io.cwd);
+  if (configured instanceof Error) return usage(configured.message);
+  const headers = { ...configured, ...given };
   const widths = list("widths", "360,400,1280").map(Number);
   if (widths.length === 0 || widths.some((width) => !Number.isInteger(width) || width < 200 || width > 4000)) return usage("--widths must be whole numbers from 200 to 4000");
   const schemes = list("schemes", "light,dark");

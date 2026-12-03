@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
 import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut } from "./measure.ts";
-import { parseHeader, resolveFile, serve } from "./serve.ts";
+import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
 let root: string;
 
@@ -193,6 +193,26 @@ describe("parseHeader", () => {
     expect(parseHeader("Content-Security-Policy: default-src 'self'; connect-src 'self'")).toEqual(["content-security-policy", "default-src 'self'; connect-src 'self'"]);
     expect(parseHeader("x-a:b")).toEqual(["x-a", "b"]);
     for (const bad of ["no colon", ": value", "name:", "two words: value", "x-a: b\r\nx-b: c"]) expect(parseHeader(bad)).toBeInstanceOf(Error);
+  });
+});
+
+describe("readHeaders", () => {
+  it("reads the field sitePages.headers of package.json, and refuses a bad field", () => {
+    const folder = mkdtempSync(join(tmpdir(), "site-headers-"));
+    const manifest = (value: unknown) => writeFileSync(join(folder, "package.json"), JSON.stringify(value));
+    try {
+      expect(readHeaders(folder)).toEqual({});
+      manifest({ name: "a" });
+      expect(readHeaders(folder)).toEqual({});
+      manifest({ sitePages: { headers: { "Content-Security-Policy": "default-src 'self'", "x-a": "b" } } });
+      expect(readHeaders(folder)).toEqual({ "content-security-policy": "default-src 'self'", "x-a": "b" });
+      for (const bad of [["default-src 'self'"], "x", { "two words": "b" }, { "x-a": 1 }, { "x-a": "" }]) {
+        manifest({ sitePages: { headers: bad } });
+        expect(readHeaders(folder)).toBeInstanceOf(Error);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 
