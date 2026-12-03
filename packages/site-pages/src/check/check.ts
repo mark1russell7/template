@@ -253,7 +253,9 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       browser = await launch(executable, options.timeoutMs, options.callMs);
       const { page } = browser;
       const events = watch(page, origin);
-      await Promise.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable")]);
+      await Promise.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
+      // The check attaches to each worker of the page, so a fault in a worker is a problem of the view too.
+      await page.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
       return { page, events };
@@ -379,17 +381,11 @@ async function offlineReady(page: Page, home: string, timeoutMs: number): Promis
  * A script that each page starts before its own scripts. A script or a style sheet that does not load fires `error` on its
  * element. This script writes that event as a console error. Thus a module script whose imports do not load is a problem too.
  * Such a script throws no exception. Its failed request can go to another origin, for example `node:perf_hooks` in a page bundle.
- * The script also writes each refusal of the content security policy of the page as a console error. A page that catches the
- * refused request shows no exception, so the refusal is the only sign of the fault.
  */
 export const LOAD_WATCH = `addEventListener("error", (event) => {
   const element = event.target;
   if (!(element instanceof HTMLScriptElement || element instanceof HTMLLinkElement)) return;
   console.error("failed to load " + element.tagName.toLowerCase() + ": " + (element.getAttribute("src") ?? element.getAttribute("href") ?? "(inline)"));
-}, true);
-addEventListener("securitypolicyviolation", (event) => {
-  const verb = event.disposition === "report" ? "the report-only content security policy reports " : "the content security policy refused ";
-  console.error(verb + (event.blockedURI || "(inline)") + " (" + event.effectiveDirective + ")");
 }, true);`;
 
 /** This expression reads the pattern of the paths that other sites of the origin serve. An empty text means no pattern. */
@@ -432,6 +428,19 @@ function watch(page: Page, origin: string): Events {
     if (params["type"] !== "error" && params["type"] !== "assert") return;
     const args = (params["args"] as { value?: unknown; description?: string }[]) ?? [];
     problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+  });
+  page.on("Target.attachedToTarget", (params) => {
+    const sessionId = String(params["sessionId"]);
+    const type = (params["targetInfo"] as { type?: string } | undefined)?.type ?? "";
+    if (!type.endsWith("worker")) return;
+    // A worker can stop before its reply. Then the commands fail, and the check has nothing more to watch in it.
+    void Promise.all([page.send("Runtime.enable", {}, sessionId), page.send("Log.enable", {}, sessionId)]).catch(() => {});
+  });
+  // The browser writes each refusal of a content security policy as a security entry, from the page and from its workers.
+  // A page that catches the refused request throws nothing, so this entry is the only sign of the fault.
+  page.on("Log.entryAdded", (params) => {
+    const entry = params["entry"] as { source?: string; level?: string; text?: string };
+    if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
   });
   page.on("Network.requestWillBeSent", (params) => {
     urls.set(String(params["requestId"]), String((params["request"] as { url: string }).url));

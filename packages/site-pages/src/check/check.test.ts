@@ -50,6 +50,8 @@ beforeAll(() => {
   write("dead-cue/index.html", page(`<h1>Dead cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation:linear both fades scroll(self inline)}}</style>`));
   // A clean copy of the same page: the two lines stay apart, and the cue shows.
   write("policy/index.html", page(`<h1>Policy</h1><p>A page that gets a data URL and catches the refusal.</p><script>fetch("data:text/plain,x").catch(() => {});</script>`));
+  write("policy-worker/index.html", page(`<h1>Worker</h1><p>A page whose worker gets a data URL and catches the refusal.</p><script>new Worker("../worker.js");</script>`));
+  write("worker.js", `fetch("data:text/plain,x").catch(() => {});`);
   write("live-cue/index.html", page(`<h1>Live cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation-name:fades;animation-timeline:scroll(self inline)}}</style>`));
   write("other-sites-bad/index.html", page(`<h1>Other sites</h1>`, `<meta name="site-check-other-paths" content="(">`));
   write("module/index.html", page(`<h1>Module</h1><p>A module script that imports a Node.js module</p><script type="module" src="page.js"></script>`));
@@ -387,8 +389,16 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   it("fails a page that the content security policy of the headers breaks, and passes it with no policy", async () => {
     const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
     const strict = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"], headers: policy }));
-    expect(strict.views[0]?.problems.join(" ")).toContain("the content security policy refused data (connect-src)");
+    expect(strict.views[0]?.problems.join(" ")).toContain("security: Connecting to 'data:text/plain,x' violates the following Content Security Policy directive: \"connect-src 'self'\"");
     const open = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"] }));
+    expect(open.views[0]?.problems).toEqual([]);
+  }, 60_000);
+
+  it("fails a page whose worker the content security policy breaks", async () => {
+    const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
+    const strict = await checkSite(options(["/policy-worker/"], { widths: [360], schemes: ["light"], headers: policy }));
+    expect(strict.views[0]?.problems.join(" ")).toContain("security: Connecting to 'data:text/plain,x' violates the following Content Security Policy directive: \"connect-src 'self'\"");
+    const open = await checkSite(options(["/policy-worker/"], { widths: [360], schemes: ["light"] }));
     expect(open.views[0]?.problems).toEqual([]);
   }, 60_000);
 

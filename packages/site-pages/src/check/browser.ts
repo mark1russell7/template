@@ -89,9 +89,12 @@ interface Reply {
 
 /** One page of a started browser. */
 export interface Page {
-  /** This function sends a command of the protocol and returns its result. */
-  send(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
-  /** This function calls the listener on each event of the method. */
+  /**
+   * This function sends a command of the protocol and returns its result. With `sessionId`, the command goes to a target
+   * that `Target.setAutoAttach` attached, for example a worker of the page.
+   */
+  send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<Record<string, unknown>>;
+  /** This function calls the listener on each event of the method, also on the events of the attached targets. */
   on(method: string, listener: Listener): void;
   /** This function calls the listener on the next event of the method, or rejects after `ms`. */
   once(method: string, ms: number): Promise<Record<string, unknown>>;
@@ -222,7 +225,7 @@ async function connect(url: string, callMs: number): Promise<{ page: Page; close
     pending.clear();
   });
   const page: Page = {
-    send: (method, params = {}) =>
+    send: (method, params = {}, sessionId) =>
       new Promise((resolve, reject) => {
         const id = ++sequence;
         const timer = setTimeout(() => {
@@ -234,7 +237,7 @@ async function connect(url: string, callMs: number): Promise<{ page: Page; close
           resolve: (value) => (done(), resolve(value)),
           reject: (error) => (done(), reject(error)),
         });
-        socket.send(JSON.stringify({ id, method, params }));
+        socket.send(JSON.stringify(sessionId === undefined ? { id, method, params } : { id, method, params, sessionId }));
       }),
     on: (method, listener) => listeners.set(method, [...(listeners.get(method) ?? []), listener]),
     once: (method, ms) =>
