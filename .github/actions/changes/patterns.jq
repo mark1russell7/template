@@ -3,17 +3,17 @@
 
 # A pattern of on.pull_request.paths as a regular expression that matches the whole path.
 def regex:
-  gsub("(?<c>[.+^$(){}|\[\]\\])"; "\\(.c)")
-  | gsub("\*\*/"; "\u0001")
-  | gsub("\*\*"; "\u0002")
-  | gsub("\*"; "[^/]*")
-  | gsub("\?"; "[^/]")
+  gsub("(?<c>[.+^$(){}|\\[\\]\\\\])"; "\\\(.c)")
+  | gsub("\\*\\*/"; "\u0001")
+  | gsub("\\*\\*"; "\u0002")
+  | gsub("\\*"; "[^/]*")
+  | gsub("\\?"; "[^/]")
   | gsub("\u0001"; "(.*/)?")
   | gsub("\u0002"; ".*")
   | "^" + . + "$";
 
 # The patterns of a text, one on each line. An empty line and a line that starts with "#" are not patterns.
-def patterns: split("\n") | map(gsub("^\s+|\s+$"; "")) | map(select(. != "" and (startswith("#") | not)));
+def patterns: split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "" and (startswith("#") | not)));
 
 # true, false or null (no pattern matches the file). The last pattern that matches the file decides.
 def decide($file; $list):
