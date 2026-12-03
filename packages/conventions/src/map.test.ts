@@ -67,6 +67,11 @@ describe("the search", () => {
     expect(findHomes("claims under conditions")[0]?.area).toBe("ontology");
     expect(findHomes("knowledge graph")[0]?.area).toBe("ontology");
     expect(findHomes("kind")[0]?.area).toBe("network-labs");
+    // A search for the text of a dollar amount found no home, so a second copy of format grew in a library.
+    expect(findHomes("dollar text")[0]?.area).toBe("units");
+    expect(findHomes("money")[0]?.area).toBe("units");
+    expect(findHomes("currency")[0]?.area).toBe("units");
+    expect(findHomes("format bytes")[0]?.area).toBe("units");
     expect(findHomes("line break")[0]?.area).toBe("text");
     expect(findHomes("atomic write")[0]?.area).toBe("system-io");
     expect(findHomes("expand home")[0]?.area).toBe("files");

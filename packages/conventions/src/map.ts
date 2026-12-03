@@ -134,11 +134,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "units",
     title: "Amounts with units",
-    covers: "amounts in typed units, exact conversion factors between units",
+    covers: "amounts in typed units, exact conversion factors between units, the text of an amount with its unit (format gives $1,234.56 or 12.50 CHF, and formatOnScale gives 1.5 KiB)",
     packages: ["@mark1russell7/quantity"],
     repo: "mark1russell7/systems",
     state: "published",
-    words: ["unit", "quantity", "duration", "bytes", "conversion"],
+    words: ["unit", "quantity", "duration", "bytes", "conversion", "money", "dollar", "dollars", "currency", "usd", "money text", "dollar text", "amount text", "format amount", "format bytes"],
+    signatures: ["formatOnScale(Fast)?", "formatUnit"],
   },
   {
     area: "state-machines",
