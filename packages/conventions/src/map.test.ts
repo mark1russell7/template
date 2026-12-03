@@ -50,6 +50,10 @@ describe("the search", () => {
     expect(findHomes("sat solver")[0]?.area).toBe("external-solvers");
     expect(findHomes("dimacs")[0]?.area).toBe("external-solvers");
     expect(findHomes("graph6")[0]?.area).toBe("external-solvers");
+    expect(findHomes("ontology")[0]?.area).toBe("ontology");
+    expect(findHomes("claims under conditions")[0]?.area).toBe("ontology");
+    expect(findHomes("knowledge graph")[0]?.area).toBe("ontology");
+    expect(findHomes("kind")[0]?.area).toBe("network-labs");
     expect(findHomes("line break")[0]?.area).toBe("text");
     expect(findHomes("atomic write")[0]?.area).toBe("system-io");
     expect(findHomes("expand home")[0]?.area).toBe("files");
