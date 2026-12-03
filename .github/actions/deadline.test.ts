@@ -1,12 +1,12 @@
 // Tests deadline.ts of the action coverage: the time that is left, the exit codes and the stop at the deadline.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
-import { millisecondsLeft, runBeforeDeadline, STOPPED } from "./coverage/deadline.ts";
+import { descendants, millisecondsLeft, parseProcessTable, runBeforeDeadline, STOPPED, survivors, type ProcessRow } from "./coverage/deadline.ts";
 
 const node = process.execPath.replaceAll("\\", "/");
 const seconds = (offset: number): string => String(Math.floor(Date.now() / 1000) + offset);
@@ -80,6 +80,65 @@ describe("deadline: the command", () => {
 
   it("refuses an empty command", async () => {
     await assert.rejects(async () => runBeforeDeadline([], { deadline: undefined }), /Give the command/);
+  });
+});
+
+describe("deadline: the processes that leave the process group", () => {
+  const table = parseProcessTable(
+    [
+      "    1     0     1 Ss   10-01:00:00 /sbin/init",
+      '  100     1   100 Ss        05:00 bash -c exec "$@" deadline pnpm exec vitest run',
+      "  101   100   100 Sl        04:59 node vitest.mjs run",
+      "  102   101   100 Sl        04:58 node worker.js",
+      "  103   102   103 Ss        04:00 node server.js --port 0",
+      "  200     1   200 Ss        01:00 sshd",
+      "not a row",
+    ].join("\n"),
+  );
+
+  it("reads the rows of ps, and skips a line that is not a row", () => {
+    assert.equal(table.length, 6);
+    assert.deepEqual(table[4], { pid: 103, ppid: 102, pgid: 103, stat: "Ss", elapsed: "04:00", args: "node server.js --port 0" });
+  });
+
+  it("gives the processes of a command from the root, also a process with its own group", () => {
+    assert.deepEqual(
+      descendants(table, 100).map((row) => row.pid),
+      [100, 101, 102, 103],
+    );
+    assert.deepEqual(descendants(table, 999), []);
+  });
+
+  it("gives a process that is still alive with the same command, and not a new process with its ID", () => {
+    const left = descendants(table, 100).filter((row) => row.pgid !== 100);
+    assert.deepEqual(
+      survivors(left, table).map((row) => row.pid),
+      [103],
+    );
+    const server = table[4] as ProcessRow;
+    assert.deepEqual(survivors(left, [{ ...server, args: "another command" }]), []);
+  });
+
+  it("stops a process of the command that left the group, and names it", { skip: process.platform === "win32" }, async () => {
+    const folder = mkdtempSync(join(tmpdir(), "deadline-left-"));
+    const file = join(folder, "pid");
+    const grandchild = `require("node:fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000)`;
+    const command = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000)`;
+    const lines: string[] = [];
+    try {
+      const code = await runBeforeDeadline([node, "-e", command], { deadline: seconds(2), killAfterMs: 500, log: (l) => lines.push(l) });
+      assert.equal(code, STOPPED);
+      const pid = Number(readFileSync(file, "utf8"));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+      assert.match(lines[0] ?? "", /stopped at the deadline/);
+      assert.ok(
+        lines.some((line) => line.startsWith(`::error::A process of ${node} left its process group`) && line.includes(`pid ${pid} `)),
+        lines.join("\n"),
+      );
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 
