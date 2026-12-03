@@ -210,8 +210,8 @@ importers:
         specifier: ^0.9.0
         version: 0.9.0
       '@mark1russell7/text':
-        specifier: ^0.0.30
-        version: 0.0.30
+        specifier: ^0.0.31
+        version: 0.0.31
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.22
@@ -386,8 +386,8 @@ importers:
         specifier: ^0.0.2
         version: 0.0.2
       '@mark1russell7/text':
-        specifier: ^0.0.30
-        version: 0.0.30
+        specifier: ^0.0.31
+        version: 0.0.31
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -1154,8 +1154,8 @@ packages:
     resolution: {integrity: sha512-HrjBak4BE0fDC+bLzFi/c4NDCHqiUm7VhYR5YhJmkApRSB8mUOao4bFiO9Jy3xwpsCGJCj4echVDCUxXjV+3NA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.30':
-    resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
+  '@mark1russell7/text@0.0.31':
+    resolution: {integrity: sha512-XjtlGeW7MNzNQ+440PMxcy5G6LQnTDPs8sVTZO3V8HZ4IsSJvTnSQuDfOMapS3CbJDIl6UtwawZRRcbLfhrzcA==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3010,7 +3010,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.20': {}
 
-  '@mark1russell7/text@0.0.30': {}
+  '@mark1russell7/text@0.0.31': {}
 
   '@mark1russell7/text@0.0.6': {}
 
