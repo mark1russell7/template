@@ -11,7 +11,12 @@ export const gitPinOnNpm: Rule = {
   reason:
     "A git pin of a package on npm falls behind each release, and pnpm builds it at each install. On 2026-12-03, 11 repositories had 53 such pins, each 31 to 511 commits behind npm. pnpm 10 refused one of them (ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED), and the CI of that repository failed.",
   fix: "Use a caret range of the npm version. Before the move, read the version of the pinned commit (`npm view <name> gitHead`). A move over a major version, or over a 0.x minor version, can need code changes. To keep a pin, name the package in the option `allow`, with a reason.",
-  sources: [{ repo: "private", rule: "git-pins-to-npm", doc: "a scan of the public repositories on 2026-12-03, and a CI failure of pnpm 10" }],
+  sources: [
+    { repo: "coeval", rule: "github-pin-only-off-npm", doc: "CLAUDE.md:40" },
+    { repo: "headroom", rule: "github-pin-only-off-npm", doc: "CLAUDE.md:36" },
+    { repo: "client", rule: "general-npm-version", doc: "CLAUDE.md:51" },
+    { repo: "private", rule: "git-pins-to-npm", doc: "a scan of the public repositories on 2026-12-03, and a CI failure of pnpm 10" },
+  ],
   options: {
     allow: {
       type: "strings",
