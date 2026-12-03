@@ -81,7 +81,7 @@ runs:
           sha=$(git rev-parse --verify -q "$commit^{commit}") || no_stamp "The commit $commit is not in the checkout. Check out with fetch-depth 2."
           git ls-tree -r -z --full-tree "$sha" > "$dir/tree" || no_stamp "The tree of $commit cannot be read."
           echo "tree $n" >> "$list"
-          jq -R -s -r --arg paths "$PATHS" -f "$GITHUB_ACTION_PATH/select.jq" "$dir/tree" >> "$list" || no_stamp "The selection of the inputs of $commit failed."
+          jq -L "$GITHUB_ACTION_PATH/../changes" -R -s -r --arg paths "$PATHS" -f "$GITHUB_ACTION_PATH/select.jq" "$dir/tree" >> "$list" || no_stamp "The selection of the inputs of $commit failed."
           echo "The tree of $commit ($sha) is part $n of the stamp."
         done
         stamp=$(sha256sum "$list" | cut -c1-64)

@@ -19,7 +19,7 @@ function jq(args: readonly string[], input: string): string {
 }
 
 const match = (files: readonly string[], paths: string, ignore = ""): string =>
-  jq(["-R", "-s", "-r", "--arg", "paths", paths, "--arg", "ignore", ignore, "-f", join(here, "changes", "match.jq")], files.join("\n"));
+  jq(["-L", join(here, "changes"), "-R", "-s", "-r", "--arg", "paths", paths, "--arg", "ignore", ignore, "-f", join(here, "changes", "match.jq")], files.join("\n"));
 
 const verdict = (needs: Record<string, unknown>, allow = "", last?: Record<string, unknown>): string =>
   jq(

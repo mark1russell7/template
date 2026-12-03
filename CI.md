@@ -387,7 +387,7 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
 
 - The mode `check` makes the stamp: the SHA-256 of each tree entry that the patterns of `paths` keep, and of the lines of `extra`. A `pull_request` run stamps the merge commit and its base, so the checkout needs `fetch-depth: 2`.
 - It reads the cache key `pass-<name>-<stamp>`. A hit gives `hit=true` and the URL of the passed run in `run`.
-- Give each input of the timed code to `paths`: the code, the lock file, the workflow and each file of the limits. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
+- Give each input of the timed code to `paths`. These are the code, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
 - On a hit, the job `changes` gives `match: false` and the output `pass`. Then `gate-summary` passes the skipped jobs, and its verdict names the passed run.
 - The summary job keeps the pass with the mode `save`, after `gate-summary`. Start it only when the gate jobs ran, not on a skip or a smoke run.
 - Each fault gives no stamp, so the gate runs. A cache entry of a pull request is only for that pull request. An entry of the default branch is for each pull request.

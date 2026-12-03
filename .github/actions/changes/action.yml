@@ -122,6 +122,6 @@ runs:
           sed 's/^version-bump //' files > kept
         fi
         mv kept files
-        match=$(jq -R -s -r --arg paths "$PATHS" --arg ignore "$IGNORE" -f "$GITHUB_ACTION_PATH/match.jq" files)
+        match=$(jq -L "$GITHUB_ACTION_PATH" -R -s -r --arg paths "$PATHS" --arg ignore "$IGNORE" -f "$GITHUB_ACTION_PATH/match.jq" files)
         echo "$count files. Match: $match."
         echo "match=$match" >> "$GITHUB_OUTPUT"
