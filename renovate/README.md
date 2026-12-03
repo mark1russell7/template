@@ -13,11 +13,12 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
 ## What the settings do
 
 - Renovate opens pull requests each day before 06:00 (New York time), with 5 open pull requests at most. A repository that pays for its CI minutes extends `weekly` too, and then gets them only on Monday (refer to "The weekly schedule").
+- Renovate rebases and updates an open pull request only in the window of its schedule (`updateNotScheduled` is `false`). Most repositories set a window of one day each week. Refer to "The window of updates".
 - `rangeStrategy` is `update-lockfile`: Renovate changes the lockfile, and the ranges of a published package stay the same.
 - Renovate waits 3 days after a release.
 - Renovate does not update the npm packages `@procedures/*` and `@mark1russell7/*`. The release train (mark1russell7/release-train) updates them, with no wait. `pnpm-workspace.yaml` excludes them from the age gate of pnpm.
 - A security update comes at any time, with no wait.
-- The release train can add a commit to a pull request of Renovate, for example the version raise that a release needs. `gitIgnoredAuthors` names the app of the train, so Renovate does not read the pull request as changed by a person. Renovate keeps the pull request current, and the train adds its commit again after a rebase.
+- The release train can add a commit to a pull request of Renovate, for example the version raise that a release needs. `gitIgnoredAuthors` names the app of the train, so Renovate does not read the pull request as changed by a person. Outside the window, Renovate does not touch the pull request, so the commit of the train stays until the merge. In the window, a rebase can remove the commit, and the train adds it again.
 - The groups:
   - The npm patch updates: one pull request.
   - The minor updates of the development dependencies and of pnpm (also the field `packageManager` of `package.json`): one pull request.
@@ -95,6 +96,23 @@ Each Monday before 06:00 (New York time), Renovate deletes the lockfile and make
 - The release-age wait of Renovate does not apply to a new lockfile. The wait of pnpm applies: since pnpm 11, pnpm installs no version newer than 1 day (`minimumReleaseAge`, default 1440 minutes), also for an indirect dependency. Each install of pnpm has this wait, so the maintenance adds no new risk.
 - A dependency can pin an exact version, for example `minimatch: 10.2.3`. Then a new lockfile keeps that version. An `overrides` entry in `pnpm-workspace.yaml` replaces it, with the reason and the end of the override in a comment.
 - A new lockfile can change a build tool, and thus the built files of a package. Then the release check (`scripts/release/unchanged.ts`) names the files, and the package gets a new PATCH version.
+
+## The window of updates
+
+The schedule gives the window when Renovate opens a pull request. With `updateNotScheduled` set to `false`, Renovate also rebases and updates an open pull request only in that window. A security update comes at any time.
+
+The reason is the queue of the runners. On 2026-12-02, Renovate pushed to `metrograph-labs/capacity#68` 14 times in 2 days, outside the window of that repository (Tuesday). Each push started CI again. A push of a new lockfile also removed the PATCH that a release needed (refer to "The release check of a lockfile").
+
+The cost:
+
+- An open pull request that is behind `main` waits for the next window. The automerge rules merge only a branch that is up to date, so an update can wait up to one week.
+- A fix on `main` gets into a red pull request only in the next window.
+
+### The release check of a lockfile
+
+A new lockfile can change the shipped files of a published package. Then the release check fails until the package gets a PATCH. The version fix of the release train adds the PATCH, as the commit of its app.
+
+Outside the window, Renovate does not push again, so the PATCH stays until the merge. In the window, a new lockfile can remove the PATCH, and the train adds it again at its next run.
 
 ## The weekly schedule
 
