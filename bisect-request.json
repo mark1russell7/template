@@ -1,0 +1,8 @@
+{
+  "repository": "mark1russell7/system-stack",
+  "pr": 75,
+  "command": "pnpm --filter ./packages/stack-endurance exec vitest run bench/inputs.test.ts",
+  "maxUnits": 40,
+  "group": true,
+  "nodeVersion": "26"
+}
