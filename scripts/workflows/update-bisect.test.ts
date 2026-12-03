@@ -8,7 +8,27 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type LockFacts, LockReader, packageOfKey } from "../../.github/actions/pull-of-run/locked-version.ts";
-import { addOverride, addOverrides, appliedState, entriesOf, familyOf, movesOf, type Plan, planUpdates, releaseLine, type Result, unitText, verdictOf } from "./update-bisect.ts";
+import {
+  addOverride,
+  addOverrides,
+  appliedState,
+  branchOf,
+  entriesOf,
+  familyOf,
+  movesOf,
+  type Plan,
+  planUpdates,
+  releaseLine,
+  repositoryOfUrl,
+  REQUEST_FILE,
+  requestOf,
+  requestOutputs,
+  type Result,
+  staleBranches,
+  timeOfBranch,
+  unitText,
+  verdictOf,
+} from "./update-bisect.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "update-bisect.ts");
@@ -235,8 +255,116 @@ describe("verdictOf", () => {
   });
 });
 
+describe("the request", () => {
+  const request = { repository: "mark1russell7/lib", pr: 7, command: "pnpm exec tsc -p tsconfig.build.json" };
+
+  it("gives the defaults, and refuses each wrong field", () => {
+    assert.deepEqual(requestOf(request), { ...request, maxUnits: 40, group: true, nodeVersion: "26" });
+    assert.deepEqual(requestOf({ ...request, maxUnits: 0, group: false, nodeVersion: "24.1" }), { ...request, maxUnits: 0, group: false, nodeVersion: "24.1" });
+    const wrong: Record<string, unknown>[] = [
+      { repository: "someone-else/lib" },
+      { repository: "mark1russell7/lib/x" },
+      { repository: 7 },
+      { pr: 0 },
+      { pr: "7" },
+      { pr: 1.5 },
+      { command: " " },
+      { command: "a\0b" },
+      { maxUnits: -1 },
+      { maxUnits: 255 },
+      { group: "false" },
+      { nodeVersion: "lts" },
+    ];
+    for (const change of wrong) assert.throws(() => requestOf({ ...request, ...change }), /update-bisect:/, JSON.stringify(change));
+    assert.throws(() => requestOf(null), /update-bisect:/);
+    assert.throws(() => requestOf([request]), /update-bisect:/);
+  });
+
+  it("writes the outputs of a step, with a command of more lines", () => {
+    const text = requestOutputs(requestOf({ ...request, command: "pnpm build\npnpm test" }), "END");
+    assert.equal(text, "repository=mark1russell7/lib\npr=7\nmax-units=40\ngroup=true\nnode-version=26\ncommand<<END\npnpm build\npnpm test\nEND\n");
+    assert.throws(() => requestOutputs(requestOf({ ...request, command: "echo END" }), "END"), /delimiter/);
+    assert.match(requestOutputs(requestOf(request)), /^command<<BISECT_[\da-f-]{36}$/m);
+  });
+
+  it("names a branch with its time, and finds the stale branches", () => {
+    const now = new Date("2026-12-03T21:16:08.123Z");
+    const branch = branchOf({ repository: "mark1russell7/a..b", pr: 89 }, now);
+    assert.equal(branch, "bisect/mark1russell7-a.b-89-20261203T211608Z");
+    assert.equal(timeOfBranch(branch)?.toISOString(), "2026-12-03T21:16:08.000Z");
+    assert.equal(timeOfBranch("bisect/notes"), undefined);
+    assert.equal(timeOfBranch("bisect/a-1-20261399T000000Z"), undefined);
+    const old = "bisect/mark1russell7-lib-1-20261126T211607Z";
+    const kept = "bisect/mark1russell7-lib-2-20261126T211609Z";
+    assert.deepEqual(staleBranches([old, kept, "bisect/notes", branch], now), [old]);
+  });
+
+  it("reads the repository of a remote on GitHub", () => {
+    assert.equal(repositoryOfUrl("https://github.com/mark1russell7/template.git"), "mark1russell7/template");
+    assert.equal(repositoryOfUrl("git@github.com:mark1russell7/template"), "mark1russell7/template");
+    assert.equal(repositoryOfUrl("/tmp/remote.git"), undefined);
+  });
+});
+
 describe("the command", () => {
   const start = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+
+  it("reads a request file into the outputs of a step", () => {
+    const dir = mkdtempSync(join(tmpdir(), "update-bisect-"));
+    try {
+      const file = join(dir, REQUEST_FILE);
+      const output = join(dir, "output");
+      writeFileSync(file, JSON.stringify({ repository: "mark1russell7/lib", pr: 7, command: "pnpm test" }));
+      assert.equal(start("request", "--file", file, "--output", output).status, 0);
+      assert.match(readFileSync(output, "utf8"), /^repository=mark1russell7\/lib\npr=7\nmax-units=40\ngroup=true\nnode-version=26\ncommand<<(\S+)\npnpm test\n\1\n$/);
+      writeFileSync(file, "{ not json");
+      assert.equal(start("request", "--file", file).status, 2);
+      writeFileSync(file, JSON.stringify({ repository: "someone-else/lib", pr: 7, command: "pnpm test" }));
+      assert.equal(start("request", "--file", file).status, 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("pushes the branch of a request on main of the remote, and deletes the stale branches", () => {
+    const dir = mkdtempSync(join(tmpdir(), "update-bisect-"));
+    try {
+      const empty = join(dir, "gitconfig");
+      writeFileSync(empty, "");
+      const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+      const remote = join(dir, "remote.git");
+      const work = join(dir, "work");
+      const git = (cwd: string, ...args: string[]): string => {
+        const run = spawnSync("git", args, { cwd, env, encoding: "utf8" });
+        assert.equal(run.status, 0, run.stderr);
+        return run.stdout.trim();
+      };
+      git(dir, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+      git(dir, "init", "--quiet", "--initial-branch=main", work);
+      writeFileSync(join(work, "README.md"), "main\n");
+      git(work, "add", "README.md");
+      git(work, "commit", "--quiet", "-m", "main");
+      git(work, "remote", "add", "origin", remote);
+      const stale = "bisect/mark1russell7-lib-1-20200101T000000Z";
+      git(work, "push", "--quiet", "origin", "main", `main:refs/heads/${stale}`, "main:refs/heads/bisect/notes");
+      writeFileSync(join(work, "README.md"), "changed in the working tree\n");
+
+      const run = spawnSync(process.execPath, [script, "start", "--repository", "mark1russell7/lib", "--pr", "7", "--command", "pnpm test", "--group", "false"], { cwd: work, env, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const branch = /starts on the branch (\S+)\.$/m.exec(run.stdout)?.[1] ?? "";
+      assert.match(branch, /^bisect\/mark1russell7-lib-7-\d{8}T\d{6}Z$/);
+      assert.match(run.stdout, /deleted 1 branches older than 7 days: bisect\/mark1russell7-lib-1-20200101T000000Z/);
+      const heads = git(work, "ls-remote", "--heads", "origin").split("\n").map((line) => line.split("\t")[1]);
+      assert.deepEqual(heads.sort(), [`refs/heads/${branch}`, "refs/heads/bisect/notes", "refs/heads/main"].sort());
+      git(work, "fetch", "--quiet", "origin", branch);
+      assert.deepEqual(JSON.parse(git(work, "show", `FETCH_HEAD:${REQUEST_FILE}`)), { repository: "mark1russell7/lib", pr: 7, command: "pnpm test", maxUnits: 40, group: false, nodeVersion: "26" });
+      assert.equal(git(work, "rev-parse", "FETCH_HEAD^"), git(work, "rev-parse", "main"));
+      assert.equal(git(work, "show", "FETCH_HEAD:README.md"), "main");
+      assert.equal(git(work, "status", "--porcelain"), "M README.md");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it("plans, applies, checks and reports one bisect from files", () => {
     const dir = mkdtempSync(join(tmpdir(), "update-bisect-"));

@@ -602,19 +602,26 @@ A run does these steps:
 
 ## The bisect of a grouped update
 
-A bot pull request (Renovate) can move many packages in one `pnpm-lock.yaml`. When its check fails, `update-bisect.yml` finds the update that makes it fail. It tests each update alone, in a job of its own.
+A bot pull request (Renovate) can move many packages in one `pnpm-lock.yaml`. When its check fails, `update-bisect.yml` finds the update that makes it fail. It tests each update alone, in a job of its own. Start it from a checkout of the template:
 
 ```sh
-gh workflow run update-bisect.yml -R mark1russell7/template \
-  -f repository=<owner/name> -f pr=<number> -f command="pnpm exec tsc -p tsconfig.build.json"
+node scripts/workflows/update-bisect.ts start --repository <owner/name> --pr <number> \
+  --command "pnpm exec tsc -p tsconfig.build.json"
 ```
+
+- The options `--max-units <n>`, `--group false` and `--node-version <v>` are optional.
+- The command pushes a branch `bisect/<owner>-<name>-<number>-<time>`. The branch is `main` with the file `bisect-request.json`.
+- The push of that branch starts the workflow. The output gives the link of the runs.
+- The same push deletes each branch of a request that is older than 7 days.
+
+The workflow has no trigger of `main`, and it must not get one. Its jobs install and start the code of the pull request. A run of `main` writes caches that each run of `main` reads. For example, `workflow_dispatch` and `schedule` runs are runs of `main`. A run of a different branch writes caches only for its branch. Thus the code of the pull request cannot change a cache of `main`.
 
 - The job `plan` reads the lockfiles of the merge base and of the head. `scripts/workflows/update-bisect.ts` compares them.
 - A move is one package that goes from the versions of one release line to one new version.
 - Examples of lines: `^2.0.0` for 2.x, `^0.4.0` for 0.4.x, and `~0.0.0` for 0.0.x.
-- With the input `group` (the default), the moves of one family to one version are one update.
+- By default, the moves of one family to one version are one update. With `--group false`, each move is one update.
 - The family is the scope of the name, or the part of the name before the first hyphen. Thus `vitest` and `@vitest/spy` at 5.1.2 are one update.
-- The updates with a direct dependency come first. The input `max-units` (40) sets the largest count.
+- The updates with a direct dependency come first. The option `--max-units` (40) sets the largest count.
 - A new package, a package that goes, and a line with two new versions get no test. The summary lists them.
 
 Each job of an update does these steps:

@@ -3,18 +3,29 @@
 // workflow update-bisect.yml tests each update alone, on the lockfile of the merge base. It imports only Node.js modules
 // and the source of the template, so a job with a sparse checkout and no install starts it.
 //
+//   node scripts/workflows/update-bisect.ts start --repository <owner/name> --pr <n> --command <check>
+//        [--max-units <n>] [--group false] [--node-version <v>] [--remote origin]
+//   node scripts/workflows/update-bisect.ts request --file bisect-request.json [--output <file>]
 //   node scripts/workflows/update-bisect.ts plan --base <lock> --head <lock> --repository <owner/name> --pr <n>
-//        --merge-base <sha> --head-sha <sha> --limit <n> --out <plan.json> [--summary <file>]
-//   node scripts/workflows/update-bisect.ts apply --workspace <pnpm-workspace.yaml> --key <key> --value <version>
-//   node scripts/workflows/update-bisect.ts applied --lock <pnpm-lock.yaml> --name <name> --from <v> --to <v>
+//        --merge-base <sha> --head-sha <sha> --limit <n> [--group false] --out <plan.json> [--summary <file>]
+//   node scripts/workflows/update-bisect.ts apply --workspace <pnpm-workspace.yaml> --entry <json>
+//   node scripts/workflows/update-bisect.ts applied --lock <pnpm-lock.yaml> --entry <json>
 //   node scripts/workflows/update-bisect.ts result --entry <json> --install <outcome> --applied <state> --check <outcome> --out <file>
 //   node scripts/workflows/update-bisect.ts report --plan <plan.json> --results <folder> [--summary <file>] [--out <file>]
+//
+// The command start pushes a branch bisect/<owner>-<name>-<pr>-<time>: the main branch of the remote with the file
+// bisect-request.json. That push starts the workflow. A run of a push to a branch that is not main writes its caches
+// only for that branch, and main does not read them. The jobs install and start the code of the pull request, so this
+// keeps that code away from the caches of main. The command request reads the file in the job plan.
 //
 // The command plan writes the matrix of the jobs to stdout: two controls (the merge base and the head of the pull
 // request) and one unit for each update. A unit is the lockfile of the merge base with one override of pnpm, which moves
 // one package to its version of the head. The command report gives the verdict. Exit codes: 0 for a done command, 1 for
 // a fault of the data (a unit that is not applied, a missing result), 2 for a wrong command.
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type LockFacts, readLockFile } from "../../.github/actions/pull-of-run/locked-version.ts";
@@ -319,10 +330,152 @@ function entryOf(text: string): Entry {
   return entry as Entry;
 }
 
+/** This function reads the JSON of a file. A file that is not JSON is a wrong command. */
+function jsonOf(file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as unknown;
+  } catch (error) {
+    throw new Usage(`update-bisect: ${file} is not a JSON file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** The file of a request, at the root of a branch `bisect/…`. The job plan reads the inputs of the bisect from it. */
+export const REQUEST_FILE = "bisect-request.json";
+
+/** The prefix of the branches of the requests. A push to such a branch starts the workflow. */
+export const BRANCH_PREFIX = "bisect/";
+
+/** The days that the branch of a request stays. The command start deletes the older branches. */
+export const KEEP_DAYS = 7;
+
+/** The inputs of one bisect. */
+export interface Request {
+  /** The repository of the pull request (owner/name). Its owner is an owner of the template. */
+  readonly repository: string;
+  readonly pr: number;
+  /** The check: a bash command that fails on the head of the pull request. It starts in the root of the repository, after the install. */
+  readonly command: string;
+  /** The largest number of updates to test. The updates with a direct dependency come first. */
+  readonly maxUnits: number;
+  /** true: the packages of one release (one family of names, one version) are one update. false: each package is one update. */
+  readonly group: boolean;
+  /** The version of Node.js for the install and the check. */
+  readonly nodeVersion: string;
+}
+
+/** This function checks a request, and gives it with the defaults. A wrong field is a wrong command. */
+export function requestOf(value: unknown): Request {
+  const record = (typeof value === "object" && value !== null && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  const { repository, pr, command, maxUnits = 40, group = true, nodeVersion = "26" } = record;
+  const owner = typeof repository === "string" ? (repository.split("/")[0] ?? "") : "";
+  if (typeof repository !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repository) || ownerOf(owner) === undefined) {
+    throw new Usage(`update-bisect: ${String(repository)} is not a repository of an owner of the template`);
+  }
+  if (typeof pr !== "number" || !Number.isInteger(pr) || pr < 1) throw new Usage("update-bisect: pr is the number of the pull request");
+  if (typeof command !== "string" || command.trim() === "" || command.includes("\0")) throw new Usage("update-bisect: command is the bash command of the check");
+  if (typeof maxUnits !== "number" || !Number.isInteger(maxUnits) || maxUnits < 0 || maxUnits > MAX_UNITS) {
+    throw new Usage(`update-bisect: maxUnits is a whole number from 0 to ${String(MAX_UNITS)}`);
+  }
+  if (typeof group !== "boolean") throw new Usage("update-bisect: group is true or false");
+  if (typeof nodeVersion !== "string" || !/^\d+(\.\d+){0,2}$/.test(nodeVersion)) throw new Usage("update-bisect: nodeVersion is a version of Node.js, for example 26");
+  return { repository, pr, command, maxUnits, group, nodeVersion };
+}
+
+/** This function gives the outputs of a request in the format of the file GITHUB_OUTPUT. The command can have more lines. */
+export function requestOutputs(request: Request, delimiter = `BISECT_${randomUUID()}`): string {
+  if (request.command.includes(delimiter)) throw new Usage("update-bisect: the command holds the delimiter of the outputs");
+  const lines = [`repository=${request.repository}`, `pr=${String(request.pr)}`, `max-units=${String(request.maxUnits)}`, `group=${String(request.group)}`];
+  return [...lines, `node-version=${request.nodeVersion}`, `command<<${delimiter}`, request.command, delimiter, ""].join("\n");
+}
+
+/** This function gives the time stamp of a branch, for example 20261203T211600Z. */
+const stampOf = (now: Date): string => now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+
+/** This function gives the branch of a request: bisect/<owner>-<name>-<pr>-<time stamp>. */
+export function branchOf(request: Pick<Request, "repository" | "pr">, now: Date): string {
+  return `${BRANCH_PREFIX}${request.repository.replace("/", "-").replace(/\.+/g, ".")}-${String(request.pr)}-${stampOf(now)}`;
+}
+
+/** This function gives the time of the branch of a request from its time stamp, or undefined for a different branch. */
+export function timeOfBranch(branch: string): Date | undefined {
+  const match = /^bisect\/.+-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(branch);
+  if (match === null) return undefined;
+  const [, year, month, day, hour, minute, second] = match;
+  const time = new Date(`${year ?? ""}-${month ?? ""}-${day ?? ""}T${hour ?? ""}:${minute ?? ""}:${second ?? ""}Z`);
+  return Number.isNaN(time.getTime()) ? undefined : time;
+}
+
+/** This function gives the branches of requests that are older than the days to keep. It keeps each different branch. */
+export function staleBranches(branches: readonly string[], now: Date, days = KEEP_DAYS): string[] {
+  const limit = now.getTime() - days * 86_400_000;
+  return branches.filter((branch) => (timeOfBranch(branch)?.getTime() ?? limit) < limit);
+}
+
+/** This function gives the owner/name of a remote on GitHub from its URL, or undefined. */
+export function repositoryOfUrl(url: string): string | undefined {
+  return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url)?.[1];
+}
+
+/** This function starts git with the arguments, and gives its output. Git writes its errors to the error stream of this process. */
+const git = (args: readonly string[], options: { readonly input?: string; readonly env?: NodeJS.ProcessEnv } = {}): string =>
+  execFileSync("git", args, { encoding: "utf8", input: options.input ?? "", env: options.env ?? process.env, stdio: ["pipe", "pipe", "inherit"] }).trimEnd();
+
+/**
+ * This function pushes the branch of a request: the main branch of the remote with the file of the request. The same
+ * push deletes the branches of requests that are older than KEEP_DAYS. It changes no file of the working tree.
+ */
+export function startRequest(request: Request, remote: string, now: Date): { readonly branch: string; readonly deleted: readonly string[] } {
+  git(["fetch", "--quiet", remote, "main"]);
+  const base = git(["rev-parse", "FETCH_HEAD"]);
+  const blob = git(["hash-object", "-w", "--stdin"], { input: `${JSON.stringify(request, null, 2)}\n` });
+  const folder = mkdtempSync(join(tmpdir(), "update-bisect-index-"));
+  let tree: string;
+  try {
+    // A separate index: the index of the working tree does not change
+    const env = { ...process.env, GIT_INDEX_FILE: join(folder, "index") };
+    git(["read-tree", base], { env });
+    git(["update-index", "--add", "--cacheinfo", `100644,${blob},${REQUEST_FILE}`], { env });
+    tree = git(["write-tree"], { env });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  const commit = git(["commit-tree", tree, "-p", base, "-m", `bisect: ${request.repository}#${String(request.pr)}`]);
+  const branch = branchOf(request, now);
+  const listed = git(["ls-remote", "--heads", remote, `refs/heads/${BRANCH_PREFIX}*`]).split("\n");
+  const names = listed.map((line) => (line.split("\t")[1] ?? "").replace(/^refs\/heads\//, "")).filter((name) => name !== "");
+  const deleted = staleBranches(names, now);
+  git(["push", "--quiet", remote, `${commit}:refs/heads/${branch}`, ...deleted.map((name) => `:refs/heads/${name}`)]);
+  return { branch, deleted };
+}
+
 /** This function starts one command, and gives its exit code. */
 export async function main(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv;
   try {
+    if (command === "start") {
+      const request = requestOf({
+        repository: required(rest, "--repository"),
+        pr: Number(required(rest, "--pr")),
+        command: required(rest, "--command"),
+        maxUnits: Number(option(rest, "--max-units") ?? "40"),
+        group: option(rest, "--group") !== "false",
+        nodeVersion: option(rest, "--node-version") ?? "26",
+      });
+      const remote = option(rest, "--remote") ?? "origin";
+      const { branch, deleted } = startRequest(request, remote, new Date());
+      process.stdout.write(`The bisect of ${request.repository}#${String(request.pr)} starts on the branch ${branch}.\n`);
+      if (deleted.length > 0) process.stdout.write(`The push deleted ${String(deleted.length)} branches older than ${String(KEEP_DAYS)} days: ${deleted.join(", ")}\n`);
+      const slug = repositoryOfUrl(git(["remote", "get-url", remote]));
+      if (slug !== undefined) process.stdout.write(`https://github.com/${slug}/actions/workflows/update-bisect.yml?query=${encodeURIComponent(`branch:${branch}`)}\n`);
+      return 0;
+    }
+    if (command === "request") {
+      const text = requestOutputs(requestOf(jsonOf(required(rest, "--file"))));
+      const output = option(rest, "--output");
+      if (output === undefined) process.stdout.write(text);
+      else writeFileSync(output, text, { flag: "a" });
+      return 0;
+    }
     if (command === "plan") {
       const repository = required(rest, "--repository");
       const owner = repository.split("/")[0] ?? "";
@@ -379,7 +532,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(verdict.markdown);
       return verdict.missing.length > 0 ? 1 : 0;
     }
-    throw new Usage("update-bisect: give a command: plan, apply, applied, result or report");
+    throw new Usage("update-bisect: give a command: start, request, plan, apply, applied, result or report");
   } catch (error) {
     if (!(error instanceof Usage)) throw error;
     process.stderr.write(`${error.message}\n`);

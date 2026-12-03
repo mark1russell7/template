@@ -1,10 +1,15 @@
 # The bisect of a grouped update (CI.md, "The bisect of a grouped update"). A bot pull request (Renovate) can move many
 # packages in one pnpm-lock.yaml. When its check fails, this workflow finds the update that makes the check fail. It tests
-# each update alone, on the lockfile of the merge base, in a job of its own. The owner starts it by hand:
+# each update alone, on the lockfile of the merge base, in a job of its own. The owner starts it with a push:
 #
-#   gh workflow run update-bisect.yml -R mark1russell7/template -f repository=<owner/name> -f pr=<n> -f command="<check>"
+#   node scripts/workflows/update-bisect.ts start --repository <owner/name> --pr <n> --command "<check>"
 #
-# The job plan reads the pull request, its merge base and the two lockfiles, and makes the matrix with
+# The command start pushes a branch bisect/<owner>-<name>-<pr>-<time>: main with the file bisect-request.json. The
+# jobs install and start the code of the pull request. A run of a push to a branch that is not main writes its caches
+# only for its branch, and main does not read them. Thus that code cannot change a cache of main. Do not add a trigger
+# of main to this file: workflow_dispatch and schedule runs, for example, write the caches of main.
+#
+# The job plan reads the request, the pull request, its merge base and the two lockfiles, and makes the matrix with
 # scripts/workflows/update-bisect.ts: the merge base and the head as controls, then one unit for each update. A unit adds
 # the overrides of its update to pnpm-workspace.yaml, installs, makes sure that the lockfile has the update, and starts
 # the check. The job of a unit is red when its check fails: that is a result, not a fault of the workflow. The job report
@@ -13,38 +18,14 @@
 name: Update bisect
 
 on:
-  workflow_dispatch:
-    inputs:
-      repository:
-        description: "The repository of the pull request (owner/name). Its owner must be an owner of the template."
-        type: string
-        required: true
-      pr:
-        description: The number of the pull request.
-        type: string
-        required: true
-      command:
-        description: "The check: a bash command that fails on the head of the pull request. It starts in the root of the repository, after the install."
-        type: string
-        required: true
-      max-units:
-        description: The largest number of updates to test. The updates with a direct dependency come first.
-        type: string
-        default: "40"
-      group:
-        description: "true: the packages of one release (one family of names, one version) are one update. false: each package is one update."
-        type: boolean
-        default: true
-      node-version:
-        description: The version of Node.js for the install and the check.
-        type: string
-        default: "26"
+  push:
+    branches: ["bisect/**"]
 
 permissions: {}
 
-# A new bisect of the same pull request stops the old one
+# A new push to the branch of a request stops the old run
 concurrency:
-  group: update-bisect-${{ inputs.repository }}-${{ inputs.pr }}
+  group: update-bisect-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -60,8 +41,12 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      repository: ${{ steps.request.outputs.repository }}
+      command: ${{ steps.request.outputs.command }}
+      node-version: ${{ steps.request.outputs.node-version }}
     steps:
-      # The script imports only Node.js modules and the source of the template, so it needs no install
+      # The script imports only Node.js modules and the source of the template, so it needs no install. A sparse checkout
+      # has each file of the root, so it has the file of the request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -72,14 +57,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
+      - id: request
+        name: Read the request
+        run: node scripts/workflows/update-bisect.ts request --file bisect-request.json --output "$GITHUB_OUTPUT"
       - id: plan
         name: Plan the units
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ inputs.repository }}
-          PR: ${{ inputs.pr }}
-          LIMIT: ${{ inputs.max-units }}
-          GROUP: ${{ inputs.group }}
+          REPOSITORY: ${{ steps.request.outputs.repository }}
+          PR: ${{ steps.request.outputs.pr }}
+          LIMIT: ${{ steps.request.outputs.max-units }}
+          GROUP: ${{ steps.request.outputs.group }}
         run: |
           set -euo pipefail
           read -r head base < <(gh api "repos/$REPOSITORY/pulls/$PR" --jq '[.head.sha, .base.sha] | @tsv')
@@ -110,7 +98,7 @@ jobs:
     strategy:
       # Each unit is a result of its own: a failed unit does not stop the others
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - name: Check out the script
@@ -125,7 +113,7 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ inputs.repository }}
+          repository: ${{ needs.plan.outputs.repository }}
           ref: ${{ matrix.ref }}
           path: target
           persist-credentials: false
@@ -134,7 +122,7 @@ jobs:
           package-json-file: target/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ inputs.node-version }}
+          node-version: ${{ needs.plan.outputs.node-version }}
       - name: Add the overrides of the update
         if: matrix.kind == 'unit'
         env:
@@ -170,7 +158,7 @@ jobs:
         name: The check
         working-directory: target
         env:
-          COMMAND: ${{ inputs.command }}
+          COMMAND: ${{ needs.plan.outputs.command }}
         run: bash -c "$COMMAND"
       - name: Write the result
         if: always()
