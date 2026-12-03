@@ -16,6 +16,7 @@ export const retiredFiles: Rule = {
     { repo: "canon", rule: "ai-review-off", doc: "a pull request of 2026-12-03 deleted the two callers and the two docs" },
     { repo: "private", rule: "ai-review-off", doc: "the decision of the owner on 2026-12-03: the AI review does not scale for public repositories" },
   ],
+  options: {},
   failsFrom: "2026-12-31",
   check(context) {
     const breaks: Break[] = [];
