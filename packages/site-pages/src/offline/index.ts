@@ -12,6 +12,8 @@
 export { siteOffline, type SiteOfflineConfig, type SiteOfflineOptions, type SiteOfflinePlugin, type SiteOfflineTag } from "./plugin.ts";
 export {
   cachePrefix,
+  CONTENT_HASH_HEADER,
+  contentHashes,
   FALLBACK_HEADER,
   MANIFEST_FILE,
   MAX_FILE_BYTES,

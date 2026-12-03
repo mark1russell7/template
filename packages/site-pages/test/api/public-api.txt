@@ -303,6 +303,7 @@ themeScript: build/vite.d.ts#themeScript
 
 ## ./offline (build/offline/index.d.ts): names
 
+CONTENT_HASH_HEADER: build/offline/index.d.ts#CONTENT_HASH_HEADER
 FALLBACK_HEADER: build/offline/index.d.ts#FALLBACK_HEADER
 MANIFEST_FILE: build/offline/index.d.ts#MANIFEST_FILE
 MAX_FILE_BYTES: build/offline/index.d.ts#MAX_FILE_BYTES
@@ -325,6 +326,7 @@ type SkippedFile: build/offline/index.d.ts#SkippedFile
 type WebManifest: build/offline/index.d.ts#WebManifest
 type WebManifestOptions: build/offline/index.d.ts#WebManifestOptions
 cachePrefix: build/offline/index.d.ts#cachePrefix
+contentHashes: build/offline/index.d.ts#contentHashes
 offlineBase: build/offline/index.d.ts#offlineBase
 offlineCacheName: build/offline/index.d.ts#offlineCacheName
 precacheList: build/offline/index.d.ts#precacheList
@@ -1672,6 +1674,9 @@ export declare function versionCommitTime(repoDir: string, file: string): string
 ### build/index.d.ts#versionOfTag
 export declare function versionOfTag(tag: string): TagVersion | null;
 
+### build/offline/index.d.ts#CONTENT_HASH_HEADER
+export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";
+
 ### build/offline/index.d.ts#FALLBACK_HEADER
 export declare const FALLBACK_HEADER = "x-site-offline";
 
@@ -1720,6 +1725,7 @@ interface ServiceWorkerInput {
   readonly cache: string;
   readonly urls: readonly string[];
   readonly pageWaitMs?: number | undefined;
+  readonly hashes?: Readonly<Record<string, string>> | undefined;
 }
 
 ### build/offline/index.d.ts#SiteOfflineConfig
@@ -1804,6 +1810,12 @@ interface WebManifestOptions {
 
 ### build/offline/index.d.ts#cachePrefix
 export declare function cachePrefix(base: string): string;
+
+### build/offline/index.d.ts#contentHashes
+export declare function contentHashes(files: readonly {
+  readonly url: string;
+  readonly content: Uint8Array | string;
+}[]): Record<string, string>;
 
 ### build/offline/index.d.ts#offlineBase
 export declare function offlineBase(base: string): string;
