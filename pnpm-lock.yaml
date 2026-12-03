@@ -394,13 +394,13 @@ importers:
     devDependencies:
       '@mark1russell7/collections':
         specifier: ^0.12.1
-        version: 0.12.4
+        version: 0.12.5
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
       '@mark1russell7/files':
-        specifier: ^0.0.10
-        version: 0.0.10
+        specifier: ^0.0.11
+        version: 0.0.11
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.5(@mark1russell7/rigor-generators@0.2.9)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
@@ -900,8 +900,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/collections@0.12.4':
-    resolution: {integrity: sha512-Z4a8ZO7JjgcKNbyAtSDHux3PAPuhsAEulk5cxJ3gRRyRgVKbJwJUdEGOPYCWIvOiNScZ/p0fRDBD6ZaAMZgjmg==}
+  '@mark1russell7/collections@0.12.5':
+    resolution: {integrity: sha512-2ppARE+EX+IpgP8/pePW4aALhUIpPhgs1BlyzxCvLl3xtMUghINvlFX6UT5qXdRBn5LxOkPjCxGxFqa7z7dS3A==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/collections@0.9.11':
@@ -913,8 +913,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/files@0.0.10':
-    resolution: {integrity: sha512-E0QFAslI3kJmoZ8yUeeCssVmms101qgTBResu5TwSnmpjpv901K360iyYHCWwQhz6GEzFZaMv3gGONF0LYOW/Q==}
+  '@mark1russell7/files@0.0.11':
+    resolution: {integrity: sha512-PWanvoQwMSepETux0fEBtbcadtwsqkUJmkhaeIfGuL+jI7DbprBi0Q0uk5hWgiDms9DoSLgIvoiRCSq9dmKjLA==}
     engines: {node: '>=22'}
 
   '@mark1russell7/files@0.0.3':
@@ -2893,7 +2893,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/collections@0.12.4':
+  '@mark1russell7/collections@0.12.5':
     dependencies:
       '@mark1russell7/algebra': 0.9.13
       '@mark1russell7/optional': 1.6.0
@@ -2907,7 +2907,7 @@ snapshots:
 
   '@mark1russell7/cue@2.1.5': {}
 
-  '@mark1russell7/files@0.0.10': {}
+  '@mark1russell7/files@0.0.11': {}
 
   '@mark1russell7/files@0.0.3': {}
 
