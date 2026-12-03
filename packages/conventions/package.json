@@ -95,7 +95,7 @@
   },
   "dependencies": {
     "@mark1russell7/code-shape": "^0.0.2",
-    "@mark1russell7/text": "^0.0.31",
+    "@mark1russell7/text": "^0.0.32",
     "yaml": "^2.9.1"
   }
 }
