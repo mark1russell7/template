@@ -179,6 +179,7 @@ invalidPatternBreaks: build/index.d.ts#invalidPatternBreaks
 isAllowedHit: build/index.d.ts#isAllowedHit
 isCliFile: build/index.d.ts#isCliFile
 isCommonUse: build/index.d.ts#isCommonUse
+isConsoleSource: build/index.d.ts#isConsoleSource
 isGitSpecifier: build/index.d.ts#isGitSpecifier
 isPinned: build/index.d.ts#isPinned
 isSecurityGate: build/index.d.ts#isSecurityGate
@@ -1206,6 +1207,9 @@ export declare function isCliFile(file: string, text: string): boolean;
 
 ### build/index.d.ts#isCommonUse
 export declare function isCommonUse(line: string, index: number, rule: NameRule): boolean;
+
+### build/index.d.ts#isConsoleSource
+export declare function isConsoleSource(path: string, skip?: readonly string[]): boolean;
 
 ### build/index.d.ts#isGitSpecifier
 export declare function isGitSpecifier(spec: string): boolean;

@@ -60,6 +60,14 @@ const CLI_PATH = /(?:^|\/)(?:cli|bin|commands?)(?:\/|\.)|(?:^|[/._-])(?:cli|main
 /** The kind of a call of `console`. */
 export type ConsoleKind = "output" | "diagnostic";
 
+/**
+ * This function tells if the rule reads a file of a repository. The file is a source of JavaScript or TypeScript, or a
+ * page or component that holds scripts. No glob of `skip` matches its path. The audit of the conventions check uses it too.
+ */
+export function isConsoleSource(path: string, skip: readonly string[] = NOT_SOURCE): boolean {
+  return SOURCE.test(path) && !matchesAny(path, skip);
+}
+
 /** This function tells if a source file is a CLI file: it starts with `#!`, its path names a CLI, or it reads `process.argv`. */
 export function isCliFile(file: string, text: string): boolean {
   return text.startsWith("#!") || CLI_PATH.test(file) || /\bprocess\.argv\b/.test(text);
@@ -151,7 +159,7 @@ export const noConsole: Rule = {
     if (files === undefined) return { skipped: "the root is not in a git repository" };
     const skip = options["skip"] as readonly string[];
     const breaks: Break[] = [];
-    for (const file of files.filter((path) => SOURCE.test(path) && !matchesAny(path, skip)).sort(byCode)) {
+    for (const file of files.filter((path) => isConsoleSource(path, skip)).sort(byCode)) {
       let text: string;
       try {
         text = readFileSync(join(context.root, file), "utf8");

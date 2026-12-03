@@ -9,7 +9,12 @@
 //   - "no dependency", "no script", "partial script", "not in CI": the check does not hold the repository.
 //   - "no package.json" and "fork": the audit does not apply.
 // A repository can have an exception: its reason and its last day. After that day, the exception does not count.
+//
+// The audit also counts the console calls in the sources of the default branch, with the functions of the rule
+// no-console. A repository with no baseline has only a warning until the last day of the rule, so its count can grow.
+// The audit compares each count with the count of its last run: a count that rises with no baseline is a fault.
 import { isObject } from "../../packages/conventions/src/config.ts";
+import { consoleBreaks, isConsoleSource, NOT_SOURCE } from "../../packages/conventions/src/rules/no-console.ts";
 import { parseWorkflow, shellCode, type ParsedJob, type ParsedWorkflow } from "../../packages/conventions/src/workflow.ts";
 
 /** The shared CI of the template. A job that calls it runs the scripts of its input `scripts`, or the default list. */
@@ -48,6 +53,15 @@ export interface ConsoleOptions {
   readonly failFrom: string | null;
   /** The reason of the field `off`, when the repository turns the rule off. */
   readonly off: string | null;
+  /** The globs of the option `skip`: the files that are not sources. Null is the default of the rule. */
+  readonly skip: readonly string[] | null;
+}
+
+/** The count of the console calls in the sources of the default branch of a repository. */
+export interface ConsoleCount {
+  readonly count: number;
+  /** The count of the last run of the audit, or null when the last run has no count of the repository. */
+  readonly previous: number | null;
 }
 
 /** The result of one repository. */
@@ -63,6 +77,8 @@ export interface RepoResult {
   readonly exception: Exception | null;
   /** The faults of the workflow files. GitHub starts no job of a file with a fault. */
   readonly faults: readonly string[];
+  /** The count of the console calls, or null when the audit did not count them (a fork or no package.json). */
+  readonly console: ConsoleCount | null;
 }
 
 type Json = Readonly<Record<string, unknown>>;
@@ -165,11 +181,51 @@ export function consoleOptions(pkg: Json): ConsoleOptions | null {
   const options = isObject(rule["options"]) ? rule["options"] : rule;
   const baseline = options["baseline"];
   const failFrom = options["failFrom"];
+  const skip = options["skip"];
   return {
     baseline: typeof baseline === "number" ? baseline : null,
     failFrom: typeof failFrom === "string" ? failFrom : null,
     off: typeof rule["off"] === "string" ? rule["off"] : null,
+    skip: Array.isArray(skip) && skip.every((glob) => typeof glob === "string") ? (skip as string[]) : null,
   };
+}
+
+/** This function gives the options of the rule no-console of the text of a package.json, or null. */
+export function consoleOptionsOf(packageJson: string | null): ConsoleOptions | null {
+  if (packageJson === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(packageJson);
+    return isObject(parsed) ? consoleOptions(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * This function counts the console calls in the sources of a repository, as the rule no-console does: `paths` are the
+ * paths of the files of the branch from its root, and `read` gives the text of a file, or null. `skip` is the option of
+ * the repository, or the default of the rule.
+ */
+export function consoleCount(paths: readonly string[], read: (path: string) => string | null, skip: readonly string[] | null = null): number {
+  let count = 0;
+  for (const path of paths) {
+    if (!isConsoleSource(path, skip ?? NOT_SOURCE)) continue;
+    const text = read(path);
+    if (text !== null && text.includes("console")) count += consoleBreaks(path, text).length;
+  }
+  return count;
+}
+
+/** This function gives the count of each repository in the report of the last run (conventions-audit.json), by owner/name. */
+export function previousCounts(report: unknown): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const results = isObject(report) && Array.isArray(report["results"]) ? (report["results"] as unknown[]) : [];
+  for (const each of results) {
+    if (!isObject(each) || typeof each["repo"] !== "string" || !isObject(each["console"])) continue;
+    const count = each["console"]["count"];
+    if (typeof count === "number") counts.set(each["repo"].toLowerCase(), count);
+  }
+  return counts;
 }
 
 /** The facts of one repository that the audit reads. */
@@ -179,6 +235,8 @@ export interface RepoFacts {
   /** The text of the root package.json, or null when the repository has none. */
   readonly packageJson: string | null;
   readonly workflows: readonly WorkflowFile[];
+  /** The count of the console calls of the default branch, when the audit counted them. */
+  readonly console?: ConsoleCount | null;
 }
 
 /** This function gives the exception of a repository on a day, or null. An exception after its last day does not count. */
@@ -188,7 +246,7 @@ export function exceptionOf(repo: string, exceptions: readonly Exception[], toda
 
 /** This function gives the verdict of one repository. `defaultScripts` is the default of the input `scripts` of the shared CI. */
 export function judge(facts: RepoFacts, defaultScripts: string, exceptions: readonly Exception[], today: string): RepoResult {
-  const base = { repo: facts.repo, runs: [] as string[], script: null, noConsole: null, exception: null, faults: [] as string[] };
+  const base = { repo: facts.repo, runs: [] as string[], script: null, noConsole: null, exception: null, faults: [] as string[], console: null };
   if (facts.fork) return { ...base, verdict: "fork" };
   if (facts.packageJson === null) return { ...base, verdict: "no package.json" };
   let parsed: unknown;
@@ -217,11 +275,36 @@ export function judge(facts: RepoFacts, defaultScripts: string, exceptions: read
           : !scriptRunsCheck(scripts, CHECK_SCRIPT)
             ? "partial script"
             : "not in CI";
-  return { ...base, verdict, runs, script, noConsole: consoleOptions(pkg), exception: GAPS.includes(verdict) ? exceptionOf(facts.repo, exceptions, today) : null, faults };
+  return {
+    ...base,
+    verdict,
+    runs,
+    script,
+    noConsole: consoleOptions(pkg),
+    exception: GAPS.includes(verdict) ? exceptionOf(facts.repo, exceptions, today) : null,
+    faults,
+    console: facts.console ?? null,
+  };
 }
 
 /** This function tells if a result is a gap that fails the audit: a gap with no exception. */
 export const failing = (result: RepoResult): boolean => GAPS.includes(result.verdict) && result.exception === null;
+
+/**
+ * This function gives the fault of the console calls of a repository, or null. The fault: the count rose since the last
+ * run, and the repository has no baseline of no-console, so its own check does not stop the new calls. A repository that
+ * turns the rule off with a reason has no fault.
+ */
+export function consoleRise(result: RepoResult): string | null {
+  const counted = result.console;
+  if (counted === null || counted.previous === null || counted.count <= counted.previous) return null;
+  const options = result.noConsole;
+  if (options !== null && (options.off !== null || (options.baseline !== null && options.baseline >= 0))) return null;
+  return (
+    `${result.repo} has ${String(counted.count)} console calls in its sources, ${String(counted.count - counted.previous)} more than the last run ` +
+    `(${String(counted.previous)}), and no baseline of no-console. Remove the new calls, then set the option baseline to the count.`
+  );
+}
 
 /** This function checks the list of exceptions and gives a message for each problem. */
 export function exceptionProblems(exceptions: unknown): string[] {
@@ -246,6 +329,8 @@ export function failsOn(failsFrom: string, today: string): boolean {
   return today >= failsFrom;
 }
 
+const signed = (change: number): string => (change > 0 ? `+${String(change)}` : String(change));
+
 const cell = (text: string): string => text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
 
 /** The words of each verdict of a gap, for the summary and the annotations. */
@@ -267,15 +352,33 @@ export function render(results: readonly RepoResult[], notRead: readonly string[
     for (const gap of gaps) out.push(`| ${cell(gap.repo)} | ${cell(GAP_TEXT[gap.verdict] ?? gap.verdict)} | ${gap.exception === null ? "none" : cell(`${gap.exception.reason} (until ${gap.exception.until})`)} |`);
     out.push("");
   }
-  const consoles = inScope.filter((each) => each.noConsole !== null && ((each.noConsole.baseline ?? 0) > 0 || each.noConsole.off !== null || each.noConsole.failFrom !== null));
+  const consoles = inScope.filter(
+    (each) => (each.console?.count ?? 0) > 0 || (each.noConsole !== null && ((each.noConsole.baseline ?? 0) > 0 || each.noConsole.off !== null || each.noConsole.failFrom !== null)),
+  );
   if (consoles.length > 0) {
-    const total = consoles.reduce((sum, each) => sum + Math.max(0, each.noConsole?.baseline ?? 0), 0);
-    out.push(`### The rule no-console: ${String(total)} console calls in the baselines of ${String(consoles.length)} repositories`, "", "| Repository | Baseline | Fails from | Off |", "| --- | --- | --- | --- |");
+    const withBaseline = consoles.filter((each) => (each.noConsole?.baseline ?? -1) >= 0);
+    const total = withBaseline.reduce((sum, each) => sum + Math.max(0, each.noConsole?.baseline ?? 0), 0);
+    const counted = consoles.filter((each) => each.console !== null);
+    const calls = counted.reduce((sum, each) => sum + (each.console?.count ?? 0), 0);
+    out.push(
+      `### The rule no-console: ${String(calls)} console calls in the sources of ${String(counted.length)} repositories, ${String(total)} in the baselines of ${String(withBaseline.length)} repositories`,
+      "",
+      "| Repository | Calls | Change | Baseline | Fails from | Off |",
+      "| --- | --- | --- | --- | --- | --- |",
+    );
     for (const each of consoles) {
       const nc = each.noConsole;
-      out.push(`| ${cell(each.repo)} | ${String(nc?.baseline ?? "none")} | ${cell(nc?.failFrom ?? "the default day")} | ${cell(nc?.off ?? "")} |`);
+      const count = each.console;
+      const change = count === null ? "" : count.previous === null ? "first count" : signed(count.count - count.previous);
+      out.push(
+        `| ${cell(each.repo)} | ${count === null ? "no count" : String(count.count)} | ${change} | ${String(nc?.baseline ?? "none")} | ${cell(nc?.failFrom ?? "the default day")} | ${cell(nc?.off ?? "")} |`,
+      );
     }
     out.push("");
+  }
+  for (const each of inScope) {
+    const rise = consoleRise(each);
+    if (rise !== null) out.push(`- The console calls rose: ${cell(rise)}`);
   }
   const faulty = inScope.filter((each) => each.faults.length > 0);
   for (const each of faulty) out.push(`- ${cell(each.repo)}: a workflow file does not parse: ${cell(each.faults.join("; "))}`);
@@ -292,9 +395,26 @@ export function annotation(result: RepoResult, failsFrom: string, today: string)
   return `::${level} title=Conventions check%3A ${result.repo}::${result.repo} ${text}, so the rules of conventions do not hold it.${after}`;
 }
 
-/** This function gives the exit code of a strict audit: a no-read fails it, and a gap with no exception fails it from `failsFrom`. */
-export function exitCode(results: readonly RepoResult[], notRead: readonly string[], strict: boolean, failsFrom: string, today: string): number {
+/**
+ * This function gives the GitHub annotation of a rise of the console calls, or null: an error from the day
+ * `consoleFailsFrom`, a warning before it or with no day.
+ */
+export function consoleAnnotation(result: RepoResult, consoleFailsFrom: string | undefined, today: string): string | null {
+  const rise = consoleRise(result);
+  if (rise === null) return null;
+  const level = consoleFailsFrom !== undefined && failsOn(consoleFailsFrom, today) ? "error" : "warning";
+  const after = level === "warning" && consoleFailsFrom !== undefined ? ` From ${consoleFailsFrom}, a rise fails the audit.` : "";
+  return `::${level} title=Console calls%3A ${result.repo}::${rise}${after}`;
+}
+
+/**
+ * This function gives the exit code of a strict audit: a no-read fails it, a gap with no exception fails it from
+ * `failsFrom`, and a rise of the console calls fails it from `consoleFailsFrom`. With no `consoleFailsFrom`, a rise
+ * gives only a warning.
+ */
+export function exitCode(results: readonly RepoResult[], notRead: readonly string[], strict: boolean, failsFrom: string, today: string, consoleFailsFrom?: string): number {
   if (!strict) return 0;
   if (notRead.length > 0) return 1;
-  return results.some(failing) && failsOn(failsFrom, today) ? 1 : 0;
+  if (results.some(failing) && failsOn(failsFrom, today)) return 1;
+  return consoleFailsFrom !== undefined && failsOn(consoleFailsFrom, today) && results.some((each) => consoleRise(each) !== null) ? 1 : 0;
 }

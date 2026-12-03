@@ -3,11 +3,15 @@
 # public repository of the account that is not archived. A repository is covered when a workflow that a push or a pull
 # request starts runs the full check: the job of reusable-ci.yml with the script check:conventions in its input
 # scripts (or in the default list), or a step that starts the script or the command. A check with --rule is partial.
-# A fork and a repository with no package.json are out of scope. The summary of the run has a table of the gaps and
-# the baselines of the rule no-console, and the artifact conventions-audit has conventions-audit.json. One run takes
-# about 7 reads for each repository, thus it stays under the limit of the token of GitHub Actions, 1000 reads each hour.
+# A fork and a repository with no package.json are out of scope. The audit also counts the console calls in the sources
+# of each repository, from the tarball of its default branch, with the functions of the rule no-console. It compares each
+# count with the report of the last scheduled run of main. The summary of the run has a table of the gaps, and a table of
+# the counts, their changes and the baselines of the rule no-console. The artifact conventions-audit has
+# conventions-audit.json. One run takes about 8 reads for each repository, thus it stays under the limit of the token
+# of GitHub Actions, 1000 reads each hour.
 # The scheduled run fails when the audit could not read a repository. A gap gives a warning until the day FAILS_FROM,
-# and from that day it fails the run. An entry of scripts/conventions-audit/exceptions.json covers a gap of one
+# and from that day it fails the run. A rise of the console calls in a repository with no baseline gives a warning
+# until the day CONSOLE_FAILS_FROM, and from that day it fails the run. An entry of scripts/conventions-audit/exceptions.json covers a gap of one
 # repository to its last day, with its reason. The audit is not a gate of pull requests. To test a change, start the
 # workflow by hand on its branch, with strict false.
 name: Conventions audit
@@ -40,6 +44,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # The download of the report of the last run
+      actions: read
     steps:
       # A full checkout and the install of the root: scripts/lib/gh.ts takes its retry from @mark1russell7/service.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +57,19 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The counts of the last scheduled run of main. With no such run or no artifact, each count is a first count.
+      - name: The report of the last run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow conventions-audit.yml --branch main --event schedule --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$id" ]; then
+            echo "No scheduled run of main: each count is a first count."
+          elif ! gh run download "$id" -R "$GITHUB_REPOSITORY" -n conventions-audit -D "$RUNNER_TEMP/previous"; then
+            echo "::warning title=Conventions audit%3A last run::Run $id has no artifact conventions-audit, so each count is a first count."
+          fi
       - name: Conventions audit
         shell: bash
         env:
@@ -58,11 +77,13 @@ jobs:
           REPOS: ${{ inputs.repos }}
           # Until this day, a gap gives a warning and the run stays green. From this day, a gap fails the run.
           FAILS_FROM: "2026-12-16"
+          # Until this day, a rise of the console calls with no baseline gives a warning. From this day, it fails the run.
+          CONSOLE_FAILS_FROM: "2026-12-16"
           # The schedule is strict. A start by hand is strict when its input strict is true.
           STRICT: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.strict) }}
         run: |
           set -euo pipefail
-          args=(--repos "$REPOS" --fails-from "$FAILS_FROM" --out "$RUNNER_TEMP/conventions-audit")
+          args=(--repos "$REPOS" --fails-from "$FAILS_FROM" --console-fails-from "$CONSOLE_FAILS_FROM" --previous "$RUNNER_TEMP/previous/conventions-audit.json" --out "$RUNNER_TEMP/conventions-audit")
           if [ "$STRICT" = "true" ]; then args+=(--strict); fi
           node scripts/conventions-audit/main.ts "${args[@]}"
       - name: The report of the audit
