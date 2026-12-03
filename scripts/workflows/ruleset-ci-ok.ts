@@ -4,6 +4,7 @@
 //
 //   node scripts/workflows/ruleset-ci-ok.ts [<owner/repo> ...] [--only-summary] [--apply]
 //   node scripts/workflows/ruleset-ci-ok.ts [<owner/repo> ...] --check
+//   node scripts/workflows/ruleset-ci-ok.ts [<owner/repo> ...] --guard [--save <file>] [--apply]
 //
 // Without --apply, the script only prints what it would do. For each repository:
 //   1. It reads the check runs of the head commits of the last 5 pull requests that merged into the default
@@ -43,10 +44,18 @@
 // for a new repository with no merged pull request, so the window between the first push and the first merge is held.
 // scripts/stamp/settings.ts sets the settings. Another answer of the SBOM request is a no read, never a pass.
 //
+// --guard reads the rules of the default branch of each repository that is not a fork. The default branch must stop a
+// deletion and a force push (the rules "deletion" and "non_fast_forward"). A rule of any ruleset counts. With --apply,
+// the script adds the ruleset "Main guard" with each missing rule, the default branch and no bypass. The other rulesets do
+// not change. The script reads each repository first and changes nothing until each read is done. One GraphQL query reads
+// 20 repositories, so the read starts few processes. --save <file> writes each ruleset of each repository that gets the
+// guard, before the change: its id, name, enforcement, target, conditions and rule types. After --apply, the file also
+// gives the id of each new ruleset, so a person can delete it (DELETE repos/<owner/repo>/rulesets/<id>).
+//
 // With no repository, the script uses each public repository that is not archived, of each owner of the package
 // conventions (packages/conventions/src/owners.ts).
 import { execFileSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
 
@@ -90,6 +99,112 @@ export function rulesetBody(checks: readonly string[]): Record<string, unknown> 
     conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
     rules: [{ type: "required_status_checks", parameters: { strict_required_status_checks_policy: false, required_status_checks: checks.map((context) => ({ context, integration_id: ACTIONS_APP })) } }],
   };
+}
+
+/** The name of the ruleset that --guard adds. */
+export const GUARD = "Main guard";
+
+/** The rules that stop a deletion and a force push of the default branch. */
+export const GUARD_RULES: readonly string[] = ["deletion", "non_fast_forward"];
+
+/** This function gives the guard rules that no rule of the branch has, from the types of the rules of the branch. */
+export function guardMissing(types: readonly string[]): string[] {
+  return GUARD_RULES.filter((type) => !types.includes(type));
+}
+
+/** This function gives the body of the ruleset "Main guard" of the default branch with the rules in `rules`, with no bypass. */
+export function guardBody(rules: readonly string[]): Record<string, unknown> {
+  return {
+    name: GUARD,
+    target: "branch",
+    enforcement: "active",
+    bypass_actors: [],
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+    rules: rules.map((type) => ({ type })),
+  };
+}
+
+/** The count of repositories that one GraphQL query of --guard reads. */
+export const GUARD_CHUNK = 20;
+
+/** One ruleset of a repository, as --guard reads it and saves it before a change. */
+export interface GuardRuleset {
+  readonly id: number;
+  readonly name: string;
+  readonly enforcement: string;
+  readonly target: string;
+  readonly include: readonly string[];
+  readonly exclude: readonly string[];
+  readonly rules: readonly string[];
+}
+
+/** The read of one repository for --guard: a fork, its default branch, the rule types of that branch and its rulesets. */
+export interface GuardRead {
+  readonly repo: string;
+  readonly fork: boolean;
+  /** An empty repository has no default branch. */
+  readonly branch: string | undefined;
+  readonly types: readonly string[];
+  readonly rulesets: readonly GuardRuleset[];
+}
+
+/** This function gives one GraphQL query that reads each repository in `repos`, with the alias r<index>. */
+export function guardQuery(repos: readonly string[]): string {
+  const parts = repos.map((repo, index) => {
+    const [owner, name] = repo.split("/");
+    if (owner === undefined || name === undefined || owner === "" || name === "") throw new Error(`${repo} is not owner/name`);
+    return (
+      `r${String(index)}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { isFork ` +
+      "defaultBranchRef { name rules(first: 50) { totalCount nodes { type } } } " +
+      "rulesets(first: 30, includeParents: false) { totalCount nodes { databaseId name enforcement target " +
+      "conditions { refName { include exclude } } rules(first: 20) { totalCount nodes { type } } } } }"
+    );
+  });
+  return `query { ${parts.join(" ")} }`;
+}
+
+interface Connection<T> {
+  readonly totalCount: number;
+  readonly nodes: readonly T[];
+}
+
+/** This function gives the nodes of a connection, and throws when the connection has more nodes than the read. */
+function allNodes<T>(connection: Connection<T>, what: string): readonly T[] {
+  if (connection.nodes.length < connection.totalCount) throw new Error(`${what} has ${String(connection.totalCount)} items, more than one read gives`);
+  return connection.nodes;
+}
+
+interface RepositoryData {
+  readonly isFork: boolean;
+  readonly defaultBranchRef: { readonly name: string; readonly rules: Connection<{ readonly type: string }> } | null;
+  readonly rulesets: Connection<{
+    readonly databaseId: number;
+    readonly name: string;
+    readonly enforcement: string;
+    readonly target: string;
+    readonly conditions: { readonly refName: { readonly include: readonly string[]; readonly exclude: readonly string[] } | null } | null;
+    readonly rules: Connection<{ readonly type: string }>;
+  }>;
+}
+
+/** This function gives the read of each repository from the data of guardQuery. A repository with no data is an error. */
+export function guardReads(repos: readonly string[], data: Readonly<Record<string, unknown>>): GuardRead[] {
+  return repos.map((repo, index) => {
+    const found = data[`r${String(index)}`] as RepositoryData | null | undefined;
+    if (found === null || found === undefined) throw new Error(`GraphQL gave no data for ${repo}`);
+    const branch = found.defaultBranchRef ?? undefined;
+    const types = branch === undefined ? [] : allNodes(branch.rules, `the default branch of ${repo}`).map((rule) => rule.type.toLowerCase());
+    const rulesets = allNodes(found.rulesets, `the rulesets of ${repo}`).map((set) => ({
+      id: set.databaseId,
+      name: set.name,
+      enforcement: set.enforcement.toLowerCase(),
+      target: set.target.toLowerCase(),
+      include: set.conditions?.refName?.include ?? [],
+      exclude: set.conditions?.refName?.exclude ?? [],
+      rules: allNodes(set.rules, `the ruleset ${set.name} of ${repo}`).map((rule) => rule.type.toLowerCase()),
+    }));
+    return { repo, fork: found.isFork, branch: branch?.name, types, rulesets };
+  });
 }
 
 /** The settings of a repository that a person sets on GitHub, not in its files, as anyone can read them. */
@@ -317,8 +432,75 @@ function check(repos: readonly string[]): number {
   return code;
 }
 
+/** One repository that --guard changes: its default branch, the missing guard rules, and its rulesets before the change. */
+interface GuardPlan {
+  readonly repo: string;
+  readonly branch: string;
+  readonly missing: readonly string[];
+  readonly before: readonly GuardRuleset[];
+}
+
+// --guard: first a read of each repository, then the save file, then the changes. A failed read stops the run before a change.
+function guard(repos: readonly string[], apply: boolean, save: string | undefined): number {
+  const reads: GuardRead[] = [];
+  for (let start = 0; start < repos.length; start += GUARD_CHUNK) {
+    const chunk = repos.slice(start, start + GUARD_CHUNK);
+    const answer = JSON.parse(gh(["api", "graphql", "-f", `query=${guardQuery(chunk)}`])) as { data?: Record<string, unknown> };
+    reads.push(...guardReads(chunk, answer.data ?? {}));
+  }
+  const plans: GuardPlan[] = [];
+  for (const { repo, fork, branch, types, rulesets } of reads) {
+    if (fork) {
+      console.log(`skip   ${repo}: a fork keeps the settings of its source.`);
+      continue;
+    }
+    if (branch === undefined) {
+      console.log(`skip   ${repo}: an empty repository has no default branch.`);
+      continue;
+    }
+    const missing = guardMissing(types);
+    if (missing.length === 0) {
+      console.log(`have   ${repo}: ${branch} stops a deletion and a force push.`);
+      continue;
+    }
+    plans.push({ repo, branch, missing, before: rulesets });
+    console.log(`${apply ? "plan  " : "would "} ${repo}: add the ruleset "${GUARD}" with ${missing.join(" and ")} on ${branch}.`);
+  }
+  const record = (added: Record<string, number>): void => {
+    if (save === undefined) return;
+    writeFileSync(save, `${JSON.stringify({ at: new Date().toISOString(), apply, plans, added }, null, 2)}\n`);
+  };
+  record({});
+  if (!apply) {
+    console.log(`${plans.length} repositories need the guard. Nothing changed. Start again with --apply to add it.`);
+    return 0;
+  }
+  const added: Record<string, number> = {};
+  for (const plan of plans) {
+    const made = JSON.parse(gh(["api", "-X", "POST", `repos/${plan.repo}/rulesets`, "--input", "-"], JSON.stringify(guardBody(plan.missing)))) as { id: number };
+    added[plan.repo] = made.id;
+    record(added);
+    console.log(`added  ${plan.repo}: the ruleset "${GUARD}" (id ${String(made.id)}).`);
+  }
+  console.log(`${Object.keys(added).length} guard rulesets added.`);
+  return 0;
+}
+
 function main(argv: readonly string[]): number {
-  const named = argv.filter((a) => !a.startsWith("--"));
+  const named = argv.filter((a, i) => !a.startsWith("--") && argv[i - 1] !== "--save");
+  if (argv.includes("--guard")) {
+    if (argv.includes("--check") || argv.includes("--only-summary")) {
+      process.stderr.write("--guard goes alone, or with --save and --apply.\n");
+      return 2;
+    }
+    const at = argv.indexOf("--save");
+    const save = at === -1 ? undefined : argv[at + 1];
+    if (at !== -1 && (save === undefined || save.startsWith("--"))) {
+      process.stderr.write("--save needs a file.\n");
+      return 2;
+    }
+    return guard(repositories(named), argv.includes("--apply"), save);
+  }
   if (argv.includes("--check")) {
     if (argv.includes("--apply")) {
       process.stderr.write("--check changes nothing, so it does not go with --apply.\n");

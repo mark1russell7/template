@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkReport, httpStatusOf, missingChecks, settingsFaults, type SettingsRead } from "./ruleset-ci-ok.ts";
+import { checkReport, GUARD, guardBody, guardMissing, guardQuery, guardReads, httpStatusOf, missingChecks, settingsFaults, type SettingsRead } from "./ruleset-ci-ok.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -122,6 +122,88 @@ describe("settingsFaults", () => {
 
   it("reads no setting of a fork", () => {
     assert.deepEqual(settingsFaults({ fork: true, required: [], workflows: [".github/workflows/ci.yml"], hasPages: false, sbom: 404 }), { faults: [], unread: [] });
+  });
+});
+
+describe("guardMissing", () => {
+  it("gives each guard rule that no rule of the branch has", () => {
+    assert.deepEqual(guardMissing(["required_status_checks"]), ["deletion", "non_fast_forward"]);
+    assert.deepEqual(guardMissing(["deletion", "required_status_checks"]), ["non_fast_forward"]);
+  });
+
+  it("gives no rule when the branch has the two, from one ruleset or more", () => {
+    assert.deepEqual(guardMissing(["non_fast_forward", "required_status_checks", "deletion"]), []);
+  });
+});
+
+describe("guardBody", () => {
+  it("adds only the missing rules on the default branch, active and with no bypass", () => {
+    assert.deepEqual(guardBody(["non_fast_forward"]), {
+      name: GUARD,
+      target: "branch",
+      enforcement: "active",
+      bypass_actors: [],
+      conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+      rules: [{ type: "non_fast_forward" }],
+    });
+  });
+});
+
+describe("guardQuery", () => {
+  it("reads each repository with its own alias, in the order of the list", () => {
+    const query = guardQuery(["acme/one", "acme/two"]);
+    assert.match(query, /^query \{ r0: repository\(owner: "acme", name: "one"\) \{ isFork /);
+    assert.match(query, / r1: repository\(owner: "acme", name: "two"\) \{ isFork /);
+    assert.ok(query.includes("rulesets(first: 30, includeParents: false)"));
+  });
+
+  it("refuses a name that is not owner/name", () => {
+    assert.throws(() => guardQuery(["acme"]), /acme is not owner\/name/);
+    assert.throws(() => guardQuery(["acme/"]), /is not owner\/name/);
+  });
+});
+
+describe("guardReads", () => {
+  const types = (...names: string[]): { totalCount: number; nodes: { type: string }[] } => ({ totalCount: names.length, nodes: names.map((type) => ({ type })) });
+  const ruleset = {
+    databaseId: 7,
+    name: "CI OK",
+    enforcement: "ACTIVE",
+    target: "BRANCH",
+    conditions: { refName: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+    rules: types("REQUIRED_STATUS_CHECKS"),
+  };
+
+  it("gives the rule types of the branch and each ruleset in lower case", () => {
+    const data = { r0: { isFork: false, defaultBranchRef: { name: "main", rules: types("REQUIRED_STATUS_CHECKS", "DELETION") }, rulesets: { totalCount: 1, nodes: [ruleset] } } };
+    assert.deepEqual(guardReads(["acme/one"], data), [
+      {
+        repo: "acme/one",
+        fork: false,
+        branch: "main",
+        types: ["required_status_checks", "deletion"],
+        rulesets: [{ id: 7, name: "CI OK", enforcement: "active", target: "branch", include: ["~DEFAULT_BRANCH"], exclude: [], rules: ["required_status_checks"] }],
+      },
+    ]);
+  });
+
+  it("gives an empty repository no branch, and a ruleset with no ref condition empty lists", () => {
+    const bare = { ...ruleset, conditions: null };
+    const data = { r0: { isFork: true, defaultBranchRef: null, rulesets: { totalCount: 1, nodes: [bare] } } };
+    const [read] = guardReads(["acme/empty"], data);
+    assert.equal(read?.branch, undefined);
+    assert.equal(read?.fork, true);
+    assert.deepEqual(read?.types, []);
+    assert.deepEqual([read?.rulesets[0]?.include, read?.rulesets[0]?.exclude], [[], []]);
+  });
+
+  it("throws when a repository has no data, or a list has more items than the read", () => {
+    assert.throws(() => guardReads(["acme/one"], {}), /GraphQL gave no data for acme\/one/);
+    assert.throws(() => guardReads(["acme/one"], { r0: null }), /GraphQL gave no data/);
+    const long = { r0: { isFork: false, defaultBranchRef: { name: "main", rules: { totalCount: 51, nodes: [] } }, rulesets: { totalCount: 0, nodes: [] } } };
+    assert.throws(() => guardReads(["acme/one"], long), /the default branch of acme\/one has 51 items/);
+    const sets = { r0: { isFork: false, defaultBranchRef: { name: "main", rules: types() }, rulesets: { totalCount: 31, nodes: [ruleset] } } };
+    assert.throws(() => guardReads(["acme/one"], sets), /the rulesets of acme\/one has 31 items/);
   });
 });
 
