@@ -148,6 +148,15 @@ describe("gate-summary: a skip reads the last result of its check on the commit"
     const nomatch = { ...needs, changes: { result: "success", outputs: { match: "false" } } };
     assert.match(verdict(nomatch, "", read("none")), /^ok gates: skipped, the pull request changes no file of the gate$/m);
   });
+
+  it("names the passed run of the same stamp (the action pass-stamp) as the cause of a skip", () => {
+    const passed = { changes: { result: "success", outputs: { match: "false", pass: "https://example.com/run/7" } }, gate: { result: "skipped", outputs: {} } };
+    const out = verdict(passed);
+    assert.ok(!failed(out), out);
+    assert.match(out, /^ok gate: skipped, a run with the same stamp of the inputs passed \(https:\/\/example\.com\/run\/7\)$/m);
+    const ran = { changes: { result: "success", outputs: { match: "true", pass: "" } }, gate: { result: "skipped", outputs: {} } };
+    assert.ok(failed(verdict(ran)), "A pass output does not excuse a skip when the gate runs.");
+  });
 });
 
 describe("gate-summary: the kind of the gate", () => {

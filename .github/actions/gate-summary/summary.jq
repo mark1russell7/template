@@ -1,4 +1,5 @@
 # Input: toJSON(needs) of a summary job. $changes: the id of the job of the action "changes". $allow: ids that may be skipped.
+# The output pass of the job $changes (optional): the URL of a run with the same stamp of the inputs (the action pass-stamp).
 # $last (optional): for each skipped job of the input "last-result", its last result on the commit, from last.jq, with
 # its sha and its check.
 # Output: one line for each job, "ok <job>: <why>", "no read <job>: <why>" or "FAIL <job>: <why>", and a last line
@@ -9,6 +10,7 @@
 | to_entries as $jobs
 | (if any($jobs[]; .key == $changes) then ($jobs[] | select(.key == $changes) | .value) else null end) as $c
 | ($c != null and $c.result == "success" and $c.outputs.match == "false") as $nomatch
+| (if $c == null then "" else ($c.outputs.pass // "") end) as $pass
 | if ($jobs | length) == 0 then "FAIL needs: the summary job has no job in needs"
   else
     $jobs[]
@@ -18,6 +20,7 @@
         elif $r == "success" then "FAIL \($id): no output match (\(.value.outputs.match // "none"))"
         else "FAIL \($id): \($r)" end
       elif $r == "success" then "ok \($id): success"
+      elif $r == "skipped" and $nomatch and $pass != "" then "ok \($id): skipped, a run with the same stamp of the inputs passed (\($pass))"
       elif $r == "skipped" and $nomatch then "ok \($id): skipped, the pull request changes no file of the gate"
       elif $r == "skipped" and ($last | has($id)) then
         $last[$id] as $l

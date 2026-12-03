@@ -381,6 +381,57 @@ jobs:
 
 A `push` filter can stay, because the ruleset reads only pull requests. With the patterns of the old filter, the gate runs on the same pull requests as before. `changes` also reads the old name of a moved file, so a move out of the gate paths starts the gate too. A pull request with 3000 files or more always starts the gate, because the API gives no more files. The conventions rule `gate-trigger` finds a pull request trigger with `paths` or `paths-ignore`. `actions-test.yml` of the template is an example.
 
+### A pass stamp of a timed gate
+
+A timed gate costs many runner minutes. A rebase of a pull request starts it again, but often the timed code is the same. The action `pass-stamp` skips a run whose inputs already passed:
+
+- The mode `check` makes the stamp: the SHA-256 of each tree entry that the patterns of `paths` keep, and of the lines of `extra`. A `pull_request` run stamps the merge commit and its base, so the checkout needs `fetch-depth: 2`.
+- It reads the cache key `pass-<name>-<stamp>`. A hit gives `hit=true` and the URL of the passed run in `run`.
+- Give each input of the timed code to `paths`: the code, the lock file, the workflow and each file of the limits. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
+- On a hit, the job `changes` gives `match: false` and the output `pass`. Then `gate-summary` passes the skipped jobs, and its verdict names the passed run.
+- The summary job keeps the pass with the mode `save`, after `gate-summary`. Start it only when the gate jobs ran, not on a skip or a smoke run.
+- Each fault gives no stamp, so the gate runs. A cache entry of a pull request is only for that pull request. An entry of the default branch is for each pull request.
+
+```yaml
+  changes:
+    outputs:
+      match: ${{ steps.changes.outputs.match == true && steps.pass.outputs.hit != true && true || false }}
+      pass: ${{ steps.pass.outputs.run }}
+      stamp: ${{ steps.pass.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@<commit> # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@<commit> # main
+        with:
+          paths: packages/core/src/**
+      - id: pass
+        if: steps.changes.outputs.match == true
+        uses: mark1russell7/template/.github/actions/pass-stamp@<commit> # main
+        with:
+          mode: check
+          name: bench
+          paths: |
+            packages/core/src/**
+            pnpm-lock.yaml
+            .github/workflows/bench.yml
+          extra: ubuntu-26.04
+  bench-ok:
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@<commit> # main
+        with:
+          needs: ${{ toJSON(needs) }}
+          gate: speed
+      - if: needs.changes.outputs.match == true && needs.changes.outputs.stamp != 
+        uses: mark1russell7/template/.github/actions/pass-stamp@<commit> # main
+        with:
+          mode: save
+          name: bench
+          stamp: ${{ needs.changes.outputs.stamp }}
+```
+
 ### A dispatched run of a gate
 
 A person can start the gates of a pull request with `workflow_dispatch`. Such a run has no pull request in its event. Without the input `pull-request`, `changes` gives a match, and each gate job runs. The steps `pull` and `changes` of the example give the pull request of the run to `changes`:
