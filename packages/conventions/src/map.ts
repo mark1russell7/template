@@ -188,7 +188,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/backup",
     state: "published",
     words: ["backup", "backups", "off-site copy", "offsite", "snapshot", "restore", "retention", "replicate", "replication", "content addressed", "content-addressed", "blob store", "manifest", "s3", "b2", "backblaze", "encrypt at rest", "verify copy"],
-    note: "Hashes come from rigor-generators, the loop from @mark1russell7/service, fetches of the S3 API through polite-crawler/api. Media documents (MD1) use its blob store. Each app backup moves its upload and its encryption onto it, and keeps its own schedule and its own data rules. Keys are input data: the repository holds no key.",
+    note: "Hashes come from rigor-generators, the loop from @mark1russell7/service, fetches of the S3 API through polite-crawler/api. Media documents use its blob store. Each app backup moves its upload and its encryption onto it, and keeps its own schedule and its own data rules. Keys are input data: the repository holds no key.",
   },
   {
     area: "media-documents",
@@ -198,7 +198,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/client",
     state: "planned",
     words: ["upload", "uploads", "file upload", "media", "media document", "attachment", "blob", "blob store", "content addressed", "chunk", "chunked upload", "resumable upload", "multipart", "sha-256 id"],
-    note: "Planned as item MD1. Hashes come from rigor-generators. The content-addressed blob store and its store adapters come from the home backups (mark1russell7/backup). Do not grow a local upload.",
+    note: "Hashes come from rigor-generators. The content-addressed blob store and its store adapters come from the home backups (mark1russell7/backup). Do not grow a local upload.",
   },
   {
     area: "system-io",
@@ -219,7 +219,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/package-id",
     state: "published",
     words: ["purl", "package url", "package id", "package identity", "vers", "version range", "version order", "semver", "pep 440", "maven version", "debian version", "rpm version", "ecosystem", "osv ecosystem"],
-    note: "Registry lookups stay in @procedures/npm. The purl.ts of the alerts source-osv moves to it (AL-200).",
+    note: "Registry lookups stay in @procedures/npm. The purl.ts of the alerts source-osv moves to it.",
   },
   {
     area: "headless-browser",
@@ -273,7 +273,7 @@ export const HOMES: readonly Home[] = [
     state: "planned",
     words: ["argv", "arguments", "flags", "options", "parser", "help text", "command line"],
     signatures: ["parseArgs", "parseArgv"],
-    note: "Nine hand-written parsers exist (10-25). Until the library is ready, use @procedures/cli-run or keep the parser small.",
+    note: "Nine hand-written parsers exist. Until the library is ready, use @procedures/cli-run or keep the parser small.",
   },
   {
     area: "data-structures",
@@ -632,7 +632,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/systems",
     state: "published",
     words: ["network lab", "toxiproxy", "toxic", "netem", "tc qdisc", "iptables", "net_admin", "sidecar", "dead peer", "black hole", "latency injection", "docker compose", "testcontainers", "kind cluster", "k3s", "k3d", "containerlab", "vrnetlab", "frr", "bgp", "bfd", "qemu"],
-    note: "The labs need Docker, so they run in CI. Fault plans are data in rigor-chaos: the harness applies them at layers 3 and 4, and rigor-proxy applies them to TCP, WebSocket and HTTP streams. A repository that tests a client against a faulty network uses these labs: do not grow a local compose file with a Toxiproxy or an iptables sidecar. The containerlab, VM and k3s tiers, and with them a simulated homelab, are planned in the program S7 of mark1russell7/systems.",
+    note: "The labs need Docker, so they run in CI. Fault plans are data in rigor-chaos: the harness applies them at layers 3 and 4, and rigor-proxy applies them to TCP, WebSocket and HTTP streams. A repository that tests a client against a faulty network uses these labs: do not grow a local compose file with a Toxiproxy or an iptables sidecar. The containerlab, VM and k3s tiers, and with them a simulated homelab, are planned in the roadmap of mark1russell7/systems.",
   },
   {
     area: "network-names",
@@ -645,7 +645,7 @@ export const HOMES: readonly Home[] = [
     state: "planned",
     words: ["domain name", "domain names", "hostname", "host name", "fqdn", "punycode", "idn", "idna", "public suffix", "registrable domain", "etld", "onion", "special-use name", "ip address", "ipv4", "ipv6", "cidr", "subnet", "address class", "canonical host"],
     signatures: ["canonicalHost", "parseCidr", "cidrContains", "registrableDomain", "domainOf", "isDomain"],
-    note: "The address module and the target parse of netdiag move to it first, then domainOf of the alerts source-ransomware and isDomain of source-statuspage (AL-240). DNS probes stay in netdiag, fetches in polite-crawler.",
+    note: "The address module and the target parse of netdiag move to it first, then domainOf of the alerts source-ransomware and isDomain of source-statuspage. DNS probes stay in netdiag, fetches in polite-crawler.",
   },
   {
     area: "network-diagnosis",

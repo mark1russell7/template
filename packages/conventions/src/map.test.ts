@@ -36,6 +36,19 @@ describe("the homes", () => {
     const names = HOMES.flatMap((home) => home.packages);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  // The map is public, and an id of a roadmap item points to a tracker that a reader cannot open. The ids stay in their
+  // trackers. On 12-03, 6 notes named MD1, AL-200, AL-240, S7 and 10-25.
+  it("name no id of a roadmap item in their texts", () => {
+    const id = /\bPlanned as item [A-Z]+-?[0-9]+|\b(?:item|program) [A-Z]{1,3}-?[0-9]{1,4}\b|\((?:[A-Z]{1,3}-?[0-9]{1,4}|[0-9]{1,2}-[0-9]{1,2})\)/u;
+    for (const home of HOMES) {
+      for (const text of [home.title, home.covers, home.note ?? ""]) expect(text, home.area).not.toMatch(id);
+    }
+    expect("the program S7 of mark1russell7/systems").toMatch(id);
+    expect("moves to it (AL-200).").toMatch(id);
+    expect("Nine parsers exist (10-25).").toMatch(id);
+    expect("fetches of the S3 API, SHA-256 (RFC 8785)").not.toMatch(id);
+  });
 });
 
 describe("the search", () => {
