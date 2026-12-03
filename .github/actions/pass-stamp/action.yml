@@ -1,0 +1,150 @@
+name: pass-stamp
+description: >-
+  The stamp of the inputs of a timed gate, and the record of each stamp that passed. A gate with the same stamp as a
+  pass times the same inputs again, so it does not run. The mode check makes the stamp and reads the record. The mode
+  save keeps a pass of the stamp, in the cache of GitHub Actions. Each fault of a step gives no stamp, so a fault skips no gate.
+inputs:
+  mode:
+    description: check (make the stamp and read the record of a pass) or save (keep a pass of the input stamp).
+    required: true
+  name:
+    description: The name of the gate in the key of the cache, for example lab. Letters, digits, ".", "_" and "-" only.
+    required: true
+  paths:
+    description: >-
+      The patterns of each input of the timed code, one on each line, with the meaning of on.pull_request.paths. Give the
+      code, the lock file, the workflow and each file of the limits. An input that the patterns do not keep lets a slow
+      change pass on an old pass.
+    default: ""
+  extra:
+    description: The other inputs of the timed run, one on each line, for example the label of the runner and the Node.js major.
+    default: ""
+  commits:
+    description: >-
+      The commits whose trees go into the stamp, separated by spaces. Empty gives "HEAD HEAD^1" for a pull_request run
+      (the merge commit and its base, the tip of the base branch) and "HEAD" for each other event. Check out with fetch-depth 2.
+    default: ""
+  stamp:
+    description: The stamp of the pass, for the mode save. It is the output stamp of the mode check.
+    default: ""
+outputs:
+  stamp:
+    description: The stamp (the SHA-256 of the inputs), or empty after a fault.
+    value: ${{ steps.stamp.outputs.stamp || inputs.stamp }}
+  hit:
+    description: true when a run with the same stamp passed. Then the gate does not run.
+    value: ${{ steps.read.outputs.hit || 'false' }}
+  run:
+    description: The URL of the run that passed with the same stamp, when hit is true.
+    value: ${{ steps.read.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: stamp
+      name: The stamp of the inputs of the gate
+      if: inputs.mode == 'check'
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        NAME: ${{ inputs.name }}
+        PATHS: ${{ inputs.paths }}
+        EXTRA: ${{ inputs.extra }}
+        COMMITS: ${{ inputs.commits }}
+      run: |
+        # .github/actions/pass-stamp.test.ts starts this script in a real git repository.
+        no_stamp() {
+          echo "$1 So the step gives no stamp, and the gate runs."
+          echo "stamp=" >> "$GITHUB_OUTPUT"
+          exit 0
+        }
+        case "$NAME" in
+          "" | *[!A-Za-z0-9._-]*) no_stamp "The input name \"$NAME\" is empty or has a character other than a letter, a digit, \".\", \"_\" or \"-\"." ;;
+        esac
+        grep -qE '^[[:space:]]*[^[:space:]#!]' <<< "$PATHS" || no_stamp "The input paths has no pattern that keeps a file."
+        if [ -z "${COMMITS//[[:space:]]/}" ]; then
+          if [ "$EVENT" = pull_request ]; then COMMITS="HEAD HEAD^1"; else COMMITS="HEAD"; fi
+        fi
+        root=$(git rev-parse --show-toplevel 2> /dev/null) || no_stamp "The folder is not a git checkout."
+        cd "$root" || no_stamp "The root $root of the checkout is not a folder."
+        dir="${RUNNER_TEMP:-/tmp}/pass-stamp-$NAME"
+        mkdir -p "$dir" || no_stamp "The folder $dir is not made."
+        list="$dir/inputs.txt"
+        echo "pass-stamp/1" > "$list"
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [ -n "$line" ] && echo "extra $line" >> "$list"
+        done <<< "$EXTRA"
+        n=0
+        for commit in $COMMITS; do
+          n=$((n + 1))
+          sha=$(git rev-parse --verify -q "$commit^{commit}") || no_stamp "The commit $commit is not in the checkout. Check out with fetch-depth 2."
+          git ls-tree -r -z --full-tree "$sha" > "$dir/tree" || no_stamp "The tree of $commit cannot be read."
+          echo "tree $n" >> "$list"
+          jq -L "$GITHUB_ACTION_PATH/../changes" -R -s -r --arg paths "$PATHS" -f "$GITHUB_ACTION_PATH/select.jq" "$dir/tree" >> "$list" || no_stamp "The selection of the inputs of $commit failed."
+          echo "The tree of $commit ($sha) is part $n of the stamp."
+        done
+        stamp=$(sha256sum "$list" | cut -c1-64)
+        [ "${#stamp}" -eq 64 ] || no_stamp "The hash of the inputs failed."
+        echo "The stamp of the inputs is $stamp."
+        echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+    - id: restore
+      name: The record of a pass of the stamp
+      if: inputs.mode == 'check' && steps.stamp.outputs.stamp != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pass-stamp-record/${{ inputs.name }}
+        key: pass-${{ inputs.name }}-${{ steps.stamp.outputs.stamp }}
+    - id: read
+      name: Read the record of the pass
+      if: inputs.mode == 'check'
+      shell: bash
+      env:
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+        STAMP: ${{ steps.stamp.outputs.stamp }}
+        RECORD: ${{ runner.temp }}/pass-stamp-record/${{ inputs.name }}/pass.json
+      run: |
+        # A record that does not read is no pass: the gate runs.
+        if [ -n "$STAMP" ] && [ "$HIT" = true ] && run=$(jq -er --arg stamp "$STAMP" 'select(.stamp == $stamp) | .run' "$RECORD" 2> /dev/null); then
+          echo "A run with the stamp $STAMP passed: $run. So the gate does not run."
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+        else
+          echo "No run with the stamp ${STAMP:-(none)} passed. So the gate runs."
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+        fi
+    - id: write
+      name: The record of the pass
+      if: inputs.mode == 'save'
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        STAMP: ${{ inputs.stamp }}
+        RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        SHA: ${{ github.sha }}
+        EVENT: ${{ github.event_name }}
+        RECORD: ${{ runner.temp }}/pass-stamp-record/${{ inputs.name }}
+      run: |
+        if ! [[ "$STAMP" =~ ^[0-9a-f]{64}$ ]] || [ -z "$NAME" ]; then
+          echo "The input stamp \"$STAMP\" is not a stamp, or the input name is empty. So the step keeps no pass."
+          echo "save=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        mkdir -p "$RECORD"
+        jq -n --arg stamp "$STAMP" --arg run "$RUN" --arg sha "$SHA" --arg event "$EVENT" '{stamp: $stamp, run: $run, sha: $sha, event: $event}' > "$RECORD/pass.json"
+        echo "The pass of the stamp $STAMP is the run $RUN."
+        echo "save=true" >> "$GITHUB_OUTPUT"
+    - name: Keep the record of the pass
+      if: inputs.mode == 'save' && steps.write.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pass-stamp-record/${{ inputs.name }}
+        key: pass-${{ inputs.name }}-${{ inputs.stamp }}
+    - name: The mode of the step
+      if: inputs.mode != 'check' && inputs.mode != 'save'
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        echo "::error title=pass-stamp::The input mode is $MODE. Give check or save."
+        exit 1
