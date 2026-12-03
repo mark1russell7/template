@@ -1,0 +1,221 @@
+# The bisect of a grouped update (CI.md, "The bisect of a grouped update"). A bot pull request (Renovate) can move many
+# packages in one pnpm-lock.yaml. When its check fails, this workflow finds the update that makes the check fail. It tests
+# each update alone, on the lockfile of the merge base, in a job of its own. The owner starts it with a push:
+#
+#   node scripts/workflows/update-bisect.ts start --repository <owner/name> --pr <n> --command "<check>"
+#
+# The command start pushes a branch bisect/<owner>-<name>-<pr>-<time>: main with the file bisect-request.json. The
+# jobs install and start the code of the pull request. A run of a push to a branch that is not main writes its caches
+# only for its branch, and main does not read them. Thus that code cannot change a cache of main. Do not add a trigger
+# of main to this file: workflow_dispatch and schedule runs, for example, write the caches of main.
+#
+# The job plan reads the request, the pull request, its merge base and the two lockfiles, and makes the matrix with
+# scripts/workflows/update-bisect.ts: the merge base and the head as controls, then one unit for each update. A unit adds
+# the overrides of its update to pnpm-workspace.yaml, installs, makes sure that the lockfile has the update, and starts
+# the check. The job of a unit is red when its check fails: that is a result, not a fault of the workflow. The job report
+# writes the verdict to the summary of the run and to the artifact bisect-report. It fails only when a job has no result.
+# The workflow pushes nothing and writes to no repository: each job has only "contents: read".
+name: Update bisect
+
+on:
+  push:
+    branches: ["bisect/**"]
+
+permissions: {}
+
+# Each request is a commit of its own, so each run has a group of its own and no run stops another
+concurrency:
+  group: update-bisect-${{ github.sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A pull request and a file of a public repository need no permission of the token
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      repository: ${{ steps.request.outputs.repository }}
+      command: ${{ steps.request.outputs.command }}
+      node-version: ${{ steps.request.outputs.node-version }}
+    steps:
+      # The script imports only Node.js modules and the source of the template, so it needs no install. A sparse checkout
+      # has each file of the root, so it has the file of the request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/workflows
+            .github/actions/pull-of-run
+            packages/conventions/src
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - id: request
+        name: Read the request
+        run: node scripts/workflows/update-bisect.ts request --file bisect-request.json --output "$GITHUB_OUTPUT"
+      - id: plan
+        name: Plan the units
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ steps.request.outputs.repository }}
+          PR: ${{ steps.request.outputs.pr }}
+          LIMIT: ${{ steps.request.outputs.max-units }}
+          GROUP: ${{ steps.request.outputs.group }}
+        run: |
+          set -euo pipefail
+          read -r head base < <(gh api "repos/$REPOSITORY/pulls/$PR" --jq '[.head.sha, .base.sha] | @tsv')
+          merge_base=$(gh api "repos/$REPOSITORY/compare/$base...$head" --jq .merge_base_commit.sha)
+          for side in "base:$merge_base" "head:$head"; do
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPOSITORY/contents/pnpm-lock.yaml?ref=${side#*:}" > "$RUNNER_TEMP/${side%%:*}.yaml"
+          done
+          mkdir -p "$RUNNER_TEMP/plan"
+          echo "Bisect of $REPOSITORY#$PR: merge base $merge_base, head $head." >> "$GITHUB_STEP_SUMMARY"
+          node scripts/workflows/update-bisect.ts plan --base "$RUNNER_TEMP/base.yaml" --head "$RUNNER_TEMP/head.yaml" \
+            --repository "$REPOSITORY" --pr "$PR" --merge-base "$merge_base" --head-sha "$head" --limit "$LIMIT" --group "$GROUP" \
+            --out "$RUNNER_TEMP/plan/plan.json" --summary "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/matrix.json"
+          echo "matrix=$(cat "$RUNNER_TEMP/matrix.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bisect-plan
+          path: ${{ runner.temp }}/plan
+          retention-days: 7
+          if-no-files-found: error
+
+  unit:
+    needs: plan
+    name: ${{ matrix.id }} ${{ matrix.title }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      # Each unit is a result of its own: a failed unit does not stop the others
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/workflows
+            .github/actions/pull-of-run
+            packages/conventions/src
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repository }}
+          ref: ${{ matrix.ref }}
+          path: target
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+        with:
+          package-json-file: target/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.plan.outputs.node-version }}
+      - name: Add the overrides of the update
+        if: matrix.kind == 'unit'
+        env:
+          ENTRY: ${{ toJSON(matrix) }}
+        run: node tool/scripts/workflows/update-bisect.ts apply --workspace target/pnpm-workspace.yaml --entry "$ENTRY"
+      # A control installs as CI does. A unit changes its overrides, so pnpm writes the lockfile again.
+      - id: install
+        name: Install
+        working-directory: target
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          if [ "$KIND" = "control" ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
+      - id: applied
+        name: The lockfile has the update
+        if: matrix.kind == 'unit'
+        env:
+          ENTRY: ${{ toJSON(matrix) }}
+        run: |
+          set -euo pipefail
+          if ! state=$(node tool/scripts/workflows/update-bisect.ts applied --lock target/pnpm-lock.yaml --entry "$ENTRY"); then
+            echo "state=absent" >> "$GITHUB_OUTPUT"
+            echo "::error::The install did not move each package of the update. A range of a dependent can be outside the release line."
+            exit 1
+          fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          if [ "$state" = "partly" ]; then echo "::warning::A version that the update moves stays in the lockfile for a dependent outside the release line."; fi
+      - id: check
+        name: The check
+        working-directory: target
+        env:
+          COMMAND: ${{ needs.plan.outputs.command }}
+        run: bash -c "$COMMAND"
+      - name: Write the result
+        if: always()
+        env:
+          ENTRY: ${{ toJSON(matrix) }}
+          ID: ${{ matrix.id }}
+          INSTALL: ${{ steps.install.outcome }}
+          APPLIED: ${{ steps.applied.outputs.state }}
+          CHECKED: ${{ steps.check.outcome }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/result"
+          node tool/scripts/workflows/update-bisect.ts result --entry "$ENTRY" --install "$INSTALL" --applied "$APPLIED" \
+            --check "$CHECKED" --out "$RUNNER_TEMP/result/$ID.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bisect-result-${{ matrix.id }}
+          path: ${{ runner.temp }}/result
+          retention-days: 7
+          if-no-files-found: error
+
+  report:
+    needs: [plan, unit]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/workflows
+            .github/actions/pull-of-run
+            packages/conventions/src
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bisect-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bisect-result-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+      - name: The verdict
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          node scripts/workflows/update-bisect.ts report --plan "$RUNNER_TEMP/plan/plan.json" --results "$RUNNER_TEMP/results" \
+            --summary "$GITHUB_STEP_SUMMARY" --out "$RUNNER_TEMP/report/report.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bisect-report
+          path: ${{ runner.temp }}/report
+          retention-days: 30
+          if-no-files-found: warn

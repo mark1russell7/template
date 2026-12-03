@@ -600,6 +600,45 @@ A run does these steps:
 - The caller has no `pull_request` trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
 - The stamp gives each new repository this `lockfile.yml`.
 
+## The bisect of a grouped update
+
+A bot pull request (Renovate) can move many packages in one `pnpm-lock.yaml`. When its check fails, `update-bisect.yml` finds the update that makes it fail. It tests each update alone, in a job of its own. Start it from a checkout of the template:
+
+```sh
+node scripts/workflows/update-bisect.ts start --repository <owner/name> --pr <number> \
+  --command "pnpm exec tsc -p tsconfig.build.json"
+```
+
+- The options `--max-units <n>`, `--group false` and `--node-version <v>` are optional.
+- The command pushes a branch `bisect/<owner>-<name>-<number>-<time>`. The branch is `main` with the file `bisect-request.json`.
+- The push of that branch starts the workflow. The output gives the link of the runs.
+- The same push deletes each branch of a request that is older than 7 days.
+
+The workflow has no trigger of `main`, and it must not get one. Its jobs install and start the code of the pull request. A run of `main` writes caches that each run of `main` reads. For example, `workflow_dispatch` and `schedule` runs are runs of `main`. A run of a different branch writes caches only for its branch. Thus the code of the pull request cannot change a cache of `main`.
+
+- The job `plan` reads the lockfiles of the merge base and of the head. `scripts/workflows/update-bisect.ts` compares them.
+- A move is one package that goes from the versions of one release line to one new version.
+- Examples of lines: `^2.0.0` for 2.x, `^0.4.0` for 0.4.x, and `~0.0.0` for 0.0.x.
+- By default, the moves of one family to one version are one update. With `--group false`, each move is one update.
+- The family is the scope of the name, or the part of the name before the first hyphen. Thus `vitest` and `@vitest/spy` at 5.1.2 are one update.
+- The updates with a direct dependency come first. The option `--max-units` (40) sets the largest count.
+- A new package, a package that goes, and a line with two new versions get no test. The summary lists them.
+
+Each job of an update does these steps:
+
+1. It starts from the merge base. It adds one override of pnpm for each move to `pnpm-workspace.yaml`.
+2. The key of an override is the name. When the lockfile has two or more versions of the name, the key is `name@<line>`.
+3. It installs with `--no-frozen-lockfile`, because the overrides changed.
+4. It makes sure that the lockfile has each new version. A range of a dependent outside the line can stop an override.
+5. It starts the check. The job is red when the check fails. That is a result, not a fault of the workflow.
+
+- The two controls are the merge base and the head, with a frozen install.
+- The job `report` writes the verdict to the summary of the run and to the artifact `bisect-report`.
+- `cause`: the merge base passes, the head fails, and the verdict names each update that fails alone.
+- `together`: no update fails alone. Two or more updates together, or a change with no test, make the check fail.
+- `base`: the merge base fails too. `head`: the head passes. `incomplete`: a job has no result.
+- The job `report` fails only for a job with no result. Each job has only `contents: read`, and the workflow pushes nothing.
+
 ## The rig records
 
 A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:

@@ -8,8 +8,132 @@
 // Thus a bump of the lockfile also moves each such install, and no version pin in a workflow stays behind. The script
 // imports only Node.js modules, because it starts before each install. It writes the version and a line end to stdout.
 // It exits with code 1 when the lockfile has no such package for the root package, and with code 2 for a wrong command.
-import { readFileSync, realpathSync } from "node:fs";
+//
+// The file is also the home of the other reads of a lockfile: LockReader gives the packages and the direct dependencies
+// of a lockfile, from a stream of chunks. The bisect of updates (scripts/workflows/update-bisect.ts) uses it.
+import { createReadStream, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+/** The facts of a pnpm lockfile that a compare of two lockfiles needs. */
+export interface LockFacts {
+  /** The versions of each package of the sections `packages`, by name. Only versions in the form of SemVer count. */
+  readonly packages: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The name of each dependency of each importer (a package of the workspace): a direct dependency. */
+  readonly direct: ReadonlySet<string>;
+}
+
+/** The keys of the groups of an importer that hold dependencies. */
+const DEPENDENCY_GROUPS: ReadonlySet<string> = new Set(["dependencies", "devDependencies", "optionalDependencies"]);
+
+/** The keys of an importer that only the document of pnpm itself has (the first document of a lockfile of pnpm 12). */
+const ENV_GROUPS: ReadonlySet<string> = new Set(["configDependencies", "packageManagerDependencies"]);
+
+/** A version in the form of SemVer 2.0.0: no range, no tarball, no link and no git source. */
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** This function gives the key of a line of a map (`key:` or `key: value`), with no quotes. */
+function keyOf(text: string): string {
+  const quote = text[0];
+  if (quote === "'" || quote === '"') {
+    const end = text.indexOf(quote, 1);
+    return end < 0 ? text.slice(1) : text.slice(1, end);
+  }
+  const at = text.indexOf(": ");
+  return (at < 0 ? text : text.slice(0, at)).replace(/:$/, "");
+}
+
+/**
+ * This function gives the name and the version of a key of the section `packages`. The key of a lockfile 9 is
+ * `name@version`. A key of a lockfile 6 has a "/" at the start and can have a peer suffix (`(react@19.0.0)`).
+ */
+export function packageOfKey(key: string): { readonly name: string; readonly version: string } | undefined {
+  const text = key.replace(/^\//, "").replace(/\(.*$/, "");
+  const at = text.lastIndexOf("@");
+  if (at <= 0) return undefined;
+  const version = text.slice(at + 1);
+  return SEMVER.test(version) ? { name: text.slice(0, at), version } : undefined;
+}
+
+/**
+ * A reader of a pnpm lockfile, one chunk of text at a time: it holds one line and the facts, not the file. A lockfile of
+ * pnpm 12 has two YAML documents. The reader does not read the packages of the document of pnpm itself, because a
+ * project does not depend on them.
+ */
+export class LockReader {
+  #rest = "";
+  #section = "";
+  #group = "";
+  #env = false;
+  #document = new Map<string, Set<string>>();
+  readonly #packages = new Map<string, Set<string>>();
+  readonly #direct = new Set<string>();
+
+  /** This method reads one chunk. A line can end in a later chunk. */
+  push(chunk: string): void {
+    const lines = (this.#rest + chunk).split("\n");
+    this.#rest = lines.pop() ?? "";
+    for (const line of lines) this.#line(line.replace(/\r$/, ""));
+  }
+
+  /** This method reads the last line and gives the facts of the file. */
+  end(): LockFacts {
+    if (this.#rest !== "") this.#line(this.#rest.replace(/\r$/, ""));
+    this.#rest = "";
+    this.#close();
+    return { packages: this.#packages, direct: this.#direct };
+  }
+
+  #close(): void {
+    if (!this.#env) {
+      for (const [name, versions] of this.#document) {
+        const all = this.#packages.get(name) ?? new Set<string>();
+        for (const version of versions) all.add(version);
+        this.#packages.set(name, all);
+      }
+    }
+    this.#document = new Map();
+    this.#env = false;
+    this.#section = "";
+    this.#group = "";
+  }
+
+  #line(line: string): void {
+    if (line === "---" || line.startsWith("--- ")) {
+      this.#close();
+      return;
+    }
+    if (line.trim() === "" || line.trimStart().startsWith("#")) return;
+    if (!line.startsWith(" ")) {
+      this.#section = keyOf(line);
+      this.#group = "";
+      return;
+    }
+    if (this.#section === "importers") {
+      if (/^ {4}\S/.test(line)) {
+        this.#group = keyOf(line.slice(4));
+        if (ENV_GROUPS.has(this.#group)) this.#env = true;
+      } else if (/^ {2}\S/.test(line)) {
+        this.#group = "";
+      } else if (/^ {6}\S/.test(line) && DEPENDENCY_GROUPS.has(this.#group)) {
+        this.#direct.add(keyOf(line.slice(6)));
+      }
+      return;
+    }
+    if (this.#section === "packages" && /^ {2}\S/.test(line)) {
+      const found = packageOfKey(keyOf(line.slice(2)));
+      if (found === undefined) return;
+      const versions = this.#document.get(found.name) ?? new Set<string>();
+      this.#document.set(found.name, versions.add(found.version));
+    }
+  }
+}
+
+/** This function reads a lockfile as a stream of chunks, and gives its facts. */
+export async function readLockFile(path: string): Promise<LockFacts> {
+  const reader = new LockReader();
+  for await (const chunk of createReadStream(path, { encoding: "utf8", highWaterMark: 64 * 1024 })) reader.push(chunk as string);
+  return reader.end();
+}
 
 /**
  * This function gives the version that the root importer (`.`) of a pnpm lockfile resolves for a package, or undefined.
