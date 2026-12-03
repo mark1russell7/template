@@ -2,8 +2,10 @@
 // have jq. A computer with no jq skips these tests, but CI does not.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { parse } from "yaml";
 
 const here = import.meta.dirname;
 const hasJq = spawnSync("jq", ["--version"]).status === 0;
@@ -145,5 +147,34 @@ describe("gate-summary: a skip reads the last result of its check on the commit"
   it("keeps the pass of a pull request that changes no file of the gate", () => {
     const nomatch = { ...needs, changes: { result: "success", outputs: { match: "false" } } };
     assert.match(verdict(nomatch, "", read("none")), /^ok gates: skipped, the pull request changes no file of the gate$/m);
+  });
+});
+
+describe("gate-summary: the kind of the gate", () => {
+  type Step = { name?: string; if?: string; run?: string };
+  const action = parse(readFileSync(join(here, "gate-summary", "action.yml"), "utf8")) as { inputs: Record<string, { default?: string }>; runs: { steps: Step[] } };
+  const step = action.runs.steps.find((s) => s.name === "The kind of the gate");
+  const kind = (gate: string): { status: number | null; out: string } => {
+    const result = spawnSync("bash", ["-c", step?.run ?? "exit 2"], { env: { ...process.env, GATE: gate }, encoding: "utf8" });
+    return { status: result.status, out: result.stdout };
+  };
+  const hasBash = spawnSync("bash", ["-c", "true"]).status === 0;
+
+  it("has an empty default, and the step starts only with a kind", () => {
+    assert.equal(action.inputs["gate"]?.default, "");
+    assert.equal(step?.if, "inputs.gate != ''");
+  });
+
+  // The tools that read the gates of a repository know these four kinds (the field gates of the facts of canon).
+  it("accepts each kind that the readers know", { skip: hasBash ? false : "bash is not installed" }, () => {
+    for (const gate of ["mutation", "property", "speed", "rigs"]) assert.equal(kind(gate).status, 0, gate);
+  });
+
+  it("fails on another word, so a wrong marker does not hide a gate", { skip: hasBash ? false : "bash is not installed" }, () => {
+    for (const gate of ["bench", "Speed", "speed ", "speed,rigs"]) {
+      const { status, out } = kind(gate);
+      assert.equal(status, 1, gate);
+      assert.match(out, /^::error title=gate-summary::The input gate is /m);
+    }
   });
 });
