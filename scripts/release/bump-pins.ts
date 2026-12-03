@@ -1,5 +1,5 @@
 // Moves the pins of the template in the release.yml of other repositories: one pull request each.
-// With --file, it moves the pins of a different workflow, for example ai-review.yml.
+// With --file, it moves the pins of a different workflow, for example queue.yml.
 //
 //   node scripts/release/bump-pins.ts [--sha <commit>] [--file <workflow>] [--dry-run] <owner/repo> ...
 //
@@ -29,7 +29,7 @@
 //   --sha <commit>       The target commit of the template (default: the head of main). It must be
 //                        on main, because each pin follows main ("# main").
 //   --file <workflow>    The workflow file in .github/workflows/ (default: release.yml), for example
-//                        ai-review.yml. Renovate moves these pins each week. The script moves them now,
+//                        queue.yml. Renovate moves these pins each week. The script moves them now,
 //                        with the same release check, when a change of the template must not wait.
 //   --dry-run            Shows the plan. It makes no branch, no commit and no pull request.
 //   --check              Only does the release check of step 3. It changes nothing. Do this check

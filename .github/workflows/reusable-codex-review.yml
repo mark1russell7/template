@@ -1,5 +1,6 @@
 # A second AI review of a pull request, by an OpenAI model. It only writes comments, and it never fails the pull request.
-# CODEX-REVIEW.md tells what it does, its cost guards, why it does not use openai/codex-action, and how to call it.
+# Retired on 2026-12-03: a pull request from a fork gets no API key, so the review does not scale for public
+# repositories. Do not add a caller. The template deletes this workflow when no repository calls it.
 #
 #   review  Examines the cost guards, reads the pull request and its diff, and sends them to the OpenAI
 #           Responses API. It holds the API key and a read-only job token. The request has no tools:

@@ -11,22 +11,21 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { writePackage } from "../../packages/cli/src/commands/package/add.ts";
 
-/** The files that a new repository gets from the template: a path, or a folder with `/` at the end. */
+/**
+ * The files that a new repository gets from the template: a path, or a folder with `/` at the end. A retired file
+ * (`RETIRED_FILES` of conventions) is not in the list, and a test holds this.
+ */
 export const KEEP: readonly string[] = [
   ".dependency-cruiser.ts",
   ".gitattributes",
   ".gitignore",
-  ".github/workflows/ai-review.yml",
   ".github/workflows/ci.yml",
-  ".github/workflows/codex-review.yml",
   ".github/workflows/lockfile.yml",
   ".github/workflows/queue.yml",
   ".github/workflows/release.yml",
   ".github/workflows/security.yml",
-  "AI-REVIEW.md",
   "CI.md",
   "CLAUDE.md",
-  "CODEX-REVIEW.md",
   "LICENSE",
   "RELEASING.md",
   "package.json",

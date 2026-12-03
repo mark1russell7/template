@@ -1,4 +1,4 @@
-// The second AI review of a pull request, by an OpenAI model (CODEX-REVIEW.md).
+// The second AI review of a pull request, by an OpenAI model (retired on 2026-12-03, with reusable-codex-review.yml).
 //
 //   node scripts/ai-review/codex-review.ts review
 //   node scripts/ai-review/codex-review.ts post
@@ -449,7 +449,7 @@ export function buildPost(
 /**
  * This function escapes the data of a workflow command, as escapeWorkflowData of @mark1russell7/text does. The escapes
  * keep the text on one line. The script has its own copy because the job `review` holds the API key, and that job does
- * not load the code of a package (CODEX-REVIEW.md, "Security"). A test holds the two functions equal.
+ * not load the code of a package. A test holds the two functions equal.
  */
 export function escapeCommandData(text: string): string {
   return text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");

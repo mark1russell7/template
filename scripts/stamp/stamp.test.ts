@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { RETIRED_FILES } from "../../packages/conventions/src/retired.ts";
 import { minuteField, scheduleMinute } from "../../packages/conventions/src/rules/runner-budget.ts";
 import { parseRoadmap } from "../../packages/site-pages/src/index.ts";
-import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, pinWorkflow, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
+import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, pinWorkflow, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
 
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -138,6 +139,14 @@ describe("the stamp", () => {
   it("stops when the folder exists", async () => {
     const { out } = await stamped();
     await assert.rejects(stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "1.0.0" }), /The folder exists/);
+  });
+});
+
+describe("KEEP", () => {
+  it("gives no retired file of the template to a new repository", () => {
+    for (const file of RETIRED_FILES) {
+      assert.equal(KEEP.some((path) => path === file.path || (path.endsWith("/") && file.path.startsWith(path))), false, file.path);
+    }
   });
 });
 
