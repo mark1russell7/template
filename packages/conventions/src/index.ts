@@ -84,6 +84,7 @@ export {
   releaseModeRule,
   callPermissions,
   setupCue,
+  setupPnpm,
   sharedCi,
   siteCheckInCi,
   sourceMain,
