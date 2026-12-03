@@ -144,11 +144,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "state-machines",
     title: "State machines and timers",
-    covers: "state machines as data, closed forms of their timers, clocks (a real clock and a test clock, @mark1russell7/algebra/clock), civil time (the local time of an instant in an IANA time zone, daily and weekly windows across midnight, the next boundary of a window), failure detection, recovery and trace replay",
+    covers: "state machines as data, closed forms of their timers, clocks (a real clock and a test clock, @mark1russell7/algebra/clock), civil time (the local time of an instant in an IANA time zone, calendar dates, the en-US text of a day in a zone: dayText gives Dec 3 or Thu, Dec 3, 2026, 2:05 PM, daily and weekly windows across midnight, the next boundary of a window), failure detection, recovery and trace replay",
     packages: ["@mark1russell7/algebra"],
     repo: "mark1russell7/systems",
     state: "published",
-    words: ["state machine", "timer", "timeout", "heartbeat", "failover", "detection", "clock", "test clock", "fake clock", "time zone", "local time", "quiet hours", "daylight saving", "opening hours", "opening_hours"],
+    words: ["state machine", "timer", "timeout", "heartbeat", "failover", "detection", "clock", "test clock", "fake clock", "time zone", "local time", "quiet hours", "daylight saving", "opening hours", "opening_hours", "date", "date format", "format date", "date text", "day text", "time text", "civil date", "calendar date"],
+    signatures: ["dayText", "formatDate", "formatDay"],
     note: "The npm name @mark1russell7/algebra is this package of systems, not the algebra repository. Planned: a schedule model (the open windows of a place by day, holidays and exceptions) on the entry /clock, and a parser of the OpenStreetMap opening_hours format into that model in a new entry.",
   },
   {

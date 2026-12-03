@@ -72,6 +72,11 @@ describe("the search", () => {
     expect(findHomes("money")[0]?.area).toBe("units");
     expect(findHomes("currency")[0]?.area).toBe("units");
     expect(findHomes("format bytes")[0]?.area).toBe("units");
+    // A search for the text of a date found statistics, so 20 copies of date text grew in pages.
+    expect(findHomes("date format")[0]?.area).toBe("state-machines");
+    expect(findHomes("format date")[0]?.area).toBe("state-machines");
+    expect(findHomes("date text")[0]?.area).toBe("state-machines");
+    expect(findHomes("civil date")[0]?.area).toBe("state-machines");
     expect(findHomes("line break")[0]?.area).toBe("text");
     expect(findHomes("atomic write")[0]?.area).toBe("system-io");
     expect(findHomes("expand home")[0]?.area).toBe("files");
