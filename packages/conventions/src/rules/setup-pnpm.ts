@@ -27,7 +27,7 @@ export interface PnpmInstall {
   readonly line: number;
   /** The command of the install: `pnpm/action-setup` or `npm install --global`. */
   readonly command: "pnpm/action-setup" | "npm install --global";
-  /** The version of the comment after the ref, the ref, or the version of the npm package. Undefined when the line does not name one. */
+  /** The version of the comment after the ref, the ref, or the version of the npm package. The value is undefined when the line does not name one. */
   readonly version: string | undefined;
 }
 

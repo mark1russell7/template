@@ -294,6 +294,7 @@ securityWorkflow: build/index.d.ts#securityWorkflow
 serviceRunMain: build/index.d.ts#serviceRunMain
 setVersions: build/index.d.ts#setVersions
 setupCue: build/index.d.ts#setupCue
+setupPnpm: build/index.d.ts#setupPnpm
 shapeMessage: build/index.d.ts#shapeMessage
 shapesOfSource: build/index.d.ts#shapesOfSource
 sharedCi: build/index.d.ts#sharedCi
@@ -1545,6 +1546,9 @@ export declare function setVersions(context: RuleContext, from: string, to: stri
 
 ### build/index.d.ts#setupCue
 export declare const setupCue: Rule;
+
+### build/index.d.ts#setupPnpm
+export declare const setupPnpm: Rule;
 
 ### build/index.d.ts#shapeMessage
 export declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
