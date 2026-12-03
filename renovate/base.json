@@ -4,6 +4,7 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
   "timezone": "America/New_York",
   "schedule": ["before 6am"],
+  "updateNotScheduled": false,
   "prConcurrentLimit": 5,
   "rebaseWhen": "conflicted",
   "gitIgnoredAuthors": ["347877827+mark1russell7-release-train[bot]@users.noreply.github.com"],
