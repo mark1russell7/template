@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
-import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, type CheckOptions, type ViewResult } from "./check.ts";
+import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut } from "./measure.ts";
-import { resolveFile, serve } from "./serve.ts";
+import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
 let root: string;
 
@@ -49,6 +49,9 @@ beforeAll(() => {
   // A table with the class of the cue, and with the merged line of a minifier that the browser refuses: no cue shows.
   write("dead-cue/index.html", page(`<h1>Dead cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation:linear both fades scroll(self inline)}}</style>`));
   // A clean copy of the same page: the two lines stay apart, and the cue shows.
+  write("policy/index.html", page(`<h1>Policy</h1><p>A page that gets a data URL and catches the refusal.</p><script>fetch("data:text/plain,x").catch(() => {});</script>`));
+  write("policy-worker/index.html", page(`<h1>Worker</h1><p>A page whose worker gets a data URL and catches the refusal.</p><script>new Worker("../worker.js");</script>`));
+  write("worker.js", `fetch("data:text/plain,x").catch(() => {});`);
   write("live-cue/index.html", page(`<h1>Live cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation-name:fades;animation-timeline:scroll(self inline)}}</style>`));
   write("other-sites-bad/index.html", page(`<h1>Other sites</h1>`, `<meta name="site-check-other-paths" content="(">`));
   write("module/index.html", page(`<h1>Module</h1><p>A module script that imports a Node.js module</p><script type="module" src="page.js"></script>`));
@@ -169,6 +172,63 @@ describe("serve", () => {
     } finally {
       await server.close();
     }
+  });
+
+  it("adds the given headers to each file, also to the 404 page, and keeps its own type", async () => {
+    const server = await serve(root, "/site/", { "content-security-policy": "default-src 'self'", "content-type": "text/plain" });
+    try {
+      const home = await fetch(server.url);
+      expect(home.headers.get("content-security-policy")).toBe("default-src 'self'");
+      expect(home.headers.get("content-type")).toContain("text/html");
+      const missing = await fetch(new URL("nothing/", server.url));
+      expect(missing.headers.get("content-security-policy")).toBe("default-src 'self'");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("parseHeader", () => {
+  it("reads a name and a value, and refuses a header with no name, no value or a bad name", () => {
+    expect(parseHeader("Content-Security-Policy: default-src 'self'; connect-src 'self'")).toEqual(["content-security-policy", "default-src 'self'; connect-src 'self'"]);
+    expect(parseHeader("x-a:b")).toEqual(["x-a", "b"]);
+    for (const bad of ["no colon", ": value", "name:", "two words: value", "x-a: b\r\nx-b: c"]) expect(parseHeader(bad)).toBeInstanceOf(Error);
+  });
+});
+
+describe("readHeaders", () => {
+  it("reads the field sitePages.headers of package.json, and refuses a bad field", () => {
+    const folder = mkdtempSync(join(tmpdir(), "site-headers-"));
+    const manifest = (value: unknown) => writeFileSync(join(folder, "package.json"), JSON.stringify(value));
+    try {
+      expect(readHeaders(folder)).toEqual({});
+      manifest({ name: "a" });
+      expect(readHeaders(folder)).toEqual({});
+      manifest({ sitePages: { headers: { "Content-Security-Policy": "default-src 'self'", "x-a": "b" } } });
+      expect(readHeaders(folder)).toEqual({ "content-security-policy": "default-src 'self'", "x-a": "b" });
+      for (const bad of [["default-src 'self'"], "x", { "two words": "b" }, { "x-a": 1 }, { "x-a": "" }]) {
+        manifest({ sitePages: { headers: bad } });
+        expect(readHeaders(folder)).toBeInstanceOf(Error);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("runCheckCli --header", () => {
+  const io = (): CheckIo & { err: string[] } => {
+    const err: string[] = [];
+    return { cwd: process.cwd(), env: {}, stdout: () => {}, stderr: (text) => err.push(text), err };
+  };
+
+  it("refuses a bad header and a header with no --out", async () => {
+    const bad = io();
+    expect(await runCheckCli(["--out", ".", "--base", "/", "--header", "content-security-policy"], bad)).toBe(2);
+    expect(bad.err.join("")).toContain("--header must be <name>: <value>");
+    const noOut = io();
+    expect(await runCheckCli(["--url", "http://127.0.0.1/", "--header", "x-a: b"], noOut)).toBe(2);
+    expect(noOut.err.join("")).toContain("--header needs --out");
   });
 });
 
@@ -344,6 +404,22 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     const problems = (page: string) => result.views.find((view) => view.page === page)?.problems;
     expect(problems("/dead-cue/")?.join(" ")).toContain("The box has the class scroll-cue, but its computed style has no animation and no shade.");
     expect(problems("/live-cue/")).toEqual([]);
+  }, 60_000);
+
+  it("fails a page that the content security policy of the headers breaks, and passes it with no policy", async () => {
+    const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
+    const strict = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"], headers: policy }));
+    expect(strict.views[0]?.problems.join(" ")).toContain("security: Connecting to 'data:text/plain,x' violates the following Content Security Policy directive: \"connect-src 'self'\"");
+    const open = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"] }));
+    expect(open.views[0]?.problems).toEqual([]);
+  }, 60_000);
+
+  it("fails a page whose worker the content security policy breaks", async () => {
+    const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
+    const strict = await checkSite(options(["/policy-worker/"], { widths: [360], schemes: ["light"], headers: policy }));
+    expect(strict.views[0]?.problems.join(" ")).toContain("security: Connecting to 'data:text/plain,x' violates the following Content Security Policy directive: \"connect-src 'self'\"");
+    const open = await checkSite(options(["/policy-worker/"], { widths: [360], schemes: ["light"] }));
+    expect(open.views[0]?.problems).toEqual([]);
   }, 60_000);
 
   it("tries a view whose page does not answer again in a new browser, fails it when it hangs again, and checks the next view in a new browser", async () => {

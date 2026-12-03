@@ -3,7 +3,7 @@
  * site home, as GitHub Pages does. Thus the links of the site work as on the live site.
  */
 
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
@@ -63,11 +63,55 @@ export interface StaticServer {
   close(): Promise<void>;
 }
 
+/** A header name: the token characters of RFC 9110. */
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+/**
+ * This function reads one header of the option `--header`, in the form `name: value`. The name has the token characters of
+ * RFC 9110. The value is not empty and has no line break.
+ *
+ * @returns the name in lower case and the value, or an Error that tells the problem
+ */
+export function parseHeader(entry: string): readonly [string, string] | Error {
+  const at = entry.indexOf(":");
+  const name = at < 0 ? "" : entry.slice(0, at).trim();
+  const value = at < 0 ? "" : entry.slice(at + 1).trim();
+  if (!HEADER_NAME.test(name) || value === "" || /[\r\n]/.test(value)) return new Error(`--header must be <name>: <value>, not "${entry}"`);
+  return [name.toLowerCase(), value];
+}
+
+/**
+ * This function reads the headers of the server of `--out` from the field `sitePages.headers` of the `package.json` in `cwd`.
+ * The field is an object of header names and values. Thus the build config of a site and its check can read one policy.
+ *
+ * @returns the headers by name in lower case (none when the file or the field is missing), or an Error that tells the problem
+ */
+export function readHeaders(cwd: string): Record<string, string> | Error {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+  } catch {
+    return {};
+  }
+  const pages = typeof manifest === "object" && manifest !== null ? (manifest as { sitePages?: unknown }).sitePages : undefined;
+  const value = typeof pages === "object" && pages !== null ? (pages as { headers?: unknown }).headers : undefined;
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return new Error(`the field sitePages.headers of package.json must be an object of header names and values, not ${JSON.stringify(value)}`);
+  const headers: Record<string, string> = {};
+  for (const [name, text] of Object.entries(value)) {
+    const header = typeof text === "string" ? parseHeader(`${name}: ${text}`) : new Error("");
+    if (header instanceof Error) return new Error(`the field sitePages.headers of package.json has a bad header ${JSON.stringify(name)}: ${JSON.stringify(text)}`);
+    headers[header[0]] = header[1];
+  }
+  return headers;
+}
+
 /**
  * This function serves the folder at `base` on a free port of 127.0.0.1. A missing file gives the
- * status 404 with the `404.html` of the folder, when it has one.
+ * status 404 with the `404.html` of the folder, when it has one. The server adds `headers` to each
+ * file that it sends, for example the content security policy of the live host.
  */
-export async function serve(root: string, base: string): Promise<StaticServer> {
+export async function serve(root: string, base: string, headers: Readonly<Record<string, string>> = {}): Promise<StaticServer> {
   const server: Server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
     const home = base.endsWith("/") ? base : `${base}/`;
@@ -82,7 +126,7 @@ export async function serve(root: string, base: string): Promise<StaticServer> {
       response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end(`404: ${pathname}\n`);
       return;
     }
-    response.writeHead(file ? 200 : 404, { "content-type": TYPES[extname(send).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-store" });
+    response.writeHead(file ? 200 : 404, { ...headers, "content-type": TYPES[extname(send).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-store" });
     createReadStream(send).pipe(response);
   });
   await new Promise<void>((done, fail) => {
