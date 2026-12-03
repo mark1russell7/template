@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.62.3
+
+### Patch Changes
+
+- a41fded: The map of homes has the area ontology: kinds and relations, a registry, claims under conditions and the codegen of the stores. Its home is `@mark1russell7/ontology` in `metrograph-labs/ontology`, which is not on npm yet.
+
 ## 0.62.2
 
 ### Patch Changes
