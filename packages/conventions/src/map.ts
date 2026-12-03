@@ -657,6 +657,18 @@ export const HOMES: readonly Home[] = [
     words: ["network diagnosis", "diagnose", "troubleshoot", "connectivity", "reachability", "unreachable", "ping", "traceroute", "mtr", "dns lookup", "nslookup", "dig", "jitter", "packet loss", "rtt", "mtu", "tls handshake", "wifi", "wi-fi", "iperf", "netdiag"],
     note: "Commands go through @procedures/shell, statistics through rigor-statistics, timers and backoff through @mark1russell7/algebra, scheduled checks through @mark1russell7/service. Its ground truth comes from the network labs: a lab injects each fault class, and a gate holds the hit rate of each class. It checks only the networks that its user owns or names.",
   },
+  {
+    area: "ontology",
+    title: "Ontologies and claims",
+    covers:
+      "a grammar of kinds and relations, a registry, claims under conditions, the codegen of SQLite, DuckDB and JSON Schema from the kinds, a drift test between the kinds and each store, and a general spine (entity, kind, relation, classification, claim, facet, quantity). The core names no topic: each topic is an add-on with its kinds. The kinds of canon are an add-on. Amounts with units come from quantity, civil time from algebra.",
+    packages: ["@mark1russell7/ontology"],
+    repo: "metrograph-labs/ontology",
+    pending: ["@mark1russell7/ontology"],
+    state: "unpublished",
+    words: ["ontology", "knowledge graph", "taxonomy", "kinds of entities", "relation kind", "facet", "claim", "claims under conditions", "evidence", "verdict", "entity", "edge", "classification", "instance-of", "subclass-of", "version range", "drift test", "json schema", "duckdb view", "codegen"],
+    signatures: ["generateDuckDbDdl", "generateSqliteDdl", "keyedRelationId", "spineRegistry", "composeRegistryInput", "rangeMeets"],
+  },
 ];
 
 /** A file of more homes, for example the private repositories, in the shape `{ "homes": Home[] }`. */
