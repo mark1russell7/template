@@ -110,8 +110,8 @@ export const HOMES: readonly Home[] = [
   {
     area: "exact-math",
     title: "Expressions and exact arithmetic",
-    covers: "expression documents, exact rationals, floats with error bounds, intervals, robust geometric predicates (orientation, in-circle, segment intersection), exact linear algebra over rationals (solve, rank, null space) and linear programs (an exact simplex, lexicographic objectives, a certificate with each result: a dual, a Farkas ray or an unbounded direction); integers and primes (planned: @mark1russell7/integer in mark1russell7/algebra): modular arithmetic on bigint (modpow, inverse, CRT), sieves, primality tests (BPSW), prime certificates (Pocklington, Lucas) and fast exact convolution (NTT)",
-    packages: ["@mark1russell7/predicates", "@mark1russell7/rational", "@mark1russell7/expression", "@mark1russell7/linear"],
+    covers: "expression documents, exact rationals, floats with error bounds, intervals, robust geometric predicates (orientation, in-circle, segment intersection), exact linear algebra over rationals (solve, rank, null space) and linear programs (an exact simplex, lexicographic objectives, a certificate with each result: a dual, a Farkas ray or an unbounded direction); integers and primes (@mark1russell7/integer): modular arithmetic on bigint (modpow, inverse, CRT), sieves, primality tests (BPSW), prime certificates (Pocklington, Lucas) and fast exact convolution (NTT)",
+    packages: ["@mark1russell7/predicates", "@mark1russell7/rational", "@mark1russell7/expression", "@mark1russell7/linear", "@mark1russell7/integer"],
     pending: ["@mark1russell7/expression"],
     repo: "mark1russell7/algebra",
     state: "published",
@@ -664,8 +664,7 @@ export const HOMES: readonly Home[] = [
       "a grammar of kinds and relations, a registry, claims under conditions, the codegen of SQLite, DuckDB and JSON Schema from the kinds, a drift test between the kinds and each store, and a general spine (entity, kind, relation, classification, claim, facet, quantity). The core names no topic: each topic is an add-on with its kinds. The kinds of canon are an add-on. Amounts with units come from quantity, civil time from algebra.",
     packages: ["@mark1russell7/ontology"],
     repo: "metrograph-labs/ontology",
-    pending: ["@mark1russell7/ontology"],
-    state: "unpublished",
+    state: "published",
     words: ["ontology", "knowledge graph", "taxonomy", "kinds of entities", "relation kind", "facet", "claim", "claims under conditions", "evidence", "verdict", "entity", "edge", "classification", "instance-of", "subclass-of", "version range", "drift test", "json schema", "duckdb view", "codegen"],
     signatures: ["generateDuckDbDdl", "generateSqliteDdl", "keyedRelationId", "spineRegistry", "composeRegistryInput", "rangeMeets"],
   },
@@ -731,6 +730,20 @@ export interface NpmDrift {
 /** This function gives each package name of the homes that npm must answer for: the packages and the pending names. */
 export function npmNames(homes: readonly Home[] = HOMES): readonly string[] {
   return [...new Set(homes.flatMap((home) => [...home.packages, ...(home.pending ?? [])]))];
+}
+
+/**
+ * This function gives the package names that the map of homes gives as on npm. These are the packages of each
+ * published home, except the names of its field `pending`.
+ */
+export function npmPackagesOf(homes: readonly Home[] = HOMES): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const home of homes) {
+    if (home.state !== "published") continue;
+    const pending = new Set(home.pending ?? []);
+    for (const name of home.packages) if (!pending.has(name)) names.add(name);
+  }
+  return names;
 }
 
 /**

@@ -62,6 +62,7 @@ export {
   packNoBuildinfo,
   pagesAfterRelease,
   pagesSite,
+  gitPinOnNpm,
   pinnedGitDeps,
   pipeFails,
   jobFails,
@@ -179,7 +180,7 @@ export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/securit
 export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
 export { SERVICE_PACKAGE, runCalls } from "./rules/service-run-main.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
-export { isGitSpecifier, isPinned } from "./rules/pinned-git-deps.ts";
+export { dependencySpecifiers, isGitSpecifier, isPinned } from "./rules/pinned-git-deps.ts";
 export { isSourcePath, pathsOf } from "./rules/source-main.ts";
 export { STRICT_OPTIONS } from "./rules/cue-preset.ts";
 export { hasTests } from "./rules/tsconfig-test.ts";
@@ -225,7 +226,7 @@ export {
   type FixResult,
   type RuleResult,
 } from "./run.ts";
-export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, npmDrift, npmNames, readOverlay, type Home, type HomeState, type NpmDrift, type NpmDriftKind, type NpmPresence } from "./map.ts";
+export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, npmDrift, npmNames, npmPackagesOf, readOverlay, type Home, type HomeState, type NpmDrift, type NpmDriftKind, type NpmPresence } from "./map.ts";
 export { changelogSection, MAX_NOTES, npmUrl, releaseNotes, tagName } from "./release-text.ts";
 export { OWNERS, ownerOf, ownersOf, repoKeyer, sharedNames, type Owner, type RepoRef } from "./owners.ts";
 export { globFolders, globToRegExp, isWorkspaceFolder, packageFolders, parseWorkspaceGlobs, workspaceGlobs } from "./workspace.ts";
