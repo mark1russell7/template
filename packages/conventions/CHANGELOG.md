@@ -1,5 +1,15 @@
 # @mark1russell7/conventions
 
+## 0.63.0
+
+### Minor Changes
+
+- 4d4903e: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 63efdf8: The map row of the home units tells that it has the text of an amount with its unit: `format` and `formatOnScale` of `@mark1russell7/quantity`. A search for "money", "dollar text" or "currency" finds the row. The signatures `formatOnScale` and `formatUnit` give a break on a new copy in another repository.
+
 ## 0.62.6
 
 ### Patch Changes
