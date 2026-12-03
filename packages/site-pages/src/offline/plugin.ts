@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import {
+  contentHashes,
   MANIFEST_FILE,
   offlineBase,
   offlineCacheName,
@@ -64,6 +65,7 @@ export interface SiteOfflinePlugin {
  * - It adds a manifest link and the script that registers the service worker to each HTML page.
  * - It writes `manifest.webmanifest` into the root of the built site.
  * - It writes `service-worker.js` into the root of the built site. The worker keeps each file of the folder, also the files of the public folder and of later plugins.
+ *   With the content hash of each file, a new worker copies the unchanged files from the old cache.
  *
  * Put the plugin last. A file that a step after the Vite build adds is not in the list of the worker.
  *
@@ -99,7 +101,7 @@ export function siteOffline(options: SiteOfflineOptions): SiteOfflinePlugin {
       const kept = new Set(list.urls);
       const contents = files.filter((file) => kept.has(base() + file.path)).map((file) => ({ url: base() + file.path, content: readFileSync(file.file) }));
       const cache = offlineCacheName(base(), contents);
-      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls, pageWaitMs: options.pageWaitMs }));
+      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls, pageWaitMs: options.pageWaitMs, hashes: contentHashes(contents) }));
       config.logger?.info(`site-pages offline: the service worker keeps ${list.urls.length} files, and ${list.skipped.length} files stay out.`);
       options.onList?.({ ...list, cache });
     },

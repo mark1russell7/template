@@ -117,6 +117,19 @@ export function cachePrefix(base: string): string {
   return `site-offline ${offlineBase(base)} `;
 }
 
+/** The header of a copy that the worker keeps at the install. Its value is the content hash of the file, from `contentHashes`. */
+export const CONTENT_HASH_HEADER = "x-site-offline-hash";
+
+/**
+ * This function gives the content hash of each kept file, by its URL path. A hash is the first 16 hexadecimal digits of the
+ * SHA-256 hash of the content. A new worker copies a file with the same hash from the old cache, and does not download it again.
+ */
+export function contentHashes(files: readonly { readonly url: string; readonly content: Uint8Array | string }[]): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const file of files) hashes[file.url] = createHash("sha256").update(file.content).digest("hex").slice(0, 16);
+  return hashes;
+}
+
 /** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
 export const PAGE_WAIT_MS: number = 3000;
 
@@ -130,11 +143,18 @@ export interface ServiceWorkerInput {
   readonly urls: readonly string[];
   /** The time in milliseconds that a navigation to a kept page waits for the network. The default is `PAGE_WAIT_MS`. */
   readonly pageWaitMs?: number | undefined;
+  /** The content hash of each kept URL, from `contentHashes`. Without a hash, the worker downloads the URL at each install. */
+  readonly hashes?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
  * This function gives the source of the service worker. The worker keeps each URL of the list when it installs. A page of
  * a folder (a path that ends with `/`) is its `index.html`.
+ *
+ * At the install, the worker copies a URL from an old cache of its base when the old copy has the same content hash.
+ * It downloads only the other URLs. Thus a new build does not download its unchanged files again. A copy that the
+ * install keeps has the header `CONTENT_HASH_HEADER`. A copy that a navigation puts in the cache has no hash, so a later
+ * install does not copy it.
  *
  * A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good
  * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is
@@ -163,6 +183,8 @@ const KEPT = new Set(URLS);
 const FALLBACK = ${JSON.stringify(FALLBACK_HEADER)};
 const WAIT = ${JSON.stringify(wait)};
 const FRESH_MODES = new Set(["no-store", "reload", "no-cache"]);
+const HASHES = ${JSON.stringify(input.hashes ?? {})};
+const HASH_HEADER = ${JSON.stringify(CONTENT_HASH_HEADER)};
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -200,8 +222,41 @@ function freshPage(event, key) {
   return Promise.race([answered, late]).catch(() => kept(key).then((copy) => copy || home()));
 }
 
+function stamped(answer, hash) {
+  const headers = new Headers(answer.headers);
+  headers.set(HASH_HEADER, hash);
+  return new Response(answer.body, { status: answer.status, statusText: answer.statusText, headers });
+}
+
+// The copy of a URL in an old cache of this base, when its hash is the hash of the new content.
+function reused(old, url) {
+  const hash = HASHES[url];
+  if (hash === undefined) return Promise.resolve(undefined);
+  return old.reduce(
+    (found, cache) => found.then((copy) => copy || cache.match(url).then((answer) => (answer && answer.headers.get(HASH_HEADER) === hash ? answer : undefined))),
+    Promise.resolve(undefined),
+  );
+}
+
+// A URL with the same content comes from the old cache. Another URL comes from the network, as with cache.addAll.
+function keep(cache, old, url) {
+  return reused(old, url).then((copy) => {
+    if (copy) return cache.put(url, copy);
+    return fetch(url).then((answer) => {
+      if (!answer.ok) throw new TypeError("The kept file " + url + " gave the status " + answer.status);
+      return cache.put(url, HASHES[url] === undefined ? answer : stamped(answer, HASHES[url]));
+    });
+  });
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(URLS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX) && name !== CACHE).map((name) => caches.open(name))))
+      .then((old) => caches.open(CACHE).then((cache) => Promise.all(URLS.map((url) => keep(cache, old, url)))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {

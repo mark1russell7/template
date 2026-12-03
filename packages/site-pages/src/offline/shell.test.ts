@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { OFFLINE_ATTRIBUTE, OFFLINE_EVENT } from "../chrome.ts";
 import {
   cachePrefix,
+  CONTENT_HASH_HEADER,
+  contentHashes,
   FALLBACK_HEADER,
   MAX_FILE_BYTES,
   offlineBase,
@@ -98,6 +100,14 @@ describe("offlineCacheName", () => {
     expect(offlineCacheName("/other/", files)).not.toBe(name);
   });
 
+  it("gives the content hash of each file: 16 hexadecimal digits that change with the content", () => {
+    const hashes = contentHashes(files);
+    expect(Object.keys(hashes).sort()).toEqual(["/site/app.js", "/site/index.html"]);
+    expect(hashes["/site/index.html"]).toMatch(/^[0-9a-f]{16}$/);
+    expect(contentHashes([{ url: "/x", content: "run()" }])["/x"]).toBe(hashes["/site/app.js"]);
+    expect(contentHashes([{ url: "/x", content: "run(1)" }])["/x"]).not.toBe(hashes["/site/app.js"]);
+  });
+
   it("gives each base a prefix that is not the start of the prefix of another base", () => {
     expect(cachePrefix("/a/").startsWith(cachePrefix("/"))).toBe(false);
     expect(cachePrefix("/ab/").startsWith(cachePrefix("/a/"))).toBe(false);
@@ -116,6 +126,8 @@ interface FakeNetwork {
   served: Record<string, string>;
   hang?: boolean;
   status?: number;
+  /** The path of each fetch that the worker sends, in order. */
+  fetched?: string[];
 }
 
 /** This function starts the source of a worker in a fake worker scope, with the given caches and network. */
@@ -124,6 +136,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   const listeners = new Map<string, (event: unknown) => void>();
   const pathOf = (input: string | { url: string }) => new URL(typeof input === "string" ? input : input.url, origin).pathname;
   const fetch = async (input: string | { url: string }): Promise<Response> => {
+    network.fetched?.push(pathOf(input));
     if (!network.on) throw new TypeError("Failed to fetch");
     if (network.hang === true) return new Promise<Response>(() => undefined);
     if (network.status !== undefined) return new Response("server error", { status: network.status });
@@ -131,13 +144,6 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
     return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
   };
   const cacheOf = (store: FakeCache) => ({
-    addAll: async (urls: string[]) => {
-      for (const url of urls) {
-        const answer = await fetch(url);
-        if (!answer.ok) throw new TypeError(`addAll: ${url} gave ${answer.status}`);
-        store.set(pathOf(url), answer);
-      }
-    },
     match: async (input: string) => store.get(pathOf(input))?.clone(),
     put: async (input: string, answer: Response) => void store.set(pathOf(input), answer),
   });
@@ -195,6 +201,44 @@ describe("serviceWorkerSource", () => {
     await worker.lifecycle("activate");
     expect([...stores.keys()].sort()).toEqual([`${cachePrefix("/")}0000000000000000`, cache, "another app"].sort());
     expect(worker.calls).toEqual(["skipWaiting", "claim"]);
+  });
+
+  it("copies the unchanged files of the old build from its cache, and downloads only the changed files", async () => {
+    const build = (files: Record<string, string>) => {
+      const contents = Object.entries(files).map(([url, content]) => ({ url, content }));
+      return { cache: offlineCacheName("/site/", contents), hashes: contentHashes(contents) };
+    };
+    const first = build(served);
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served, fetched: [] };
+    const old = startWorker(serviceWorkerSource({ base: "/site/", cache: first.cache, urls, hashes: first.hashes }), stores, network);
+    await old.lifecycle("install");
+    expect(network.fetched!.sort()).toEqual(urls);
+    expect(stores.get(first.cache)!.get("/site/app.js")!.headers.get(CONTENT_HASH_HEADER)).toBe(first.hashes["/site/app.js"]);
+    // A navigation puts a network copy with no hash in the cache. A later install does not copy it, as its content is not known.
+    network.served = { ...served, "/site/notes/": "<h1>Notes of the server</h1>" };
+    await old.request("/site/notes/", { mode: "navigate" });
+    await old.settle();
+    expect(stores.get(first.cache)!.get("/site/notes/index.html")!.headers.get(CONTENT_HASH_HEADER)).toBeNull();
+
+    const changed = { ...served, "/site/app.js": "run(2)" };
+    const second = build(changed);
+    network.served = changed;
+    network.fetched = [];
+    const next = startWorker(serviceWorkerSource({ base: "/site/", cache: second.cache, urls, hashes: second.hashes }), stores, network);
+    await next.lifecycle("install");
+    expect(network.fetched.sort()).toEqual(["/site/app.js", "/site/notes/index.html"]);
+    await next.lifecycle("activate");
+    expect([...stores.keys()]).toEqual([second.cache]);
+    network.on = false;
+    expect(await (await next.request("/site/app.js"))!.text()).toBe("run(2)");
+    expect(await (await next.request("/site/", { mode: "navigate" }))!.text()).toBe("<h1>Home</h1>");
+    expect(await (await next.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+  });
+
+  it("refuses the install when a kept file gives an error status", async () => {
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), { on: true, served: { "/site/index.html": "<h1>Home</h1>" } });
+    await expect(worker.lifecycle("install")).rejects.toThrow("gave the status 404");
   });
 
   it("answers the kept pages and files with no network, and gives the home page for a page that it does not keep", async () => {
