@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.64.2
+
+### Patch Changes
+
+- 12ac196: The rule `shared-ci` knows the new shared action `pass-stamp`. A repository that copies it gets a break, as for the other shared actions.
+
 ## 0.64.1
 
 ### Patch Changes
