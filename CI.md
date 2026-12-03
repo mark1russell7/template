@@ -316,6 +316,10 @@ A gate that is only about some files (a bench of the core, a corpus) starts on e
   - With `version-bumps: skip`, a `package.json` whose only change is its line `"version"` is not a file of the gate. The release of that version builds and packs the package.
     A gap: a test that reads the version of its own package does not run on a change of only the version. Keep such a test in a gate with no `version-bumps: skip`, or let the release check the version.
 - `gate-summary` is the step of the summary job. It passes when each job passed. When `changes` gives `match: false`, a skipped gate job passes too. A failure, a cancel or another skip fails it.
+- The input `gate` of `gate-summary` gives the kind of the gate: `mutation`, `property`, `speed` or `rigs`. It is a marker for the tools that read the gates of a repository:
+  - A tool takes the name of the summary job as the check of the gate. It does not guess the gate from the words of a command.
+  - Give `gate: speed` to the summary job of each bench of `@mark1russell7/rigor-bench`.
+  - Another word fails the step. With no input, the step reads no kind.
 - A skip is green only after a pass. Give each job that `allow-skip` names a line `<job id>=<check name>` in `last-result`, and give the summary job `checks: read`. A skip of that job then reads the last result of its check on the commit:
   - A pass passes, and a failure fails the summary.
   - With no result on the commit, the line says `no read` and the step writes a warning. A no read is not a pass.
@@ -372,6 +376,7 @@ jobs:
       - uses: mark1russell7/template/.github/actions/gate-summary@<commit> # main
         with:
           needs: ${{ toJSON(needs) }}
+          gate: speed
 ```
 
 A `push` filter can stay, because the ruleset reads only pull requests. With the patterns of the old filter, the gate runs on the same pull requests as before. `changes` also reads the old name of a moved file, so a move out of the gate paths starts the gate too. A pull request with 3000 files or more always starts the gate, because the API gives no more files. The conventions rule `gate-trigger` finds a pull request trigger with `paths` or `paths-ignore`. `actions-test.yml` of the template is an example.

@@ -26,9 +26,27 @@ inputs:
   token:
     description: The token that reads the check runs of the commit.
     default: ${{ github.token }}
+  gate:
+    description: >-
+      The kind of the gate: mutation, property, speed or rigs. It is a marker for the tools that read the gates of a
+      repository. They take the name of this job as the check of the gate. Another word fails the step. Empty is no kind.
+    default: ""
 runs:
   using: composite
   steps:
+    - name: The kind of the gate
+      if: inputs.gate != ''
+      shell: bash
+      env:
+        GATE: ${{ inputs.gate }}
+      run: |
+        case "$GATE" in
+          mutation | property | speed | rigs) echo "The kind of the gate is $GATE." ;;
+          *)
+            echo "::error title=gate-summary::The input gate is $GATE. Give mutation, property, speed or rigs."
+            exit 1
+            ;;
+        esac
     - name: Each job of the gate passed
       shell: bash
       env:
