@@ -150,6 +150,7 @@ createContext: build/index.d.ts#createContext
 cuePreset: build/index.d.ts#cuePreset
 declaredName: build/index.d.ts#declaredName
 defaultOptions: build/index.d.ts#defaultOptions
+dependencySpecifiers: build/index.d.ts#dependencySpecifiers
 evaluateExpression: build/index.d.ts#evaluateExpression
 eventClass: build/index.d.ts#eventClass
 exportsRequire: build/index.d.ts#exportsRequire
@@ -158,6 +159,7 @@ firstNameMatch: build/index.d.ts#firstNameMatch
 formatResult: build/index.d.ts#formatResult
 gateAfterCancel: build/index.d.ts#gateAfterCancel
 gateTrigger: build/index.d.ts#gateTrigger
+gitPinOnNpm: build/index.d.ts#gitPinOnNpm
 githubFetch: build/index.d.ts#githubFetch
 giveWaySlots: build/index.d.ts#giveWaySlots
 globFolders: build/workspace.chunk.d.ts#globFolders
@@ -216,6 +218,7 @@ noLocalPaths: build/index.d.ts#noLocalPaths
 npmDrift: build/index.d.ts#npmDrift
 npmLookup: build/index.d.ts#npmLookup
 npmNames: build/index.d.ts#npmNames
+npmPackagesOf: build/index.d.ts#npmPackagesOf
 npmUrl: build/index.d.ts#npmUrl
 ownerOf: build/owners.d.ts#ownerOf
 ownersOf: build/owners.d.ts#ownersOf
@@ -1127,6 +1130,9 @@ export declare function declaredName(line: string): string | undefined;
 ### build/index.d.ts#defaultOptions
 export declare function defaultOptions(rule: Rule): Options;
 
+### build/index.d.ts#dependencySpecifiers
+export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
+
 ### build/index.d.ts#evaluateExpression
 export declare function evaluateExpression(body: string, event: string): ExpressionValue | undefined;
 
@@ -1150,6 +1156,9 @@ export declare const gateAfterCancel: Rule;
 
 ### build/index.d.ts#gateTrigger
 export declare const gateTrigger: Rule;
+
+### build/index.d.ts#gitPinOnNpm
+export declare const gitPinOnNpm: Rule;
 
 ### build/index.d.ts#githubFetch
 export declare const githubFetch: HomeFetch;
@@ -1315,6 +1324,9 @@ export declare const npmLookup: RegistryLookup;
 
 ### build/index.d.ts#npmNames
 export declare function npmNames(homes?: readonly Home[]): readonly string[];
+
+### build/index.d.ts#npmPackagesOf
+export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
 
 ### build/index.d.ts#npmUrl
 export declare function npmUrl(name: string, version: string): string;

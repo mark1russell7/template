@@ -734,6 +734,20 @@ export function npmNames(homes: readonly Home[] = HOMES): readonly string[] {
 }
 
 /**
+ * This function gives the package names that the map of homes gives as on npm. These are the packages of each
+ * published home, except the names of its field `pending`.
+ */
+export function npmPackagesOf(homes: readonly Home[] = HOMES): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const home of homes) {
+    if (home.state !== "published") continue;
+    const pending = new Set(home.pending ?? []);
+    for (const name of home.packages) if (!pending.has(name)) names.add(name);
+  }
+  return names;
+}
+
+/**
  * This function compares the map with the answers of npm (`facts`, by package name). A name with no answer is a no read.
  * It gives each difference, in the order of the homes. An empty list means that each name of the map agrees with npm.
  */

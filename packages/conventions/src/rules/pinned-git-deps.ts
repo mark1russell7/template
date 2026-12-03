@@ -41,6 +41,17 @@ function overridesOf(manifest: Manifest): [string, string, string][] {
   return out;
 }
 
+/**
+ * This function gives each specifier of a manifest as [field, name, specifier]: the dependency fields, then the fields of
+ * overrides. The rules `pinned-git-deps` and `git-pin-on-npm` read these specifiers.
+ */
+export function dependencySpecifiers(manifest: Manifest): [string, string, string][] {
+  const found: [string, string, string][] = [];
+  for (const field of DEPENDENCY_FIELDS) for (const [name, spec] of specifiersOf(manifest, field)) found.push([field, name, spec]);
+  found.push(...overridesOf(manifest));
+  return found;
+}
+
 export const pinnedGitDeps: Rule = {
   id: "pinned-git-deps",
   title: "A dependency from git (github:, git+https: or owner/repo) names a full commit SHA.",
@@ -63,10 +74,7 @@ export const pinnedGitDeps: Rule = {
     const fullSha = options["fullSha"] !== false;
     const breaks: Break[] = [];
     for (const info of [context.rootPackage, ...context.packages]) {
-      const found: [string, string, string][] = [];
-      for (const field of DEPENDENCY_FIELDS) for (const [name, spec] of specifiersOf(info.manifest, field)) found.push([field, name, spec]);
-      found.push(...overridesOf(info.manifest));
-      for (const [field, name, spec] of found) {
+      for (const [field, name, spec] of dependencySpecifiers(info.manifest)) {
         if (!isGitSpecifier(spec) || isPinned(spec, fullSha)) continue;
         const line = keyLine(info.text, field, name);
         breaks.push({
