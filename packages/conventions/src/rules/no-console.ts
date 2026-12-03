@@ -61,8 +61,8 @@ const CLI_PATH = /(?:^|\/)(?:cli|bin|commands?)(?:\/|\.)|(?:^|[/._-])(?:cli|main
 export type ConsoleKind = "output" | "diagnostic";
 
 /**
- * This function tells if the rule reads a file of a repository: a source of JavaScript or TypeScript (or a page or
- * component that holds scripts), and no glob of `skip` matches its path. The audit of the conventions check uses it too.
+ * This function tells if the rule reads a file of a repository. The file is a source of JavaScript or TypeScript, or a
+ * page or component that holds scripts. No glob of `skip` matches its path. The audit of the conventions check uses it too.
  */
 export function isConsoleSource(path: string, skip: readonly string[] = NOT_SOURCE): boolean {
   return SOURCE.test(path) && !matchesAny(path, skip);
