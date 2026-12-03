@@ -1,0 +1,8 @@
+{
+  "repository": "mark1russell7/AsyncBrowserContext",
+  "pr": 89,
+  "command": "pnpm exec tsc -p tsconfig.build.json",
+  "maxUnits": 40,
+  "group": true,
+  "nodeVersion": "26"
+}
