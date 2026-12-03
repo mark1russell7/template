@@ -45,6 +45,11 @@ describe("the search", () => {
     expect(findHomes("math")[0]?.area).toBe("exact-math");
     expect(findHomes("simplex")[0]?.area).toBe("exact-math");
     expect(findHomes("linear program")[0]?.area).toBe("exact-math");
+    expect(findHomes("primality")[0]?.area).toBe("exact-math");
+    expect(findHomes("modular inverse")[0]?.area).toBe("exact-math");
+    expect(findHomes("sat solver")[0]?.area).toBe("external-solvers");
+    expect(findHomes("dimacs")[0]?.area).toBe("external-solvers");
+    expect(findHomes("graph6")[0]?.area).toBe("external-solvers");
     expect(findHomes("line break")[0]?.area).toBe("text");
     expect(findHomes("atomic write")[0]?.area).toBe("system-io");
     expect(findHomes("expand home")[0]?.area).toBe("files");
