@@ -23,10 +23,10 @@ on:
 
 permissions: {}
 
-# A new push to the branch of a request stops the old run
+# Each request is a commit of its own, so each run has a group of its own and no run stops another
 concurrency:
-  group: update-bisect-${{ github.ref }}
-  cancel-in-progress: true
+  group: update-bisect-${{ github.sha }}
+  cancel-in-progress: false
 
 defaults:
   run:

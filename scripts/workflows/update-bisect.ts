@@ -382,7 +382,7 @@ export function requestOf(value: unknown): Request {
 }
 
 /** This function gives the outputs of a request in the format of the file GITHUB_OUTPUT. The command can have more lines. */
-export function requestOutputs(request: Request, delimiter = `BISECT_${randomUUID()}`): string {
+export function requestOutputs(request: Request, delimiter: string = `BISECT_${randomUUID()}`): string {
   if (request.command.includes(delimiter)) throw new Usage("update-bisect: the command holds the delimiter of the outputs");
   const lines = [`repository=${request.repository}`, `pr=${String(request.pr)}`, `max-units=${String(request.maxUnits)}`, `group=${String(request.group)}`];
   return [...lines, `node-version=${request.nodeVersion}`, `command<<${delimiter}`, request.command, delimiter, ""].join("\n");
@@ -406,7 +406,7 @@ export function timeOfBranch(branch: string): Date | undefined {
 }
 
 /** This function gives the branches of requests that are older than the days to keep. It keeps each different branch. */
-export function staleBranches(branches: readonly string[], now: Date, days = KEEP_DAYS): string[] {
+export function staleBranches(branches: readonly string[], now: Date, days: number = KEEP_DAYS): string[] {
   const limit = now.getTime() - days * 86_400_000;
   return branches.filter((branch) => (timeOfBranch(branch)?.getTime() ?? limit) < limit);
 }
