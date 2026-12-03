@@ -1,5 +1,15 @@
 # @mark1russell7/conventions
 
+## 0.64.0
+
+### Minor Changes
+
+- 6f3bbb3: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 6bf7b53: The map row of the home state-machines tells that it has the en-US text of a day in a time zone: `dayText` of `@mark1russell7/algebra/clock`. A search for "date format", "date text" or "civil date" finds the row. The signatures `dayText`, `formatDate` and `formatDay` give a break on a new copy in another repository.
+
 ## 0.63.0
 
 ### Minor Changes
