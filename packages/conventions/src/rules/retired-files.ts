@@ -14,7 +14,7 @@ export const retiredFiles: Rule = {
   fix: "Delete the file. The template sync of the release train deletes each retired file in its pull request.",
   sources: [
     { repo: "canon", rule: "ai-review-off", doc: "a pull request of 2026-12-03 deleted the two callers and the two docs" },
-    { repo: "private", rule: "ai-review-off", doc: "the decision of the owner on 2026-12-03: the AI review does not scale for public repositories" },
+    { repo: "private", rule: "ai-review-off", doc: "a decision of the owner on 2026-12-03: the AI review does not scale for public repositories" },
   ],
   options: {},
   failsFrom: "2026-12-31",
