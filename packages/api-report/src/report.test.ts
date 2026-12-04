@@ -650,3 +650,49 @@ describe("the doc comments", () => {
     expect(model.declarations["more.d.ts#d"]).toEqual({ text: "export declare const d: 2;" });
   });
 });
+
+describe("the option uniqueNames", () => {
+  /** A package whose entry exports a declaration that the bundler renamed, because the file also uses the global type `Pick`. */
+  const renamed = {
+    "package.json": { name: "p", types: "./index.d.ts" },
+    "index.d.ts":
+      'interface Pick$1 {\n    readonly id: string;\n}\ndeclare function pick(all: Pick<Pick$1, "id">): Pick$1;\nexport { type Pick$1 as Pick, pick };\n',
+  };
+
+  it("refuses a declaration with $ and a number, and names the package, the file, the declaration and its export", () => {
+    expect(() => packageReport(fixture(renamed), { uniqueNames: true })).toThrow(
+      "The report of p has declarations that the bundler renamed with $ and a number (the option uniqueNames): index.d.ts (Pick$1 as Pick). " +
+        "A different declaration or a global name in the same file has the same name. Give each declaration a name of its own.",
+    );
+  });
+
+  it("keeps the report as it was when the option is off", () => {
+    const dir = fixture(renamed);
+    const report = packageReport(dir);
+    expect(report).toContain("type Pick: index.d.ts#Pick$1\n");
+    expect(packageReport(dir, { uniqueNames: false })).toBe(report);
+  });
+
+  it("passes a name with $ in a different place, and a renamed declaration that no export gives", () => {
+    const dir = fixture({
+      "package.json": { name: "p", types: "./index.d.ts" },
+      "index.d.ts": "declare const $1a: 1;\ndeclare const a$b: 2;\ninterface Inner$1 {\n    readonly x: 1;\n}\ndeclare const c: Inner$1;\nexport { $1a, a$b, c };\n",
+    });
+    expect(packageReport(dir, { uniqueNames: true })).toBe(packageReport(dir));
+  });
+
+  it("names each export of a renamed declaration and an export in a namespace, and joins the error of entriesOnly", () => {
+    const dir = fixture({
+      "package.json": { name: "p", types: "./build/index.d.mts" },
+      "build/index.d.mts": 'import { t as layout } from "./layout-o5bDHjNi.mjs";\nexport * as ns from "./space.mjs";\nexport { layout, layout as renamed };\n',
+      "build/layout-o5bDHjNi.d.mts": "declare function layout$1(): void;\nexport { layout$1 as t };\n",
+      "build/space.d.mts": "declare const Set$1: 1;\nexport { Set$1 as Set };\n",
+    });
+    expect(() => packageReport(dir, { uniqueNames: true })).toThrow(
+      "(the option uniqueNames): build/layout.chunk.d.mts (layout$1 as layout, layout$1 as renamed), build/space.d.mts (Set$1 as ns.Set). A different",
+    );
+    expect(() => packageReport(dir, { uniqueNames: true, entriesOnly: true })).toThrow(
+      /^The report of p has declarations in files that are not the declaration file of an entry \(the option entriesOnly\): .* The report of p has declarations that the bundler renamed/,
+    );
+  });
+});

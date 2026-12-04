@@ -32,6 +32,11 @@ export interface ApiReportConfig {
    * entries. A chunk of a bundler is such a file. The default is false.
    */
   readonly entriesOnly?: boolean;
+  /**
+   * When true, the commands fail for a package with a declaration that the bundler renamed with `$` and a
+   * number, for example `Pick$1`. The default is false.
+   */
+  readonly uniqueNames?: boolean;
   /** The pages of an API. The command `check` holds their names against the report of each package. */
   readonly pages?: readonly ApiPage[];
 }
@@ -103,7 +108,7 @@ export function readConfig(root: string): ApiReportConfig {
     if (typeof item !== "string" || item === "") throw new Error(`apiReport.${key} must be a string.`);
     result[key] = item;
   }
-  for (const key of ["includePrivate", "publishConfig", "entriesOnly"] as const) {
+  for (const key of ["includePrivate", "publishConfig", "entriesOnly", "uniqueNames"] as const) {
     const item = config[key];
     if (item === undefined) continue;
     if (typeof item !== "boolean") throw new Error(`apiReport.${key} must be true or false.`);
@@ -111,7 +116,7 @@ export function readConfig(root: string): ApiReportConfig {
   }
   const pages = config["pages"];
   if (pages !== undefined) result.pages = readPages(pages);
-  const unknown = Object.keys(config).filter((key) => !["packages", "report", "tool", "includePrivate", "publishConfig", "entriesOnly", "pages"].includes(key));
+  const unknown = Object.keys(config).filter((key) => !["packages", "report", "tool", "includePrivate", "publishConfig", "entriesOnly", "uniqueNames", "pages"].includes(key));
   if (unknown.length > 0) throw new Error(`apiReport has unknown fields: ${unknown.join(", ")}.`);
   return result;
 }
@@ -263,6 +268,7 @@ export function runReports(options: RunOptions): RunResult {
         tool: options.tool ?? DEFAULT_TOOL,
         ...(options.publishConfig === undefined ? {} : { publishConfig: options.publishConfig }),
         ...(options.entriesOnly === undefined ? {} : { entriesOnly: options.entriesOnly }),
+        ...(options.uniqueNames === undefined ? {} : { uniqueNames: options.uniqueNames }),
       });
     } catch (error) {
       results.push({ folder: shown, file: shownFile, status: "error", error: error instanceof Error ? error.message : String(error) });
@@ -385,10 +391,12 @@ export const USAGE: string = `Usage: api-report <check | update> [options] [<pac
   --no-publish-config    Read the fields of package.json without publishConfig.
   --entries-only         Fail for a package with a declaration in a file that is not the declaration file of an entry,
                          for example a chunk of a bundler.
+  --unique-names         Fail for a package with a declaration that the bundler renamed with $ and a number,
+                         for example Pick$1.
   -h, --help             Show this text.
 
-The field "apiReport" of the root package.json can set packages, report, includePrivate, publishConfig, entriesOnly, tool
-and pages.
+The field "apiReport" of the root package.json can set packages, report, includePrivate, publishConfig, entriesOnly,
+uniqueNames, tool and pages.
 `;
 
 /** An error of the arguments: exit code 2 and the help text. */
@@ -400,7 +408,7 @@ export function runCli(args: readonly string[], io: CliIo): number {
   let root = io.cwd;
   const packages: string[] = [];
   const folders: string[] = [];
-  const flags: { report?: string; includePrivate?: boolean; publishConfig?: boolean; entriesOnly?: boolean } = {};
+  const flags: { report?: string; includePrivate?: boolean; publishConfig?: boolean; entriesOnly?: boolean; uniqueNames?: boolean } = {};
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? "";
     const value = (): string => {
@@ -417,6 +425,7 @@ export function runCli(args: readonly string[], io: CliIo): number {
       else if (arg === "--include-private") flags.includePrivate = true;
       else if (arg === "--no-publish-config") flags.publishConfig = false;
       else if (arg === "--entries-only") flags.entriesOnly = true;
+      else if (arg === "--unique-names") flags.uniqueNames = true;
       else if (arg === "--help" || arg === "-h") {
         io.stdout(USAGE);
         return 0;

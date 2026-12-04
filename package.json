@@ -31,6 +31,9 @@
   "sitePages": {
     "bareErrors": "fail"
   },
+  "apiReport": {
+    "uniqueNames": true
+  },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "@mark1russell7/api-report": "workspace:*",
