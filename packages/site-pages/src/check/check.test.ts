@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
-import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
-import { MEASURE, type Cut } from "./measure.ts";
+import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
+import { MEASURE, type Cut, type Measure } from "./measure.ts";
 import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
 let root: string;
@@ -22,6 +22,11 @@ const CARD_CSS = `<style>.table-card{padding:0;overflow:hidden}.table-scroll{ove
 const STACKED_CSS = `<style>.table-scroll{overflow-x:auto}table{min-width:0}@media (max-width:640px){.stacked,.stacked tbody,.stacked tr,.stacked td{display:block;min-width:0}}.stacked{min-width:46rem}</style>`;
 /** A script that gives the box #box the width of its text #text, plus the given number of pixels. */
 const fit = (pixels: number) => `<div id="box" style="overflow: hidden; width: max-content; ${NOWRAP}"><span id="text">A short text</span></div><script>document.getElementById("box").style.width = document.getElementById("text").getBoundingClientRect().width + (${pixels}) + "px";</script>`;
+
+/** A long word with no place to break, for the wide-font pass. */
+const FONT_WORD = "Unbreakable".repeat(4) + "word";
+/** A narrow font: a system font at 60 % of its size. A monospace font keeps its own font in the wide-font pass. */
+const NARROW_FONT = `<style>@font-face{font-family:Narrow;src:local("DejaVu Sans"),local("Verdana"),local("Arial"),local("Liberation Sans");size-adjust:60%}body{font-family:Narrow;margin:16px}pre{font-family:monospace;font-size:5px}</style>`;
 
 const page = (body: string, head = "") =>
   `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">${head}</head><body>${body}</body></html>`;
@@ -68,6 +73,11 @@ beforeAll(() => {
   write("dead-code-cue/index.html", page(`<h1>Dead cue</h1><pre class="scroll-cue" style="overflow-x: auto">${LONG} ${LONG}</pre>`));
   write("wide-table/index.html", page(`<h1>Wide table</h1><div style="overflow-x: auto"><table style="min-width: 2000px"><tr><td>${LONG} ${LONG} ${LONG}</td></tr></table></div>`));
   write("over-1px/index.html", page(`<h1>Over</h1>${fit(-3)}`));
+  // The class of a site that fitted 360 px on Windows and not in the Linux fonts of CI (2026-12-03): a long word that fits only
+  // in a narrow font. The font of the page is a system font at 60 % of its size, so the word fits in it and not in a wide font.
+  write("fonts-only/index.html", page(`<h1>Fonts</h1><p id="word">${FONT_WORD}</p><pre><code>${FONT_WORD}</code></pre>`, NARROW_FONT));
+  // The same word with a place to break: it fits in each font.
+  write("fonts-any/index.html", page(`<h1>Fonts</h1><p id="word" style="overflow-wrap: anywhere">${FONT_WORD}</p>`, NARROW_FONT));
   write("under-1px/index.html", page(`<h1>Under</h1>${fit(-0.6)}`));
   write(
     "fine/index.html",
@@ -296,6 +306,22 @@ describe("cutProblems", () => {
   });
 });
 
+describe("widthProblems", () => {
+  const measure = (over: Partial<Measure>): Measure => ({ innerWidth: 360, scrollWidth: 360, height: 900, text: 10, past: [], clipped: [], cut: [], ...over });
+  it("gives no problem for a view that fits", () => {
+    expect(widthProblems(measure({}), 360)).toEqual([]);
+  });
+  it("gives each width problem of a measure, in order", () => {
+    const cut: Cut = { kind: "clip", element: "p", box: "div#card", scrollWidth: 500, clientWidth: 300, text: "A long line" };
+    expect(widthProblems(measure({ scrollWidth: 373, past: ["div.card"], clipped: ["textarea#ed"], cut: [cut] }), 360)).toEqual([
+      "the page is wider than the screen: 373 > 360",
+      "past the right edge: div.card",
+      "a text area hides its text: textarea#ed",
+      ...cutProblems([cut], 360),
+    ]);
+  });
+});
+
 describe("MEASURE", () => {
   it("is a valid script", () => {
     expect(() => new Script(MEASURE)).not.toThrow();
@@ -347,6 +373,21 @@ describe("runCheckCli", () => {
       const field = io();
       expect(await runCheckCli(["--url", "http://x/"], { ...field.io, cwd: folder })).toBe(2);
       expect(field.err.join("")).toContain("the field sitePages.bareErrors of package.json must be fail or report, not true");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a wrong --wide-font, and a wrong field sitePages.wideFont, with code 2", async () => {
+    const run = io();
+    expect(await runCheckCli(["--url", "http://x/", "--wide-font", "warn"], run.io)).toBe(2);
+    expect(run.err.join("")).toContain(`--wide-font must be fail, report or off, not "warn"`);
+    const folder = mkdtempSync(join(tmpdir(), "site-check-mode-"));
+    try {
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ sitePages: { wideFont: false } }));
+      const field = io();
+      expect(await runCheckCli(["--url", "http://x/"], { ...field.io, cwd: folder })).toBe(2);
+      expect(field.err.join("")).toContain("the field sitePages.wideFont of package.json must be fail, report or off, not false");
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -507,6 +548,29 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(reporting)).toContain("1 of 2 views show an error text with no error view. The check does not fail");
     expect(summary(reporting)).toContain(`- \`/bare-error/\`: p#static: "TypeError: Failed to fetch"`);
     expect(summary(failing)).not.toContain("views show an error text");
+  }, 120_000);
+
+  it("finds a page that fits only in its own font, fails it only in the mode fail, and passes a word with a place to break", async () => {
+    const pages = ["/fonts-only/", "/fonts-any/"];
+    const reporting = await checkSite(options(pages, { widths: [360] }));
+    expect(reporting.ok).toBe(true);
+    const [only, any] = reporting.views;
+    expect(only).toMatchObject({ page: "/fonts-only/", scheme: "light", ok: true, problems: [] });
+    expect(only?.wideFont?.[0]).toMatch(/^the page is wider than the screen: \d+ > 360$/);
+    expect(any?.wideFont).toBeUndefined();
+    // The fonts do not depend on the scheme: the pass runs in the first scheme only.
+    expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.wideFont === undefined)).toBe(true);
+    expect(summary(reporting)).toContain("1 of 4 views fit only by the width of their fonts: in a wide font, they do not fit.");
+    expect(summary(reporting)).toMatch(/- `\/fonts-only\/` at 360 px: the page is wider than the screen: \d+ &gt; 360/);
+
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "fail" }));
+    expect(failing.ok).toBe(false);
+    expect(failing.views[0]?.problems.join(" ")).toMatch(/in a wide font: the page is wider than the screen: \d+ > 360/);
+    expect(failing.views[1]).toMatchObject({ ok: true, problems: [] });
+    expect(summary(failing)).not.toContain("fit only by the width of their fonts");
+
+    const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "off" }));
+    expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
   }, 120_000);
 
   it("fails each kind of problem", async () => {
