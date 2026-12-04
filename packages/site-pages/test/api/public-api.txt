@@ -1932,8 +1932,8 @@ export declare function Callout({ type, title, children }: CalloutProps): ReactE
 
 ### build/react/index.d.ts#CalloutProps
 interface CalloutProps {
-  readonly type?: CalloutType;
-  readonly title?: string;
+  readonly type?: CalloutType | undefined;
+  readonly title?: string | undefined;
   readonly children?: ReactNode;
 }
 
@@ -1995,7 +1995,7 @@ export declare function PageFooter<M>({ page, editUrl }: PageFooterProps<M>): Re
 ### build/react/index.d.ts#PageFooterProps
 interface PageFooterProps<M> {
   readonly page: ContentPage<M>;
-  readonly editUrl?: (sourcePath: string) => string;
+  readonly editUrl?: ((sourcePath: string) => string) | undefined;
 }
 
 ### build/react/index.d.ts#PageMeta
@@ -2047,7 +2047,7 @@ export declare function SectionSidebar<M>({ label, items, className }: SectionSi
 interface SectionSidebarProps<M> {
   readonly label: string;
   readonly items: readonly SidebarItem<M>[];
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
 ### build/react/index.d.ts#SidebarGroupItem
@@ -2082,8 +2082,8 @@ export declare function SiteLinkProvider({ link, path, children }: SiteLinkProvi
 
 ### build/react/index.d.ts#SiteLinkProviderProps
 interface SiteLinkProviderProps {
-  readonly link?: ComponentType<SiteLinkProps>;
-  readonly path?: string;
+  readonly link?: ComponentType<SiteLinkProps> | undefined;
+  readonly path?: string | undefined;
   readonly children?: ReactNode;
 }
 
@@ -2108,7 +2108,7 @@ export declare function TableOfContents({ entries, className }: TableOfContentsP
 ### build/react/index.d.ts#TableOfContentsProps
 interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
 ### build/react/index.d.ts#Tabs
@@ -2116,7 +2116,7 @@ export declare function Tabs({ label, children }: TabsProps): ReactElement;
 
 ### build/react/index.d.ts#TabsProps
 interface TabsProps {
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly children?: ReactNode;
 }
 

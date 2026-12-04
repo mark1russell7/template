@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 /**
  * The parts of a docs page: a callout, tabs, the theme button, the sidebar, the table of contents
- * and the footer. Their classes start with `sp-`, and the stylesheet
- * `react.css` gives their styles in the cascade layer `site-pages`.
+ * and the footer. Their classes start with `sp-`, and the stylesheet `react.css` gives their styles.
+ * Each optional property also takes `undefined`, for a site with `exactOptionalPropertyTypes`.
  */
 import { Children, isValidElement, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { followingTheme, type Theme } from "../chrome.ts";
@@ -56,9 +56,9 @@ function CalloutIcon({ type }: { readonly type: CalloutType }): ReactElement {
 
 /** The properties of `Callout`. */
 export interface CalloutProps {
-  readonly type?: CalloutType;
+  readonly type?: CalloutType | undefined;
   /** A short title after the label, for example "Hidden pages". */
-  readonly title?: string;
+  readonly title?: string | undefined;
   readonly children?: ReactNode;
 }
 
@@ -96,7 +96,7 @@ function isTab(node: ReactNode): node is ReactElement<TabProps> {
 /** The properties of `Tabs`. */
 export interface TabsProps {
   /** The accessible name of the list of tabs, for example "Package manager". */
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly children?: ReactNode;
 }
 
@@ -209,12 +209,28 @@ export function ThemeToggle(): ReactElement {
   );
 }
 
-/** This component is the link to one page in the sidebar. The link of the page that shows has `aria-current`. */
+/** This function gives a path with no `/` at the end. The path `/` stays `/`. */
+function withoutEndSlash(path: string): string {
+  // A loop, not a regular expression: the time of /\/+$/ grows as the square of the count of "/" (CodeQL js/polynomial-redos).
+  let end = path.length;
+  while (end > 1 && path[end - 1] === "/") end -= 1;
+  return path.slice(0, end);
+}
+
+/** This function tells if two paths of the site go to the same page. A `/` at the end of a path has no effect. */
+function samePagePath(path: string | undefined, pagePath: string): boolean {
+  return path !== undefined && withoutEndSlash(path) === withoutEndSlash(pagePath);
+}
+
+/**
+ * This component is the link to one page in the sidebar. The link of the page that shows has `aria-current`.
+ * The path `/docs/start/` also marks the page `/docs/start`, because a static host can give the two paths.
+ */
 function PageLink<M>({ page }: { readonly page: ContentPage<M> }): ReactElement {
   const { Link, path } = useSiteLinks();
   return (
     <li>
-      <Link href={page.path} className="sp-sidebar__link" aria-current={path === page.path ? "page" : undefined}>
+      <Link href={page.path} className="sp-sidebar__link" aria-current={samePagePath(path, page.path) ? "page" : undefined}>
         {page.meta.nav ?? page.meta.title}
       </Link>
     </li>
@@ -226,7 +242,8 @@ export interface SectionSidebarProps<M> {
   /** The name of the section, for example "Docs". */
   readonly label: string;
   readonly items: readonly SidebarItem<M>[];
-  readonly className?: string;
+  /** A class of the site for the `nav` element, for example a class of a CSS module. */
+  readonly className?: string | undefined;
 }
 
 /** This component shows the pages of a section in groups for the folders. On a narrow screen, a button shows and hides the list. */
@@ -268,7 +285,8 @@ export function SectionSidebar<M>({ label, items, className }: SectionSidebarPro
 /** The properties of `TableOfContents`. */
 export interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
-  readonly className?: string;
+  /** A class of the site for the `nav` element, for example a class of a CSS module. */
+  readonly className?: string | undefined;
 }
 
 /** This component shows the links to the headings of levels 2 and 3 of the page. */
@@ -296,7 +314,7 @@ export function TableOfContents({ entries, className }: TableOfContentsProps): R
 export interface PageFooterProps<M> {
   readonly page: ContentPage<M>;
   /** This function gives the address that edits a file, for example on GitHub. Without it, the footer shows only the path. */
-  readonly editUrl?: (sourcePath: string) => string;
+  readonly editUrl?: ((sourcePath: string) => string) | undefined;
 }
 
 /** This component is the end of a page: the file to edit, and the links to the previous and the next pages. */

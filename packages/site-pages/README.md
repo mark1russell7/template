@@ -834,7 +834,23 @@ const store = createBrowserPreferenceStore();
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
 
-The stylesheet `react.css` puts each rule in the cascade layer `site-pages`, so each rule of the site wins. Each class starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
+Each class of `react.css` starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
+
+The rules of `react.css` have no cascade layer. Each selector starts with the class of its part, so the global rules of a site do not change the parts:
+
+| Rule of the site | Example | Result |
+| --- | --- | --- |
+| An element rule | `a { color: inherit }`, `button { color: inherit }`, `p { margin: 0 }` | The kit wins. |
+| An element rule with a state | `a:hover { color: red }` | The kit wins. |
+| A content class and an element | `.prose p { margin: 2rem 0 }` | The kit wins in a callout and a tab panel. |
+| A class on the root of a part, with the property `className` | `.sidebar { padding: 0 }` | The site wins when its stylesheet comes after `react.css`. |
+| A class and the class of an element in a part | `.sidebar .sp-sidebar__link { color: red }` | The site wins when its stylesheet comes after `react.css`. |
+
+Import `react.css` before the stylesheet of the site. To put the kit in a cascade layer of the site, import it with `@import "@mark1russell7/site-pages/react.css" layer(kit);`.
+
+The sidebar marks the page of the path with or without a `/` at the end. Thus the path `/docs/start/` marks the page `/docs/start`.
+
+Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 
 The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
 
