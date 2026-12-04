@@ -1,7 +1,9 @@
 /**
  * `@mark1russell7/site-pages`: a release timeline page and a live status page for the site of a
  * GitHub repository. The data functions make the JSON, and the render functions make the HTML.
- * The page helpers are for the browser. Only the entry `./chrome` exports them, so the root has no DOM types.
+ * The site functions make the static files of a docs site at build time. These files are the page
+ * HTML with its head tags, the sitemap and the Open Graph images. The page helpers are for the browser. Only the
+ * entry `./chrome` exports them, so the root has no DOM types.
  */
 
 export type * from "./data/types.ts";
@@ -105,3 +107,84 @@ export {
 } from "./check/freshness.ts";
 export { renderDataStamp } from "./render/data-stamp.ts";
 export { build, HELP, parseBuildArgs, runCli, UsageError, type BuildOptions, type BuildResult, type CliIo } from "./build.ts";
+export { homeRoute, notFoundHtml, routeFiles, routeHtml, routeKind, sectionLabel, type HomeRouteOptions, type RouteKind, type StaticRoute } from "./site/routes.ts";
+export { fileUrl, normalizeBase, resolveSiteUrl, routeHref, routeUrl, type RouteUrlOptions } from "./site/site-url.ts";
+export { robotsTxt, sitemapXml, type SitemapEntry, type SitemapOptions } from "./site/sitemap.ts";
+export {
+  breadcrumbs,
+  defaultImageAlt,
+  headTags,
+  jsonForScript,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_WIDTH,
+  ogImageFile,
+  structuredData,
+  type Crumb,
+  type CrumbForm,
+  type HeadOptions,
+  type SiteAuthor,
+  type SiteFacts,
+} from "./site/head-tags.ts";
+export {
+  ATKINSON_FAMILIES,
+  ATKINSON_FONT_FILES,
+  fitTitleFunction,
+  fitTitleScript,
+  fontFaces,
+  ogFontFaces,
+  siteAddress,
+  siteFonts,
+  woff2Source,
+  type OgCard,
+  type OgFamilies,
+  type OgFontFiles,
+  type OgFonts,
+  type TitleFit,
+} from "./site/og-image.ts";
+export {
+  COLOR_ATTRIBUTES,
+  colorRules,
+  colorTokens,
+  pageHtml,
+  PRERENDERED_ATTRIBUTE,
+  REPLACE_TOKEN_COLORS_SOURCE,
+  replaceTokenColors,
+  type ColorToken,
+  type PageHtmlOptions,
+  type PageSnapshot,
+  type StaticPageParts,
+} from "./site/snapshot.ts";
+export {
+  answerRequest,
+  captureScript,
+  CONTENT_TYPES,
+  DEFAULT_LOADING_SELECTOR,
+  prerenderRoutes,
+  renderImages,
+  type CaptureOptions,
+  type CardImageJob,
+  type HtmlImageJob,
+  type ImageRender,
+  type PrerenderBrowser,
+  type PrerenderConsoleMessage,
+  type PrerenderContext,
+  type PrerenderContextOptions,
+  type PrerenderOptions,
+  type PrerenderPage,
+  type PrerenderRequest,
+  type PrerenderResponse,
+  type PrerenderRoute,
+} from "./site/prerender.ts";
+export { ATKINSON_PRELOADS, fontPreloadPlugin, preloadFiles, type FontPreloadOptions, type FontPreloadPlugin, type FontPreloadTag, type PreloadOrder } from "./site/font-preload-plugin.ts";
+export {
+  prerenderMode,
+  staticSitePlugin,
+  type PrerenderMode,
+  type StaticPrerenderOptions,
+  type StaticSiteBuild,
+  type StaticSiteConfig,
+  type StaticSiteOptions,
+  type StaticSitePages,
+  type StaticSitePlugin,
+  type StaticSiteResult,
+} from "./site/static-site-plugin.ts";

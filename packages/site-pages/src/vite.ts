@@ -14,6 +14,7 @@ import { git, headCommit } from "./data/git.ts";
 import { KPI_FILE, kpiFile, kpiText, type KpiInput } from "./data/kpi.ts";
 import { renderDataStamp } from "./render/data-stamp.ts";
 import { hasIconLink, SITE_ICON_HREF } from "./render/icon.ts";
+import { normalizeBase } from "./site/site-url.ts";
 
 export type { BuildInfo } from "./chrome.ts";
 
@@ -185,12 +186,11 @@ export function themeScript(storageKey: string): string {
 }
 
 /**
- * This function gives the `base` of Vite from `SITE_BASE`, with one `/` at the end. The Pages
- * workflow sets that variable to `/<name>`. A local build has no such variable, and gets `/`.
+ * This function gives the `base` of Vite from `SITE_BASE`, with one `/` at the start and at the end (refer to
+ * `normalizeBase`). The Pages workflow sets that variable to `/<name>`. A local build has no such variable, and gets `/`.
  */
 export function siteBase(env: SiteEnv = process.env): string {
-  const base = env["SITE_BASE"];
-  return base ? `${base.replace(/\/$/, "")}/` : "/";
+  return normalizeBase(env["SITE_BASE"]);
 }
 
 /**

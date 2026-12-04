@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.8.19
+
+### Patch Changes
+
+- 216b810: The root entry has the build tools of a docs site. They make the static routes, the prerender in a browser, the head tags and the Open Graph images. They also make the sitemap, `robots.txt` and the font preload. `siteBase` adds a slash at the start of the base.
+
 ## 0.8.18
 
 ### Patch Changes

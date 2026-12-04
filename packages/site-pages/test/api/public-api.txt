@@ -6,6 +6,9 @@
 
 ## . (build/index.d.ts): names
 
+ATKINSON_FAMILIES: build/index.d.ts#ATKINSON_FAMILIES
+ATKINSON_FONT_FILES: build/index.d.ts#ATKINSON_FONT_FILES
+ATKINSON_PRELOADS: build/index.d.ts#ATKINSON_PRELOADS
 BASE_CSS: build/index.d.ts#BASE_CSS
 type BoardIssue: build/chunks/freshness.d.ts#BoardIssue
 type BoardItem: build/chunks/freshness.d.ts#BoardItem
@@ -13,6 +16,10 @@ type BoardPullRequest: build/chunks/freshness.d.ts#BoardPullRequest
 type BoardSection: build/index.d.ts#BoardSection
 type BuildOptions: build/index.d.ts#BuildOptions
 type BuildResult: build/index.d.ts#BuildResult
+COLOR_ATTRIBUTES: build/index.d.ts#COLOR_ATTRIBUTES
+CONTENT_TYPES: build/index.d.ts#CONTENT_TYPES
+type CaptureOptions: build/index.d.ts#CaptureOptions
+type CardImageJob: build/index.d.ts#CardImageJob
 type ChangelogEntry: build/index.d.ts#ChangelogEntry
 type ChangelogFault: build/index.d.ts#ChangelogFault
 type ChangelogFaultKind: build/index.d.ts#ChangelogFaultKind
@@ -23,14 +30,21 @@ type ChangelogSection: build/index.d.ts#ChangelogSection
 type ChangelogSource: build/index.d.ts#ChangelogSource
 type CheckState: build/chunks/freshness.d.ts#CheckState
 type CliIo: build/index.d.ts#CliIo
+type ColorToken: build/index.d.ts#ColorToken
 type CronLine: build/index.d.ts#CronLine
+type Crumb: build/index.d.ts#Crumb
+type CrumbForm: build/index.d.ts#CrumbForm
 DATA_STAMP_SCHEMA: build/chunks/freshness.d.ts#DATA_STAMP_SCHEMA
 DEFAULT_CHANGELOGS: build/index.d.ts#DEFAULT_CHANGELOGS
+DEFAULT_LOADING_SELECTOR: build/index.d.ts#DEFAULT_LOADING_SELECTOR
 type DataLimit: build/chunks/freshness.d.ts#DataLimit
 type DataRun: build/chunks/freshness.d.ts#DataRun
 type DataStamps: build/chunks/freshness.d.ts#DataStamps
 type DataStampsParse: build/chunks/freshness.d.ts#DataStampsParse
 type FailingCase: build/chunks/freshness.d.ts#FailingCase
+type FontPreloadOptions: build/index.d.ts#FontPreloadOptions
+type FontPreloadPlugin: build/index.d.ts#FontPreloadPlugin
+type FontPreloadTag: build/index.d.ts#FontPreloadTag
 type FreshnessCheck: build/chunks/freshness.d.ts#FreshnessCheck
 type FreshnessOptions: build/chunks/freshness.d.ts#FreshnessOptions
 GITHUB_API: build/index.d.ts#GITHUB_API
@@ -42,6 +56,10 @@ type GitHubRelease: build/chunks/freshness.d.ts#GitHubRelease
 type GitHubReleaseLag: build/index.d.ts#GitHubReleaseLag
 type GitHubReleases: build/chunks/freshness.d.ts#GitHubReleases
 HELP: build/index.d.ts#HELP
+type HeadOptions: build/index.d.ts#HeadOptions
+type HomeRouteOptions: build/index.d.ts#HomeRouteOptions
+type HtmlImageJob: build/index.d.ts#HtmlImageJob
+type ImageRender: build/index.d.ts#ImageRender
 type ItemGroup: build/index.d.ts#ItemGroup
 KPI_FILE: build/chunks/freshness.d.ts#KPI_FILE
 KPI_FORMAT: build/chunks/freshness.d.ts#KPI_FORMAT
@@ -64,13 +82,34 @@ type NoAgeLimit: build/chunks/freshness.d.ts#NoAgeLimit
 type NpmOptions: build/index.d.ts#NpmOptions
 type NpmPublishTimes: build/chunks/freshness.d.ts#NpmPublishTimes
 type NpmVersionTime: build/chunks/freshness.d.ts#NpmVersionTime
+OG_IMAGE_HEIGHT: build/index.d.ts#OG_IMAGE_HEIGHT
+OG_IMAGE_WIDTH: build/index.d.ts#OG_IMAGE_WIDTH
 OPEN_CLASSES: build/index.d.ts#OPEN_CLASSES
+type OgCard: build/index.d.ts#OgCard
+type OgFamilies: build/index.d.ts#OgFamilies
+type OgFontFiles: build/index.d.ts#OgFontFiles
+type OgFonts: build/index.d.ts#OgFonts
 type OpenWorkTotals: build/chunks/freshness.d.ts#OpenWorkTotals
+PRERENDERED_ATTRIBUTE: build/index.d.ts#PRERENDERED_ATTRIBUTE
+type PageHtmlOptions: build/index.d.ts#PageHtmlOptions
 type PageOptions: build/index.d.ts#PageOptions
 type PageParts: build/index.d.ts#PageParts
+type PageSnapshot: build/index.d.ts#PageSnapshot
 type PageStamp: build/chunks/freshness.d.ts#PageStamp
 type ParsedVersion: build/index.d.ts#ParsedVersion
+type PreloadOrder: build/index.d.ts#PreloadOrder
+type PrerenderBrowser: build/index.d.ts#PrerenderBrowser
+type PrerenderConsoleMessage: build/index.d.ts#PrerenderConsoleMessage
+type PrerenderContext: build/index.d.ts#PrerenderContext
+type PrerenderContextOptions: build/index.d.ts#PrerenderContextOptions
+type PrerenderMode: build/index.d.ts#PrerenderMode
+type PrerenderOptions: build/index.d.ts#PrerenderOptions
+type PrerenderPage: build/index.d.ts#PrerenderPage
+type PrerenderRequest: build/index.d.ts#PrerenderRequest
+type PrerenderResponse: build/index.d.ts#PrerenderResponse
+type PrerenderRoute: build/index.d.ts#PrerenderRoute
 RELEASES_SCRIPT: build/index.d.ts#RELEASES_SCRIPT
+REPLACE_TOKEN_COLORS_SOURCE: build/index.d.ts#REPLACE_TOKEN_COLORS_SOURCE
 type ReadReleasesOptions: build/index.d.ts#ReadReleasesOptions
 type ReadStatusBoardOptions: build/index.d.ts#ReadStatusBoardOptions
 type Release: build/chunks/freshness.d.ts#Release
@@ -84,10 +123,25 @@ type ReleaseReading: build/index.d.ts#ReleaseReading
 type ReleaseSources: build/index.d.ts#ReleaseSources
 type ReleaseSummary: build/index.d.ts#ReleaseSummary
 RoadmapParseError: build/index.d.ts#RoadmapParseError
+type RouteKind: build/index.d.ts#RouteKind
+type RouteUrlOptions: build/index.d.ts#RouteUrlOptions
 SITE_ICON_HREF: build/index.d.ts#SITE_ICON_HREF
 SITE_ICON_SVG: build/index.d.ts#SITE_ICON_SVG
 STATUS_CLASSES: build/index.d.ts#STATUS_CLASSES
 STATUS_SCRIPT: build/index.d.ts#STATUS_SCRIPT
+type SiteAuthor: build/index.d.ts#SiteAuthor
+type SiteFacts: build/index.d.ts#SiteFacts
+type SitemapEntry: build/index.d.ts#SitemapEntry
+type SitemapOptions: build/index.d.ts#SitemapOptions
+type StaticPageParts: build/index.d.ts#StaticPageParts
+type StaticPrerenderOptions: build/index.d.ts#StaticPrerenderOptions
+type StaticRoute: build/index.d.ts#StaticRoute
+type StaticSiteBuild: build/index.d.ts#StaticSiteBuild
+type StaticSiteConfig: build/index.d.ts#StaticSiteConfig
+type StaticSiteOptions: build/index.d.ts#StaticSiteOptions
+type StaticSitePages: build/index.d.ts#StaticSitePages
+type StaticSitePlugin: build/index.d.ts#StaticSitePlugin
+type StaticSiteResult: build/index.d.ts#StaticSiteResult
 type StatusBoardData: build/chunks/freshness.d.ts#StatusBoardData
 type StatusBoardInput: build/index.d.ts#StatusBoardInput
 type StatusClass: build/chunks/freshness.d.ts#StatusClass
@@ -98,13 +152,17 @@ type TimelineBand: build/index.d.ts#TimelineBand
 type TimelineLayout: build/index.d.ts#TimelineLayout
 type TimelineMark: build/index.d.ts#TimelineMark
 type TimelineOptions: build/index.d.ts#TimelineOptions
+type TitleFit: build/index.d.ts#TitleFit
 UsageError: build/index.d.ts#UsageError
 VERSION_GRACE_DAYS: build/chunks/freshness.d.ts#VERSION_GRACE_DAYS
 WORKSPACE_RULE_START: build/chunks/freshness.d.ts#WORKSPACE_RULE_START
 type WorkflowRunEnd: build/index.d.ts#WorkflowRunEnd
 type WorkspaceVersion: build/chunks/freshness.d.ts#WorkspaceVersion
+answerRequest: build/index.d.ts#answerRequest
+breadcrumbs: build/index.d.ts#breadcrumbs
 build: build/index.d.ts#build
 buildStatusBoard: build/index.d.ts#buildStatusBoard
+captureScript: build/index.d.ts#captureScript
 changelogFaults: build/index.d.ts#changelogFaults
 changelogGateProblem: build/index.d.ts#changelogGateProblem
 changelogReading: build/index.d.ts#changelogReading
@@ -112,12 +170,20 @@ changelogVersions: build/index.d.ts#changelogVersions
 checkFreshness: build/chunks/freshness.d.ts#checkFreshness
 checkStateOf: build/index.d.ts#checkStateOf
 classCounts: build/index.d.ts#classCounts
+colorRules: build/index.d.ts#colorRules
+colorTokens: build/index.d.ts#colorTokens
 compareVersions: build/index.d.ts#compareVersions
 cronLines: build/index.d.ts#cronLines
 dayRange: build/index.d.ts#dayRange
+defaultImageAlt: build/index.d.ts#defaultImageAlt
 escapeHtml: build/index.d.ts#escapeHtml
 failingCases: build/chunks/freshness.d.ts#failingCases
+fileUrl: build/index.d.ts#fileUrl
 firstSentence: build/index.d.ts#firstSentence
+fitTitleFunction: build/index.d.ts#fitTitleFunction
+fitTitleScript: build/index.d.ts#fitTitleScript
+fontFaces: build/index.d.ts#fontFaces
+fontPreloadPlugin: build/index.d.ts#fontPreloadPlugin
 gitTagDates: build/index.d.ts#gitTagDates
 githubGreenRun: build/index.d.ts#githubGreenRun
 githubOpenWork: build/index.d.ts#githubOpenWork
@@ -127,11 +193,14 @@ globFiles: build/index.d.ts#globFiles
 greenRunOf: build/index.d.ts#greenRunOf
 hasIconLink: build/index.d.ts#hasIconLink
 headCommit: build/index.d.ts#headCommit
+headTags: build/index.d.ts#headTags
 headingAnchor: build/index.d.ts#headingAnchor
 headingDate: build/index.d.ts#headingDate
+homeRoute: build/index.d.ts#homeRoute
 iconLink: build/index.d.ts#iconLink
 inlineMarkdown: build/index.d.ts#inlineMarkdown
 isShallow: build/index.d.ts#isShallow
+jsonForScript: build/index.d.ts#jsonForScript
 kindOf: build/index.d.ts#kindOf
 kpiFile: build/chunks/freshness.d.ts#kpiFile
 kpiProblems: build/chunks/freshness.d.ts#kpiProblems
@@ -143,10 +212,15 @@ longDate: build/index.d.ts#longDate
 markdownTables: build/index.d.ts#markdownTables
 mergeReleases: build/index.d.ts#mergeReleases
 minorsBehind: build/chunks/freshness.d.ts#minorsBehind
+normalizeBase: build/index.d.ts#normalizeBase
+notFoundHtml: build/index.d.ts#notFoundHtml
 npmPublishTimes: build/index.d.ts#npmPublishTimes
+ogFontFaces: build/index.d.ts#ogFontFaces
+ogImageFile: build/index.d.ts#ogImageFile
 oldestFirst: build/index.d.ts#oldestFirst
 openGroups: build/index.d.ts#openGroups
 originRepository: build/index.d.ts#originRepository
+pageHtml: build/index.d.ts#pageHtml
 pageShell: build/index.d.ts#pageShell
 parseBuildArgs: build/index.d.ts#parseBuildArgs
 parseChangelog: build/index.d.ts#parseChangelog
@@ -154,6 +228,9 @@ parseDataStamps: build/chunks/freshness.d.ts#parseDataStamps
 parseRoadmap: build/index.d.ts#parseRoadmap
 parseVersion: build/index.d.ts#parseVersion
 plainText: build/index.d.ts#plainText
+preloadFiles: build/index.d.ts#preloadFiles
+prerenderMode: build/index.d.ts#prerenderMode
+prerenderRoutes: build/index.d.ts#prerenderRoutes
 probeScript: build/index.d.ts#probeScript
 readChangelogFrom: build/index.d.ts#readChangelogFrom
 readChangelogs: build/index.d.ts#readChangelogs
@@ -166,22 +243,38 @@ releaseReading: build/index.d.ts#releaseReading
 releaseSummary: build/index.d.ts#releaseSummary
 releasesLead: build/index.d.ts#releasesLead
 renderDataStamp: build/index.d.ts#renderDataStamp
+renderImages: build/index.d.ts#renderImages
 renderReleasesPage: build/index.d.ts#renderReleasesPage
 renderStatusPage: build/index.d.ts#renderStatusPage
+replaceTokenColors: build/index.d.ts#replaceTokenColors
+resolveSiteUrl: build/index.d.ts#resolveSiteUrl
 roadmapItems: build/index.d.ts#roadmapItems
+robotsTxt: build/index.d.ts#robotsTxt
+routeFiles: build/index.d.ts#routeFiles
+routeHref: build/index.d.ts#routeHref
+routeHtml: build/index.d.ts#routeHtml
+routeKind: build/index.d.ts#routeKind
+routeUrl: build/index.d.ts#routeUrl
 runCli: build/index.d.ts#runCli
 safeUrl: build/index.d.ts#safeUrl
+sectionLabel: build/index.d.ts#sectionLabel
 sectionMarksBreak: build/index.d.ts#sectionMarksBreak
 sectionsOf: build/index.d.ts#sectionsOf
 shortDate: build/index.d.ts#shortDate
+siteAddress: build/index.d.ts#siteAddress
+siteFonts: build/index.d.ts#siteFonts
+sitemapXml: build/index.d.ts#sitemapXml
 slugOf: build/index.d.ts#slugOf
 splitRow: build/index.d.ts#splitRow
+staticSitePlugin: build/index.d.ts#staticSitePlugin
 statusClassOf: build/index.d.ts#statusClassOf
 statusLead: build/index.d.ts#statusLead
+structuredData: build/index.d.ts#structuredData
 timelineLayout: build/index.d.ts#timelineLayout
 utcDay: build/index.d.ts#utcDay
 versionCommitTime: build/index.d.ts#versionCommitTime
 versionOfTag: build/index.d.ts#versionOfTag
+woff2Source: build/index.d.ts#woff2Source
 writeKpi: build/chunks/freshness.d.ts#writeKpi
 
 ## ./chrome (build/chrome.d.ts): names
@@ -1148,6 +1241,15 @@ export declare function settle(record: ResponseRecord, wanted?: Partial<Explorer
 ### build/explorer/index.d.ts#viewOf
 export declare function viewOf(record: ResponseRecord, state: ExplorerState, options?: ViewOptions): ExplorerView;
 
+### build/index.d.ts#ATKINSON_FAMILIES
+export declare const ATKINSON_FAMILIES: OgFamilies;
+
+### build/index.d.ts#ATKINSON_FONT_FILES
+export declare const ATKINSON_FONT_FILES: OgFontFiles;
+
+### build/index.d.ts#ATKINSON_PRELOADS
+export declare const ATKINSON_PRELOADS: readonly RegExp[];
+
 ### build/index.d.ts#BASE_CSS
 export declare const BASE_CSS: string;
 
@@ -1184,6 +1286,23 @@ interface BuildResult {
   files: string[];
   releases: Release[];
   status: StatusBoardData;
+}
+
+### build/index.d.ts#COLOR_ATTRIBUTES
+export declare const COLOR_ATTRIBUTES: readonly string[];
+
+### build/index.d.ts#CONTENT_TYPES
+export declare const CONTENT_TYPES: Readonly<Record<string, string>>;
+
+### build/index.d.ts#CaptureOptions
+interface CaptureOptions {
+  readonly keepCustomProperties?: boolean | undefined;
+}
+
+### build/index.d.ts#CardImageJob
+interface CardImageJob {
+  readonly file: string;
+  readonly card: unknown;
 }
 
 ### build/index.d.ts#ChangelogEntry
@@ -1232,14 +1351,64 @@ interface CliIo {
   now?: string;
 }
 
+### build/index.d.ts#ColorToken
+type ColorToken = readonly [color: string, token: string];
+
 ### build/index.d.ts#CronLine
 interface CronLine {
   readonly line: number;
   readonly cron: string;
 }
 
+### build/index.d.ts#Crumb
+interface Crumb {
+  readonly name: string;
+  readonly path: string;
+}
+
+### build/index.d.ts#CrumbForm
+type CrumbForm = "parents" | "section";
+
 ### build/index.d.ts#DEFAULT_CHANGELOGS
 export declare const DEFAULT_CHANGELOGS: readonly string[];
+
+### build/index.d.ts#DEFAULT_LOADING_SELECTOR
+export declare const DEFAULT_LOADING_SELECTOR = "[data-loading]";
+
+### build/index.d.ts#FontPreloadOptions
+interface FontPreloadOptions {
+  readonly name?: string | undefined;
+  readonly fonts?: readonly RegExp[] | undefined;
+  readonly order?: PreloadOrder | undefined;
+}
+
+### build/index.d.ts#FontPreloadPlugin
+interface FontPreloadPlugin {
+  readonly name: string;
+  readonly apply: "build";
+  configResolved(config: {
+    readonly base: string;
+  }): void;
+  readonly transformIndexHtml: {
+    readonly order: "post";
+    handler(html: string, context: {
+      readonly bundle?: Readonly<Record<string, unknown>> | undefined;
+    }): FontPreloadTag[];
+  };
+}
+
+### build/index.d.ts#FontPreloadTag
+interface FontPreloadTag {
+  readonly tag: "link";
+  readonly attrs: {
+    readonly rel: "preload";
+    readonly as: "font";
+    readonly type: "font/woff2";
+    readonly crossorigin: "";
+    readonly href: string;
+  };
+  readonly injectTo: "head-prepend";
+}
 
 ### build/index.d.ts#GITHUB_API
 export declare const GITHUB_API = "https://api.github.com";
@@ -1280,6 +1449,40 @@ type GitHubReleaseLag = {
 ### build/index.d.ts#HELP
 export declare const HELP = "Usage: site-pages build --out <dir> [options]\n\nWrites <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html\nand <out>/status/index.html. Start it in the repository, after the build of the site.\n\nOptions:\n  --out <dir>           The built output folder of the site (necessary)\n  --repo <owner/name>   The GitHub repository (default: $GITHUB_REPOSITORY, else the remote \"origin\")\n  --base </name/>       The path of the site home (default: \"/<name>/\", or \"/\" for <owner>.github.io)\n  --roadmap <file>      The roadmap file (default: none, the status page has only the GitHub part)\n  --packages <names>    npm names or a @scope, separated by commas, for the npm dates\n  --changesets <glob>   The changelog files (default: packages/*/CHANGELOG.md, else CHANGELOG.md)\n  --group <name>        The npm name of the package whose changelog gives the versions\n  --token <token>       A GitHub token with read access (default: $GITHUB_TOKEN)\n  --css <file>          A CSS file for the pages, after the default CSS\n  --site-name <name>    The name of the site in the header (default: the repository name)\n  --data-only           Write only the JSON data, not the pages\n  -h, --help            Show this help\n\nUsage: site-pages check (--out <dir> | --url <url>) [options]\n\nOpens the pages of the site in a headless Chromium at phone and desktop widths. Start\n\"site-pages check --help\" for its options.\n\nUsage: site-pages freshness --stamps <file> [options]\n\nExamine the data stamps of the measured pages of a site. See\n\"site-pages freshness --help\" for its options.\n";
 
+### build/index.d.ts#HeadOptions
+interface HeadOptions {
+  readonly fallbackDescription?: string | undefined;
+  readonly images?: boolean | undefined;
+  readonly locale?: string | false | undefined;
+  readonly programmingLanguage?: string | undefined;
+  readonly runtimePlatforms?: readonly string[] | undefined;
+  readonly trailingSlash?: boolean | undefined;
+  readonly breadcrumbs?: CrumbForm | undefined;
+  readonly articleSection?: boolean | undefined;
+  readonly articleAuthor?: boolean | undefined;
+  readonly imageAlt?: ((route: StaticRoute, site: SiteFacts) => string) | undefined;
+}
+
+### build/index.d.ts#HomeRouteOptions
+interface HomeRouteOptions {
+  readonly fallbackTitle?: string;
+  readonly heading?: string;
+}
+
+### build/index.d.ts#HtmlImageJob
+interface HtmlImageJob {
+  readonly file: string;
+  readonly html: string;
+}
+
+### build/index.d.ts#ImageRender
+type ImageRender = (ImageSize & {
+  readonly jobs: readonly HtmlImageJob[];
+}) | (ImageSize & {
+  readonly page: string;
+  readonly jobs: readonly CardImageJob[];
+});
+
 ### build/index.d.ts#ItemGroup
 interface ItemGroup {
   statusClass: StatusClass;
@@ -1315,8 +1518,49 @@ interface NpmOptions {
   timeoutMs?: number;
 }
 
+### build/index.d.ts#OG_IMAGE_HEIGHT
+export declare const OG_IMAGE_HEIGHT = 630;
+
+### build/index.d.ts#OG_IMAGE_WIDTH
+export declare const OG_IMAGE_WIDTH = 1200;
+
 ### build/index.d.ts#OPEN_CLASSES
 export declare const OPEN_CLASSES: readonly StatusClass[];
+
+### build/index.d.ts#OgCard
+interface OgCard {
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly description: string;
+  readonly siteName: string;
+  readonly address: string;
+}
+
+### build/index.d.ts#OgFamilies
+interface OgFamilies {
+  readonly sans: string;
+  readonly mono: string;
+}
+
+### build/index.d.ts#OgFontFiles
+interface OgFontFiles {
+  readonly sans: readonly string[];
+  readonly mono: readonly string[];
+}
+
+### build/index.d.ts#OgFonts
+interface OgFonts {
+  readonly sans: readonly string[];
+  readonly mono: readonly string[];
+}
+
+### build/index.d.ts#PRERENDERED_ATTRIBUTE
+export declare const PRERENDERED_ATTRIBUTE = "data-prerendered";
+
+### build/index.d.ts#PageHtmlOptions
+interface PageHtmlOptions {
+  readonly themeToggle?: string | undefined;
+}
 
 ### build/index.d.ts#PageOptions
 interface PageOptions {
@@ -1338,6 +1582,13 @@ interface PageParts {
   script: string;
 }
 
+### build/index.d.ts#PageSnapshot
+interface PageSnapshot {
+  readonly body: string;
+  readonly links: readonly string[];
+  readonly colorAttributes: readonly (readonly [string, string])[];
+}
+
 ### build/index.d.ts#ParsedVersion
 interface ParsedVersion {
   major: number;
@@ -1346,8 +1597,118 @@ interface ParsedVersion {
   prerelease: string[];
 }
 
+### build/index.d.ts#PreloadOrder
+type PreloadOrder = "patterns" | "bundle";
+
+### build/index.d.ts#PrerenderBrowser
+interface PrerenderBrowser {
+  newContext(options: PrerenderContextOptions): Promise<PrerenderContext>;
+}
+
+### build/index.d.ts#PrerenderConsoleMessage
+interface PrerenderConsoleMessage {
+  type(): string;
+  text(): string;
+}
+
+### build/index.d.ts#PrerenderContext
+interface PrerenderContext {
+  route(url: string, handler: (route: PrerenderRoute) => Promise<unknown>): Promise<unknown>;
+  addInitScript(script: string): Promise<unknown>;
+  newPage(): Promise<PrerenderPage>;
+  close(): Promise<unknown>;
+}
+
+### build/index.d.ts#PrerenderContextOptions
+interface PrerenderContextOptions {
+  viewport: {
+    width: number;
+    height: number;
+  };
+  colorScheme?: "light";
+  locale?: string;
+  timezoneId?: string;
+  reducedMotion?: "reduce" | "no-preference";
+  deviceScaleFactor?: number;
+}
+
+### build/index.d.ts#PrerenderMode
+type PrerenderMode = "off" | "on" | "auto";
+
+### build/index.d.ts#PrerenderOptions
+interface PrerenderOptions {
+  readonly browser: PrerenderBrowser;
+  readonly outDir: string;
+  readonly baseUrl: string;
+  readonly template: string;
+  readonly routes: readonly Pick<StaticRoute, "path" | "title">[];
+  readonly tokens: readonly ColorToken[];
+  readonly loadingSelector?: string | undefined;
+  readonly prerenderFlag?: string | undefined;
+  readonly trailingSlash?: boolean | undefined;
+  readonly titleMismatch?: "warn" | "fail" | undefined;
+  readonly pagePerRoute?: boolean | undefined;
+  readonly reducedMotion?: "reduce" | "no-preference" | false | undefined;
+  readonly keepCustomProperties?: boolean | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly concurrency?: number | undefined;
+  readonly warn?: ((message: string) => void) | undefined;
+}
+
+### build/index.d.ts#PrerenderPage
+interface PrerenderPage {
+  goto(url: string, options: {
+    waitUntil: "load";
+    timeout: number;
+  }): Promise<PrerenderResponse | null>;
+  waitForFunction(script: string, arg: undefined, options: {
+    timeout: number;
+    polling: number;
+  }): Promise<unknown>;
+  evaluate(script: string): Promise<unknown>;
+  on(event: "pageerror", listener: (error: Error) => void): unknown;
+  on(event: "console", listener: (message: PrerenderConsoleMessage) => void): unknown;
+  setContent(html: string, options: {
+    waitUntil: "load";
+  }): Promise<unknown>;
+  waitForSelector(selector: string, options: {
+    timeout: number;
+  }): Promise<unknown>;
+  screenshot(options: {
+    path: string;
+    type: "png";
+  }): Promise<unknown>;
+  close(): Promise<unknown>;
+}
+
+### build/index.d.ts#PrerenderRequest
+interface PrerenderRequest {
+  url(): string;
+  resourceType(): string;
+}
+
+### build/index.d.ts#PrerenderResponse
+interface PrerenderResponse {
+  ok(): boolean;
+  status(): number;
+}
+
+### build/index.d.ts#PrerenderRoute
+interface PrerenderRoute {
+  request(): PrerenderRequest;
+  fulfill(response: {
+    status: number;
+    contentType?: string;
+    body?: string | Buffer;
+  }): Promise<unknown>;
+  abort(): Promise<unknown>;
+}
+
 ### build/index.d.ts#RELEASES_SCRIPT
 export declare const RELEASES_SCRIPT: string;
+
+### build/index.d.ts#REPLACE_TOKEN_COLORS_SOURCE
+export declare const REPLACE_TOKEN_COLORS_SOURCE: string;
 
 ### build/index.d.ts#ReadReleasesOptions
 interface ReadReleasesOptions {
@@ -1433,6 +1794,14 @@ interface ReleaseSummary {
 ### build/index.d.ts#RoadmapParseError
 export declare class RoadmapParseError extends Error {}
 
+### build/index.d.ts#RouteKind
+type RouteKind = "home" | "article" | "page";
+
+### build/index.d.ts#RouteUrlOptions
+interface RouteUrlOptions {
+  readonly trailingSlash?: boolean | undefined;
+}
+
 ### build/index.d.ts#SITE_ICON_HREF
 export declare const SITE_ICON_HREF: string;
 
@@ -1444,6 +1813,132 @@ export declare const STATUS_CLASSES: readonly StatusClass[];
 
 ### build/index.d.ts#STATUS_SCRIPT
 export declare const STATUS_SCRIPT: string;
+
+### build/index.d.ts#SiteAuthor
+type SiteAuthor = string | {
+  readonly name: string;
+  readonly url?: string | undefined;
+};
+
+### build/index.d.ts#SiteFacts
+interface SiteFacts {
+  readonly url: string;
+  readonly name: string;
+  readonly libraryName?: string | undefined;
+  readonly softwareDescription: string;
+  readonly repository: string;
+  readonly license: string;
+  readonly keywords?: readonly string[] | undefined;
+  readonly version?: string | undefined;
+  readonly author?: SiteAuthor | undefined;
+}
+
+### build/index.d.ts#SitemapEntry
+interface SitemapEntry {
+  readonly url: string;
+  readonly lastmod?: string | undefined;
+}
+
+### build/index.d.ts#SitemapOptions
+interface SitemapOptions {
+  readonly lastModified?: string | undefined;
+  readonly indent?: string | undefined;
+}
+
+### build/index.d.ts#StaticPageParts
+interface StaticPageParts {
+  readonly route: StaticRoute;
+  readonly head: string;
+  readonly snapshot?: PageSnapshot | undefined;
+  readonly tokens?: readonly ColorToken[] | undefined;
+}
+
+### build/index.d.ts#StaticPrerenderOptions
+type StaticPrerenderOptions = Omit<PrerenderOptions, "browser" | "outDir" | "baseUrl" | "template" | "routes" | "tokens" | "warn" | "trailingSlash">;
+
+### build/index.d.ts#StaticRoute
+interface StaticRoute {
+  readonly path: string;
+  readonly title: string;
+  readonly heading: string;
+  readonly description?: string | undefined;
+  readonly kind?: RouteKind | undefined;
+  readonly section?: string | undefined;
+  readonly crumb?: string | undefined;
+  readonly noindex?: boolean | undefined;
+}
+
+### build/index.d.ts#StaticSiteBuild
+interface StaticSiteBuild {
+  readonly root: string;
+  readonly outDir: string;
+  readonly base: string;
+  readonly template: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  warn(message: string): void;
+  info(message: string): void;
+  write(file: string, text: string): Promise<void>;
+}
+
+### build/index.d.ts#StaticSiteConfig
+interface StaticSiteConfig {
+  readonly root: string;
+  readonly base: string;
+  readonly build: {
+    readonly outDir: string;
+  };
+  readonly logger: {
+    info(message: string): void;
+    warn(message: string): void;
+  };
+}
+
+### build/index.d.ts#StaticSiteOptions
+interface StaticSiteOptions {
+  readonly name?: string | undefined;
+  pages(build: StaticSiteBuild): StaticSitePages | Promise<StaticSitePages>;
+  launch(): Promise<PrerenderBrowser & {
+    close(): Promise<unknown>;
+  }>;
+  readonly prerenderFallback?: PrerenderMode | undefined;
+  readonly prerender?: StaticPrerenderOptions | undefined;
+  readonly trailingSlash?: boolean | undefined;
+  notFound?(template: string): string;
+  readonly page?: PageHtmlOptions | undefined;
+  readonly sitemap?: (SitemapOptions & {
+    entries?(result: StaticSiteResult): readonly (string | SitemapEntry)[] | Promise<readonly (string | SitemapEntry)[]>;
+  }) | false | undefined;
+  readonly robots?: boolean | undefined;
+  done?(result: StaticSiteResult): void | Promise<void>;
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+### build/index.d.ts#StaticSitePages
+interface StaticSitePages {
+  readonly site: SiteFacts;
+  readonly routes: readonly StaticRoute[];
+  readonly tokens?: readonly ColorToken[] | undefined;
+  head(route: StaticRoute, state: {
+    readonly images: boolean;
+  }): string;
+  images?(): ImageRender | Promise<ImageRender>;
+}
+
+### build/index.d.ts#StaticSitePlugin
+interface StaticSitePlugin {
+  readonly name: string;
+  readonly apply: "build";
+  configResolved(config: StaticSiteConfig): void;
+  writeBundle(): Promise<void>;
+}
+
+### build/index.d.ts#StaticSiteResult
+interface StaticSiteResult extends StaticSiteBuild {
+  readonly site: SiteFacts;
+  readonly routes: readonly StaticRoute[];
+  readonly snapshots: ReadonlyMap<string, PageSnapshot>;
+  readonly images: boolean;
+}
 
 ### build/index.d.ts#StatusBoardInput
 interface StatusBoardInput {
@@ -1512,6 +2007,15 @@ interface TimelineOptions {
   emptyWeight?: number;
 }
 
+### build/index.d.ts#TitleFit
+interface TitleFit {
+  readonly size: number;
+  readonly minimum: number;
+  readonly lines?: number | undefined;
+  readonly lineHeight: number;
+  readonly descriptionLines?: number | undefined;
+}
+
 ### build/index.d.ts#UsageError
 export declare class UsageError extends Error {}
 
@@ -1522,11 +2026,20 @@ interface WorkflowRunEnd {
   readonly updated_at: string;
 }
 
+### build/index.d.ts#answerRequest
+export declare function answerRequest(route: PrerenderRoute, outDir: string, baseUrl: string, template: string): Promise<void>;
+
+### build/index.d.ts#breadcrumbs
+export declare function breadcrumbs(route: StaticRoute, routes: readonly StaticRoute[], site: Pick<SiteFacts, "name">, form?: CrumbForm): Crumb[];
+
 ### build/index.d.ts#build
 export declare function build(options: BuildOptions): Promise<BuildResult>;
 
 ### build/index.d.ts#buildStatusBoard
 export declare function buildStatusBoard(input: StatusBoardInput): StatusBoardData;
+
+### build/index.d.ts#captureScript
+export declare function captureScript(tokens: readonly ColorToken[], options?: CaptureOptions): string;
 
 ### build/index.d.ts#changelogFaults
 export declare function changelogFaults(markdown: string, options?: ChangelogFaultOptions): ChangelogFault[];
@@ -1551,6 +2064,12 @@ export declare function checkStateOf(rollup: {
 ### build/index.d.ts#classCounts
 export declare function classCounts(items: readonly BoardItem[]): Record<StatusClass, number>;
 
+### build/index.d.ts#colorRules
+export declare function colorRules(attributes: readonly (readonly [string, string])[], tokens: readonly ColorToken[]): string[];
+
+### build/index.d.ts#colorTokens
+export declare function colorTokens(tokensCss: string): ColorToken[];
+
 ### build/index.d.ts#compareVersions
 export declare function compareVersions(a: string, b: string): number;
 
@@ -1560,11 +2079,29 @@ export declare function cronLines(workflow: string): CronLine[];
 ### build/index.d.ts#dayRange
 export declare function dayRange(start: number, end: number): string;
 
+### build/index.d.ts#defaultImageAlt
+export declare function defaultImageAlt(route: StaticRoute, site: SiteFacts): string;
+
 ### build/index.d.ts#escapeHtml
 export declare function escapeHtml(text: string): string;
 
+### build/index.d.ts#fileUrl
+export declare function fileUrl(siteUrl: string, file: string): string;
+
 ### build/index.d.ts#firstSentence
 export declare function firstSentence(text: string): string;
+
+### build/index.d.ts#fitTitleFunction
+export declare function fitTitleFunction(fit: TitleFit): string;
+
+### build/index.d.ts#fitTitleScript
+export declare function fitTitleScript(fit: TitleFit): string;
+
+### build/index.d.ts#fontFaces
+export declare function fontFaces(family: string, sources: readonly string[]): string;
+
+### build/index.d.ts#fontPreloadPlugin
+export declare function fontPreloadPlugin(options?: FontPreloadOptions): FontPreloadPlugin;
 
 ### build/index.d.ts#gitTagDates
 export declare function gitTagDates(repoDir: string): TagDate[];
@@ -1613,11 +2150,17 @@ export declare function hasIconLink(html: string): boolean;
 ### build/index.d.ts#headCommit
 export declare function headCommit(repoDir: string): string | null;
 
+### build/index.d.ts#headTags
+export declare function headTags(route: StaticRoute, routes: readonly StaticRoute[], site: SiteFacts, options?: HeadOptions): string;
+
 ### build/index.d.ts#headingAnchor
 export declare function headingAnchor(heading: string): string;
 
 ### build/index.d.ts#headingDate
 export declare function headingDate(repoDir: string, version: string, file: string): string | null;
+
+### build/index.d.ts#homeRoute
+export declare function homeRoute(template: string, options?: HomeRouteOptions): StaticRoute;
 
 ### build/index.d.ts#iconLink
 export declare function iconLink(href?: string): string;
@@ -1627,6 +2170,9 @@ export declare function inlineMarkdown(markdown: string): string;
 
 ### build/index.d.ts#isShallow
 export declare function isShallow(repoDir: string): boolean;
+
+### build/index.d.ts#jsonForScript
+export declare function jsonForScript(value: unknown): string;
 
 ### build/index.d.ts#kindOf
 export declare function kindOf(version: string, oldest: boolean): ReleaseKind;
@@ -1649,8 +2195,20 @@ export declare function markdownTables(markdown: string): MarkdownTable[];
 ### build/index.d.ts#mergeReleases
 export declare function mergeReleases(sources: ReleaseSources): Release[];
 
+### build/index.d.ts#normalizeBase
+export declare function normalizeBase(value: string | undefined): string;
+
+### build/index.d.ts#notFoundHtml
+export declare function notFoundHtml(template: string, title: string): string;
+
 ### build/index.d.ts#npmPublishTimes
 export declare function npmPublishTimes(options: NpmOptions): Promise<NpmPublishTimes>;
+
+### build/index.d.ts#ogFontFaces
+export declare function ogFontFaces(fonts: OgFonts, families?: OgFamilies): string;
+
+### build/index.d.ts#ogImageFile
+export declare function ogImageFile(route: Pick<StaticRoute, "path">): string;
 
 ### build/index.d.ts#oldestFirst
 export declare function oldestFirst<T extends ReleasePoint>(releases: readonly T[]): T[];
@@ -1660,6 +2218,9 @@ export declare function openGroups(items: readonly BoardItem[]): ItemGroup[];
 
 ### build/index.d.ts#originRepository
 export declare function originRepository(repoDir: string): string | null;
+
+### build/index.d.ts#pageHtml
+export declare function pageHtml(template: string, parts: StaticPageParts, options?: PageHtmlOptions): string;
 
 ### build/index.d.ts#pageShell
 export declare function pageShell(parts: PageParts, options: PageOptions): string;
@@ -1678,6 +2239,15 @@ export declare function parseVersion(version: string): ParsedVersion | null;
 
 ### build/index.d.ts#plainText
 export declare function plainText(markdown: string | null | undefined): string;
+
+### build/index.d.ts#preloadFiles
+export declare function preloadFiles(files: readonly string[], patterns?: readonly RegExp[], order?: PreloadOrder): string[];
+
+### build/index.d.ts#prerenderMode
+export declare function prerenderMode(value: string | undefined, fallback?: PrerenderMode): PrerenderMode;
+
+### build/index.d.ts#prerenderRoutes
+export declare function prerenderRoutes(options: PrerenderOptions): Promise<Map<string, PageSnapshot>>;
 
 ### build/index.d.ts#probeScript
 export declare function probeScript(source: string): string;
@@ -1712,20 +2282,50 @@ export declare function releasesLead(releases: readonly Release[]): string;
 ### build/index.d.ts#renderDataStamp
 export declare function renderDataStamp(stamp: PageStamp, now?: string): string;
 
+### build/index.d.ts#renderImages
+export declare function renderImages(browser: PrerenderBrowser, outDir: string, render: ImageRender): Promise<void>;
+
 ### build/index.d.ts#renderReleasesPage
 export declare function renderReleasesPage(releases: readonly Release[], options: PageOptions): string;
 
 ### build/index.d.ts#renderStatusPage
 export declare function renderStatusPage(data: StatusBoardData, options: PageOptions): string;
 
+### build/index.d.ts#replaceTokenColors
+export declare const replaceTokenColors: (text: string, tokens: readonly ColorToken[], keepCustomProperties?: boolean) => string;
+
+### build/index.d.ts#resolveSiteUrl
+export declare function resolveSiteUrl(value: string | undefined, fallback: string): string;
+
 ### build/index.d.ts#roadmapItems
 export declare function roadmapItems(markdown: string, options?: LinkOptions): BoardItem[];
+
+### build/index.d.ts#robotsTxt
+export declare function robotsTxt(sitemapUrl: string): string;
+
+### build/index.d.ts#routeFiles
+export declare function routeFiles(route: Pick<StaticRoute, "path">): string[];
+
+### build/index.d.ts#routeHref
+export declare function routeHref(base: string, routePath: string, options?: RouteUrlOptions): string;
+
+### build/index.d.ts#routeHtml
+export declare function routeHtml(template: string, route: Pick<StaticRoute, "title" | "description">): string;
+
+### build/index.d.ts#routeKind
+export declare function routeKind(route: Pick<StaticRoute, "path" | "kind">): RouteKind;
+
+### build/index.d.ts#routeUrl
+export declare function routeUrl(siteUrl: string, routePath: string, options?: RouteUrlOptions): string;
 
 ### build/index.d.ts#runCli
 export declare function runCli(argv: readonly string[], io: CliIo): Promise<number>;
 
 ### build/index.d.ts#safeUrl
 export declare function safeUrl(url: string): string | null;
+
+### build/index.d.ts#sectionLabel
+export declare function sectionLabel(segment: string): string;
 
 ### build/index.d.ts#sectionMarksBreak
 export declare function sectionMarksBreak(section: string): boolean;
@@ -1736,17 +2336,32 @@ export declare function sectionsOf(items: readonly BoardItem[]): BoardSection[];
 ### build/index.d.ts#shortDate
 export declare function shortDate(date: string | number): string;
 
+### build/index.d.ts#siteAddress
+export declare function siteAddress(siteUrl: string): string;
+
+### build/index.d.ts#siteFonts
+export declare function siteFonts(root: string, files?: OgFontFiles): Promise<OgFonts>;
+
+### build/index.d.ts#sitemapXml
+export declare function sitemapXml(pages: readonly (string | SitemapEntry)[], options?: SitemapOptions): string;
+
 ### build/index.d.ts#slugOf
 export declare function slugOf(text: string): string;
 
 ### build/index.d.ts#splitRow
 export declare function splitRow(line: string): string[];
 
+### build/index.d.ts#staticSitePlugin
+export declare function staticSitePlugin(options: StaticSiteOptions): StaticSitePlugin;
+
 ### build/index.d.ts#statusClassOf
 export declare function statusClassOf(text: string | null | undefined): StatusClass;
 
 ### build/index.d.ts#statusLead
 export declare function statusLead(data: StatusBoardData): string;
+
+### build/index.d.ts#structuredData
+export declare function structuredData(route: StaticRoute, routes: readonly StaticRoute[], site: SiteFacts, options?: HeadOptions): Record<string, unknown>;
 
 ### build/index.d.ts#timelineLayout
 export declare function timelineLayout<T extends ReleasePoint>(releases: readonly T[], options: TimelineOptions): TimelineLayout<T>;
@@ -1759,6 +2374,9 @@ export declare function versionCommitTime(repoDir: string, file: string): string
 
 ### build/index.d.ts#versionOfTag
 export declare function versionOfTag(tag: string): TagVersion | null;
+
+### build/index.d.ts#woff2Source
+export declare function woff2Source(bytes: Uint8Array): string;
 
 ### build/offline/index.d.ts#CONTENT_HASH_HEADER
 export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";

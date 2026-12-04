@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/site-pages",
-  "version": "0.8.18",
+  "version": "0.8.19",
   "description": "A release timeline page and a live status page for the site of a GitHub repository: JSON data and standalone HTML, made at deploy time.",
   "keywords": [
     "github-pages",
@@ -116,7 +116,8 @@
   },
   "dependencies": {
     "@mark1russell7/optional": "^1.6.0",
-    "@mark1russell7/rigor-statistics": "^0.2.4"
+    "@mark1russell7/rigor-statistics": "^0.2.4",
+    "@mark1russell7/text": "^0.0.32"
   },
   "peerDependencies": {
     "@types/react": "^19.0.0",
@@ -136,6 +137,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.0.3",
+    "playwright-core": "^1.64.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsdown": "^0.23.1",
