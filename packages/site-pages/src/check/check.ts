@@ -12,6 +12,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { joinUrlPath, withEndSlash } from "@mark1russell7/files/url-path";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
@@ -268,7 +269,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   // The server stops also when the browser does not start. An open server keeps the process alive, and the check does not end.
   try {
     const home = server?.url ?? options.url ?? "";
-    homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+    homeUrl = new URL(withEndSlash(home));
     const origin = homeUrl.origin;
     const start = async (): Promise<{ page: Page; events: Events }> => {
       browser = await launch(executable, options.timeoutMs, options.callMs);
@@ -799,7 +800,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
     base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
   }
-  if (base !== undefined) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+  if (base !== undefined) base = joinUrlPath("/", base, "/");
   const at = (file: string) => (isAbsolute(file) ? file : resolve(io.cwd, file));
   /** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
   const readProbe = (file: string): string | Error => {

@@ -62,6 +62,13 @@ describe("route links and the base", () => {
     expect(normalizeBase("a/b")).toBe("/a/b/");
   });
 
+  // A base that starts with "//" is a reference to a different host. Thus a run of slashes at an end becomes one slash.
+  it("changes a run of slashes at the start or the end of the base to one slash", () => {
+    expect(normalizeBase("//repo//")).toBe("/repo/");
+    expect(normalizeBase("///")).toBe("/");
+    expect(routeHref("/repo//", "docs")).toBe("/repo/docs");
+  });
+
   it("keeps a full URL as the base", () => {
     expect(normalizeBase("https://cdn.example.org/abc")).toBe("https://cdn.example.org/abc/");
   });

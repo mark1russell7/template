@@ -5,6 +5,7 @@
  * Each optional property also takes `undefined`, for a site with `exactOptionalPropertyTypes`.
  */
 import { Children, isValidElement, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { withoutEndSlash } from "@mark1russell7/files/url-path";
 import { followingTheme, type Theme } from "../chrome.ts";
 import type { ContentPage, SidebarItem, TocEntry } from "./content.ts";
 import { useContentRegistry, useSiteLinks, useTheme } from "./providers.tsx";
@@ -207,14 +208,6 @@ export function ThemeToggle(): ReactElement {
       <span className="sp-theme-toggle__label">{themeLabel(theme)}</span>
     </button>
   );
-}
-
-/** This function gives a path with no `/` at the end. The path `/` stays `/`. */
-function withoutEndSlash(path: string): string {
-  // A loop, not a regular expression: the time of /\/+$/ grows as the square of the count of "/" (CodeQL js/polynomial-redos).
-  let end = path.length;
-  while (end > 1 && path[end - 1] === "/") end -= 1;
-  return path.slice(0, end);
 }
 
 /** This function tells if two paths of the site go to the same page. A `/` at the end of a path has no effect. */

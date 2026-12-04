@@ -2,6 +2,8 @@
  * The addresses of a published site: the site URL, the URL of each route and file, and the base path of Vite.
  */
 
+import { joinUrlPath, withEndSlash } from "@mark1russell7/files/url-path";
+
 /**
  * This function gives the absolute URL of the published site, with a slash at the end. The value comes from the
  * environment variable `SITE_URL`. Without it, the function uses `fallback`. The function removes the query and the
@@ -22,7 +24,7 @@ export function resolveSiteUrl(value: string | undefined, fallback: string): str
   }
   url.search = "";
   url.hash = "";
-  if (!url.pathname.endsWith("/")) url.pathname = `${url.pathname}/`;
+  url.pathname = withEndSlash(url.pathname);
   return url.href;
 }
 
@@ -58,7 +60,7 @@ export function fileUrl(siteUrl: string, file: string): string {
 /** This function gives the link of a route below the base of Vite, for example `/repository/docs/api`. */
 export function routeHref(base: string, routePath: string, options: RouteUrlOptions = {}): string {
   const relative = encodedRoute(routePath);
-  return `${base.endsWith("/") ? base : `${base}/`}${relative !== "" && options.trailingSlash === true ? `${relative}/` : relative}`;
+  return `${withEndSlash(base)}${relative !== "" && options.trailingSlash === true ? `${relative}/` : relative}`;
 }
 
 /**
@@ -70,8 +72,7 @@ export function normalizeBase(value: string | undefined): string {
   const trimmed = (value ?? "").trim();
   if (trimmed === "" || trimmed === "/") return "/";
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed === "." || trimmed.startsWith("./")) {
-    return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+    return withEndSlash(trimmed);
   }
-  const leading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-  return leading.endsWith("/") ? leading : `${leading}/`;
+  return joinUrlPath("/", trimmed, "/");
 }

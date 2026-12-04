@@ -464,6 +464,9 @@ importers:
 
   packages/site-pages:
     dependencies:
+      '@mark1russell7/files':
+        specifier: ^0.0.12
+        version: 0.0.12
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.6.0
@@ -936,6 +939,10 @@ packages:
 
   '@mark1russell7/files@0.0.11':
     resolution: {integrity: sha512-PWanvoQwMSepETux0fEBtbcadtwsqkUJmkhaeIfGuL+jI7DbprBi0Q0uk5hWgiDms9DoSLgIvoiRCSq9dmKjLA==}
+    engines: {node: '>=22'}
+
+  '@mark1russell7/files@0.0.12':
+    resolution: {integrity: sha512-u/aUPKB5CCJNiEskNRLnF004Yf6ykdcQX0SW9lPBPMsb2BcQNUTslKxLMoXrM2GFf65MvAdlNfV34+4IiRM3fg==}
     engines: {node: '>=22'}
 
   '@mark1russell7/files@0.0.3':
@@ -2957,6 +2964,8 @@ snapshots:
   '@mark1russell7/cue@2.1.5': {}
 
   '@mark1russell7/files@0.0.11': {}
+
+  '@mark1russell7/files@0.0.12': {}
 
   '@mark1russell7/files@0.0.3': {}
 

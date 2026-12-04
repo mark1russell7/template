@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { joinUrlPath } from "@mark1russell7/files/url-path";
 import { headCommit, originRepository } from "./data/git.ts";
 import { KPI_FILE, KpiError, readKpi } from "./data/kpi.ts";
 import { changelogGateProblem, changelogReading } from "./data/changelog.ts";
@@ -190,8 +191,7 @@ export function parseBuildArgs(argv: readonly string[], io: Pick<CliIo, "cwd" | 
   }
   const name = repository.split("/")[1] ?? "";
   let base = values.base ?? (/\.github\.io$/i.test(name) ? "/" : `/${name}/`);
-  if (!base.startsWith("/")) base = `/${base}`;
-  if (!base.endsWith("/")) base = `${base}/`;
+  base = joinUrlPath("/", base, "/");
   const packages = (values.packages ?? []).flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean);
   const changesets = values.changesets;
   return {
