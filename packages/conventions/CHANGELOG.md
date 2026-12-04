@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.64.4
+
+### Patch Changes
+
+- 8161c4e: The rule `pnpm-install` finds a step of the action `pnpm-install` with no input `working-directory` in a job with a default folder. A step `uses` does not take `defaults.run.working-directory`, so that install runs at the root of the checkout. The workflow reader gives the line of each step (`ParsedStep.line`) and the default folder of each job (`ParsedJob.defaultDirectory`).
+- 1cb892c: The new rule `pnpm-install` finds each `pnpm install` in a step of its own in a workflow or a composite action. The shared action `pnpm-install` of the template gives each try a time limit and starts the next try after a stall. The rule fails from 2026-12-28. The rule `filtered-install` also reads the input `args` of that action.
+
 ## 0.64.3
 
 ### Patch Changes
