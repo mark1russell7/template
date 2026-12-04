@@ -37,7 +37,7 @@ describe("react.css", () => {
 
   it("has a root class for each part of the entry", () => {
     const source = readFileSync(join(ROOT, "src", "react", "parts.tsx"), "utf8");
-    const roots = new Set([...source.matchAll(/className=\{?(?:classes\()?"(sp-[a-z-]+)"/g)].map((match) => match[1]));
+    const roots = new Set([...source.matchAll(/className=\{?(?:classNames\()?"(sp-[a-z-]+)"/g)].map((match) => match[1]));
     expect(roots).toEqual(new Set(PARTS));
   });
 

@@ -6,7 +6,6 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
-import { withEndSlash } from "@mark1russell7/files/url-path";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -47,7 +46,7 @@ export function resolveFile(root: string, base: string, pathname: string): strin
   } catch {
     return undefined;
   }
-  const home = withEndSlash(base);
+  const home = base.endsWith("/") ? base : `${base}/`;
   if (decoded === home.slice(0, -1)) decoded = home;
   if (!decoded.startsWith(home)) return undefined;
   const top = resolve(root);
@@ -115,7 +114,7 @@ export function readHeaders(cwd: string): Record<string, string> | Error {
 export async function serve(root: string, base: string, headers: Readonly<Record<string, string>> = {}): Promise<StaticServer> {
   const server: Server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-    const home = withEndSlash(base);
+    const home = base.endsWith("/") ? base : `${base}/`;
     if (pathname === home.slice(0, -1) && home !== "/") {
       response.writeHead(301, { location: home }).end();
       return;
@@ -137,7 +136,7 @@ export async function serve(root: string, base: string, headers: Readonly<Record
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   return {
-    url: `http://127.0.0.1:${address.port}${withEndSlash(base)}`,
+    url: `http://127.0.0.1:${address.port}${base.endsWith("/") ? base : `${base}/`}`,
     // The server also closes the open connections, so a browser that keeps a connection cannot load a page after the close.
     close: () =>
       new Promise((done) => {

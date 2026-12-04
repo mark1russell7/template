@@ -3,7 +3,6 @@
  * `--sp-accent` and the others), so a site can change the colors and the fonts with `extraCss`.
  */
 
-import { withEndSlash } from "@mark1russell7/files/url-path";
 import { longDate } from "./dates.ts";
 import { escapeHtml, link } from "./html.ts";
 import { iconLink } from "./icon.ts";
@@ -197,7 +196,7 @@ export function repositoryName(repository: string): string {
 
 /** This function makes the complete HTML document of a page. */
 export function pageShell(parts: PageParts, options: PageOptions): string {
-  const base = withEndSlash(options.base);
+  const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
   const name = options.siteName || repositoryName(options.repository);
   const nav = (page: PageParts["current"], label: string): string =>
     `<a href="${escapeHtml(`${base}${page}/`)}"${parts.current === page ? ' aria-current="page"' : ""}>${label}</a>`;

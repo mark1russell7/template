@@ -14,7 +14,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { joinUrlPath, withEndSlash } from "@mark1russell7/files/url-path";
 import { barHtml, injectBar, parsePages, type BarOptions } from "../bar/bar.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
 import { cell, PHONE_WIDTH, pageSlug, type CheckIo } from "./check.ts";
@@ -343,7 +342,7 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   const server = options.out !== undefined ? await serve(options.out, options.base ?? "/") : undefined;
   const start = server?.url ?? options.url;
   if (start === undefined) throw new Error("give out or url");
-  const home = new URL(withEndSlash(start));
+  const home = new URL(start.endsWith("/") ? start : `${start}/`);
   let browser: Browser | undefined;
   const pages: NavPage[] = [];
   const clicks: NavClick[] = [];
@@ -528,14 +527,14 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
     if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
     base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
   }
-  if (base !== undefined) base = joinUrlPath("/", base, "/");
+  if (base !== undefined) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
   let preview: BarOptions | undefined;
   if (values["preview-bar"] === true) {
     const repository = text("repo") ?? (url === undefined ? io.env["GITHUB_REPOSITORY"] : repositoryOfUrl(url));
     if (repository === undefined || !repository.includes("/")) return usage("--preview-bar needs --repo for a site that is not on github.io");
     const pages = parsePages(text("bar-pages") ?? "");
     if (pages instanceof Error) return usage(pages.message);
-    const previewBase = base ?? (url === undefined ? "/" : new URL(withEndSlash(url)).pathname);
+    const previewBase = base ?? (url === undefined ? "/" : new URL(url.endsWith("/") ? url : `${url}/`).pathname);
     const [owner = ""] = repository.split("/");
     const ownerSite = repository.toLowerCase() === `${owner.toLowerCase()}/${owner.toLowerCase()}.github.io`;
     preview = { repository, base: previewBase, pages, sitePages: true, npm: text("bar-npm"), portfolio: ownerSite ? undefined : `https://${owner.toLowerCase()}.github.io/` };

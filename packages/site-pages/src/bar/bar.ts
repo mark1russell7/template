@@ -10,7 +10,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { joinUrlPath } from "@mark1russell7/files/url-path";
 import { escapeHtml, safeUrl } from "../render/html.ts";
 
 /** One link of the bar to a page of the site. */
@@ -242,7 +241,7 @@ export function runBarCli(argv: readonly string[], io: BarIo): number {
   if (owner === "" || name === "") return usage("give --repo <owner/name> or set GITHUB_REPOSITORY");
   const ownerSite = name.toLowerCase() === `${owner.toLowerCase()}.github.io`;
   const rawBase = text("base") ?? (ownerSite ? "/" : `/${name}/`);
-  const base = joinUrlPath("/", rawBase, "/");
+  const base = `/${rawBase.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
   const pages = parsePages(text("pages") ?? "");
   if (pages instanceof Error) return usage(pages.message);
   const portfolio = text("portfolio") ?? (ownerSite ? undefined : `https://${owner.toLowerCase()}.github.io/`);
