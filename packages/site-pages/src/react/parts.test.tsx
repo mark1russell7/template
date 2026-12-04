@@ -2,9 +2,33 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createContentRegistry, type ContentEntry } from "./content.ts";
-import { Callout, PageFooter, SectionSidebar, Tab, TableOfContents, Tabs, ThemeToggle } from "./parts.tsx";
+import {
+  Callout,
+  PageFooter,
+  SectionSidebar,
+  Tab,
+  TableOfContents,
+  Tabs,
+  ThemeToggle,
+  type CalloutProps,
+  type PageFooterProps,
+  type SectionSidebarProps,
+  type TableOfContentsProps,
+  type TabProps,
+  type TabsProps,
+} from "./parts.tsx";
 import { createMemoryPreferenceStore } from "./preferences.ts";
-import { ContentRegistryProvider, PreferenceStoreProvider, SiteLinkProvider, ThemeProvider, useContentRegistry, useStoredFlag, type SiteLinkProps } from "./providers.tsx";
+import {
+  ContentRegistryProvider,
+  PreferenceStoreProvider,
+  SiteLinkProvider,
+  ThemeProvider,
+  useContentRegistry,
+  useStoredFlag,
+  type SiteLinkProps,
+  type SiteLinkProviderProps,
+  type ThemeProviderProps,
+} from "./providers.tsx";
 
 const html = (element: ReactElement): string => renderToStaticMarkup(element);
 
@@ -84,6 +108,24 @@ describe("SectionSidebar", () => {
     expect(markup).toMatch(/href="#\/docs" class="sp-sidebar__link">Overview<\/a>/);
   });
 
+  it("marks the page of a path with a / at the end, as a static host gives it", () => {
+    const current = (path: string): string[] => {
+      const markup = html(
+        <SiteLinkProvider path={path}>
+          <SectionSidebar label="Docs" items={REGISTRY.sidebar("docs")} />
+        </SiteLinkProvider>,
+      );
+      return [...markup.matchAll(/href="([^"]*)" class="sp-sidebar__link" aria-current="page"/g)].map((match) => match[1] ?? "");
+    };
+    expect(current("/docs/guide/start/")).toEqual(["/docs/guide/start"]);
+    expect(current("/docs/guide/start//")).toEqual(["/docs/guide/start"]);
+    expect(current("/docs/")).toEqual(["/docs"]);
+    expect(current("/docs/guide")).toEqual([]);
+    expect(current("/docs/guide/start/x")).toEqual([]);
+    expect(current("/")).toEqual([]);
+    expect(current("")).toEqual([]);
+  });
+
   it("uses plain links with no provider", () => {
     const markup = html(<SectionSidebar label="Docs" items={REGISTRY.sidebar("docs")} />);
     expect(markup).toContain('<a href="/docs/guide/next" class="sp-sidebar__link">Next steps</a>');
@@ -149,5 +191,42 @@ describe("useStoredFlag", () => {
     expect(html(<Flag name="missing" />)).toBe("<i>false</i>");
     const store = createMemoryPreferenceStore({ wide: "true" });
     expect(html(<PreferenceStoreProvider store={store}><Flag name="wide" /></PreferenceStoreProvider>)).toBe("<i>true</i>");
+  });
+});
+
+describe("the optional properties", () => {
+  it("take undefined, for a site with exactOptionalPropertyTypes and a class of a CSS module", () => {
+    // A class of a CSS module has the type `string | undefined`. Each value here is `undefined` on purpose:
+    // the typecheck of the tests fails when an optional property refuses `undefined`.
+    const cssModuleClass: string | undefined = undefined;
+    const page = REGISTRY.page("docs", "guide/start");
+    if (!page) throw new Error("The page guide/start is missing.");
+    const callout: CalloutProps = { type: undefined, title: undefined, children: undefined };
+    const tab: TabProps = { label: "One", children: undefined };
+    const tabs: TabsProps = { label: undefined, children: undefined };
+    const sidebar: SectionSidebarProps<null> = { label: "Docs", items: REGISTRY.sidebar("docs"), className: cssModuleClass };
+    const toc: TableOfContentsProps = { entries: [], className: cssModuleClass };
+    const footer: PageFooterProps<null> = { page, editUrl: undefined };
+    const links: SiteLinkProviderProps = { link: undefined, path: undefined, children: undefined };
+    const theme: ThemeProviderProps = { store: createMemoryPreferenceStore(), storageKey: "site:theme", children: undefined };
+    const markup = html(
+      <ThemeProvider {...theme}>
+        <SiteLinkProvider {...links}>
+          <ContentRegistryProvider registry={REGISTRY}>
+            <Callout {...callout} />
+            <Tabs {...tabs}>
+              <Tab {...tab} />
+            </Tabs>
+            <SectionSidebar {...sidebar} />
+            <TableOfContents {...toc} />
+            <PageFooter {...footer} />
+          </ContentRegistryProvider>
+        </SiteLinkProvider>
+      </ThemeProvider>,
+    );
+    expect(markup).toContain('class="sp-callout" data-type="note"');
+    expect(markup).toContain('<nav class="sp-sidebar"');
+    expect(markup).toContain('<nav class="sp-toc"');
+    expect(markup).not.toContain("undefined");
   });
 });

@@ -145,7 +145,7 @@ export interface SiteLinkProps {
 /** The value of the link context: the component of a link, and the path of the page that shows. */
 export interface SiteLinks {
   readonly Link: ComponentType<SiteLinkProps>;
-  /** The path of the page that shows. The sidebar marks the page with this path. */
+  /** The path of the page that shows. The sidebar marks the page with this path, with or without a `/` at the end. */
   readonly path: string | undefined;
 }
 
@@ -159,9 +159,9 @@ const SiteLinkContext = createContext<SiteLinks>({ Link: PlainLink, path: undefi
 /** The properties of `SiteLinkProvider`. */
 export interface SiteLinkProviderProps {
   /** The link component of the router of the site. The default is a plain `a` element. */
-  readonly link?: ComponentType<SiteLinkProps>;
-  /** The path of the page that shows, from the router of the site. */
-  readonly path?: string;
+  readonly link?: ComponentType<SiteLinkProps> | undefined;
+  /** The path of the page that shows, from the router of the site. A `/` at the end has no effect. */
+  readonly path?: string | undefined;
   readonly children?: ReactNode;
 }
 

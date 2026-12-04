@@ -8,11 +8,37 @@ const CSS = readFileSync(join(ROOT, "styles", "react.css"), "utf8");
 /** The stylesheet with no comments. */
 const RULES = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 
+/** The root class of each part. Each selector of the stylesheet starts with one of them. */
+const PARTS = ["sp-callout", "sp-tabs", "sp-theme-toggle", "sp-sidebar", "sp-toc", "sp-page-footer"];
+
+/** This function gives each selector of the stylesheet, also the selectors in a media query. */
+function selectors(rules: string): string[] {
+  return [...rules.matchAll(/([^{}]+)\{/g)]
+    .map((match) => (match[1] ?? "").trim())
+    .filter((prelude) => !prelude.startsWith("@"))
+    .flatMap((prelude) => prelude.split(",").map((selector) => selector.trim()));
+}
+
 describe("react.css", () => {
-  it("has each rule in the cascade layer site-pages", () => {
-    expect(RULES.trim().startsWith("@layer site-pages {")).toBe(true);
-    expect(RULES.trim().endsWith("}")).toBe(true);
-    expect(RULES.match(/@layer/g)).toHaveLength(1);
+  it("has no cascade layer, because a rule with no layer of a site wins over each rule in a layer", () => {
+    expect(RULES).not.toMatch(/@layer/);
+  });
+
+  it("starts each selector with the root class of a part, and gives an element in a part also the root class", () => {
+    const all = selectors(RULES);
+    expect(all.length).toBeGreaterThan(40);
+    for (const selector of all) {
+      // The first class is a root class, not the class of an element in a part, for example `.sp-sidebar__link`.
+      const root = /^\.(sp-[a-z-]+)(?![\w-])/.exec(selector)?.[1];
+      expect(PARTS, selector).toContain(root);
+      for (const [, name] of selector.matchAll(/\.(sp-[\w-]+)/g)) expect(name, selector).toMatch(new RegExp(`^${root}(?:__[a-z-]+)?$`));
+    }
+  });
+
+  it("has a root class for each part of the entry", () => {
+    const source = readFileSync(join(ROOT, "src", "react", "parts.tsx"), "utf8");
+    const roots = new Set([...source.matchAll(/className=\{?(?:classes\()?"(sp-[a-z-]+)"/g)].map((match) => match[1]));
+    expect(roots).toEqual(new Set(PARTS));
   });
 
   it("starts each class with sp-", () => {
