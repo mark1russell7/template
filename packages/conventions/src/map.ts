@@ -553,11 +553,11 @@ export const HOMES: readonly Home[] = [
   {
     area: "repo-structure",
     title: "Repository structure, CI and conventions",
-    covers: "new repositories and packages, the CUE presets, shared CI workflows, the API report, import boundaries, the conventions check, the release and status pages, the browser check of a built site (site-pages check), the offline shell of a built site (entry /offline of site-pages: manifest, service worker, the offline check), the React kit of a docs site (entry /react of site-pages: the theme, the content registry, the sidebar, callouts, tabs, the page footer, react.css)",
+    covers: "new repositories and packages, the CUE presets, shared CI workflows, the API report, import boundaries, the conventions check, the release and status pages, the browser check of a built site (site-pages check), the offline shell of a built site (entry /offline of site-pages: manifest, service worker, the offline check), the React kit of a docs site (entry /react of site-pages: the theme, the content registry, the sidebar, callouts, tabs, the page footer, react.css), the build tools of a docs site (the root entry of site-pages: static routes, prerender in a browser, head tags, JSON-LD, Open Graph images, the sitemap, robots.txt, font preload)",
     packages: ["@mark1russell7/conventions", "@mark1russell7/template-cli", "@mark1russell7/cue", "@mark1russell7/api-report", "@mark1russell7/boundaries", "@mark1russell7/site-pages"],
     repo: "mark1russell7/template",
     state: "published",
-    words: ["template", "ci", "workflow", "tsconfig", "package.json", "lint", "site", "pages", "render", "screenshot", "built", "offline", "manifest", "pwa", "service worker", "docs site", "react kit", "content registry", "mdx", "sidebar", "callout", "table of contents", "theme toggle"],
+    words: ["template", "ci", "workflow", "tsconfig", "package.json", "lint", "site", "pages", "render", "screenshot", "built", "offline", "manifest", "pwa", "service worker", "docs site", "react kit", "content registry", "mdx", "sidebar", "callout", "table of contents", "theme toggle", "prerender", "sitemap", "robots.txt", "open graph", "head tags", "json-ld", "font preload", "static routes", "base path"],
   },
   {
     area: "prose",
