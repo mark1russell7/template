@@ -129,6 +129,8 @@ function runStep(test: Case): Outcome {
       ALWAYS: "  packages/joint/bench\n\n  .github/workflows/bench.yml\n",
       CHANGES: "true",
       INSTALL: "success",
+      // The step starts the install of the merge base with the script of the action pnpm-install, as the env of the action gives it.
+      PNPM_INSTALL_TS: join(root, ".github", "actions", "pnpm-install", "install.ts"),
       BASE: base,
       HEAD: head,
       STAMPS: "",

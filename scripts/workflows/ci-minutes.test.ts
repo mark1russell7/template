@@ -69,6 +69,8 @@ test("stepClass gives the class of the first rule that matches", () => {
     ["Upload coverage", "setup"],
     ["Install pnpm", "install"],
     ["Run pnpm install --frozen-lockfile", "install"],
+    ["Run mark1russell7/template/.github/actions/pnpm-install@1cb892c0", "install"],
+    ["Run ./.shared-actions/.github/actions/pnpm-install", "install"],
     ["Run ./.github/actions/setup-playwright", "install"],
     ["Run pnpm test", "test"],
     ["Run pnpm exec vitest run", "test"],

@@ -233,7 +233,8 @@ describe("the place of the step Private names of the change in the job checks", 
     return line + (end < 0 ? rest : rest.slice(0, end));
   };
   const name = "      - name: Private names of the change\n";
-  const install = "      - run: pnpm install --frozen-lockfile\n";
+  // The install of the job: the shared action pnpm-install, at a pinned commit.
+  const install = "      - uses: mark1russell7/template/.github/actions/pnpm-install@";
 
   it("comes before the install, and starts no package manager and no installed package", () => {
     assert.ok(job.indexOf(name) >= 0 && job.indexOf(name) < job.indexOf(install), "The step comes before the install");
