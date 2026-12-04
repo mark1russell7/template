@@ -40,6 +40,7 @@ import { pinnedGitDeps } from "./pinned-git-deps.ts";
 import { pnpmYamlParses } from "./pnpm-yaml-parses.ts";
 import { pipeFails } from "./pipe-fails.ts";
 import { jobFails } from "./job-fails.ts";
+import { jobLimitFloor } from "./job-limit-floor.ts";
 import { playwrightInstall } from "./playwright-install.ts";
 import { pushMainOnly } from "./push-main-only.ts";
 import { publishedMinor } from "./published-minor.ts";
@@ -99,6 +100,7 @@ export const RULES: readonly Rule[] = [
   pushMainOnly,
   pipeFails,
   jobFails,
+  jobLimitFloor,
   gateAfterCancel,
   gateTrigger,
   securityOneJob,
@@ -130,4 +132,4 @@ export const RULES: readonly Rule[] = [
 ];
 
 export { publishedMinor };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

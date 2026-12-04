@@ -42,7 +42,7 @@ jobs:
   targets:
     name: The repositories without Changesets
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions: {}
     outputs:
       repositories: ${{ steps.list.outputs.repositories }}

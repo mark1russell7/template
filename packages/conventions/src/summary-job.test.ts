@@ -76,7 +76,7 @@ describe("the rule summary-job", () => {
         "    if: ${{ !cancelled() }}",
         "    needs: [ci]",
         "    runs-on: ubuntu-latest",
-        "    timeout-minutes: 2",
+        "    timeout-minutes: 10",
         "    permissions: {}",
         "    steps:",
         `      - uses: mark1russell7/template/.github/actions/gate-summary@${SHA} # main`,

@@ -66,6 +66,7 @@ export {
   pinnedGitDeps,
   pipeFails,
   jobFails,
+  jobLimitFloor,
   gateAfterCancel,
   playwrightInstall,
   publishTextSafe,
@@ -177,6 +178,7 @@ export { PNPM_YAML } from "./rules/pnpm-yaml-parses.ts";
 export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.ts";
 export { ACTIONS_COMMIT, convertGate, prPathFilters, skippableJobs, summaryJob, summaryName, type SummaryJob, type PathFilter } from "./rules/gate-trigger.ts";
 export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
+export { JOB_LIMIT_FLOOR_MINUTES } from "./rules/job-limit-floor.ts";
 export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
 export { callPermissionsRule } from "./rules/call-permissions.ts";
 export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/security-gate.ts";
