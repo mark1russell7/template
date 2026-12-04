@@ -464,6 +464,9 @@ importers:
 
   packages/site-pages:
     dependencies:
+      '@mark1russell7/files':
+        specifier: ^0.0.12
+        version: 0.0.12
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.6.0
@@ -471,8 +474,8 @@ importers:
         specifier: ^0.2.4
         version: 0.2.42
       '@mark1russell7/text':
-        specifier: ^0.0.32
-        version: 0.0.32
+        specifier: ^0.0.33
+        version: 0.0.33
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
@@ -938,6 +941,10 @@ packages:
     resolution: {integrity: sha512-PWanvoQwMSepETux0fEBtbcadtwsqkUJmkhaeIfGuL+jI7DbprBi0Q0uk5hWgiDms9DoSLgIvoiRCSq9dmKjLA==}
     engines: {node: '>=22'}
 
+  '@mark1russell7/files@0.0.12':
+    resolution: {integrity: sha512-u/aUPKB5CCJNiEskNRLnF004Yf6ykdcQX0SW9lPBPMsb2BcQNUTslKxLMoXrM2GFf65MvAdlNfV34+4IiRM3fg==}
+    engines: {node: '>=22'}
+
   '@mark1russell7/files@0.0.3':
     resolution: {integrity: sha512-FiiKK/sAbp39ypGv+2XzYRc+s911pdCtu97UQ4LiKmQKHjqPiyocGO48r2YObucxUkQhnm9mCdkiQxW6rFjiAg==}
     engines: {node: '>=22'}
@@ -1177,6 +1184,10 @@ packages:
 
   '@mark1russell7/text@0.0.32':
     resolution: {integrity: sha512-4y7tHHvGDLDIOlhBj+WY0c0PuIPemCiE0wC4bTdjMokrXLHAt69urBLzodHNPOrMUu++fH+0n1o4BITgs3GpNg==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.33':
+    resolution: {integrity: sha512-784yCnN1oA7XnqfE1k0ZEiXG+MeYvLgS8nP05nZxMBdYqIgaKkOKC7DrSmYduWIZYKpbeg9aPUN126nQNvSnUg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -2958,6 +2969,8 @@ snapshots:
 
   '@mark1russell7/files@0.0.11': {}
 
+  '@mark1russell7/files@0.0.12': {}
+
   '@mark1russell7/files@0.0.3': {}
 
   '@mark1russell7/files@0.0.9': {}
@@ -3060,6 +3073,8 @@ snapshots:
   '@mark1russell7/text@0.0.20': {}
 
   '@mark1russell7/text@0.0.32': {}
+
+  '@mark1russell7/text@0.0.33': {}
 
   '@mark1russell7/text@0.0.6': {}
 

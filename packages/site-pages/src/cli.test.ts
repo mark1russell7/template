@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -70,5 +70,45 @@ describe("cli.ts, the bin site-pages", () => {
     expect(action).toContain('node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/cli.ts" "${args[@]}"');
     expect(action).toContain('"@mark1russell7/site-pages@$SP_VERSION"');
     expect(action).not.toMatch(/SP_VERSION:-/u);
+  });
+});
+
+/**
+ * This function gives each file of `src` that a shared action or a workflow names, relative to `src`. A workflow starts
+ * such a file from a checkout of the template, with no install, or it gets the file in a sparse checkout.
+ */
+function namedEntries(): string[] {
+  const actions = join(ROOT, ".github/actions");
+  const workflows = join(ROOT, ".github/workflows");
+  const files = [
+    ...readdirSync(actions, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(actions, entry.name, "action.yml"))
+      .filter((file) => existsSync(file)),
+    ...readdirSync(workflows)
+      .filter((name) => name.endsWith(".yml"))
+      .map((name) => join(workflows, name)),
+  ];
+  const entries = new Set<string>();
+  for (const file of files) {
+    for (const match of readFileSync(file, "utf8").matchAll(/packages\/site-pages\/src\/([\w./-]+\.ts)\b/gu)) {
+      if (match[1] !== undefined && !match[1].endsWith(".test.ts")) entries.add(match[1]);
+    }
+  }
+  return [...entries].sort();
+}
+
+describe("each file of src that a shared action or a workflow names", () => {
+  it("finds the entries of the site-pages, site-check, site-config, data-stamps and pages-build actions", () => {
+    expect(namedEntries()).toEqual(
+      expect.arrayContaining(["cli.ts", "check/main.ts", "config/main.ts", "check/freshness-main.ts", "bar/main.ts", "bar/cue-main.ts", "indexnow/main.ts"]),
+    );
+  });
+
+  // An npm import stops the action: Node.js cannot find the package in a checkout with no install.
+  it("imports only Node.js and files at run time, so the action starts it with no install", () => {
+    const entries = namedEntries();
+    for (const entry of entries) expect(existsSync(join(SRC, entry)), entry).toBe(true);
+    expect(entries.flatMap((entry) => reachable(entry).outside.map((found) => `${entry} reaches ${found}`))).toEqual([]);
   });
 });

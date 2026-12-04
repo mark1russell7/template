@@ -273,6 +273,11 @@ describe("pageSlug", () => {
     expect(pageSlug("/")).toBe("home");
     expect(pageSlug("/releases/")).toBe("releases");
     expect(pageSlug("docs/a b/")).toBe("docs_a_b");
+    expect(pageSlug("//a//b//")).toBe("a_b");
+  });
+
+  it("names a page of many slashes in linear time", () => {
+    expect(pageSlug(`${"/".repeat(100_000)}x`)).toBe("x");
   });
 });
 

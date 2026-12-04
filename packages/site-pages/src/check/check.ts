@@ -223,7 +223,8 @@ export function scrollGaps(result: Pick<CheckResult, "views">): ScrollGap[] {
 
 /** This function gives the file name part of a page: `/` is `home`, `/releases/` is `releases`. */
 export function pageSlug(page: string): string {
-  const slug = page.replace(/^\/+|\/+$/g, "").replace(/[^A-Za-z0-9._-]+/g, "_");
+  // The split keeps the time linear. The time of /^\/+|\/+$/g grows as the square of the count of "/" (CodeQL js/polynomial-redos).
+  const slug = page.split("/").filter((part) => part !== "").join("/").replace(/[^A-Za-z0-9._-]+/g, "_");
   return slug === "" ? "home" : slug;
 }
 
