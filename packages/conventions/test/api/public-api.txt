@@ -156,6 +156,7 @@ dependencySpecifiers: build/index.d.ts#dependencySpecifiers
 evaluateExpression: build/index.d.ts#evaluateExpression
 eventClass: build/index.d.ts#eventClass
 exportsRequire: build/index.d.ts#exportsRequire
+filteredInstall: build/index.d.ts#filteredInstall
 findHomes: build/index.d.ts#findHomes
 firstNameMatch: build/index.d.ts#firstNameMatch
 formatResult: build/index.d.ts#formatResult
@@ -1156,6 +1157,9 @@ export declare function eventClass(event: string): EventClass | undefined;
 
 ### build/index.d.ts#exportsRequire
 export declare const exportsRequire: Rule;
+
+### build/index.d.ts#filteredInstall
+export declare const filteredInstall: Rule;
 
 ### build/index.d.ts#findHomes
 export declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
