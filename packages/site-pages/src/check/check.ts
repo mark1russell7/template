@@ -20,6 +20,7 @@ import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type Bud
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
+import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
 export const PHONE_WIDTH = 768;
@@ -83,6 +84,12 @@ export interface CheckOptions {
    * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass.
    */
   wideFont?: WideFontMode | undefined;
+  /**
+   * The budgets of the first screens (`screen.ts`). The check counts the words, controls, links and label words of the first
+   * screen of each page, in the first scheme, at each width. A count over its limit fails the check. Each page of a budget must
+   * be in `pages`.
+   */
+  screenBudgets?: readonly ScreenBudget[] | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -148,6 +155,8 @@ export interface ViewResult {
   bareErrors?: string[] | undefined;
   /** The width problems of the view in a wide font, when the view has none in its own fonts (`WIDE_FONT`). */
   wideFont?: string[] | undefined;
+  /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
+  screen?: ScreenMeasure | undefined;
 }
 
 /** The result of `checkSite`. */
@@ -158,6 +167,8 @@ export interface CheckResult {
   views: ViewResult[];
   /** The result of each size budget, when the options give budgets. */
   budgets?: BudgetResult[] | undefined;
+  /** The result of each budget of a first screen, when the options give budgets. */
+  screens?: ScreenResult[] | undefined;
 }
 
 /**
@@ -260,6 +271,9 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   const budgetList = options.budgets ?? [];
   if (budgetList.length > 0 && options.out === undefined) throw new Error("a size budget needs out: it reads the files of the folder");
   const budgets = options.out === undefined || budgetList.length === 0 ? undefined : checkBudgets(options.out, budgetList);
+  const screenBudgets = options.screenBudgets ?? [];
+  const unknownPage = screenBudgets.find((budget) => !options.pages.includes(budget.page));
+  if (unknownPage !== undefined) throw new Error(`the first-screen budget of ${unknownPage.page} names a page that the check does not open: give it in pages`);
   for (const budget of budgets ?? []) log(budgetLine(budget));
   if (options.headers !== undefined && Object.keys(options.headers).length > 0 && options.out === undefined) throw new Error("headers need out: only the server of the folder sends them");
   const server = options.out !== undefined ? await serve(options.out, options.base ?? "/", options.headers) : undefined;
@@ -337,12 +351,15 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
     await browser?.close();
     await server?.close();
   }
+  const screens = screenBudgets.length === 0 ? undefined : screenResults(screenBudgets, views);
+  for (const screen of screens ?? []) log(screenLine(screen));
   const result: CheckResult = {
-    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok),
+    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok),
     url: homeUrl.href,
     browser: executable,
     views,
     ...(budgets === undefined ? {} : { budgets }),
+    ...(screens === undefined ? {} : { screens }),
   };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -355,10 +372,11 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
 function viewLine(view: ViewResult): string {
   const measure = view.measure ? ` scrollWidth=${view.measure.scrollWidth} innerWidth=${view.measure.innerWidth}` : "";
   const probe = view.probe ? ` probe ${view.probe.filter((c) => c.ok).length}/${view.probe.length}` : "";
+  const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
   const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem)].map((entry) => `\n  ~ report only: ${entry}`).join("");
-  return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${probe}${problems}${notes}`;
+  return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
 /** The bare error texts of a view that are not problems of the view: the mode is report. */
@@ -537,6 +555,16 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     const fits = widthProblems(measure, width);
     view.problems.push(...fits);
     if (measure.text === 0) view.problems.push("the page shows no text");
+    // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
+    // A page with no budget gets its counts too, in report.json, so a site can choose its budget from them.
+    if (scheme === options.schemes[0] && input.offline !== true) {
+      try {
+        view.screen = await page.evaluate<ScreenMeasure>(SCREEN_COUNTS);
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     if (options.shots) {
       const file = join(options.shots, `${pageSlug(path)}-${width}-${scheme}${input.offline === true ? "-offline" : ""}.png`);
       const height = Math.min(Math.max(measure.height, 1), 8000);
@@ -626,6 +654,17 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  if (result.screens !== undefined && result.screens.length > 0) {
+    lines.push(
+      "| First screen | Words | Controls | Links | Labels | Result |",
+      "| --- | ---: | ---: | ---: | ---: | --- |",
+      ...result.screens.map((screen) => {
+        const problems = screen.problems.length > 0 ? `<br>${screen.problems.map(cell).join("<br>")}` : "";
+        return `| \`${cell(screen.page)}\`${screen.exact ? " (exact)" : ""} | ${SCREEN_KINDS.map((kind) => screenCell(screen, kind)).join(" | ")} | ${screen.ok ? "pass" : "**fail**"}${problems} |`;
+      }),
+      "",
+    );
+  }
   if (result.budgets !== undefined && result.budgets.length > 0) {
     lines.push(
       "| Size budget | Largest file | Gzip | Limit | Result |",
@@ -707,6 +746,16 @@ Options:
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
                        folder, else report.
+  --screen-budget <page>=<counts>
+                       The budget of the first screen of one page of --pages: the view at the
+                       top of the page, before a scroll. For example
+                       /=words:1,controls:1,links:1,labels:15. The kinds are words, controls,
+                       links and labels (the words of aria-label, title, alt and text for
+                       screen readers only). A count over its limit at a width fails the check.
+                       Add ,exact to fail also under the limit, so the budget goes down with
+                       each gain. Give the option one time for each page. The field
+                       sitePages.screenBudget of the package.json in the working folder gives
+                       budgets too. --screen-budget replaces the budget of the same page.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
@@ -739,6 +788,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         header: { type: "string", multiple: true },
         "bare-errors": { type: "string" },
         "wide-font": { type: "string" },
+        "screen-budget": { type: "string", multiple: true },
         help: { type: "boolean" },
       },
     }));
@@ -844,6 +894,19 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const wideFont = text("wide-font") ?? readWideFontMode(io.cwd);
   if (wideFont instanceof Error) return usage(wideFont.message);
   if (!WIDE_FONT_MODES.includes(wideFont as WideFontMode)) return usage(`--wide-font must be fail, report or off, not "${wideFont}"`);
+  const configuredScreens = readScreenBudgets(io.cwd);
+  if (configuredScreens instanceof Error) return usage(configuredScreens.message);
+  const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
+  const givenScreens = new Set<string>();
+  for (const entry of (values["screen-budget"] as string[] | undefined) ?? []) {
+    const budget = parseScreenBudget(entry);
+    if (budget instanceof Error) return usage(budget.message);
+    if (givenScreens.has(budget.page)) return usage(`--screen-budget gives two budgets for the page ${budget.page}`);
+    givenScreens.add(budget.page);
+    screenBudgets.set(budget.page, budget);
+  }
+  const unknownScreen = [...screenBudgets.keys()].find((entry) => !pages.includes(entry));
+  if (unknownScreen !== undefined) return usage(`the first-screen budget of ${unknownScreen} names a page that is not in --pages`);
   const shots = text("shots");
   const result = await checkSite({
     out: out === undefined ? undefined : at(out),
@@ -864,11 +927,13 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     headers,
     bareErrors: bareErrors as BareErrorMode,
     wideFont: wideFont as WideFontMode,
+    screenBudgets: [...screenBudgets.values()],
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;
   const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
-  const budgetText = overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "";
+  const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
+  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "");
   io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];
   if (step) appendFileSync(step, summary(result));
