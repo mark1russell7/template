@@ -254,7 +254,6 @@ async function open(page: Page, target: string, width: number, options: NavOptio
   const loaded = page.once("Page.loadEventFired", options.timeoutMs);
   const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string };
   if (navigation.errorText) {
-    loaded.catch(() => {});
     return { status: 0, scan: { links: [], bar: false, spHeader: false, path: "" } };
   }
   await loaded;
