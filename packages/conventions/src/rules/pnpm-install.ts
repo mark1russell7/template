@@ -1,8 +1,8 @@
 /**
  * The rule `pnpm-install`: no workflow or action starts `pnpm install` in its own step. The shared action
  * `pnpm-install` of the template gives each try a time limit. After a failure or a stop, the next try starts. A bare
- * install waits until the limit of the job when a fetch from the npm registry stalls. A step of the action in a job with a
- * default folder (`defaults.run.working-directory`) gives that folder to its input `working-directory`, because a step
+ * install waits until the limit of the job when a fetch from the npm registry stalls. In a job with a default folder
+ * (`defaults.run.working-directory`), a step of the action gives that folder to its input `working-directory`. A step
  * `uses` does not take the default folder.
  */
 import { readFileSync } from "node:fs";
