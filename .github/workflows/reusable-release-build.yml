@@ -133,7 +133,7 @@ jobs:
           node-version-file: ${{ inputs.node-version-file }}
           package-manager-cache: false
       - if: steps.mode.outputs.mode == 'publish'
-        run: pnpm install --frozen-lockfile
+        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
       # The build input, or the build script of the root package.json, or else the build script of each published
       # package and its dependencies. A private package that a published package does not need stays out: a site can
       # need a browser that this job does not have, and the release does not publish it.

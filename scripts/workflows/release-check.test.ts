@@ -33,9 +33,13 @@ describe("the release check", () => {
     assert.equal(runBlock(action, "    - name: Build\n"), release);
   });
 
-  it("installs with the lockfile only, as the release build", () => {
-    assert.match(build, /run: pnpm install --frozen-lockfile\n/u);
-    assert.match(action, /run: pnpm install --frozen-lockfile\n/u);
+  it("installs with the lockfile only, as the release build, with a time limit on each try", () => {
+    // The action pnpm-install with its default arguments (--frozen-lockfile): a "with" block gives no args.
+    const install = /uses: mark1russell7\/template\/\.github\/actions\/pnpm-install@[0-9a-f]{40} # main\n(?![ ]+with:\n(?:[ ]+working-directory: .*\n)?[ ]+args:)/u;
+    assert.match(build, install);
+    assert.match(action, install);
+    assert.doesNotMatch(build, /run: pnpm install/u);
+    assert.doesNotMatch(action, /run: pnpm install/u);
   });
 
   it("starts pack.ts and tags.ts of the release, with the pending packages of the plan only", () => {

@@ -119,9 +119,9 @@ runs:
         cache: pnpm
         cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
     - if: steps.plan.outputs.run == 'true'
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: pnpm install --frozen-lockfile
+      uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      with:
+        working-directory: ${{ inputs.working-directory }}
     # The same text as the step Build of reusable-release-build.yml (scripts/workflows/release-check.test.ts)
     - name: Build
       if: steps.plan.outputs.run == 'true'

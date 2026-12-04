@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { filteredInstalls } from "./rules/filtered-install.ts";
-import { bareInstalls } from "./rules/pnpm-install.ts";
+import { bareInstalls, lostFolders } from "./rules/pnpm-install.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-pnpm-install-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -111,6 +111,39 @@ describe("the rule pnpm-install", () => {
     });
     expect(check(root).status).toBe("pass");
     expect(check(repository({})).status).toBe("pass");
+  });
+
+  it("finds a step of the action with no input working-directory in a job with a default folder", () => {
+    const job = (id: string, folder: string | undefined, ...steps: string[]): string[] => [
+      `  ${id}:`,
+      "    runs-on: ubuntu-latest",
+      ...(folder === undefined ? [] : ["    defaults:", "      run:", "        shell: bash", `        working-directory: ${folder}`]),
+      "    steps:",
+      ...steps.map((step) => `      ${step}`),
+    ];
+    const text = [
+      "on: push",
+      "jobs:",
+      ...job("lost", "${{ inputs.working-directory }}", "- uses: actions/checkout@v6", `- uses: ${ACTION}`),
+      ...job("given", "site", `- uses: ${ACTION}`, "  with:", "    working-directory: site"),
+      ...job("root", ".", "- uses: ./.github/actions/pnpm-install"),
+      ...job("none", undefined, `- uses: ${ACTION}`),
+      ...job("copy", "app", "- name: Install", "  uses: ./.shared-actions/.github/actions/pnpm-install"),
+      "",
+    ].join("\n");
+    expect(lostFolders("ci.yml", text)).toEqual([
+      { line: 11, job: "lost", folder: "${{ inputs.working-directory }}" },
+      { line: 41, job: "copy", folder: "app" },
+    ]);
+    expect(lostFolders("ci.yml", "on: push\njobs: [\n")).toEqual([]);
+  });
+
+  it("fails on the lost folder in a workflow, and takes the default folder of the workflow", () => {
+    const text = ["on: push", "defaults:", "  run:", "    working-directory: site", "jobs:", "  a:", "    runs-on: ubuntu-latest", "    steps:", `      - uses: ${ACTION}`, ""].join("\n");
+    const result = check(repository({ ".github/workflows/ci.yml": text }));
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([[".github/workflows/ci.yml", 9]]);
+    expect(result.breaks[0]?.message).toContain("does not take the default folder site of the job");
   });
 });
 

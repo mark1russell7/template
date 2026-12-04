@@ -107,6 +107,40 @@ describe("parseWorkflow", () => {
     ]);
   });
 
+  it("gives the line of each step, and the default folder of each job, else of the workflow", () => {
+    const workflow = parsed(
+      lines(
+        "on: push",
+        "defaults:",
+        "  run:",
+        "    working-directory: site",
+        "jobs:",
+        "  own:",
+        "    defaults:",
+        "      run:",
+        "        shell: bash",
+        "        working-directory: ${{ inputs.working-directory }}",
+        "    steps:",
+        "      - uses: actions/checkout@v6",
+        "      # a comment",
+        "      - name: Test",
+        "        run: pnpm test",
+        "  top:",
+        "    defaults:",
+        "      run:",
+        "        shell: bash",
+        "    steps:",
+        "      - run: pnpm build",
+      ),
+    );
+    const [own, top] = workflow.jobs;
+    expect(own?.steps.map((step) => step.line)).toEqual([12, 14]);
+    expect(own?.defaultDirectory).toBe("${{ inputs.working-directory }}");
+    expect(top?.steps.map((step) => step.line)).toEqual([21]);
+    expect(top?.defaultDirectory).toBe("site");
+    expect(parsed(lines("on: push", "jobs:", "  a:", "    steps: []")).jobs[0]?.defaultDirectory).toBe("");
+  });
+
   it("finds each reference to a secret in an expression, and no word secrets outside one", () => {
     const workflow = parsed(
       lines(

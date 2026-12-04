@@ -84,7 +84,9 @@ jobs:
           node-version: "26"
           package-manager-cache: false
       # No package scripts: `changeset version` needs only the installed CLI
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          args: --frozen-lockfile --ignore-scripts
       # Only the run of the head of main changes the pull request. The run of an older commit would remove the
       # changesets of the newer commits from it (scripts/release/version-pr.ts).
       - name: The commit is the head of main
