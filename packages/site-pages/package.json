@@ -34,10 +34,12 @@
     "./config": "./src/config/site-config.ts",
     "./vite": "./src/vite.ts",
     "./offline": "./src/offline/index.ts",
+    "./react": "./src/react/index.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
     "./demo.css": "./styles/demo.css",
+    "./react.css": "./styles/react.css",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -87,10 +89,16 @@
         "import": "./build/offline/index.js",
         "default": "./build/offline/index.js"
       },
+      "./react": {
+        "types": "./build/react/index.d.ts",
+        "import": "./build/react/index.js",
+        "default": "./build/react/index.js"
+      },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",
       "./explorer.css": "./styles/explorer.css",
       "./demo.css": "./styles/demo.css",
+      "./react.css": "./styles/react.css",
       "./package.json": "./package.json"
     },
     "bin": {
@@ -107,12 +115,29 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/rigor-statistics": "^0.2.4"
+  },
+  "peerDependencies": {
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
     "@types/node": "^26.6.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.23.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
