@@ -176,10 +176,9 @@ export function cutProblems(cuts: readonly Cut[], width: number): string[] {
   });
 }
 
-/** A code block or a table that goes out of view on a phone with no scroll cue that shows. */
 /**
- * This function gives the width problems of a measure of a view with the given width: a page wider than the screen, an element
- * past the right edge, a text area that hides its text, and the problems of the cuts (`cutProblems`).
+ * This function gives the width problems of a measure of a view with the given width. The problems are a page that is too
+ * wide, an element past the right edge, a text area that hides text, and cuts (`cutProblems`).
  */
 export function widthProblems(measure: Measure, width: number): string[] {
   // The screen width, not innerWidth: a phone browser can zoom out a page that is too wide.
@@ -190,6 +189,7 @@ export function widthProblems(measure: Measure, width: number): string[] {
   return problems;
 }
 
+/** A code block or a table that goes out of view on a phone with no scroll cue that shows. */
 export interface ScrollGap {
   page: string;
   /** The box that scrolls. */
