@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.64.7
+
+### Patch Changes
+
+- 5848e71: The rule `no-console` reads only the scripts of a page or a component (`.html`, `.vue` and `.svelte`). Before, a code example in the markup, for example in a `<pre>` element, gave a break.
+
 ## 0.64.6
 
 ### Patch Changes
