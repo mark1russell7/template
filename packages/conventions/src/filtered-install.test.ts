@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
-import { dependencySelector, filteredInstalls, shellTokens } from "./rules/filtered-install.ts";
+import { dependencySelector, filteredInstalls } from "./rules/filtered-install.ts";
+import { shellTokens } from "./workflow.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-filtered-install-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));

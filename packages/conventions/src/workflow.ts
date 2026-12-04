@@ -52,6 +52,79 @@ export function shellCode(line: string): string {
   return comment >= 0 ? out.slice(0, comment) : out;
 }
 
+/** A word or an operator of a shell script, with its place in the file. */
+export interface ShellToken {
+  /** The word with no quotes, or the operator. */
+  readonly text: string;
+  /** The value `true` marks an operator: `;`, `&`, `|`, `&&`, `||`, `(`, `)`, `$(` or a backquote. */
+  readonly operator: boolean;
+  /** The index of the line, from 0. */
+  readonly line: number;
+  /** The place of the first character in the line, from 0. */
+  readonly start: number;
+  /** The place after the last character in the line. */
+  readonly end: number;
+}
+
+/** The characters that end a word and start an operator of the shell. */
+const SHELL_OPERATORS = ";&|()`";
+
+/**
+ * This function gives the words and the operators of a line of a shell script, from the place `from` to the end of the
+ * text. A quote that does not close goes to the end of the text. A `#` at the start of a word starts a comment. The
+ * value `continues` tells that the line ends with a `\`, so the command continues on the next line.
+ */
+export function shellTokens(text: string, line: number, from = 0): { readonly tokens: ShellToken[]; readonly continues: boolean } {
+  const tokens: ShellToken[] = [];
+  let at = from;
+  while (at < text.length) {
+    const char = text.charAt(at);
+    if (char === " " || char === "\t") {
+      at += 1;
+      continue;
+    }
+    if (char === "#") break;
+    if (char === "\\" && at === text.length - 1) return { tokens, continues: true };
+    const two = text.slice(at, at + 2);
+    if (two === "&&" || two === "||" || two === "$(") {
+      tokens.push({ text: two, operator: true, line, start: at, end: at + 2 });
+      at += 2;
+      continue;
+    }
+    // `&>file` and `>&2` are redirections, not operators
+    if (SHELL_OPERATORS.includes(char) && two !== "&>") {
+      tokens.push({ text: char, operator: true, line, start: at, end: at + 1 });
+      at += 1;
+      continue;
+    }
+    const start = at;
+    let word = "";
+    while (at < text.length) {
+      const next = text.charAt(at);
+      if (next === " " || next === "\t" || (next === "$" && text.charAt(at + 1) === "(")) break;
+      if (SHELL_OPERATORS.includes(next) && !(next === "&" && (at === start || /[<>]/.test(text.charAt(at - 1))))) break;
+      if (next === "\\") {
+        if (at === text.length - 1) return { tokens: [...tokens, { text: word, operator: false, line, start, end: at }], continues: true };
+        word += text.charAt(at + 1);
+        at += 2;
+      } else if (next === "'" || next === '"') {
+        let close = at + 1;
+        while (close < text.length && text.charAt(close) !== next) {
+          if (next === '"' && text.charAt(close) === "\\" && close + 1 < text.length) close += 1;
+          word += text.charAt(close);
+          close += 1;
+        }
+        at = Math.min(close + 1, text.length);
+      } else {
+        word += next;
+        at += 1;
+      }
+    }
+    tokens.push({ text: word, operator: false, line, start, end: at });
+  }
+  return { tokens, continues: false };
+}
+
 /** This function removes a comment at the end of a value, and the quotes around it. */
 export function valueOf(raw: string): string {
   // YAML starts a comment at a "#" after a space or a tab.
