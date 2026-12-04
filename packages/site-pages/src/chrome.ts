@@ -368,3 +368,29 @@ export function watchOffline(listener: (state: OfflineState) => void): () => voi
   addEventListener(OFFLINE_EVENT, changed);
   return () => removeEventListener(OFFLINE_EVENT, changed);
 }
+
+/**
+ * This function gives the text of the hash of an address, with no `#`, decoded. A malformed hash, for example `#100%`,
+ * gives its raw text. The function does not throw.
+ */
+export function hashText(hash: string): string {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * This function gives the text of the hash of the address to `listener` at its start and at each change of the hash.
+ * A second link to the same page in the same tab changes only the hash and does not load the page again. A page that reads
+ * the hash only at its load thus keeps the old view. A change by `history.replaceState` sends no event, so a page can
+ * write its own hash with no second call. It gives the function that stops the calls.
+ */
+export function followHash(listener: (text: string) => void): () => void {
+  const changed = (): void => listener(hashText(location.hash));
+  changed();
+  addEventListener("hashchange", changed);
+  return () => removeEventListener("hashchange", changed);
+}

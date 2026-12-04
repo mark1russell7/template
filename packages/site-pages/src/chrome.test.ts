@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, byId, copyText, copyToClipboard, currentTheme, h, nextTheme, setupTheme, showBuild, svg, THEMES, watchOffline } from "./chrome.ts";
+import { applyTheme, byId, copyText, copyToClipboard, currentTheme, followHash, h, hashText, nextTheme, setupTheme, showBuild, svg, THEMES, watchOffline } from "./chrome.ts";
 
 // The package has no DOM for its tests. These fakes have only the members that the helpers use.
 
@@ -344,5 +344,32 @@ describe("watchOffline", () => {
     stop();
     target.dispatchEvent(new CustomEvent("site-offline", { detail: "failed" }));
     expect(states).toEqual(["saving", "ready"]);
+  });
+});
+
+describe("hashText", () => {
+  it("gives the decoded text with no #, and the raw text of a malformed hash", () => {
+    expect(hashText("#Kourovka.%C2%AB20.51%C2%BB")).toBe("Kourovka.«20.51»");
+    expect(hashText("plain")).toBe("plain");
+    expect(hashText("")).toBe("");
+    expect(hashText("#100%")).toBe("100%");
+  });
+});
+
+describe("followHash", () => {
+  it("gives the hash now and at each hashchange, until the stop", () => {
+    const target = new EventTarget();
+    const place = { hash: "#first" };
+    vi.stubGlobal("location", place);
+    vi.stubGlobal("addEventListener", target.addEventListener.bind(target));
+    vi.stubGlobal("removeEventListener", target.removeEventListener.bind(target));
+    const seen: string[] = [];
+    const stop = followHash((text) => seen.push(text));
+    place.hash = "#second%20link";
+    target.dispatchEvent(new Event("hashchange"));
+    stop();
+    place.hash = "#third";
+    target.dispatchEvent(new Event("hashchange"));
+    expect(seen).toEqual(["first", "second link"]);
   });
 });

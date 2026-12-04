@@ -204,8 +204,10 @@ byId: build/chunks/chrome.d.ts#byId
 copyText: build/chunks/chrome.d.ts#copyText
 copyToClipboard: build/chunks/chrome.d.ts#copyToClipboard
 currentTheme: build/chunks/chrome.d.ts#currentTheme
+followHash: build/chunks/chrome.d.ts#followHash
 followingTheme: build/chunks/chrome.d.ts#followingTheme
 h: build/chunks/chrome.d.ts#h
+hashText: build/chunks/chrome.d.ts#hashText
 nextTheme: build/chunks/chrome.d.ts#nextTheme
 parseTheme: build/chunks/chrome.d.ts#parseTheme
 rovingIndex: build/chunks/chrome.d.ts#rovingIndex
@@ -495,11 +497,17 @@ declare function copyToClipboard(text: string): Promise<boolean>;
 ### build/chunks/chrome.d.ts#currentTheme
 declare function currentTheme(): Theme;
 
+### build/chunks/chrome.d.ts#followHash
+declare function followHash(listener: (text: string) => void): () => void;
+
 ### build/chunks/chrome.d.ts#followingTheme
 declare function followingTheme(theme: Theme): Theme;
 
 ### build/chunks/chrome.d.ts#h
 declare function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): HTMLElementTagNameMap[K];
+
+### build/chunks/chrome.d.ts#hashText
+declare function hashText(hash: string): string;
 
 ### build/chunks/chrome.d.ts#nextTheme
 declare function nextTheme(storageKey: string): Theme;
