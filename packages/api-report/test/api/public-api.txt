@@ -121,6 +121,7 @@ interface ApiReportConfig {
   readonly publishConfig?: boolean;
   readonly tool?: string;
   readonly entriesOnly?: boolean;
+  readonly uniqueNames?: boolean;
   readonly pages?: readonly ApiPage[];
 }
 
@@ -228,6 +229,7 @@ interface PackageReportOptions {
   readonly tool?: string;
   readonly publishConfig?: boolean;
   readonly entriesOnly?: boolean;
+  readonly uniqueNames?: boolean;
 }
 
 ### build/index.d.ts#PackageResult
@@ -257,6 +259,7 @@ interface ReportOptions {
   readonly manifest?: Manifest;
   readonly tool?: string;
   readonly entriesOnly?: boolean;
+  readonly uniqueNames?: boolean;
 }
 
 ### build/index.d.ts#RunOptions

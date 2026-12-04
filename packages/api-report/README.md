@@ -23,7 +23,7 @@ A bundler gives a shared chunk a hash in its name, for example `build/html-o5bDH
 The label is for the report only: it is not a file of the package. Two limits apply:
 
 - A hash of small letters and hyphens only reads as a word, so it stays in the report until the next build. This occurs in approximately 1 of 1,000 builds of a chunk.
-- A bundler can add a number to a local name, for example `Options$1`. The report keeps that name, so a change of that number changes the report.
+- A bundler can add a number to a local name, for example `Options$1`. The report keeps that name, so a change of that number changes the report. The field `uniqueNames` makes such a name an error. Refer to [A name with a number](#a-name-with-a-number).
 
 ### A report with no chunk
 
@@ -41,6 +41,20 @@ To correct the error, do one of these steps:
 - Change the config of the bundler, so that it puts each declaration in the declaration file of an entry.
 
 The check also examines a namespace export (`export * as ns`) and the ambient declarations. The field applies to each package of the run. A package that `tsc` builds has a declaration file for each module, so it fails when an entry exports a name from a different module. The default is `false`, and the report does not change.
+
+### A name with a number
+
+When two declarations of one file have the same name, the bundler adds `$` and a number to one name. A global name, for example the type `Pick`, also counts. Thus an export `Pick` in a file that uses the global type `Pick` becomes `Pick$1`.
+
+The number changes when the file changes. Then the report changes, and the API does not. An export with the name of a global type also hides that type in each module that imports the export.
+
+With `uniqueNames`, `check` and `update` fail for a package when a declaration of its report has such a name. The error names the package, each file (its label) and each declaration with its export.
+
+```text
+packages/lib: The report of lib has declarations that the bundler renamed with $ and a number (the option uniqueNames): build/index.d.mts (Pick$1 as Pick). A different declaration or a global name in the same file has the same name. Give each declaration a name of its own.
+```
+
+To correct the error, rename the declaration. No other declaration of the file and no global name can have the new name. The check examines the declarations of the report, not the names in their text. The default is `false`, and the report does not change.
 
 ## Use
 
@@ -79,6 +93,7 @@ In GitHub Actions, `check` also writes the diff to the summary of the run (`GITH
 | `--include-private` | Each private package also gets a report. |
 | `--no-publish-config` | The tool reads the fields of `package.json` without `publishConfig`. |
 | `--entries-only` | A declaration that is not in the declaration file of an entry is an error. Refer to [A report with no chunk](#a-report-with-no-chunk). |
+| `--unique-names` | A declaration that the bundler renamed with `$` and a number is an error. Refer to [A name with a number](#a-name-with-a-number). |
 | `<package folder>` | Only these packages. A named private package also gets a report. |
 
 ## Configuration
@@ -92,6 +107,7 @@ The field `apiReport` of the root `package.json` sets the defaults. The options 
 | `includePrivate` | `false` | Each private package also gets a report. |
 | `publishConfig` | `true` | The fields of `publishConfig` replace the fields of the source. |
 | `entriesOnly` | `false` | A declaration that is not in the declaration file of an entry, for example a declaration in a chunk, is an error. Refer to [A report with no chunk](#a-report-with-no-chunk). |
+| `uniqueNames` | `false` | A declaration that the bundler renamed with `$` and a number, for example `Pick$1`, is an error. Refer to [A name with a number](#a-name-with-a-number). |
 | `tool` | `api-report` | The command that the header of each report names. |
 | `pages` | none | The pages of an API. See [A page of the API](#a-page-of-the-api). |
 

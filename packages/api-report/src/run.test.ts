@@ -91,6 +91,11 @@ describe("the configuration", () => {
     expect(() => readConfig(fixture({ "package.json": { apiReport: { reports: "x" } } }))).toThrow(/unknown fields: reports/);
   });
 
+  it("reads the field uniqueNames, and refuses a value that is not a boolean", () => {
+    expect(readConfig(fixture({ "package.json": { apiReport: { uniqueNames: true } } }))).toEqual({ uniqueNames: true });
+    expect(() => readConfig(fixture({ "package.json": { apiReport: { uniqueNames: "yes" } } }))).toThrow("apiReport.uniqueNames must be true or false.");
+  });
+
   it("reads the field entriesOnly, and refuses a value that is not a boolean", () => {
     expect(readConfig(fixture({ "package.json": { apiReport: { entriesOnly: true } } }))).toEqual({ entriesOnly: true });
     expect(readConfig(fixture({ "package.json": { apiReport: { entriesOnly: false } } }))).toEqual({ entriesOnly: false });
@@ -435,5 +440,36 @@ describe("the bin", () => {
     const result = spawnSync(process.execPath, [bin, "update"], { cwd: root, encoding: "utf8" });
     expect(result.status, result.stdout + result.stderr).toBe(0);
     expect(spawnSync(process.execPath, [bin, "check"], { cwd: root, encoding: "utf8" }).status).toBe(0);
+  });
+});
+
+describe("the option uniqueNames", () => {
+  /** A workspace with one package. Its entry exports a declaration that the bundler renamed. */
+  const root = (rootManifest: Record<string, unknown> = {}): string =>
+    fixture({
+      "package.json": { name: "root", private: true, ...rootManifest },
+      "pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
+      "packages/lib/package.json": { name: "lib", exports: { ".": { types: "./build/index.d.mts" } } },
+      "packages/lib/build/index.d.mts": "interface Pick$1 {\n    readonly id: string;\n}\nexport { type Pick$1 as Pick };\n",
+    });
+  const error = "packages/lib: The report of lib has declarations that the bundler renamed with $ and a number (the option uniqueNames): build/index.d.mts (Pick$1 as Pick).";
+
+  it("fails check and update with the field, and update writes no report", () => {
+    const dir = root({ apiReport: { uniqueNames: true } });
+    for (const mode of ["check", "update"]) {
+      const result = cli(dir, [mode]);
+      expect(result.code, mode).toBe(1);
+      expect(result.stdout, mode).toContain(error);
+      expect(existsSync(join(dir, "packages/lib", REPORT_FILE)), mode).toBe(false);
+    }
+  });
+
+  it("fails with the flag --unique-names also when the report is current", () => {
+    const dir = root();
+    expect(cli(dir, ["update"]).code).toBe(0);
+    expect(cli(dir, ["check"]).code).toBe(0);
+    const check = cli(dir, ["check", "--unique-names"]);
+    expect(check.code).toBe(1);
+    expect(check.stdout).toContain(error);
   });
 });

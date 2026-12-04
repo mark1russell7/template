@@ -11,7 +11,8 @@
  * A bundler gives a shared chunk a hash in its name, and the hash changes with the bundler and with
  * private code. The report gives each such file a label without the hash, so an update of a tool does
  * not change the report. A changed declaration in a chunk still changes the report. With the option
- * `entriesOnly`, a declaration in a chunk is an error.
+ * `entriesOnly`, a declaration in a chunk is an error. With the option `uniqueNames`, a declaration
+ * that the bundler renamed with `$` and a number is an error.
  *
  * The heading of an entry does not give a count of names. Two pull requests that each add a name
  * change different lines, so they do not conflict on a count.
@@ -38,24 +39,51 @@ export interface ReportOptions {
    * different file, for example a chunk of a bundler, is an error. The default is false.
    */
   readonly entriesOnly?: boolean;
+  /**
+   * When true, a declaration that the bundler renamed with `$` and a number, for example `Pick$1`, is an
+   * error. The bundler adds the number when a different declaration or a global name in the same file
+   * has the same name. The default is false.
+   */
+  readonly uniqueNames?: boolean;
 }
 
-/** The most names of one file in the error of the option `entriesOnly`. */
+/** The most names of one file in an error of the options `entriesOnly` and `uniqueNames`. */
 const SHOWN_NAMES = 3;
 
+/** A name that the bundler changed: the name, `$` and a number. */
+const NUMBERED_NAME = /\$\d+$/;
+
+/** This function gives the list of the files of an error, each with its first names, by the label of the file. */
+function filesWithNames(files: ReadonlyMap<string, ReadonlySet<string>>): string {
+  return [...files]
+    .sort(([a], [b]) => byCode(a, b))
+    .map(([file, names]) => {
+      const sorted = [...names].sort(byCode);
+      const more = sorted.length - SHOWN_NAMES;
+      return `${file} (${sorted.slice(0, SHOWN_NAMES).join(", ")}${more > 0 ? ` and ${more} more` : ""})`;
+    })
+    .join(", ");
+}
+
 /**
- * This function gives the error of the option `entriesOnly`. `outside` has the names of each file that
- * is not the declaration file of an entry, by the label of the file.
+ * This function gives the text of the error of the option `entriesOnly`. `outside` has the names of each
+ * file that is not the declaration file of an entry, by the label of the file.
  */
-function entriesOnlyError(packageName: string, outside: ReadonlyMap<string, ReadonlySet<string>>): Error {
-  const files = [...outside].sort(([a], [b]) => byCode(a, b)).map(([file, names]) => {
-    const sorted = [...names].sort(byCode);
-    const more = sorted.length - SHOWN_NAMES;
-    return `${file} (${sorted.slice(0, SHOWN_NAMES).join(", ")}${more > 0 ? ` and ${more} more` : ""})`;
-  });
-  return new Error(
-    `The report of ${packageName} has declarations in files that are not the declaration file of an entry (the option entriesOnly): ${files.join(", ")}. ` +
-      "Export each name from an entry of the exports field, or change the config of the bundler.",
+function entriesOnlyText(packageName: string, outside: ReadonlyMap<string, ReadonlySet<string>>): string {
+  return (
+    `The report of ${packageName} has declarations in files that are not the declaration file of an entry (the option entriesOnly): ${filesWithNames(outside)}. ` +
+    "Export each name from an entry of the exports field, or change the config of the bundler."
+  );
+}
+
+/**
+ * This function gives the text of the error of the option `uniqueNames`. `numbered` has each renamed
+ * declaration and its export, by the label of the file.
+ */
+function uniqueNamesText(packageName: string, numbered: ReadonlyMap<string, ReadonlySet<string>>): string {
+  return (
+    `The report of ${packageName} has declarations that the bundler renamed with $ and a number (the option uniqueNames): ${filesWithNames(numbered)}. ` +
+    "A different declaration or a global name in the same file has the same name. Give each declaration a name of its own."
   );
 }
 
@@ -279,6 +307,7 @@ export interface DocumentedReport {
  * This function gives the report of `apiReport`, and the doc comment of each declaration of the report.
  *
  * @throws Error when the option `entriesOnly` is true, and a declaration is not in the declaration file of an entry
+ * @throws Error when the option `uniqueNames` is true, and the bundler renamed a declaration with `$` and a number
  */
 export function documentedReport(packageName: string, root: string, entries: readonly Entry[], options: ReportOptions = {}): DocumentedReport {
   const manifest = options.manifest ?? {};
@@ -294,6 +323,14 @@ export function documentedReport(packageName: string, root: string, entries: rea
     if (options.entriesOnly !== true || entrySet.has(file)) return;
     const shown = path(file);
     outside.set(shown, (outside.get(shown) ?? new Set()).add(name));
+  };
+  /** The declarations of the report that the bundler renamed with a number, by the label of the file. */
+  const numbered = new Map<string, Set<string>>();
+  /** This function keeps a renamed declaration and the name of its export, for the option `uniqueNames`. */
+  const noteNumbered = (file: string, local: string, exported: string): void => {
+    if (options.uniqueNames !== true || !NUMBERED_NAME.test(local)) return;
+    const shown = path(file);
+    numbered.set(shown, (numbered.get(shown) ?? new Set()).add(`${local} as ${exported}`));
   };
   /** This function replaces the name of each chunk in a text with its label: a declaration can name a chunk in `import("./x")`. */
   const plain = (text: string): string => {
@@ -316,8 +353,10 @@ export function documentedReport(packageName: string, root: string, entries: rea
       const key = keyOf(binding);
       const isType = typeOnly || binding.typeOnly;
       lines.push(`${isType ? "type " : ""}${prefix}${name}: ${key}${binding.kind === "declaration" ? "" : ` (${binding.kind})`}`);
-      if (binding.kind === "declaration") noteOutside(binding.file, binding.local);
-      else if (binding.kind === "namespace") noteOutside(binding.file, `* as ${prefix}${name}`);
+      if (binding.kind === "declaration") {
+        noteOutside(binding.file, binding.local);
+        noteNumbered(binding.file, binding.local, `${prefix}${name}`);
+      } else if (binding.kind === "namespace") noteOutside(binding.file, `* as ${prefix}${name}`);
       if (binding.kind === "declaration" && !declarations.has(key)) {
         const info = reader.info(binding.file);
         declarations.set(key, plain((info.locals.get(binding.local) ?? []).join("\n")));
@@ -365,7 +404,8 @@ export function documentedReport(packageName: string, root: string, entries: rea
     lines.push("", "## Declarations");
     for (const key of [...declarations.keys()].sort(byCode)) lines.push("", `### ${key}`, declarations.get(key) ?? "");
   }
-  if (outside.size > 0) throw entriesOnlyError(packageName, outside);
+  const faults = [...(outside.size > 0 ? [entriesOnlyText(packageName, outside)] : []), ...(numbered.size > 0 ? [uniqueNamesText(packageName, numbered)] : [])];
+  if (faults.length > 0) throw new Error(faults.join(" "));
   return { packageName, text: `${lines.join("\n")}\n`, docs };
 }
 
@@ -377,6 +417,8 @@ export interface PackageReportOptions {
   readonly publishConfig?: boolean;
   /** When true, each declaration of the report is in the declaration file of an entry. Refer to `ReportOptions`. The default is false. */
   readonly entriesOnly?: boolean;
+  /** When true, a declaration that the bundler renamed with `$` and a number is an error. Refer to `ReportOptions`. The default is false. */
+  readonly uniqueNames?: boolean;
 }
 
 /** This function gives the report of the package in the folder `dir`. */
@@ -393,5 +435,6 @@ export function documentedPackageReport(dir: string, options: PackageReportOptio
     manifest,
     ...(options.tool === undefined ? {} : { tool: options.tool }),
     ...(options.entriesOnly === undefined ? {} : { entriesOnly: options.entriesOnly }),
+    ...(options.uniqueNames === undefined ? {} : { uniqueNames: options.uniqueNames }),
   });
 }
