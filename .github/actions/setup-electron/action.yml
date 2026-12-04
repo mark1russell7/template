@@ -1,0 +1,86 @@
+name: setup-electron
+description: >-
+  Installs the Electron binary of the package electron of a folder, before the first start of electron. The zip comes
+  from a cache, or from the download of @electron/get with more tries. Electron 45 and later download the binary at
+  their first start, so without this step each run downloads approximately 100 MB in the step that starts the app.
+inputs:
+  working-directory:
+    description: The folder where Node.js finds the package electron, for example the folder of the app.
+    default: .
+  attempts:
+    description: The number of tries of the download, a whole number of 1 or more.
+    default: "2"
+outputs:
+  version:
+    description: The Electron version.
+    value: ${{ steps.plan.outputs.version }}
+  cache-hit:
+    description: '"true" when the zip came from the cache.'
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      name: The Electron version
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        [[ "$ATTEMPTS" =~ ^[1-9][0-9]*$ ]] || { echo "::error::The input attempts is \"$ATTEMPTS\", not a whole number of 1 or more."; exit 1; }
+        version=$(node -p 'require("electron/package.json").version') || { echo "::error::Node.js does not find the package electron from $PWD."; exit 1; }
+        install=$(node -p 'require.resolve("electron/install.js")') || { echo "::error::The package electron $version has no install.js."; exit 1; }
+        # One cache folder on each OS, so that the cache path is the same everywhere. A later start of electron reads the
+        # same folder through the environment.
+        cache="$HOME/.cache/setup-electron"
+        echo "electron_config_cache=$cache" >> "$GITHUB_ENV"
+        {
+          echo "version=$version"
+          echo "install=$install"
+          echo "cache=$cache"
+        } >> "$GITHUB_OUTPUT"
+    # A restore and a save in place of actions/cache, so that the action has no post step, as setup-cue.
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.cache }}
+        key: setup-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.version }}
+    - name: Install the Electron binary
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSION: ${{ steps.plan.outputs.version }}
+        INSTALL: ${{ steps.plan.outputs.install }}
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        # On 2026-12-04 a download of Electron failed at once with "TypeError: fetch failed", and a second run passed.
+        # Thus each failed try waits 15 s, and the next try starts. @electron/get checks the sha256 of the zip with the
+        # checksums of the package, also for a zip from the cache. A zip of the cache that fails the check is downloaded again.
+        if [ "$HIT" = true ]; then
+          echo "setup-electron: Electron $VERSION comes from the cache." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "setup-electron: Electron $VERSION is not in the cache, so it is downloaded." >> "$GITHUB_STEP_SUMMARY"
+        fi
+        try=1
+        until node "$INSTALL"; do
+          if [ "$try" -ge "$ATTEMPTS" ]; then
+            echo "::error::The install of Electron $VERSION failed $try times."
+            exit 1
+          fi
+          echo "::warning::Try $try of $ATTEMPTS of the install of Electron $VERSION failed. The next try starts in 15 s."
+          try=$((try + 1))
+          sleep 15
+        done
+        # The package gives the path of the binary. A missing binary makes the package download it again, so the step
+        # checks the file before it uses the package.
+        name=$(cat "$(dirname "$INSTALL")/path.txt")
+        binary="$(dirname "$INSTALL")/dist/$name"
+        [ -x "$binary" ] || { echo "::error::The install of Electron $VERSION gave no binary at $binary."; exit 1; }
+        echo "Electron $VERSION: $binary (try $try)"
+    # Only a zip of a passed install goes into the cache
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.cache }}
+        key: setup-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.version }}
