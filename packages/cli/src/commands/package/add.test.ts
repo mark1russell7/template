@@ -64,10 +64,10 @@ describe("writePackage", () => {
     expect(existsSync(join(written.dir, "vitest.config.ts"))).toBe(true);
   });
 
-  it("writes the three processes of the preset electron, and allows the install script of electron", async () => {
+  it("writes the three processes of the preset electron, and allows no install script", async () => {
     const root = repo();
     const written = await writePackage(root, "desktop", "electron", cli);
-    expect(written).toMatchObject({ name: "@demo/desktop", allowed: ["electron"] });
+    expect(written).toMatchObject({ name: "@demo/desktop", allowed: [] });
     expect(written.install).toEqual(["pnpm add --filter=@demo/desktop @mark1russell7/text", "pnpm add -D --filter=@demo/desktop electron tsdown"]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["main"]).toBe("./src/index.ts");
@@ -78,12 +78,8 @@ describe("writePackage", () => {
     // The page gets no Electron API: only the preload script imports electron, and it gives the page a port
     expect(readFileSync(join(written.dir, "src", "page.ts"), "utf8")).not.toContain("electron");
     expect(readFileSync(join(written.dir, "src", "preload.ts"), "utf8")).not.toContain("contextBridge");
-    const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
-    expect(workspace).toContain("allowBuilds:\n  # electron: its install script");
-    expect(workspace).toContain("  electron: true\n");
-    // A second package keeps the entry, and adds no second one
-    expect((await writePackage(root, "desktop-two", "electron", cli)).allowed).toEqual([]);
-    expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).toBe(workspace);
+    // Electron 45 and later have no install script: the binary downloads at the first start. So the preset allows no build
+    expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).not.toContain("electron");
   });
 
   it("writes the telemetry entry of the presets vite and react, on the ranges of the telemetry of the CLI", async () => {

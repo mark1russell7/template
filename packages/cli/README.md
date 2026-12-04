@@ -86,7 +86,7 @@ The preset `electron` makes a desktop app on [Electron](https://www.electronjs.o
 - The page has no Node.js and operates in a sandbox. The preload script is isolated from it.
 - `pnpm start` builds the app and opens it. With `PAGE_URL`, the window shows a page server, for example Vite in development.
 - `pnpm smoke` opens the app and stops with 0 after the page sends its first message. The CI job `presets` starts it on a virtual display.
-- pnpm starts the install script of a package only when `allowBuilds` of `pnpm-workspace.yaml` names it. The script of `electron` downloads the Electron binary, so the CLI adds `electron` to `allowBuilds` before the install.
+- Electron 45 and later have no install script. The binary downloads at the first start of `electron`. In CI, the action `setup-electron` installs it from a cache before the first start.
 
 - The files of each preset are in `src/presets/<preset>/`. The CLI replaces `{{name}}`, `{{scope}}` and `{{package}}` in them, and it removes the end `.tmpl` of a file name.
 - The job `presets` of the CI makes a package of each preset. The package must pass its typecheck and its tests.

@@ -301,7 +301,6 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     install: { dependencies: ["@mark1russell7/text"], devDependencies: ["electron", "tsdown"] },
     scripts: { build: "tsdown", start: "tsdown && electron build/main/main.js", smoke: "tsdown && electron build/main/main.js --smoke" },
     files: "electron",
-    allowBuilds: { electron: "electron: its install script downloads the Electron binary (the preset electron)." },
   },
 };
 
