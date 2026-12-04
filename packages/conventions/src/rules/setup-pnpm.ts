@@ -63,7 +63,7 @@ export const setupPnpm: Rule = {
   title: "pnpm comes from the shared action `setup-pnpm`, not from a step `pnpm/action-setup` or a global npm install in a workflow.",
   reason:
     "A fetch of pnpm stalls at times, and the pnpm that an install gives does not always start. On 2026-12-02 a stalled fetch (EIDLETIMEOUT) failed the memory probe of layout-contract, and a pnpm that did not start failed the CI of wirelab. On 2026-12-03 one failed install made the weekly site run of packing red, and its 323 other jobs passed.",
-  fix: 'Use the step `uses: mark1russell7/template/.github/actions/setup-pnpm@<commit>` in place of `pnpm/action-setup`. The action reads the version from the field `packageManager` of `package.json`: move a `with: version` to that field. The input `package_json_file` becomes `package-json-file`. In place of `run_install`, add the step `run: pnpm install --frozen-lockfile`.',
+  fix: 'Use the step `uses: mark1russell7/template/.github/actions/setup-pnpm@<commit>` in place of `pnpm/action-setup`. The action reads the version from the field `packageManager` of `package.json`: move a `with: version` to that field. The input `package_json_file` becomes `package-json-file`. In place of `run_install`, add the step `uses: mark1russell7/template/.github/actions/pnpm-install@<commit>`.',
   sources: [
     { repo: "layout-contract", rule: "memory-probe", doc: "run 46775736537 (2026-12-02): the pnpm self-install stalled with EIDLETIMEOUT from the npm registry" },
     { repo: "wirelab", rule: "ci", doc: "run 46857465050 (2026-12-02): the install passed after 3 minutes, but its pnpm did not start, and setup-node failed" },

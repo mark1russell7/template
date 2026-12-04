@@ -246,6 +246,7 @@ pathsOf: build/index.d.ts#pathsOf
 pinnedGitDeps: build/index.d.ts#pinnedGitDeps
 pipeFails: build/index.d.ts#pipeFails
 playwrightInstall: build/index.d.ts#playwrightInstall
+pnpmInstall: build/index.d.ts#pnpmInstall
 pnpmYamlParses: build/index.d.ts#pnpmYamlParses
 prPathFilters: build/index.d.ts#prPathFilters
 prePush: build/index.d.ts#prePush
@@ -1408,6 +1409,9 @@ export declare const pipeFails: Rule;
 
 ### build/index.d.ts#playwrightInstall
 export declare const playwrightInstall: Rule;
+
+### build/index.d.ts#pnpmInstall
+export declare const pnpmInstall: Rule;
 
 ### build/index.d.ts#pnpmYamlParses
 export declare const pnpmYamlParses: Rule;
