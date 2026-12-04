@@ -6,15 +6,11 @@
  */
 import { Children, isValidElement, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { withoutEndSlash } from "@mark1russell7/files/url-path";
+import { classNames } from "@mark1russell7/text/class-names";
 import { followingTheme, type Theme } from "../chrome.ts";
 import type { ContentPage, SidebarItem, TocEntry } from "./content.ts";
 import { useContentRegistry, useSiteLinks, useTheme } from "./providers.tsx";
 import { themeLabel } from "./theme.ts";
-
-/** This function joins class names, and drops the empty names. */
-function classes(...names: readonly (string | false | undefined)[]): string {
-  return names.filter(Boolean).join(" ");
-}
 
 /**
  * The kinds of a callout. They are the labels of ASD-STE100:
@@ -247,7 +243,7 @@ export function SectionSidebar<M>({ label, items, className }: SectionSidebarPro
   // The list closes after the reader goes to a page.
   useEffect(() => setOpen(false), [path]);
   return (
-    <nav className={classes("sp-sidebar", className)} aria-label={`${label} pages`}>
+    <nav className={classNames("sp-sidebar", className)} aria-label={`${label} pages`}>
       <button type="button" className="sp-sidebar__toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>
         {open ? `Hide the ${label} pages` : `Show the ${label} pages`}
       </button>
@@ -286,7 +282,7 @@ export interface TableOfContentsProps {
 export function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement {
   const headingId = useId();
   return (
-    <nav className={classes("sp-toc", className)} aria-labelledby={headingId}>
+    <nav className={classNames("sp-toc", className)} aria-labelledby={headingId}>
       <p id={headingId} className="sp-toc__title">
         On this page
       </p>
