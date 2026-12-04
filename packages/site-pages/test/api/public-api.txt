@@ -892,6 +892,7 @@ export interface SiteConfig {
   readonly "site-check-widths": string;
   readonly "site-check-probe": string;
   readonly "site-check-bare-errors": string;
+  readonly "site-check-wide-font": string;
   readonly "site-check-playwright": string;
   readonly "playwright-browsers": string;
   readonly "playwright-command": string;

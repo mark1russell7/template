@@ -161,6 +161,23 @@ By default, the check only reports each text, and the view does not fail. The lo
 
 The option `--bare-errors fail` or `--bare-errors report` overrides the field. In `reusable-pages.yml`, the key `site-check-bare-errors` of `.github/site.json` gives the option. A repository with one package uses the key: the field changes the `package.json` of its npm release. Turn the failure on when the report of the site gives no text.
 
+### Pages that fit only by the width of their fonts
+
+A page can fit a phone in the fonts of one computer and not in the fonts of another. A long word in a card fits 360 px in Arial, and the wider DejaVu Sans of a Linux computer pushes the page past the edge. The check finds this class of page on each computer:
+
+- After the measure of a view, the check gives each element of text a wide font: Verdana, else DejaVu Sans. Both are approximately 10 % wider than Arial.
+- Monospace fonts and icon fonts keep their own font. A code block keeps its columns, and an icon keeps its ligature.
+- The check measures the view again. A width problem that shows only in the wide font is a page that fits by the width of its font, not by its layout.
+- The pass is in the first scheme only, not in an offline view, and only when the view fits in its own fonts. The screenshot shows the page in its own fonts.
+
+By default, the check only reports each problem, and the view does not fail. The log, `summary.md` and `report.json` (the field `wideFont` of a view) give the problems. To make each problem fail its view, set the field `sitePages.wideFont` to `"fail"`:
+
+```json
+{ "sitePages": { "wideFont": "fail" } }
+```
+
+The value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
+
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.

@@ -6,8 +6,7 @@
  * also a text that shows for a short time only. `BARE_ERRORS` reads what it found. A repository turns the failure on with the
  * field `sitePages.bareErrors` of its package.json, or with `--bare-errors fail`. Until then the check reports the texts only.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readModeField } from "./mode-field.ts";
 
 /** `fail`: a bare error text fails the view. `report`: the check reports the text, and the view does not fail. */
 export type BareErrorMode = "fail" | "report";
@@ -85,14 +84,5 @@ export function bareErrorProblem(entry: string): string {
  * `report`. A field with another value gives an Error.
  */
 export function readBareErrorMode(cwd: string): BareErrorMode | Error {
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-  } catch {
-    return "report";
-  }
-  const pages = typeof manifest === "object" && manifest !== null ? (manifest as { sitePages?: unknown }).sitePages : undefined;
-  const value = typeof pages === "object" && pages !== null ? (pages as { bareErrors?: unknown }).bareErrors : undefined;
-  if (value === undefined) return "report";
-  return BARE_ERROR_MODES.includes(value as BareErrorMode) ? (value as BareErrorMode) : new Error(`the field sitePages.bareErrors of package.json must be fail or report, not ${JSON.stringify(value)}`);
+  return readModeField(cwd, "bareErrors", BARE_ERROR_MODES, "report");
 }

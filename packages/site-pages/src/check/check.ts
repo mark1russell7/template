@@ -19,6 +19,7 @@ import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
+import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
 export const PHONE_WIDTH = 768;
@@ -77,6 +78,11 @@ export interface CheckOptions {
    * default, gives the text in `bareErrors` of the view, and the view does not fail.
    */
   bareErrors?: BareErrorMode | undefined;
+  /**
+   * What a width problem that shows only in a wide font does (`wide-font.ts`). `fail` fails the view. `report`, the default, gives
+   * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass.
+   */
+  wideFont?: WideFontMode | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -140,6 +146,8 @@ export interface ViewResult {
   offline?: boolean | undefined;
   /** Each text with the shape of an error that the view showed outside an error view, with its element. */
   bareErrors?: string[] | undefined;
+  /** The width problems of the view in a wide font, when the view has none in its own fonts (`WIDE_FONT`). */
+  wideFont?: string[] | undefined;
 }
 
 /** The result of `checkSite`. */
@@ -166,6 +174,19 @@ export function cutProblems(cuts: readonly Cut[], width: number): string[] {
     if (width < PHONE_WIDTH) return [`${what} goes out of view at ${width} px: ${widths(cut)}. Make ${cut.kind === "code" ? "the lines" : "the table"} fit, give the box the class scroll-cue, or add data-overflow-ok to the box.`];
     return [];
   });
+}
+
+/**
+ * This function gives the width problems of a measure of a view with the given width. The problems are a page that is too
+ * wide, an element past the right edge, a text area that hides text, and cuts (`cutProblems`).
+ */
+export function widthProblems(measure: Measure, width: number): string[] {
+  // The screen width, not innerWidth: a phone browser can zoom out a page that is too wide.
+  const problems = measure.scrollWidth > width ? [`the page is wider than the screen: ${measure.scrollWidth} > ${width}`] : [];
+  for (const past of measure.past) problems.push(`past the right edge: ${past}`);
+  for (const clipped of measure.clipped) problems.push(`a text area hides its text: ${clipped}`);
+  problems.push(...cutProblems(measure.cut, width));
+  return problems;
 }
 
 /** A code block or a table that goes out of view on a phone with no scroll cue that shows. */
@@ -335,13 +356,18 @@ function viewLine(view: ViewResult): string {
   const probe = view.probe ? ` probe ${view.probe.filter((c) => c.ok).length}/${view.probe.length}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = reportedOnly(view).map((entry) => `\n  ~ report only: ${bareErrorProblem(entry)}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem)].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${probe}${problems}${notes}`;
 }
 
 /** The bare error texts of a view that are not problems of the view: the mode is report. */
 function reportedOnly(view: ViewResult): string[] {
   return (view.bareErrors ?? []).filter((entry) => !view.problems.includes(bareErrorProblem(entry)));
+}
+
+/** The width problems in a wide font of a view that are not problems of the view: the mode is report. */
+function wideReportedOnly(view: ViewResult): string[] {
+  return (view.wideFont ?? []).filter((entry) => !view.problems.includes(wideFontProblem(entry)));
 }
 
 /**
@@ -509,11 +535,8 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     if (pattern !== "") other = new RegExp(pattern);
     const measure = await page.evaluate<Measure>(MEASURE);
     view.measure = measure;
-    // The screen width, not innerWidth: a phone browser can zoom out a page that is too wide.
-    if (measure.scrollWidth > width) view.problems.push(`the page is wider than the screen: ${measure.scrollWidth} > ${width}`);
-    for (const past of measure.past) view.problems.push(`past the right edge: ${past}`);
-    for (const clipped of measure.clipped) view.problems.push(`a text area hides its text: ${clipped}`);
-    view.problems.push(...cutProblems(measure.cut, width));
+    const fits = widthProblems(measure, width);
+    view.problems.push(...fits);
     if (measure.text === 0) view.problems.push("the page shows no text");
     if (options.shots) {
       const file = join(options.shots, `${pageSlug(path)}-${width}-${scheme}${input.offline === true ? "-offline" : ""}.png`);
@@ -533,6 +556,17 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     if (bare.length > 0) {
       view.bareErrors = bare;
       if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+    }
+    // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
+    // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
+    const wideMode = options.wideFont ?? "report";
+    if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+      await page.evaluate<number>(WIDE_FONT);
+      const wide = widthProblems(await page.evaluate<Measure>(MEASURE), width);
+      if (wide.length > 0) {
+        view.wideFont = wide;
+        if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+      }
     }
   } catch (error) {
     hung = error instanceof NoReplyError;
@@ -581,6 +615,15 @@ export function summary(result: CheckResult): string {
       `${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`,
       "",
       ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
+  if (wide.length > 0) {
+    lines.push(
+      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`,
+      "",
+      ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
     );
   }
@@ -661,6 +704,10 @@ Options:
   --bare-errors <mode> fail: an error text outside an error view fails the view. report: the
                        check reports it only. Default: the field sitePages.bareErrors of the
                        package.json in the working folder, else report.
+  --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
+                       DejaVu Sans) fails. report: the check reports it only. off: no such pass.
+                       Default: the field sitePages.wideFont of the package.json in the working
+                       folder, else report.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
@@ -692,6 +739,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         budget: { type: "string", multiple: true },
         header: { type: "string", multiple: true },
         "bare-errors": { type: "string" },
+        "wide-font": { type: "string" },
         help: { type: "boolean" },
       },
     }));
@@ -794,6 +842,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const bareErrors = text("bare-errors") ?? readBareErrorMode(io.cwd);
   if (bareErrors instanceof Error) return usage(bareErrors.message);
   if (!BARE_ERROR_MODES.includes(bareErrors as BareErrorMode)) return usage(`--bare-errors must be fail or report, not "${bareErrors}"`);
+  const wideFont = text("wide-font") ?? readWideFontMode(io.cwd);
+  if (wideFont instanceof Error) return usage(wideFont.message);
+  if (!WIDE_FONT_MODES.includes(wideFont as WideFontMode)) return usage(`--wide-font must be fail, report or off, not "${wideFont}"`);
   const shots = text("shots");
   const result = await checkSite({
     out: out === undefined ? undefined : at(out),
@@ -813,6 +864,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     budgets,
     headers,
     bareErrors: bareErrors as BareErrorMode,
+    wideFont: wideFont as WideFontMode,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;

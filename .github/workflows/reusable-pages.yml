@@ -132,6 +132,11 @@ on:
           What a text with the shape of an error outside an error view does. fail: it fails the view. report: the check reports it only. Empty reads the field sitePages.bareErrors of package.json, and no field gives report.
         type: string
         default: ""
+      site-check-wide-font:
+        description: >-
+          What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
+        type: string
+        default: ""
       site-check-playwright:
         description: The version of playwright-core whose Chromium the check uses.
         type: string
