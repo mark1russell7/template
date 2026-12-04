@@ -175,12 +175,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "files",
     title: "Paths and files on Node.js",
-    covers: "paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
+    covers: "paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
     packages: ["@mark1russell7/files"],
     repo: "mark1russell7/files",
     state: "published",
-    words: ["path", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip"],
-    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries"],
+    words: ["path", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
+    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase"],
   },
   {
     area: "backups",
@@ -484,12 +484,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "plain-text",
     title: "Plain text helpers",
-    covers: "escaping for HTML, attributes, regular expressions and Markdown, case conversion, padding and truncation, templates, English word forms (plurals, lists), the text of a thrown value (it never throws), the redaction of known secrets in a text (the raw form, the URL form and the Basic form), a printer of lines and tables to injected streams (entry /print: the output of a CLI for a person; a diagnostic goes to a log record of otel-ts), a BM25 search of a set of texts with no index server (entry /bm25), a strict base64 and base64url codec (entry /base64, planned). Escaping comes first",
+    covers: "escaping for HTML, attributes, regular expressions and Markdown, case conversion, padding and truncation, templates, English word forms (plurals, lists), the text of a thrown value (it never throws), the redaction of known secrets in a text (the raw form, the URL form and the Basic form), a printer of lines and tables to injected streams (entry /print: the output of a CLI for a person; a diagnostic goes to a log record of otel-ts), a BM25 search of a set of texts with no index server (entry /bm25), a strict base64 and base64url codec (entry /base64, planned), a class-name join (entry /class-names). Escaping comes first",
     packages: ["@mark1russell7/text"],
     repo: "mark1russell7/text",
     state: "published",
-    words: ["escape", "word search", "count", "html escape", "case", "camel case", "kebab case", "pad", "truncate", "template", "plural", "slug", "redact", "secret", "mask", "error message", "thrown value", "printer", "cli output", "status line", "console", "bm25", "text search", "full-text search", "ranking", "retrieval", "base64", "base64url", "codec"],
-    signatures: ["escapeHtml", "escapeAttribute", "escapeRegExp", "escapeMarkdown", "kebabCase", "camelCase", "pascalCase", "snakeCase", "pluralize", "redactSecrets", "errorMessage", "createPrinter", "toBase64", "fromBase64", "encodeBase64", "decodeBase64", "base64Encode", "base64Decode"],
+    words: ["escape", "word search", "count", "html escape", "case", "camel case", "kebab case", "pad", "truncate", "template", "plural", "slug", "redact", "secret", "mask", "error message", "thrown value", "printer", "cli output", "status line", "console", "bm25", "text search", "full-text search", "ranking", "retrieval", "base64", "base64url", "codec", "class names", "classnames", "cx", "clsx"],
+    signatures: ["escapeHtml", "escapeAttribute", "escapeRegExp", "escapeMarkdown", "kebabCase", "camelCase", "pascalCase", "snakeCase", "pluralize", "redactSecrets", "errorMessage", "createPrinter", "toBase64", "fromBase64", "encodeBase64", "decodeBase64", "base64Encode", "base64Decode", "classNames"],
   },
   {
     area: "guidebook",
