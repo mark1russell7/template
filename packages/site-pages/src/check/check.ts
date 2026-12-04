@@ -392,7 +392,6 @@ async function offlineReady(page: Page, home: string, timeoutMs: number): Promis
     const loaded = page.once("Page.loadEventFired", timeoutMs);
     const navigation = (await page.send("Page.navigate", { url: home })) as { errorText?: string };
     if (navigation.errorText) {
-      loaded.catch(() => {});
       return `the home page did not open before the network went off: ${navigation.errorText}`;
     }
     await loaded;
@@ -522,7 +521,6 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     const loaded = page.once("Page.loadEventFired", options.timeoutMs);
     const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string };
     if (navigation.errorText) {
-      loaded.catch(() => {});
       throw new Error(`the page did not open: ${navigation.errorText}`);
     }
     await loaded;

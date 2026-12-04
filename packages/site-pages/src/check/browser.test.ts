@@ -57,4 +57,20 @@ describe.skipIf(executable === undefined)("a call of the page with no reply", ()
     await expect(hang).rejects.toThrow("the browser did not answer Runtime.evaluate in 500 ms");
     expect(await browser.page.evaluate<number>("1 + 1")).toBe(2);
   });
+
+  it("keeps a wait for an event that rejects before its await from ending the process, and the await gets the error", async () => {
+    // The check starts the wait for Page.loadEventFired before Page.navigate. A server that answers after the limit made
+    // the wait reject first, with no handler, and Node ended the check with no report.
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", record);
+    try {
+      const wait = browser.page.once("Page.noSuchEvent", 50);
+      await new Promise((done) => setTimeout(done, 200));
+      expect(unhandled).toEqual([]);
+      await expect(wait).rejects.toThrow("no Page.noSuchEvent after 50 ms");
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
 });

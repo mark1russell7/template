@@ -96,7 +96,10 @@ export interface Page {
   send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<Record<string, unknown>>;
   /** This function calls the listener on each event of the method, also on the events of the attached targets. */
   on(method: string, listener: Listener): void;
-  /** This function calls the listener on the next event of the method, or rejects after `ms`. */
+  /**
+   * This function calls the listener on the next event of the method, or rejects after `ms`. A rejection that the caller
+   * does not await yet does not end the process.
+   */
   once(method: string, ms: number): Promise<Record<string, unknown>>;
   /** This function evaluates the expression in the page, and waits for a promise. */
   evaluate<T>(expression: string): Promise<T>;
@@ -240,8 +243,8 @@ async function connect(url: string, callMs: number): Promise<{ page: Page; close
         socket.send(JSON.stringify(sessionId === undefined ? { id, method, params } : { id, method, params, sessionId }));
       }),
     on: (method, listener) => listeners.set(method, [...(listeners.get(method) ?? []), listener]),
-    once: (method, ms) =>
-      new Promise((resolve, reject) => {
+    once: (method, ms) => {
+      const event = new Promise<Record<string, unknown>>((resolve, reject) => {
         const timer = setTimeout(() => {
           remove();
           reject(new Error(`no ${method} after ${ms} ms`));
@@ -253,7 +256,13 @@ async function connect(url: string, callMs: number): Promise<{ page: Page; close
         };
         const remove = () => listeners.set(method, (listeners.get(method) ?? []).filter((entry) => entry !== listener));
         page.on(method, listener);
-      }),
+      });
+      // A caller starts the wait before its command, for example Page.navigate, and awaits the wait after the command.
+      // When the command takes longer than `ms`, the wait rejects first. This handler stops that rejection from ending the
+      // process with no report. The caller still gets the error when it awaits the wait.
+      event.catch(() => undefined);
+      return event;
+    },
     evaluate: async <T>(expression: string): Promise<T> => {
       const reply = (await page.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })) as Reply;
       if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text ?? "the expression failed");
