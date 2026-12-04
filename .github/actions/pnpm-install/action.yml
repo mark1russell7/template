@@ -1,0 +1,51 @@
+name: pnpm-install
+description: >-
+  Starts "pnpm install" with a time limit on each try. When a try fails or reaches its limit, the next try starts.
+  Thus a stalled fetch from the npm registry does not hold the job until its limit. The tries need Node.js 22.18 or
+  later. With an older Node.js, the step starts one install with no limit.
+# On 2026-12-02 the downloads of two packages stayed at 0 B in client (run 46854685048) and in TinyImages (run
+# 46853586975). Each job then waited until its limit of 15 or 25 minutes. An install from the cache takes seconds:
+# in 25 runs of each of client, template, Vex, capacity and packing, the slowest install took 18 seconds.
+inputs:
+  args:
+    description: >-
+      The arguments after "pnpm install", separated by spaces. A word can be in quotes, as in a step "run", but a word
+      in quotes cannot hold a space. The default stops the install when the lockfile is not current.
+    default: --frozen-lockfile
+  working-directory:
+    description: The directory where pnpm install runs.
+    default: .
+  timeout-minutes:
+    description: The time limit of each try, in minutes (a whole number of 1 or more).
+    default: "3"
+  attempts:
+    description: The number of tries, a whole number of 1 or more.
+    default: "3"
+outputs:
+  tries:
+    description: The number of the try that passed, or the number of tries when each try failed.
+    value: ${{ steps.install.outputs.tries }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      name: pnpm install
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ARGS: ${{ inputs.args }}
+        MINUTES: ${{ inputs.timeout-minutes }}
+        ATTEMPTS: ${{ inputs.attempts }}
+        SCRIPT: ${{ github.action_path }}/install.ts
+      run: |
+        # The script of the action is TypeScript. Node.js starts a .ts file from 22.18.
+        if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          node "$SCRIPT"
+        else
+          echo "::warning title=pnpm install::Node.js $(node --version) cannot start the script of the action pnpm-install (Node.js 22.18 or later can). One install with no time limit starts."
+          # Each word of ARGS is one argument, with no glob expansion.
+          set -f
+          # shellcheck disable=SC2086
+          pnpm install $ARGS
+          echo "tries=1" >> "$GITHUB_OUTPUT"
+        fi

@@ -52,14 +52,28 @@ export interface FilteredInstall {
   readonly editable: boolean;
 }
 
-/** This function gives the selectors of the command `words` when it is a `pnpm install` with filters. */
-function selectorsOf(words: readonly ShellToken[], editable: boolean): FilteredInstall[] {
+/** One `pnpm install` of a workflow or an action: a command of the shell, or the input `args` of the action `pnpm-install`. */
+export interface InstallCommand {
+  /** The line of the word `pnpm`, or of the key `args`, from 1. */
+  readonly line: number;
+  /** The words of the command from `pnpm`, with no quotes. */
+  readonly words: readonly string[];
+  /** The value `true` marks the input `args` of a step that uses the action `pnpm-install`. */
+  readonly action: boolean;
+  /** The selector of each filter of the install. */
+  readonly selectors: readonly FilteredInstall[];
+}
+
+/** This function gives the install of the command `words`, or undefined when the command is not a `pnpm install`. */
+function installOf(words: readonly ShellToken[], editable: boolean, action: boolean): InstallCommand | undefined {
   let at = 0;
   while (at < words.length && !PNPM.test(words[at]?.text ?? "")) {
     const text = words[at]?.text ?? "";
-    if (!LAUNCHERS.has(text) && !(at > 0 && LAUNCHER_ARGUMENT.test(text)) && !/^[A-Za-z_]\w*=/.test(text)) return [];
+    if (!LAUNCHERS.has(text) && !(at > 0 && LAUNCHER_ARGUMENT.test(text)) && !/^[A-Za-z_]\w*=/.test(text)) return undefined;
     at += 1;
   }
+  const pnpm = words[at];
+  if (pnpm === undefined) return undefined;
   const args = words.slice(at + 1);
   let command: string | undefined;
   const found: FilteredInstall[] = [];
@@ -76,22 +90,84 @@ function selectorsOf(words: readonly ShellToken[], editable: boolean): FilteredI
       if (command === undefined && VALUE_OPTIONS.has(word.text)) index += 1;
     } else command ??= word.text;
   }
-  return command !== undefined && INSTALL_COMMANDS.has(command) ? found : [];
+  if (command === undefined || !INSTALL_COMMANDS.has(command)) return undefined;
+  return { line: pnpm.line + 1, words: words.slice(at).map((word) => word.text), action, selectors: found };
 }
 
-/** This function gives the selectors of each `pnpm install` with filters in the tokens of one command line. */
-function installsOf(tokens: readonly ShellToken[], editable: boolean): FilteredInstall[] {
-  const found: FilteredInstall[] = [];
+/** This function gives each `pnpm install` in the tokens of one command line. */
+function installsOf(tokens: readonly ShellToken[], editable: boolean): InstallCommand[] {
+  const found: InstallCommand[] = [];
   let words: ShellToken[] = [];
   for (const token of [...tokens, undefined]) {
     if (token !== undefined && !token.operator) {
       words.push(token);
       continue;
     }
-    found.push(...selectorsOf(words, editable));
+    const install = installOf(words, editable, false);
+    if (install !== undefined) found.push(install);
     words = [];
   }
   return found;
+}
+
+/** The value of `uses` of a step with the action `pnpm-install` of the template, pinned or in a local folder. */
+const PNPM_INSTALL_ACTION = /(?:^|\/)\.github\/actions\/pnpm-install(?:@|\/?\s*$|\/?\s+#)/;
+
+/** The place of the key of a line: its indent, also after the `- ` of a list item. */
+const keyPlace = (line: string): number => line.length - line.trimStart().replace(/^-\s+/, "").length;
+
+/**
+ * This function gives true when the key under `with` at the line `index` is an input of the action `pnpm-install`.
+ * It reads the keys of the step before and after `with`.
+ */
+function inPnpmInstallStep(lines: readonly string[], index: number): boolean {
+  const own = indentOf(lines[index] ?? "");
+  let at = index - 1;
+  while (at >= 0 && ((lines[at] ?? "").trim() === "" || indentOf(lines[at] ?? "") >= own)) at -= 1;
+  const withLine = lines[at] ?? "";
+  if (at < 0 || KEY.exec(withLine)?.[1] !== "with") return false;
+  const step = keyPlace(withLine);
+  const usesAction = (line: string): boolean => {
+    const key = KEY.exec(line);
+    return key?.[1] === "uses" && PNPM_INSTALL_ACTION.test(line.slice(key[0].length).replace(/^["']|["']\s*$/g, ""));
+  };
+  // The keys of the step before `with`, up to the `- ` of the step
+  for (let back = at; back >= 0; back -= 1) {
+    const line = lines[back] ?? "";
+    if (line.trim() === "" || indentOf(line) > step) continue;
+    if (keyPlace(line) !== step) break;
+    if (usesAction(line)) return true;
+    if (/^\s*-\s/.test(line)) break;
+  }
+  // The keys of the step after `with`, up to the next step
+  for (let next = at + 1; next < lines.length; next += 1) {
+    const line = lines[next] ?? "";
+    if (line.trim() === "" || indentOf(line) > step) continue;
+    if (indentOf(line) !== step || /^\s*-\s/.test(line)) break;
+    if (usesAction(line)) return true;
+  }
+  return false;
+}
+
+/**
+ * This function gives the install of the input `args` at the line `index`, or undefined for another key or step. The
+ * action `pnpm-install` starts `pnpm install` with the words of the input.
+ */
+function actionInstall(lines: readonly string[], index: number, key: RegExpExecArray): InstallCommand | undefined {
+  if (key[1] !== "args" || !inPnpmInstallStep(lines, index)) return undefined;
+  const line = lines[index] ?? "";
+  let from = key[0].length;
+  let to = line.length;
+  const value = line.slice(from).trimEnd();
+  const quote = value.charAt(0);
+  const quoted = (quote === '"' || quote === "'") && value.length > 1 && value.endsWith(quote);
+  if (quoted) {
+    from += 1;
+    to = from + value.length - 2;
+  }
+  const at = { line: index, start: key[0].length, end: key[0].length, operator: false };
+  const words = [{ ...at, text: "pnpm" }, { ...at, text: "install" }, ...shellTokens(line.slice(0, to), index, from).tokens.filter((token) => !token.operator)];
+  return installOf(words, !quoted, true);
 }
 
 /** This function gives the end of the block of text under the key at the line `index`. The indent of a key after `- ` is the place of the key. */
@@ -104,14 +180,14 @@ function textEnd(lines: readonly string[], index: number): number {
 }
 
 /**
- * This function gives the selector of each filtered `pnpm install` of a workflow (also `pnpm i` and
- * `pnpm --filter <selector> install`). It reads the value of each key, the lines of a block of text, and the commands
- * after `&&`, `;`, `|` and in `( )`. It reads a command that continues after a `\`. It does not read comments, or the
- * value of a key for a person or for GitHub (`name`, `if`).
+ * This function gives each `pnpm install` of a workflow or a composite action, also `pnpm i` and
+ * `pnpm --filter <selector> install`. It also gives the input `args` of each step with the action `pnpm-install`. It
+ * reads the value of each key, the lines of a block of text, and the commands after `&&`, `;`, `|` and in `( )`. It reads a command
+ * that continues after a `\`. It does not read comments, or the value of a key for a person or for GitHub (`name`, `if`).
  */
-export function filteredInstalls(text: string): FilteredInstall[] {
+export function pnpmInstallCommands(text: string): InstallCommand[] {
   const lines = workflowLines(text);
-  const found: FilteredInstall[] = [];
+  const found: InstallCommand[] = [];
   let pending: ShellToken[] = [];
   let editable = true;
   for (let index = 0; index < lines.length; index++) {
@@ -124,6 +200,11 @@ export function filteredInstalls(text: string): FilteredInstall[] {
       const value = key === null ? "" : line.slice(key[0].length).trimEnd();
       if (key !== null && TEXT_KEYS.has(key[1] ?? "")) {
         if (/^[|>]/.test(value)) index = textEnd(lines, index) - 1;
+        continue;
+      }
+      const action = key === null ? undefined : actionInstall(lines, index, key);
+      if (action !== undefined) {
+        found.push(action);
         continue;
       }
       if (key !== null) {
@@ -147,6 +228,11 @@ export function filteredInstalls(text: string): FilteredInstall[] {
   }
   found.push(...installsOf(pending, editable));
   return found;
+}
+
+/** This function gives the selector of each filtered `pnpm install` of a workflow, from {@link pnpmInstallCommands}. */
+export function filteredInstalls(text: string): FilteredInstall[] {
+  return pnpmInstallCommands(text).flatMap((install) => install.selectors);
 }
 
 /** This function gives the selector `<name>...` in the quotes of the old selector, or in double quotes. It gives undefined for a selector in another form. */

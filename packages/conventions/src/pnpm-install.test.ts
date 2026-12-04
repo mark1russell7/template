@@ -1,0 +1,142 @@
+// The rule pnpm-install on fixture repositories: the forms of a bare pnpm install, comments, quotes, names, the shared
+// action and its input args.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { runChecks, type RuleResult } from "./index.ts";
+import { filteredInstalls } from "./rules/filtered-install.ts";
+import { bareInstalls } from "./rules/pnpm-install.ts";
+
+const temp = mkdtempSync(join(tmpdir(), "conventions-pnpm-install-"));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+let fixtures = 0;
+
+const ID = "pnpm-install";
+const ACTION = "mark1russell7/template/.github/actions/pnpm-install@0000000000000000000000000000000000000000 # main";
+
+/** This function makes a git repository with the files, and gives its root. */
+function repository(files: Record<string, string>): string {
+  const root = join(temp, String(fixtures++));
+  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one", "packageManager": "pnpm@11.1.0" }\n', ...files })) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
+    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  }
+  return root;
+}
+
+function check(root: string): RuleResult {
+  const result = runChecks({ root, only: [ID], today: "2026-12-28" }).rules[0];
+  if (result === undefined) throw new Error("no result");
+  return result;
+}
+
+/** A job with the steps. */
+function workflow(...steps: string[]): string {
+  return ["on: push", "jobs:", "  a:", "    runs-on: ubuntu-latest", "    steps:", ...steps.map((step) => `      ${step}`), ""].join("\n");
+}
+
+describe("the rule pnpm-install", () => {
+  it("finds each form of a bare install, with the line of the word pnpm", () => {
+    const text = workflow(
+      "- run: pnpm install --frozen-lockfile",
+      "- run: pnpm i",
+      "- run: |",
+      "    corepack enable",
+      "    pnpm -C site install --frozen-lockfile && pnpm build",
+      "- run: CI=1 timeout 10m pnpm install",
+      '- run: pnpm --filter "@x/app..." install',
+    );
+    expect(bareInstalls(text)).toEqual([
+      { line: 6, command: "pnpm install --frozen-lockfile" },
+      { line: 7, command: "pnpm i" },
+      { line: 10, command: "pnpm -C site install --frozen-lockfile" },
+      { line: 11, command: "pnpm install" },
+      { line: 12, command: "pnpm --filter @x/app... install" },
+    ]);
+  });
+
+  it("does not read a comment, a name, a quote, another command of pnpm or the shared action", () => {
+    const text = workflow(
+      "# - run: pnpm install",
+      "- name: pnpm install",
+      "  run: |",
+      "    # pnpm install --frozen-lockfile",
+      '    echo "::error::Start pnpm install first."',
+      "    pnpm run build",
+      "    pnpm exec playwright install chromium",
+      "    pnpm add -D vitest",
+      `- uses: ${ACTION}`,
+      "  with:",
+      "    args: --frozen-lockfile",
+    );
+    expect(bareInstalls(text)).toEqual([]);
+  });
+
+  it("fails on a bare install in a workflow and in a composite action, and not in the shared action of the template", () => {
+    const action = (name: string): string => `name: ${name}\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: pnpm install --frozen-lockfile\n`;
+    const root = repository({
+      ".github/workflows/ci.yml": workflow("- uses: actions/checkout@v6", "- run: pnpm install --frozen-lockfile"),
+      ".github/actions/tools/action.yml": action("tools"),
+      ".github/actions/pnpm-install/action.yml": action("pnpm-install"),
+      "scripts/install.sh": "pnpm install\n",
+    });
+    const result = check(root);
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([
+      [".github/actions/tools/action.yml", 6],
+      [".github/workflows/ci.yml", 7],
+    ]);
+    expect(result.breaks[1]?.message).toContain('starts "pnpm install --frozen-lockfile" in a step of its own');
+    expect(result.breaks[1]?.message).toContain("the action pnpm-install of the template");
+  });
+
+  it("is a warning before its day", () => {
+    const root = repository({ ".github/workflows/ci.yml": workflow("- run: pnpm install") });
+    const result = runChecks({ root, only: [ID], today: "2026-12-27" });
+    expect(result.failed).toBe(false);
+    expect(result.rules[0]?.status).toBe("warn");
+    expect(result.rules[0]?.breaks).toHaveLength(1);
+  });
+
+  it("passes with the shared action, its local copy, or no install at all", () => {
+    const root = repository({
+      ".github/workflows/ci.yml": workflow(`- uses: ${ACTION}`, "  with:", "    args: --frozen-lockfile --prefer-offline", "- run: pnpm test"),
+      ".github/workflows/pages.yml": workflow("- uses: ./.shared-actions/.github/actions/pnpm-install"),
+    });
+    expect(check(root).status).toBe("pass");
+    expect(check(repository({})).status).toBe("pass");
+  });
+});
+
+describe("the filters in the input args of the action pnpm-install", () => {
+  it("reads a filter of the input args, with its place, after the key uses or before it", () => {
+    const after = workflow("- name: Install", `  uses: ${ACTION}`, "  with:", '    args: --frozen-lockfile --filter "@x/app"');
+    expect(filteredInstalls(after).map((install) => [install.line, install.selector, install.editable])).toEqual([[9, "@x/app", true]]);
+    const before = workflow("- with:", "    args: --filter=@x/app", `  uses: ${ACTION}`);
+    expect(filteredInstalls(before).map((install) => install.selector)).toEqual(["@x/app"]);
+    const quoted = workflow(`- uses: ${ACTION}`, "  with:", "    args: '--filter @x/app'");
+    expect(filteredInstalls(quoted).map((install) => install.editable)).toEqual([false]);
+  });
+
+  it("does not read the input args of another action, or a key args in another place", () => {
+    const text = workflow(
+      "- uses: some/action@v1",
+      "  with:",
+      "    args: --filter @x/app",
+      `- uses: ${ACTION}`,
+      "- uses: other/action@v1",
+      "  with:",
+      "    args: --filter @x/dev",
+      "- run: echo done",
+      "  env:",
+      "    args: --filter @x/web",
+    );
+    expect(filteredInstalls(text)).toEqual([]);
+  });
+});

@@ -69,6 +69,7 @@ export {
   jobLimitFloor,
   gateAfterCancel,
   playwrightInstall,
+  pnpmInstall,
   publishTextSafe,
   pushMainOnly,
   releaseFiles,
