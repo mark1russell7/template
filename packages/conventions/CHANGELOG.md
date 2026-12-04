@@ -1,5 +1,14 @@
 # @mark1russell7/conventions
 
+## 0.64.3
+
+### Patch Changes
+
+- 06a1dbe: The map row "Repository structure, CI and conventions" also covers the React kit of a docs site, the entry `/react` of `@mark1russell7/site-pages`. Its new words find it.
+- d79945b: The new rule `filtered-install` finds each `pnpm install` of a workflow with the filter `<name>` of a package that uses a workspace package. Such an install links the workspace package, but does not install its dependencies. The selector `"<name>..."` installs them too, and `conventions fix` writes it. The rule gives a warning until 2026-12-21, and a break after that day. The export `filteredInstall` is the rule.
+- 69f73f3: Add the rule `job-limit-floor`: each job of a workflow has a time limit of at least 10 minutes. The summary job and the job `changes` that the rules write also get this limit.
+- b35d7c0: The rule `shared-ci` knows the new shared action `setup-electron`. A repository that copies it gets a break, as for the other shared actions.
+
 ## 0.64.2
 
 ### Patch Changes
