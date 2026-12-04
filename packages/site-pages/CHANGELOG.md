@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.8.18
+
+### Patch Changes
+
+- 22b426e: The entry `/chrome` gets `followHash` and `hashText`. `followHash` gives the hash of the address to a listener at the load and at each change of the hash. A second link to the same page in the same tab changes only the hash. A page that reads the hash only at its load thus keeps the old view. The releases page follows each change of the hash.
+
 ## 0.8.17
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @mark1russell7/template-cli
 
+## 0.1.16
+
+### Patch Changes
+
+- 5764f0f: The preset electron adds no entry to `allowBuilds`. Electron 45 and later have no install script: the binary downloads at the first start of `electron`.
+
 ## 0.1.15
 
 ### Patch Changes
