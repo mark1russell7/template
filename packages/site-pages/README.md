@@ -804,6 +804,67 @@ The command `site-pages check --out <dir> --offline` is the gate of the offline 
 
 The option `--offline` needs `--out`, because the check stops the server of the folder to cut the network.
 
+## The static files of a docs site
+
+The root entry also has the build tools of a docs site with a React app. They make a static HTML file for each route at build time. Search engines and link previews then read each page with no JavaScript.
+
+```ts
+import { defineConfig } from "vite";
+import { chromium } from "playwright";
+import { fontPreloadPlugin, headTags, homeRoute, resolveSiteUrl, staticSitePlugin } from "@mark1russell7/site-pages";
+
+export default defineConfig({
+  plugins: [
+    fontPreloadPlugin(),
+    staticSitePlugin({
+      launch: () => chromium.launch(),
+      robots: true,
+      pages: ({ template, env }) => {
+        const site = { url: resolveSiteUrl(env["SITE_URL"], "https://owner.github.io/repo/"), name: "repo", softwareDescription: "The library.", repository: "https://github.com/owner/repo", license: "MIT" };
+        const routes = [homeRoute(template), { path: "docs", title: "Docs – repo", heading: "Docs" }];
+        return { site, routes, head: (route, { images }) => headTags(route, routes, site, { images }) };
+      },
+    }),
+  ],
+});
+```
+
+The plugin `staticSitePlugin` operates after the Vite build. It writes these files into the output folder:
+
+- `404.html`. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
+- An HTML file for each route, with its title, its description and its head tags. The browser gives the HTML of the app in the root element.
+- An Open Graph image for each route, when the function `images` of the site gives them.
+- `sitemap.xml` with each route that has no `noindex`, and `robots.txt` when `robots` is true.
+
+The package has no dependency on Playwright or Vite. The site gives the browser in `launch`, and the plugin closes it.
+
+The variable `SITE_PRERENDER` sets the mode of the browser. The words `0`, `false`, `no` and `off` give a build with no browser. The words `1`, `true`, `yes` and `on` need the browser. Each other value gives the mode of `prerenderFallback`. In the mode `auto`, a browser that does not start gives a warning and a build with no browser.
+
+The prerender answers each request of the browser from the output folder, with no server. A request to another origin stops. A page is ready when its root element has content and no element matches `loadingSelector`. A page error stops the build. A console error gives a warning.
+
+Each prerendered page keeps the colors of the dark theme. The capture changes each color of a light token to `var(<token>)`. An SVG attribute cannot hold `var()`, so a CSS rule with no specificity sets its color.
+
+| Root export | Operation |
+| --- | --- |
+| `staticSitePlugin(options)` | Makes the Vite plugin that writes the static files. |
+| `prerenderMode(value, fallback)` | Gives the mode of a value of `SITE_PRERENDER`. |
+| `prerenderRoutes(options)` | Renders each route in the browser, and gives the HTML of each page. |
+| `renderImages(browser, outDir, render)` | Renders the Open Graph images to PNG files. |
+| `answerRequest(route, outDir, baseUrl, template)` | Answers one request of the browser from the output folder. |
+| `captureScript(tokens, options)` | Gives the script that captures the root element of a page. |
+| `pageHtml(template, parts, options)` | Gives the HTML file of a route, with its head tags and its prerendered body. |
+| `colorTokens(css)`, `replaceTokenColors(text, tokens, keep)`, `colorRules(attributes, tokens)` | Read the light tokens, and change their colors to variables. |
+| `headTags(route, routes, site, options)` | Gives the canonical link, the Open Graph tags, the Twitter card, the sitemap link and the JSON-LD data. |
+| `structuredData(route, routes, site, options)`, `breadcrumbs(route, routes, site, form)` | Give the schema.org data and the breadcrumb trail of a route. |
+| `routeHtml(template, route)`, `notFoundHtml(template, title)` | Give the template with the title and the description of a route, or of the page of an unknown path. |
+| `homeRoute(template, options)`, `routeFiles(route)`, `routeKind(route)`, `sectionLabel(segment)` | Give the home route, the files of a route, the kind of a route and the label of a segment. |
+| `resolveSiteUrl(value, fallback)`, `routeUrl(siteUrl, path, options)`, `fileUrl(siteUrl, file)`, `routeHref(base, path, options)`, `normalizeBase(value)` | Give the URLs of the site, of a route and of a file, and the Vite base. |
+| `sitemapXml(pages, options)`, `robotsTxt(sitemapUrl)` | Give `sitemap.xml` and `robots.txt`. |
+| `fontPreloadPlugin(options)`, `preloadFiles(files, patterns, order)` | Add a preload link for each main font file of the bundle. |
+| `siteFonts(root, files)`, `ogFontFaces(fonts, families)`, `fitTitleScript(fit)`, `siteAddress(url)` | Give the fonts as data URLs, the font rules, the script that fits the title, and the address of an image page. |
+
+Each site keeps its own design of the images, its own routes and its own content pipeline.
+
 ## The React kit of a docs site
 
 The entry `@mark1russell7/site-pages/react` has the parts that each React docs site needs. Only this entry imports React. React is an optional peer dependency, so a site with no React does not install it.
