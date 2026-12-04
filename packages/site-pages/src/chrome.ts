@@ -101,13 +101,29 @@ export const THEMES: readonly ["auto", "light", "dark"] = ["auto", "light", "dar
 /** A theme of the page. */
 export type Theme = (typeof THEMES)[number];
 
+/** This function reads a theme from a text, for example a stored value. A value that is not `light` or `dark` gives `auto`. */
+export function parseTheme(value: string | null | undefined): Theme {
+  return value === "light" || value === "dark" ? value : "auto";
+}
+
+/** This function gives the theme after `theme` in the sequence of the clicks: auto, light, dark, then auto. */
+export function followingTheme(theme: Theme): Theme {
+  return THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? "auto";
+}
+
 /**
  * This function gives the theme of the page from the attribute `data-theme` of the `html` element.
  * Without the attribute, or with another value, the theme is `auto`.
  */
 export function currentTheme(): Theme {
-  const theme = document.documentElement.dataset["theme"];
-  return theme === "light" || theme === "dark" ? theme : "auto";
+  return parseTheme(document.documentElement.dataset["theme"]);
+}
+
+/** This function sets the attribute `data-theme` of the `html` element. The theme `auto` removes the attribute. */
+export function setThemeAttribute(theme: Theme): void {
+  const root = document.documentElement;
+  if (theme === "auto") delete root.dataset["theme"];
+  else root.dataset["theme"] = theme;
 }
 
 /**
@@ -115,9 +131,7 @@ export function currentTheme(): Theme {
  * The theme `auto` removes the attribute `data-theme` and the stored value.
  */
 export function applyTheme(theme: Theme, storageKey: string): void {
-  const root = document.documentElement;
-  if (theme === "auto") delete root.dataset["theme"];
-  else root.dataset["theme"] = theme;
+  setThemeAttribute(theme);
   try {
     if (theme === "auto") localStorage.removeItem(storageKey);
     else localStorage.setItem(storageKey, theme);
@@ -128,7 +142,7 @@ export function applyTheme(theme: Theme, storageKey: string): void {
 
 /** This function sets the next theme after the current theme (auto, light, dark, auto), and gives it. */
 export function nextTheme(storageKey: string): Theme {
-  const next = THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length] ?? "auto";
+  const next = followingTheme(currentTheme());
   applyTheme(next, storageKey);
   return next;
 }

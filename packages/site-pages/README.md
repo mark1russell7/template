@@ -787,6 +787,40 @@ The command `site-pages check --out <dir> --offline` is the gate of the offline 
 
 The option `--offline` needs `--out`, because the check stops the server of the folder to cut the network.
 
+## The React kit of a docs site
+
+The entry `@mark1russell7/site-pages/react` has the parts that each React docs site needs. Only this entry imports React. React is an optional peer dependency, so a site with no React does not install it.
+
+```tsx
+import { ContentRegistryProvider, SiteLinkProvider, ThemeProvider, createBrowserPreferenceStore } from "@mark1russell7/site-pages/react";
+import "@mark1russell7/site-pages/react.css";
+
+const store = createBrowserPreferenceStore();
+
+<ThemeProvider store={store} storageKey="my-site:theme">
+  <ContentRegistryProvider registry={registry}>
+    <SiteLinkProvider link={RouterLink} path={location.pathname}>
+      <App />
+    </SiteLinkProvider>
+  </ContentRegistryProvider>
+</ThemeProvider>;
+```
+
+| Export | What it does |
+| --- | --- |
+| `ThemeProvider`, `useTheme`, `ThemeToggle` | Keep the theme `auto`, `light` or `dark` in the store, and in the attribute `data-theme` of the root element. The themes are the themes of the entry `./chrome`. |
+| `readThemeColors`, `useThemeColors`, `seriesColor` | Give the colors of the theme as values, for a chart or a diagram. |
+| `createBrowserPreferenceStore`, `createMemoryPreferenceStore`, `PreferenceStoreProvider`, `useStoredFlag` | Keep the preferences of a reader. The browser store works when the browser blocks the storage. |
+| `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |
+| `SiteLinkProvider` | Give the link component of the router and the path of the page to the parts. The parts import no router. |
+| `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
+| `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
+| `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
+
+The stylesheet `react.css` puts each rule in the cascade layer `site-pages`, so each rule of the site wins. Each class starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
+
+The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
+
 ## The response explorer
 
 The entry `@mark1russell7/site-pages/explorer` shows a measured response in the browser. A visitor chooses a measure, varies one or two dimensions, and holds or facets the others. The view shows the measured points, the fitted curve or surface, and its held-out error in plain words. The record has the format `response-records/1` of `@mark1russell7/rigor-statistics`.
