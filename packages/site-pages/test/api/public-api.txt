@@ -186,31 +186,34 @@ writeKpi: build/chunks/freshness.d.ts#writeKpi
 
 ## ./chrome (build/chrome.d.ts): names
 
-AttributeValue: build/chrome.d.ts#AttributeValue
-BuildInfo: build/chrome.d.ts#BuildInfo
-Child: build/chrome.d.ts#Child
-Choice: build/chrome.d.ts#Choice
-CopyTextOptions: build/chrome.d.ts#CopyTextOptions
-OFFLINE_ATTRIBUTE: build/chrome.d.ts#OFFLINE_ATTRIBUTE
-OFFLINE_EVENT: build/chrome.d.ts#OFFLINE_EVENT
-OFFLINE_STATES: build/chrome.d.ts#OFFLINE_STATES
-OfflineState: build/chrome.d.ts#OfflineState
-RovingAxis: build/chrome.d.ts#RovingAxis
-Segmented: build/chrome.d.ts#Segmented
-THEMES: build/chrome.d.ts#THEMES
-Theme: build/chrome.d.ts#Theme
-applyTheme: build/chrome.d.ts#applyTheme
-byId: build/chrome.d.ts#byId
-copyText: build/chrome.d.ts#copyText
-copyToClipboard: build/chrome.d.ts#copyToClipboard
-currentTheme: build/chrome.d.ts#currentTheme
-h: build/chrome.d.ts#h
-nextTheme: build/chrome.d.ts#nextTheme
-rovingIndex: build/chrome.d.ts#rovingIndex
-setupTheme: build/chrome.d.ts#setupTheme
-showBuild: build/chrome.d.ts#showBuild
-svg: build/chrome.d.ts#svg
-watchOffline: build/chrome.d.ts#watchOffline
+AttributeValue: build/chunks/chrome.d.ts#AttributeValue
+BuildInfo: build/chunks/chrome.d.ts#BuildInfo
+Child: build/chunks/chrome.d.ts#Child
+Choice: build/chunks/chrome.d.ts#Choice
+CopyTextOptions: build/chunks/chrome.d.ts#CopyTextOptions
+OFFLINE_ATTRIBUTE: build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
+OFFLINE_EVENT: build/chunks/chrome.d.ts#OFFLINE_EVENT
+OFFLINE_STATES: build/chunks/chrome.d.ts#OFFLINE_STATES
+OfflineState: build/chunks/chrome.d.ts#OfflineState
+RovingAxis: build/chunks/chrome.d.ts#RovingAxis
+Segmented: build/chunks/chrome.d.ts#Segmented
+THEMES: build/chunks/chrome.d.ts#THEMES
+Theme: build/chunks/chrome.d.ts#Theme
+applyTheme: build/chunks/chrome.d.ts#applyTheme
+byId: build/chunks/chrome.d.ts#byId
+copyText: build/chunks/chrome.d.ts#copyText
+copyToClipboard: build/chunks/chrome.d.ts#copyToClipboard
+currentTheme: build/chunks/chrome.d.ts#currentTheme
+followingTheme: build/chunks/chrome.d.ts#followingTheme
+h: build/chunks/chrome.d.ts#h
+nextTheme: build/chunks/chrome.d.ts#nextTheme
+parseTheme: build/chunks/chrome.d.ts#parseTheme
+rovingIndex: build/chunks/chrome.d.ts#rovingIndex
+setThemeAttribute: build/chunks/chrome.d.ts#setThemeAttribute
+setupTheme: build/chunks/chrome.d.ts#setupTheme
+showBuild: build/chunks/chrome.d.ts#showBuild
+svg: build/chunks/chrome.d.ts#svg
+watchOffline: build/chunks/chrome.d.ts#watchOffline
 
 ## ./demo (build/demo.d.ts): names
 
@@ -275,7 +278,7 @@ resolveSiteConfig: build/config/site-config.d.ts#resolveSiteConfig
 
 ## ./vite (build/vite.d.ts): names
 
-type BuildInfo: build/chrome.d.ts#BuildInfo
+type BuildInfo: build/chunks/chrome.d.ts#BuildInfo
 RehypeNode: build/vite.d.ts#RehypeNode
 STAMPS_FILE: build/vite.d.ts#STAMPS_FILE
 STAMP_MARK: build/vite.d.ts#STAMP_MARK
@@ -307,12 +310,12 @@ CONTENT_HASH_HEADER: build/offline/index.d.ts#CONTENT_HASH_HEADER
 FALLBACK_HEADER: build/offline/index.d.ts#FALLBACK_HEADER
 MANIFEST_FILE: build/offline/index.d.ts#MANIFEST_FILE
 MAX_FILE_BYTES: build/offline/index.d.ts#MAX_FILE_BYTES
-OFFLINE_ATTRIBUTE: build/chrome.d.ts#OFFLINE_ATTRIBUTE
-OFFLINE_EVENT: build/chrome.d.ts#OFFLINE_EVENT
-OFFLINE_STATES: build/chrome.d.ts#OFFLINE_STATES
+OFFLINE_ATTRIBUTE: build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
+OFFLINE_EVENT: build/chunks/chrome.d.ts#OFFLINE_EVENT
+OFFLINE_STATES: build/chunks/chrome.d.ts#OFFLINE_STATES
 type OfflineFile: build/offline/index.d.ts#OfflineFile
 type OfflineIcon: build/offline/index.d.ts#OfflineIcon
-type OfflineState: build/chrome.d.ts#OfflineState
+type OfflineState: build/chunks/chrome.d.ts#OfflineState
 PAGE_WAIT_MS: build/offline/index.d.ts#PAGE_WAIT_MS
 type PrecacheList: build/offline/index.d.ts#PrecacheList
 type PrecacheOptions: build/offline/index.d.ts#PrecacheOptions
@@ -335,6 +338,67 @@ serviceWorkerSource: build/offline/index.d.ts#serviceWorkerSource
 siteOffline: build/offline/index.d.ts#siteOffline
 webManifest: build/offline/index.d.ts#webManifest
 
+## ./react (build/react/index.d.ts): names
+
+Callout: build/react/index.d.ts#Callout
+type CalloutProps: build/react/index.d.ts#CalloutProps
+type CalloutType: build/react/index.d.ts#CalloutType
+type ContentEntry: build/react/index.d.ts#ContentEntry
+type ContentPage: build/react/index.d.ts#ContentPage
+type ContentProblem: build/react/index.d.ts#ContentProblem
+type ContentRegistry: build/react/index.d.ts#ContentRegistry
+ContentRegistryProvider: build/react/index.d.ts#ContentRegistryProvider
+type FrontmatterResult: build/react/index.d.ts#FrontmatterResult
+LIGHT_THEME_COLORS: build/react/index.d.ts#LIGHT_THEME_COLORS
+PageFooter: build/react/index.d.ts#PageFooter
+type PageFooterProps: build/react/index.d.ts#PageFooterProps
+type PageMeta: build/react/index.d.ts#PageMeta
+type PageNeighbors: build/react/index.d.ts#PageNeighbors
+type PageStatus: build/react/index.d.ts#PageStatus
+type PreferenceStore: build/react/index.d.ts#PreferenceStore
+PreferenceStoreProvider: build/react/index.d.ts#PreferenceStoreProvider
+REACT_TOKENS: build/react/index.d.ts#REACT_TOKENS
+type RegistryOptions: build/react/index.d.ts#RegistryOptions
+type ResolvedTheme: build/react/index.d.ts#ResolvedTheme
+SectionSidebar: build/react/index.d.ts#SectionSidebar
+type SectionSidebarProps: build/react/index.d.ts#SectionSidebarProps
+type SidebarGroupItem: build/react/index.d.ts#SidebarGroupItem
+type SidebarItem: build/react/index.d.ts#SidebarItem
+type SidebarPageItem: build/react/index.d.ts#SidebarPageItem
+type SiteLinkProps: build/react/index.d.ts#SiteLinkProps
+SiteLinkProvider: build/react/index.d.ts#SiteLinkProvider
+type SiteLinkProviderProps: build/react/index.d.ts#SiteLinkProviderProps
+type SiteLinks: build/react/index.d.ts#SiteLinks
+Tab: build/react/index.d.ts#Tab
+type TabProps: build/react/index.d.ts#TabProps
+TableOfContents: build/react/index.d.ts#TableOfContents
+type TableOfContentsProps: build/react/index.d.ts#TableOfContentsProps
+Tabs: build/react/index.d.ts#Tabs
+type TabsProps: build/react/index.d.ts#TabsProps
+type ThemeColors: build/react/index.d.ts#ThemeColors
+ThemeProvider: build/react/index.d.ts#ThemeProvider
+type ThemeProviderProps: build/react/index.d.ts#ThemeProviderProps
+ThemeToggle: build/react/index.d.ts#ThemeToggle
+type ThemeValue: build/react/index.d.ts#ThemeValue
+type TocEntry: build/react/index.d.ts#TocEntry
+createBrowserPreferenceStore: build/react/index.d.ts#createBrowserPreferenceStore
+createContentRegistry: build/react/index.d.ts#createContentRegistry
+createMemoryPreferenceStore: build/react/index.d.ts#createMemoryPreferenceStore
+folderLabel: build/react/index.d.ts#folderLabel
+parseContentKey: build/react/index.d.ts#parseContentKey
+parsePageMeta: build/react/index.d.ts#parsePageMeta
+readThemeColors: build/react/index.d.ts#readThemeColors
+resolveTheme: build/react/index.d.ts#resolveTheme
+seriesColor: build/react/index.d.ts#seriesColor
+slugOf: build/react/index.d.ts#slugOf
+themeLabel: build/react/index.d.ts#themeLabel
+useContentRegistry: build/react/index.d.ts#useContentRegistry
+usePreferenceStore: build/react/index.d.ts#usePreferenceStore
+useSiteLinks: build/react/index.d.ts#useSiteLinks
+useStoredFlag: build/react/index.d.ts#useStoredFlag
+useTheme: build/react/index.d.ts#useTheme
+useThemeColors: build/react/index.d.ts#useThemeColors
+
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
 file ./scroll-cue.css: styles/scroll-cue.css
@@ -351,102 +415,115 @@ file ./explorer.css: styles/explorer.css
 
 file ./demo.css: styles/demo.css
 
+## ./react.css: no declaration file for ./styles/react.css
+
+file ./react.css: styles/react.css
+
 ## bin: 1 commands
 
 site-pages: ./build/cli.js
 
 ## Declarations
 
-### build/chrome.d.ts#AttributeValue
-export type AttributeValue = string | number | boolean | null | undefined;
+### build/chunks/chrome.d.ts#AttributeValue
+type AttributeValue = string | number | boolean | null | undefined;
 
-### build/chrome.d.ts#BuildInfo
-export interface BuildInfo {
+### build/chunks/chrome.d.ts#BuildInfo
+interface BuildInfo {
   readonly sha: string;
   readonly date: string;
   readonly version?: string | undefined;
 }
 
-### build/chrome.d.ts#Child
-export type Child = Node | string | null | undefined | false;
+### build/chunks/chrome.d.ts#Child
+type Child = Node | string | null | undefined | false;
 
-### build/chrome.d.ts#Choice
-export interface Choice<T extends string> {
+### build/chunks/chrome.d.ts#Choice
+interface Choice<T extends string> {
   readonly value: T;
   readonly label: string;
   readonly title?: string;
 }
 
-### build/chrome.d.ts#CopyTextOptions
-export interface CopyTextOptions {
+### build/chunks/chrome.d.ts#CopyTextOptions
+interface CopyTextOptions {
   readonly copied?: string;
   readonly failed?: string;
   readonly ms?: number;
 }
 
-### build/chrome.d.ts#OFFLINE_ATTRIBUTE
-export declare const OFFLINE_ATTRIBUTE = "data-offline";
+### build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
+declare const OFFLINE_ATTRIBUTE = "data-offline";
 
-### build/chrome.d.ts#OFFLINE_EVENT
-export declare const OFFLINE_EVENT = "site-offline";
+### build/chunks/chrome.d.ts#OFFLINE_EVENT
+declare const OFFLINE_EVENT = "site-offline";
 
-### build/chrome.d.ts#OFFLINE_STATES
-export declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"];
+### build/chunks/chrome.d.ts#OFFLINE_STATES
+declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"];
 
-### build/chrome.d.ts#OfflineState
-export type OfflineState = (typeof OFFLINE_STATES)[number];
+### build/chunks/chrome.d.ts#OfflineState
+type OfflineState = (typeof OFFLINE_STATES)[number];
 
-### build/chrome.d.ts#RovingAxis
-export type RovingAxis = "horizontal" | "vertical" | "both";
+### build/chunks/chrome.d.ts#RovingAxis
+type RovingAxis = "horizontal" | "vertical" | "both";
 
-### build/chrome.d.ts#Segmented
-export declare class Segmented<T extends string> {
+### build/chunks/chrome.d.ts#Segmented
+declare class Segmented<T extends string> {
   constructor(container: HTMLElement, choices: readonly Choice<T>[], current: T, onChange: (value: T) => void, axis?: RovingAxis);
   get value(): T;
   set(value: T): void;
 }
 
-### build/chrome.d.ts#THEMES
-export declare const THEMES: readonly ["auto", "light", "dark"];
+### build/chunks/chrome.d.ts#THEMES
+declare const THEMES: readonly ["auto", "light", "dark"];
 
-### build/chrome.d.ts#Theme
-export type Theme = (typeof THEMES)[number];
+### build/chunks/chrome.d.ts#Theme
+type Theme = (typeof THEMES)[number];
 
-### build/chrome.d.ts#applyTheme
-export declare function applyTheme(theme: Theme, storageKey: string): void;
+### build/chunks/chrome.d.ts#applyTheme
+declare function applyTheme(theme: Theme, storageKey: string): void;
 
-### build/chrome.d.ts#byId
-export declare function byId<T extends HTMLElement = HTMLElement>(id: string): T;
+### build/chunks/chrome.d.ts#byId
+declare function byId<T extends HTMLElement = HTMLElement>(id: string): T;
 
-### build/chrome.d.ts#copyText
-export declare function copyText(button: HTMLButtonElement, text: string, options?: CopyTextOptions): Promise<boolean>;
+### build/chunks/chrome.d.ts#copyText
+declare function copyText(button: HTMLButtonElement, text: string, options?: CopyTextOptions): Promise<boolean>;
 
-### build/chrome.d.ts#copyToClipboard
-export declare function copyToClipboard(text: string): Promise<boolean>;
+### build/chunks/chrome.d.ts#copyToClipboard
+declare function copyToClipboard(text: string): Promise<boolean>;
 
-### build/chrome.d.ts#currentTheme
-export declare function currentTheme(): Theme;
+### build/chunks/chrome.d.ts#currentTheme
+declare function currentTheme(): Theme;
 
-### build/chrome.d.ts#h
-export declare function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): HTMLElementTagNameMap[K];
+### build/chunks/chrome.d.ts#followingTheme
+declare function followingTheme(theme: Theme): Theme;
 
-### build/chrome.d.ts#nextTheme
-export declare function nextTheme(storageKey: string): Theme;
+### build/chunks/chrome.d.ts#h
+declare function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): HTMLElementTagNameMap[K];
 
-### build/chrome.d.ts#rovingIndex
-export declare function rovingIndex(key: string, index: number, count: number, axis?: RovingAxis): number | undefined;
+### build/chunks/chrome.d.ts#nextTheme
+declare function nextTheme(storageKey: string): Theme;
 
-### build/chrome.d.ts#setupTheme
-export declare function setupTheme(button: HTMLButtonElement, storageKey: string): void;
+### build/chunks/chrome.d.ts#parseTheme
+declare function parseTheme(value: string | null | undefined): Theme;
 
-### build/chrome.d.ts#showBuild
-export declare function showBuild(element: HTMLElement, build: BuildInfo, repository: string): void;
+### build/chunks/chrome.d.ts#rovingIndex
+declare function rovingIndex(key: string, index: number, count: number, axis?: RovingAxis): number | undefined;
 
-### build/chrome.d.ts#svg
-export declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): SVGElementTagNameMap[K];
+### build/chunks/chrome.d.ts#setThemeAttribute
+declare function setThemeAttribute(theme: Theme): void;
 
-### build/chrome.d.ts#watchOffline
-export declare function watchOffline(listener: (state: OfflineState) => void): () => void;
+### build/chunks/chrome.d.ts#setupTheme
+declare function setupTheme(button: HTMLButtonElement, storageKey: string): void;
+
+### build/chunks/chrome.d.ts#showBuild
+declare function showBuild(element: HTMLElement, build: BuildInfo, repository: string): void;
+
+### build/chunks/chrome.d.ts#svg
+declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): SVGElementTagNameMap[K];
+
+### build/chunks/chrome.d.ts#watchOffline
+declare function watchOffline(listener: (state: OfflineState) => void): () => void;
 
 ### build/chunks/freshness.d.ts#BoardIssue
 interface BoardIssue {
@@ -1840,6 +1917,308 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 
 ### build/offline/index.d.ts#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
+
+### build/react/index.d.ts#Callout
+export declare function Callout({ type, title, children }: CalloutProps): ReactElement;
+
+### build/react/index.d.ts#CalloutProps
+interface CalloutProps {
+  readonly type?: CalloutType;
+  readonly title?: string;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#CalloutType
+type CalloutType = "note" | "warning" | "caution";
+
+### build/react/index.d.ts#ContentEntry
+interface ContentEntry<M> {
+  readonly key: string;
+  readonly frontmatter: unknown;
+  readonly load: () => Promise<M>;
+}
+
+### build/react/index.d.ts#ContentPage
+interface ContentPage<M> {
+  readonly section: string;
+  readonly slug: string;
+  readonly path: string;
+  readonly sourcePath: string;
+  readonly group: string | undefined;
+  readonly meta: PageMeta;
+  readonly load: () => Promise<M>;
+}
+
+### build/react/index.d.ts#ContentProblem
+interface ContentProblem {
+  readonly sourcePath: string;
+  readonly message: string;
+}
+
+### build/react/index.d.ts#ContentRegistry
+interface ContentRegistry<M> {
+  sections(): readonly string[];
+  pages(section: string): readonly ContentPage<M>[];
+  page(section: string, slug: string): ContentPage<M> | undefined;
+  sidebar(section: string): readonly SidebarItem<M>[];
+  neighbors(page: ContentPage<M>): PageNeighbors<M>;
+  problems(): readonly ContentProblem[];
+}
+
+### build/react/index.d.ts#ContentRegistryProvider
+export declare function ContentRegistryProvider<M>({ registry, children }: {
+  readonly registry: ContentRegistry<M>;
+  readonly children?: ReactNode;
+}): ReactElement;
+
+### build/react/index.d.ts#FrontmatterResult
+interface FrontmatterResult {
+  readonly meta: PageMeta;
+  readonly errors: readonly string[];
+}
+
+### build/react/index.d.ts#LIGHT_THEME_COLORS
+export declare const LIGHT_THEME_COLORS: ThemeColors;
+
+### build/react/index.d.ts#PageFooter
+export declare function PageFooter<M>({ page, editUrl }: PageFooterProps<M>): ReactElement;
+
+### build/react/index.d.ts#PageFooterProps
+interface PageFooterProps<M> {
+  readonly page: ContentPage<M>;
+  readonly editUrl?: (sourcePath: string) => string;
+}
+
+### build/react/index.d.ts#PageMeta
+interface PageMeta {
+  title: string;
+  nav?: string;
+  description: string;
+  order: number;
+  status?: PageStatus;
+  layout?: "wide";
+}
+
+### build/react/index.d.ts#PageNeighbors
+interface PageNeighbors<M> {
+  previous?: ContentPage<M>;
+  next?: ContentPage<M>;
+}
+
+### build/react/index.d.ts#PageStatus
+type PageStatus = "draft" | "final";
+
+### build/react/index.d.ts#PreferenceStore
+interface PreferenceStore {
+  get(key: string): string | null;
+  set(key: string, value: string | null): void;
+}
+
+### build/react/index.d.ts#PreferenceStoreProvider
+export declare function PreferenceStoreProvider({ store, children }: {
+  readonly store: PreferenceStore;
+  readonly children?: ReactNode;
+}): ReactElement;
+
+### build/react/index.d.ts#REACT_TOKENS
+export declare const REACT_TOKENS: Readonly<Record<`--${string}`, string>>;
+
+### build/react/index.d.ts#RegistryOptions
+interface RegistryOptions {
+  readonly sourceRoot: string;
+}
+
+### build/react/index.d.ts#ResolvedTheme
+type ResolvedTheme = Exclude<Theme, "auto">;
+
+### build/react/index.d.ts#SectionSidebar
+export declare function SectionSidebar<M>({ label, items, className }: SectionSidebarProps<M>): ReactElement;
+
+### build/react/index.d.ts#SectionSidebarProps
+interface SectionSidebarProps<M> {
+  readonly label: string;
+  readonly items: readonly SidebarItem<M>[];
+  readonly className?: string;
+}
+
+### build/react/index.d.ts#SidebarGroupItem
+interface SidebarGroupItem<M> {
+  readonly kind: "group";
+  readonly id: string;
+  readonly label: string;
+  readonly pages: readonly ContentPage<M>[];
+}
+
+### build/react/index.d.ts#SidebarItem
+type SidebarItem<M> = SidebarPageItem<M> | SidebarGroupItem<M>;
+
+### build/react/index.d.ts#SidebarPageItem
+interface SidebarPageItem<M> {
+  readonly kind: "page";
+  readonly page: ContentPage<M>;
+}
+
+### build/react/index.d.ts#SiteLinkProps
+interface SiteLinkProps {
+  readonly href: string;
+  readonly className?: string | undefined;
+  readonly rel?: string | undefined;
+  readonly "aria-current"?: "page" | undefined;
+  readonly "data-direction"?: string | undefined;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#SiteLinkProvider
+export declare function SiteLinkProvider({ link, path, children }: SiteLinkProviderProps): ReactElement;
+
+### build/react/index.d.ts#SiteLinkProviderProps
+interface SiteLinkProviderProps {
+  readonly link?: ComponentType<SiteLinkProps>;
+  readonly path?: string;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#SiteLinks
+interface SiteLinks {
+  readonly Link: ComponentType<SiteLinkProps>;
+  readonly path: string | undefined;
+}
+
+### build/react/index.d.ts#Tab
+export declare function Tab({ children }: TabProps): ReactElement;
+
+### build/react/index.d.ts#TabProps
+interface TabProps {
+  readonly label: string;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#TableOfContents
+export declare function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement;
+
+### build/react/index.d.ts#TableOfContentsProps
+interface TableOfContentsProps {
+  readonly entries: readonly TocEntry[];
+  readonly className?: string;
+}
+
+### build/react/index.d.ts#Tabs
+export declare function Tabs({ label, children }: TabsProps): ReactElement;
+
+### build/react/index.d.ts#TabsProps
+interface TabsProps {
+  readonly label?: string;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#ThemeColors
+interface ThemeColors {
+  readonly series: readonly string[];
+  readonly page: string;
+  readonly surface: string;
+  readonly surfaceSunken: string;
+  readonly ink: string;
+  readonly inkSecondary: string;
+  readonly inkMuted: string;
+  readonly rule: string;
+  readonly ruleStrong: string;
+  readonly grid: string;
+  readonly accent: string;
+  readonly accentWash: string;
+  readonly mark: string;
+  readonly chartGrid: string;
+  readonly chartAxis: string;
+  readonly status: {
+    readonly good: string;
+    readonly goodInk: string;
+    readonly warning: string;
+    readonly warningInk: string;
+    readonly critical: string;
+    readonly criticalInk: string;
+    readonly neutral: string;
+  };
+}
+
+### build/react/index.d.ts#ThemeProvider
+export declare function ThemeProvider({ store, storageKey, children }: ThemeProviderProps): ReactElement;
+
+### build/react/index.d.ts#ThemeProviderProps
+interface ThemeProviderProps {
+  readonly store: PreferenceStore;
+  readonly storageKey: string;
+  readonly children?: ReactNode;
+}
+
+### build/react/index.d.ts#ThemeToggle
+export declare function ThemeToggle(): ReactElement;
+
+### build/react/index.d.ts#ThemeValue
+interface ThemeValue {
+  readonly theme: Theme;
+  readonly resolved: ResolvedTheme;
+  readonly setTheme: (theme: Theme) => void;
+}
+
+### build/react/index.d.ts#TocEntry
+interface TocEntry {
+  readonly id: string;
+  readonly depth: 2 | 3;
+  readonly text: string;
+}
+
+### build/react/index.d.ts#createBrowserPreferenceStore
+export declare function createBrowserPreferenceStore(getStorage?: () => Storage | undefined): PreferenceStore;
+
+### build/react/index.d.ts#createContentRegistry
+export declare function createContentRegistry<M>(entries: readonly ContentEntry<M>[], options: RegistryOptions): ContentRegistry<M>;
+
+### build/react/index.d.ts#createMemoryPreferenceStore
+export declare function createMemoryPreferenceStore(initial?: Readonly<Record<string, string>>): PreferenceStore;
+
+### build/react/index.d.ts#folderLabel
+export declare function folderLabel(folder: string): string;
+
+### build/react/index.d.ts#parseContentKey
+export declare function parseContentKey(key: string): {
+  readonly section: string;
+  readonly file: string;
+} | undefined;
+
+### build/react/index.d.ts#parsePageMeta
+export declare function parsePageMeta(data: unknown, fallbackTitle: string): FrontmatterResult;
+
+### build/react/index.d.ts#readThemeColors
+export declare function readThemeColors(root?: Element): ThemeColors;
+
+### build/react/index.d.ts#resolveTheme
+export declare function resolveTheme(theme: Theme, systemPrefersDark: boolean): ResolvedTheme;
+
+### build/react/index.d.ts#seriesColor
+export declare function seriesColor(colors: ThemeColors, index: number): string;
+
+### build/react/index.d.ts#slugOf
+export declare function slugOf(file: string): string;
+
+### build/react/index.d.ts#themeLabel
+export declare function themeLabel(theme: Theme): string;
+
+### build/react/index.d.ts#useContentRegistry
+export declare function useContentRegistry<M = unknown>(): ContentRegistry<M>;
+
+### build/react/index.d.ts#usePreferenceStore
+export declare function usePreferenceStore(): PreferenceStore;
+
+### build/react/index.d.ts#useSiteLinks
+export declare function useSiteLinks(): SiteLinks;
+
+### build/react/index.d.ts#useStoredFlag
+export declare function useStoredFlag(key: string, initial: boolean): readonly [boolean, (value: boolean) => void];
+
+### build/react/index.d.ts#useTheme
+export declare function useTheme(): ThemeValue;
+
+### build/react/index.d.ts#useThemeColors
+export declare function useThemeColors(): ThemeColors;
 
 ### build/vite.d.ts#RehypeNode
 export interface RehypeNode {
