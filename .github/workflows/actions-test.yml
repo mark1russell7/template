@@ -232,7 +232,9 @@ jobs:
   # Each leg is a fresh runner. Before the action, each leg removes one installed font of the list of Chromium, so
   # that the read "install-deps --dry-run" shows a missing package on each image.
   #   none, required, Node.js 22.18.0  The action installs: the read after it shows no missing package.
-  #   none, best-effort, Node.js 24     The same with the one try of best-effort.
+  #   none, best-effort, Node.js 24     The same with the one try of best-effort. The try has 12 minutes, not the
+  #                         default of 5. On 2026-12-04, 3 of 40 legs none took 301, 308 and 509 seconds on the real
+  #                         mirror, and a try of 5 minutes then gave packages=missing.
   #   refused, best-effort  The mirror refuses each connection: packages=missing with the cause "failed".
   #   refused, required     The action fails (the flip).
   #   hang, best-effort     The mirror never ends its answer: the try reaches its limit of 1 minute, the action stops
@@ -396,7 +398,8 @@ jobs:
         with:
           command: ${{ env.PW }}
           packages: ${{ matrix.packages }}
-          best-effort-minutes: ${{ matrix.fault == 'hang' && '1' || '5' }}
+          # The leg none reads the path where the try installs, so its try has the 12 minutes of a try of required.
+          best-effort-minutes: ${{ matrix.fault == 'hang' && '1' || matrix.fault == 'none' && '12' || '5' }}
           # The flip is kept short.
           timeout-minutes: ${{ matrix.fault == 'refused' && '3' || '12' }}
           attempts: ${{ matrix.fault == 'refused' && '1' || '2' }}
@@ -428,6 +431,9 @@ jobs:
           echo "fault: $FAULT, packages: $PACKAGES, outcome: $OUTCOME, output: $OUTPUT, cause: $CAUSE"
           case "$FAULT/$PACKAGES" in
             none/*)
+              if [ "$OUTPUT/$CAUSE" = missing/time-limit ]; then
+                echo "::error::The try of the system packages reached its limit on the real mirror. The mirror was slow: the leg reads no fault of the action. Rerun the leg."
+              fi
               [ "$OUTCOME" = success ] && [ "$OUTPUT" = installed ] && [ -z "$CAUSE" ]
               echo "packages maybe: $UNKNOWN, best-effort-minutes 0: $BAD_MINUTES"
               [ "$UNKNOWN" = failure ] && [ "$BAD_MINUTES" = failure ]
@@ -459,7 +465,7 @@ jobs:
 
   # The warning of best-effort is in the annotations of each fault leg with best-effort. A job reads them after the
   # end of those legs. A rerun of only the failed jobs does not run the legs again, so the job reads the jobs of all
-  # attempts and takes the newest attempt of each leg. Each read of the API has 3 tries, 10 and 20 seconds apart, so
+  # attempts. It takes the newest attempt of each leg that has the warning: a copied leg has no annotations. Each read of the API has 3 tries, 10 and 20 seconds apart, so
   # one network fault does not make the run red.
   setup-playwright-warning:
     needs: setup-playwright
@@ -487,12 +493,17 @@ jobs:
           check() {
             read_api "$RUNNER_TEMP/$1-jobs.txt" "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" --paginate \
               --jq ".jobs[] | select(.name == \"setup-playwright ($1, best-effort, Node.js 26)\") | \"\\(.run_attempt) \\(.check_run_url)\""
-            url=$(sort -n "$RUNNER_TEMP/$1-jobs.txt" | tail -n 1 | cut -d ' ' -f 2)
-            [ -n "$url" ] || { echo "::error::The leg $1 with best-effort was not found in any attempt."; exit 1; }
-            read_api "$RUNNER_TEMP/$1.txt" "$url/annotations" --paginate --jq '.[] | "\(.annotation_level): \(.message)"'
-            echo "$1:"
-            cat "$RUNNER_TEMP/$1.txt"
-            grep -qE "^warning: The system packages of the browsers are not installed: \"playwright install-deps chromium\" $2\\. " "$RUNNER_TEMP/$1.txt"
+            [ -s "$RUNNER_TEMP/$1-jobs.txt" ] || { echo "::error::The leg $1 with best-effort was not found in any attempt."; exit 1; }
+            # A rerun of the failed jobs copies each passed leg into the new attempt with no annotations. Thus the job
+            # reads each attempt of the leg, the newest first, and passes at the first attempt with the warning.
+            for url in $(sort -rn "$RUNNER_TEMP/$1-jobs.txt" | cut -d ' ' -f 2); do
+              read_api "$RUNNER_TEMP/$1.txt" "$url/annotations" --paginate --jq '.[] | "\(.annotation_level): \(.message)"'
+              echo "$1 ($url):"
+              cat "$RUNNER_TEMP/$1.txt"
+              if grep -qE "^warning: The system packages of the browsers are not installed: \"playwright install-deps chromium\" $2\\. " "$RUNNER_TEMP/$1.txt"; then return 0; fi
+            done
+            echo "::error::No attempt of the leg $1 has the warning of best-effort."
+            exit 1
           }
           check refused 'ended with code [0-9]+'
           check hang 'took more than 1 minute'
