@@ -65,7 +65,7 @@ export const jobLimitFloor: Rule = {
   sources: [
     { repo: "alerts", rule: "start-gate", doc: "runs 47228718413 and 47242618266 (2026-12-04): the jobs Start gate OK (2 minutes) and night-base (2 minutes) were cancelled with no step" },
     { repo: "rigor", rule: "release", doc: "run 47240263263 (2026-12-04): the job CI OK (2 minutes) of the release was cancelled with no step, so rigor-bench 0.3.28 waited" },
-    { repo: "rigor", rule: "ci", doc: "run 47243279369 (2026-12-04): the job release-window of reusable-ci.yml (3 minutes) was cancelled with no step" },
+    { repo: "template", rule: "reusable-ci", doc: "the job release-window of reusable-ci.yml had a limit of 3 minutes. GitHub cancelled it with no step in rigor run 47243279369 (2026-12-04)" },
   ],
   options: {},
   failsFrom: "2026-12-18",
