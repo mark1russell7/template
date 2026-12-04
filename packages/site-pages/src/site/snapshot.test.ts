@@ -33,6 +33,21 @@ describe("color tokens", () => {
     ]);
   });
 
+  it("reads the first :root rule with a brace, a name after a comment, and only declarations with a semicolon", () => {
+    const css = `:root[data-theme="dark"] { --x: #000000; }\n:root\n{ /* series */ --a: #2a78d6; x--b : #FFF ; --: #222222; --c: #123456 }`;
+    expect(colorTokens(css)).toEqual([
+      ["#2a78d6", "--a"],
+      ["#ffffff", "--b"],
+    ]);
+    expect(colorTokens(":root { --a: #2a78d6;")).toEqual([]);
+  });
+
+  it("reads a long CSS text with no end in linear time", () => {
+    expect(colorTokens(":root{{".repeat(200_000))).toEqual([]);
+    expect(colorTokens(`:root{${"--".repeat(200_000)};}`)).toEqual([]);
+    expect(colorTokens(`:root{${"-".repeat(200_000)}a: #fff;}`)).toEqual([["#ffffff", `${"-".repeat(200_000)}a`]]);
+  });
+
   it("replaces hex and rgb() colors of tokens, and nothing else", () => {
     expect(replaceTokenColors("stroke: rgb(35, 70, 196); fill: #FFF", TOKENS)).toBe("stroke: var(--color-accent); fill: var(--color-surface)");
     expect(replaceTokenColors("color:rgb(42 120 214);background:#2a78d6", TOKENS)).toBe("color:var(--series-1);background:var(--series-1)");

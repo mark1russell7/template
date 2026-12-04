@@ -25,6 +25,13 @@ export function spaceStart(html: string, index: number): number {
   return start;
 }
 
+/** This function gives the index after a run of spaces that starts at `index`. */
+export function spaceEnd(text: string, index: number): number {
+  let end = index;
+  while (end < text.length && isSpace(text[end])) end++;
+  return end;
+}
+
 /** This function gives the indentation of the child lines of the head: the indentation of the line of `<title>`. */
 export function headIndent(html: string): string {
   const title = html.indexOf("<title>");
@@ -43,4 +50,31 @@ export function indentLines(text: string, indent: string): string {
     .split("\n")
     .map((line) => (line === "" ? line : `${indent}${line}`))
     .join("\n");
+}
+
+/** The place of an element in an HTML text: the index of its start tag, the index after its end tag and its content. */
+export interface ElementPlace {
+  readonly start: number;
+  readonly end: number;
+  readonly content: string;
+}
+
+/**
+ * This function finds the first element `<name>` that has an end tag `</name>` after it. It gives `undefined` when
+ * the text has no such element. The search uses `indexOf`, so its time is linear in the length of the text.
+ */
+export function findElement(html: string, name: string): ElementPlace | undefined {
+  const open = `<${name}>`;
+  const close = `</${name}>`;
+  const start = html.indexOf(open);
+  if (start < 0) return undefined;
+  const closeAt = html.indexOf(close, start + open.length);
+  if (closeAt < 0) return undefined;
+  return { start, end: closeAt + close.length, content: html.slice(start + open.length, closeAt) };
+}
+
+/** This function puts `text` in the place of the first element `<name>`. A text with no such element stays the same. */
+export function replaceElement(html: string, name: string, text: string): string {
+  const place = findElement(html, name);
+  return place === undefined ? html : `${html.slice(0, place.start)}${text}${html.slice(place.end)}`;
 }

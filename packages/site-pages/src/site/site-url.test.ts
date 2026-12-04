@@ -142,6 +142,13 @@ describe("routes", () => {
     expect(homeRoute("<html></html>", { fallbackTitle: "repo" })).toEqual({ path: "", title: "repo", heading: "repo" });
   });
 
+  it("reads a long template with many title tags and no end tag in linear time", () => {
+    const template = "<title>".repeat(200_000);
+    expect(homeRoute(template, { fallbackTitle: "repo" }).title).toBe("repo");
+    expect(routeHtml(template, { title: "A" })).toBe(template);
+    expect(notFoundHtml(`${template}<title>x</title>`, "B")).toBe(`<title>B</title>\n<meta name="robots" content="noindex" />`);
+  });
+
   it("gives the kind of a route", () => {
     expect(routeKind({ path: "" })).toBe("home");
     expect(routeKind({ path: "docs" })).toBe("article");

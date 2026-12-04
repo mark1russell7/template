@@ -4,7 +4,7 @@
  */
 
 import { escapeAttribute } from "@mark1russell7/text";
-import { headCloseIndent, headIndent, indentLines, spaceStart } from "./html-text.ts";
+import { headCloseIndent, headIndent, indentLines, spaceEnd, spaceStart } from "./html-text.ts";
 import { routeHtml, type StaticRoute } from "./routes.ts";
 
 /** The attribute of the root element of a prerendered page. Its value is the route path, so the app can find the HTML of another route. */
@@ -34,14 +34,54 @@ const EMPTY_ROOT = `<div id="root"></div>`;
  * It reads the first `:root` rule. A color that two tokens have is not in the list, because the color cannot tell the token.
  */
 export function colorTokens(tokensCss: string): ColorToken[] {
-  const block = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
   const byColor = new Map<string, string[]>();
-  for (const match of block.matchAll(/(--[\w-]+)\s*:\s*#([0-9a-f]{6}|[0-9a-f]{3})\s*;/gi)) {
-    const digits = (match[2] ?? "").toLowerCase();
+  for (const [name, hex] of hexProperties(rootBlock(tokensCss))) {
+    const digits = hex.toLowerCase();
     const color = `#${digits.length === 3 ? digits.replace(/./g, "$&$&") : digits}`;
-    byColor.set(color, [...(byColor.get(color) ?? []), match[1] ?? ""]);
+    byColor.set(color, [...(byColor.get(color) ?? []), name]);
   }
   return [...byColor].filter(([, names]) => names.length === 1).map(([color, names]): ColorToken => [color, names[0] ?? ""]);
+}
+
+/**
+ * This function gives the declarations of the first `:root` rule, the text between its braces. A text with no such
+ * rule gives an empty text. The search uses `indexOf`, so its time is linear in the length of the CSS.
+ */
+function rootBlock(css: string): string {
+  for (let at = css.indexOf(":root"); at >= 0; at = css.indexOf(":root", at + 1)) {
+    const open = spaceEnd(css, at + ":root".length);
+    if (css[open] !== "{") continue;
+    const close = css.indexOf("}", open + 1);
+    return close < 0 ? "" : css.slice(open + 1, close);
+  }
+  return "";
+}
+
+/** A hex color value with its digits, and nothing else. */
+const HEX_VALUE = /^[ \t\n\r\f]*#([0-9a-f]{6}|[0-9a-f]{3})[ \t\n\r\f]*$/i;
+
+/** A character of the name of a custom property. */
+const NAME_CHARACTER = /^[\w-]$/;
+
+/**
+ * This function gives each custom property of a block of declarations that has a hex color, as pairs of the name and
+ * the digits. A declaration counts only with a semicolon after it. The function reads each declaration one time.
+ */
+function hexProperties(block: string): [name: string, digits: string][] {
+  const found: [string, string][] = [];
+  for (const declaration of block.split(";").slice(0, -1)) {
+    const colon = declaration.lastIndexOf(":");
+    if (colon < 0) continue;
+    const digits = HEX_VALUE.exec(declaration.slice(colon + 1))?.[1];
+    if (digits === undefined) continue;
+    const end = spaceStart(declaration, colon);
+    let start = end;
+    while (start > 0 && NAME_CHARACTER.test(declaration[start - 1] ?? "")) start--;
+    const word = declaration.slice(start, end);
+    const dashes = word.indexOf("--");
+    if (dashes >= 0 && word.length - dashes > 2) found.push([word.slice(dashes), digits]);
+  }
+  return found;
 }
 
 /**

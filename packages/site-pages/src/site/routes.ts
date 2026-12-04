@@ -5,7 +5,7 @@
 
 import { escapeAttribute, escapeHtml } from "@mark1russell7/text";
 import { decodeReferences } from "@mark1russell7/text/references";
-import { headIndent, spaceStart } from "./html-text.ts";
+import { findElement, headIndent, replaceElement, spaceStart } from "./html-text.ts";
 
 /** The kind of a route. The head tags use it: a home page, an article of the documentation, or another page. */
 export type RouteKind = "home" | "article" | "page";
@@ -35,7 +35,6 @@ export function routeKind(route: Pick<StaticRoute, "path" | "kind">): RouteKind 
   return route.kind ?? (route.path === "" ? "home" : "article");
 }
 
-const TITLE = /<title>[\s\S]*?<\/title>/;
 const DESCRIPTION = /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/;
 
 /**
@@ -44,7 +43,7 @@ const DESCRIPTION = /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/;
  * A route with no description keeps the description of the template.
  */
 export function routeHtml(template: string, route: Pick<StaticRoute, "title" | "description">): string {
-  const html = template.replace(TITLE, () => `<title>${escapeHtml(route.title)}</title>`);
+  const html = replaceElement(template, "title", `<title>${escapeHtml(route.title)}</title>`);
   const description = route.description;
   if (description === undefined) return html;
   return html.replace(DESCRIPTION, () => `<meta name="description" content="${escapeAttribute(description)}" />`);
@@ -56,7 +55,7 @@ export function routeHtml(template: string, route: Pick<StaticRoute, "title" | "
  */
 export function notFoundHtml(template: string, title: string): string {
   const indent = headIndent(template);
-  const html = template.replace(TITLE, () => `<title>${escapeHtml(title)}</title>\n${indent}<meta name="robots" content="noindex" />`);
+  const html = replaceElement(template, "title", `<title>${escapeHtml(title)}</title>\n${indent}<meta name="robots" content="noindex" />`);
   const match = DESCRIPTION.exec(html);
   if (match === null) return html;
   return html.slice(0, spaceStart(html, match.index)) + html.slice(match.index + match[0].length);
@@ -84,7 +83,7 @@ export interface HomeRouteOptions {
  * home page uses them too. The function decodes each character reference of the two texts.
  */
 export function homeRoute(template: string, options: HomeRouteOptions = {}): StaticRoute {
-  const title = decodeReferences(/<title>([\s\S]*?)<\/title>/.exec(template)?.[1]?.trim() ?? options.fallbackTitle ?? "");
+  const title = decodeReferences(findElement(template, "title")?.content.trim() ?? options.fallbackTitle ?? "");
   const description = /<meta\s+name="description"\s+content="([^"]*)"/.exec(template)?.[1];
   const colon = title.indexOf(": ");
   return {

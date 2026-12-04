@@ -92,7 +92,7 @@ describe("the fit of the title", () => {
 
   it("gives a script that fits the title after the fonts load and tells the render when it is ready", () => {
     const script = fitTitleScript({ size: 64, minimum: 40, lineHeight: 1.1 });
-    expect(script).toMatch(/^<script>/);
+    expect(script.startsWith("<script>")).toBe(true);
     expect(script).toContain("document.fonts.ready.then");
     expect(script).toContain(`document.body.setAttribute("data-ready", "true")`);
     expect(script).not.toContain("webkitLineClamp");
