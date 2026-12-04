@@ -41,6 +41,7 @@ type HomeShape: build/index.d.ts#HomeShape
 type HomeState: build/index.d.ts#HomeState
 type HookOptions: build/index.d.ts#HookOptions
 IGNORE_AFTER: build/index.d.ts#IGNORE_AFTER
+JOB_LIMIT_FLOOR_MINUTES: build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: build/index.d.ts#JobPeak
 type KeyLines: build/index.d.ts#KeyLines
 LICENSE_TEXTS: build/index.d.ts#LICENSE_TEXTS
@@ -190,6 +191,7 @@ isSecurityGate: build/index.d.ts#isSecurityGate
 isSourcePath: build/index.d.ts#isSourcePath
 isWorkspaceFolder: build/workspace.chunk.d.ts#isWorkspaceFolder
 jobFails: build/index.d.ts#jobFails
+jobLimitFloor: build/index.d.ts#jobLimitFloor
 keyLine: build/index.d.ts#keyLine
 licenseFile: build/index.d.ts#licenseFile
 licenseFileOf: build/index.d.ts#licenseFileOf
@@ -581,6 +583,9 @@ interface HookOptions {
 
 ### build/index.d.ts#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
+
+### build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
+export declare const JOB_LIMIT_FLOOR_MINUTES = 10;
 
 ### build/index.d.ts#JobPeak
 interface JobPeak {
@@ -1249,6 +1254,9 @@ export declare function isSourcePath(path: string): boolean;
 
 ### build/index.d.ts#jobFails
 export declare const jobFails: Rule;
+
+### build/index.d.ts#jobLimitFloor
+export declare const jobLimitFloor: Rule;
 
 ### build/index.d.ts#keyLine
 export declare function keyLine(text: string, field: string, name: string): number | undefined;

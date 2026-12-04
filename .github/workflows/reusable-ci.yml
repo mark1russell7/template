@@ -183,7 +183,7 @@ jobs:
       && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
       && (!github.event.repository.private || inputs.pull-request-private)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # The job has no permissions key, so it gets the permissions of the caller. A job of a called workflow cannot ask for
     # more than the caller gives: "pull-requests: read" here would stop each caller that gives only "contents: read", also
     # when the job does not start. In a public repository, each token can read the pull requests. A private repository
@@ -233,7 +233,7 @@ jobs:
     # fails the CI, so this job does not start then.
     if: ${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -818,7 +818,7 @@ jobs:
   release-window:
     if: github.event_name == 'pull_request' && inputs.release-window
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:

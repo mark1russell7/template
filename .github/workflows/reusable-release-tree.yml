@@ -41,7 +41,7 @@ jobs:
   tree:
     name: A tree that passed CI
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       verified: ${{ steps.tree.outputs.verified }}
       reason: ${{ steps.tree.outputs.reason }}

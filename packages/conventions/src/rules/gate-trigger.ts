@@ -10,6 +10,7 @@ import type { Break, Rule } from "../rule.ts";
 import { WORKFLOW, applySplices, blockEnd, childIndent, childKeys, indentOf, keyValue, valueOf, workflowLines, type Splice } from "../workflow.ts";
 import { NOT_CANCELLED } from "./gate-after-cancel.ts";
 import { OWN_GROUP, PULL_REQUEST_ONLY } from "./main-runs-finish.ts";
+import { JOB_LIMIT_FLOOR_MINUTES } from "./job-limit-floor.ts";
 
 const TRIGGERS = ["pull_request", "pull_request_target"] as const;
 const FILTERS = ["paths", "paths-ignore"] as const;
@@ -117,7 +118,7 @@ export function summaryJob(s: SummaryJob): string[] {
     `${job}if: ${NOT_CANCELLED}`,
     `${job}needs: [${s.needs.join(", ")}]`,
     `${job}runs-on: ubuntu-latest`,
-    `${job}timeout-minutes: 2`,
+    `${job}timeout-minutes: ${JOB_LIMIT_FLOOR_MINUTES}`,
     ...(s.grouped ? [] : [`${job}concurrency:`, `${job}${s.unit}group: \${{ github.workflow }}-${s.id}-${OWN_GROUP}`, `${job}${s.unit}cancel-in-progress: ${PULL_REQUEST_ONLY}`]),
     `${job}permissions: {}`,
     `${job}steps:`,
@@ -222,7 +223,7 @@ export function convertGate(text: string, file: string, commit: string = ACTIONS
   const changes = [
     `${jobIndent}changes:`,
     `${job}runs-on: ubuntu-latest`,
-    `${job}timeout-minutes: 5`,
+    `${job}timeout-minutes: ${JOB_LIMIT_FLOOR_MINUTES}`,
     ...group("changes"),
     `${job}permissions:`,
     `${job}${unit}contents: read`,
