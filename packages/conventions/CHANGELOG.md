@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.65.0
+
+### Minor Changes
+
+- 67d805f: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
 ## 0.64.7
 
 ### Patch Changes
