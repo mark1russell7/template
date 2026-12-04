@@ -86,11 +86,52 @@ function messageOf(file: string, method: string, kind: ConsoleKind): string {
     : `${file} calls console.${method} for a diagnostic. Emit a log record with diagnostics(name) of @mark1russell7/otel-ts/log, with its trace context.`;
 }
 
-/** This function gives a break for each call of `console` in the text of one source file. */
+/** The files that hold markup around their scripts: a page, and a component of Vue or Svelte. */
+const MARKUP = /\.(?:html|svelte|vue)$/;
+
+/** This function gives the line breaks of a text and no other character. Thus the lines after it keep their numbers. */
+function lineBreaks(text: string): string {
+  let count = 0;
+  for (let index = text.indexOf("\n"); index >= 0; index = text.indexOf("\n", index + 1)) count += 1;
+  return "\n".repeat(count);
+}
+
+/** This function tells if the tag at `open` of the lower-case text is `<script`, and not a longer name, for example `<scripts`. */
+function isScriptTag(lower: string, open: number): boolean {
+  const next = lower[open + "<script".length];
+  return next === undefined || next === ">" || next === "/" || next === " " || next === "\t" || next === "\n" || next === "\r" || next === "\f";
+}
+
+/**
+ * This function gives the text of the scripts of a page or a component. The markup keeps only its line breaks, so each
+ * line of a script keeps its number. Thus a code example in the markup, for example in a `<pre>` element, is not a
+ * call. The function reads the text one time.
+ */
+function scriptText(text: string): string {
+  const lower = text.toLowerCase();
+  let kept = "";
+  let at = 0;
+  for (let open = lower.indexOf("<script"); open >= 0; open = lower.indexOf("<script", open + 1)) {
+    if (open < at || !isScriptTag(lower, open)) continue;
+    const body = lower.indexOf(">", open);
+    if (body < 0) break;
+    const close = lower.indexOf("</script", body + 1);
+    const end = close < 0 ? text.length : close;
+    kept += lineBreaks(text.slice(at, body + 1)) + text.slice(body + 1, end);
+    at = end;
+  }
+  return kept + lineBreaks(text.slice(at));
+}
+
+/**
+ * This function gives a break for each call of `console` in the text of one source file. In a page or a component, the
+ * function reads only the text of its scripts.
+ */
 export function consoleBreaks(file: string, text: string): Break[] {
-  const cli = isCliFile(file, text);
+  const source = MARKUP.test(file) ? scriptText(text) : text;
+  const cli = isCliFile(file, source);
   const breaks: Break[] = [];
-  text.split(/\r?\n/).forEach((line, index) => {
+  source.split(/\r?\n/).forEach((line, index) => {
     if (COMMENT.test(line)) return;
     for (const match of line.matchAll(CALL)) {
       const method = match.groups?.["method"] ?? "";

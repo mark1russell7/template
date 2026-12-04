@@ -683,6 +683,30 @@ describe("no-console", () => {
     expect(consoleGate({ failFrom: "2026-12-23" }, 1, "2026-12-23")).toMatchObject({ fails: true, summary: false });
   });
 
+  // A page gave a break for a code example in a <pre> element. The rule reads only the scripts of a page or a component.
+  it("reads only the scripts of a page or a component, so a code example in the markup is not a call", () => {
+    const page = [
+      "<!doctype html>",
+      "<pre><code>console.log(entry.name);</code></pre>",
+      '<script type="module">',
+      '  console.warn("slow");',
+      "</script>",
+      "<p>console.log(2)</p>",
+      "<scripts>console.log(3)</scripts>",
+      '<script src="./main.ts"></script><SCRIPT>console.debug(4)</SCRIPT>',
+      "<script>console.info(5)",
+    ].join("\r\n");
+    const component = '<template><p>console.log(1)</p></template>\n<script setup lang="ts">\nconsole.error("x");\n</script>\n';
+    const root = fixture({ "package.json": { name: "one" }, "src/index.html": page, "src/App.vue": component });
+    commitAll(root);
+    expect(found(rule(root, "no-console", { today: "2027-01-01" }))).toEqual([
+      "src/App.vue:3 diagnostic",
+      "src/index.html:4 diagnostic",
+      "src/index.html:8 diagnostic",
+      "src/index.html:9 diagnostic",
+    ]);
+  });
+
   it("passes a repository with no call in its sources", () => {
     const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-console": { fail: true, reason: "the count is 0" } } } }, "src/lib.ts": "export const f = 1;\n", "test/a.test.ts": "console.log(1);\n" });
     commitAll(root);
