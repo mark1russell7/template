@@ -225,21 +225,31 @@ export interface CopyTextOptions {
   readonly ms?: number;
 }
 
+/** The label of each button that shows a result of `copyText`, and the timer that shows the label again. */
+const copyResults = new WeakMap<HTMLButtonElement, { readonly label: string | null; readonly timer: number }>();
+
 /**
  * This function copies a text to the clipboard with `copyToClipboard`. The button tells the result
  * for a short time, then it shows its label again. The function gives the result of the copy.
+ *
+ * A press while the button shows a result copies again and starts the time again. The button keeps its first label,
+ * so a second press does not make the result text the label.
  */
 export async function copyText(button: HTMLButtonElement, text: string, options: CopyTextOptions = {}): Promise<boolean> {
-  const label = button.textContent;
+  const before = copyResults.get(button)?.label ?? button.textContent;
   const ok = await copyToClipboard(text);
+  const shown = copyResults.get(button);
+  const label = shown ? shown.label : before;
+  if (shown) window.clearTimeout(shown.timer);
   button.textContent = ok ? (options.copied ?? "Copied") : (options.failed ?? "Copy failed");
-  window.setTimeout(() => {
+  const timer = window.setTimeout(() => {
+    copyResults.delete(button);
     button.textContent = label;
   }, options.ms ?? 1600);
+  copyResults.set(button, { label, timer });
   return ok;
 }
 
-/** The arrow keys of a group: `horizontal` (Left and Right), `vertical` (Up and Down) or `both`. */
 /** The arrow keys of a group: left and right, up and down, or the four arrows. */
 export type RovingAxis = "horizontal" | "vertical" | "both";
 

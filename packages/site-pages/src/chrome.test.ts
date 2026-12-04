@@ -271,6 +271,35 @@ describe("the copy", () => {
     expect(el.textContent).toBe("Copy");
   });
 
+  it("keeps the first label after a second press, and starts the time again", async () => {
+    vi.useFakeTimers();
+    const writes: string[] = [];
+    vi.stubGlobal("navigator", { clipboard: { writeText: async (text: string) => void writes.push(text) } });
+    const el = button("Copy");
+    expect(await copyText(el, "a")).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(await copyText(el, "b")).toBe(true);
+    expect(writes).toEqual(["a", "b"]);
+    vi.advanceTimersByTime(1599);
+    expect(el.textContent).toBe("Copied");
+    vi.advanceTimersByTime(1);
+    expect(el.textContent).toBe("Copy");
+    expect(await copyText(el, "c")).toBe(true);
+    vi.advanceTimersByTime(1600);
+    expect(el.textContent).toBe("Copy");
+  });
+
+  it("keeps the first label when two presses wait for the clipboard at the same time", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } });
+    const el = button("Copy");
+    const first = copyText(el, "a");
+    const second = copyText(el, "b");
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    vi.advanceTimersByTime(1600);
+    expect(el.textContent).toBe("Copy");
+  });
+
   it("tells a failure, with the texts and the time of the options", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("navigator", {});
