@@ -160,6 +160,7 @@ exportsRequire: build/index.d.ts#exportsRequire
 filteredInstall: build/index.d.ts#filteredInstall
 findHomes: build/index.d.ts#findHomes
 firstNameMatch: build/index.d.ts#firstNameMatch
+followHashRule: build/index.d.ts#followHashRule
 formatResult: build/index.d.ts#formatResult
 gateAfterCancel: build/index.d.ts#gateAfterCancel
 gateTrigger: build/index.d.ts#gateTrigger
@@ -174,6 +175,7 @@ hasImportMetaMain: build/index.d.ts#hasImportMetaMain
 hasReleaseMode: build/index.d.ts#hasReleaseMode
 hasSummaryJob: build/index.d.ts#hasSummaryJob
 hasTests: build/index.d.ts#hasTests
+hashReadBreaks: build/index.d.ts#hashReadBreaks
 hiddenFailures: build/index.d.ts#hiddenFailures
 homeModule: build/index.d.ts#homeModule
 homePackage: build/index.d.ts#homePackage
@@ -1175,6 +1177,9 @@ export declare function findHomes(query: string, homes?: readonly Home[]): reado
 ### build/index.d.ts#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
 
+### build/index.d.ts#followHashRule
+export declare const followHashRule: Rule;
+
 ### build/index.d.ts#formatResult
 export declare function formatResult(result: CheckResult): string;
 
@@ -1210,6 +1215,9 @@ export declare function hasSummaryJob(text: string): boolean;
 
 ### build/index.d.ts#hasTests
 export declare function hasTests(files: readonly string[], folder: string): boolean;
+
+### build/index.d.ts#hashReadBreaks
+export declare function hashReadBreaks(file: string, text: string): Break[];
 
 ### build/index.d.ts#hiddenFailures
 export declare function hiddenFailures(text: string): HiddenFailure[];
