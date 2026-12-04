@@ -83,6 +83,8 @@ describe("createContentRegistry", () => {
     expect(page?.meta.nav).toBe("Event loop");
     expect(registry.page("docs", "")?.meta.title).toBe("Overview");
     expect(registry.page("docs", "/monitors/")?.meta.title).toBe("All monitors");
+    expect(registry.page("docs", "//concepts//event-loop///")).toBe(registry.page("docs", "concepts/event-loop"));
+    expect(registry.page("docs", `${"/".repeat(50_000)}x`)).toBeUndefined();
     expect(registry.page("docs", "missing")).toBeUndefined();
     expect(registry.page("missing", "")).toBeUndefined();
   });

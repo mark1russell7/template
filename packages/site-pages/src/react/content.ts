@@ -279,7 +279,8 @@ export function createContentRegistry<M>(entries: readonly ContentEntry<M>[], op
   return {
     sections: () => [...sections.keys()].sort(),
     pages: (section) => sections.get(section)?.pages ?? [],
-    page: (section, slug) => sections.get(section)?.bySlug.get(slug.replace(/^\/+|\/+$/g, "")),
+    // The split keeps the time linear. A regular expression such as `/\/+$/` takes quadratic time on many slashes.
+    page: (section, slug) => sections.get(section)?.bySlug.get(slug.split("/").filter((part) => part !== "").join("/")),
     sidebar: (section) => sections.get(section)?.sidebar ?? [],
     neighbors(page) {
       const pages = sections.get(page.section)?.pages ?? [];
