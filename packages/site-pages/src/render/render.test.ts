@@ -238,14 +238,35 @@ describe("the releases page", () => {
 
   it("has an inline module that a malformed hash in the URL does not stop", () => {
     for (const hash of ["#%E0", "#100%", "#v0.3.1"]) {
-      const listeners: string[] = [];
+      const listeners = new Map<string, () => void>();
       const document = { querySelectorAll: () => [], querySelector: () => null, addEventListener: () => undefined };
-      const window = { matchMedia: () => ({ matches: false }), addEventListener: (name: string) => listeners.push(name) };
+      const window = { matchMedia: () => ({ matches: false }), addEventListener: (name: string, listener: () => void) => listeners.set(name, listener) };
+      const place = { hash };
       const start = new Function("document", "window", "location", "history", RELEASES_SCRIPT);
-      expect(() => start(document, window, { hash }, { replaceState: () => undefined }), hash).not.toThrow();
+      expect(() => start(document, window, place, { replaceState: () => undefined }), hash).not.toThrow();
       // The last statement of the module adds the resize listener
-      expect(listeners, hash).toEqual(["resize"]);
+      expect([...listeners.keys()], hash).toEqual(["hashchange", "resize"]);
+      place.hash = "#%E0";
+      expect(() => listeners.get("hashchange")?.(), hash).not.toThrow();
     }
+  });
+
+  it("has an inline module that follows a second link in the same tab", () => {
+    // A link to v0.3.1, and then a link to v0.2.0 in the same tab: only the hash changes, and the panel of v0.2.0 shows.
+    const panels = ["0.3.1", "0.2.0"].map((version) => ({ id: `v${version}`, dataset: { version }, hidden: version !== "0.3.1" }));
+    const listeners = new Map<string, () => void>();
+    const document = {
+      querySelectorAll: (selector: string) => (selector.includes("sp-release") ? panels : []),
+      querySelector: () => null,
+      addEventListener: () => undefined,
+    };
+    const window = { matchMedia: () => ({ matches: false }), addEventListener: (name: string, listener: () => void) => listeners.set(name, listener) };
+    const place = { hash: "#v0.3.1" };
+    const start = new Function("document", "window", "location", "history", RELEASES_SCRIPT);
+    start(document, window, place, { replaceState: () => undefined });
+    place.hash = "#v0.2.0";
+    listeners.get("hashchange")?.();
+    expect(panels.map((panel) => panel.hidden)).toEqual([true, false]);
   });
 
   it("says that the repository has no release", () => {

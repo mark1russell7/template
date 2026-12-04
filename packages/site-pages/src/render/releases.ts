@@ -248,12 +248,17 @@ document.addEventListener("click", (event) => {
   const label = button.querySelector("[data-sp-label]");
   if (label) label.textContent = open ? button.dataset.less : button.dataset.more;
 });
-// A malformed hash, for example "#100%", must not stop the module
-let hashed = "";
-try {
-  hashed = decodeURIComponent(location.hash.slice(1));
-} catch {}
-for (const [version, panel] of panels) if (panel.id === hashed) select(version, null);
+// A malformed hash, for example "#100%", must not stop the module. A second link in the same tab changes only the hash,
+// so the page follows each change of the hash, not only the hash at its load.
+const followHash = () => {
+  let hashed = "";
+  try {
+    hashed = decodeURIComponent(location.hash.slice(1));
+  } catch {}
+  for (const [version, panel] of panels) if (panel.id === hashed) select(version, null);
+};
+followHash();
+window.addEventListener("hashchange", followHash);
 const revealAll = () => { for (const box of boxes) reveal(box, selected, false); };
 revealAll();
 window.addEventListener("resize", revealAll);
