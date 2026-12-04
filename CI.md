@@ -450,6 +450,48 @@ The lookup fails open. Thus a gate skips only after a read of its files:
 
 `pull-of-run` is TypeScript, so it needs Node.js 22.18 or later. Thus the job sets up Node.js before it. A composite action cannot start a different action of its repository with a path that works for a caller outside the repository. Thus the job of the caller has the two steps, and the template has one lookup of the pull request.
 
+### A night run that GitHub drops
+
+GitHub drops and delays schedule runs, the most at the top of the hour. On 2026-12-01 and 2026-12-04, the cron `35 7 * * *` of a gate gave no run. A night run that does not start makes the next run compare with an old base.
+
+The action `nightly-tick` starts the night run at the first tick after its time. It does this only when no run of the same UTC day started the night job:
+
+- Give the workflow an hourly cron, at the minute of the rule `runner-budget`.
+- Put the action in the first job. Give it the time of the night run and the name of the night job.
+- Give the night jobs the condition `due == 'true'`. The other ticks end after the first job.
+- A night job counts when it passed, failed or is not complete. A skip or a cancel does not count, thus the next tick starts the night run again.
+- Each event other than a schedule gives `due: true`. Thus a push, a pull request and a dispatch keep their jobs.
+- A failed read of the runs fails the tick. The next tick reads again.
+
+```yaml
+on:
+  schedule:
+    - cron: "35 * * * *" # the minute that the rule runner-budget gives
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.tick.outputs.due }}
+    steps:
+      - id: tick
+        uses: mark1russell7/template/.github/actions/nightly-tick@<commit> # main
+        with:
+          after: "07:35"
+          job: night
+
+  night:
+    needs: tick
+    if: needs.tick.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm bench
+```
+
+An hourly tick costs one runner minute. Thus 24 ticks cost 24 minutes each day, and a dropped cron costs one hour, not one day.
+
 ### The read of the CI minutes
 
 The action `changes` skips a whole gate job when no file of the gate changes. A finer selector starts only the tests that a change can affect. The workflow `ci-minutes.yml` of the template measures what each part of a selector can save, before the selector exists. Each Monday it reads the pull-request runs of the last 7 days of each public repository.
