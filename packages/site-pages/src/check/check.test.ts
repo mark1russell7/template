@@ -104,6 +104,26 @@ beforeAll(() => {
     ),
   );
   write("404.html", page(`<h1>Not found</h1>`));
+  // The first screen: visible words, hidden words, label words, words cut by a clip and by the fold, a shadow root, and the
+  // controls and links below the fold. The line "up one" ends at the fold of 900 px, and the line "down two" starts at it.
+  write(
+    "screen/index.html",
+    page(
+      [
+        `<h1>Screen</h1><p>One two three</p>`,
+        `<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); ${NOWRAP}">Skip to the list</span>`,
+        `<p style="display: none">Hidden words here</p><p style="visibility: hidden">Also hidden</p><p style="opacity: 0">Faded words</p>`,
+        `<button aria-label="copy the text">Copy</button><button style="display: none">Gone</button><a href="#top" title="Go up">Top</a>`,
+        `<input placeholder="Find a word"><img alt="a small map" width="20" height="20" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'/%3E">`,
+        `<div style="overflow: hidden; height: 20px"><p style="margin: 0">Shown line</p><p style="margin: 0">Cut line</p></div>`,
+        `<div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<a href="#s">Shadow link</a>';</script>`,
+        `<p style="position: absolute; top: 880px; left: 0; margin: 0; white-space: pre-line">up one
+down two</p>`,
+        `<div style="position: absolute; top: 1500px"><p>Below the fold</p><button>Later</button><a href="#x">Far</a></div>`,
+      ].join(""),
+      `<style>body { margin: 0; font: 16px/20px monospace } h1, p { margin: 0 }</style>`,
+    ),
+  );
   // Error texts: in the HTML, put on the page by a script, and shown for a short time only
   write(
     "bare-error/index.html",
@@ -398,6 +418,34 @@ describe("runCheckCli", () => {
     }
   });
 
+  it("refuses a wrong --screen-budget, and a wrong field sitePages.screenBudget, with code 2", async () => {
+    const cases: [string[], string][] = [
+      [["--screen-budget", "/"], "--screen-budget must be <page>=<kind>:<count>"],
+      [["--screen-budget", "/=pixels:3"], `the budget of / has the field "pixels"`],
+      [["--screen-budget", "/nope/=words:1"], "the first-screen budget of /nope/ names a page that is not in --pages"],
+      [["--screen-budget", "/=words:1", "--screen-budget", "/=links:1"], "--screen-budget gives two budgets for the page /"],
+    ];
+    for (const [extra, message] of cases) {
+      const run = io();
+      const argv = ["--url", "http://x/", "--pages", "/,/wide/", ...extra];
+      expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
+      expect(run.err.join("")).toContain(message);
+    }
+    const folder = mkdtempSync(join(tmpdir(), "site-check-mode-"));
+    try {
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ sitePages: { screenBudget: { "/": { words: -1 } } } }));
+      const field = io();
+      expect(await runCheckCli(["--url", "http://x/"], { ...field.io, cwd: folder })).toBe(2);
+      expect(field.err.join("")).toContain("the field sitePages.screenBudget of package.json: the limit words of the budget of / must be a whole number from 0, not -1");
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ sitePages: { screenBudget: { "/about/": { words: 1 } } } }));
+      const page = io();
+      expect(await runCheckCli(["--url", "http://x/"], { ...page.io, cwd: folder })).toBe(2);
+      expect(page.err.join("")).toContain("the first-screen budget of /about/ names a page that is not in --pages");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a wrong --page-probe with code 2 and tells why", async () => {
     writeFileSync(join(root, "page-probe.js"), `check("ok", true)`);
     const cases: [string[], string][] = [
@@ -576,6 +624,41 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
     const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "off" }));
     expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
+  }, 120_000);
+
+  it("counts the words, controls, links and label words of the first screen, and holds the budget of a page", async () => {
+    const counts = { words: 15, controls: 2, links: 2, labels: 12 };
+    const exact = { page: "/screen/", limits: counts, exact: true };
+    const lines: string[] = [];
+    const result = await checkSite(options(["/screen/", "/scroller/"], { screenBudgets: [exact], log: (line) => lines.push(line) }));
+    const screens = result.views.filter((view) => view.page === "/screen/");
+    // The counts do not depend on the scheme, so only the first scheme has them.
+    expect(screens.map((view) => [view.width, view.scheme, view.screen?.counts])).toEqual([
+      [360, "light", counts],
+      [360, "dark", undefined],
+      [1280, "light", counts],
+      [1280, "dark", undefined],
+    ]);
+    const [first] = screens;
+    expect(first?.screen?.items.words).toEqual(["Screen", "One", "two", "three", "Copy", "Top", "Find", "a", "word", "Shown", "line", "Shadow", "link", "up", "one"]);
+    expect(first?.screen?.items.labels).toEqual(["Skip", "to", "the", "list", "copy", "the", "text", "Go", "up", "a", "small", "map"]);
+    expect(first?.screen?.items.links).toEqual(["#top", "#s"]);
+    // A page with no budget gets its counts too, so a site can choose a budget from them.
+    expect(result.views.find((view) => view.page === "/scroller/")?.screen?.counts.words).toBeGreaterThan(0);
+    expect(result.ok).toBe(true);
+    expect(result.screens).toEqual([expect.objectContaining({ page: "/screen/", ok: true, largest: counts })]);
+    expect(lines).toContain("PASS first screen /screen/ (exact): words 15/15, controls 2/2, links 2/2, labels 12/12");
+    expect(summary(result)).toContain("| `/screen/` (exact) | 15/15 | 2/2 | 2/2 | 12/12 | pass |");
+
+    const over = await checkSite(options(["/screen/"], { widths: [360], schemes: ["light"], screenBudgets: [{ page: "/screen/", limits: { words: 10, links: 3 }, exact: true }] }));
+    expect(over.ok).toBe(false);
+    expect(over.views[0]?.ok).toBe(true);
+    expect(over.screens?.[0]?.problems).toEqual([
+      `the first screen of /screen/ at 360 px has 15 words, over the budget of 10: "Screen", "One", "two", "three", "Copy", "Top", "Find", "a" and 7 more`,
+      "the first screen of /screen/ has at most 2 links, under the budget of 3: lower the budget to 2, so the gain holds",
+    ]);
+    expect(summary(over)).toContain("| `/screen/` (exact) | 15/10 | 2 | 2/3 | 12 | **fail**<br>the first screen");
+    await expect(checkSite(options(["/screen/"], { screenBudgets: [{ page: "/about/", limits: { words: 1 }, exact: false }] }))).rejects.toThrow("the first-screen budget of /about/ names a page that the check does not open");
   }, 120_000);
 
   it("fails each kind of problem", async () => {

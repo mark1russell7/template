@@ -178,6 +178,32 @@ By default, the check only reports each problem, and the view does not fail. The
 
 The value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
 
+### The first screen
+
+The first screen of a view is the part of the page that a visitor sees before a scroll. It has the width of the view and a height of 900 px, at the top of the page. A budget holds the size of the first screen of a page, so a change cannot add to it in silence. The check counts four kinds in the built page, in the browser:
+
+- `words`: the visible words, also the value or the placeholder of a field.
+- `controls`: the buttons, fields, summaries and other elements that a visitor operates. A link is not a control.
+- `links`: the links.
+- `labels`: the words that a screen reader reads but a visitor does not see. These are the words of `aria-label`, `title` and `alt`, and the text of a box of 1 px or less, for example `.sr-only`.
+
+The count reads the page as a visitor sees it:
+
+- A hidden element does not count: `display: none`, `visibility: hidden`, `opacity: 0` or the content of a closed `details`.
+- A text that a clip cuts counts only in its visible part. The clips are the overflow of an ancestor, `clip`, `clip-path: inset()` and `contain: paint`.
+- A text that crosses the fold gives each word whose center is above the fold.
+- The count goes into each open shadow root.
+
+The counts do not depend on the scheme, so the check counts in the first scheme only, at each width. Each view of a page gets its counts in `report.json` (the field `screen` of a view), also with no budget. Thus a site can choose its budget from them. Give the budgets in the field `sitePages.screenBudget` of the `package.json` in the working folder:
+
+```json
+{ "sitePages": { "screenBudget": { "/": { "words": 1, "controls": 1, "links": 1, "labels": 15, "exact": true } } } }
+```
+
+Each count over its limit at a width fails the check, and the problem gives the first items of the count. A kind with no limit has no check. With `"exact": true`, a largest count under its limit also fails. Then the budget goes down with each gain, and no later change can take the gain back.
+
+The option `--screen-budget <page>=<counts>` gives the budget of one page, for example `--screen-budget /=words:1,links:1,exact`. It replaces the budget of the same page in the field. Each page of a budget must be in `--pages`. In `checkSite`, the option `screenBudgets` is the list of the budgets. The log, `summary.md` and `report.json` (the field `screens`) give the result of each budget.
+
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
