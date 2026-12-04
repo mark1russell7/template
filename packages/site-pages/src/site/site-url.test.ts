@@ -66,6 +66,13 @@ describe("route links and the base", () => {
     expect(normalizeBase("https://cdn.example.org/abc")).toBe("https://cdn.example.org/abc/");
   });
 
+  it("keeps a relative base of Vite, as siteBase did before", () => {
+    expect(normalizeBase("./")).toBe("./");
+    expect(normalizeBase(".")).toBe("./");
+    expect(normalizeBase("./docs")).toBe("./docs/");
+    expect(siteBase({ SITE_BASE: "./" })).toBe("./");
+  });
+
   it("gives the base of SITE_BASE with the same rules", () => {
     expect(siteBase({ SITE_BASE: "repo" })).toBe("/repo/");
     expect(siteBase({ SITE_BASE: " /repo " })).toBe("/repo/");

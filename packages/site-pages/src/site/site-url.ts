@@ -64,12 +64,14 @@ export function routeHref(base: string, routePath: string, options: RouteUrlOpti
 /**
  * This function normalizes a base value, for example `repository` or `/repository`. The result has a slash at the
  * start and at the end, as Vite needs. An empty value gives `/`. A full URL, for example the address of a CDN, only
- * gets a slash at the end.
+ * gets a slash at the end. A relative base of Vite, `.` or `./`, also only gets a slash at the end.
  */
 export function normalizeBase(value: string | undefined): string {
   const trimmed = (value ?? "").trim();
   if (trimmed === "" || trimmed === "/") return "/";
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed === "." || trimmed.startsWith("./")) {
+    return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+  }
   const leading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return leading.endsWith("/") ? leading : `${leading}/`;
 }
