@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.8.16
+
+### Patch Changes
+
+- 2d274af: `copyText` keeps the first label of a button. Before, a second press during the result read the result text as the label, so the button kept the result text. After this change, a second press copies again and starts the time again, and the button shows its first label after the time.
+
 ## 0.8.15
 
 ### Patch Changes
