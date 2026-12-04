@@ -7,7 +7,7 @@
  * - `parseWorkflow` reads with the YAML parser of the package `yaml`. It gives the facts that a security gate needs: the
  *   triggers, the permissions, the secrets that each job reads, and the steps. A gate uses this reader, not the line reader.
  */
-import { isMap, isScalar, LineCounter, parseAllDocuments, type Document } from "yaml";
+import { isMap, isScalar, isSeq, LineCounter, parseAllDocuments, type Document } from "yaml";
 import { errorMessage } from "@mark1russell7/text";
 import { isObject } from "./config.ts";
 
@@ -477,6 +477,8 @@ export interface ParsedStep {
   readonly with: Readonly<Record<string, string>>;
   /** The shell script of the step (`run`), or an empty text. */
   readonly run: string;
+  /** The line (from 1) of the first key of the step. A rule gives the line of a break of the step from it. */
+  readonly line: number;
 }
 
 /** The `concurrency` of a workflow or of a job. GitHub runs at most one run of a group, and one more run of it waits. */
@@ -523,6 +525,11 @@ export interface ParsedJob {
   /** The secrets that the job and its steps read. The name `inherit` is `secrets: inherit`, and `*` is the whole context. */
   readonly secrets: readonly string[];
   readonly steps: readonly ParsedStep[];
+  /**
+   * The folder of `defaults.run.working-directory` of the job, else of the workflow, or an empty text. The steps `run`
+   * start in it. A step `uses` does not: an action takes its folder from its own input.
+   */
+  readonly defaultDirectory: string;
 }
 
 /** The facts of a workflow file from the YAML parser. */
@@ -647,11 +654,11 @@ function inputsOf(owner: Readonly<Record<string, unknown>>): Record<string, stri
 }
 
 /** This function reads a step: the same label as the line reader gives, its condition, its action and its secrets. */
-function parsedStep(value: unknown): ParsedStep {
+function parsedStep(value: unknown, line: number): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]) };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), line };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
@@ -714,8 +721,22 @@ function matrixJobsOf(strategy: Readonly<Record<string, unknown>>): number | nul
   return combinations.length + added;
 }
 
-/** This function reads a job. */
-function parsedJob(id: string, value: unknown, line: number, lines: KeyLines): ParsedJob {
+/** This function gives the folder of `defaults.run.working-directory` of a workflow or of a job, or an empty text. */
+function defaultDirectoryOf(owner: Readonly<Record<string, unknown>>): string {
+  const defaults = owner["defaults"];
+  const run = isObject(defaults) ? defaults["run"] : undefined;
+  return isObject(run) ? optionalText(run["working-directory"]) : "";
+}
+
+/** The lines of a job in its file: the line of its id, of each key two keys deep, and of each step. */
+interface JobLines {
+  readonly line: number;
+  readonly lines: KeyLines;
+  readonly steps: readonly number[];
+}
+
+/** This function reads a job. The folder `workflowDirectory` is the default folder of the workflow. */
+function parsedJob(id: string, value: unknown, at: JobLines, workflowDirectory: string): ParsedJob {
   const job = isObject(value) ? value : {};
   const secrets = secretsOf(job);
   if (job["secrets"] === "inherit") secrets.add("inherit");
@@ -723,8 +744,8 @@ function parsedJob(id: string, value: unknown, line: number, lines: KeyLines): P
   const limit = strategy["max-parallel"];
   return {
     id,
-    line,
-    lines,
+    line: at.line,
+    lines: at.lines,
     name: optionalText(job["name"]) || id,
     maxParallel: typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null,
     matrixJobs: isExpression(job["strategy"]) || isExpression(strategy["matrix"]) ? null : matrixJobsOf(strategy),
@@ -735,7 +756,8 @@ function parsedJob(id: string, value: unknown, line: number, lines: KeyLines): P
     with: inputsOf(job),
     permissions: permissionsOf(job),
     secrets: [...secrets],
-    steps: Array.isArray(job["steps"]) ? job["steps"].map(parsedStep) : [],
+    steps: Array.isArray(job["steps"]) ? job["steps"].map((step, index) => parsedStep(step, at.steps[index] ?? at.line)) : [],
+    defaultDirectory: defaultDirectoryOf(job) || workflowDirectory,
   };
 }
 
@@ -772,15 +794,18 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
     const top: unknown = first.toJS();
     if (!isObject(top)) return none;
     const lineOf = (offset: number): number => lineCounter.linePos(offset).line;
-    const jobNodes = new Map<string, { line: number; lines: KeyLines }>();
+    const jobNodes = new Map<string, JobLines>();
     const jobsNode = first.get("jobs");
     if (isMap(jobsNode)) {
       for (const pair of jobsNode.items) {
         const at = isScalar(pair.key) ? pair.key.range?.[0] : undefined;
-        if (at !== undefined) jobNodes.set(String((pair.key as { value: unknown }).value), { line: lineOf(at), lines: keyLinesOf(pair.value, lineOf) });
+        if (at === undefined) continue;
+        const stepsNode = isMap(pair.value) ? pair.value.get("steps", true) : undefined;
+        const steps = isSeq(stepsNode) ? stepsNode.items.map((item) => (item !== null && typeof item === "object" && "range" in item && Array.isArray(item.range) ? lineOf(item.range[0] as number) : lineOf(at))) : [];
+        jobNodes.set(String((pair.key as { value: unknown }).value), { line: lineOf(at), lines: keyLinesOf(pair.value, lineOf), steps });
       }
     }
-    const jobs = isObject(top["jobs"]) ? Object.entries(top["jobs"]).map(([id, job]) => parsedJob(id, job, jobNodes.get(id)?.line ?? 1, jobNodes.get(id)?.lines ?? {})) : [];
+    const jobs = isObject(top["jobs"]) ? Object.entries(top["jobs"]).map(([id, job]) => parsedJob(id, job, jobNodes.get(id) ?? { line: 1, lines: {}, steps: [] }, defaultDirectoryOf(top))) : [];
     const secrets = secretsOf(top);
     if (jobs.some((job) => job.secrets.includes("inherit"))) secrets.add("inherit");
     const lines = keyLinesOf(first.contents, lineOf);

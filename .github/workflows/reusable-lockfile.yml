@@ -98,9 +98,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
+      # In 10 runs of client, the slowest took 71 s, so each try has a limit of 5 minutes.
       - name: Make the lockfile again
+        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          args: --lockfile-only --no-frozen-lockfile --ignore-scripts
+          timeout-minutes: "5"
+      - name: Keep the new lockfile
         run: |
-          pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
           cp pnpm-lock.yaml "$RUNNER_TEMP/pnpm-lock.yaml"
           git diff --stat "$MAIN" -- pnpm-lock.yaml >> "$GITHUB_STEP_SUMMARY" || true
       # The merge staged its files. Thus a change of the install shows in the work tree only.

@@ -114,7 +114,9 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
       # The jobs mutate and gate use scores --alone and --reports of rigor-mutation 0.1.8.
       - name: Version
         run: |
@@ -193,7 +195,9 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
       - name: Stryker
         id: stryker
         env:
@@ -288,7 +292,9 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
       # Each artifact goes into its own folder: <path>/mutation-<selection>/.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

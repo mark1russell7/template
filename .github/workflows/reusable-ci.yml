@@ -518,7 +518,10 @@ jobs:
       - if: inputs.cue-version != '' || (inputs.env != '{}' && inputs.env != '') || env.CI_SELECTION_ON == 'true' || env.CI_PRIVATE_NAMES_ON == 'true'
         working-directory: .
         run: rm -rf .shared-actions
-      - run: pnpm install --frozen-lockfile
+      # A step "uses" does not take the folder of defaults.run, so the step gives it.
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
       - name: Setup command
         if: inputs.setup != ''
         env:
@@ -732,11 +735,11 @@ jobs:
             echo "::warning::Node.js $(node --version) cannot start a .ts file (Node.js 22.18 or later can). The steps of the job coverage have no deadline. Only the limit of the job stops them."
           fi
           rm -rf .shared-actions
+      # The install has its own limit: 3 tries of 3 minutes. The other steps keep the deadline.
       - name: Install
-        env:
-          DEADLINE: ${{ env.COVERAGE_DEADLINE }}
-        run: |
-          ${DEADLINE_TS:+node "$DEADLINE_TS"} pnpm install --frozen-lockfile
+        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
       - name: Setup command
         if: inputs.setup != ''
         env:

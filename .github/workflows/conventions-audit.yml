@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
       # The counts of the last scheduled run of main. With no such run or no artifact, each count is a first count.
       - name: The report of the last run
         shell: bash

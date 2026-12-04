@@ -52,6 +52,7 @@ runs:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
         STAMPS: ${{ inputs.stamps }}
+        PNPM_INSTALL_TS: ${{ github.action_path }}/../pnpm-install/install.ts
       run: |
         times() {
           echo "$1 So the bench runs."
@@ -82,7 +83,8 @@ runs:
         mkdir -p "$stamps" || times "The folder $stamps of the stamps is not made."
         checkout="$RUNNER_TEMP/stamp-gate-base"
         git worktree add --detach "$checkout" "$base" > /dev/null 2>&1 || times "The checkout of the merge base $base failed."
-        (cd "$checkout" && pnpm install --frozen-lockfile) > "$stamps/base-install.log" 2>&1 || times "The install of the merge base failed."
+        # The script of the action pnpm-install: 3 tries, each with a limit of 3 minutes. It writes no step output here.
+        (cd "$checkout" && ARGS=--frozen-lockfile MINUTES=3 ATTEMPTS=3 GITHUB_OUTPUT= node "$PNPM_INSTALL_TS") > "$stamps/base-install.log" 2>&1 || times "The install of the merge base failed."
         cd "$root/$PACKAGE" || times "The package folder $PACKAGE is not in the checkout."
         pnpm exec rigor-stamp stamp --config "$root/$CONFIG" --root "$root" --out "$stamps/head.json" > /dev/null || times "The stamp of the head failed."
         pnpm exec rigor-stamp stamp --config "$root/$CONFIG" --root "$checkout" --out "$stamps/base.json" > /dev/null || times "The stamp of the merge base failed."

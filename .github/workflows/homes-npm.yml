@@ -99,7 +99,7 @@ jobs:
           cache: pnpm
       - name: Install
         id: install
-        run: pnpm install --frozen-lockfile
+        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
       - name: Compare the index with npm
         id: compare
         run: node scripts/homes/exports.ts --check
