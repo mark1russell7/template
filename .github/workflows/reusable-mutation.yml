@@ -60,6 +60,14 @@ on:
           the lane files. A dry run has no score, so the gate does not run.
         type: boolean
         default: false
+      plan-only:
+        description: >-
+          Start only the job plan: the checks of the disables, of the relative paths and of the parts (each source file
+          is in a part). No mutate job and no gate start. The plan takes some minutes, so a caller starts it on each
+          pull request, also when the lane files did not change. Then a new source file in no part fails the pull
+          request that adds it.
+        type: boolean
+        default: false
       changed:
         description: >-
           The changed files, separated by commas or lines, from the folder of the lane file (for example the output of
@@ -142,6 +150,7 @@ jobs:
           LANE: ${{ inputs.lane }}
           SELECTIONS: ${{ inputs.selections }}
           CHANGED: ${{ inputs.changed }}
+          PLAN_ONLY: ${{ inputs.plan-only }}
         run: |
           if [ -n "${CHANGED//[[:space:],]/}" ]; then
             if [ -n "${SELECTIONS//[ ,]/}" ]; then
@@ -161,11 +170,12 @@ jobs:
           json=$(node -e 'console.log(JSON.stringify(process.argv.slice(1)))' $names)
           echo "Selections: $json"
           echo "selections=$json" >> "$GITHUB_OUTPUT"
+          if [ "$PLAN_ONLY" = "true" ]; then echo "Plan only: the lane is good, and no mutate job starts." >> "$GITHUB_STEP_SUMMARY"; fi
 
   mutate:
     needs: plan
-    # A matrix with no value is an error, so a plan with no selection starts no job.
-    if: ${{ needs.plan.outputs.selections != '[]' }}
+    # A matrix with no value is an error, so a plan with no selection starts no job. A plan-only run starts no job.
+    if: ${{ !inputs.plan-only && needs.plan.outputs.selections != '[]' }}
     name: mutate (${{ matrix.selection }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -273,7 +283,7 @@ jobs:
   # has no score, and the gate names it. Thus one check tells if each selection has a score at its gate.
   gate:
     needs: [plan, mutate]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.selections != '[]' && !inputs.dry-run }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.selections != '[]' && !inputs.dry-run && !inputs.plan-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

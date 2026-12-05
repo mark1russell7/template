@@ -831,13 +831,42 @@ The gate of a package with parts applies to each part. With `"gateOver": "packag
 
 A score is a read of the tests only when the run read all of them. Thus `Score` and the job `gate` also fail a selection when its report does not read a test file on the disk (`--test-files`). The field `notRead` of the package in the lane names each exception, with its reason.
 
-Four inputs change a run.
+Five inputs change a run.
 
 - `test-counts` names a file with the last good count of the tests of each selection. A count that fell by more than `maxTestFall` percent of the lane fails the selection. The default is 20. The job `gate` uploads the new counts as the artifact `mutation-test-counts`. Commit the file after a good run.
 
 - `dry-run` starts only the tests of each selection under Stryker, with no mutant. Start it on a pull request that changes the lane files or the test config. A selection whose tests fail under Stryker then fails before the long run. A dry run has no score, so `Score` and the job `gate` do not run.
 - `changed` names the changed files, from the folder of the lane file. Only the runs with a changed file start, and each run mutates only its changed files. A plan with no run starts no job `mutate`.
 - `report-only` writes the scores, but a score under the gate fails nothing. A run of the changed files of a night is a sample of the package, so it is report only. The weekly run of all files keeps the gate.
+- `plan-only` starts only the job `plan`. No job `mutate` and no job `gate` start. The plan takes some minutes, so a pull request that does not change the lane files starts it.
+
+The parts of the lane must hold each source file. A pull request that adds a source file in no part must fail. Thus each pull request starts the job `plan`, also when it does not change the lane files. The job `changes` decides only between a dry run and a plan only:
+
+```yaml
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@<commit> # main
+        with:
+          paths: |
+            mutation.json
+            mutation-disables.json
+            .github/workflows/mutation.yml
+  mutation:
+    needs: changes
+    uses: mark1russell7/template/.github/workflows/reusable-mutation.yml@<commit> # main
+    with:
+      dry-run: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match == 'true' }}
+      plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}
+```
+
+The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green.
 
 A mutation run is long. Thus a repository starts it from a scheduled workflow, not from each pull request. The workflow states its size in its `env`. A check compares the real run with these values:
 
@@ -865,6 +894,7 @@ jobs:
 | `timeout-minutes` | `120` | The time limit of each selection. Divide a package into parts when one selection needs more. |
 | `stop-minutes` | `0` | The time after which Stryker stops. `0` gives `stopMinutes` of the lane, at most `timeout-minutes` minus 10. |
 | `dry-run` | `false` | Start only the tests, with no mutant and no gate. |
+| `plan-only` | `false` | Start only the job `plan`: the checks of the disables, the relative paths and the parts. |
 | `changed` | (empty) | The changed files, separated by commas or lines. Only their runs start. It takes an empty `selections`. |
 | `report-only` | `false` | Write the scores, but do not fail a score under the gate. |
 | `test-counts` | (empty) | The file of the last good test counts. A fall of a count fails the selection. Empty compares no count. |
