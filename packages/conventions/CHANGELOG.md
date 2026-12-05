@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.65.2
+
+### Patch Changes
+
+- 88660ec: The map has the planned home vectors (dense vectors and nearest-neighbour search, mark1russell7/vectors). The entry /vector of plain-text moves to it. The row language-models names a planned embed procedure in @procedures/llm.
+
 ## 0.65.1
 
 ### Patch Changes
