@@ -67,7 +67,7 @@ jobs:
       # files of that pull request (CI.md, "A dispatched run of a gate"). pull-of-run is TypeScript, so it needs Node 22.18
       # or later. A lookup that fails does not stop the job: with no number, the gate runs.
       - if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
       - id: pull
@@ -114,7 +114,7 @@ jobs:
           sparse-checkout: |
             scripts/workflows
             packages/conventions/src
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       # The output list has the names of the sites, the output owners has the owner of each name, and the output shards
@@ -143,7 +143,7 @@ jobs:
             packages/site-pages/src/check
             packages/site-pages/src/render
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Playwright for the site check
@@ -252,7 +252,7 @@ jobs:
             packages/site-pages/src/check
             packages/site-pages/src/render
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Playwright for the site check
@@ -423,7 +423,7 @@ jobs:
             packages/site-pages/src/check
             packages/site-pages/src/render
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       # The script imports the escapes of Markdown and of workflow commands, as queue.ts does, and the YAML parser of the
