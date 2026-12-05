@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { describe, it, mock } from "node:test";
+import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { SCANS, type StepResult, evaluate } from "../../.github/actions/security-scan/verdict.ts";
 import { choose, main as choiceMain, readPrivate } from "../../.github/actions/security-scan/choice.ts";
@@ -129,17 +129,16 @@ describe("security-scan: a private repository", () => {
 
   it("the step writes the outputs, and fails when it cannot read the visibility", async () => {
     const folder = mkdtempSync(join(tmpdir(), "choice-"));
-    const log = mock.method(console, "log", () => undefined);
+    const quiet = (): void => undefined;
     try {
       const output = join(folder, "output");
       const env = { DEPENDENCY_REVIEW: "auto", CODEQL: "auto", OSV_UPLOAD: "auto", PRIVATE: "true", EVENT: "pull_request", GITHUB_OUTPUT: output };
-      assert.equal(await choiceMain(env, answer(500, {})), 0);
+      assert.equal(await choiceMain(env, answer(500, {}), quiet), 0);
       assert.equal(readFileSync(output, "utf8"), "dependency-review=false\ncodeql=false\nosv-upload=false\nskipped=dependency-review,codeql\n");
-      assert.equal(await choiceMain({ ...env, PRIVATE: "" }, answer(500, {})), 1);
+      assert.equal(await choiceMain({ ...env, PRIVATE: "" }, answer(500, {}), quiet), 1);
       // No input is auto: the step needs no visibility and makes no request
-      assert.equal(await choiceMain({ ...env, DEPENDENCY_REVIEW: "true", CODEQL: "true", OSV_UPLOAD: "false", PRIVATE: "" }, answer(500, {})), 0);
+      assert.equal(await choiceMain({ ...env, DEPENDENCY_REVIEW: "true", CODEQL: "true", OSV_UPLOAD: "false", PRIVATE: "" }, answer(500, {}), quiet), 0);
     } finally {
-      log.mock.restore();
       rmSync(folder, { recursive: true, force: true });
     }
   });
@@ -304,14 +303,12 @@ const known = KNOWN_LINES.map((line) => ({ rule: { id: POISON }, most_recent_ins
 async function newAlertsStep(file: unknown, fetcher: Fetch): Promise<{ status: number; out: string }> {
   const folder = mkdtempSync(join(tmpdir(), "new-alerts-"));
   const lines: string[] = [];
-  const log = mock.method(console, "log", (line: unknown) => void lines.push(String(line)));
   try {
     writeFileSync(join(folder, "actions.sarif"), JSON.stringify(file));
     writeFileSync(join(folder, "pull-request.diff"), DIFF);
     const env = { SEVERITY: "high", RESULTS: folder, DIFF: join(folder, "pull-request.diff"), GITHUB_REPOSITORY: "owner/repo", BASE_REF: "main", GH_TOKEN: "token", GITHUB_API_URL: "https://api.example" };
-    return { status: await newAlertsMain(env, fetcher), out: lines.join("\n") };
+    return { status: await newAlertsMain(env, fetcher, (line) => void lines.push(line)), out: lines.join("\n") };
   } finally {
-    log.mock.restore();
     rmSync(folder, { recursive: true, force: true });
   }
 }

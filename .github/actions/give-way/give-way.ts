@@ -72,10 +72,16 @@ export function wayReportOf(result: RunsResult, workflow: string, rule: WayRule,
 
 const flag = (text: string | undefined, fallback: boolean): boolean | undefined => (text === undefined || text === "" ? fallback : text === "true" ? true : text === "false" ? false : undefined);
 
+/** This function writes one line of the step to stdout, which the runner reads. The runner has no packages, so the script has no printer. */
+export function stdoutLine(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
 export async function main(
   env: Readonly<Record<string, string | undefined>> = process.env,
   fetcher: Fetch = fetch,
   timing: Pick<RunsTiming, "sleep" | "now"> = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)), now: () => Date.now() },
+  out: (line: string) => void = stdoutLine,
 ): Promise<number> {
   const workflow = env["WORKFLOW"] ?? "";
   const events = (env["EVENTS"] ?? "").split(",").map((each) => each.trim()).filter((each) => each !== "");
@@ -92,14 +98,14 @@ export async function main(
     !Number.isInteger(self) || self < 1 ? "GITHUB_RUN_ID is not the id of a run." : "",
   ].filter((each) => each !== "");
   if (problems.length > 0) {
-    for (const each of problems) console.log(`::error title=Give way::${each}`);
+    for (const each of problems) out(`::error title=Give way::${each}`);
     return 1;
   }
   const rule: WayRule = { events, slots, earlier: earlier ?? true, self };
   const input = { api: env["GITHUB_API_URL"] ?? "https://api.github.com", token: env["GH_TOKEN"] ?? "", repository: env["GITHUB_REPOSITORY"] ?? "", workflow, query: QUERIES, allPages: true };
   const result = await waitWhileOpen(fetcher, input, { ...timing, limitMs: minutes * 60_000, waitMs: POLL_MS }, aheadOf(rule), slots);
   const report = wayReportOf(result, workflow, rule, minutes);
-  console.log(report.line);
+  out(report.line);
   const output = env["GITHUB_OUTPUT"];
   if (output !== undefined && output !== "") appendFileSync(output, `clear=${String(report.clear)}\ntimed-out=${String(report.timedOut)}\nahead=${String(report.ahead)}\nwaited=${String(report.waited)}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"];

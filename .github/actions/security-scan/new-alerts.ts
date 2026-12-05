@@ -193,12 +193,17 @@ export function summaryText(found: readonly Result[], total: number, known: numb
   return lines.join("\n") + "\n";
 }
 
+/** This function writes one line of the step to stdout, which the runner reads. The runner has no packages, so the script has no printer. */
+export function stdoutLine(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
 /** This function operates the step: it reads the environment, writes the annotations and the summary, and gives the exit code. */
-export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch = fetch): Promise<number> {
+export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch = fetch, out: (line: string) => void = stdoutLine): Promise<number> {
   const severity = env["SEVERITY"] ?? "";
   const min = MIN_SCORES[severity];
   if (min === undefined) {
-    console.log(`::error::"${severity}" is not a severity. Use low, moderate, high or critical.`);
+    out(`::error::"${severity}" is not a severity. Use low, moderate, high or critical.`);
     return 1;
   }
   const folder = env["RESULTS"] ?? "";
@@ -211,18 +216,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch 
   try {
     base = await readBaseAlerts(fetcher, { api: env["GITHUB_API_URL"] ?? "https://api.github.com", repository: env["GITHUB_REPOSITORY"] ?? "", ref: `refs/heads/${env["BASE_REF"] ?? ""}`, token: env["GH_TOKEN"] ?? "" });
   } catch (error) {
-    console.log(`::error::The step cannot read the open alerts of the base branch, so it cannot tell the new alerts: ${error instanceof Error ? error.message : String(error)}`);
+    out(`::error::The step cannot read the open alerts of the base branch, so it cannot tell the new alerts: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
   const found = newAlerts(results, base);
   const known = results.filter((result) => result.touches).length - found.length;
   for (const alert of found) {
     const title = `CodeQL: ${alert.rule} (security-severity ${alert.score.toFixed(1)})`;
-    console.log(`::error file=${property(alert.file)},line=${String(alert.line)},title=${property(title)}::${data(alert.message)}`);
+    out(`::error file=${property(alert.file)},line=${String(alert.line)},title=${property(title)}::${data(alert.message)}`);
   }
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], summaryText(found, total, known, severity));
   if (found.length > 0) {
-    console.log(`::error::The pull request adds ${String(found.length)} CodeQL alerts at or above ${severity}.`);
+    out(`::error::The pull request adds ${String(found.length)} CodeQL alerts at or above ${severity}.`);
     return 1;
   }
   return 0;

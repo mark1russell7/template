@@ -86,7 +86,7 @@ export function main(env: NodeJS.ProcessEnv = process.env): number {
   try {
     steps = JSON.parse(env["STEPS"] ?? "") as Record<string, StepResult>;
   } catch {
-    console.log("::error::STEPS is not the JSON of the steps context.");
+    process.stdout.write("::error::STEPS is not the JSON of the steps context.\n");
     return 1;
   }
   const on = (name: string): boolean => env[name] === "true";
@@ -94,12 +94,12 @@ export function main(env: NodeJS.ProcessEnv = process.env): number {
   const verdict = evaluate({ steps, expected: { "dependency-review": on("DEPENDENCY_REVIEW"), "osv-scanner": on("OSV_SCANNER"), codeql: on("CODEQL") }, skipped });
   const summary = ["### Security scans", "", "| Scan | Result | Reason |", "|---|---|---|"];
   for (const row of verdict.rows) {
-    console.log(`${row.state.toUpperCase().padEnd(4)} ${row.name}: ${row.reason}`);
+    process.stdout.write(`${row.state.toUpperCase().padEnd(4)} ${row.name}: ${row.reason}\n`);
     summary.push(`| ${row.name} | ${row.state} | ${row.reason} |`);
   }
   // A skipped scan is not a pass: the warning shows on the run and on the pull request
-  for (const row of verdict.rows) if (row.state === "skip") console.log(`::warning title=Security scan ${row.name} skipped::The scan ${row.name} did not run: ${row.reason}.`);
-  for (const row of verdict.rows) if (row.state === "fail") console.log(`::error::Security scan ${row.name} failed: ${row.reason}. The log of that step tells why.`);
+  for (const row of verdict.rows) if (row.state === "skip") process.stdout.write(`::warning title=Security scan ${row.name} skipped::The scan ${row.name} did not run: ${row.reason}.\n`);
+  for (const row of verdict.rows) if (row.state === "fail") process.stdout.write(`::error::Security scan ${row.name} failed: ${row.reason}. The log of that step tells why.\n`);
   const stepSummary = env["GITHUB_STEP_SUMMARY"];
   if (stepSummary) appendFileSync(stepSummary, `${summary.join("\n")}\n`);
   return verdict.failed.length > 0 ? 1 : 0;

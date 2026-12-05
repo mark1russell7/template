@@ -134,7 +134,7 @@ export function main(env: NodeJS.ProcessEnv = process.env): number {
   try {
     event = JSON.parse(readFileSync(env["GITHUB_EVENT_PATH"] ?? "", "utf8")) as unknown;
   } catch (error) {
-    console.log(`::error::The step cannot read the event file GITHUB_EVENT_PATH: ${(error as Error).message}`);
+    process.stdout.write(`::error::The step cannot read the event file GITHUB_EVENT_PATH: ${(error as Error).message}\n`);
     return 1;
   }
   const result = buildRef({
@@ -150,10 +150,10 @@ export function main(env: NodeJS.ProcessEnv = process.env): number {
   const file = env["GITHUB_STEP_SUMMARY"];
   if (file !== undefined && file !== "") appendFileSync(file, summary(result));
   if ("error" in result) {
-    console.log(`::error::${result.error}`);
+    process.stdout.write(`::error::${result.error}\n`);
     return 1;
   }
-  console.log(result.deploy ? `${result.reason}.` : `::notice title=Pages::${result.reason}.`);
+  process.stdout.write(`${result.deploy ? `${result.reason}.` : `::notice title=Pages::${result.reason}.`}\n`);
   appendFileSync(env["GITHUB_OUTPUT"] ?? "", `build=${result.build}\ndeploy=${result.deploy}\n`);
   return 0;
 }

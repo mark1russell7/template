@@ -92,22 +92,22 @@ export function latestOf(packument: unknown): string | undefined {
 export function main(argv: readonly string[] = process.argv.slice(2)): number {
   const [version, file] = argv;
   if (version === undefined || file === undefined) {
-    console.error("Usage: node dist-tag.ts <version> <packument file>");
+    process.stderr.write("Usage: node dist-tag.ts <version> <packument file>\n");
     return 1;
   }
   let packument: unknown;
   try {
     packument = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    console.error(`The packument ${file} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+    process.stderr.write(`The packument ${file} cannot be read: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   }
   const result = distTag(version, latestOf(packument));
   if ("error" in result) {
-    console.error(result.error);
+    process.stderr.write(`${result.error}\n`);
     return 1;
   }
-  console.log(result.supersededBy === undefined ? result.tag : `${result.tag} ${result.supersededBy}`);
+  process.stdout.write(`${result.supersededBy === undefined ? result.tag : `${result.tag} ${result.supersededBy}`}\n`);
   return 0;
 }
 

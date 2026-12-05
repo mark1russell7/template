@@ -342,7 +342,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   // Everything is read at the head commit of the pull request, not from the working tree.
   const config = readJsonAt(head, `${dir}/config.json`);
   if (!config) {
-    console.log(`${dir}/config.json does not exist: the repository does not use changesets. The check passes.`);
+    process.stdout.write(`${dir}/config.json does not exist: the repository does not use changesets. The check passes.\n`);
     return 0;
   }
   const range = `${base}...${head}`;
@@ -401,16 +401,16 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   const summary: string[] = [];
   if (result.skipped) {
     summary.push(`### Changesets\n\nThe check skips ${result.skipped}.`);
-    console.log(`The check skips ${result.skipped}.`);
+    process.stdout.write(`The check skips ${result.skipped}.\n`);
   } else {
     summary.push("### Changesets", "", "| Package | Changed | Changeset |", "|---|---|---|");
     for (const row of result.rows) summary.push(`| \`${row.name}\` | ${row.changed ? "yes" : "no"} | ${row.bump || "none"} |`);
     if (result.rows.length === 0) summary.push("| (no published package changes) | | |");
     for (const note of result.notes) {
       summary.push("", note);
-      console.log(note);
+      process.stdout.write(`${note}\n`);
     }
-    for (const error of result.errors) console.log(`::error::${error}`);
+    for (const error of result.errors) process.stdout.write(`::error::${error}\n`);
   }
   const stepSummary = env["GITHUB_STEP_SUMMARY"];
   if (stepSummary) appendFileSync(stepSummary, `${summary.join("\n")}\n`);

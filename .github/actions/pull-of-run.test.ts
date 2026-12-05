@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { after, describe, it, mock } from "node:test";
+import { after, describe, it } from "node:test";
 import { main, outputsOf, pullOfRun, PULL_TIMING, type Fetch, type PullInput, type PullResult, type PullTiming } from "./pull-of-run/pull.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -281,17 +281,12 @@ describe("main", () => {
     writeFileSync(output, "");
     writeFileSync(summary, "");
     const lines: string[] = [];
-    const log = mock.method(console, "log", (line: string) => void lines.push(line));
-    let code: number;
-    try {
-      code = await main(
-        { GITHUB_API_URL: API, GH_TOKEN: "t0ken", GITHUB_REPOSITORY: REPO, GITHUB_REF: input.ref, GITHUB_SHA: HEAD, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...env },
-        fake(routes).fetcher,
-        async () => undefined,
-      );
-    } finally {
-      log.mock.restore();
-    }
+    const code = await main(
+      { GITHUB_API_URL: API, GH_TOKEN: "t0ken", GITHUB_REPOSITORY: REPO, GITHUB_REF: input.ref, GITHUB_SHA: HEAD, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...env },
+      fake(routes).fetcher,
+      async () => undefined,
+      (line) => void lines.push(line),
+    );
     const text = readFileSync(output, "utf8");
     const outputs = new Map<string, string>();
     for (const line of text.split("\n").filter((entry) => entry !== "")) {
