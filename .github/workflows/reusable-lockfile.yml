@@ -95,7 +95,7 @@ jobs:
           echo "Merged $DEFAULT at $main. Conflicts: ${conflicts:-none}" >> "$GITHUB_STEP_SUMMARY"
       # The pnpm version comes from "packageManager" in package.json
       - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
       # In 10 runs of client, the slowest took 71 s, so each try has a limit of 5 minutes.

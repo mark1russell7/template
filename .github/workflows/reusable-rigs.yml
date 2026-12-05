@@ -106,7 +106,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - if: steps.changes.outputs.match == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
       # From 0.2.8, rigor-generators is a dependency of the testkit, so npx installs it. The bin reads GitHub with gh and
