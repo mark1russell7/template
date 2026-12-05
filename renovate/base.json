@@ -113,6 +113,22 @@
       "groupSlug": "github-actions-major"
     },
     {
+      "description": "The Playwright packages and the Playwright image of a CI job (mcr.microsoft.com/playwright) must have the same version, or the browser tests fail. They go in one PR. The exact pin of the package keeps a lockfile refresh from moving it alone (render#95, render#104 on 2026-12-05).",
+      "extends": ["monorepo:playwright"],
+      "matchDepTypes": ["devDependencies"],
+      "rangeStrategy": "pin",
+      "groupName": "Playwright",
+      "groupSlug": "playwright"
+    },
+    {
+      "description": "The Playwright image of a CI job goes in the Playwright PR. This rule comes after the rules of the GitHub Actions, as a later rule wins. The image tag can have no release time, so the image has no release-age wait. The package in the same PR keeps its wait.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/playwright"],
+      "minimumReleaseAge": null,
+      "groupName": "Playwright",
+      "groupSlug": "playwright"
+    },
+    {
       "description": "The Claude Code CLI of a workflow (CLAUDE_CODE_VERSION, reusable-ai-review.yml): a PR of its own. It changes the program that runs with the API key, so a person reviews it, and Renovate never merges it (renovate/automerge).",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["@anthropic-ai/claude-code"],
