@@ -61,15 +61,8 @@ async function run(inputs: Record<string, string>, lists: readonly (readonly Run
   const { fetcher, urls } = scripted(lists);
   const timing = clock();
   const lines: string[] = [];
-  const log = console.log;
-  console.log = (line: string) => lines.push(line);
-  let code: number;
-  try {
-    const env = { GITHUB_API_URL: "https://api.example.test", GITHUB_REPOSITORY: "acme/widgets", GITHUB_RUN_ID: String(SELF), GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, WORKFLOW: "lab.yml", ...inputs };
-    code = await main(env, fetcher, timing);
-  } finally {
-    console.log = log;
-  }
+  const env = { GITHUB_API_URL: "https://api.example.test", GITHUB_REPOSITORY: "acme/widgets", GITHUB_RUN_ID: String(SELF), GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, WORKFLOW: "lab.yml", ...inputs };
+  const code = await main(env, fetcher, timing, (line) => void lines.push(line));
   let text = "";
   try {
     text = readFileSync(output, "utf8");

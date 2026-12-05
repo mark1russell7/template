@@ -246,9 +246,14 @@ export function summaryOf(result: PullResult): string {
   return `### Pull request of the run\n\nThe run is on the head of #${String(pull.number)} (${escapeMarkdown(pull.head.ref)}). The change is from ${escapeMarkdown(pull.base.ref)} at ${pull.base.sha} to ${pull.head.sha}.\n`;
 }
 
+/** This function writes one line of the step to stdout, which the runner reads. The runner has no packages, so the script has no printer. */
+export function stdoutLine(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
 /** This function writes the error of the step to the log, and gives the exit code 1. */
-function fail(message: string): number {
-  console.log(`::error title=Pull request of the run::${escapeWorkflowData(message)}`);
+function fail(message: string, out: (line: string) => void): number {
+  out(`::error title=Pull request of the run::${escapeWorkflowData(message)}`);
   return 1;
 }
 
@@ -256,10 +261,11 @@ export async function main(
   env: Readonly<Record<string, string | undefined>> = process.env,
   fetcher: Fetch = fetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+  out: (line: string) => void = stdoutLine,
 ): Promise<number> {
   // The step reads the API only when it can give the outputs
   const output = env["GITHUB_OUTPUT"];
-  if (output === undefined || output === "") return fail("GITHUB_OUTPUT is not set.");
+  if (output === undefined || output === "") return fail("GITHUB_OUTPUT is not set.", out);
   const result = await pullOfRun(
     fetcher,
     { api: env["GITHUB_API_URL"] ?? "https://api.github.com", token: env["GH_TOKEN"] ?? "", repository: env["GITHUB_REPOSITORY"] ?? "", ref: env["GITHUB_REF"] ?? "", sha: env["GITHUB_SHA"] ?? "" },
@@ -267,9 +273,9 @@ export async function main(
   );
   const summary = env["GITHUB_STEP_SUMMARY"];
   if (summary !== undefined && summary !== "") appendFileSync(summary, summaryOf(result));
-  if ("error" in result) return fail(result.error);
-  if (!result.found) console.log(`::notice title=Pull request of the run::${escapeWorkflowData(result.reason)}`);
-  else console.log(`The run is on the head of #${String(result.pullRequest.number)}. The base is ${result.pullRequest.base.ref} at ${result.pullRequest.base.sha}.`);
+  if ("error" in result) return fail(result.error, out);
+  if (!result.found) out(`::notice title=Pull request of the run::${escapeWorkflowData(result.reason)}`);
+  else out(`The run is on the head of #${String(result.pullRequest.number)}. The base is ${result.pullRequest.base.ref} at ${result.pullRequest.base.sha}.`);
   // The file has the text of the pull request for another job. An environment variable takes at most 32 767 characters
   // on Windows, and a body of a pull request can be longer.
   const file = env["PULL_REQUEST_FILE"];
@@ -278,7 +284,7 @@ export async function main(
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, `${JSON.stringify(result.pullRequest)}\n`);
     } catch (error) {
-      return fail(`The step cannot write the pull request to ${file}: ${error instanceof Error ? error.message : String(error)}`);
+      return fail(`The step cannot write the pull request to ${file}: ${error instanceof Error ? error.message : String(error)}`, out);
     }
   }
   appendFileSync(output, outputsOf(result));

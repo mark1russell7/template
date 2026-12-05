@@ -72,24 +72,29 @@ export async function readPrivate(env: NodeJS.ProcessEnv, fetcher: Fetch): Promi
   return value;
 }
 
+/** This function writes one line of the step to stdout, which the runner reads. The runner has no packages, so the script has no printer. */
+export function stdoutLine(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
 /** This function operates the step: it reads the environment, writes the outputs, and gives the exit code. */
-export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch = fetch): Promise<number> {
+export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch = fetch, out: (line: string) => void = stdoutLine): Promise<number> {
   const inputs: Record<ChoiceName, string> = { "dependency-review": env["DEPENDENCY_REVIEW"] ?? "", codeql: env["CODEQL"] ?? "", "osv-upload": env["OSV_UPLOAD"] ?? "" };
   let isPrivate: boolean | undefined;
   if (needsVisibility(inputs)) {
     try {
       isPrivate = await readPrivate(env, fetcher);
     } catch (error) {
-      console.log(`::error::The step cannot read the visibility of the repository, so it cannot choose the scans of "auto": ${error instanceof Error ? error.message : String(error)}`);
+      out(`::error::The step cannot read the visibility of the repository, so it cannot choose the scans of "auto": ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
-    console.log(`The repository is ${isPrivate ? "private" : "public"}.`);
+    out(`The repository is ${isPrivate ? "private" : "public"}.`);
   }
   const choice = choose({ inputs, isPrivate, event: env["EVENT"] ?? "" });
-  for (const error of choice.errors) console.log(`::error::${error}`);
+  for (const error of choice.errors) out(`::error::${error}`);
   if (choice.errors.length > 0) return 1;
   const lines = [...CHOICES.map((name) => `${name}=${choice.outputs[name]}`), `skipped=${choice.skipped.join(",")}`];
-  for (const line of lines) console.log(line);
+  for (const line of lines) out(line);
   const output = env["GITHUB_OUTPUT"];
   if (output) appendFileSync(output, `${lines.join("\n")}\n`);
   return 0;

@@ -212,17 +212,17 @@ export async function main(
   const workflow = env["RELEASE_WORKFLOW"] ?? "release.yml";
   const minutes = Number(env["WAIT_MINUTES"] ?? "10");
   if (!Number.isFinite(minutes) || minutes < 0) {
-    console.log(`::error title=Release runs::The input wait-minutes is "${env["WAIT_MINUTES"] ?? ""}", and it must be a number of 0 or more.`);
+    process.stdout.write(`::error title=Release runs::The input wait-minutes is "${env["WAIT_MINUTES"] ?? ""}", and it must be a number of 0 or more.\n`);
     return 1;
   }
   if (minutes === 0) {
-    console.log(`The input wait-minutes is 0, so the step does not read the runs of ${workflow}.`);
+    process.stdout.write(`The input wait-minutes is 0, so the step does not read the runs of ${workflow}.\n`);
     return 0;
   }
   const input: RunsInput = { api: env["GITHUB_API_URL"] ?? "https://api.github.com", token: env["GH_TOKEN"] ?? "", repository: env["GITHUB_REPOSITORY"] ?? "", workflow };
   const result = await waitForReleases(fetcher, input, { ...timing, limitMs: minutes * 60_000, waitMs: WAIT_MS });
   const report = reportOf(result, workflow, minutes);
-  console.log(report.line);
+  process.stdout.write(`${report.line}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"];
   if (report.code !== 0 && summary !== undefined && summary !== "") appendFileSync(summary, `### Release check\n\n${report.line.replace(/^::\w+ title=[^:]+::/u, "")}\n`);
   return report.code;
