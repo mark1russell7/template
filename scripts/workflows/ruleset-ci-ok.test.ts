@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkReport, GUARD, guardBody, guardMissing, guardQuery, guardReads, httpStatusOf, missingChecks, settingsFaults, type SettingsRead } from "./ruleset-ci-ok.ts";
+import { checkReport, GUARD, guardBody, guardMissing, guardQuery, guardReads, httpStatusOf, missingChecks, OPTIONAL, settingsFaults, SUMMARY, type SettingsRead } from "./ruleset-ci-ok.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -23,6 +23,35 @@ describe("missingChecks", () => {
 
   it("gives no missing check when the rules name each one, also with more checks in the rules", () => {
     assert.deepEqual(missingChecks(new Set(["CI OK"]), ["CI OK", "build"]).missing, []);
+  });
+
+  it("does not want an optional check, and gives it with its reason, also when a rule names it", () => {
+    const optional = { "Bench OK": "a speed gate" };
+    const read = missingChecks(new Set(["CI OK", "Bench OK", "Security OK"]), ["CI OK"], optional);
+    assert.deepEqual(read, { wanted: ["CI OK", "Security OK"], missing: ["Security OK"], optional: ["Bench OK (a speed gate)"] });
+    assert.deepEqual(missingChecks(new Set(["CI OK", "Bench OK"]), ["CI OK", "Bench OK"], optional).optional, ["Bench OK (a speed gate)"]);
+  });
+
+  it("always wants CI OK, also when OPTIONAL names it, and gives no optional check that did not pass", () => {
+    const read = missingChecks(new Set(["CI OK"]), [], { "CI OK": "a mistake", "Bench OK": "a speed gate" });
+    assert.deepEqual(read, { wanted: ["CI OK"], missing: ["CI OK"], optional: [] });
+  });
+
+  it("reads no inherited key of an object as an optional check", () => {
+    assert.deepEqual(missingChecks(new Set(["CI OK", "Constructor OK"]), ["CI OK"], {}).missing, ["Constructor OK"]);
+  });
+});
+
+describe("OPTIONAL", () => {
+  it("names each check as a summary check of a repository owner/name, with a reason", () => {
+    for (const [repo, checks] of Object.entries(OPTIONAL)) {
+      assert.match(repo, /^[\w.-]+\/[\w.-]+$/);
+      for (const [check, reason] of Object.entries(checks)) {
+        assert.match(check, SUMMARY, `${repo}: ${check}`);
+        assert.notEqual(check, "CI OK");
+        assert.ok(reason.trim().length > 0, `${repo}: ${check} has no reason`);
+      }
+    }
   });
 });
 
@@ -77,6 +106,17 @@ describe("checkReport", () => {
     assert.deepEqual(rows.map((row) => row.split(" | ")[0]), ["| o/b", "| o/z", "| o/a"]);
     assert.ok(rows[1]?.includes("no ruleset names CI OK, Security OK"));
     assert.match(text, /`node scripts\/workflows\/ruleset-ci-ok\.ts o\/b o\/z --only-summary --apply`/);
+  });
+
+  it("names the optional checks of a repository with their reason, and they do not change the exit code", () => {
+    const { code, text } = checkReport([
+      { repo: "o/a", state: "have", checks: ["CI OK"], optional: ["Bench OK (a speed gate)"] },
+      { repo: "o/b", state: "missing", missing: ["Security OK"], optional: ["Speed OK (a speed gate)"] },
+    ]);
+    assert.equal(code, 1);
+    assert.ok(text.includes("| o/a | have | CI OK; not required: Bench OK (a speed gate) |"));
+    assert.ok(text.includes("| o/b | missing | no ruleset names Security OK; not required: Speed OK (a speed gate) |"));
+    assert.equal(checkReport([{ repo: "o/a", state: "have", checks: ["CI OK"], optional: ["Bench OK (a speed gate)"] }]).code, 0);
   });
 
   it("is a no read, not a pass, for a repository with no read", () => {
