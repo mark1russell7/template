@@ -16,6 +16,7 @@ import { dirname, posix } from "node:path";
 import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
+import { globTest, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
 import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
 
 /** The name of the format of the selection. */
@@ -97,6 +98,8 @@ export interface Selection {
     readonly affected: readonly AffectedPackage[];
   };
   readonly jobs: readonly JobChoice[];
+  /** The test files that the change can affect (`select-tests.ts`). It is absent when the caller gives no test rules. */
+  readonly tests?: TestChoice;
 }
 
 /** The record of a selector that cannot read the change. */
@@ -293,6 +296,7 @@ export function selectionSummary(record: Selection | SelectionNoRead): string[] 
       : "no file that the job reads";
     lines.push(`| ${job.job} | ${job.run ? "runs" : "skips"} | ${text} |`);
   }
+  if (record.tests !== undefined) lines.push("", ...testSummary(record.tests));
   return lines;
 }
 
@@ -325,6 +329,8 @@ export interface GitSelectInput {
   readonly root: string;
   /** More global globs, relative to the workspace root. */
   readonly global?: readonly string[];
+  /** The rules of the test selection. With no rules, the selection has no field `tests`. */
+  readonly tests?: TestRules;
 }
 
 /** This function gives the selection of a change from git. It throws when git cannot read the change. */
@@ -352,7 +358,46 @@ export function selectFromGit(input: GitSelectInput): Selection {
     if (text !== undefined) local.set(path.slice(prefix.length), text);
   }
   const extra = (input.global ?? []).map((glob) => ({ glob, reason: "a global file of the input global" }));
-  return select({ base, head, files, root, packages: readWorkspace(texts.get(`${prefix}pnpm-workspace.yaml`), local), global: [...GLOBAL_FILES, ...extra] });
+  const packages = readWorkspace(texts.get(`${prefix}pnpm-workspace.yaml`), local);
+  const selection = select({ base, head, files, root, packages, global: [...GLOBAL_FILES, ...extra] });
+  if (input.tests === undefined) return selection;
+  return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests) };
+}
+
+/**
+ * This function gives the test choice of a selection. A selection of everything selects each test. Else it reads the text
+ * of each file of the tree that is not inert, with one git process, and gives them to `selectTests`.
+ */
+function testsAt(
+  cwd: string,
+  head: string,
+  tree: readonly string[],
+  prefix: string,
+  selection: Selection,
+  packages: readonly WorkspacePackage[],
+  rules: TestRules,
+): TestChoice {
+  const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
+  const count = paths.filter(globTest(rules.tests)).length;
+  const all = (because: TestChoice["because"]): TestChoice => ({ everything: true, because, count, selected: [] });
+  if (selection.global.length > 0) return all({ kind: "global", files: selection.global.map((item) => item.path) });
+  if (selection.everything) return all({ kind: "unplaced", files: selection.unplaced.map((item) => item.path) });
+  const isInert = globTest(rules.inert);
+  const texts = new Map<string, string>();
+  for (const [path, text] of readAt(cwd, head, paths.filter((path) => !isInert(path)).map((path) => prefix + path))) {
+    if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
+  }
+  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
+  const folders = packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name }));
+  return selectTests({ changes, paths, texts, packages: folders, rules });
+}
+
+/** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
+function linesOf(text: string | undefined): string[] {
+  return (text ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
 }
 
 /**
@@ -362,11 +407,10 @@ export function selectFromGit(input: GitSelectInput): Selection {
 export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number {
   let result: Selection | SelectionNoRead;
   try {
-    const global = (env["GLOBAL"] ?? "")
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line !== "" && !line.startsWith("#"));
-    result = selectFromGit({ cwd, base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global });
+    const global = linesOf(env["GLOBAL"]);
+    const tests = linesOf(env["TESTS"]);
+    const rules: TestRules | undefined = tests.length === 0 ? undefined : { tests, inert: linesOf(env["INERT"]), global, routes: linesOf(env["ROUTES"]) };
+    result = selectFromGit({ cwd, base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, ...(rules === undefined ? {} : { tests: rules }) });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     result = { format: SELECTION_FORMAT, noRead: message.split("\n")[0] ?? message };
@@ -377,6 +421,13 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
   if (out !== "") {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, `${JSON.stringify(record, null, 2)}\n`);
+  }
+  // The cut: the list of the selected test files, one on each line. With no test choice, or a choice of each test, the
+  // action writes no list, so the caller runs each test.
+  const cut = env["CUT_OUT"] ?? "";
+  if (cut !== "" && !("noRead" in result) && result.tests !== undefined && !result.tests.everything) {
+    mkdirSync(dirname(cut), { recursive: true });
+    writeFileSync(cut, result.tests.selected.map((test) => `${test.path}\n`).join(""));
   }
   process.stdout.write(`${lines.join("\n")}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"] ?? "";

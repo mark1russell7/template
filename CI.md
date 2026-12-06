@@ -484,6 +484,39 @@ pnpm build:actions
 
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
 
+### The cut of the tests
+
+With the input `selection-tests`, the selector also tells which test files the change can affect. The entry `src/select-tests.ts` of the package `conventions` makes this choice. The record gets the field `tests`.
+
+- The selector reads the text of each file of the tree that is not inert, with one git process. It follows the files that load each changed file, up to the test files.
+- A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
+- A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
+- A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
+- The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
+- A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
+
+With the input `selection-cut: true`, a `pull_request` run gives the list of the selected test files to the scripts. The list is in the file of the variable `CI_SELECTED_TESTS`. The test runner of the repository reads it. With no such variable, the runner runs each test.
+
+- A push, a schedule and a dispatched run always run each test.
+- The repository variable `CI_SELECTION` with the value `shadow` turns the cut off. The selection still writes its record.
+- The value `off` turns the selection off, and the cut with it.
+
+The cut skips the shadow period of the selection, because of the cost of private CI. Its end is the three steps `d41-shadow`, `d41-zero-miss-gate` and `d41-enforce`. Until then, each repository with a cut has a miss gate. The miss gate examines each red run of the default branch. When a merged pull request skipped a failed test file, the gate sets `CI_SELECTION` to `shadow`.
+
+A caller with a cut:
+
+```yaml
+with:
+  selection-cut: true
+  selection-tests: |
+    **/*.test.ts
+  selection-inert: |
+    **/*.md
+    docs/**
+  selection-routes: |
+    site/*/index.html /a/*/
+```
+
 ## The queue
 
 Several writers merge into one `main` with `gh pr merge --auto`. Two pull requests can each pass their gate alone and break `main` together. For example, two pull requests set the same version, or one pull request removes an export that the other starts to use.

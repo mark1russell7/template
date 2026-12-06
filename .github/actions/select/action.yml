@@ -26,10 +26,27 @@ inputs:
   out:
     description: The file of the record.
     default: ${{ runner.temp }}/selection/selection.json
+  tests:
+    description: >-
+      The globs of the test files, one on each line. With a value, the record also gives the test files that the change
+      can affect, and the action writes their list to cut-out (CI.md, "The cut of the tests").
+    default: ""
+  inert:
+    description: The globs of the files that no code loads, one on each line. The selection reads no text of them.
+    default: ""
+  routes:
+    description: The address of each page in a site, one route on each line, as "<glob> <address>".
+    default: ""
+  cut-out:
+    description: The file of the list of the selected test files. The action writes no list when each test runs.
+    default: ${{ runner.temp }}/selection/cut.txt
 outputs:
   file:
     description: The file of the record.
     value: ${{ inputs.out }}
+  cut:
+    description: The file of the list of the selected test files, or empty when each test runs.
+    value: ${{ steps.selection.outputs.cut }}
   name:
     description: >-
       A name for the artifact of the record: selection, or selection-<root> with "-" for each "/". Two calls of the CI
@@ -49,9 +66,15 @@ runs:
         GLOBAL: ${{ inputs.global }}
         SELECTOR_REF: ${{ inputs.ref }}
         OUT: ${{ inputs.out }}
+        TESTS: ${{ inputs.tests }}
+        INERT: ${{ inputs.inert }}
+        ROUTES: ${{ inputs.routes }}
+        CUT_OUT: ${{ inputs.cut-out }}
       run: |
         root=${ROOT#./}
         root=${root%/}
         if [ -z "$root" ] || [ "$root" = . ]; then name=selection; else name="selection-${root//\//-}"; fi
         echo "name=$name" >> "$GITHUB_OUTPUT"
+        rm -f "$CUT_OUT"
         node "$GITHUB_ACTION_PATH/../bundles/select.mjs"
+        if [ -f "$CUT_OUT" ]; then echo "cut=$CUT_OUT" >> "$GITHUB_OUTPUT"; fi

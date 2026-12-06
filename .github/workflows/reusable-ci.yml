@@ -155,6 +155,35 @@ on:
           pays for no start of the job pull.
         type: boolean
         default: false
+      selection-tests:
+        description: >-
+          The globs of the test files, one on each line, relative to working-directory. With a value, the selection also
+          gives the test files that the change can affect (CI.md, "The cut of the tests"). Empty: no test selection.
+        type: string
+        default: ""
+      selection-inert:
+        description: >-
+          The globs of the files that no code loads (Markdown, data of the tracker), one on each line. The selection reads
+          no text of them, and their change selects no test.
+        type: string
+        default: ""
+      selection-global:
+        description: More globs of global files, one on each line. A change to one selects each job and each test.
+        type: string
+        default: ""
+      selection-routes:
+        description: >-
+          The address of each page in a site, one route on each line: "<glob> <address>", and each "*" of the glob gives a
+          segment of the address. A test that names the address of a page opens it.
+        type: string
+        default: ""
+      selection-cut:
+        description: >-
+          true: on a pull_request run, the job checks runs only the selected test files (CI.md, "The cut of the tests").
+          The repository variable CI_SELECTION with the value shadow or off turns the cut off. A push, a schedule and a
+          dispatched run always run each test.
+        type: boolean
+        default: false
     secrets:
       CONVENTIONS_PRIVATE_PATTERNS:
         description: >-
@@ -419,6 +448,10 @@ jobs:
           base-sha: ${{ needs.pull.outputs.base-sha }}
           root: ${{ inputs.working-directory }}
           ref: ${{ job.workflow_sha }}
+          global: ${{ inputs.selection-global }}
+          tests: ${{ inputs.selection-tests }}
+          inert: ${{ inputs.selection-inert }}
+          routes: ${{ inputs.selection-routes }}
       - name: Upload the selection
         if: env.CI_SELECTION_ON == 'true' && steps.selection.outputs.name != ''
         continue-on-error: true
@@ -429,6 +462,20 @@ jobs:
           retention-days: 14
           overwrite: true
           if-no-files-found: ignore
+      # The cut of the tests (CI.md, "The cut of the tests"). On a pull_request run of a repository with selection-cut, the
+      # step gives the list of the selected test files to the scripts in CI_SELECTED_TESTS. The test runner of the
+      # repository reads it. With no list (a global file, a failed selection), the scripts run each test. This cut skips
+      # the shadow period of d41 because of the cost of private CI (Q15). Its end: d41-shadow, d41-zero-miss-gate and
+      # d41-enforce. Until then, a miss gate of the repository turns the cut off with CI_SELECTION=shadow.
+      - name: Cut of the tests
+        if: >-
+          env.CI_SELECTION_ON == 'true' && inputs.selection-cut && github.event_name == 'pull_request'
+          && vars.CI_SELECTION != 'shadow' && steps.selection.outcome == 'success' && steps.selection.outputs.cut != ''
+        env:
+          CUT: ${{ steps.selection.outputs.cut }}
+        run: |
+          echo "CI_SELECTED_TESTS=$CUT" >> "$GITHUB_ENV"
+          echo "::notice::The cut of the tests: the scripts run $(wc -l < "$CUT") selected test files."
       # On a run that workflow_dispatch starts, the event file has no pull request. check:conventions and the step "Private
       # names of the change" read the pull request of the job pull from the file that the job saved
       # (CONVENTIONS_PULL_REQUEST): its title, its body and its number of commits. No expression and no environment
