@@ -32,7 +32,14 @@ runs:
         REF: ${{ github.action_path }}/ref.ts
       # The script reads the event file itself, so no field of the event goes through an expression.
       # Node 22.18 and later run TypeScript with no build. The ubuntu-latest image has such a Node.
+      # GitHub can give a short 5xx (HTTP 502 on 2026-12-06). So the read tries 3 times, then fails closed.
       run: |
-        DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch) || exit 1
+        DEFAULT_BRANCH=""
+        for try in 1 2 3; do
+          DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch) && break
+          DEFAULT_BRANCH=""
+          [ "$try" = 3 ] || sleep $((try * 10))
+        done
+        [ -n "$DEFAULT_BRANCH" ] || { echo "::error::The read of the default branch failed 3 times."; exit 1; }
         export DEFAULT_BRANCH
         node "$REF"
