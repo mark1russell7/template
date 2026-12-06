@@ -17,6 +17,7 @@
 //      where "CI OK" did not pass there is skipped.
 //   2. It reads the rules of the branch, from each ruleset of any name. A check that a ruleset names
 //      already is not added again. The other checks that a ruleset names stay.
+//      A summary check in OPTIONAL (a speed gate) is not added: the report names it with its reason.
 //   3. With --apply, it adds one ruleset for the missing checks: the default branch, the integration
 //      GitHub Actions, and no bypass. Its name is the first missing check. The other rulesets do not change.
 //   4. With --only-summary, the summary checks become the only required checks of the gate. A required check
@@ -64,6 +65,13 @@ export const CHECK = "CI OK";
 export const SUMMARY: RegExp = /^[A-Z][A-Za-z0-9]*( [A-Za-z0-9]+)* OK$/;
 // The app id of GitHub Actions, so that only a check of Actions passes the rule.
 export const ACTIONS_APP = 15368;
+// The summary checks that a ruleset does not require, for each repository, with the reason. A speed gate can read red
+// from the noise of a shared runner. Thus a required speed gate can block a pull request with no fault in its code.
+// The check names each one in its report, so a person sees it. A pull request adds a line here, with its reason.
+export const OPTIONAL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "mark1russell7/algebra": { "Bench integer OK": "a speed gate" },
+  "mark1russell7/client": { "MongoDB speed OK": "a speed gate" },
+};
 // The workflows of the template that need a setting of the repository: CI needs a ruleset, Pages needs a Pages source.
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
 export const PAGES_WORKFLOW = ".github/workflows/pages.yml";
@@ -339,27 +347,42 @@ function dropCovered(repo: string, covered: ReadonlySet<string>, apply: boolean)
   return changed;
 }
 
-/** The summary checks that the ruleset must name ("CI OK" first), and the ones that no rule of the branch names. */
-export function missingChecks(passed: ReadonlySet<string>, required: readonly string[]): { wanted: string[]; missing: string[] } {
-  const wanted = [...passed].sort((a, b) => (a === CHECK ? -1 : b === CHECK ? 1 : a.localeCompare(b)));
-  return { wanted, missing: wanted.filter((c) => !required.includes(c)) };
+/**
+ * This function gives the summary checks that the ruleset must name ("CI OK" first), and the ones that no rule of the
+ * branch names. A check in `optional` is not wanted: it goes to `optional` with its reason, also when a rule names it.
+ */
+export function missingChecks(
+  passed: ReadonlySet<string>,
+  required: readonly string[],
+  optional: Readonly<Record<string, string>> = {},
+): { wanted: string[]; missing: string[]; optional: string[] } {
+  const sorted = [...passed].sort((a, b) => (a === CHECK ? -1 : b === CHECK ? 1 : a.localeCompare(b)));
+  const isOptional = (c: string): boolean => c !== CHECK && Object.hasOwn(optional, c);
+  const wanted = sorted.filter((c) => !isOptional(c));
+  return {
+    wanted,
+    missing: wanted.filter((c) => !required.includes(c)),
+    optional: sorted.filter(isOptional).map((c) => `${c} (${optional[c]})`),
+  };
 }
 
 /** The result of the check of one repository. */
 export type CheckState =
-  | { readonly repo: string; readonly state: "have"; readonly checks: readonly string[] }
-  | { readonly repo: string; readonly state: "missing"; readonly missing: readonly string[]; readonly faults?: readonly string[] }
+  | { readonly repo: string; readonly state: "have"; readonly checks: readonly string[]; readonly optional?: readonly string[] }
+  | { readonly repo: string; readonly state: "missing"; readonly missing: readonly string[]; readonly faults?: readonly string[]; readonly optional?: readonly string[] }
   | { readonly repo: string; readonly state: "no read"; readonly reason: string }
   | { readonly repo: string; readonly state: "no CI" }
   | { readonly repo: string; readonly state: "fork" };
 
 /** The text of the column Checks for a state. */
 function detailOf(s: CheckState): string {
-  if (s.state === "have") return s.checks.join(", ");
+  const optional = s.state === "have" || s.state === "missing" ? (s.optional ?? []) : [];
+  const not = optional.length > 0 ? [`not required: ${optional.join(", ")}`] : [];
+  if (s.state === "have") return [s.checks.join(", "), ...not].join("; ");
   if (s.state === "no read") return s.reason;
   if (s.state === "no CI") return "no active workflow ci.yml";
   if (s.state === "fork") return "a fork, with no pull request into its own default branch";
-  return [...(s.missing.length > 0 ? [`no ruleset names ${s.missing.join(", ")}`] : []), ...(s.faults ?? [])].join("; ");
+  return [...(s.missing.length > 0 ? [`no ruleset names ${s.missing.join(", ")}`] : []), ...(s.faults ?? []), ...not].join("; ");
 }
 
 /** The report of --check: a Markdown table, and the exit code (1 when a repository misses a check). */
@@ -415,10 +438,10 @@ function check(repos: readonly string[]): number {
         else states.push({ repo, state: "no read", reason: [`no "${CHECK}" that passed on the last 5 pull requests into ${branch}`, ...unread].join("; ") });
         continue;
       }
-      const { wanted, missing } = missingChecks(passed, required);
-      if (missing.length > 0 || faults.length > 0) states.push({ repo, state: "missing", missing, faults });
+      const { wanted, missing, optional } = missingChecks(passed, required, OPTIONAL[repo]);
+      if (missing.length > 0 || faults.length > 0) states.push({ repo, state: "missing", missing, faults, optional });
       else if (unread.length > 0) states.push({ repo, state: "no read", reason: unread.join("; ") });
-      else states.push({ repo, state: "have", checks: wanted });
+      else states.push({ repo, state: "have", checks: wanted, optional });
     } catch (error) {
       // The details go to the log only: the table has fixed text.
       process.stderr.write(`${repo}: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -522,7 +545,7 @@ function main(argv: readonly string[]): number {
     // The rules that apply to the branch, from each ruleset of any name.
     const rules = json<BranchRule[]>(["api", `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`]);
     const checks = rules.filter((r) => r.type === "required_status_checks").flatMap((r) => r.parameters?.required_status_checks ?? []).map((c) => c.context);
-    const { wanted, missing } = missingChecks(passed, checks);
+    const { wanted, missing } = missingChecks(passed, checks, OPTIONAL[repo]);
     if (missing.length === 0) {
       console.log(`have   ${repo}: a ruleset names ${wanted.map((c) => `"${c}"`).join(" and ")} on ${branch}.`);
       if (onlySummary) changed += dropCovered(repo, covered, apply);
