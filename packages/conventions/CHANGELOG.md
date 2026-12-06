@@ -1,5 +1,15 @@
 # @mark1russell7/conventions
 
+## 0.66.0
+
+### Minor Changes
+
+- 0ed9a3e: The release train: the ranges of @mark1russell7/text, @mark1russell7/files change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 26c2e1e: The reader of GitHub expressions of the rule of the runner peak takes a step after a call or a group, for example `fromJSON(inputs.os)[0]`. Before, such a group key did not parse, and each run got its own group. The reader also takes a hexadecimal number and an exponent. It refuses `[*]` and the call of a function that GitHub does not have.
+
 ## 0.65.4
 
 ### Patch Changes
