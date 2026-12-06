@@ -2,8 +2,13 @@
  * A small reader of the expressions of GitHub Actions (`${{ ... }}`) for one event. It answers two questions of the runner
  * budget. The first question: which parts of a run does a concurrency group depend on (the branch, the commit or the run)?
  * The second question: can a job run on an event (its `if`)? The reader knows the literals, the contexts, the operators
- * (`!`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`), the brackets and the calls of functions. It does not know the value of
- * a context, except `github.event_name`, and if `github.head_ref` is empty.
+ * (`!`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`), the brackets and the calls of the functions of GitHub. It also knows
+ * the steps after a value (`.name`, `.*`, `[index]`). It does not know the value of a context, except `github.event_name`, and if
+ * `github.head_ref` is empty.
+ *
+ * The add-on `@mark1russell7/workflow-github` of the coeval repository has the full parser of this grammar. This reader
+ * stays here until the grammar is a light profile of the syntax kit of coeval (its roadmap row W8). Until then, a parity test
+ * of the add-on runs the two readers on one corpus, and they take the same texts.
  */
 
 /**
@@ -22,6 +27,9 @@ export interface ExpressionValue {
 
 /** The events of a pull request: `github.head_ref` is not empty only on these. */
 const PULL_REQUEST_EVENTS: ReadonlySet<string> = new Set(["pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment"]);
+
+/** The functions of GitHub, by their names in lower case. A call of another name does not parse. */
+const GITHUB_FUNCTIONS: ReadonlySet<string> = new Set(["contains", "startswith", "endswith", "format", "join", "tojson", "fromjson", "hashfiles", "success", "always", "cancelled", "failure"]);
 
 const literal = (text: string, truthy: boolean): ExpressionValue => ({ parts: new Set(), truthy, text });
 const unknownBool: ExpressionValue = { parts: new Set(), truthy: undefined };
@@ -60,11 +68,15 @@ function tokensOf(body: string): Token[] | undefined {
       at += space[0].length;
       continue;
     }
-    const match =
-      /^'((?:[^']|'')*)'/.exec(rest) ?? /^(-?\d+(?:\.\d+)?)/.exec(rest) ?? /^([A-Za-z_][\w-]*(?:\s*(?:\.\s*[A-Za-z_*][\w-]*|\[\s*'(?:[^']|'')*'\s*\]|\[\s*\*\s*\]))*)/.exec(rest) ?? /^(&&|\|\||==|!=|<=|>=|[!<>(),])/.exec(rest);
-    if (!match) return undefined;
+    const string = /^'((?:[^']|'')*)'/.exec(rest);
+    // A number of GitHub has the forms of JSON, and also a hexadecimal form and an exponent.
+    const number = /^(?:0x[0-9a-fA-F]+|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/.exec(rest);
+    // A name takes its steps with a name, the filter `.*` and a quoted key. A step after a call is an operator.
+    const name = /^[A-Za-z_][\w-]*(?:\s*(?:\.\s*(?:[A-Za-z_][\w-]*|\*)|\[\s*'(?:[^']|'')*'\s*\]))*/.exec(rest);
+    const op = /^(?:&&|\|\||==|!=|<=|>=|[!<>(),[\].*])/.exec(rest);
+    const [kind, match] = string ? (["string", string] as const) : number ? (["number", number] as const) : name ? (["name", name] as const) : op ? (["op", op] as const) : [undefined, undefined];
+    if (kind === undefined) return undefined;
     const text = match[0];
-    const kind = text.startsWith("'") ? "string" : /^-?\d/.test(text) ? "number" : /^[A-Za-z_]/.test(text) ? "name" : "op";
     tokens.push({ kind, text: kind === "string" ? (match[1] ?? "").replaceAll("''", "'") : text });
     at += text.length;
   }
@@ -91,7 +103,24 @@ export function evaluateExpression(body: string, event: string): ExpressionValue
     }
     return false;
   };
-  const primary = (): ExpressionValue | undefined => {
+  // A step after a value: `.name`, the filter `.*` or `[index]`. The reader does not know the value of a step.
+  const postfix = (start: ExpressionValue | undefined): ExpressionValue | undefined => {
+    let value = start;
+    while (value !== undefined) {
+      if (take(".")) {
+        const step = tokens[at++];
+        if (step?.kind !== "name" && !(step?.kind === "op" && step.text === "*")) return undefined;
+        value = { parts: value.parts, truthy: undefined };
+      } else if (take("[")) {
+        const index = or();
+        if (index === undefined || !take("]")) return undefined;
+        value = { parts: new Set([...value.parts, ...index.parts]), truthy: undefined };
+      } else return value;
+    }
+    return value;
+  };
+  const primary = (): ExpressionValue | undefined => postfix(term());
+  const term = (): ExpressionValue | undefined => {
     const token = tokens[at++];
     if (token === undefined) return undefined;
     if (token.kind === "string") return literal(token.text, token.text !== "");
@@ -105,6 +134,7 @@ export function evaluateExpression(body: string, event: string): ExpressionValue
     if (name === "true" || name === "false") return literal(name, name === "true");
     if (name === "null") return literal("", false);
     if (!take("(")) return contextValue(pathOf(token.text), event);
+    if (!GITHUB_FUNCTIONS.has(name)) return undefined;
     const args: ExpressionValue[] = [];
     if (!take(")")) {
       do {

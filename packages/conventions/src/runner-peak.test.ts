@@ -51,6 +51,23 @@ describe("the reader of expressions", () => {
     expect(evaluateExpression("'it''s' == 'it''s'", "push")?.truthy).toBe(true);
   });
 
+  it("reads the steps after a call and a group, each number form of GitHub, and only the functions of GitHub", () => {
+    expect([...(evaluateExpression("fromJSON(inputs.os)[0]", "push")?.parts ?? ["none"])]).toEqual(["input"]);
+    expect(evaluateExpression("fromJSON(steps.read.outputs.json).items[0].name", "push")?.truthy).toBeUndefined();
+    expect(evaluateExpression("fromJSON(needs.build.outputs.after-pack).packages", "push")).toBeDefined();
+    expect([...(evaluateExpression("fromJSON('{\"low\":1}')[inputs.level]", "push")?.parts ?? [])]).toEqual(["input"]);
+    expect(evaluateExpression("(github.event).commits.*.message", "push")).toBeDefined();
+    expect(evaluateExpression("0xff", "push")?.text).toBe("255");
+    expect(evaluateExpression("1e3 == 1000", "push")?.truthy).toBe(true);
+    expect(evaluateExpression("-.5", "push")?.text).toBe("-0.5");
+    expect(evaluateExpression("github.event.commits[*]", "push")).toBeUndefined();
+    expect(evaluateExpression("nofunction(1)", "push")).toBeUndefined();
+    expect(evaluateExpression("fromJSON(x).", "push")).toBeUndefined();
+    expect(evaluateExpression("fromJSON(x)[0", "push")).toBeUndefined();
+    // A group key with a step after a call depends on its input, not on the run.
+    expect([...groupParts("os-${{ fromJSON(inputs.os)[0] }}", "workflow_dispatch")]).toEqual(["input"]);
+  });
+
   it("gives the parts of a run that a group depends on, for each event", () => {
     expect([...groupParts(`ci-${OWN_GROUP}`, "push")]).toEqual(["commit"]);
     expect([...groupParts(`ci-${OWN_GROUP}`, "pull_request")]).toEqual(["ref"]);
