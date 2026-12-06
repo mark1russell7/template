@@ -399,8 +399,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.5
       '@mark1russell7/files':
-        specifier: ^0.0.12
-        version: 0.0.12
+        specifier: ^0.0.13
+        version: 0.0.13
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.5(@mark1russell7/rigor-generators@0.2.9)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
@@ -465,8 +465,8 @@ importers:
   packages/site-pages:
     dependencies:
       '@mark1russell7/files':
-        specifier: ^0.0.12
-        version: 0.0.12
+        specifier: ^0.0.13
+        version: 0.0.13
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.6.0
@@ -939,6 +939,10 @@ packages:
 
   '@mark1russell7/files@0.0.12':
     resolution: {integrity: sha512-u/aUPKB5CCJNiEskNRLnF004Yf6ykdcQX0SW9lPBPMsb2BcQNUTslKxLMoXrM2GFf65MvAdlNfV34+4IiRM3fg==}
+    engines: {node: '>=22'}
+
+  '@mark1russell7/files@0.0.13':
+    resolution: {integrity: sha512-i43ZLUa2jfIqz3FHm89S226usUWvgQ2dw7Vf58oGifLDNOWdOZAJ7H6ULKeYPpZItKJQkLn97RKxfC53QTZw9w==}
     engines: {node: '>=22'}
 
   '@mark1russell7/files@0.0.3':
@@ -2986,6 +2990,8 @@ snapshots:
   '@mark1russell7/cue@2.1.5': {}
 
   '@mark1russell7/files@0.0.12': {}
+
+  '@mark1russell7/files@0.0.13': {}
 
   '@mark1russell7/files@0.0.3': {}
 
