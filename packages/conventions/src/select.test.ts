@@ -191,6 +191,8 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     "packages/core/src/index.ts": "export const a = 1;\n",
     "packages/app/package.json": JSON.stringify({ name: "@x/app", version: "1.0.0", dependencies: { "@x/core": "workspace:*" } }),
     "packages/other/package.json": JSON.stringify({ name: "@x/other", version: "1.0.0" }),
+    "packages/core/src/index.test.ts": 'import { a } from "./index.ts";\n',
+    "packages/other/src/other.test.ts": "export {};\n",
   });
   gitIn(repo, "add", "-A");
   gitIn(repo, "commit", "-q", "-m", "base");
@@ -224,6 +226,15 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
     expect(record).toMatchObject({ format: "selection/1", ref: "abc", durationMs: 13, base: mainTip, head });
     expect(readFileSync(summary, "utf8")).toMatch(/affects 2 of 4 packages/);
+  });
+
+  it("writes the cut: the test files that the change can affect", () => {
+    const out = join(temp, "out", "tests.json");
+    const cut = join(temp, "out", "cut.txt");
+    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md" }, repo, () => 1)).toBe(0);
+    const record = JSON.parse(readFileSync(out, "utf8")) as Selection;
+    expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 2, selected: [{ path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }] });
+    expect(readFileSync(cut, "utf8")).toBe("packages/core/src/index.test.ts\n");
   });
 
   it("writes a no read and gives 0 when it cannot read the change", () => {
