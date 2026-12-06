@@ -518,13 +518,15 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
   it("tries a view whose page does not answer again in a new browser, fails it when it hangs again, and checks the next view in a new browser", async () => {
     // The probe blocks the page at each try, so each later call of that browser gets no reply.
+    // The call with no reply is Runtime.evaluate, or Page.navigate on a slow runner (CI on 12-06), so the test takes either.
+    const noReply = /the browser did not answer (Runtime\.evaluate|Page\.navigate) in 2000 ms/;
     const lines: string[] = [];
     const result = await checkSite(options(["/", "/scroller/"], { widths: [360], schemes: ["light"], probes: { "/": "for (;;) {}" }, callMs: 2_000, log: (line) => lines.push(line) }));
     expect(result.views).toHaveLength(2);
     const [hung, next] = result.views;
     expect(hung).toMatchObject({ page: "/", width: 360, ok: false });
-    expect(hung?.problems.join(" ")).toContain("the browser did not answer Runtime.evaluate in 2000 ms");
-    expect(hung?.retried?.join(" ")).toContain("the browser did not answer Runtime.evaluate in 2000 ms");
+    expect(hung?.problems.join(" ")).toMatch(noReply);
+    expect(hung?.retried?.join(" ")).toMatch(noReply);
     expect(next).toMatchObject({ page: "/scroller/", width: 360, ok: true, problems: [] });
     expect(next?.retried).toBeUndefined();
     expect(lines).toContain("the browser did not answer at / 360 light: the check starts a new browser and tries the view again");
