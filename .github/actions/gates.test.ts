@@ -33,6 +33,27 @@ const lastOf = (runs: readonly unknown[], check: string): { result: string; run?
 
 const failed = (out: string): boolean => out.split("\n").some((line) => line.startsWith("FAIL"));
 
+// Some repositories run match.jq in their own steps, with no -L. A module include that needs -L made them read false.
+describe("match.jq and select.jq: the module include needs no -L", { skip }, () => {
+  /** This function starts jq in a folder that is not the folder of the program, with no -L. */
+  const bare = (args: readonly string[], input: string): string => {
+    const result = spawnSync("jq", args, { input, encoding: "utf8", cwd: join(here, "..") });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  it("match.jq finds patterns.jq with no -L", () => {
+    const run = (file: string): string => bare(["-R", "-s", "-r", "--arg", "paths", "src/**", "--arg", "ignore", "", "-f", join(here, "changes", "match.jq")], file);
+    assert.equal(run("src/a.ts"), "true");
+    assert.equal(run("docs/a.md"), "false");
+  });
+  it("select.jq finds patterns.jq with no -L", () => {
+    const tree = ["100644 blob 1111111111111111111111111111111111111111\tsrc/a.ts", "100644 blob 2222222222222222222222222222222222222222\tdocs/a.md", ""].join("\u0000");
+    const out = bare(["-R", "-s", "-r", "--arg", "paths", "src/**", "-f", join(here, "pass-stamp", "select.jq")], tree);
+    assert.match(out, /src\/a\.ts/);
+    assert.doesNotMatch(out, /docs\/a\.md/);
+  });
+});
+
 describe("changes: the patterns of on.pull_request.paths", { skip }, () => {
   const cases: [boolean, string[], string, string?][] = [
     [true, ["packages/core/src/a.ts"], "packages/core/src/**"],
