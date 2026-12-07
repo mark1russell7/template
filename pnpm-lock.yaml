@@ -207,11 +207,11 @@ importers:
         specifier: ^0.9.3
         version: 0.9.4(@opentelemetry/api@1.10.0)
       '@mark1russell7/ste-lint':
-        specifier: ^0.11.0
-        version: 0.11.0
+        specifier: ^0.12.0
+        version: 0.12.0
       '@mark1russell7/text':
-        specifier: ^0.0.35
-        version: 0.0.35
+        specifier: ^0.0.37
+        version: 0.0.37
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.30
@@ -386,8 +386,8 @@ importers:
         specifier: ^0.0.2
         version: 0.0.2
       '@mark1russell7/text':
-        specifier: ^0.0.35
-        version: 0.0.35
+        specifier: ^0.0.37
+        version: 0.0.37
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -469,13 +469,13 @@ importers:
         version: 0.0.13
       '@mark1russell7/optional':
         specifier: ^1.6.0
-        version: 1.6.0
+        version: 1.7.0
       '@mark1russell7/rigor-statistics':
         specifier: ^0.2.4
         version: 0.2.43
       '@mark1russell7/text':
-        specifier: ^0.0.35
-        version: 0.0.35
+        specifier: ^0.0.37
+        version: 0.0.37
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
@@ -937,10 +937,6 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/files@0.0.12':
-    resolution: {integrity: sha512-u/aUPKB5CCJNiEskNRLnF004Yf6ykdcQX0SW9lPBPMsb2BcQNUTslKxLMoXrM2GFf65MvAdlNfV34+4IiRM3fg==}
-    engines: {node: '>=22'}
-
   '@mark1russell7/files@0.0.13':
     resolution: {integrity: sha512-i43ZLUa2jfIqz3FHm89S226usUWvgQ2dw7Vf58oGifLDNOWdOZAJ7H6ULKeYPpZItKJQkLn97RKxfC53QTZw9w==}
     engines: {node: '>=22'}
@@ -957,8 +953,8 @@ packages:
     resolution: {integrity: sha512-kKDWn3eREA/SapN48b1rfCOU/QazabIRPTQO0E1hHbimaBZpn/AHCXtFMkiAXUpAPI1zdi2LsYjLNStkC7eL3Q==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/optional@1.6.0':
-    resolution: {integrity: sha512-IODICW4PK5rOYNA0WOOhHEWsjauGbEk95zBcq8jJdidoCmzQbORTvOXF2P8YiRW0gaQf2LndeBm5k2lrWc9zKg==}
+  '@mark1russell7/optional@1.7.0':
+    resolution: {integrity: sha512-HA4K5DP6Tbdgkz5yNl4aYnLSE5HwLwS1W5u9KV9vo6mzNF570pSs5jf/BaVq4uUl9aPcnzCjB4WKXjJgAjPuGQ==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/otel-ts@0.11.2':
@@ -1249,8 +1245,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/ste-lint@0.11.0':
-    resolution: {integrity: sha512-rn5VROHd9sKjWGBDeAzLmE2RO5Dyl1g5rbU8RgNfH9aGmSgxAxt57cq4nerRcI71dhbh3OgmwjZZevAC3HEWng==}
+  '@mark1russell7/ste-lint@0.12.0':
+    resolution: {integrity: sha512-zeD3SmwOtjOyM3BEfL2h1ltyU4BkYcZ4YoFgciHf/CgChaoCO74uUIjho3YKBC4agWrqiuQwrv91AvL3LeKu3g==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1262,8 +1258,8 @@ packages:
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.35':
-    resolution: {integrity: sha512-x6vrJCnxFwesvCGyQGyx0V4Wqcv+fJwSPx9578vIBb+BZo6JDJo5zl5vzWWC0O92lWN166DMHG8d5MCQS8x9mw==}
+  '@mark1russell7/text@0.0.37':
+    resolution: {integrity: sha512-6fxRkLsuc6QtBWcCZWrWOLoVrP49TzzB6kRzKx2xaDCbkK5NHjBPMBtI8rLxN98b1Z0oL0vVGQkOOY2jG1OzSg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3054,7 +3050,7 @@ snapshots:
   '@mark1russell7/collections@0.11.6':
     dependencies:
       '@mark1russell7/algebra': 0.8.10
-      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/optional': 1.7.0
       '@mark1russell7/rigor-statistics': 0.2.43
     transitivePeerDependencies:
       - zod
@@ -3062,7 +3058,7 @@ snapshots:
   '@mark1russell7/collections@0.12.6(b8c045388dc906be6b6e0f6b6bed47c6)':
     dependencies:
       '@mark1russell7/algebra': 0.9.18
-      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/optional': 1.7.0
       '@mark1russell7/otel-ts': 0.16.9(b8c045388dc906be6b6e0f6b6bed47c6)
       '@mark1russell7/rigor-statistics': 0.2.43
     transitivePeerDependencies:
@@ -3093,11 +3089,9 @@ snapshots:
 
   '@mark1russell7/collections@0.9.11':
     dependencies:
-      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/optional': 1.7.0
 
   '@mark1russell7/cue@2.1.5': {}
-
-  '@mark1russell7/files@0.0.12': {}
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -3110,7 +3104,7 @@ snapshots:
       '@mark1russell7/rigor-generators': 0.1.19
       '@mark1russell7/typeset': 0.1.9
 
-  '@mark1russell7/optional@1.6.0': {}
+  '@mark1russell7/optional@1.7.0': {}
 
   '@mark1russell7/otel-ts@0.11.2(8a8d56178d39fc019cce6bdfd393f01a)':
     dependencies:
@@ -3226,16 +3220,16 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@mark1russell7/ste-lint@0.11.0':
+  '@mark1russell7/ste-lint@0.12.0':
     dependencies:
-      '@mark1russell7/files': 0.0.12
+      '@mark1russell7/files': 0.0.13
       typescript: 6.0.3
 
   '@mark1russell7/text@0.0.20': {}
 
   '@mark1russell7/text@0.0.30': {}
 
-  '@mark1russell7/text@0.0.35': {}
+  '@mark1russell7/text@0.0.37': {}
 
   '@mark1russell7/text@0.0.6': {}
 
