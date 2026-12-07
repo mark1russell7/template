@@ -171,6 +171,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/client",
     state: "published",
     words: ["rpc", "procedure", "mcp", "tool", "middleware", "api client"],
+    note: "Planned: @procedures/pages in mark1russell7/client, the procedures components.* and pages.* as a thin wrapper of the catalog of splay and of render-page, with a store adapter as a parameter. The core of document versions and proposals stays out of it.",
   },
   {
     area: "files",
@@ -421,7 +422,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/visuals",
     state: "published",
     words: ["3d", "three.js", "threejs", "webgl", "globe", "scene", "camera", "picking", "viewer", "marks", "markers", "heat map", "stage", "lens", "lanes", "timeline", "osi"],
-    note: "Each viewer maps its records to these marks. 3D geometry records go to layout-contract. Points on the Earth and great circles go to geo.",
+    note: "Each viewer maps its records to these marks. 3D geometry records go to layout-contract. Points on the Earth and great circles go to geo. Planned: the 2D viewers of the data shapes (charts with bands, lanes, heat maps, flows, the table view of each shape) as catalog components, in an entry with no three.js import and a size budget. The kit charts of a site move to that entry one time.",
   },
   {
     area: "boards",
@@ -561,7 +562,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/render",
     state: "published",
     words: ["reactive", "signal", "subscription", "viewer", "render", "react", "context pool", "action ring", "radial menu", "context menu"],
-    note: "@mark1russell7/splay is in mark1russell7/splay. The context pool is planned as the package @mark1russell7/render-context-pool in mark1russell7/render.",
+    note: "@mark1russell7/splay is in mark1russell7/splay. The context pool is planned as the package @mark1russell7/render-context-pool in mark1russell7/render. The catalog of components is planned as the entry /catalog of splay: the component record (its layer, its order, the shapes that it accepts, the fit words with weights, a JSON Schema of its props, a module address), with list, describe, rank and validate as plain functions. The kit parts and the reply formats of a site are its first records: do not grow a second registry of components. The page document is planned as the package @mark1russell7/render-page in mark1russell7/render: blocks, a layout, bindings, actions as commands of the context pool (read procedures and set only in page/1), document versions and typed changes, its check, and the browser runtime that mounts catalog components.",
   },
   {
     area: "browser-monitoring",
