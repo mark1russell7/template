@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.66.1
+
+### Patch Changes
+
+- c6024c6: The map names the planned catalog of components (the entry /catalog of splay) and the planned page document (@mark1russell7/render-page). The row of typed calls names the planned @procedures/pages. The row of 3D stages names the planned 2D viewers of the data shapes.
+
 ## 0.66.0
 
 ### Minor Changes
