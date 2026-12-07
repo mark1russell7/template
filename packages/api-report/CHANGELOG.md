@@ -1,5 +1,12 @@
 # @mark1russell7/api-report
 
+## 0.5.37
+
+### Patch Changes
+
+- Updated dependencies [ae9e61a]
+  - @mark1russell7/conventions@0.67.0
+
 ## 0.5.36
 
 ### Patch Changes
