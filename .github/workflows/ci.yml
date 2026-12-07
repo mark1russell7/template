@@ -51,12 +51,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
       # Then the step resets the tree and tries again. Each other fault fails the step at once.
       - name: pnpm package add (again after a registry lag)
@@ -71,7 +71,7 @@ jobs:
           done
           exit 1
       # The new package changes the lockfile
-      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           args: --no-frozen-lockfile
       - run: pnpm --filter "@template/$PACKAGE" typecheck
@@ -126,17 +126,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
       # --link: the packages of the template come from this commit, not from npm. A change of a rule and of
       # the files that the stamp writes thus passes in one pull request, before the release of the rule.
       - run: node scripts/stamp/main.ts stamp-demo --description "A repository of the stamp test." --ref HEAD --out "$DEMO" --link
       - name: The new repository installs
-        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           working-directory: ${{ env.DEMO }}
           args: --no-frozen-lockfile
@@ -230,7 +230,7 @@ jobs:
           ref: ${{ steps.merge.outputs.base }}
           persist-credentials: false
       - if: steps.changes.outputs.match == 'true' || steps.boundary-changes.outputs.match == 'true'
-        uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+        uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           package-json-file: next/package.json
       - if: steps.changes.outputs.match == 'true' || steps.boundary-changes.outputs.match == 'true'
@@ -245,13 +245,13 @@ jobs:
       # so that scripts/workflows and scripts/lib both find them.
       - name: Install the rules of the pull request
         if: steps.changes.outputs.match == 'true' || steps.boundary-changes.outputs.match == 'true'
-        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           working-directory: next
           args: --frozen-lockfile --filter "@mark1russell7/conventions..."
       - name: Install the rules of the base
         if: steps.changes.outputs.match == 'true' || steps.boundary-changes.outputs.match == 'true'
-        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           working-directory: base
           args: --frozen-lockfile --filter "@mark1russell7/conventions..."

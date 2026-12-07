@@ -416,7 +416,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c "http.extraheader=$auth" fetch --quiet --no-tags --depth=1 origin "$BEFORE" || echo "::notice::The checkout does not have $BEFORE, the commit before the push."
       # The pnpm version comes from "packageManager" in package.json
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -566,7 +566,7 @@ jobs:
         working-directory: .
         run: rm -rf .shared-actions
       # A step "uses" does not take the folder of defaults.run, so the step gives it.
-      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Setup command
@@ -747,7 +747,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -784,7 +784,7 @@ jobs:
           rm -rf .shared-actions
       # The install has its own limit: 3 tries of 3 minutes. The other steps keep the deadline.
       - name: Install
-        uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Setup command
