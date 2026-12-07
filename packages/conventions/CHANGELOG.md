@@ -1,5 +1,13 @@
 # @mark1russell7/conventions
 
+## 0.66.2
+
+### Patch Changes
+
+- 7761370: The map has four new homes: speech to text, real-time calls, the scheduler and the event log. Speech and calls are on npm.
+  
+  Seven rows tell where durable events go. Four rows name the planned entry `/versions` of coeval for document versions and proposals.
+
 ## 0.66.1
 
 ### Patch Changes
