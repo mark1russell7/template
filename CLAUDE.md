@@ -18,6 +18,20 @@ Write all prose of this repository in the style of ASD-STE100 Simplified Technic
 - Do not make a new package for an area that has a home. Ask the maintainer first.
 - In a review, report each new function that belongs in another home.
 
+## New work
+
+- Each new piece of work has three parts: procedures, all kinds of observability, and tests. Work without one part is not done.
+- Give each new capability a procedure of `@procedures/client`. A general library also gets a `@procedures` wrapper package.
+- Start the programs of others through `@procedures/shell`, with an argument list and no shell.
+- Host a server with `@procedures/peer`. The server operates on `@mark1russell7/service`.
+- Use the one context of `@mark1russell7/otel-ts`. Do not register a tracer, a propagator or a context manager.
+- Give each procedure and each outside call a span. Give each procedure metrics for its rate, errors and duration.
+- Write log records with the trace context. Do not use `console` in library code or service code.
+- Make each error a record with its context and its trace link.
+- Test with `@mark1russell7/rigor-testkit`: unit tests, property tests, and `captureTelemetry` for spans, metrics and logs.
+- Give each network client and each server a fault test with a plan of `@mark1russell7/rigor-chaos`.
+- If a part does not fit the change, record the gap in an issue. Name the issue in the pull request.
+
 ## Packages
 
 - Make a new package with `pnpm package add <name> --preset=<preset>`. Do not write `package.json` or `tsconfig.json` by hand.
