@@ -1476,7 +1476,7 @@ export declare function pathNameHit(list: PrivateNameList, path: string): NameHi
 export declare function pathsOf(value: unknown): string[];
 
 ### build/index.d.ts#pinWorkflow
-export declare function pinWorkflow(text: string, sha: string): string;
+export declare function pinWorkflow(text: string, sha: string, owner?: string): string;
 
 ### build/index.d.ts#pinnedGitDeps
 export declare const pinnedGitDeps: Rule;

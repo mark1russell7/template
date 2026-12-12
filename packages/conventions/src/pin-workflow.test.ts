@@ -49,6 +49,14 @@ describe("pinWorkflow", () => {
     expect(pinned.split("\n").filter((line) => !line.trimStart().startsWith("#") && line.includes("./.github/"))).toEqual([]);
   });
 
+  it("pins to the template of another account, and moves only the pins of that account", () => {
+    const text = `    uses: ./.github/workflows/reusable-lockfile.yml\n    uses: example-owner/template/.github/actions/setup@${B}\n    uses: mark1russell7/template/.github/actions/setup@${B} # main\n`;
+    expect(pinWorkflow(text, A, "example-owner")).toBe(
+      `    uses: example-owner/template/.github/workflows/reusable-lockfile.yml@${A} # main\n    uses: example-owner/template/.github/actions/setup@${A} # main\n    uses: mark1russell7/template/.github/actions/setup@${B} # main\n`,
+    );
+    expect(pinWorkflow(text, A)).toBe(pinWorkflow(text, A, "mark1russell7"));
+  });
+
   it("refuses a commit that is not a full commit id", () => {
     for (const sha of ["main", A.slice(0, 7), A.toUpperCase(), `${A}0`, ""]) {
       expect(() => pinWorkflow(TEXTS[1] ?? "", sha)).toThrow(/is not a full commit id/);
