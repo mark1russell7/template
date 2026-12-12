@@ -919,6 +919,12 @@ jobs:
 
 `STATED_JOBS` is the number of jobs, with the job `plan`. `STATED_JOB_MINUTES` is the sum of the minutes of the jobs.
 
+A package can import the build of a different package of the same repository. A checkout has no build, so the tests of the package fail before the first mutant. The input `build` gives the command of the build:
+
+- The step `Build` of each job `mutate` starts the command with bash, before Stryker copies the folder of the package. Thus the copy also has the build of the package.
+- The variable `DIR` has the folder of the package of the selection. Thus `pnpm --filter "{$DIR}..." build` builds only the package and the packages that it imports.
+- A command that fails stops the job before Stryker starts.
+
 | Input | Default | What it sets |
 |---|---|---|
 | `selections` | (empty) | The packages or parts to mutate, separated by spaces or commas. Empty gives each part of each package with parts, and each other package. |
@@ -931,6 +937,7 @@ jobs:
 | `changed` | (empty) | The changed files, separated by commas or lines. Only their runs start. It takes an empty `selections`. |
 | `report-only` | `false` | Write the scores, but do not fail a score under the gate. |
 | `test-counts` | (empty) | The file of the last good test counts. A fall of a count fails the selection. Empty compares no count. |
+| `build` | (empty) | The command of the build before Stryker. `DIR` has the folder of the package of the selection. Empty starts no build. |
 | `node-version` | `26` | The Node.js version. |
 | `working-directory` | `.` | The folder of the root `package.json`. |
 
