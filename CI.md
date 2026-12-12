@@ -471,11 +471,11 @@ with:
   runners: ${{ vars.CI_RUNNERS }}
 ```
 
-The variable `CI_RUNNERS` then has a value such as `{"ubuntu-latest": ["self-hosted", "linux"]}`.
+The variable `CI_RUNNERS` then has a value, for example `{"ubuntu-latest": ["self-hosted", "linux"]}`.
 
 - Each job reads the object. The jobs `checks` and `coverage` use the runner of their matrix as the key. The other jobs use `ubuntu-latest`. A runner that the object does not name stays a runner of GitHub.
-- The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the required checks of the ruleset stay the same.
-- A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus code from outside does not run on your computers.
+- The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the checks that the ruleset needs stay the same.
+- A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus your computers get no code from outside.
 - An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
 - The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
 - The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
