@@ -141,7 +141,7 @@ describe("the drift of the release check", () => {
     const env = packEnv(true, false);
     assert.equal(env.drift, "", "With no changed paths, pack.ts would read a code change as a drift.");
     assert.equal(env.changed, "");
-    assert.match(env.out, /::notice title=Release check::The check has no changed paths of a pull request, so a difference is never a drift\./u);
+    assert.match(env.out, /::notice title=Release check::The check has no changed paths of a pull request, so a difference is not a drift\./u);
   });
 
   it("gives no drift in a repository without Changesets", () => {

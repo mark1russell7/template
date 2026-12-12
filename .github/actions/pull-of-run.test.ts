@@ -422,7 +422,8 @@ describe("the action and its job in reusable-ci.yml", () => {
     const block = /\n {4}outputs:\n((?: {6}.*\n)+)/u.exec(job)?.[1] ?? "";
     assert.deepEqual(
       [...block.matchAll(/^ {6}([a-z-]+): \$\{\{ steps\.pull\.outputs\.([a-z-]+) \}\}$/gmu)].map((match) => [match[1], match[2]]),
-      ["found", "base-ref", "base-sha", "head-ref", "head-sha", "labels"].map((name) => [name, name]),
+      // The job release-check reads number: the changed paths of the pull request for a drift
+      ["found", "number", "base-ref", "base-sha", "head-ref", "head-sha", "labels"].map((name) => [name, name]),
     );
     // The text of the pull request goes to the job checks in a file: an output of a job reaches a step as an environment
     // variable, and a body can be longer than Windows allows
