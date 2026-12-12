@@ -14,15 +14,32 @@ describe("the output of the CLI for each preset", () => {
 
   it("has the files that the CLI writes, with the marks of the name and the scope", () => {
     const files = preset("node")?.files.map((f) => f.path);
-    expect(files).toEqual(["package.json", "src/index.test.ts", "src/index.ts", "tsconfig.json", "tsconfig.test.json", "vitest.config.ts"]);
+    // A library starts with its procedure face: the manifest, the procedures, the command line, the MCP server and their tests
+    expect(files).toEqual([
+      "package.json",
+      "src/cli.ts",
+      "src/index.test.ts",
+      "src/index.ts",
+      "src/manifest.ts",
+      "src/mcp.ts",
+      "src/procedures.ts",
+      "src/telemetry.test.ts",
+      "src/wraps.test.ts",
+      "tsconfig.json",
+      "tsconfig.test.json",
+      "vitest.config.ts",
+      "vitest.mutation.config.ts",
+      "wrap.json",
+    ]);
     const manifest = JSON.parse(preset("node")?.files.find((f) => f.path === "package.json")?.text ?? "{}") as { name: string; devDependencies: Record<string, string> };
     expect(manifest.name).toBe(`@${data.scopeMark}/${data.nameMark}`);
     expect(manifest.devDependencies["typescript"]).toBe("^7.0.2");
     expect(preset("service")?.files.map((f) => f.path)).toContain("src/main.ts");
   });
 
-  it("has the pnpm add commands of the presets vite and react", () => {
-    expect(preset("node")?.install).toEqual([]);
+  it("has the pnpm add commands of the presets node, vite and react", () => {
+    expect(preset("node-cjs")?.install).toEqual([]);
+    expect(preset("node")?.install[0]).toContain("@procedures/client@latest");
     expect(preset("vite")?.install).toEqual([`pnpm add -D --filter=@${data.scopeMark}/${data.nameMark} vite`]);
     expect(preset("react")?.install[0]).toContain("react react-dom");
   });

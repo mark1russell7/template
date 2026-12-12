@@ -1,0 +1,24 @@
+/**
+ * The procedures of the service. Each procedure is one typed call: over HTTP and WebSocket on the host of the
+ * service (`@procedures/peer`), and in this process through a `Client` of `@procedures/client`. The host makes a
+ * span for each call, with the trace context of the caller. Add a procedure to the list of the module.
+ */
+import { createProcedure, createRegistry, defineModule, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
+import * as z from "zod";
+
+/** The procedure `{{name}}.hello`: the greeting of a name. It reads and writes nothing, so a client can send it again. */
+const hello = createProcedure()
+  .path(["{{name}}", "hello"])
+  .input(z.object({ name: z.string().describe("The name to greet") }))
+  .output(z.object({ hello: z.string() }))
+  .meta({ description: "The greeting of a name", effects: { reads: [], writes: [] } })
+  .handler(async ({ name }) => ({ hello: name }))
+  .build();
+
+/** The module of the procedures of the service. */
+export const proceduresModule: ProcedureModule = defineModule("{{name}}", [hello]);
+
+/** This function gives a new registry with the procedures of the service. */
+export function proceduresRegistry(): ProcedureRegistry {
+  return createRegistry(proceduresModule);
+}

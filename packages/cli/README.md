@@ -27,9 +27,33 @@ pnpm package add <name> --preset=<node|node-cjs|ts|vite|react|service|site|elect
 - The name of the package is `@<scope>/<name>`. The scope is the name of the root `package.json` without `-monorepo`. For a root package with a scope, for example `@demo/tool`, the scope is `demo`.
 - A repository with one root package can also get packages. When the list `packages` of `pnpm-workspace.yaml` has no `packages/*`, the CLI adds it.
 - The package is a source package. Its `main` is `src/index.ts`, so the other packages import its source.
-- `tsconfig.json` extends the preset of `@mark1russell7/cue`. The `vite` and `react` presets also add their packages with `pnpm add`.
+- `tsconfig.json` extends the preset of `@mark1russell7/cue`. Most presets also add their packages with `pnpm add`, so each package gets its newest version.
 - Each development dependency gets the range that the repository uses: the root `package.json`, then the packages in name order. A dependency that the repository does not have gets the range of the CLI. Thus `pnpm up -r --latest` keeps the new packages current.
 - Without a name or a preset, the command asks for them.
+
+### A library with its procedures
+
+The rule: each function that a library exports is also a procedure of [`@procedures/client`](https://www.npmjs.com/package/@procedures/client). A procedure is one typed call in the process, on the command line, over MCP, and over HTTP and WebSocket on a host. The presets `node` and `ts` start with this face. Their CI fails when an export has no procedure and no entry in `wraps.unwrapped.json`. Each function also has its spans, metrics and logs through otel-ts, a test of that telemetry, and a place in the mutation lane.
+
+| File | What it does |
+| --- | --- |
+| `src/index.ts` | The functions of the library. The first function, `greet`, writes a log record through `diagnostics()` of otel-ts and counts each call in the metric `greetings`. Replace it with your own. |
+| `src/manifest.ts` | The manifest of the exports, made from their types by `pnpm wraps` (`procedures-wraps generate` of `@procedures/compiler`). Do not edit it. |
+| `src/procedures.ts` | The procedures of the manifest (`exportsModule()`), and a registry of them. The client of the procedures makes a span for each call. |
+| `src/cli.ts` | The command line: one command for each procedure. `pnpm cli <name> greet --name Ada` starts it. |
+| `src/mcp.ts` | The MCP server on standard input and output: each procedure is a tool. `pnpm mcp` starts it. |
+| `src/index.test.ts` | Unit tests, a property test with a seed of `rigor-generators`, and a metamorphic relation of `rigor-testkit`. |
+| `src/telemetry.test.ts` | `captureTelemetry()` of `rigor-testkit` checks the span of a call, a log record in its trace and a point of the metric. |
+| `src/wraps.test.ts` | The wraps gate: `checkWrap()` of `@procedures/compiler/wraps`. The preset has no copy of the gate. |
+| `wrap.json` | The home, the namespace and the manifest file of the gate. |
+| `vitest.mutation.config.ts` | The Vitest config of the mutation lane. It leaves out the tests that read the source files as text. |
+
+- After a change of the exports, start `pnpm wraps`. It writes the manifest again.
+- An export that cannot be a procedure, for example a class, gets an entry with its reason in `wraps.unwrapped.json`.
+- The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.
+- The CLI adds the package to the lane file `mutation.json`. It also writes `.github/workflows/mutation.yml`, which starts `reusable-mutation.yml` of the template. It keeps a file that exists.
+- The lane reports the score of the package. Add a `gate` to its entry in `mutation.json` when the library has functions of its own.
+- The CI job `presets` adds an export with no procedure to a new library, and the gate must fail. Then `pnpm wraps` makes the gate pass again.
 
 ### A page with telemetry
 
@@ -56,21 +80,23 @@ pnpm package add site --preset=site --description="One line about the project." 
 - The CLI also writes `.github/workflows/pages.yml`, with the template commit that the other workflows pin. It keeps a file that exists.
 - The CLI also writes `.github/site.json`, the site config. `pages.yml` and the job `site` of `ci.yml` read it, so a pull request checks the site that `main` deploys.
 
-The preset `service` makes an HTTP server on the one service runner, [`@mark1russell7/service`](https://www.npmjs.com/package/@mark1russell7/service). The server does not start with a bare `listen()`.
+The preset `service` makes a server of procedures on the one service runner, [`@mark1russell7/service`](https://www.npmjs.com/package/@mark1russell7/service). The procedures host of [`@procedures/peer`](https://www.npmjs.com/package/@procedures/peer) serves the procedures, and the server does not start with a bare `listen()`.
 
 | File | What it does |
 | --- | --- |
-| `src/api.ts` | The component: an HTTP server (`httpTransport`), its controller and its routes. It does not start. |
-| `src/index.ts` | The declaration of the one service: the API, the probe server (`probeServer`), the policies and the profiles. It starts nothing. |
+| `src/procedures.ts` | The procedures of the service, as data. Each one is a call over HTTP (`POST /api/<path>`) and WebSocket (`/ws`). |
+| `src/index.ts` | The declaration of the one service: the parts of the procedures host, the probe server (`probeServer`), the policies and the profiles. It starts nothing. |
 | `src/main.ts` | The entry of the process, and the only file that uses `run()`. `pnpm start` starts it. |
-| `src/index.test.ts` | The tests: the declaration passes `describe()` and `lint()`, and the server answers and exits 0. |
+| `src/index.test.ts` | The tests: the declaration passes `describe()` and `lint()`, a procedure answers, and the service exits 0. |
+| `src/telemetry.test.ts` | The host makes a server span for each call, in the trace of the `traceparent` header of the caller. |
 
-- The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI.
+- The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI. `pnpm add` gives `@procedures/client`, `@procedures/peer` and `zod`.
 - The run starts the context of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts). Thus each log and each span of a request has the context of that request.
 - The package gets otel-ts and each package that its entries `/node/context` and `/node/export` load, with the ranges of the repository or of the CLI.
 - With a value in `OTEL_EXPORTER_OTLP_ENDPOINT`, the run exports the spans. Without it, the service exports nothing.
-- `PORT` (8080), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports and the profile.
-- The profile `pod` is for Kubernetes with a grace of 30 s. Make its grace equal to the grace of the pod.
+- `PORT` (8080), `HOST` (127.0.0.1), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports, the address and the profile.
+- The profile `pod` is for Kubernetes with a grace of 30 s. Make its grace equal to the grace of the pod. In a pod, give `HOST=0.0.0.0`.
+
 ### A desktop app
 
 The preset `electron` makes a desktop app on [Electron](https://www.electronjs.org/). It has three parts, and `tsdown` builds each part to `build/`.
@@ -89,7 +115,7 @@ The preset `electron` makes a desktop app on [Electron](https://www.electronjs.o
 - Electron 45 and later have no install script. The binary downloads at the first start of `electron`. In CI, the action `setup-electron` installs it from a cache before the first start.
 
 - The files of each preset are in `src/presets/<preset>/`. The CLI replaces `{{name}}`, `{{scope}}` and `{{package}}` in them, and it removes the end `.tmpl` of a file name.
-- The job `presets` of the CI makes a package of each preset. The package must pass its typecheck and its tests.
+- The job `presets` of the CI makes a package of each preset. The package must pass its typecheck and its tests. A library must also pass its wraps gate.
 
 ## Rename a new repository
 

@@ -1,0 +1,59 @@
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { SpanKind } from "@opentelemetry/api";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { declare } from "./index.ts";
+
+// The test starts the context of otel-ts with the exporter of the capture. The run of the service then uses this
+// context, with its propagator. A capture with its own providers is "another SDK" with no propagator. Then the
+// service starts no context, and the span of the service starts a new trace.
+const capture = captureTelemetry({ sdk: "external" });
+let context: { shutdown(): Promise<void> } | undefined;
+
+beforeAll(() => {
+  context = startNodeContext({ serviceName: "{{name}}", spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
+});
+
+afterAll(async () => {
+  await context?.shutdown();
+});
+
+beforeEach(async () => {
+  await capture.reset();
+});
+
+/** This function gives a free TCP port of the loopback interface. */
+const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+
+describe("the telemetry of a call of the service", () => {
+  it("gives a server span of the procedure in the trace of the caller", async () => {
+    const port = await freePort();
+    const life = await declare({ port, probePort: await freePort(), profile: localDev }).run({ process: embeddedProcess() });
+    // The trace context of the caller, as a W3C traceparent header
+    const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+    try {
+      const answer = await fetch(`http://127.0.0.1:${port}/api/{{name}}/hello`, {
+        method: "POST",
+        headers: { "content-type": "application/json", traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
+        body: JSON.stringify({ name: "Ada" }),
+      });
+      expect(answer.status).toBe(200);
+    } finally {
+      await life.shutdown("the test ended");
+    }
+    const span = (await capture.spans()).find((item) => item.kind === SpanKind.SERVER && item.attributes["rpc.method"] === "{{name}}.hello");
+    expect(span?.spanContext().traceId).toBe(traceId);
+  });
+});

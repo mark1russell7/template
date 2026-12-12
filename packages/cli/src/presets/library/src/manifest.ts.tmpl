@@ -1,0 +1,47 @@
+// The manifest of {{package}}, made from its types by `procedures-wraps generate`. Do not edit it.
+import type { ExportsManifest } from "@procedures/compiler";
+
+export const manifest: ExportsManifest = {
+  "format": "procedures-exports/1",
+  "package": "{{package}}",
+  "entry": ".",
+  "namespace": [
+    "{{name}}"
+  ],
+  "$defs": {},
+  "procedures": [
+    {
+      "name": "greet",
+      "path": [
+        "{{name}}",
+        "greet"
+      ],
+      "description": "The greeting of a name. It is the first function of the package: replace it with your own.",
+      "params": [
+        "name"
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name to greet"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string"
+      }
+    }
+  ],
+  "exempt": [],
+  "others": {
+    "classes": [],
+    "values": 0,
+    "types": 0
+  }
+};

@@ -76,6 +76,19 @@ jobs:
           args: --no-frozen-lockfile
       - run: pnpm --filter "@template/$PACKAGE" typecheck
       - run: pnpm --filter "@template/$PACKAGE" test
+      # The wraps gate of a library fails on a new export with no procedure, and `pnpm wraps` gives the export its
+      # procedure. The mutation lane names the source files of the library.
+      - if: matrix.preset == 'node' || matrix.preset == 'ts'
+        name: the wraps gate fails on an export with no procedure
+        working-directory: packages/${{ env.PACKAGE }}
+        run: |
+          pnpm exec procedures-wraps check
+          printf '\nexport function shout(text: string): string {\n  return text.toUpperCase();\n}\n' >> src/index.ts
+          if pnpm exec procedures-wraps check; then echo "::error::The wraps gate passed an export with no procedure."; exit 1; fi
+          pnpm wraps
+          pnpm exec procedures-wraps check
+          grep -q '"shout"' src/manifest.ts
+          cd ../.. && pnpm exec rigor-mutation list --runs
       # Electron downloads its binary at its first start. This step gets it from a cache first, with more tries.
       - if: matrix.preset == 'electron'
         uses: ./.github/actions/setup-electron

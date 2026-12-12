@@ -1,0 +1,14 @@
+import { fileURLToPath } from "node:url";
+import { checkWrap } from "@procedures/compiler/wraps";
+import { describe, expect, it } from "vitest";
+
+/** The folder of the package: `wrap.json` names its home, its namespace and its manifest. */
+const dir = fileURLToPath(new URL("..", import.meta.url));
+
+describe("the procedures of the package", () => {
+  // The gate of @procedures/compiler reads the types of each export. A new export needs its procedure: run
+  // `pnpm wraps`. An export that cannot be a procedure needs an entry with its reason in `wraps.unwrapped.json`.
+  it("give a procedure to each export, or name it in the list with its reason", () => {
+    expect(checkWrap(dir)).toEqual([]);
+  }, 120_000);
+});

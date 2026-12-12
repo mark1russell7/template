@@ -1,0 +1,30 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
+import { checkRelations, equivariant } from "@mark1russell7/rigor-testkit/metamorphic";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { greet } from "./index.ts";
+
+/** The seed of the property tests: the same seed gives the same inputs in each run. */
+const seed = seedOf("{{package}} greet");
+
+describe("greet", () => {
+  it("gives the greeting of a name", () => {
+    expect(greet("Ada")).toBe("Hello, Ada!");
+  });
+
+  it("keeps each name in its greeting", () => {
+    fc.assert(
+      fc.property(fc.string(), (name) => greet(name) === `Hello, ${name}!`),
+      { seed },
+    );
+  });
+
+  it("keeps the relation of a longer name: the more text goes before the end mark", () => {
+    const longer = equivariant<string, string, string>("longer name", {
+      param: fc.string(),
+      change: (name, more) => name + more,
+      map: (greeting, more) => `${greeting.slice(0, -1)}${more}!`,
+    });
+    checkRelations(greet, [longer], fc.string(), { parameters: { seed } });
+  });
+});

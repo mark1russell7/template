@@ -3,8 +3,8 @@
  * signals of the process. After SIGTERM or Ctrl-C, the service stops in its phases, and the process
  * exits with 0 or 1.
  *
- * The environment gives `PORT` (8080), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local`). The
- * value in parentheses is the value without the variable.
+ * The environment gives `PORT` (8080), `HOST` (127.0.0.1), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local`).
+ * The value in parentheses is the value without the variable. In a pod, `HOST` is `0.0.0.0`.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
@@ -23,4 +23,4 @@ const name = process.env["SERVICE_PROFILE"] ?? "local";
 const profile = PROFILES[name];
 if (profile === undefined) throw new Error(`SERVICE_PROFILE is "${name}". The profiles are: ${Object.keys(PROFILES).join(", ")}.`);
 
-await declare({ port: port("PORT", 8080), probePort: port("PROBE_PORT", 9090), profile }).run();
+await declare({ port: port("PORT", 8080), host: process.env["HOST"], probePort: port("PROBE_PORT", 9090), profile }).run();

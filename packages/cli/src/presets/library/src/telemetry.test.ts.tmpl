@@ -1,0 +1,41 @@
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { context, SpanKind } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import { Client, LocalTransport, pathToMethod } from "@procedures/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { proceduresRegistry } from "./procedures.ts";
+
+const capture = captureTelemetry();
+let unregister: () => void = () => undefined;
+
+beforeAll(() => {
+  // A program gets this context from otel-ts. The test sets it, so that a log record gets the trace of its call.
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  unregister = capture.register();
+});
+
+afterAll(async () => {
+  unregister();
+  context.disable();
+  await capture.shutdown();
+});
+
+beforeEach(async () => {
+  await capture.reset();
+});
+
+describe("the telemetry of a procedure call", () => {
+  it("gives a client span, a log record in its trace and a point of the greeting count", async () => {
+    const client = new Client({ transport: new LocalTransport({ registry: proceduresRegistry() }), throwOnError: true });
+    expect(await client.call(pathToMethod(["{{name}}", "greet"]), { name: "Ada" })).toBe("Hello, Ada!");
+
+    const span = (await capture.spans()).find((item) => item.name === "{{name}}.greet");
+    expect(span?.kind).toBe(SpanKind.CLIENT);
+    expect(span?.attributes["rpc.method"]).toBe("{{name}}.greet");
+
+    const record = (await capture.logRecords()).find((item) => item.body === "a greeting");
+    expect(record?.spanContext?.traceId).toBe(span?.spanContext().traceId);
+
+    expect((await capture.metricPoints()).map((point) => point.name)).toContain("greetings");
+  });
+});
