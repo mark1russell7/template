@@ -10,6 +10,7 @@ ATKINSON_FAMILIES: build/index.d.ts#ATKINSON_FAMILIES
 ATKINSON_FONT_FILES: build/index.d.ts#ATKINSON_FONT_FILES
 ATKINSON_PRELOADS: build/index.d.ts#ATKINSON_PRELOADS
 BASE_CSS: build/index.d.ts#BASE_CSS
+type BaseCheck: build/chunks/freshness.d.ts#BaseCheck
 type BoardIssue: build/chunks/freshness.d.ts#BoardIssue
 type BoardItem: build/chunks/freshness.d.ts#BoardItem
 type BoardPullRequest: build/chunks/freshness.d.ts#BoardPullRequest
@@ -28,6 +29,7 @@ type ChangelogFileFault: build/chunks/freshness.d.ts#ChangelogFileFault
 type ChangelogReading: build/chunks/freshness.d.ts#ChangelogReading
 type ChangelogSection: build/index.d.ts#ChangelogSection
 type ChangelogSource: build/index.d.ts#ChangelogSource
+type CheckSide: build/chunks/freshness.d.ts#CheckSide
 type CheckState: build/chunks/freshness.d.ts#CheckState
 type CliIo: build/index.d.ts#CliIo
 type ColorToken: build/index.d.ts#ColorToken
@@ -167,6 +169,7 @@ changelogFaults: build/index.d.ts#changelogFaults
 changelogGateProblem: build/index.d.ts#changelogGateProblem
 changelogReading: build/index.d.ts#changelogReading
 changelogVersions: build/index.d.ts#changelogVersions
+checkAgainstBase: build/chunks/freshness.d.ts#checkAgainstBase
 checkFreshness: build/chunks/freshness.d.ts#checkFreshness
 checkStateOf: build/index.d.ts#checkStateOf
 classCounts: build/index.d.ts#classCounts
@@ -630,6 +633,11 @@ declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Reado
 ### build/chunks/chrome.d.ts#watchOffline
 declare function watchOffline(listener: (state: OfflineState) => void): () => void;
 
+### build/chunks/freshness.d.ts#BaseCheck
+interface BaseCheck extends FreshnessCheck {
+  readonly kept: readonly string[];
+}
+
 ### build/chunks/freshness.d.ts#BoardIssue
 interface BoardIssue {
   number: number;
@@ -682,6 +690,12 @@ interface ChangelogReading {
   from: string | null;
   sections: number;
   faults: ChangelogFileFault[];
+}
+
+### build/chunks/freshness.d.ts#CheckSide
+interface CheckSide {
+  readonly stamps: DataStamps;
+  readonly options: FreshnessOptions;
 }
 
 ### build/chunks/freshness.d.ts#CheckState
@@ -936,6 +950,9 @@ interface WorkspaceVersion {
   version: string;
   since?: string;
 }
+
+### build/chunks/freshness.d.ts#checkAgainstBase
+declare function checkAgainstBase(change: CheckSide, base: CheckSide): BaseCheck;
 
 ### build/chunks/freshness.d.ts#checkFreshness
 declare function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck;

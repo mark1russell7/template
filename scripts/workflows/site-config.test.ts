@@ -86,8 +86,12 @@ describe("reusable-pages-check.yml", () => {
   it("builds the site with the same shared checkout and the same two actions as the deploy", () => {
     const deploy = sharedSteps(jobText(pages, "build"));
     const pr = sharedSteps(jobText(check, "site"));
-    // The deploy also gives the old inputs to site-config. The check reads only the file.
-    assert.equal(pr, deploy.replace("          inputs: ${{ toJSON(inputs) }}\n", ""));
+    // The deploy also gives the old inputs to site-config. The check reads only the file. The check also gives the base
+    // of the data stamps to pages-build, so that a pull request fails only on the faults that it causes.
+    const base = "\n          data-stamps-base: ${{ inputs.data-stamps-base }}";
+    assert.ok(pr.includes(base), "The check gives the base of the data stamps to pages-build.");
+    assert.ok(!deploy.includes("data-stamps-base"), "The deploy checks each rule of the data stamps, with no base.");
+    assert.equal(pr.replace(base, ""), deploy.replace("          inputs: ${{ toJSON(inputs) }}\n", ""));
   });
 
   it("gets only contents: read, because a called workflow cannot get more than the CI job of a pull request", () => {
