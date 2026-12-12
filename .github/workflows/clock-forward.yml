@@ -1,20 +1,19 @@
 # The clock-forward probe of the conventions tests. It runs the tests with a later time in Date: a test that reads the
 # real day fails here before its day (a date bomb). The setup file packages/conventions/test/clock-forward.setup.ts sets
-# the time from CONVENTIONS_FAKE_NOW, and TZ=UTC fixes the time zone. A pull request that changes the conventions package
-# starts it. To examine another time, start the workflow by hand on a branch with the input at.
+# the time from CONVENTIONS_FAKE_NOW, and TZ=UTC fixes the time zone. It is not a gate of pull requests. Each day it runs
+# the tests at 1, 30 and 365 days after the run. To examine one time, start the workflow by hand with the input at.
 name: Clock forward
 
 on:
-  pull_request:
-    paths:
-      - "packages/conventions/**"
-      - ".github/workflows/clock-forward.yml"
   workflow_dispatch:
     inputs:
       at:
-        description: The time that Date gives in each test, in ISO 8601.
+        description: "The time that Date gives in each test, in ISO 8601. Empty: 1, 30 and 365 days after the run."
         type: string
-        default: "2027-01-15T12:00:00Z"
+        default: ""
+  # Each day, so a date bomb shows before its day
+  schedule:
+    - cron: "20 7 * * *"
 
 permissions: {}
 
@@ -29,6 +28,12 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        # One leg when the input at gives the time, else one leg for each number of days
+        days: ${{ fromJSON((inputs.at != '' && inputs.at != null) && '[0]' || '[1, 30, 365]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +48,11 @@ jobs:
         shell: bash
         working-directory: packages/conventions
         env:
-          CONVENTIONS_FAKE_NOW: ${{ inputs.at || '2027-01-15T12:00:00Z' }}
+          AT: ${{ inputs.at }}
+          DAYS: ${{ matrix.days }}
           TZ: UTC
-        run: pnpm run test
+        run: |
+          set -euo pipefail
+          if [ -z "${AT:-}" ]; then AT="$(date -u -d "+${DAYS} days" +%Y-%m-%dT12:00:00Z)"; fi
+          echo "Date gives $AT in each test."
+          CONVENTIONS_FAKE_NOW="$AT" pnpm run test

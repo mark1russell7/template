@@ -1,5 +1,5 @@
 /**
- * The clock-forward probe of the tests (the workflow clock-forward.yml). When the variable CONVENTIONS_FAKE_NOW holds a time,
+ * The clock-forward probe of the tests (the workflow clock-forward.yml, each day and by hand). When the variable CONVENTIONS_FAKE_NOW holds a time,
  * `Date` gives that time in each test. A test that reads the real day then fails before its day: a date bomb. Without the
  * variable, this file changes nothing.
  */
