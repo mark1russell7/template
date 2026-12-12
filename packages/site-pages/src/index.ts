@@ -82,6 +82,7 @@ export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLe
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
 export {
+  checkAgainstBase,
   checkFreshness,
   DATA_STAMP_SCHEMA,
   failingCases,
@@ -95,6 +96,8 @@ export {
   parseDataStamps,
   VERSION_GRACE_DAYS,
   WORKSPACE_RULE_START,
+  type BaseCheck,
+  type CheckSide,
   type DataLimit,
   type DataRun,
   type DataStamps,

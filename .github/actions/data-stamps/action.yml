@@ -1,7 +1,8 @@
 name: data-stamps
 description: >-
   Checks the data stamps of the measured pages of a built site (schema data-stamp/1). A page with old data or with
-  old engines fails the step, so a deploy after it does not start.
+  old engines fails the step, so a deploy after it does not start. With the input base, the step checks a change
+  against its base: a fault fails the step only when the change causes it.
 inputs:
   stamps:
     description: The file of data stamps, from the root of the repository.
@@ -12,6 +13,23 @@ inputs:
       an older green commit. When that commit does not have the file yet, the step warns and skips. When the checkout
       is this commit, a missing file fails the step.
     default: ${{ github.sha }}
+  base:
+    description: >-
+      The base of the check. Empty (the default) checks all the rules with no base: a deploy, a scheduled build and
+      the default branch use it. "auto" finds the base of the event: the first parent of the merge commit of a pull
+      request, the base of a merge group, or the merge base with the default branch for a run on another branch. On
+      the default branch, "auto" has no base. A commit is the base itself. The step builds the base in a second
+      worktree with the input build, and a fault that the base has too is a warning. When the base does not build,
+      the step checks all the rules with no base.
+    default: ""
+  build:
+    description: >-
+      The commands that install and build the base in its worktree, the same as for the change. The input base needs
+      them. They run in bash with -eo pipefail, as a step does.
+    default: ""
+  token:
+    description: The token that the build gets as GITHUB_TOKEN. Empty gives none.
+    default: ""
 runs:
   using: composite
   steps:
@@ -22,6 +40,13 @@ runs:
       env:
         STAMPS: ${{ inputs.stamps }}
         CONFIG_SHA: ${{ inputs.config-sha }}
+        BASE: ${{ inputs.base }}
+        BUILD: ${{ inputs.build }}
+        TOKEN: ${{ inputs.token }}
+        EVENT: ${{ github.event_name }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        PULL_BASE_REF: ${{ github.base_ref }}
+        GROUP_BASE: ${{ github.event.merge_group.base_sha }}
       run: |
         # The workflow file comes from a newer commit than the checkout. Its input can name a file that the older
         # commit does not have yet: then this build has no stamps to check (client 2026-11-08, run 42472126280).
@@ -31,4 +56,52 @@ runs:
           echo "The freshness gate skipped: the built commit \`${built:0:7}\` has no \`$STAMPS\` (the workflow is of \`${CONFIG_SHA:0:7}\`)." >> "$GITHUB_STEP_SUMMARY"
           exit 0
         fi
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/freshness-main.ts" --stamps "$STAMPS"
+        gate="$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/freshness-main.ts"
+        # The base of the change. An empty value checks all the rules with no base.
+        base=""
+        default="${DEFAULT_BRANCH:-main}"
+        if [ "$BASE" = auto ]; then
+          if [ "$EVENT" = pull_request ]; then
+            # actions/checkout checks out the merge commit: its first parent is the tip of the base branch.
+            mapfile -t parents < <(git cat-file commit HEAD | sed -n '/^$/q; s/^parent //p')
+            if [ "${#parents[@]}" -eq 2 ]; then base="${parents[0]}"; else default="${PULL_BASE_REF:-$default}"; fi
+          elif [ "$EVENT" = merge_group ]; then
+            base="$GROUP_BASE"
+          fi
+          if [ -z "$base" ] && [ "$GITHUB_REF" != "refs/heads/$default" ]; then
+            if ! git rev-parse -q --verify "refs/remotes/origin/$default" > /dev/null; then
+              git fetch -q --no-tags origin "+refs/heads/$default:refs/remotes/origin/$default" || true
+            fi
+            base=$(git merge-base HEAD "refs/remotes/origin/$default" 2> /dev/null || true)
+            if [ -z "$base" ]; then
+              echo "::warning::The freshness gate finds no merge base of this commit and $default, so it checks all the rules with no base."
+            fi
+          fi
+        elif [ -n "$BASE" ]; then
+          base="$BASE"
+        fi
+        args=(--stamps "$STAMPS")
+        if [ -n "$base" ]; then
+          if [ -z "$BUILD" ]; then
+            echo "::error::The input base of the action data-stamps needs the input build."
+            exit 1
+          fi
+          folder="$RUNNER_TEMP/data-stamps-base"
+          if ! git cat-file -e "$base^{commit}" 2> /dev/null; then git fetch -q --no-tags --depth=1 origin "$base" || true; fi
+          # The base builds in its own worktree. A new bash keeps -e on: in the condition of an if, bash turns it off.
+          if git worktree add -q --detach "$folder" "$base" && (
+            cd "$folder" || exit 1
+            if [ -n "$TOKEN" ]; then export GITHUB_TOKEN="$TOKEN"; fi
+            unset TOKEN
+            bash --noprofile --norc -eo pipefail -c "$BUILD"
+          ); then
+            args+=(--base "$folder")
+            echo "The freshness gate checks this change against its base \`${base:0:7}\`: a fault fails it only when the change causes it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::The base ${base:0:7} does not build, so the freshness gate checks all the rules with no base."
+          fi
+        fi
+        status=0
+        node "$gate" "${args[@]}" || status=$?
+        if [ -d "${folder:-}" ]; then git worktree remove --force "$folder" || true; fi
+        exit "$status"

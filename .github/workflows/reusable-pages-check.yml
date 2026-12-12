@@ -33,6 +33,13 @@ on:
         description: The time limit of the job.
         type: number
         default: 20
+      data-stamps-base:
+        description: >-
+          The base of the check of the data stamps. "auto" (the default) checks a pull request, or a run on a branch
+          that is not the default branch, against its base: a fault fails the check only when the change causes it. On
+          the default branch, the check has all the rules. Empty checks all the rules on each branch.
+        type: string
+        default: auto
 
 jobs:
   site:
@@ -83,3 +90,4 @@ jobs:
         with:
           config: ${{ steps.config.outputs.config }}
           artifact-prefix: ${{ inputs.artifact-prefix }}
+          data-stamps-base: ${{ inputs.data-stamps-base }}
