@@ -1,0 +1,36 @@
+/**
+ * The functions of {{package}}. Each exported function with JSON inputs and a JSON output is a procedure. The
+ * manifest `src/manifest.ts` lists them, and `pnpm wraps` writes it again after a change of an export.
+ */
+import { diagnostics } from "@mark1russell7/otel-ts/log";
+import { metrics, type Counter, type MeterProvider } from "@opentelemetry/api";
+
+/** The logger of the package. A library starts no SDK: its records go to the logger provider of the program. */
+const log = diagnostics("{{package}}");
+
+/** The count of the greetings, with the meter provider that made it. */
+let greetings: { readonly provider: MeterProvider; readonly counter: Counter } | undefined;
+
+/**
+ * This function gives the count of the greetings on the meter provider of the program. The metrics API has no proxy
+ * meter, so the function makes the counter again when the program registers a provider after the first call.
+ */
+function greetingCount(): Counter {
+  const provider = metrics.getMeterProvider();
+  if (greetings?.provider !== provider) {
+    const counter = provider.getMeter("{{package}}").createCounter("greetings", { description: "The count of the greetings", unit: "{greeting}" });
+    greetings = { provider, counter };
+  }
+  return greetings.counter;
+}
+
+/**
+ * The greeting of a name. It is the first function of the package: replace it with your own.
+ *
+ * @param name - The name to greet
+ */
+export function greet(name: string): string {
+  greetingCount().add(1);
+  log.debug("a greeting", { "greeting.name.length": name.length });
+  return `Hello, ${name}!`;
+}

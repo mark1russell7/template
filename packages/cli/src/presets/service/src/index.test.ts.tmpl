@@ -61,12 +61,25 @@ const freePort = (): Promise<number> =>
     });
   });
 
+/** This function calls a procedure on the HTTP face of the host: `POST /api/<path>` with the input as JSON. */
+const call = (port: number, path: string, input: unknown, headers: Record<string, string> = {}): Promise<Response> =>
+  fetch(`http://127.0.0.1:${port}/api/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(input),
+  });
+
 describe("the declaration of the service", () => {
   for (const [name, profile] of Object.entries(PROFILES)) {
     it(`passes describe() and lint() with the profile ${name}`, () => {
       // describe() throws when the declaration lacks a policy, the startup budget, the phases or the effect of a second signal
       const description = declare({ port: 0, probePort: 0, profile }).describe();
-      expect(description.transports.map((transport) => [transport.kind, transport.name])).toEqual([["server", "http"]]);
+      // the procedures host gives the procedure server, the stop part of the WebSocket face and the listener
+      expect(description.transports.map((transport) => [transport.kind, transport.name])).toEqual([
+        ["server", "procedures"],
+        ["server", "procedures.ws"],
+        ["server", "procedures.listen.http"],
+      ]);
       // each rule holds, and no field of the declaration is missing (a "depends" finding of the rule "declaration")
       const findings = lint(description, POD, [O10, O16]);
       expect(findings.map((finding) => [finding.rule, finding.verdict])).toEqual([
@@ -78,16 +91,18 @@ describe("the declaration of the service", () => {
 });
 
 describe("the lifecycle of the service", () => {
-  it("answers a route and the probes, and exits 0 after the shutdown", async () => {
+  it("answers a procedure call and the probes, and exits 0 after the shutdown", async () => {
     const port = await freePort();
     const probePort = await freePort();
     // embeddedProcess() adds no signal handler and does not end the process of the test
     const life = await declare({ port, probePort, profile: localDev }).run({ process: embeddedProcess() });
     try {
-      const hello = await fetch(`http://127.0.0.1:${port}/hello`);
+      const hello = await call(port, "{{name}}/hello", { name: "Ada" });
       expect(hello.status).toBe(200);
-      expect(await hello.json()).toEqual({ hello: "world" });
-      expect((await fetch(`http://127.0.0.1:${port}/nothing`)).status).toBe(404);
+      expect(await hello.json()).toEqual({ hello: "Ada" });
+      // the input schema of the procedure refuses an input with no name
+      expect((await call(port, "{{name}}/hello", {})).status).toBe(400);
+      expect((await call(port, "{{name}}/nothing", {})).status).toBe(404);
       expect((await fetch(`http://127.0.0.1:${probePort}/readiness`)).status).toBe(200);
     } finally {
       await life.shutdown("the test ended");

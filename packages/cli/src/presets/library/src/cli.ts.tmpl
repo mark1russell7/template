@@ -1,0 +1,10 @@
+/// <reference types="node" />
+/**
+ * The command line of {{package}}: one command for each procedure, with help and `--json`. Start it with
+ * `pnpm cli {{name}} greet --name Ada`.
+ */
+import { createProcedureCli } from "@procedures/cli-kit";
+import { proceduresRegistry } from "./procedures.ts";
+
+const cli = createProcedureCli({ name: "{{name}}", version: "0.1.0", procedures: proceduresRegistry() });
+process.exitCode = await cli.run(process.argv.slice(2));

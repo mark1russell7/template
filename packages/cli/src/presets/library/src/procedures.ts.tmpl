@@ -1,0 +1,17 @@
+/**
+ * The procedures of {{package}}: one for each function of the manifest. A procedure is one typed call in this process,
+ * on the command line (`src/cli.ts`), over MCP (`src/mcp.ts`), and over HTTP and WebSocket on a host of
+ * `@procedures/peer`. The client of the procedures makes a span for each call, with the context of the caller.
+ */
+import { createRegistry, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
+import { exportsModule } from "@procedures/compiler";
+import * as functions from "./index.ts";
+import { manifest } from "./manifest.ts";
+
+/** The module of the procedures of the package. */
+export const proceduresModule: ProcedureModule = exportsModule(manifest, functions);
+
+/** This function gives a new registry with the procedures of the package. */
+export function proceduresRegistry(): ProcedureRegistry {
+  return createRegistry(proceduresModule);
+}

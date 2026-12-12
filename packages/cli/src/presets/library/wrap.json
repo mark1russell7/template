@@ -1,0 +1,7 @@
+{
+  "home": "{{package}}",
+  "namespace": [
+    "{{name}}"
+  ],
+  "manifest": "src/manifest.ts"
+}
