@@ -220,6 +220,7 @@ jobs:
     # only code of the template, and its one write is the artifact pull-request-of-run of this run.
     outputs:
       found: ${{ steps.pull.outputs.found }}
+      number: ${{ steps.pull.outputs.number }}
       base-ref: ${{ steps.pull.outputs.base-ref }}
       base-sha: ${{ steps.pull.outputs.base-sha }}
       head-ref: ${{ steps.pull.outputs.head-ref }}
@@ -330,6 +331,9 @@ jobs:
           working-directory: ${{ (inputs.working-directory == '.' || inputs.working-directory == './' || inputs.working-directory == '') && 'repo' || format('repo/{0}', inputs.working-directory) }}
           build: ${{ inputs.release-build }}
           node-version: ${{ inputs.release-node-version }}
+          # The check reads the changed paths of this pull request for a drift (scripts/release/drift.ts). A dispatched
+          # run has no pull request in its event, so the number comes from the job pull.
+          pull-request: ${{ needs.pull.outputs.found == 'true' && needs.pull.outputs.number || github.event.pull_request.number }}
 
   checks:
     name: checks (${{ matrix.os }}, node ${{ matrix.node }})
