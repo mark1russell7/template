@@ -11,6 +11,7 @@ import {
   MUTATION_TOOLS,
   PRESETS,
   SERVICE_TELEMETRY,
+  installSpec,
   scopeOf,
   withAllowBuilds,
   withMutationLane,
@@ -63,9 +64,9 @@ describe("writePackage", () => {
       const root = repo();
       const written = await writePackage(root, "text-tools", preset, cli);
       expect(written.install, preset).toEqual([
-        `pnpm add --filter=@demo/text-tools ${LIBRARY_FACE.join(" ")}`,
-        `pnpm add -D --filter=@demo/text-tools ${LIBRARY_TESTS.join(" ")}`,
-        `pnpm add -D -w ${MUTATION_TOOLS.join(" ")}`,
+        `pnpm add --filter=@demo/text-tools ${LIBRARY_FACE.map(installSpec).join(" ")}`,
+        `pnpm add -D --filter=@demo/text-tools ${LIBRARY_TESTS.map(installSpec).join(" ")}`,
+        `pnpm add -D -w ${MUTATION_TOOLS.map(installSpec).join(" ")}`,
       ]);
       const manifest = json(join(written.dir, "package.json"));
       expect(manifest["scripts"], preset).toMatchObject({ wraps: "procedures-wraps generate", cli: "node src/cli.ts", mcp: "node src/mcp.ts" });
@@ -102,10 +103,12 @@ describe("writePackage", () => {
     writeFileSync(join(root, "package.json"), JSON.stringify({ name: "demo-monorepo", devDependencies: { "@stryker-mutator/core": "^9.0.0" } }));
     const written = await writePackage(root, "lib", "node", cli);
     expect(written.skipped).toEqual([]);
-    expect(written.install.at(-1)).toBe("pnpm add -D -w @mark1russell7/rigor-mutation @stryker-mutator/vitest-runner");
+    expect(written.install.at(-1)).toBe("pnpm add -D -w @mark1russell7/rigor-mutation@latest @stryker-mutator/vitest-runner");
     const workflow = readFileSync(join(root, ".github", "workflows", "mutation.yml"), "utf8");
     expect(workflow).toContain(`uses: mark1russell7/template/.github/workflows/reusable-mutation.yml@${pin} # main`);
-    expect(workflow).not.toContain("{{");
+    // The workflow keeps the expressions of GitHub, and has no placeholder of the CLI
+    expect(workflow).not.toMatch(/{{[a-zA-Z]+}}/);
+    expect(workflow).toContain("${{");
     // A second library joins the lane, and the CLI keeps the workflow
     await writePackage(root, "other", "ts", cli);
     expect(Object.keys((json(join(root, "mutation.json"))["packages"] ?? {}) as object)).toEqual(["lib", "other"]);
@@ -116,8 +119,8 @@ describe("writePackage", () => {
     const written = await writePackage(root, "api", "service", cli);
     expect(written).toMatchObject({ name: "@demo/api" });
     expect(written.install).toEqual([
-      "pnpm add --filter=@demo/api @procedures/client @procedures/peer zod",
-      "pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit @opentelemetry/api-logs",
+      "pnpm add --filter=@demo/api @procedures/client@latest @procedures/peer@latest zod",
+      "pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit@latest @opentelemetry/api-logs",
     ]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["dependencies"]).toEqual({ "@mark1russell7/service": "^0.5.8", ...Object.fromEntries(SERVICE_TELEMETRY.map((name) => [name, "^1.0.0"])) });
@@ -141,7 +144,7 @@ describe("writePackage", () => {
     const root = repo();
     const written = await writePackage(root, "desktop", "electron", cli);
     expect(written).toMatchObject({ name: "@demo/desktop", allowed: [] });
-    expect(written.install).toEqual(["pnpm add --filter=@demo/desktop @mark1russell7/text", "pnpm add -D --filter=@demo/desktop electron tsdown"]);
+    expect(written.install).toEqual(["pnpm add --filter=@demo/desktop @mark1russell7/text@latest", "pnpm add -D --filter=@demo/desktop electron tsdown"]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["main"]).toBe("./src/index.ts");
     expect(manifest["scripts"]).toMatchObject({ build: "tsdown", smoke: "tsdown && electron build/main/main.js --smoke" });
@@ -165,6 +168,15 @@ describe("writePackage", () => {
       expect(entry, preset).not.toContain("{{");
       expect(readFileSync(join(written.dir, "src", "index.test.ts"), "utf8"), preset).toContain("reportFailure");
     }
+  });
+
+  it("gives the tag latest to a package of our own scopes with no version, and keeps each other spec", () => {
+    expect(installSpec("@mark1russell7/otel-ts")).toBe("@mark1russell7/otel-ts@latest");
+    expect(installSpec("@procedures/client")).toBe("@procedures/client@latest");
+    expect(installSpec("@procedures/client@^0.71.5")).toBe("@procedures/client@^0.71.5");
+    expect(installSpec("@opentelemetry/api")).toBe("@opentelemetry/api");
+    expect(installSpec("typescript-api@npm:typescript@5")).toBe("typescript-api@npm:typescript@5");
+    expect(installSpec("zod")).toBe("zod");
   });
 
   it("gives the pnpm add commands of a preset that installs its packages", async () => {

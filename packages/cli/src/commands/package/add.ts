@@ -100,9 +100,9 @@ export const BROWSER_TELEMETRY = [
 ] as const;
 
 /**
- * The packages of the procedure face of a library. `@procedures/client` gives the procedures, `@procedures/compiler`
- * the manifest and the wraps gate, `@procedures/cli-kit` the command line and `@procedures/mcp-server` the MCP server.
- * otel-ts gives the logs, and the OpenTelemetry API gives the metrics.
+ * The packages of the procedure face of a library. `@procedures/client` gives the procedures. `@procedures/compiler`
+ * gives the manifest and the wraps gate. `@procedures/cli-kit` gives the command line, and `@procedures/mcp-server`
+ * the MCP server. otel-ts gives the logs, and the OpenTelemetry API gives the metrics.
  */
 export const LIBRARY_FACE = [
   "@procedures/client",
@@ -114,8 +114,8 @@ export const LIBRARY_FACE = [
 ] as const;
 
 /**
- * The packages of the tests of a library: the property tests and the capture of the telemetry of rigor-testkit, with
- * the SDK packages of the capture, the seeds of rigor-generators, and the TypeScript API of the wraps gate.
+ * The packages of the tests of a library. rigor-testkit gives the property tests and the capture of the telemetry. The
+ * SDK packages serve the capture. rigor-generators gives the seeds, and `typescript-api` serves the wraps gate.
  */
 export const LIBRARY_TESTS = [
   "@mark1russell7/rigor-testkit",
@@ -160,6 +160,20 @@ export function withMutationLane(text: string | undefined, name: string, lane: M
   if (file.packages?.[name] !== undefined) return undefined;
   const packages = { ...file.packages, [name]: { dir: `packages/${name}`, ...lane } };
   return `${JSON.stringify({ ...file, packages }, null, 2)}\n`;
+}
+
+/** The scopes of the packages of this project. The release train updates them, and a preset uses their newest features. */
+const OWN_SCOPES = ["@mark1russell7/", "@procedures/"] as const;
+
+/**
+ * This function gives the `pnpm add` spec of a package of an install list. A package of `OWN_SCOPES` with no version
+ * gets the tag `latest`. Without the tag, pnpm takes a version that the workspace already has. That version can lack a
+ * feature that the code of the preset uses. For example, `@mark1russell7/otel-ts` 0.11.2 has no entry `/log`. Another
+ * package keeps its spec, so pnpm keeps the version of the workspace and its peers.
+ */
+export function installSpec(spec: string): string {
+  const own = OWN_SCOPES.some((scope) => spec.startsWith(scope));
+  return own && spec.lastIndexOf("@") === 0 ? `${spec}@latest` : spec;
 }
 
 /** Each dependency that releases with the same versions as its partner. */
@@ -328,8 +342,8 @@ async function templatePin(root: string): Promise<string | undefined> {
 }
 
 /**
- * The parts of a library preset: the files of `library`, the packages of its face and its tests, the mutation tools
- * at the root, the workflow of the mutation lane and its entry. `pnpm wraps` writes the manifest again after a change
+ * The parts of a library preset. They are the files of `library`, the packages of its face and its tests, and the
+ * mutation tools at the root. They also include the workflow of the mutation lane and its entry. `pnpm wraps` writes the manifest again after a change
  * of the exports, `pnpm cli` starts the command line and `pnpm mcp` the MCP server.
  */
 const LIBRARY = {
@@ -580,14 +594,15 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
     `import { defineConfig } from "vitest/config";\n\nexport default defineConfig({\n  test: {\n    include: ["src/**/*.{test,spec}.{ts,tsx}"],\n  },\n});\n`,
   );
 
-  // `pnpm add` resolves the newest versions and installs the workspace.
+  // `pnpm add` installs the workspace. It takes the newest versions of our own packages (`installSpec`).
   const install: string[] = [];
   const filter = `--filter=${packageName}`;
-  if (preset.install && preset.install.dependencies.length > 0) install.push(`pnpm add ${filter} ${preset.install.dependencies.join(" ")}`);
-  if (preset.install && preset.install.devDependencies.length > 0) install.push(`pnpm add -D ${filter} ${preset.install.devDependencies.join(" ")}`);
+  const specs = (names: readonly string[]): string => names.map(installSpec).join(" ");
+  if (preset.install && preset.install.dependencies.length > 0) install.push(`pnpm add ${filter} ${specs(preset.install.dependencies)}`);
+  if (preset.install && preset.install.devDependencies.length > 0) install.push(`pnpm add -D ${filter} ${specs(preset.install.devDependencies)}`);
   const rootManifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8")) as Manifest;
   const rootTools = (preset.install?.rootDevDependencies ?? []).filter((dep) => rootManifest.devDependencies?.[dep] === undefined && rootManifest.dependencies?.[dep] === undefined);
-  if (rootTools.length > 0) install.push(`pnpm add -D -w ${rootTools.join(" ")}`);
+  if (rootTools.length > 0) install.push(`pnpm add -D -w ${specs(rootTools)}`);
 
   // The lane file of the mutation tests names the package, with its folder, its source files and its test config
   if (preset.mutation) {
