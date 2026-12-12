@@ -784,7 +784,11 @@ These files stay out of the cache:
 
 The worker answers a request of a kept file from its cache. The path of a folder gives its `index.html`.
 
-A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is slower than `pageWaitMs` (the default is 3 seconds).
+A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is slower than `pageWaitMs` (the default is 3 seconds).
+
+The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. When the page is gone (404 or 410), the worker also removes its copy. When the home page is gone, the worker removes each cache of its base and its registration. A page that registers the worker again brings it back.
+
+The browser does not remove a worker when its script gives 404. To remove the offline copy of a site that is gone, serve `retireWorkerSource()` at the address of the worker script. The browser installs it after the next navigation in the scope. It removes each cache of the scope and its registration. With `{ home: "/" }`, it also sends each open window of the scope to that address.
 
 A navigation to a page that the worker does not keep goes to the network. With no network, it gets the home page from the cache, with the header `x-site-offline: fallback`. The worker does not answer other requests.
 
@@ -818,6 +822,7 @@ The base of the site must be a path from the root of the origin, for example `/`
 | `precacheList(files, { base, maxFileBytes, exclude })` | Gives the URLs that the worker keeps, in order, and the reason of each file that stays out. It has no I/O. |
 | `offlineCacheName(base, files)` | Gives the name of the cache from the URLs and the contents of the kept files. |
 | `serviceWorkerSource({ base, cache, urls })` | Gives the source of the service worker. |
+| `retireWorkerSource({ home })` | Gives the source of a worker that removes the offline copy of its scope and its registration. |
 | `webManifest(options, base)` | Gives the web manifest. |
 | `registerScript(base)` | Gives the script that registers the worker and tells the state of the copy, for a page without the plugin. |
 | `OFFLINE_STATES`, `OFFLINE_EVENT`, `OFFLINE_ATTRIBUTE` | Give the states of the copy, the name of the event and the name of the attribute. |

@@ -125,6 +125,16 @@ export function contentHashes(files: readonly { readonly url: string; readonly c
   return hashes;
 }
 
+/**
+ * The statuses of a navigation that the worker gives as they are, and not the kept copy. The site tells with them that the
+ * page is not there (404, 410) or that the visitor cannot open it (401, 403). A kept copy then shows an old page as if the
+ * network is off. Each other error status (for example 500 or 503) can end soon, so it gives the kept copy.
+ */
+export const FINAL_STATUSES: readonly number[] = [401, 403, 404, 410];
+
+/** The statuses that tell that a page is gone. The worker removes the kept copy of such a page. */
+export const GONE_STATUSES: readonly number[] = [404, 410];
+
 /** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
 export const PAGE_WAIT_MS: number = 3000;
 
@@ -152,9 +162,12 @@ export interface ServiceWorkerInput {
  * install does not copy it.
  *
  * A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good
- * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives an error status, or is
- * slower than `pageWaitMs`. A request of a kept URL with the cache mode `no-store`, `reload` or `no-cache` also goes to
- * the network first. Thus a page that reads its own HTML again gets the new copy. Another request of a kept URL gets the
+ * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is
+ * slower than `pageWaitMs`. A status of `FINAL_STATUSES` is the answer of the site, so the worker gives it and not the
+ * kept copy. When the page is gone (404 or 410), the worker also removes its copy. When the home page is gone, the site
+ * is gone: the worker removes each cache of its base and its registration. The next visit then goes to the network only.
+ * When the page registers the worker again, the worker comes back, and keeps the files again. A request of a kept URL
+ * with the cache mode `no-store`, `reload` or `no-cache` also goes to the network first. Thus a page that reads its own HTML again gets the new copy. Another request of a kept URL gets the
  * copy from the cache.
  *
  * A navigation to a URL that is not kept goes to the network. With no network, it gets the home page from the cache, with the
@@ -180,6 +193,8 @@ const WAIT = ${JSON.stringify(wait)};
 const FRESH_MODES = new Set(["no-store", "reload", "no-cache"]);
 const HASHES = ${JSON.stringify(input.hashes ?? {})};
 const HASH_HEADER = ${JSON.stringify(CONTENT_HASH_HEADER)};
+const FINAL = new Set(${JSON.stringify(FINAL_STATUSES)});
+const GONE = new Set(${JSON.stringify(GONE_STATUSES)});
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -199,20 +214,32 @@ function home() {
   return kept(START).then((copy) => (copy ? marked(copy) : Response.error()));
 }
 
+// The site does not have the page now. The worker removes its copy. When the home is gone, the site is gone: the worker
+// removes each cache of its base and its registration.
+function forget(key) {
+  if (key !== START) return caches.open(CACHE).then((cache) => cache.delete(key));
+  return caches
+    .keys()
+    .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX)).map((name) => caches.delete(name))))
+    .then(() => self.registration.unregister());
+}
+
 // A kept page: the network first, so the copy does not go old. A good answer replaces the copy. The clone comes before
-// the page reads the body. A failure, an error status or a slow network gives the kept copy.
+// the page reads the body. A final status is the answer of the site, and a gone page loses its copy, also after the wait.
+// A failure, another error status or a slow network gives the kept copy.
 function freshPage(event, key) {
   const network = fetch(event.request);
   event.waitUntil(
     network
       .then((answer) => {
+        if (GONE.has(answer.status)) return forget(key);
         if (!answer.ok || answer.redirected) return undefined;
         const copy = answer.clone();
         return caches.open(CACHE).then((cache) => cache.put(key, copy));
       })
       .catch(() => undefined),
   );
-  const answered = network.then((answer) => (answer.ok ? answer : kept(key).then((copy) => copy || answer)));
+  const answered = network.then((answer) => (answer.ok || FINAL.has(answer.status) ? answer : kept(key).then((copy) => copy || answer)));
   const late = new Promise((resolve) => setTimeout(resolve, WAIT)).then(() => kept(key).then((copy) => copy || network));
   return Promise.race([answered, late]).catch(() => kept(key).then((copy) => copy || home()));
 }
@@ -278,6 +305,56 @@ self.addEventListener("fetch", (event) => {
   } else if (request.mode === "navigate") {
     event.respondWith(fetch(request).catch(() => home()));
   }
+});
+`;
+}
+
+/** The options of `retireWorkerSource`. */
+export interface RetireWorkerOptions {
+  /**
+   * The address that each open window of the scope goes to after the worker leaves, for example `/`. It is a path from the root
+   * of the origin. Without it, each window stays on its page, and the next visit goes to the network. Give it only when the pages
+   * of the scope are gone for the visitor, because each window then leaves its page.
+   */
+  readonly home?: string | undefined;
+}
+
+/**
+ * This function gives the source of a worker that removes the offline copy of its scope. A host serves it at the address of the
+ * worker script of a site that is gone, or that the visitor cannot open now.
+ *
+ * The browser gets the worker script again after a navigation in the scope. An answer of 404 does not remove the old worker, so
+ * the old worker keeps the old pages for each visit. A new script replaces the old worker. This worker:
+ * - takes the place of the old worker at once (`skipWaiting` and `claim`);
+ * - removes each cache of its scope (the names that start with `cachePrefix` of the scope) and its registration;
+ * - sends each open window of the scope to `home`, when the options give it.
+ *
+ * It answers no request, so each request goes to the network.
+ *
+ * @throws RangeError when `home` is not a path from the root of the origin
+ */
+export function retireWorkerSource(options: RetireWorkerOptions = {}): string {
+  const home = options.home;
+  if (home !== undefined && !/^\/(?![/\\])/.test(home)) throw new RangeError(`The home "${home}" is not a path from the root of the origin`);
+  return `// This worker removes the offline copy of its scope. @mark1russell7/site-pages/offline made it.
+const SCOPE = new URL(self.registration.scope).pathname;
+const PREFIX = "site-offline " + (SCOPE.endsWith("/") ? SCOPE : SCOPE + "/") + " ";
+const HOME = ${JSON.stringify(home ?? null)};
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX)).map((name) => caches.delete(name))))
+      .then(() => self.clients.claim())
+      .then(() => self.registration.unregister())
+      .then(() => (HOME === null ? [] : self.clients.matchAll({ type: "window" })))
+      .then((windows) => Promise.all(windows.map((client) => client.navigate(HOME).catch(() => undefined)))),
+  );
 });
 `;
 }
