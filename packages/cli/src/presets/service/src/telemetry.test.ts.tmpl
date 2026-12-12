@@ -1,21 +1,25 @@
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { SpanKind } from "@opentelemetry/api";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { declare } from "./index.ts";
 
-const capture = captureTelemetry();
-let unregister: () => void = () => undefined;
+// The test starts the context of otel-ts with the exporter of the capture. The run of the service then uses this
+// context, with its propagator. A capture with its own providers is "another SDK" with no propagator. Then the
+// service starts no context, and the span of the service starts a new trace.
+const capture = captureTelemetry({ sdk: "external" });
+let context: { shutdown(): Promise<void> } | undefined;
 
 beforeAll(() => {
-  unregister = capture.register();
+  context = startNodeContext({ serviceName: "{{name}}", spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
 });
 
 afterAll(async () => {
-  unregister();
-  await capture.shutdown();
+  await context?.shutdown();
 });
 
 beforeEach(async () => {
