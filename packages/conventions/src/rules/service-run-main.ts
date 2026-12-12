@@ -62,8 +62,8 @@ const dependsOnService = (manifest: Readonly<Record<string, unknown>>): boolean 
 };
 
 /**
- * This function tells if a package is a server package: it has a dependency on the service package and the entry `main`
- * (`src/main.ts`), as the preset `service` of `pnpm package add` writes it.
+ * This function tells if a package is a server package. A server package has a dependency on the service package and the
+ * entry `main` (`src/main.ts`). The preset `service` of `pnpm package add` writes such a package.
  */
 export const isServerPackage = (info: Pick<PackageInfo, "manifest" | "dir">, main = "src/main.ts"): boolean => dependsOnService(info.manifest) && hasFile(info.dir, main);
 

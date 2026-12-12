@@ -1,6 +1,6 @@
 /**
- * The ratchet of a rule that checks each package: the option `known` lists the packages that break the rule today, each
- * with the id of the tracker item that fixes it. The rule then fails only a new break. A package of the list that passes
+ * The ratchet of a rule that checks each package. The option `known` lists the packages that break the rule today. Each
+ * entry has the id of the tracker item that fixes it. The rule then fails only a new break. A package of the list that passes
  * fails too, so the list only gets shorter. The wraps gate of `client` uses the same ratchet.
  */
 import { lineOf, type Break, type OptionSpec, type Options, type PackageInfo } from "../rule.ts";
