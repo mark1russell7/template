@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
-import { addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
+import { addSummaryJob, hasSummaryJob, startsOnPullRequest, summaryJobRule } from "./rules/summary-job.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-summary-job-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -49,7 +49,8 @@ function repository(files: Record<string, string>): string {
 }
 
 function check(root: string): RuleResult {
-  const result = runChecks({ root, only: [ID] }).rules[0];
+  // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
+  const result = runChecks({ root, only: [ID], today: summaryJobRule.failsFrom ?? "" }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }

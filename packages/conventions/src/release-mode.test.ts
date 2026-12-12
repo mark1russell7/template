@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
-import { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
+import { addReleaseMode, callsReleaseBuild, hasReleaseMode, releaseModeRule } from "./rules/release-mode.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-release-mode-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -96,7 +96,8 @@ function repository(files: Record<string, string>): string {
 }
 
 function check(root: string): RuleResult {
-  const result = runChecks({ root, only: [ID] }).rules[0];
+  // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
+  const result = runChecks({ root, only: [ID], today: releaseModeRule.failsFrom ?? "" }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
@@ -48,7 +49,9 @@ function commitAll(root: string, message = "first"): void {
 
 /** This function starts one rule on `root`, and gives its result. */
 function rule(root: string, id: string, options: Omit<CheckOptions, "root" | "only"> = {}): RuleResult {
-  const result = runChecks({ root, only: [id], ...options }).rules[0];
+  // No call of a rule with failsFrom reads the real day: a call with no day gets failsFrom (the break case).
+  const day = options.today ?? RULES.find((rule) => rule.id === id)?.failsFrom;
+  const result = runChecks({ root, only: [id], ...options, ...(day === undefined ? {} : { today: day }) }).rules[0];
   if (result === undefined) throw new Error(`no result for ${id}`);
   return result;
 }
