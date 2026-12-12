@@ -258,6 +258,7 @@ parseWorkflow: build/index.d.ts#parseWorkflow
 parseWorkspaceGlobs: build/workspace.chunk.d.ts#parseWorkspaceGlobs
 pathNameHit: build/index.d.ts#pathNameHit
 pathsOf: build/index.d.ts#pathsOf
+pinWorkflow: build/index.d.ts#pinWorkflow
 pinnedGitDeps: build/index.d.ts#pinnedGitDeps
 pipeFails: build/index.d.ts#pipeFails
 playwrightInstall: build/index.d.ts#playwrightInstall
@@ -1473,6 +1474,9 @@ export declare function pathNameHit(list: PrivateNameList, path: string): NameHi
 
 ### build/index.d.ts#pathsOf
 export declare function pathsOf(value: unknown): string[];
+
+### build/index.d.ts#pinWorkflow
+export declare function pinWorkflow(text: string, sha: string): string;
 
 ### build/index.d.ts#pinnedGitDeps
 export declare const pinnedGitDeps: Rule;

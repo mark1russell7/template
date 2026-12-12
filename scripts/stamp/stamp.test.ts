@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { RETIRED_FILES } from "../../packages/conventions/src/retired.ts";
 import { minuteField, scheduleMinute } from "../../packages/conventions/src/rules/runner-budget.ts";
 import { parseRoadmap } from "../../packages/site-pages/src/index.ts";
-import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, pinWorkflow, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
+import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
 
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -180,18 +180,6 @@ describe("stampRoot", () => {
     assert.deepEqual(root["conventions"], FIRST_CONVENTIONS);
     assert.equal(root["private"], true);
     assert.deepEqual(source["conventions"], exceptions);
-  });
-});
-
-describe("pinWorkflow", () => {
-  it("pins a local path and moves an old pin", () => {
-    const sha = "a".repeat(40);
-    const old = "b".repeat(40);
-    const text = `      - uses: ./.github/actions/setup\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@${old} # main\n    # uses: ./.github/actions/not-this\n`;
-    assert.equal(
-      pinWorkflow(text, sha),
-      `      - uses: mark1russell7/template/.github/actions/setup@${sha} # main\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@${sha} # main\n    # uses: ./.github/actions/not-this\n`,
-    );
   });
 });
 
