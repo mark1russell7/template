@@ -314,19 +314,19 @@ export interface RetireWorkerOptions {
   /**
    * The address that each open window of the scope goes to after the worker leaves, for example `/`. It is a path from the root
    * of the origin. Without it, each window stays on its page, and the next visit goes to the network. Give it only when the pages
-   * of the scope are gone for the visitor, because each window then leaves its page.
+   * of the scope are gone for the visitor. Each window then leaves its page.
    */
   readonly home?: string | undefined;
 }
 
 /**
  * This function gives the source of a worker that removes the offline copy of its scope. A host serves it at the address of the
- * worker script of a site that is gone, or that the visitor cannot open now.
+ * worker script of a site that is gone, or that the visitor must not open.
  *
  * The browser gets the worker script again after a navigation in the scope. An answer of 404 does not remove the old worker, so
  * the old worker keeps the old pages for each visit. A new script replaces the old worker. This worker:
- * - takes the place of the old worker at once (`skipWaiting` and `claim`);
- * - removes each cache of its scope (the names that start with `cachePrefix` of the scope) and its registration;
+ * - takes the place of the old worker at once (`skipWaiting` and `claim`).
+ * - removes each cache of its scope (the names that start with `cachePrefix` of the scope) and its registration.
  * - sends each open window of the scope to `home`, when the options give it.
  *
  * It answers no request, so each request goes to the network.
