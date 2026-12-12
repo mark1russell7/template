@@ -10,7 +10,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { workspaceVersions } from "../data/git.ts";
 import { npmPublishTimes } from "../data/npm.ts";
@@ -329,63 +329,143 @@ function ownBreaks(run: DataRun, workspace: Readonly<Record<string, readonly Wor
  *   The age is always the time of the check minus the date of the data. The schedule rule applies at once.
  */
 export function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck {
+  const { found, notRun, warnings } = examine(stamps, options);
+  return { faults: found.map((fault) => fault.text), notRun, warnings };
+}
+
+/** The rule that a fault breaks. */
+type FaultRule = "date" | "schedule" | "flight" | "age" | "commit" | "own" | "npm";
+
+/** One fault of the check, with its page and its rule. */
+interface Fault {
+  readonly text: string;
+  readonly page: string;
+  readonly rule: FaultRule;
+  /** The age of the run in days, for the age rule. */
+  readonly age?: number;
+}
+
+/** This function is `checkFreshness` with the page and the rule of each fault. */
+function examine(stamps: DataStamps, options: FreshnessOptions): { readonly found: readonly Fault[]; readonly notRun: readonly string[]; readonly warnings: readonly string[] } {
   const { times, maxAgeDays: defaultAge = MAX_DATA_AGE_DAYS, maxMinorsBehind = MAX_MINORS_BEHIND, schedules = {}, workspace = {} } = options;
   const { versionGraceDays = VERSION_GRACE_DAYS, workspaceStartsAt = WORKSPACE_RULE_START } = options;
   const now = Date.parse(options.now);
-  const faults: string[] = [];
+  const found: Fault[] = [];
   const notRun: string[] = [];
   const warnings: string[] = [];
   for (const stamp of stamps.pages) {
+    const page = stamp.page;
+    const fault = (rule: FaultRule, text: string, age?: number): void => {
+      found.push(age === undefined ? { text, page, rule } : { text, page, rule, age });
+    };
     for (const run of [...stamp.runs, ...(stamp.inFlight === undefined ? [] : [stamp.inFlight])]) {
-      if (ageInDays(run.date, now) < 0) faults.push(`${stamp.page}: the run ${run.id} has a date after the check.`);
+      if (ageInDays(run.date, now) < 0) fault("date", `${page}: the run ${run.id} has a date after the check.`);
     }
     if (stamp.study === true && stamp.limit === undefined) continue;
     const maxAgeDays = stamp.limit?.days ?? defaultAge;
     const startsAt = stamp.limit?.startsAt;
     const inForce = startsAt === undefined || Date.parse(startsAt) <= now;
     // Before the start of the limit, a break of the age rule or of the commit rule is a warning. The age stays the same.
-    const atStart = (text: string): void => {
-      if (inForce) faults.push(text);
+    const atStart = (rule: FaultRule, text: string, age?: number): void => {
+      if (inForce) fault(rule, text, age);
       else warnings.push(`${text} The gate fails on it from ${String(startsAt)}.`);
     };
     if (stamp.limit !== undefined) {
       const gap = schedules[stamp.limit.workflow];
-      if (gap === undefined || typeof gap === "string") faults.push(`${stamp.page}: the limit of ${maxAgeDays} days has no schedule that the gate can read in ${stamp.limit.workflow}: ${gap ?? "the check has no read of this workflow"}.`);
-      else if (gap > maxAgeDays) faults.push(`${stamp.page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
+      if (gap === undefined || typeof gap === "string") fault("schedule", `${page}: the limit of ${maxAgeDays} days has no schedule that the gate can read in ${stamp.limit.workflow}: ${gap ?? "the check has no read of this workflow"}.`);
+      else if (gap > maxAgeDays) fault("schedule", `${page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
     }
     const flight = stamp.inFlight;
     const flying = flight !== undefined && ageInDays(flight.date, now) <= maxAgeDays;
-    if (flight !== undefined && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days.`);
+    if (flight !== undefined && !flying) fault("flight", `${page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days.`);
     for (const run of stamp.runs) {
       const age = ageInDays(run.date, now);
       if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) {
-        atStart(`${stamp.page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`);
+        atStart("age", `${page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`, age);
       }
     }
     if (stamp.study === true) {
-      for (const run of stamp.runs) if (run.commit === undefined) atStart(`${stamp.page}: the run ${run.id} names no commit.`);
+      for (const run of stamp.runs) if (run.commit === undefined) atStart("commit", `${page}: the run ${run.id} names no commit.`);
       continue;
     }
     const newest = newestRun(stamp);
     if (newest === undefined) continue;
     for (const own of ownBreaks(newest, workspace, maxMinorsBehind, versionGraceDays, workspaceStartsAt)) {
-      const text = `${stamp.page}: the run ${newest.id} used ${own.name} ${own.version}, and the repository has ${own.own} at the build commit. The limit is ${maxMinorsBehind} minor version behind.`;
+      const text = `${page}: the run ${newest.id} used ${own.name} ${own.version}, and the repository has ${own.own} at the build commit. The limit is ${maxMinorsBehind} minor version behind.`;
       if (now < own.failsAt) warnings.push(`${text} The gate fails on it from ${new Date(own.failsAt).toISOString()}.`);
-      else if (own.known) faults.push(text);
-      else faults.push(`${text} The clone has no commit that tells when the version passed the limit, so the page has no grace.`);
+      else if (own.known) fault("own", text);
+      else fault("own", `${text} The clone has no commit that tells when the version passed the limit, so the page has no grace.`);
     }
     for (const [name, version] of Object.entries(newest.engines)) {
       // A key of the object prototype, for example "constructor", is not a package of the repository.
       if (Object.hasOwn(workspace, name)) continue;
       const latest = latestAt(times, name, newest.date);
       if (latest === undefined) {
-        notRun.push(`${stamp.page}: npm gives no version of ${name} at the start of the run ${newest.id}, and no package of the repository has that name.`);
+        notRun.push(`${page}: npm gives no version of ${name} at the start of the run ${newest.id}, and no package of the repository has that name.`);
       } else if (minorsBehind(version, latest) > maxMinorsBehind) {
-        faults.push(`${stamp.page}: the run ${newest.id} used ${name} ${version}, and npm had ${latest} at its start. The limit is ${maxMinorsBehind} minor version behind.`);
+        fault("npm", `${page}: the run ${newest.id} used ${name} ${version}, and npm had ${latest} at its start. The limit is ${maxMinorsBehind} minor version behind.`);
       }
     }
   }
-  return { faults, notRun, warnings };
+  return { found, notRun, warnings };
+}
+
+/** The result of `checkAgainstBase`: the check of a change, compared with the check of its base. */
+export interface BaseCheck extends FreshnessCheck {
+  /** Each fault of the change that the base has too, with the reason. These faults do not fail the gate of the change. */
+  readonly kept: readonly string[];
+}
+
+/** The stamps and the options of one side of `checkAgainstBase`. */
+export interface CheckSide {
+  readonly stamps: DataStamps;
+  readonly options: FreshnessOptions;
+}
+
+/**
+ * This function checks a change against its base, at the same time. The gate of the change fails only on a fault that the
+ * change causes. So a change that does not touch the data does not fail when the data of the base gets old. A change that
+ * makes a page older, or that drops the commit of a run, still fails. The rules:
+ * - A fault with the same words in the two checks is kept: the base has it.
+ * - An age fault is kept when the base has an age fault on the same page that is at least as old. The two lists of ages
+ *   go from the oldest, so each old run of the change pairs with one old run of the base.
+ * - A commit fault is kept when the base has at least as many runs with no commit on the same page.
+ * - Each other fault of the change fails the gate. A page that the base does not have keeps no fault.
+ * The two sides must use the same `now`, because the age is in the words of a fault.
+ */
+export function checkAgainstBase(change: CheckSide, base: CheckSide): BaseCheck {
+  if (change.options.now !== base.options.now) throw new Error(`checkAgainstBase: the change is at ${change.options.now} and the base at ${base.options.now}. The two sides need the same time.`);
+  const mine = examine(change.stamps, change.options);
+  const theirs = examine(base.stamps, base.options);
+  const same = new Set(theirs.found.map((fault) => fault.text));
+  const faults: string[] = [];
+  const kept: string[] = [];
+  const left = mine.found.filter((fault) => {
+    if (!same.has(fault.text)) return true;
+    kept.push(`${fault.text} The base has the same fault.`);
+    return false;
+  });
+  const pages = new Set(left.map((fault) => fault.page));
+  for (const page of pages) {
+    const ofPage = (list: readonly Fault[], rule: FaultRule): Fault[] => list.filter((fault) => fault.page === page && fault.rule === rule);
+    // The faults with the same words pair with themselves, so the other faults of the base pair with the rest.
+    const theirAges = ofPage(theirs.found, "age").filter((fault) => !mine.found.some((own) => own.text === fault.text));
+    const baseAges = theirAges.map((fault) => fault.age ?? 0).sort((a, b) => b - a);
+    ofPage(left, "age")
+      .sort((a, b) => (b.age ?? 0) - (a.age ?? 0))
+      .forEach((fault, index) => {
+        const older = baseAges[index];
+        if (older !== undefined && (fault.age ?? 0) <= older) kept.push(`${fault.text} The base has a run on this page that is ${older.toFixed(1)} days old.`);
+        else faults.push(fault.text);
+      });
+    const theirCommits = ofPage(theirs.found, "commit").filter((fault) => !mine.found.some((own) => own.text === fault.text)).length;
+    ofPage(left, "commit").forEach((fault, index) => {
+      if (index < theirCommits) kept.push(`${fault.text} The base has as many runs with no commit on this page.`);
+      else faults.push(fault.text);
+    });
+    for (const fault of left) if (fault.page === page && fault.rule !== "age" && fault.rule !== "commit") faults.push(fault.text);
+  }
+  return { faults, notRun: mine.notRun, warnings: mine.warnings, kept };
 }
 
 /** A time at which the gate must fail for a page, and what the gate says at that time. */
@@ -438,9 +518,15 @@ Examine the data stamps of the measured pages of a site.
 
   --stamps <file>  The file of data stamps, schema ${DATA_STAMP_SCHEMA}. (necessary)
   --now <time>     The ISO time of the check. The default is the time of the call.
+  --base <folder>  A checkout of the base of a change, with its file of stamps at the same path.
+                   Then a fault fails the gate only when the base does not have it.
   --help           Show this text.
 
 The exit code is 0 when the stamps pass, 1 for a fault, and 2 for an incorrect command line.
+With --base, the gate checks the base at the same time, with the workflows and packages of the base.
+A fault that the base has too is a warning, because the change does not cause it.
+A base that the gate cannot read gives "Not run", and then each fault fails the gate.
+A fault of the form of the file always fails the gate.
 Stamps that pass also show one failing case for each page. A page with no failing case is a fault.
 An engine that is a package of the repository has its version from its package.json at the build commit, not from npm.
 A version break of such an engine warns until ${VERSION_GRACE_DAYS} days after the commit that raised the version.
@@ -457,11 +543,61 @@ function readSchedule(path: string): number | string {
   }
 }
 
+/** This function reads a file of stamps. It gives the reason when it cannot read or parse the file. */
+function readStamps(path: string): { readonly ok: true; readonly stamps: DataStamps } | { readonly ok: false; readonly read?: string; readonly faults: readonly string[] } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return { ok: false, read: error instanceof Error ? error.message : String(error), faults: [] };
+  }
+  return parseDataStamps(raw);
+}
+
+/** This function gives the engines of the stamps that the gate asks npm for: each engine that is not a package of the repository. */
+function npmEngines(stamps: DataStamps, workspace: Readonly<Record<string, readonly WorkspaceVersion[]>>): string[] {
+  return stamps.pages
+    .filter((p) => p.study !== true)
+    .flatMap((p) => [...p.runs, ...(p.inFlight === undefined ? [] : [p.inFlight])])
+    .flatMap((r) => Object.keys(r.engines))
+    .filter((name) => !Object.hasOwn(workspace, name));
+}
+
+/** This function reads the schedule of the workflow of each limit, from the workflow files under a root. */
+function schedulesOf(stamps: DataStamps, root: string): Record<string, number | string> {
+  const schedules: Record<string, number | string> = {};
+  for (const page of stamps.pages) {
+    if (page.limit !== undefined) schedules[page.limit.workflow] = readSchedule(join(root, page.limit.workflow));
+  }
+  return schedules;
+}
+
+/** One side of the check before the read of npm: the stamps, the packages of the repository and the schedules. */
+interface ReadSide {
+  readonly stamps: DataStamps;
+  readonly workspace: Readonly<Record<string, readonly WorkspaceVersion[]>>;
+  readonly schedules: Readonly<Record<string, number | string>>;
+}
+
+/**
+ * This function reads the base of a change in a folder: its file of stamps at the same path, its workflows and its
+ * packages. It gives a text when the gate cannot use the base. Then the gate checks the change with no base.
+ */
+function readBase(folder: string, root: string, stampsPath: string): ReadSide | string {
+  const file = join(root, stampsPath);
+  const read = readStamps(file);
+  if (!read.ok) {
+    const why = read.read === undefined ? `its form is not correct: ${read.faults.join(" ")}` : `it cannot be read: ${read.read}.`;
+    return `the base in ${folder} has no file of stamps that the gate can use at ${stampsPath}: ${why} So the gate checks the change with no base.`;
+  }
+  return { stamps: read.stamps, workspace: workspaceVersions(root), schedules: schedulesOf(read.stamps, root) };
+}
+
 /** This function is the command `site-pages freshness`. The `fetch` option is for a test. */
 export async function runFreshnessCli(argv: readonly string[], io: CheckIo, fetcher?: typeof fetch): Promise<number> {
-  let values: { stamps?: string | undefined; now?: string | undefined; help?: boolean | undefined };
+  let values: { stamps?: string | undefined; now?: string | undefined; base?: string | undefined; help?: boolean | undefined };
   try {
-    ({ values } = parseArgs({ args: [...argv], allowPositionals: false, options: { stamps: { type: "string" }, now: { type: "string" }, help: { type: "boolean" } } }));
+    ({ values } = parseArgs({ args: [...argv], allowPositionals: false, options: { stamps: { type: "string" }, now: { type: "string" }, base: { type: "string" }, help: { type: "boolean" } } }));
   } catch (error) {
     io.stderr(`site-pages freshness: ${error instanceof Error ? error.message : String(error)}\n\n${FRESHNESS_HELP}`);
     return 2;
@@ -475,41 +611,46 @@ export async function runFreshnessCli(argv: readonly string[], io: CheckIo, fetc
     return 2;
   }
   const path = isAbsolute(values.stamps) ? values.stamps : join(io.cwd, values.stamps);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    io.stderr(`site-pages freshness: the file ${values.stamps} cannot be read: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
+  // The base has its file of stamps at the same path from its root, so the file must be in the folder of the check.
+  const inRoot = relative(io.cwd, path);
+  if (values.base !== undefined && (inRoot.startsWith("..") || isAbsolute(inRoot))) {
+    io.stderr(`site-pages freshness: with --base, the file ${values.stamps} must be in the folder of the check, so that the base has a path for it.\n`);
+    return 2;
   }
-  const parsed = parseDataStamps(raw);
-  if (!parsed.ok) {
-    for (const fault of parsed.faults) io.stderr(`${fault}\n`);
+  const read = readStamps(path);
+  if (!read.ok) {
+    if (read.read !== undefined) io.stderr(`site-pages freshness: the file ${values.stamps} cannot be read: ${read.read}\n`);
+    for (const fault of read.faults) io.stderr(`${fault}\n`);
     return 1;
   }
   // An engine that is a package of the repository has its version from the build commit, so the gate does not ask npm.
-  const workspace = workspaceVersions(io.cwd);
-  const engines = parsed.stamps.pages
-    .filter((p) => p.study !== true)
-    .flatMap((p) => [...p.runs, ...(p.inFlight === undefined ? [] : [p.inFlight])])
-    .flatMap((r) => Object.keys(r.engines))
-    .filter((name) => !Object.hasOwn(workspace, name));
-  const schedules: Record<string, number | string> = {};
-  for (const page of parsed.stamps.pages) {
-    if (page.limit !== undefined) schedules[page.limit.workflow] = readSchedule(join(io.cwd, page.limit.workflow));
+  const change: ReadSide = { stamps: read.stamps, workspace: workspaceVersions(io.cwd), schedules: schedulesOf(read.stamps, io.cwd) };
+  const problems: string[] = [];
+  let base: ReadSide | undefined;
+  if (values.base !== undefined) {
+    const found = readBase(values.base, isAbsolute(values.base) ? values.base : join(io.cwd, values.base), inRoot);
+    if (typeof found === "string") problems.push(found);
+    else base = found;
   }
+  const engines = [...npmEngines(change.stamps, change.workspace), ...(base === undefined ? [] : npmEngines(base.stamps, base.workspace))];
   const npm = await npmPublishTimes({ packages: [...new Set(engines)], ...(fetcher === undefined ? {} : { fetch: fetcher }) });
-  const options: FreshnessOptions = { now: values.now ?? new Date().toISOString(), times: npm.times, schedules, workspace };
-  const result = checkFreshness(parsed.stamps, options);
-  for (const problem of [...npm.problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
+  const now = values.now ?? new Date().toISOString();
+  const options: FreshnessOptions = { now, times: npm.times, schedules: change.schedules, workspace: change.workspace };
+  const result: BaseCheck =
+    base === undefined
+      ? { ...checkFreshness(change.stamps, options), kept: [] }
+      : checkAgainstBase({ stamps: change.stamps, options }, { stamps: base.stamps, options: { now, times: npm.times, schedules: base.schedules, workspace: base.workspace } });
+  for (const problem of [...npm.problems, ...problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
   // In GitHub Actions, a warning is an annotation of the run.
   const warning = io.env["GITHUB_ACTIONS"] === "true" ? "::warning::" : "Warning: ";
-  for (const text of result.warnings) io.stdout(`${warning}${text}\n`);
+  for (const text of [...result.warnings, ...result.kept]) io.stdout(`${warning}${text}\n`);
   for (const fault of result.faults) io.stderr(`${fault}\n`);
   if (result.faults.length > 0) return 1;
-  io.stdout(`The data stamps of ${parsed.stamps.pages.length} ${parsed.stamps.pages.length === 1 ? "page" : "pages"} pass.\n`);
+  const count = change.stamps.pages.length;
+  const kept = result.kept.length === 0 ? "" : ` The change causes no new fault. The base has the ${result.kept.length} ${result.kept.length === 1 ? "fault" : "faults"} of the warnings above.`;
+  io.stdout(`The data stamps of ${count} ${count === 1 ? "page" : "pages"} pass.${kept}\n`);
   let held = true;
-  for (const { page, at, fault } of failingCases(parsed.stamps, options)) {
+  for (const { page, at, fault } of failingCases(change.stamps, options)) {
     if (fault === undefined) {
       io.stderr(`${page}: the gate does not fail at ${at}, so it does not hold this page.\n`);
       held = false;
