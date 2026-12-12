@@ -36,7 +36,7 @@ const NOT_SOURCE_FOLDER = /(?:^|\/)(?:test|tests|__tests__|fixtures?|scripts?|be
  * A call that registers a global part of OpenTelemetry, or a constructor of an SDK or a tracer provider. The group
  * `what` names it.
  */
-const REGISTRATION = /\b(?<what>setGlobal(?:TracerProvider|Propagator|ContextManager)\s*\(|new\s+(?:NodeSDK|NodeTracerProvider|WebTracerProvider|BasicTracerProvider)\s*\()/g;
+const REGISTRATION = /\b(?<what>setGlobal(?:TracerProvider|Propagator|ContextManager)|new\s+(?:NodeSDK|NodeTracerProvider|WebTracerProvider|BasicTracerProvider))\s*\(/g;
 
 /** A line that is a comment: it starts with `//`, `/*` or `*`. */
 const COMMENT = /^\s*(?:\/\/|\/\*|\*)/;
@@ -48,7 +48,7 @@ export function otelRegistrations(text: string): { readonly line: number; readon
     if (COMMENT.test(line)) return;
     const comment = line.indexOf("//");
     const code = comment < 0 ? line : line.slice(0, comment);
-    for (const match of code.matchAll(REGISTRATION)) found.push({ line: index + 1, what: (match.groups?.["what"] ?? "").replace(/\s*\($/, "").replace(/\s+/g, " ") });
+    for (const match of code.matchAll(REGISTRATION)) found.push({ line: index + 1, what: (match.groups?.["what"] ?? "").replace(/\s+/g, " ") });
   });
   return found;
 }
