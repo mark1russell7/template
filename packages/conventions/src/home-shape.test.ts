@@ -105,7 +105,9 @@ describe("home-shape", () => {
     const root = changed(RENAMED);
     expect(check(root, {}).status).toBe("skipped");
     writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "home-shape": { scope: "all", level: "fail", reason: "a sweep of the copies" } } } }));
-    expect(check(root, {}).status).toBe("warn");
+    // The day before failsFrom, given as an input: with the real day, the result changed on the day failsFrom (2026-12-10).
+    const before = new Date(Date.parse(`${homeShape.failsFrom ?? ""}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    expect(check(root, { today: before }).status).toBe("warn");
     // From the day failsFrom, the option level fail makes a break fail the check
     const result = check(root, { today: homeShape.failsFrom ?? "" });
     expect(result.status).toBe("break");
