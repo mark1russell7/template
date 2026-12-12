@@ -5,7 +5,8 @@ description: >-
   For example, a shipped file changes and the version of its package is already on npm. A repository with no published
   package passes at once. In a repository with Changesets, a package whose version a pending changeset raises passes,
   and so does a drift (scripts/release/drift.ts): a package that the pull request changes only in its dependency files,
-  for example a lock file update of Renovate. The release run of main writes a patch changeset for a drift.
+  for example a lock file update of Renovate. The release run of main writes a patch changeset for a drift. A drift
+  needs the changed paths of the pull request: without them, a difference is never a drift.
   Before the comparison with npm, it waits while a release run of the repository is open, because that run can publish a version.
 inputs:
   working-directory:
@@ -30,8 +31,15 @@ inputs:
   changed-paths:
     description: >-
       The changed paths of the pull request, relative to the input working-directory and separated by spaces or lines.
-      Empty reads them from GitHub. The tests of the action give the paths of a test repository (actions-test.yml).
+      Empty reads them from GitHub, from the pull request of the input pull-request. The tests of the action give the
+      paths of a test repository (actions-test.yml).
     default: ""
+  pull-request:
+    description: >-
+      The number of the pull request whose changed paths the check reads from GitHub. The default is the pull request
+      of the event. A run that workflow_dispatch starts has no pull request in its event, so reusable-ci.yml gives the
+      number that its job pull finds. With no changed paths and no pull request, a difference is never a drift.
+    default: ${{ github.event.pull_request.number }}
   token:
     description: The token that reads the runs of the release workflow. A public repository needs no permission for this read.
     default: ${{ github.token }}
@@ -78,14 +86,16 @@ runs:
       run: RELEASE_REPO="$PWD" node "$RELEASE_CHECK_DIR/template/scripts/release/check-plan.ts"
     # The pnpm version comes from "packageManager" in package.json
     - name: Changed paths of the pull request
+      # A run that workflow_dispatch starts has no pull request in its event. The input pull-request then gives the
+      # pull request that the job pull of reusable-ci.yml finds.
       if: >-
         steps.plan.outputs.run == 'true' && steps.plan.outputs.changesets == 'true'
-        && (inputs.changed-paths != '' || github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+        && (inputs.changed-paths != '' || inputs.pull-request != '')
       shell: bash
       env:
         GIVEN: ${{ inputs.changed-paths }}
         GH_TOKEN: ${{ inputs.token }}
-        PR: ${{ github.event.pull_request.number }}
+        PR: ${{ inputs.pull-request }}
         FOLDER: ${{ inputs.working-directory }}
       run: |
         # A drift needs the changed paths: without them, a code change of a person would pass. So a failed read fails.
@@ -166,8 +176,14 @@ runs:
         RELEASE_PENDING: ${{ steps.plan.outputs.pending }}
         CHANGESETS: ${{ steps.plan.outputs.changesets }}
       run: |
-        if [ "$CHANGESETS" = true ]; then export RELEASE_DRIFT_FILE="$RELEASE_CHECK_DIR/drift.txt"; fi
-        if [ -f "$RELEASE_CHECK_DIR/changed.txt" ]; then export RELEASE_CHANGED_FILE="$RELEASE_CHECK_DIR/changed.txt"; fi
+        # A drift needs the changed paths (drift.ts): pack.ts with no changed paths reads each difference as a drift, as
+        # on a release run of main. So with no changed paths, a difference is never a drift: it needs a changeset.
+        if [ -f "$RELEASE_CHECK_DIR/changed.txt" ]; then
+          export RELEASE_CHANGED_FILE="$RELEASE_CHECK_DIR/changed.txt"
+          if [ "$CHANGESETS" = true ]; then export RELEASE_DRIFT_FILE="$RELEASE_CHECK_DIR/drift.txt"; fi
+        elif [ "$CHANGESETS" = true ]; then
+          echo "::notice title=Release check::The check has no changed paths of a pull request, so a difference is never a drift. A difference from npm needs a changeset."
+        fi
         status=0
         RELEASE_REPO="$PWD" node "$RELEASE_CHECK_DIR/template/scripts/release/pack.ts" "$RELEASE_CHECK_DIR/release" 2> "$RELEASE_CHECK_DIR/pack.err" || status=$?
         cat "$RELEASE_CHECK_DIR/pack.err" >&2
