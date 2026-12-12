@@ -193,6 +193,7 @@ export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-o
 export { declaresProcedures, importsTelemetryEntry, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
 export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
+export { pinWorkflow } from "./pin-workflow.ts";
 export { dependencySpecifiers, isGitSpecifier, isPinned } from "./rules/pinned-git-deps.ts";
 export { isSourcePath, pathsOf } from "./rules/source-main.ts";
 export { STRICT_OPTIONS } from "./rules/cue-preset.ts";

@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { writePackage } from "../../packages/cli/src/commands/package/add.ts";
+import { pinWorkflow } from "../../packages/conventions/src/pin-workflow.ts";
 
 /**
  * The files that a new repository gets from the template: a path, or a folder with `/` at the end. A retired file
@@ -37,18 +38,6 @@ export const KEEP: readonly string[] = [
 
 /** The form of the name of a new repository. */
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
-
-/** A local path of a shared workflow or action, in a `uses:` line. */
-const LOCAL_USE = /^([ \t]*(?:-[ \t]*)?uses:[ \t]*)\.\/(\.github\/(?:workflows\/reusable-[\w.-]+\.ya?ml|actions\/[\w.-]+))[ \t]*(?:#[^\r\n]*)?$/gm;
-
-/** A pin of a shared workflow or action, in a `uses:` line. */
-const REMOTE_USE = /^([ \t]*(?:-[ \t]*)?uses:[ \t]*)mark1russell7\/template\/(\.github\/(?:workflows|actions)\/[\w./-]+)@[0-9a-f]{40}[ \t]*(?:#[^\r\n]*)?$/gm;
-
-/** This function gives the text of a workflow, with each shared workflow and action pinned to the commit. */
-export function pinWorkflow(text: string, sha: string): string {
-  const pinned = `@${sha} # main`;
-  return text.replace(LOCAL_USE, `$1mark1russell7/template/$2${pinned}`).replace(REMOTE_USE, `$1mark1russell7/template/$2${pinned}`);
-}
 
 /** This function gives the paths in a root script that the template has and a new repository does not have. */
 const missingPaths = (command: string): string[] => [...command.matchAll(/(?:^|[\s"'\\])((?:scripts|\.github\/actions)\/[\w./*-]*)/g)].flatMap((match) => match[1] ?? []);
