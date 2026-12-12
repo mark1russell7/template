@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
-import { calledJobs, giveWaySlots, layeredPeak, matrixPeak, needsPeak, repositoryPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
+import { calledJobs, giveWaySlots, layeredPeak, matrixPeak, needsPeak, repositoryPeak, runnerPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
 import { evaluateExpression, groupParts, mayRun } from "./workflow-expression.ts";
 import { parseWorkflow } from "./workflow.ts";
 
@@ -31,7 +31,8 @@ function repository(files: Record<string, string>): string {
 /** This function starts the rule on `root` with the options in the root `package.json`. */
 const check = (root: string, options: Record<string, number | readonly string[]>): RuleResult => {
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "runner-peak": { ...options, ...(Object.keys(options).length > 0 ? { reason: "the share of the test" } : {}) } } } }));
-  const result = runChecks({ root, only: ["runner-peak"] }).rules[0];
+  // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
+  const result = runChecks({ root, only: ["runner-peak"], today: runnerPeak.failsFrom ?? "" }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 };
