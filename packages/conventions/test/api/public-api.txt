@@ -43,7 +43,9 @@ type HookOptions: build/index.d.ts#HookOptions
 IGNORE_AFTER: build/index.d.ts#IGNORE_AFTER
 JOB_LIMIT_FLOOR_MINUTES: build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: build/index.d.ts#JobPeak
+KNOWN_OPTION: build/index.d.ts#KNOWN_OPTION
 type KeyLines: build/index.d.ts#KeyLines
+type KnownPackage: build/index.d.ts#KnownPackage
 LICENSE_TEXTS: build/index.d.ts#LICENSE_TEXTS
 type LinePlace: build/index.d.ts#LinePlace
 MAP_RULE: build/index.d.ts#MAP_RULE
@@ -60,6 +62,8 @@ type NameRule: build/index.d.ts#NameRule
 type NpmDrift: build/index.d.ts#NpmDrift
 type NpmDriftKind: build/index.d.ts#NpmDriftKind
 type NpmPresence: build/index.d.ts#NpmPresence
+OTEL_HOME: build/index.d.ts#OTEL_HOME
+OTEL_REGISTRARS: build/index.d.ts#OTEL_REGISTRARS
 OWNERS: build/owners.d.ts#OWNERS
 type OptionSpec: build/index.d.ts#OptionSpec
 type OptionValue: build/index.d.ts#OptionValue
@@ -114,6 +118,7 @@ STRICT_OPTIONS: build/index.d.ts#STRICT_OPTIONS
 SUMMARY_GATES: build/index.d.ts#SUMMARY_GATES
 type SecurityCaller: build/index.d.ts#SecurityCaller
 type SummaryJob: build/index.d.ts#SummaryJob
+TELEMETRY_ENTRY: build/index.d.ts#TELEMETRY_ENTRY
 TEMPLATE_CALLED: build/index.d.ts#TEMPLATE_CALLED
 TRAIN_SCOPES: build/index.d.ts#TRAIN_SCOPES
 type TextBreakOptions: build/index.d.ts#TextBreakOptions
@@ -132,6 +137,7 @@ addReleaseMode: build/index.d.ts#addReleaseMode
 addSummaryJob: build/index.d.ts#addSummaryJob
 annotations: build/index.d.ts#annotations
 apiReportScript: build/index.d.ts#apiReportScript
+applyKnown: build/index.d.ts#applyKnown
 authorOf: build/index.d.ts#authorOf
 blockHash: build/index.d.ts#blockHash
 callPermissions: build/index.d.ts#callPermissions
@@ -152,6 +158,7 @@ coverageProvider: build/index.d.ts#coverageProvider
 createContext: build/index.d.ts#createContext
 cuePreset: build/index.d.ts#cuePreset
 declaredName: build/index.d.ts#declaredName
+declaresProcedures: build/index.d.ts#declaresProcedures
 defaultOptions: build/index.d.ts#defaultOptions
 dependencySpecifiers: build/index.d.ts#dependencySpecifiers
 evaluateExpression: build/index.d.ts#evaluateExpression
@@ -181,6 +188,7 @@ homeModule: build/index.d.ts#homeModule
 homePackage: build/index.d.ts#homePackage
 homeShape: build/index.d.ts#homeShape
 homeShapesOf: build/index.d.ts#homeShapesOf
+importsTelemetryEntry: build/index.d.ts#importsTelemetryEntry
 inFolder: build/index.d.ts#inFolder
 installHook: build/index.d.ts#installHook
 invalidPatternBreaks: build/index.d.ts#invalidPatternBreaks
@@ -191,6 +199,7 @@ isConsoleSource: build/index.d.ts#isConsoleSource
 isGitSpecifier: build/index.d.ts#isGitSpecifier
 isPinned: build/index.d.ts#isPinned
 isSecurityGate: build/index.d.ts#isSecurityGate
+isServerPackage: build/index.d.ts#isServerPackage
 isSourcePath: build/index.d.ts#isSourcePath
 isWorkspaceFolder: build/workspace.chunk.d.ts#isWorkspaceFolder
 jobFails: build/index.d.ts#jobFails
@@ -227,10 +236,13 @@ npmLookup: build/index.d.ts#npmLookup
 npmNames: build/index.d.ts#npmNames
 npmPackagesOf: build/index.d.ts#npmPackagesOf
 npmUrl: build/index.d.ts#npmUrl
+otelOneContext: build/index.d.ts#otelOneContext
+otelRegistrations: build/index.d.ts#otelRegistrations
 ownerOf: build/owners.d.ts#ownerOf
 ownersOf: build/owners.d.ts#ownersOf
 packNoBuildinfo: build/index.d.ts#packNoBuildinfo
 packageFolders: build/workspace.chunk.d.ts#packageFolders
+packageKey: build/index.d.ts#packageKey
 pagesAfterRelease: build/index.d.ts#pagesAfterRelease
 pagesCalls: build/index.d.ts#pagesCalls
 pagesSite: build/index.d.ts#pagesSite
@@ -238,6 +250,7 @@ parseAdvisory: build/index.d.ts#parseAdvisory
 parseCatFileBatch: build/index.d.ts#parseCatFileBatch
 parseConfig: build/index.d.ts#parseConfig
 parseJsonc: build/index.d.ts#parseJsonc
+parseKnown: build/index.d.ts#parseKnown
 parsePrePushArgs: build/index.d.ts#parsePrePushArgs
 parsePrivateNames: build/index.d.ts#parsePrivateNames
 parseRuleConfig: build/index.d.ts#parseRuleConfig
@@ -297,6 +310,7 @@ securityCallers: build/index.d.ts#securityCallers
 securityGate: build/index.d.ts#securityGate
 securityOneJob: build/index.d.ts#securityOneJob
 securityWorkflow: build/index.d.ts#securityWorkflow
+serviceOtel: build/index.d.ts#serviceOtel
 serviceRunMain: build/index.d.ts#serviceRunMain
 setVersions: build/index.d.ts#setVersions
 setupCue: build/index.d.ts#setupCue
@@ -321,6 +335,7 @@ summaryMarkdown: build/index.d.ts#summaryMarkdown
 summaryName: build/index.d.ts#summaryName
 swallowsTests: build/index.d.ts#swallowsTests
 tagName: build/index.d.ts#tagName
+telemetryTested: build/index.d.ts#telemetryTested
 testsRequired: build/index.d.ts#testsRequired
 trustPolicy: build/index.d.ts#trustPolicy
 tsconfigTest: build/index.d.ts#tsconfigTest
@@ -601,8 +616,17 @@ interface JobPeak {
   readonly known: boolean;
 }
 
+### build/index.d.ts#KNOWN_OPTION
+export declare const KNOWN_OPTION: OptionSpec;
+
 ### build/index.d.ts#KeyLines
 type KeyLines = Readonly<Record<string, number>>;
+
+### build/index.d.ts#KnownPackage
+interface KnownPackage {
+  readonly key: string;
+  readonly item: string;
+}
 
 ### build/index.d.ts#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
@@ -677,6 +701,12 @@ type NpmPresence = {
 } | {
   readonly error: string;
 };
+
+### build/index.d.ts#OTEL_HOME
+export declare const OTEL_HOME = "@mark1russell7/otel-ts";
+
+### build/index.d.ts#OTEL_REGISTRARS
+export declare const OTEL_REGISTRARS: readonly string[];
 
 ### build/index.d.ts#OptionSpec
 interface OptionSpec {
@@ -984,6 +1014,9 @@ interface SummaryJob {
   readonly commit: string;
 }
 
+### build/index.d.ts#TELEMETRY_ENTRY
+export declare const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
+
 ### build/index.d.ts#TEMPLATE_CALLED
 export declare const TEMPLATE_CALLED: readonly string[];
 
@@ -1089,6 +1122,9 @@ export declare function annotations(result: CheckResult): string;
 ### build/index.d.ts#apiReportScript
 export declare const apiReportScript: Rule;
 
+### build/index.d.ts#applyKnown
+export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
+
 ### build/index.d.ts#authorOf
 export declare function authorOf(author: unknown): string | undefined;
 
@@ -1152,6 +1188,9 @@ export declare const cuePreset: Rule;
 
 ### build/index.d.ts#declaredName
 export declare function declaredName(line: string): string | undefined;
+
+### build/index.d.ts#declaresProcedures
+export declare function declaresProcedures(info: Pick<PackageInfo, "manifest">): boolean;
 
 ### build/index.d.ts#defaultOptions
 export declare function defaultOptions(rule: Rule): Options;
@@ -1234,6 +1273,9 @@ export declare const homeShape: Rule;
 ### build/index.d.ts#homeShapesOf
 export declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
 
+### build/index.d.ts#importsTelemetryEntry
+export declare const importsTelemetryEntry: (text: string) => boolean;
+
 ### build/index.d.ts#inFolder
 export declare const inFolder: (folder: string, file: string) => string;
 
@@ -1263,6 +1305,9 @@ export declare function isPinned(spec: string, fullSha: boolean): boolean;
 
 ### build/index.d.ts#isSecurityGate
 export declare function isSecurityGate(text: string): boolean;
+
+### build/index.d.ts#isServerPackage
+export declare const isServerPackage: (info: Pick<PackageInfo, "manifest" | "dir">, main?: string) => boolean;
 
 ### build/index.d.ts#isSourcePath
 export declare function isSourcePath(path: string): boolean;
@@ -1369,8 +1414,20 @@ export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<stri
 ### build/index.d.ts#npmUrl
 export declare function npmUrl(name: string, version: string): string;
 
+### build/index.d.ts#otelOneContext
+export declare const otelOneContext: Rule;
+
+### build/index.d.ts#otelRegistrations
+export declare function otelRegistrations(text: string): {
+  readonly line: number;
+  readonly what: string;
+}[];
+
 ### build/index.d.ts#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
+
+### build/index.d.ts#packageKey
+export declare function packageKey(info: PackageInfo): string;
 
 ### build/index.d.ts#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;
@@ -1392,6 +1449,12 @@ export declare function parseConfig(value: unknown, rules: readonly Rule[]): Con
 
 ### build/index.d.ts#parseJsonc
 export declare function parseJsonc(text: string): unknown;
+
+### build/index.d.ts#parseKnown
+export declare function parseKnown(ruleId: string, options: Options, rootText: string): {
+  readonly known: readonly KnownPackage[];
+  readonly breaks: readonly Break[];
+};
 
 ### build/index.d.ts#parsePrePushArgs
 export declare function parsePrePushArgs(args: readonly string[]): PrePushArgs | undefined;
@@ -1564,6 +1627,9 @@ export declare const securityOneJob: Rule;
 ### build/index.d.ts#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
 
+### build/index.d.ts#serviceOtel
+export declare const serviceOtel: Rule;
+
 ### build/index.d.ts#serviceRunMain
 export declare const serviceRunMain: Rule;
 
@@ -1632,6 +1698,9 @@ export declare function swallowsTests(line: string): boolean;
 
 ### build/index.d.ts#tagName
 export declare function tagName(name: string, version: string, packageCount: number): string;
+
+### build/index.d.ts#telemetryTested
+export declare const telemetryTested: Rule;
 
 ### build/index.d.ts#testsRequired
 export declare const testsRequired: Rule;

@@ -16,6 +16,8 @@ import { setupPnpm } from "./setup-pnpm.ts";
 import { filteredInstall } from "./filtered-install.ts";
 import { sharedCi } from "./shared-ci.ts";
 import { serviceRunMain } from "./service-run-main.ts";
+import { otelOneContext, serviceOtel } from "./service-otel.ts";
+import { telemetryTested } from "./telemetry-tested.ts";
 import { homeModule } from "./home-module.ts";
 import { homePackage } from "./home-package.ts";
 import { homeShape } from "./home-shape.ts";
@@ -76,6 +78,9 @@ export const RULES: readonly Rule[] = [
   securityOverrides,
   sourceMain,
   serviceRunMain,
+  serviceOtel,
+  otelOneContext,
+  telemetryTested,
   tsconfigTest,
   cuePreset,
   requiredScripts,
@@ -136,4 +141,5 @@ export const RULES: readonly Rule[] = [
 ];
 
 export { publishedMinor };
+export { otelOneContext, serviceOtel, telemetryTested };
 export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
