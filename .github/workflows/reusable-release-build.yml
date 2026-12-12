@@ -124,7 +124,7 @@ jobs:
         run: node "$RUNNER_TEMP/release-template/scripts/release/mode.ts"
       # The pnpm version comes from "packageManager" in package.json
       - if: steps.mode.outputs.mode == 'publish'
-        uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+        uses: mark1russell7/template/.github/actions/setup-pnpm@16dc5b46b13c9616de317e85bc5cc22391d05dba # main
       # No dependency cache: a release installs from the registry and the lockfile only.
       - if: steps.mode.outputs.mode == 'publish'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
