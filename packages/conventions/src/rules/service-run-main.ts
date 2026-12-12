@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byCode } from "../workspace.ts";
-import { codePackages, hasFile, inFolder, type Break, type Rule } from "../rule.ts";
+import { codePackages, hasFile, inFolder, type Break, type PackageInfo, type Rule } from "../rule.ts";
 import { isTestFile } from "./tsconfig-test.ts";
 
 /** The package of the service. */
@@ -61,6 +61,12 @@ const dependsOnService = (manifest: Readonly<Record<string, unknown>>): boolean 
   return typeof dependencies === "object" && dependencies !== null && SERVICE_PACKAGE in dependencies;
 };
 
+/**
+ * This function tells if a package is a server package: it has a dependency on the service package and the entry `main`
+ * (`src/main.ts`), as the preset `service` of `pnpm package add` writes it.
+ */
+export const isServerPackage = (info: Pick<PackageInfo, "manifest" | "dir">, main = "src/main.ts"): boolean => dependsOnService(info.manifest) && hasFile(info.dir, main);
+
 export const serviceRunMain: Rule = {
   id: "service-run-main",
   title: "In a server package, only the entry `src/main.ts` starts the service with `run()`.",
@@ -82,7 +88,7 @@ export const serviceRunMain: Rule = {
     if (tracked === undefined) return { skipped: "the root is not in a git repository" };
     const breaks: Break[] = [];
     for (const info of codePackages(context)) {
-      if (!dependsOnService(info.manifest) || !hasFile(info.dir, main)) continue;
+      if (!isServerPackage(info, main)) continue;
       const prefix = info.folder === "" ? "" : `${info.folder}/`;
       const entry = inFolder(info.folder, main);
       const own = tracked.filter((path) => path.startsWith(`${prefix}src/`) && SOURCE.test(path) && !/\.d\.(c|m)?ts$/.test(path) && path !== entry && !isTestFile(path.slice(prefix.length)));

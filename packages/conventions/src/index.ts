@@ -82,6 +82,9 @@ export {
   securityGate,
   securityOneJob,
   serviceRunMain,
+  serviceOtel,
+  otelOneContext,
+  telemetryTested,
   summaryJobRule,
   releaseModeRule,
   callPermissions,
@@ -185,7 +188,10 @@ export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/relea
 export { callPermissionsRule } from "./rules/call-permissions.ts";
 export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/security-gate.ts";
 export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
-export { SERVICE_PACKAGE, runCalls } from "./rules/service-run-main.ts";
+export { SERVICE_PACKAGE, isServerPackage, runCalls } from "./rules/service-run-main.ts";
+export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-otel.ts";
+export { declaresProcedures, importsTelemetryEntry, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
+export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
 export { dependencySpecifiers, isGitSpecifier, isPinned } from "./rules/pinned-git-deps.ts";
 export { isSourcePath, pathsOf } from "./rules/source-main.ts";
