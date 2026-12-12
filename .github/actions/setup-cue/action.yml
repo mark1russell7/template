@@ -111,7 +111,13 @@ runs:
         DIR: ${{ steps.plan.outputs.dir }}
       run: |
         mkdir -p "$DIR"
-        if [[ "$ASSET" == *.zip ]]; then unzip -q -o "$ARCHIVE" cue.exe -d "$DIR"; else tar -xzf "$ARCHIVE" -C "$DIR" cue; fi
+        # The zip of Windows goes to the tar.exe of Windows (bsdtar), in the system folder of each Windows since 10
+        # (1803). The tar of Git Bash reads no zip, and a Windows runner image does not always have unzip.
+        if [[ "$ASSET" == *.zip ]]; then
+          "$(cygpath -S -u)/tar.exe" -xf "$ARCHIVE" -C "$DIR" cue.exe
+        else
+          tar -xzf "$ARCHIVE" -C "$DIR" cue
+        fi
         echo "$DIR" >> "$GITHUB_PATH"
         cli="$DIR/cue"
         [ -x "$cli" ] || cli="$DIR/cue.exe"

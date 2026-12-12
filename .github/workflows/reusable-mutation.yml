@@ -8,6 +8,9 @@
 # that leaves a package (load-check), and a selection fails when the report does not read a test file on the disk
 # (--test-files). With the input test-counts, a selection also fails when its count of tests fell (--last).
 #
+# A package whose tests import the build of a package of the same repository needs that build before Stryker starts.
+# The input build gives the command of that build.
+#
 # The repository has @mark1russell7/rigor-mutation (0.1.3 or later), @stryker-mutator/core and
 # @stryker-mutator/vitest-runner (10.1.0 or later) in its devDependencies. A repository calls it from its own scheduled workflow, and states the
 # size of the run (CI.md):
@@ -86,6 +89,13 @@ on:
           A file with the last good count of the tests of each selection, relative to the working directory. A fall of
           more than maxTestFall percent of the lane (default 20) fails the selection. The job gate uploads the new
           counts as the artifact mutation-test-counts. Commit it after a good run. Empty compares no count.
+        type: string
+        default: ""
+      build:
+        description: >-
+          A command that bash starts in each job mutate, after the install and before Stryker. The variable DIR has the
+          folder of the package of the selection. Thus pnpm --filter "{$DIR}..." build builds the package and the
+          packages that it imports. Empty starts no build.
         type: string
         default: ""
       node-version:
@@ -208,6 +218,17 @@ jobs:
       - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
         with:
           working-directory: ${{ inputs.working-directory }}
+      # A test that imports the build of a package finds no file in a checkout with no build, so the dry run of Stryker
+      # fails. The build starts before Stryker copies the folder of the package. Thus the copy has the build of the
+      # package too, for a test that reads its own build.
+      - name: Build
+        if: ${{ inputs.build != '' }}
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          DIR=$(pnpm exec rigor-mutation dir "$SELECTION" --lane "$LANE")
+          export DIR
+          bash --noprofile --norc -eo pipefail -c "$BUILD"
       - name: Stryker
         id: stryker
         env:
