@@ -11,6 +11,7 @@ import {
   offlineCacheName,
   precacheList,
   registerScript,
+  retireWorkerSource,
   serviceWorkerSource,
   SERVICE_WORKER_FILE,
   webManifest,
@@ -126,17 +127,20 @@ interface FakeNetwork {
   served: Record<string, string>;
   hang?: boolean;
   status?: number;
+  /** The time in milliseconds before each answer. */
+  delayMs?: number;
   /** The path of each fetch that the worker sends, in order. */
   fetched?: string[];
 }
 
-/** This function starts the source of a worker in a fake worker scope, with the given caches and network. */
-function startWorker(source: string, stores: Map<string, FakeCache>, network: FakeNetwork) {
+/** This function starts the source of a worker in a fake worker scope, with the given caches and network. `windows`: the open windows of the scope. */
+function startWorker(source: string, stores: Map<string, FakeCache>, network: FakeNetwork, windows: readonly string[] = []) {
   const origin = "https://example.test";
   const listeners = new Map<string, (event: unknown) => void>();
   const pathOf = (input: string | { url: string }) => new URL(typeof input === "string" ? input : input.url, origin).pathname;
   const fetch = async (input: string | { url: string }): Promise<Response> => {
     network.fetched?.push(pathOf(input));
+    if (network.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, network.delayMs));
     if (!network.on) throw new TypeError("Failed to fetch");
     if (network.hang === true) return new Promise<Response>(() => undefined);
     if (network.status !== undefined) return new Response("server error", { status: network.status });
@@ -146,6 +150,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   const cacheOf = (store: FakeCache) => ({
     match: async (input: string) => store.get(pathOf(input))?.clone(),
     put: async (input: string, answer: Response) => void store.set(pathOf(input), answer),
+    delete: async (input: string) => store.delete(pathOf(input)),
   });
   const caches = {
     open: async (name: string) => {
@@ -160,7 +165,11 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
     location: new URL(`${origin}/site/${SERVICE_WORKER_FILE}`),
     addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
     skipWaiting: async () => void calls.push("skipWaiting"),
-    clients: { claim: async () => void calls.push("claim") },
+    clients: {
+      claim: async () => void calls.push("claim"),
+      matchAll: async () => windows.map((url) => ({ url: new URL(url, origin).href, navigate: async (to: string) => void calls.push(`navigate ${to}`) })),
+    },
+    registration: { scope: `${origin}/site/`, unregister: async () => (calls.push("unregister"), true) },
   };
   new Script(source).runInContext(createContext({ self, caches, fetch, URL, Headers, Response, Set, Promise, JSON, setTimeout }));
   const lifecycle = async (type: "install" | "activate") => {
@@ -181,7 +190,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   };
   /** This function waits for the work of `waitUntil` of each fetch event, for example a write to the cache. */
   const settle = async () => void (await Promise.all(pending.splice(0)));
-  return { lifecycle, request, settle, calls };
+  return { lifecycle, request, settle, calls, listens: (type: string) => listeners.has(type) };
 }
 
 describe("serviceWorkerSource", () => {
@@ -327,11 +336,86 @@ describe("serviceWorkerSource", () => {
     expect(answer.headers.get(FALLBACK_HEADER)).toBeNull();
   });
 
+  it("gives the answer of the site for a page that is gone or refused, and removes the copy of a gone page only", async () => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
+    await worker.lifecycle("install");
+    for (const status of [401, 403]) {
+      network.status = status;
+      expect((await worker.request("/site/notes/", { mode: "navigate" }))!.status).toBe(status);
+      await worker.settle();
+      expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(true);
+    }
+    network.status = 404;
+    const gone = (await worker.request("/site/notes/", { mode: "navigate" }))!;
+    expect(gone.status).toBe(404);
+    expect(gone.headers.get(FALLBACK_HEADER)).toBeNull();
+    await worker.settle();
+    expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(false);
+    expect(stores.get(cache)!.has("/site/index.html")).toBe(true);
+    expect(worker.calls).not.toContain("unregister");
+  });
+
+  it("removes each cache of its base and its registration when the home page is gone", async () => {
+    const other = `${cachePrefix("/")}0000000000000000`;
+    const stores = new Map<string, FakeCache>([[other, new Map()], ["another app", new Map()]]);
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
+    await worker.lifecycle("install");
+    network.status = 410;
+    expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(410);
+    await worker.settle();
+    expect([...stores.keys()].sort()).toEqual([other, "another app"].sort());
+    expect(worker.calls).toContain("unregister");
+  });
+
+  it("removes the copy of a gone page also when the answer comes after the wait", async () => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), stores, network);
+    await worker.lifecycle("install");
+    network.status = 404;
+    network.delayMs = 40;
+    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+    await worker.settle();
+    expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(false);
+  });
+
   it("refuses a cache name of another base, and a wait that is not a positive number", () => {
     expect(() => serviceWorkerSource({ base: "/other/", cache, urls })).toThrow(RangeError);
     for (const pageWaitMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs })).toThrow(RangeError);
     }
+  });
+});
+
+describe("retireWorkerSource", () => {
+  const kept = (name: string): [string, FakeCache] => [name, new Map([["/site/index.html", new Response("<h1>Old</h1>")]])];
+
+  it("takes the place of the old worker, removes each cache of its scope and its registration, and answers no request", async () => {
+    const stores = new Map<string, FakeCache>([kept(`${cachePrefix("/site/")}aaaaaaaaaaaaaaaa`), kept(`${cachePrefix("/site/")}bbbbbbbbbbbbbbbb`), kept(`${cachePrefix("/")}cccccccccccccccc`), kept("another app")]);
+    const worker = startWorker(retireWorkerSource(), stores, { on: true, served: {} }, ["/site/notes/"]);
+    expect(worker.listens("fetch")).toBe(false);
+    await worker.lifecycle("install");
+    expect(worker.calls).toEqual(["skipWaiting"]);
+    await worker.lifecycle("activate");
+    expect([...stores.keys()].sort()).toEqual([`${cachePrefix("/")}cccccccccccccccc`, "another app"].sort());
+    expect(worker.calls).toEqual(["skipWaiting", "claim", "unregister"]);
+  });
+
+  it("sends each open window of the scope to the home, after the registration is removed", async () => {
+    const worker = startWorker(retireWorkerSource({ home: "/" }), new Map(), { on: true, served: {} }, ["/site/", "/site/notes/"]);
+    await worker.lifecycle("install");
+    await worker.lifecycle("activate");
+    expect(worker.calls).toEqual(["skipWaiting", "claim", "unregister", "navigate /", "navigate /"]);
+  });
+
+  it("refuses a home that is not a path from the root of the origin", () => {
+    for (const home of ["", "start/", "//other.test/", "/\\other.test/", "https://other.test/"]) {
+      expect(() => retireWorkerSource({ home })).toThrow(RangeError);
+    }
+    expect(() => retireWorkerSource({ home: "/start/" })).not.toThrow();
   });
 });
 

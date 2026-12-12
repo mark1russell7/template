@@ -403,6 +403,8 @@ themeScript: build/vite.d.ts#themeScript
 
 CONTENT_HASH_HEADER: build/offline/index.d.ts#CONTENT_HASH_HEADER
 FALLBACK_HEADER: build/offline/index.d.ts#FALLBACK_HEADER
+FINAL_STATUSES: build/offline/index.d.ts#FINAL_STATUSES
+GONE_STATUSES: build/offline/index.d.ts#GONE_STATUSES
 MANIFEST_FILE: build/offline/index.d.ts#MANIFEST_FILE
 MAX_FILE_BYTES: build/offline/index.d.ts#MAX_FILE_BYTES
 OFFLINE_ATTRIBUTE: build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
@@ -414,6 +416,7 @@ type OfflineState: build/chunks/chrome.d.ts#OfflineState
 PAGE_WAIT_MS: build/offline/index.d.ts#PAGE_WAIT_MS
 type PrecacheList: build/offline/index.d.ts#PrecacheList
 type PrecacheOptions: build/offline/index.d.ts#PrecacheOptions
+type RetireWorkerOptions: build/offline/index.d.ts#RetireWorkerOptions
 SERVICE_WORKER_FILE: build/offline/index.d.ts#SERVICE_WORKER_FILE
 type ServiceWorkerInput: build/offline/index.d.ts#ServiceWorkerInput
 type SiteOfflineConfig: build/offline/index.d.ts#SiteOfflineConfig
@@ -429,6 +432,7 @@ offlineBase: build/offline/index.d.ts#offlineBase
 offlineCacheName: build/offline/index.d.ts#offlineCacheName
 precacheList: build/offline/index.d.ts#precacheList
 registerScript: build/offline/index.d.ts#registerScript
+retireWorkerSource: build/offline/index.d.ts#retireWorkerSource
 serviceWorkerSource: build/offline/index.d.ts#serviceWorkerSource
 siteOffline: build/offline/index.d.ts#siteOffline
 webManifest: build/offline/index.d.ts#webManifest
@@ -2384,6 +2388,12 @@ export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";
 ### build/offline/index.d.ts#FALLBACK_HEADER
 export declare const FALLBACK_HEADER = "x-site-offline";
 
+### build/offline/index.d.ts#FINAL_STATUSES
+export declare const FINAL_STATUSES: readonly number[];
+
+### build/offline/index.d.ts#GONE_STATUSES
+export declare const GONE_STATUSES: readonly number[];
+
 ### build/offline/index.d.ts#MANIFEST_FILE
 export declare const MANIFEST_FILE = "manifest.webmanifest";
 
@@ -2418,6 +2428,11 @@ interface PrecacheOptions {
   readonly base: string;
   readonly maxFileBytes?: number | undefined;
   readonly exclude?: readonly RegExp[] | undefined;
+}
+
+### build/offline/index.d.ts#RetireWorkerOptions
+interface RetireWorkerOptions {
+  readonly home?: string | undefined;
 }
 
 ### build/offline/index.d.ts#SERVICE_WORKER_FILE
@@ -2535,6 +2550,9 @@ export declare function precacheList(files: readonly OfflineFile[], options: Pre
 
 ### build/offline/index.d.ts#registerScript
 export declare function registerScript(base: string): string;
+
+### build/offline/index.d.ts#retireWorkerSource
+export declare function retireWorkerSource(options?: RetireWorkerOptions): string;
 
 ### build/offline/index.d.ts#serviceWorkerSource
 export declare function serviceWorkerSource(input: ServiceWorkerInput): string;
