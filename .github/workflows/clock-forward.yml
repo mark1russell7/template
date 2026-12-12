@@ -1,0 +1,48 @@
+# The clock-forward probe of the conventions tests. It runs the tests with a later time in Date: a test that reads the
+# real day fails here before its day (a date bomb). The setup file packages/conventions/test/clock-forward.setup.ts sets
+# the time from CONVENTIONS_FAKE_NOW, and TZ=UTC fixes the time zone. A pull request that changes the conventions package
+# starts it. To examine another time, start the workflow by hand on a branch with the input at.
+name: Clock forward
+
+on:
+  pull_request:
+    paths:
+      - "packages/conventions/**"
+      - ".github/workflows/clock-forward.yml"
+  workflow_dispatch:
+    inputs:
+      at:
+        description: The time that Date gives in each test, in ISO 8601.
+        type: string
+        default: "2027-01-15T12:00:00Z"
+
+permissions: {}
+
+# A newer run of the same ref cancels the older run.
+concurrency:
+  group: clock-forward-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@70f126c78c99415b9d00c3b2a0f1e7dac8d3eb5d # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1cb892c0df07b7907424c270be8de2a1bc6a191d # main
+      - name: The conventions tests at a later time
+        shell: bash
+        working-directory: packages/conventions
+        env:
+          CONVENTIONS_FAKE_NOW: ${{ inputs.at || '2027-01-15T12:00:00Z' }}
+          TZ: UTC
+        run: pnpm run test
