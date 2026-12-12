@@ -47,6 +47,7 @@ When `check:api` fails, the job writes the API reports again and uploads them as
 | `recursive-scripts` | `build` | The scripts that run in each package when the root `package.json` does not have them. |
 | `node-versions` | `["26"]` | The Node.js versions of the matrix, as JSON. |
 | `os` | `["ubuntu-latest"]` | The runners of the matrix, as JSON. |
+| `runners` | (empty) | Own runners for the jobs, as a JSON object from a runner of GitHub to its labels (refer to "Own runners"). The names of the checks do not change. |
 | `setup` | (empty) | A command after the install, before the scripts. |
 | `cue-version` | (empty) | The version of the cue CLI, for example `0.15.1`. The action `setup-cue` installs it before the install, with retries and a sha256 check. Do not download the CLI in `setup` (the rule `setup-cue`). |
 | `run` | (empty) | A command after the scripts. |
@@ -460,6 +461,24 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 - The summary gives the minutes of each class, each kind and each job by name. It also gives the minutes that each part of a selector can save. The part "packages" is an upper bound: the test time times the share of the packages that the change does not touch.
 - The artifact `ci-minutes` has `ci-minutes.json` with each record of a job and of a pull request. A later study takes its quantiles from these records with no new read.
 - The token of GitHub Actions has 1000 reads each hour. Before each repository, the read examines the limit. When too few reads are left, it waits for the next hour of the token, up to 65 minutes. Else it stops and names each repository that it did not read. The scheduled run fails when the read cannot read a repository.
+
+### Own runners
+
+The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub, and each value is a label or a JSON array of labels. The caller gives it from a repository variable:
+
+```yaml
+with:
+  runners: ${{ vars.CI_RUNNERS }}
+```
+
+The variable `CI_RUNNERS` then has a value such as `{"ubuntu-latest": ["self-hosted", "linux"]}`.
+
+- Each job reads the object. The jobs `checks` and `coverage` use the runner of their matrix as the key. The other jobs use `ubuntu-latest`. A runner that the object does not name stays a runner of GitHub.
+- The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the required checks of the ruleset stay the same.
+- A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus code from outside does not run on your computers.
+- An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
+- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
+- The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
 
 ### The selection
 
