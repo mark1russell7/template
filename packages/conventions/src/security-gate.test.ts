@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { scheduleMinute } from "./rules/runner-budget.ts";
-import { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/security-gate.ts";
+import { SECURITY_FILE, isSecurityGate, securityGate, securityWorkflow } from "./rules/security-gate.ts";
 import { SECURITY_SCAN_COMMIT } from "./rules/security-one-job.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-security-gate-"));
@@ -45,7 +45,8 @@ function repository(files: Readonly<Record<string, string>>, remote: string | nu
 }
 
 function check(root: string, env: Readonly<Record<string, string>> = PUBLIC): RuleResult {
-  const result = runChecks({ root, only: [ID], env }).rules[0];
+  // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
+  const result = runChecks({ root, only: [ID], env, today: securityGate.failsFrom ?? "" }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }

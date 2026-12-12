@@ -38,7 +38,8 @@ function changed(added: string, repo = "mark1russell7/other", first = "export co
 }
 
 function check(root: string, options: { base?: string; today?: string } = { base: "base" }): RuleResult {
-  const result = runChecks({ root, only: ["home-shape"], env: {}, ...options }).rules[0];
+  // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
+  const result = runChecks({ root, only: ["home-shape"], env: {}, today: homeShape.failsFrom ?? "", ...options }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }
