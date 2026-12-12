@@ -913,7 +913,7 @@ jobs:
       # The runners are shared by all repositories of the account (the rule runner-budget)
       max-parallel: 3
       matrix:
-        case: [same, changed, greater, none, changesets-pending, changesets-missing, changesets-drift]
+        case: [same, changed, greater, none, changesets-pending, changesets-missing, changesets-drift, changesets-unread]
     defaults:
       run:
         shell: bash
@@ -945,6 +945,8 @@ jobs:
           wait-minutes: "0"
           # The changed paths of the case, not of the pull request of the template (fixture.ts)
           changed-paths: ${{ steps.fixture.outputs.changed }}
+          # The case changesets-unread has no changed paths and no pull request, as a dispatched run
+          pull-request: ${{ matrix.case != 'changesets-unread' && github.event.pull_request.number || '' }}
       - name: The outcome, the message and the outputs
         env:
           CASE: ${{ matrix.case }}
@@ -960,7 +962,7 @@ jobs:
           printf 'case: %s\noutcome: %s\nrun: %s\npending: %s\ndrift: %s\nnotice: %s\nmessage:\n%s\n' "$CASE" "$OUTCOME" "$RUN" "$PENDING" "$DRIFT" "$NOTICE" "$MESSAGE"
           fail() { echo "::error title=release-check ($CASE)::$1"; exit 1; }
           case "$CASE" in
-            changed|changesets-missing)
+            changed|changesets-missing|changesets-unread)
               [ "$OUTCOME" = failure ] || fail "The expected outcome is failure, but the outcome is $OUTCOME."
               [[ "$MESSAGE" == *"The release skips a version that is on npm"* ]] || fail "The message does not have the first line of pack.ts."
               [[ "$MESSAGE" == *"$NAME@$VERSION is on npm"* ]] || fail "The message does not name $NAME@$VERSION."
@@ -981,7 +983,7 @@ jobs:
               [ "$RUN" = true ] && [ "$PENDING" = "$NAME" ] || fail "The expected pending is $NAME."
               [[ "$NOTICE" == *"uses Changesets"* ]] || fail "The notice does not name Changesets."
               ;;
-            changesets-missing|changesets-drift)
+            changesets-missing|changesets-drift|changesets-unread)
               [ "$RUN" = true ] && [ -z "$PENDING" ] || fail "The expected pending is empty."
               [[ "$NOTICE" == *"no changeset raises a version"* ]] || fail "The notice does not say that no changeset raises a version."
               if [ "$CASE" = changesets-drift ]; then [ "$DRIFT" = "$NAME" ] || fail "The expected drift is $NAME."; fi

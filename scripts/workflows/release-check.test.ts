@@ -2,8 +2,10 @@
 // with "pnpm test:workflows". The check is the release build on the commit of a pull request, so its build is the same
 // as the build of reusable-release-build.yml. These tests hold that.
 
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -80,8 +82,87 @@ describe("the release check", () => {
     const tests = read(".github/workflows/actions-test.yml");
     const fixture = read(".github/actions/release-check/fixture.ts");
     const cases = /const CASES = \[([^\]]+)\]/u.exec(fixture)?.[1]?.match(/[a-z-]+/gu) ?? [];
-    assert.deepEqual(cases, ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing", "changesets-drift"]);
+    assert.deepEqual(cases, ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing", "changesets-drift", "changesets-unread"]);
     assert.match(jobText(tests, "release-check"), new RegExp(`case: \\[${cases.join(", ")}\\]`, "u"));
     assert.match(jobText(tests, "actions-ok"), /needs: \[[^\]]*\brelease-check\b[^\]]*\]/u);
+    // The case changesets-unread gives no changed paths and no pull request
+    assert.ok(jobText(tests, "release-check").includes("\n          pull-request: ${{ matrix.case != 'changesets-unread' && github.event.pull_request.number || '' }}\n"));
+  });
+});
+
+// A drift (scripts/release/drift.ts) passes a shipped change with no changeset when the pull request changes only the
+// dependency files of the package. pack.ts with no changed paths reads each difference as a drift, as on a release run
+// of main. So the check must read the changed paths, also on a dispatched run. Without them, a difference is never a
+// drift.
+describe("the drift of the release check", () => {
+  const action = read(".github/actions/release-check/action.yml");
+  const ci = read(".github/workflows/reusable-ci.yml");
+
+  /** The text of a step of the action, from its name to the next step. */
+  const stepText = (name: string): string => {
+    const start = action.indexOf(`    - name: ${name}\n`);
+    assert.ok(start >= 0, `The action has the step ${name}.`);
+    const end = action.indexOf("\n    - ", start + 1);
+    return action.slice(start, end < 0 ? action.length : end);
+  };
+
+  /**
+   * This function starts the lines of the step "Pack and compare with npm" before pack.ts, and gives the variables of
+   * pack.ts that they export.
+   */
+  function packEnv(changesets: boolean, changedFile: boolean): { drift: string; changed: string; out: string } {
+    const block = runBlock(action, "    - name: Pack and compare with npm\n");
+    const head = block.slice(0, block.indexOf("status=0\n"));
+    assert.ok(head.length > 0, "The run block has the line status=0.");
+    const dir = mkdtempSync(join(tmpdir(), "release-check-drift-"));
+    try {
+      if (changedFile) writeFileSync(join(dir, "changed.txt"), "pnpm-lock.yaml\n");
+      const script = `${head}printf 'drift=%s\\nchanged=%s\\n' "\${RELEASE_DRIFT_FILE:-}" "\${RELEASE_CHANGED_FILE:-}"\n`;
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+        env: { PATH: process.env["PATH"] ?? "", RELEASE_CHECK_DIR: dir, CHANGESETS: String(changesets) },
+        encoding: "utf8",
+      });
+      assert.equal(result.status, 0, result.stderr);
+      const drift = /^drift=(.*)$/mu.exec(result.stdout)?.[1] ?? "";
+      const changed = /^changed=(.*)$/mu.exec(result.stdout)?.[1] ?? "";
+      return { drift, changed, out: result.stdout };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("gives a drift when the check has the changed paths of the pull request", () => {
+    const env = packEnv(true, true);
+    assert.match(env.drift, /drift\.txt$/u);
+    assert.match(env.changed, /changed\.txt$/u);
+  });
+
+  it("gives no drift when the check has no changed paths, and says so in a notice", () => {
+    const env = packEnv(true, false);
+    assert.equal(env.drift, "", "With no changed paths, pack.ts would read a code change as a drift.");
+    assert.equal(env.changed, "");
+    assert.match(env.out, /::notice title=Release check::The check has no changed paths of a pull request, so a difference is never a drift\./u);
+  });
+
+  it("gives no drift in a repository without Changesets", () => {
+    assert.equal(packEnv(false, false).drift, "");
+    assert.equal(packEnv(false, true).drift, "");
+  });
+
+  it("reads the changed paths of the pull request of the input pull-request, not only of a pull_request event", () => {
+    assert.match(action, /\n  pull-request:\n(?: {4}.*\n)+? {4}default: \$\{\{ github\.event\.pull_request\.number \}\}\n/u);
+    const read = stepText("Changed paths of the pull request");
+    const guard = /\n {6}if: >-\n((?: {8}.*\n)+)/u.exec(read)?.[1]?.replace(/\s+/gu, " ").trim() ?? "";
+    assert.equal(guard, "steps.plan.outputs.run == 'true' && steps.plan.outputs.changesets == 'true' && (inputs.changed-paths != '' || inputs.pull-request != '')");
+    assert.match(read, /\n {8}PR: \$\{\{ inputs\.pull-request \}\}\n/u);
+  });
+
+  it("gets the pull request of a dispatched run from the job pull of reusable-ci.yml", () => {
+    assert.match(jobText(ci, "pull"), /\n {6}number: \$\{\{ steps\.pull\.outputs\.number \}\}\n/u);
+    assert.ok(
+      jobText(ci, "release-check").includes(
+        "\n          pull-request: ${{ needs.pull.outputs.found == 'true' && needs.pull.outputs.number || github.event.pull_request.number }}\n",
+      ),
+    );
   });
 });
