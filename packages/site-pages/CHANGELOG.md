@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.9.6
+
+### Patch Changes
+
+- 97be972: The release train: the ranges of @mark1russell7/text change to a version outside the old range.
+
 ## 0.9.5
 
 ### Patch Changes
