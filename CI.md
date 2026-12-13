@@ -47,7 +47,7 @@ When `check:api` fails, the job writes the API reports again and uploads them as
 | `recursive-scripts` | `build` | The scripts that run in each package when the root `package.json` does not have them. |
 | `node-versions` | `["26"]` | The Node.js versions of the matrix, as JSON. |
 | `os` | `["ubuntu-latest"]` | The runners of the matrix, as JSON. |
-| `runners` | (empty) | Own runners for the jobs, as a JSON object from a runner of GitHub to its labels (refer to "Own runners"). The names of the checks do not change. |
+| `runners` | (empty) | Own runners for the jobs, as a JSON object from a runner of GitHub to its labels or to the run label (refer to "Own runners"). The names of the checks do not change. |
 | `setup` | (empty) | A command after the install, before the scripts. |
 | `cue-version` | (empty) | The version of the cue CLI, for example `0.15.1`. The action `setup-cue` installs it before the install, with retries and a sha256 check. Do not download the CLI in `setup` (the rule `setup-cue`). |
 | `run` | (empty) | A command after the scripts. |
@@ -464,7 +464,7 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 
 ### Own runners
 
-The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub, and each value is a label or a JSON array of labels. The caller gives it from a repository variable:
+The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub. Each value is a label, a JSON array of labels or the run label (refer to "The run label"). The caller gives it from a repository variable:
 
 ```yaml
 with:
@@ -479,6 +479,17 @@ The variable `CI_RUNNERS` then has a value, for example `{"ubuntu-latest": ["sel
 - An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
 - The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
 - The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
+
+#### The run label
+
+A dispatcher of one-job runners, for example `runner-dispatch`, makes one new VM for each queued job. Give it the run label, not a static label:
+
+- The value `run` gives the label `run-<run_id>-<run_attempt>` of the run, from the context `github`. For example, `{"ubuntu-latest": "run"}`.
+- The object `{"run": "<size>"}` gives the run label and one size label. For example, `{"ubuntu-latest": {"run": "large"}}` gives `["run-4242-1", "large"]`.
+- The dispatcher reads the queued jobs of the runs that it trusts. It makes each VM with the run label of one run. Thus a VM takes only a job of its own run.
+- A static label, for example `self-hosted`, lets each queued job take each idle runner, also a job of a different run. Do not give a static label to one-job runners.
+- A pull request from a different repository stays on the runners of GitHub, also with the run label.
+- The gate `scripts/workflows/own-runners.test.ts` evaluates the `runs-on` value of each job with the expression evaluator of GitHub (`@actions/expressions`), in each mode of the input.
 
 ### The selection
 

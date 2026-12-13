@@ -219,7 +219,7 @@ jobs:
       github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
       && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
       && (!github.event.repository.private || inputs.pull-request-private)
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')['ubuntu-latest'] || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 10
     # The job has no permissions key, so it gets the permissions of the caller. A job of a called workflow cannot ask for
     # more than the caller gives: "pull-requests: read" here would stop each caller that gives only "contents: read", also
@@ -270,7 +270,7 @@ jobs:
     # On a run that workflow_dispatch starts, the job examines the pull request of the job pull. A failure of the job pull
     # fails the CI, so this job does not start then.
     if: ${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')['ubuntu-latest'] || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -314,7 +314,7 @@ jobs:
     if: >-
       ${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
       && (!github.event.repository.private || inputs.release-check-private) }}
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')['ubuntu-latest'] || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 20
     # The job installs and runs the code of the repository, so it gets only read permissions.
     permissions:
@@ -348,7 +348,7 @@ jobs:
     # The job also runs when the job pull is skipped or fails. A failure of the job pull fails the CI anyway.
     needs: pull
     if: ${{ !cancelled() }}
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')[matrix.os] || matrix.os }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')[matrix.os] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')[matrix.os].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')[matrix.os].run)) || fromJSON(inputs.runners || '{}')[matrix.os]) || matrix.os }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     # The job installs and runs the code of the repository, so it gets only read permissions.
     permissions:
@@ -731,7 +731,7 @@ jobs:
   # fail the CI. The gate of release.yml does not start it, so a release does not wait for it.
   coverage:
     if: inputs.coverage || (inputs.coverage-on-main && github.event_name == 'push' && !github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(github.workflow_ref, '/.github/workflows/release.yml@'))
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]] || fromJSON(inputs.os)[0] }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run)) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]]) || fromJSON(inputs.os)[0] }}
     timeout-minutes: ${{ inputs.coverage-timeout-minutes }}
     continue-on-error: ${{ !inputs.coverage }}
     permissions:
@@ -879,7 +879,7 @@ jobs:
   # release train and the automerge of Renovate. After the release, a new run of the check passes.
   release-window:
     if: github.event_name == 'pull_request' && inputs.release-window
-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && fromJSON(inputs.runners || '{}')['ubuntu-latest'] || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
