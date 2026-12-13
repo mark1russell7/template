@@ -1,12 +1,14 @@
 // The gate of the input runners of reusable-ci.yml (CI.md, "Own runners"). Start it with "pnpm test:workflows".
 // Each job of the workflow reads its runner through the input, with the guard that keeps a pull request from a
 // different repository on the runners of GitHub. A new job with a plain runs-on, or a job without the guard, fails it.
+// The evaluator of GitHub (@actions/expressions) then evaluates the runs-on value of each job for each mode of the input.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const text = readFileSync(resolve(root, ".github", "workflows", "reusable-ci.yml"), "utf8");
@@ -34,8 +36,16 @@ function jobs(source: string): { name: string; runsOn: string | undefined }[] {
   return result;
 }
 
-/** The runs-on value that reads the runner of `key` from the input, with `fallback` as the runner of GitHub. */
-const own = (key: string, fallback: string): string => `\${{ ${GUARD} && ${MAP}[${key}] || ${fallback} }}`;
+/**
+ * The runs-on value that reads the runner of `key` from the input, with `fallback` as the runner of GitHub. The value
+ * "run" gives the run label of the run, and an object {"run": size} gives the run label and the size label.
+ */
+function own(key: string, fallback: string): string {
+  const value = `${MAP}[${key}]`;
+  const label = "format('run-{0}-{1}', github.run_id, github.run_attempt)";
+  const sized = `fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, ${value}.run))`;
+  return `\${{ ${GUARD} && (${value} == 'run' && ${label} || ${value}.run && ${sized} || ${value}) || ${fallback} }}`;
+}
 
 /** The runs-on values that the gate accepts: a fixed runner of GitHub, the runner of the matrix, the first runner of os. */
 const ACCEPTED = new Set([
@@ -43,6 +53,28 @@ const ACCEPTED = new Set([
   own("matrix.os", "matrix.os"),
   own("fromJSON(inputs.os)[0]", "fromJSON(inputs.os)[0]"),
 ]);
+
+/** This function evaluates the expression of a runs-on value `${{ ... }}` with the contexts, as GitHub does. */
+function runsOnOf(runsOn: string, contexts: Record<string, unknown>): unknown {
+  const inner = /^\$\{\{(.*)\}\}$/s.exec(runsOn)?.[1];
+  assert.ok(inner !== undefined, `runs-on is not one expression: ${runsOn}`);
+  const lexed = new Lexer(inner).lex();
+  const tree = new Parser(lexed.tokens, Object.keys(contexts), []).parse();
+  const result = new Evaluator(tree, JSON.parse(JSON.stringify(contexts), data.reviver)).evaluate();
+  return JSON.parse(JSON.stringify(result, data.replacer));
+}
+
+const REPOSITORY = "owner/name";
+
+/** The contexts of a run of the workflow: the input runners, and the head of a pull request when the event has one. */
+function contexts(runners: string, head?: string): Record<string, unknown> {
+  const event = head === undefined ? {} : { pull_request: { head: { repo: { full_name: head } } } };
+  return {
+    github: { repository: REPOSITORY, run_id: "4242", run_attempt: "2", event },
+    inputs: { runners, os: '["ubuntu-latest"]' },
+    matrix: { os: "ubuntu-latest" },
+  };
+}
 
 describe("the input runners of reusable-ci.yml", () => {
   it("is a string input with an empty default", () => {
@@ -68,6 +100,35 @@ describe("the input runners of reusable-ci.yml", () => {
       const [job] = jobs(source);
       assert.ok(job?.runsOn !== undefined);
       assert.equal(ACCEPTED.has(job.runsOn), false);
+    }
+  });
+
+  // Each mode: the input, and the runner of each job for a push and for a pull request of the same repository.
+  const MODES: { name: string; runners: string; runner: unknown }[] = [
+    { name: "an empty input keeps the runners of GitHub", runners: "", runner: "ubuntu-latest" },
+    { name: "an input that names no runner of the job keeps the runners of GitHub", runners: '{"windows-latest": "run"}', runner: "ubuntu-latest" },
+    { name: "a label", runners: '{"ubuntu-latest": "box"}', runner: "box" },
+    { name: "an array of labels", runners: '{"ubuntu-latest": ["self-hosted", "linux"]}', runner: ["self-hosted", "linux"] },
+    { name: "the value run gives the run label of the run and its attempt", runners: '{"ubuntu-latest": "run"}', runner: "run-4242-2" },
+    { name: "an object with a size gives the run label and the size label", runners: '{"ubuntu-latest": {"run": "large"}}', runner: ["run-4242-2", "large"] },
+  ];
+
+  for (const mode of MODES) {
+    it(`runs each job on its runner: ${mode.name}`, () => {
+      for (const { name, runsOn } of jobs(text)) {
+        assert.ok(runsOn !== undefined);
+        assert.deepEqual(runsOnOf(runsOn, contexts(mode.runners)), mode.runner, `the job ${name} on a push`);
+        assert.deepEqual(runsOnOf(runsOn, contexts(mode.runners, REPOSITORY)), mode.runner, `the job ${name} on a pull request`);
+      }
+    });
+  }
+
+  it("keeps each job of a pull request from a different repository on the runners of GitHub, in each mode", () => {
+    for (const mode of MODES) {
+      for (const { name, runsOn } of jobs(text)) {
+        assert.ok(runsOn !== undefined);
+        assert.equal(runsOnOf(runsOn, contexts(mode.runners, "stranger/fork")), "ubuntu-latest", `the job ${name}: ${mode.name}`);
+      }
     }
   });
 });

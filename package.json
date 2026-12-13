@@ -35,6 +35,7 @@
     "uniqueNames": true
   },
   "devDependencies": {
+    "@actions/expressions": "^0.3.62",
     "@changesets/cli": "^3.1.0",
     "@mark1russell7/api-report": "workspace:*",
     "@mark1russell7/boundaries": "workspace:*",
