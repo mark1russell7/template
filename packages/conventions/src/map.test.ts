@@ -98,6 +98,8 @@ describe("the search", () => {
     expect(findHomes("mutation")[0]?.area).toBe("test-generation");
     expect(findHomes("stryker")[0]?.area).toBe("test-generation");
     expect(findHomes("render check")[0]?.area).toBe("repo-structure");
+    expect(findHomes("app manifest")[0]?.area).toBe("apps");
+    expect(findHomes("app builder")[0]?.area).toBe("apps");
     expect(findHomes("result")[0]?.area).toBe("optional");
     expect(findHomes("pushover")[0]?.area).toBe("notifications");
     expect(findHomes("text message")[0]?.area).toBe("notifications");
