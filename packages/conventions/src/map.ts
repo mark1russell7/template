@@ -195,6 +195,17 @@ export const HOMES: readonly Home[] = [
     signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase"],
   },
   {
+    area: "apps",
+    title: "Apps as data",
+    covers: "an app as a manifest (app/1): the parts that each app states and the powers that it uses (a page is one power); the checks of a manifest; the read of a manifest from a folder; the procedures apps.list, apps.read, apps.check and apps.save, with the store adapter as a parameter",
+    packages: [],
+    repo: "mark1russell7/client",
+    pending: ["@procedures/apps"],
+    state: "planned",
+    words: ["app", "apps", "app manifest", "app/1", "app builder", "low code", "no code", "app sdk", "installable app", "composable app", "mini app"],
+    note: "The package @procedures/apps is planned in mark1russell7/client. The tables, views and workflows of an app stay in their own homes, and the manifest names them. Pages come from render-page, the catalog of components from splay, and versions and proposals from the entry /versions of coeval. Each call of an app runs with the rights that the needs of the app and the roles of the caller both give. A site keeps only its Apps page.",
+  },
+  {
     area: "backups",
     title: "Content-addressed storage and backups",
     covers: "a content-addressed blob store (the id of a blob is the SHA-256 of its bytes) with store adapters (a local folder, the S3 API: Backblaze B2 first); snapshots of a folder or a stream as a manifest of blob ids, sizes and times; encryption of each blob and of the manifest with a key given as input (AES-256-GCM); replication of a store to a second store; retention rules as data (keep daily, weekly, monthly); restore; the verify check: each manifest entry has its bytes in each copy, with the right hash. The core names no app and no data kind",
