@@ -197,7 +197,7 @@ export const HOMES: readonly Home[] = [
   {
     area: "apps",
     title: "Apps as data",
-    covers: "an app as a manifest (app/1): its tables, views, workflows, events, pages, roles, needs, settings, dependencies and version; the checks of a manifest; the read of a manifest from a folder; the procedures apps.list, apps.read, apps.check and apps.save, with the store adapter as a parameter",
+    covers: "an app as a manifest (app/1): the parts that each app states and the powers that it uses (a page is one power); the checks of a manifest; the read of a manifest from a folder; the procedures apps.list, apps.read, apps.check and apps.save, with the store adapter as a parameter",
     packages: [],
     repo: "mark1russell7/client",
     pending: ["@procedures/apps"],
