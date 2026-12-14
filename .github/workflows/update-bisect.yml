@@ -117,7 +117,7 @@ jobs:
           ref: ${{ matrix.ref }}
           path: target
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@699975831ae9317bb20c3cb77511a015b6eaee88 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
         with:
           package-json-file: target/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -131,7 +131,7 @@ jobs:
       # A control installs as CI does. A unit changes its overrides, so pnpm writes the lockfile again.
       - id: install
         name: Install
-        uses: mark1russell7/template/.github/actions/pnpm-install@699975831ae9317bb20c3cb77511a015b6eaee88 # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
         with:
           working-directory: target
           args: ${{ matrix.kind == 'control' && '--frozen-lockfile' || '--no-frozen-lockfile' }}

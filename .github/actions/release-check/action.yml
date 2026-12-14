@@ -118,7 +118,7 @@ runs:
         fi
         echo "The pull request changes $(wc -l < "$RELEASE_CHECK_DIR/changed.all") paths."
     - if: steps.plan.outputs.run == 'true'
-      uses: mark1russell7/template/.github/actions/setup-pnpm@699975831ae9317bb20c3cb77511a015b6eaee88 # main
+      uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
       with:
         package-json-file: ${{ inputs.working-directory }}/package.json
     # The dependency cache of the job checks (the same key). The install still uses the lockfile only.
