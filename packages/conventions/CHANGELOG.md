@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.68.1
+
+### Patch Changes
+
+- 34b2777: The map has a new planned home: apps as data. An app is a manifest (app/1) of the parts that each app states and the powers that it uses. The package `@procedures/apps` is planned in mark1russell7/client.
+
 ## 0.68.0
 
 ### Minor Changes
