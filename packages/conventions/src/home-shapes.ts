@@ -1115,6 +1115,13 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "sameName", tokens: ["if","(","typeof","$id","!==","$str","||","typeof","$id","!==","$str",")","return","$bool","if","(","$id",".","$id","===","$num","||","$id",".","$id","===","$num",")","return","$bool","return","$id","(","$id",")","===","$id","(","$id",")"] },
     { name: "sameRun", tokens: ["if","(","!","$id","(","$id",".","$id",")","||","!","$id","(","$id",".","$id",")",")","return","$bool","return","$id",".","$id","===","$id",".","$id","&&","$id",".","$id","===","$id",".","$id","&&","$id","(","$id",".","$id",",","$id",".","$id",")"] },
   ] },
+  "@mark1russell7/scheduler": { version: "0.1.0", functions: [
+    { name: "emptyState", tokens: ["{","$id",",","$id",",","$id",":","[","]",",","$id",":","[","]",",","$id",":","[","]",",","$id",":","[","]",",","$id",",","$id",":","$num","}"] },
+    { name: "numberParam", tokens: ["const","$id","=","$id","[","$id","]","if","(","typeof","$id","!==","$str",")","throw","new","$id","(","`","${","$id","}","`",")","return","$id"] },
+    { name: "policyConfig", tokens: ["{","$id",":","$id",",","$id",":","{","[","$id","]",":","$id",".","$id","===","void","$num","?","{","$id",":","$id",".","$id","}",":","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}","}","}"] },
+    { name: "resolvePolicy", tokens: ["const","{","$id",",","$id","}","=","$id","(","$id",",","$id",")","if","(","$id","===","void","$num",")","throw","new","$id","(","$id",".","$id","(","$str",")",")","return","$id"] },
+    { name: "sizeQuantile", tokens: ["if","(","typeof","$id","===","$str",")","return","$id","return","$id","(","$id",",","$id","(","$id",")",")",".","$id","(","$id",")"] },
+  ] },
   "@mark1russell7/service": { version: "0.13.9", functions: [
     { name: "commandName", from: "@mark1russell7/service/redis", tokens: ["const","$id","=","$id",".","$id","(",")","if","(","(","$id","===","$str","||","$id","===","$str","||","$id","===","$str",")","&&","typeof","$id","[","$num","]","===","$str",")","return","`","${","$id","}","${","$id","[","$num","]",".","$id","(",")","}","`","return","$id"] },
     { name: "cooperativeAbortAt", tokens: ["const","$id","=","$id",".","$id","===","$str","?","$id",".","$id",":","$id","(","$id",",","$str",")","return","$id",".","$id","(","$id","-","$id",",","$id","===","$str","?","$num",":","$id","/","$num",")"] },
@@ -1639,6 +1646,12 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "repositoryRoot", tokens: ["let","$id","=","$id","(","$id",")","for","(",")","{","if","(","$id","(","$id","(","$id",",","$str",")",")",")","return","$id","const","$id","=","$id","(","$id",")","if","(","$id","===","$id",")","return","$id","(","$id",")","$id","=","$id","}"] },
   ] },
   "@procedures/env": { version: "0.71.5", functions: [] },
+  "@procedures/eventlog": { version: "0.71.5", functions: [
+    { name: "decodeCatalogEntry", tokens: ["$id","(","$id","(","$id",")",",","(","{","$id","=","$str",",","$id","=","[","]",",","$id","=","$bool",",","...","$id","}",")","=>","(","{","...","$id",",","$id",",","$id",",","$id","}",")",")"] },
+    { name: "eventHash", tokens: ["const","$id","=","new","$id","(","$id",")","return","$id","(","$id",".","$id","(","$id",".","$id","(","$id",")",".","$id","(","(","[","$id","]",")","=>","!","$id",".","$id","(","$id",")",")",")",")"] },
+    { name: "eventId", tokens: ["$id","+","$id","(","[","$id",",","$id",",","$id","]",")",".","$id","(","$num",",","$num",")"] },
+    { name: "parseEvent", tokens: ["const","$id","=","$id","(","(",")","=>","$id",".","$id","(","$id",")",",","(",")","=>","$id","(","[","]",",","$str",",","$id",")",")","return","$id","(","$id",",","$id","(","$id",")",")"] },
+  ] },
   "@procedures/fs": { version: "0.71.5", functions: [
     { name: "exists", tokens: ["try","{","await","$id","(","$id",")","return","$bool","}","catch","(","$id",")","{","if","(","$id",".","$id","===","$str",")","return","$bool","throw","$id","}"] },
     { name: "exists", tokens: ["try","{","const","$id","=","await","$id","(","$id",")","return","{","$id",":","$bool",",","$id","}","}","catch","{","return","{","$id",":","$bool","}","}"] },
