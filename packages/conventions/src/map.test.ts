@@ -110,6 +110,18 @@ describe("the search", () => {
     expect(findHomes("passkey")[0]?.area).toBe("identity");
     expect(findHomes("people")[0]?.area).toBe("identity");
     expect(findHomes("workspaces")[0]?.area).toBe("identity");
+    // The row tables also has each word of "catalog of a store", so the row datastores comes before it.
+    expect(findHomes("datastore")[0]?.area).toBe("datastores");
+    expect(findHomes("catalog of a store")[0]?.area).toBe("datastores");
+    expect(findHomes("adapter contract")[0]?.area).toBe("datastores");
+    expect(findHomes("query planner")[0]?.area).toBe("datastores");
+    expect(findHomes("graph store")[0]?.area).toBe("datastores");
+    expect(findHomes("mongo")[0]?.area).toBe("datastores");
+    expect(findHomes("query")[0]?.area).toBe("tables");
+    expect(findHomes("schema catalog")[0]?.area).toBe("tables");
+    expect(findHomes("query document")[0]?.area).toBe("language-kernel");
+    expect(findHomes("signaldb")[0]?.area).toBe("sync");
+    expect(findHomes("collection storage")[0]?.area).toBe("sync");
     expect(findHomes("tables store")[0]?.area).toBe("tables");
     expect(findHomes("relational")[0]?.area).toBe("tables");
     expect(findHomes("sql")[0]?.area).toBe("tables");
