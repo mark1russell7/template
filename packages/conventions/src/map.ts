@@ -226,6 +226,17 @@ export const HOMES: readonly Home[] = [
     note: "The package @procedures/people is planned in mark1russell7/client. The rights of each person go to the area access. The OAuth 2.0 client-credentials tokens of a call to the API of others stay in polite-crawler. A site keeps only its sign-in page.",
   },
   {
+    area: "datastores",
+    title: "Datastores and their catalogs",
+    covers: "the catalog of a store as data (tables, columns and links with stable ids), the typed changes of a catalog, the adapter contract with its capability list, the contract tests, the planner that splits a query between a store and the core, and the adapters of SQLite, document stores and graph stores",
+    packages: [],
+    repo: "mark1russell7/client",
+    pending: ["@procedures/datastore"],
+    state: "planned",
+    words: ["datastore", "datastores", "catalog of a store", "store catalog", "store adapter", "adapter contract", "capability list", "contract tests", "planner", "document store", "graph store", "mongo", "mongodb"],
+    note: "The package @procedures/datastore is planned in mark1russell7/client. The query document and the versions are in coeval (entries /query and /versions). The collections are in @procedures/collections, and their storages and sync in the area sync. The settings, transactions and migrations of SQLite stay in @mark1russell7/sqlite. The kinds are an add-on of the ontology. Do not grow a local schema registry.",
+  },
+  {
     area: "tables",
     title: "The store of tables, and queries over it",
     covers: "tables as data: a catalog of tables with typed columns (with units), keys, the workspace of each row and the source of each row (the commit, the run, the time); the rows in a standard SQL engine (SQLite first, DuckDB later), not an engine of ours; the procedures tables.list, tables.read, tables.query and tables.change, with the store adapter as a parameter; a query is a query/1 document of coeval, compiled to SQL, with the reference evaluator of coeval as the oracle of a differential test; derived columns as vex formulas; a stored query with its result as the record of a decision",
