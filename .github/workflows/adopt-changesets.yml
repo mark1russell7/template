@@ -2,9 +2,10 @@
 # changesets-config, which fails from 2026-12-14). The owner or a session starts it by hand. The job targets lists the
 # repositories of each owner that have .github/workflows/release.yml, and no .changeset/config.json or no @changesets/cli
 # in the root package.json (the version job then fails: "Command changeset not found", guidebook 11-30). The job adopt opens
-# one pull request in each: the fix of the rule writes .changeset/config.json, pnpm adds @changesets/cli to the root
-# devDependencies, and an empty changeset tells the check that the pull request changes no published code. A repository
-# that publishes no package gets no pull request, because the fix then writes nothing.
+# one pull request in each: pnpm adds @changesets/cli to the root devDependencies, then the fix of the rule writes
+# .changeset/config.json, and an empty changeset tells the check that the pull request changes no published code. The CLI
+# comes first, because the fix writes the config only when the root has the CLI (conventions#549). A repository that
+# publishes no package gets no pull request, because the check of the rule then skips it.
 #
 # The pull requests come from the version App (the variable VERSION_PR_APP_ID and the secret VERSION_PR_APP_KEY), so
 # their checks start at once. The App must be installed on the repositories of each owner. A dry run (the default)
@@ -35,7 +36,7 @@ concurrency:
 
 env:
   OWNERS: "mark1russell7 metrograph-labs"
-  CONVENTIONS: "@mark1russell7/conventions@0.57.5"
+  CONVENTIONS: "@mark1russell7/conventions@0.68.2"
   CHANGESETS_CLI: "@changesets/cli@^3.1.0"
 
 jobs:
@@ -133,18 +134,33 @@ jobs:
         with:
           node-version: 26
       - id: change
-        name: Write the config, the CLI and an empty changeset
+        name: Write the CLI, the config and an empty changeset
         working-directory: target
         run: |
           set -euo pipefail
-          npx --yes "$CONVENTIONS" fix --rule changesets-config
-          if [ ! -f .changeset/config.json ]; then
-            echo "The fix wrote no .changeset/config.json: the repository publishes no package." >> "$GITHUB_STEP_SUMMARY"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # The check of the rule tells if the repository needs the change. It exits 1 on a break, so its code does not count here.
+          npx --yes "$CONVENTIONS" check --json --rule changesets-config > "$RUNNER_TEMP/changesets-config.json" || true
+          status=$(node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).rules?.[0]; console.log(r ? r.status : "none")' "$RUNNER_TEMP/changesets-config.json")
+          case "$status" in
+            skipped|off)
+              echo "The rule changesets-config does not apply ($status): the repository publishes no package." >> "$GITHUB_STEP_SUMMARY"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+            pass)
+              echo "The rule changesets-config passes: the repository uses Changesets already." >> "$GITHUB_STEP_SUMMARY"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+            break|warn) ;;
+            *) echo "::error::The check of the rule changesets-config gave the status $status." ; exit 1 ;;
+          esac
+          # The CLI comes first: the fix writes .changeset/config.json only when the root has the CLI (conventions#549).
           if [ -f pnpm-workspace.yaml ]; then root=-w; else root=; fi
           pnpm add -D $root "$CHANGESETS_CLI" --ignore-scripts
+          npx --yes "$CONVENTIONS" fix --rule changesets-config
+          if [ ! -f .changeset/config.json ]; then
+            echo "::error::The fix of the rule changesets-config wrote no .changeset/config.json, with @changesets/cli in the root."
+            exit 1
+          fi
           # An empty changeset with an empty front matter. `changeset add --empty` of @changesets/cli 3 writes the YAML map
           # "{}", and the changeset check of a template commit before 11-29 cannot read it.
           printf -- '---\n---\n\nThe adoption of Changesets: no release.\n' > .changeset/adopt-changesets.md
