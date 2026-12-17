@@ -1,16 +1,24 @@
 // Tests install.ts of the action setup-playwright: the inputs, the order of the steps, the two values of packages,
-// the stop of a try at its limit and the start check. The process work is fake: no test starts a process.
+// the stop of a try at its limit, the start check and a runner with no passwordless sudo. The process work is fake,
+// except in the tests of the command line.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import { parse } from "yaml";
 import {
   aptSourceProblem,
   browserArguments,
+  DPKG_FORMAT,
+  dryRunPackages,
   FIRST_VERSION_OF_HOST,
   hostOf,
   hostProblem,
   install,
+  missingPackages,
   parseProcesses,
   processTree,
   readInputs,
@@ -18,6 +26,7 @@ import {
   stopTree,
   type Inputs,
   type ProcessRow,
+  type ReadResult,
   type RunResult,
   type System,
   type Work,
@@ -38,6 +47,7 @@ const env = (change: Record<string, string> = {}): Record<string, string> => ({
 interface Fake {
   readonly work: Work;
   readonly runs: Array<{ command: string; limitMs: number }>;
+  readonly reads: string[];
   readonly lines: string[];
   repairs: number;
   readonly starts: string[];
@@ -46,11 +56,12 @@ interface Fake {
 /** A fake of the process work. `results` gives the results of each step in order, and the last one repeats. */
 function fake(
   results: Record<string, readonly RunResult[]>,
-  options: { repair?: boolean; starts?: boolean; platform?: NodeJS.Platform; origins?: readonly string[] } = {},
+  options: { repair?: boolean; starts?: boolean; platform?: NodeJS.Platform; origins?: readonly string[]; reads?: readonly ReadResult[] } = {},
 ): Fake {
   const count = new Map<string, number>();
   const state: Fake = {
     runs: [],
+    reads: [],
     lines: [],
     repairs: 0,
     starts: [],
@@ -62,6 +73,12 @@ function fake(
         const i = count.get(step) ?? 0;
         count.set(step, i + 1);
         return list[Math.min(i, list.length - 1)] ?? { code: 0, stopped: false };
+      },
+      read: (command) => {
+        state.reads.push(command.join(" "));
+        const result = options.reads?.[state.reads.length - 1];
+        assert.ok(result !== undefined, `an unexpected read: ${command.join(" ")}`);
+        return result;
       },
       repair: async () => {
         state.repairs += 1;
@@ -95,7 +112,14 @@ describe("setup-playwright: the inputs", () => {
       attempts: 2,
       packages: "best-effort",
       bestEffortMinutes: 5,
+      sudo: true,
     });
+  });
+
+  it("reads a runner with no sudo only from the value false", () => {
+    assert.equal(inputs({ SUDO: "false" }).sudo, false);
+    // Empty: the probe does not run on macOS and Windows.
+    for (const value of ["true", ""]) assert.equal(inputs({ SUDO: value }).sudo, true);
   });
 
   it("refuses an unknown value of packages", () => {
@@ -302,6 +326,230 @@ describe("setup-playwright: best-effort", () => {
     const f = fake({ "install-deps": [failed] });
     await install(inputs({ PACKAGES: "best-effort", BROWSERS: "chromium ffmpeg" }), f.work);
     assert.deepEqual(f.starts, ["chromium: --browser chromium"]);
+  });
+});
+
+// The output of "playwright-core install-deps --dry-run chromium" of Playwright 1.65.2 on Debian 13 (2026-12-17). Its
+// exit code was 1.
+const DRY_RUN_MISSING = `Missing system dependencies (29):
+  fonts-freefont-ttf
+  fonts-ipafont-gothic
+  fonts-tlwg-loma-otf
+  fonts-unifont
+  fonts-wqy-zenhei
+  libfontenc1
+  libgl1
+  libgl1-mesa-dri
+  libglvnd0
+  libglx-mesa0
+  libglx0
+  libice6
+  libsm6
+  libunwind8
+  libxaw7
+  libxcb-glx0
+  libxfont2
+  libxkbfile1
+  libxmu6
+  libxpm4
+  libxt6t64
+  libxxf86vm1
+  x11-common
+  x11-xkb-utils
+  xfonts-encodings
+  xfonts-scalable
+  xfonts-utils
+  xserver-common
+  xvfb
+`;
+
+// The form of an older Playwright, which writes its install command and exits 0. It is written by hand.
+const DRY_RUN_COMMAND = 'sudo -- sh -c "apt-get update&& apt-get install -y --no-install-recommends libasound2t64 libnss3 xvfb"\n';
+
+const DRY_RUN_INSTALLED = "All system dependencies are installed.\n";
+
+/** This function gives the output of dpkg-query for the packages of `states`: a name and its status. */
+const dpkg = (states: Record<string, string>): string =>
+  Object.entries(states).map(([name, status]) => `${name}\tamd64\t${status}\n`).join("");
+const OK = "install ok installed";
+
+describe("setup-playwright: the names of the system packages", () => {
+  it("reads each name of the real output of the pinned Playwright", () => {
+    const names = dryRunPackages(DRY_RUN_MISSING);
+    assert.equal(names?.length, 29);
+    assert.equal(names[0], "fonts-freefont-ttf");
+    assert.equal(names[7], "libgl1-mesa-dri");
+    assert.equal(names[28], "xvfb");
+  });
+
+  it("gives no name when each package is installed", () => {
+    assert.deepEqual(dryRunPackages(DRY_RUN_INSTALLED), []);
+  });
+
+  it("reads the names from the install command of an older Playwright, with and without sudo", () => {
+    const names = ["libasound2t64", "libnss3", "xvfb"];
+    assert.deepEqual(dryRunPackages(DRY_RUN_COMMAND), names);
+    assert.deepEqual(dryRunPackages("sh -c apt-get update&& apt-get install -y --no-install-recommends libasound2t64 libnss3 xvfb"), names);
+  });
+
+  it("gives undefined, not an empty list, for an output that it does not know", () => {
+    for (const output of [
+      "",
+      "Cannot install dependencies for ubuntu99.04-x64 with Playwright 1.65.2!",
+      // fewer names than the heading tells
+      "Missing system dependencies (2):\n  xvfb\n",
+      "Missing system dependencies (1):\n  --force\n",
+      "apt-get install -y --no-install-recommends",
+      "apt-get install -y $(list)",
+    ]) {
+      assert.equal(dryRunPackages(output), undefined, output);
+    }
+  });
+
+  it("gives the packages that dpkg does not have in an installed state", () => {
+    const output = dpkg({ a: OK, held: "hold ok installed", removed: "deinstall ok config-files", half: "install ok half-configured" });
+    assert.deepEqual(missingPackages(["a", "held", "removed", "half", "unknown"], output), ["removed", "half", "unknown"]);
+    assert.deepEqual(missingPackages(["a:amd64", "a:i386"], output), ["a:i386"]);
+    assert.deepEqual(missingPackages(["a"], ""), ["a"]);
+  });
+});
+
+describe("setup-playwright: a runner with no passwordless sudo", () => {
+  const read = (stdout: string, code = 0, stderr = ""): ReadResult => ({ code, stdout, stderr });
+  /** A command that did not start or reached its limit. */
+  const noStart = (stderr: string): ReadResult => ({ code: undefined, stdout: "", stderr });
+  const noSudo = (change: Record<string, string> = {}): Inputs => inputs({ SUDO: "false", ...change });
+  const each = dpkg({ libasound2t64: OK, libnss3: OK, xvfb: OK });
+  const noXvfb = dpkg({ libasound2t64: OK, libnss3: OK });
+
+  for (const packages of ["required", "best-effort"]) {
+    it(`gives installed with no install-deps when dpkg has each package, with ${packages}`, async () => {
+      const f = fake({}, { reads: [read(DRY_RUN_COMMAND), read(each)] });
+      assert.deepEqual(await install(noSudo({ PACKAGES: packages }), f.work), { code: 0, packages: "installed", cause: "" });
+      assert.deepEqual(f.runs.map((r) => r.command), ["npx playwright install chromium"]);
+      assert.deepEqual(f.reads, ["npx playwright install-deps --dry-run chromium", `dpkg-query -W -f=${DPKG_FORMAT} libasound2t64 libnss3 xvfb`]);
+      assert.deepEqual(f.starts, []);
+    });
+  }
+
+  it("gives installed when Playwright finds each package installed, with no read of dpkg", async () => {
+    const f = fake({}, { reads: [read(DRY_RUN_INSTALLED)] });
+    assert.deepEqual(await install(noSudo(), f.work), { code: 0, packages: "installed", cause: "" });
+    assert.equal(f.reads.length, 1);
+  });
+
+  it("gives installed when the list of Playwright has only installed packages that apt can upgrade", async () => {
+    const f = fake({}, { reads: [read("Missing system dependencies (1):\n  libnss3\n", 1), read(dpkg({ libnss3: OK }))] });
+    assert.deepEqual(await install(noSudo(), f.work), { code: 0, packages: "installed", cause: "" });
+  });
+
+  it("fails required when a package is missing, and names it and the cause", async () => {
+    const f = fake({}, { reads: [read(DRY_RUN_COMMAND), read(noXvfb, 1, "dpkg-query: no packages found matching xvfb")] });
+    assert.deepEqual(await install(noSudo(), f.work), { code: 1 });
+    assert.equal(
+      f.lines.at(-1),
+      "::error::The system packages of the browsers are not ready: the runner has no passwordless sudo, and these packages are missing: xvfb. Add the packages to the image of the runner, or give its user passwordless sudo.",
+    );
+    assert.deepEqual(f.starts, []);
+    assert.ok(!f.runs.some((r) => r.command.includes("install-deps")));
+  });
+
+  it("gives missing with the cause no-sudo with best-effort, when each browser starts", async () => {
+    const f = fake({}, { reads: [read(DRY_RUN_COMMAND), read(noXvfb, 1)] });
+    assert.deepEqual(await install(noSudo({ PACKAGES: "best-effort" }), f.work), { code: 0, packages: "missing", cause: "no-sudo" });
+    assert.deepEqual(f.starts, ["chromium: --browser chromium"]);
+    assert.match(f.lines.at(-1) ?? "", /^::warning::.* these packages are missing: xvfb\. Each browser starts/);
+    assert.equal(f.repairs, 0);
+  });
+
+  it("fails best-effort when a package is missing and a browser does not start", async () => {
+    const f = fake({}, { reads: [read(DRY_RUN_COMMAND), read(noXvfb, 1)], starts: false });
+    assert.deepEqual(await install(noSudo({ PACKAGES: "best-effort" }), f.work), { code: 1 });
+  });
+
+  it("does not give installed when a read fails", async () => {
+    for (const reads of [
+      [read("", 1, "Error: 'apt-get install -s' exited with code 100:\nE: Unable to locate package xvfb")],
+      [noStart("spawnSync npx ETIMEDOUT")],
+      [read(DRY_RUN_COMMAND), read("", 2, "dpkg-query: error: the database is broken")],
+      [read(DRY_RUN_COMMAND), noStart("spawnSync dpkg-query ENOENT")],
+    ]) {
+      const f = fake({}, { reads });
+      assert.deepEqual(await install(noSudo(), f.work), { code: 1 });
+      assert.match(f.lines.at(-1) ?? "", /^::error::.*no passwordless sudo, and ".*" (gave no list \(exit code \d\)|did not start or took more than 120 seconds)\./);
+      assert.ok(f.lines.some((line) => line.includes(reads.at(-1)!.stderr)), "the log has the output of the failed read");
+      const soft = fake({}, { reads });
+      assert.deepEqual(await install(noSudo({ PACKAGES: "best-effort" }), soft.work), { code: 0, packages: "missing", cause: "no-sudo" });
+    }
+  });
+
+  it("changes nothing on macOS and Windows", async () => {
+    for (const platform of ["darwin", "win32"] as const) {
+      const f = fake({}, { platform });
+      await install(noSudo(), f.work);
+      assert.deepEqual(f.reads, []);
+      assert.equal(f.runs.at(-1)?.command, "npx playwright install-deps chromium");
+    }
+  });
+
+  it("writes the outputs from real processes", { skip: process.platform !== "linux" }, () => {
+    const folder = mkdtempSync(join(tmpdir(), "setup-playwright-test-"));
+    try {
+      const output = join(folder, "output");
+      const cli = join(folder, "cli.sh");
+      writeFileSync(cli, `printf '%s' '${DRY_RUN_COMMAND}'\n`);
+      const run = (installed: string) => {
+        writeFileSync(join(folder, "dpkg-query"), `#!/bin/sh\nprintf '%s' '${installed}'\n`);
+        chmodSync(join(folder, "dpkg-query"), 0o755);
+        writeFileSync(output, "");
+        const script = fileURLToPath(new URL("./setup-playwright/install.ts", import.meta.url));
+        const PATH = `${folder}${delimiter}${process.env["PATH"] ?? ""}`;
+        const result = spawnSync(process.execPath, [script, "install"], {
+          encoding: "utf8",
+          env: { ...process.env, ...env({ COMMAND: `sh ${cli}`, HIT: "true", SUDO: "false" }), PATH, GITHUB_OUTPUT: output },
+        });
+        return { status: result.status, stdout: result.stdout, output: readFileSync(output, "utf8") };
+      };
+      const passes = run(each);
+      assert.equal(passes.status, 0, passes.stdout);
+      assert.equal(passes.output, "packages=installed\npackages-cause=\n");
+      const fails = run(noXvfb);
+      assert.equal(fails.status, 1);
+      assert.match(fails.stdout, /^::error::.*these packages are missing: xvfb\./m);
+      assert.equal(fails.output, "");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("setup-playwright: the steps of action.yml", () => {
+  interface Step {
+    readonly id?: string;
+    readonly name?: string;
+    readonly if?: string;
+    readonly run?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly with?: Readonly<Record<string, string>>;
+  }
+  const action = parse(readFileSync(new URL("./setup-playwright/action.yml", import.meta.url), "utf8")) as { runs: { steps: Step[] } };
+  const steps = action.runs.steps;
+  const code = (step: Step): string => (step.run ?? "").replace(/^\s*#.*$/gm, "");
+
+  it("starts sudo only after the probe, and only in steps that the probe can skip", () => {
+    const probe = steps.findIndex((step) => step.id === "sudo");
+    assert.match(code(steps[probe]!), /sudo -n true/);
+    const users = steps.filter((step) => step.id !== "sudo" && /\bsudo\b/.test(code(step)));
+    assert.equal(users.length, 4);
+    for (const step of users) {
+      assert.ok(steps.indexOf(step) > probe, step.name);
+      assert.match(step.if ?? "", /runner\.os == 'Linux' && steps\.sudo\.outputs\.sudo != 'false'$/, step.name);
+    }
+  });
+
+  it("gives the probe to install.ts, and a cache key of its own to a runner with no sudo", () => {
+    assert.equal(steps.find((step) => step.id === "install")?.env?.["SUDO"], "${{ steps.sudo.outputs.sudo }}");
+    assert.ok(steps.find((step) => step.id === "cache")?.with?.["key"]?.endsWith("${{ steps.sudo.outputs.sudo == 'false' && '-no-sudo' || '' }}"));
   });
 });
 

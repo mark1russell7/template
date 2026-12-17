@@ -3,7 +3,8 @@ description: >-
   Installs the Playwright browsers and their system packages from a cache, with a time limit and one more try, so
   that a slow package mirror or a hung download does not hold the job until its timeout. With packages
   "best-effort", the system packages get one try with a time limit, and a failed try does not fail the step when
-  each browser starts. The step needs Node.js 22.18 or later.
+  each browser starts. On a Linux runner with no passwordless sudo, the step installs no system package. It checks
+  that each one is installed. The step needs Node.js 22.18 or later.
 inputs:
   browsers:
     description: The browsers, separated by spaces (for example "chromium firefox webkit").
@@ -29,7 +30,9 @@ inputs:
       "required": the system packages get the tries of attempts and timeout-minutes, and a failure of the last try
       fails the step. "best-effort": the system packages get one try of best-effort-minutes. When that try fails or
       reaches its limit, the step starts each browser. When each browser starts, the step warns, sets the output
-      packages to "missing" and passes. When a browser does not start, the step fails.
+      packages to "missing" and passes. When a browser does not start, the step fails. With no passwordless sudo
+      (Linux), the step reads the system packages with dpkg-query in place of the tries. When one is missing,
+      "required" fails and names it, and "best-effort" starts each browser.
     default: required
   best-effort-minutes:
     description: >-
@@ -46,12 +49,13 @@ outputs:
   packages:
     description: >-
       "installed" when the system packages are installed, "missing" when the input packages is "best-effort" and they
-      are not. A job that needs the fonts (a pixel comparison, a text measure) can refuse "missing".
+      are not. With no passwordless sudo, "installed" tells that the image of the runner has each package. A job that
+      needs the fonts (a pixel comparison, a text measure) can refuse "missing".
     value: ${{ steps.install.outputs.packages }}
   packages-cause:
     description: >-
-      Empty with "installed". With "missing": "failed" when the try of the system packages ended with an error, and
-      "time-limit" when it reached best-effort-minutes.
+      Empty with "installed". With "missing": "failed" when the try of the system packages ended with an error,
+      "time-limit" when it reached best-effort-minutes, and "no-sudo" when the runner has no passwordless sudo.
     value: ${{ steps.install.outputs.packages-cause }}
 runs:
   using: composite
@@ -85,8 +89,18 @@ runs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "browsers=$(echo $BROWSERS | tr ' ' '-')" >> "$GITHUB_OUTPUT"
         echo "image=${ImageOS:-$RUNNER_OS}" >> "$GITHUB_OUTPUT"
-    - name: Keep the downloaded system packages for the cache
+    - id: sudo
+      name: Check that sudo needs no password
       if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        # A self-hosted runner can have a user with no passwordless sudo. Then each step with sudo is skipped, and
+        # install.ts checks the system packages of the image in place of an install.
+        if sudo -n true 2> /dev/null; then sudo=true; else sudo=false; fi
+        echo "passwordless sudo: $sudo"
+        echo "sudo=$sudo" >> "$GITHUB_OUTPUT"
+    - name: Keep the downloaded system packages for the cache
+      if: runner.os == 'Linux' && steps.sudo.outputs.sudo != 'false'
       shell: bash
       run: |
         # apt keeps its .deb files in a folder that the cache can write, and waits for the dpkg lock in place of a
@@ -100,7 +114,7 @@ runs:
           'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99-setup-playwright > /dev/null
         sudo rm -f /etc/apt/apt.conf.d/docker-clean
     - name: Check that apt has an Ubuntu archive
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && steps.sudo.outputs.sudo != 'false'
       shell: bash
       env:
         # An Ubuntu source names an Ubuntu archive, the mirror list of the runner (mirror+file:) or the Ubuntu keyring.
@@ -129,7 +143,7 @@ runs:
           "$uri" "$VERSION_CODENAME" "$VERSION_CODENAME" "$keyring" "$security" "$VERSION_CODENAME" "$keyring" \
           | sudo tee /etc/apt/sources.list.d/setup-playwright-ubuntu.sources > /dev/null
     - name: Set aside the apt sources that the browsers do not need
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && steps.sudo.outputs.sudo != 'false'
       shell: bash
       env:
         UBUNTU_SOURCE: '(archive|ports|security)\.ubuntu\.com|mirror\+file:|ubuntu-archive-keyring'
@@ -152,6 +166,7 @@ runs:
     # the browsers and no .deb files would stay under its key, and each later run would download the packages again.
     # A stalled download of the cache ends after 3 minutes (the default is 10). Then the step installs the browsers.
     # One run stalled at 41.3 % and held the job until its time limit.
+    # A run with no sudo has no .deb files, so its cache has a key of its own.
     - id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       env:
@@ -160,7 +175,7 @@ runs:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/apt-archives/*.deb
-        key: playwright-${{ runner.os }}-${{ steps.version.outputs.image }}-${{ steps.version.outputs.version }}-${{ steps.version.outputs.browsers }}
+        key: playwright-${{ runner.os }}-${{ steps.version.outputs.image }}-${{ steps.version.outputs.version }}-${{ steps.version.outputs.browsers }}${{ steps.sudo.outputs.sudo == 'false' && '-no-sudo' || '' }}
     - id: install
       name: Install the browsers, then their system packages
       shell: bash
@@ -169,6 +184,7 @@ runs:
         COMMAND: ${{ inputs.command }}
         BROWSERS: ${{ inputs.browsers }}
         HIT: ${{ steps.cache.outputs.cache-hit }}
+        SUDO: ${{ steps.sudo.outputs.sudo }}
         MINUTES: ${{ inputs.timeout-minutes }}
         ATTEMPTS: ${{ inputs.attempts }}
         PACKAGES: ${{ inputs.packages }}
@@ -176,7 +192,7 @@ runs:
         SCRIPT: ${{ github.action_path }}/install.ts
       run: node "$SCRIPT" install
     - name: Put back the apt sources that were set aside
-      if: always() && runner.os == 'Linux'
+      if: always() && runner.os == 'Linux' && steps.sudo.outputs.sudo != 'false'
       shell: bash
       run: |
         aside=/etc/apt/setup-playwright-aside
