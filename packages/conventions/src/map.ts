@@ -155,11 +155,11 @@ export const HOMES: readonly Home[] = [
   {
     area: "service",
     title: "Services and servers",
-    covers: "a service declared as data, its lifecycle and checks, jittered loops, backoff and retries, and concurrency on the clock of algebra: channels, select, tickers, time-outs, worker pools, pipelines, fan-in and fan-out (service); the HTTP, WebSocket and MCP host of procedures (peer)",
+    covers: "a service declared as data, its lifecycle and checks, jittered loops, backoff and retries, and concurrency on the clock of algebra: channels, select, tickers, time-outs, worker pools, pipelines, fan-in and fan-out (service); the arbiter of a level as data (local, dedicated or elected): one writer of a log, with an epoch for each new writer (entry /authority of service, planned); the HTTP, WebSocket and MCP host of procedures (peer)",
     packages: ["@mark1russell7/service", "@procedures/peer"],
     repo: "mark1russell7/systems",
     state: "published",
-    words: ["server", "http server", "lifecycle", "shutdown", "health", "loop", "backoff", "retry", "jitter", "websocket", "channel", "select", "ticker", "worker pool", "pipeline", "fan-in", "fan-out", "concurrency"],
+    words: ["server", "http server", "lifecycle", "shutdown", "health", "loop", "backoff", "retry", "jitter", "websocket", "channel", "select", "ticker", "worker pool", "pipeline", "fan-in", "fan-out", "concurrency", "arbiter", "single writer", "epoch", "fencing token", "leader election"],
     signatures: ["exponentialBackoff", "backoffDelay", "withRetry", "retryWithBackoff", "withJitter"],
     note: "A server package is made with the template preset service. @procedures/peer is in mark1russell7/client.",
   },

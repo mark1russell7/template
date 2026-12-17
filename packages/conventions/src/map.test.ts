@@ -87,6 +87,11 @@ describe("the search", () => {
     expect(findHomes("event emitter")[0]?.area).toBe("data-structures");
     expect(findHomes("worker pool")[0]?.area).toBe("service");
     expect(findHomes("channel")[0]?.area).toBe("service");
+    expect(findHomes("arbiter")[0]?.area).toBe("service");
+    expect(findHomes("fencing token")[0]?.area).toBe("service");
+    expect(findHomes("leader election")[0]?.area).toBe("service");
+    // The row of headroom keeps the word lease: an arbiter gives leases, but it does not own them.
+    expect(findHomes("lease")[0]?.area).not.toBe("service");
     expect(findHomes("baggage")[0]?.area).toBe("browser-monitoring");
     expect(findHomes("strategy grammar")[0]?.area).toBe("strategy-space");
     expect(findHomes("strategy combinator")[0]?.area).toBe("strategy-space");
