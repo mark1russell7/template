@@ -6,15 +6,19 @@
 //   node install.ts install          installs, and writes the outputs packages and packages-cause to GITHUB_OUTPUT
 //
 // The inputs come from the environment: COMMAND, BROWSERS, HIT, MINUTES, ATTEMPTS, PACKAGES and BEST_EFFORT_MINUTES
-// (action.yml tells each one).
+// (action.yml tells each one). SUDO is "false" when the probe of action.yml found no passwordless sudo.
 //
 // "required": the system packages have ATTEMPTS tries of MINUTES each, and a failure of the last try fails the step.
 // "best-effort": the system packages have one try of BEST_EFFORT_MINUTES. When the try fails or reaches its limit and
 // each browser starts, the step warns and passes with packages=missing. The verdict is the result of the real
 // install inside the limit: no probe guesses it.
 //
-// The function install takes the process work (the runner, the repair, the start check, the log, the platform) as
-// arguments, so that the tests give fakes and start no process.
+// With no passwordless sudo (Linux), install-deps cannot run. The script reads the names of the system packages from
+// "install-deps --dry-run" and checks each with dpkg-query. When each one is installed, the step passes. When one is
+// missing, "required" fails and names it, and "best-effort" starts each browser.
+//
+// The function install takes the process work (the runner, the reader, the repair, the start check, the log, the
+// platform) as arguments, so that the tests give fakes and start no process.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +35,9 @@ export const REPAIR_MINUTES = 5;
 
 /** The time limit of the start of each browser, in seconds. */
 export const START_SECONDS = 120;
+
+/** The time limit of each read of the system packages with no sudo, in seconds. */
+export const READ_SECONDS = 120;
 
 /**
  * The first Playwright version that installs browsers on each runner image that older versions refuse. The key is the
@@ -87,6 +94,8 @@ export interface Inputs {
   readonly attempts: number;
   readonly packages: Mode;
   readonly bestEffortMinutes: number;
+  /** False when the runner is a Linux runner with no passwordless sudo. */
+  readonly sudo: boolean;
 }
 
 /** This function gives a positive whole number, or an error that names the input. */
@@ -114,6 +123,8 @@ export function readInputs(env: Readonly<Record<string, string | undefined>>): I
     attempts: wholeNumber("attempts", env["ATTEMPTS"]),
     packages,
     bestEffortMinutes: wholeNumber("best-effort-minutes", env["BEST_EFFORT_MINUTES"]),
+    // The probe of action.yml runs only on Linux, so an empty value is not a runner with no sudo.
+    sudo: env["SUDO"] !== "false",
   };
 }
 
@@ -125,10 +136,20 @@ export interface RunResult {
   readonly stopped: boolean;
 }
 
+/** The result of one read: the output of a command. */
+export interface ReadResult {
+  /** The exit code of the command, or `undefined` when it did not start or reached its limit. */
+  readonly code: number | undefined;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
 /** The process work of {@link install}. */
 export interface Work {
   /** This function starts the command with a time limit in milliseconds. */
   readonly run: (command: readonly string[], limitMs: number) => Promise<RunResult>;
+  /** This function starts the command with a time limit in milliseconds, and gives its output. */
+  readonly read: (command: readonly string[], limitMs: number) => ReadResult;
   /** This function repairs the package database (Linux), with its own time limit, and gives true when it passed. */
   readonly repair: () => Promise<boolean>;
   /** This function starts the browser `name` with the arguments `args` of the CLI, and gives true when it started. */
@@ -166,14 +187,67 @@ export function aptSourceProblem(origins: readonly string[]): string | undefined
   );
 }
 
+/** The name of a Debian package, with or without its architecture. */
+const PACKAGE_NAME = /^[a-z0-9][a-z0-9+.-]*(:[a-z0-9-]+)?$/;
+
+/**
+ * This function reads the names of the system packages from the output of `playwright install-deps --dry-run`. It
+ * gives `undefined` when the output has no known form, so that an unknown form is not an empty list. The known forms:
+ *
+ * - "All system dependencies are installed." gives no name.
+ * - "Missing system dependencies (2):" has one name on each line after it. Playwright takes these names from
+ *   `apt-get install -s`, so the list also has each installed package that apt can upgrade.
+ * - An older Playwright writes its install command, `sudo -- sh -c "apt-get update&& apt-get install -y ..."`. This
+ *   line has each package of the browsers, also the installed ones.
+ */
+export function dryRunPackages(output: string): readonly string[] | undefined {
+  const lines = output.split(/\r?\n/);
+  if (lines.some((line) => /^All system dependencies are installed\.?$/.test(line.trim()))) return [];
+  for (const [i, line] of lines.entries()) {
+    const heading = /^Missing system dependencies \((\d+)\):$/.exec(line.trim());
+    if (heading !== null) {
+      const names: string[] = [];
+      for (const next of lines.slice(i + 1)) {
+        const name = /^\s+(\S+)$/.exec(next)?.[1];
+        if (name === undefined || !PACKAGE_NAME.test(name)) break;
+        names.push(name);
+      }
+      return names.length === Number(heading[1]) ? names : undefined;
+    }
+    const command = /\bapt-get install ([^&;|"']+)/.exec(line);
+    if (command !== null) {
+      const names = command[1]!.trim().split(/\s+/).filter((word) => !word.startsWith("-"));
+      return names.length > 0 && names.every((name) => PACKAGE_NAME.test(name)) ? names : undefined;
+    }
+  }
+  return undefined;
+}
+
+/** The fields of each package that {@link missingPackages} reads, as a format of `dpkg-query -W`. */
+export const DPKG_FORMAT = "${Package}\t${Architecture}\t${Status}\n";
+
+/**
+ * This function gives the names of `names` that are not installed, from the output of `dpkg-query -W` with the format
+ * {@link DPKG_FORMAT}. A package on hold is installed. A removed package with files of its configuration is not.
+ */
+export function missingPackages(names: readonly string[], output: string): readonly string[] {
+  const installed = new Set<string>();
+  for (const line of output.split("\n")) {
+    const [name, architecture, status] = line.split("\t");
+    if (!/^(install|hold) ok installed$/.test(status?.trim() ?? "")) continue;
+    installed.add(name!).add(`${name}:${architecture}`);
+  }
+  return names.filter((name) => !installed.has(name));
+}
+
 /** The result of {@link install}. */
 export interface Outcome {
   /** The exit code of the step. */
   readonly code: 0 | 1;
   /** The output packages, when the step passes. */
   readonly packages?: "installed" | "missing";
-  /** The output packages-cause: "" with installed, "failed" or "time-limit" with missing. */
-  readonly cause?: "" | "failed" | "time-limit";
+  /** The output packages-cause: "" with installed, "failed", "time-limit" or "no-sudo" with missing. */
+  readonly cause?: "" | "failed" | "time-limit" | "no-sudo";
 }
 
 /**
@@ -191,6 +265,30 @@ export function browserArguments(name: string): readonly string[] | undefined {
 
 const minutesText = (n: number): string => `${n} minute${n === 1 ? "" : "s"}`;
 const timesText = (n: number): string => `${n} time${n === 1 ? "" : "s"}`;
+
+/**
+ * This function checks the system packages on a runner with no passwordless sudo. The command `dryRun` gives their
+ * names. It gives `undefined` when each package is installed. Else it gives the text of the problem: the missing
+ * packages, or the read that failed.
+ */
+function withoutSudo(dryRun: readonly string[], work: Work): string | undefined {
+  const noSudo = "the runner has no passwordless sudo";
+  const unread = (command: string, result: ReadResult): string => {
+    work.log(`The output of "${command}":\n${`${result.stdout}\n${result.stderr}`.trim()}`);
+    const how = result.code === undefined ? `did not start or took more than ${READ_SECONDS} seconds` : `gave no list (exit code ${result.code})`;
+    return `${noSudo}, and "${command}" ${how}`;
+  };
+  // The exit code does not tell the result: a new Playwright ends with 1 when a package is missing, an older one with 0.
+  const list = work.read(dryRun, READ_SECONDS * 1000);
+  const names = list.code === undefined ? undefined : dryRunPackages(list.stdout);
+  if (names === undefined) return unread(dryRun.join(" "), list);
+  if (names.length === 0) return undefined;
+  const status = work.read(["dpkg-query", "-W", `-f=${DPKG_FORMAT}`, ...names], READ_SECONDS * 1000);
+  // dpkg-query ends with 1 when it does not know a name. Each other code than 0 and 1 is a fault of the read.
+  if (status.code !== 0 && status.code !== 1) return unread("dpkg-query -W", status);
+  const missing = missingPackages(names, status.stdout);
+  return missing.length === 0 ? undefined : `${noSudo}, and these packages are missing: ${missing.join(", ")}`;
+}
 
 /** This function installs the browsers and their system packages with the inputs `inputs`, and gives the outcome. */
 export async function install(inputs: Inputs, work: Work): Promise<Outcome> {
@@ -237,7 +335,38 @@ export async function install(inputs: Inputs, work: Work): Promise<Outcome> {
     }
   }
 
+  // best-effort with no system packages: the step passes when each browser starts. `what` tells what failed.
+  const startsWithout = async (what: string, cause: "failed" | "time-limit" | "no-sudo"): Promise<Outcome> => {
+    let each = true;
+    for (const browser of browsers) {
+      const args = browserArguments(browser);
+      if (args === undefined) continue;
+      if (await work.starts(browser, args)) {
+        work.log(`${browser} starts.`);
+      } else {
+        work.log(`::error::${browser} does not start ("playwright screenshot ${args.join(" ")} about:blank" failed or took more than ${START_SECONDS} seconds).`);
+        each = false;
+      }
+    }
+    if (!each) {
+      work.log(`::error::The system packages are not installed (${what}), and a browser does not start.`);
+      return { code: 1 };
+    }
+    work.log(`::warning::The system packages of the browsers are not installed: ${what}. Each browser starts, but fonts and other system packages can be missing.`);
+    return { code: 0, packages: "missing", cause };
+  };
+
   const step = ["install-deps", ...browsers];
+  if (linux && !inputs.sudo) {
+    const problem = withoutSudo([...command, "install-deps", "--dry-run", ...browsers], work);
+    if (problem === undefined) {
+      work.log("The runner has no passwordless sudo. Each system package of the browsers is installed, so the step does not start install-deps.");
+      return { code: 0, packages: "installed", cause: "" };
+    }
+    if (inputs.packages === "best-effort") return startsWithout(problem, "no-sudo");
+    work.log(`::error::The system packages of the browsers are not ready: ${problem}. Add the packages to the image of the runner, or give its user passwordless sudo.`);
+    return { code: 1 };
+  }
   if (inputs.packages === "required") {
     const result = await tries(step, true);
     if (result === "broken") return { code: 1 };
@@ -254,23 +383,7 @@ export async function install(inputs: Inputs, work: Work): Promise<Outcome> {
   const cause = result.stopped ? "time-limit" : "failed";
   const what = result.stopped ? `${name(step)} took more than ${minutesText(inputs.bestEffortMinutes)}` : `${name(step)} ended with code ${result.code}`;
   if (result.stopped && !(await repaired())) return { code: 1 };
-  let each = true;
-  for (const browser of browsers) {
-    const args = browserArguments(browser);
-    if (args === undefined) continue;
-    if (await work.starts(browser, args)) {
-      work.log(`${browser} starts.`);
-    } else {
-      work.log(`::error::${browser} does not start ("playwright screenshot ${args.join(" ")} about:blank" failed or took more than ${START_SECONDS} seconds).`);
-      each = false;
-    }
-  }
-  if (!each) {
-    work.log(`::error::The system packages are not installed (${what}), and a browser does not start.`);
-    return { code: 1 };
-  }
-  work.log(`::warning::The system packages of the browsers are not installed: ${what}. Each browser starts, but fonts and other system packages can be missing.`);
-  return { code: 0, packages: "missing", cause };
+  return startsWithout(what, cause);
 }
 
 /** One process of the table of the system. The key has the start time, so that a reused process ID is a new key. */
@@ -430,6 +543,10 @@ function realWork(inputs: Inputs): Work {
   };
   return {
     run,
+    read: (command, limitMs) => {
+      const result = spawnSync(command[0]!, command.slice(1), { encoding: "utf8", timeout: limitMs, killSignal: "SIGKILL" });
+      return { code: result.status ?? undefined, stdout: result.stdout ?? "", stderr: result.error?.message ?? result.stderr ?? "" };
+    },
     repair: async () => {
       if (spawnSync("sh", ["-c", "command -v dpkg"], { stdio: "ignore" }).status !== 0) return true;
       const repair = process.getuid?.() === 0 ? ["dpkg", "--configure", "-a"] : ["sudo", "-n", "dpkg", "--configure", "-a"];
