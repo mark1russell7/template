@@ -92,6 +92,11 @@ describe("the search", () => {
     expect(findHomes("leader election")[0]?.area).toBe("service");
     // The row of headroom keeps the word lease: an arbiter gives leases, but it does not own them.
     expect(findHomes("lease")[0]?.area).not.toBe("service");
+    expect(findHomes("service graph")[0]?.area).toBe("service");
+    expect(findHomes("dependency injection")[0]?.area).toBe("service");
+    expect(findHomes("readiness")[0]?.area).toBe("service");
+    expect(findHomes("fixed rate")[0]?.area).toBe("service");
+    expect(findHomes("schedule source")[0]?.area).toBe("service");
     expect(findHomes("baggage")[0]?.area).toBe("browser-monitoring");
     expect(findHomes("strategy grammar")[0]?.area).toBe("strategy-space");
     expect(findHomes("strategy combinator")[0]?.area).toBe("strategy-space");
