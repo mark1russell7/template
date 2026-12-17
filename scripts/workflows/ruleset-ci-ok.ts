@@ -71,6 +71,8 @@ export const ACTIONS_APP = 15368;
 export const OPTIONAL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "mark1russell7/algebra": { "Bench integer OK": "a speed gate" },
   "mark1russell7/client": { "MongoDB speed OK": "a speed gate" },
+  "mark1russell7/otel-ts": { "Measure CPU OK": "a speed gate", "Measure profiles OK": "a size reading, not a gate" },
+  "mark1russell7/sqlite": { "Compare OK": "a timed comparison of stores" },
 };
 // The workflows of the template that need a setting of the repository: CI needs a ruleset, Pages needs a Pages source.
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
