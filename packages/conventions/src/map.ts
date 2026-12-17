@@ -150,7 +150,7 @@ export const HOMES: readonly Home[] = [
     state: "published",
     words: ["state machine", "timer", "timeout", "heartbeat", "failover", "detection", "clock", "test clock", "fake clock", "time zone", "local time", "quiet hours", "daylight saving", "opening hours", "opening_hours", "date", "date format", "format date", "date text", "day text", "time text", "civil date", "calendar date", "schedule", "schedules", "schedule model", "holiday", "holidays", "open windows"],
     signatures: ["dayText", "formatDate", "formatDay"],
-    note: "The npm name @mark1russell7/algebra is this package of systems, not the algebra repository. Planned: a schedule model (the open windows of a place by day, holidays and exceptions) on the entry /clock, and a parser of the OpenStreetMap opening_hours format into that model in a new entry. Planned: the parse of a cron expression and its next time in a zone, on the entry /clock. They move from @procedures/schedule, so that the schedule source of service and the cron of stored programs use one parser. Workflows read their clocks and schedules from it: the triggers and the cron of stored programs are in the area workflows.",
+    note: "The npm name @mark1russell7/algebra is this package of systems, not the algebra repository. Planned: a schedule model (the open windows of a place by day, holidays and exceptions) on the entry /clock, and a parser of the OpenStreetMap opening_hours format into that model in a new entry. Planned: the entry /cron, the parse of a cron expression and its fire times in a zone. @procedures/schedule moves its own parser to it, and the schedule source of service uses it, so that one cron parser serves all. Workflows read their clocks and schedules from it: the triggers and the cron of stored programs are in the area workflows.",
   },
   {
     area: "service",
@@ -161,7 +161,7 @@ export const HOMES: readonly Home[] = [
     state: "published",
     words: ["server", "http server", "lifecycle", "shutdown", "health", "loop", "backoff", "retry", "jitter", "websocket", "channel", "select", "ticker", "worker pool", "pipeline", "fan-in", "fan-out", "concurrency", "arbiter", "single writer", "epoch", "fencing token", "leader election", "service graph", "dependency injection", "readiness", "liveness", "start order", "fixed rate", "schedule source"],
     signatures: ["exponentialBackoff", "backoffDelay", "withRetry", "retryWithBackoff", "withJitter"],
-    note: "A server package is made with the template preset service. @procedures/peer is in mark1russell7/client. The graph check and the layers of a service graph come from the entry ./dag of collections. The timer of a service is a schedule source here: the scheduler home is for work on shared resources, and the cron parse comes from algebra (entry /clock).",
+    note: "A server package is made with the template preset service. @procedures/peer is in mark1russell7/client. The graph check and the layers of a service graph come from the entry ./dag of collections. The timer of a service is a schedule source here: the scheduler home is for work on shared resources, and the cron parse comes from algebra (entry /cron).",
   },
   {
     area: "procedures",
