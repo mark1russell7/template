@@ -12,6 +12,7 @@ type AllowedHit: build/index.d.ts#AllowedHit
 type AuditSource: build/index.d.ts#AuditSource
 type Break: build/index.d.ts#Break
 CONSOLE_LAST_DAY: build/index.d.ts#CONSOLE_LAST_DAY
+CONTEXT_START_MINOR: build/index.d.ts#CONTEXT_START_MINOR
 type CheckOptions: build/index.d.ts#CheckOptions
 type CheckResult: build/index.d.ts#CheckResult
 type CliIo: build/index.d.ts#CliIo
@@ -76,6 +77,7 @@ PRIVATE_NAMES_FILE_CONFIG: build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
 PRIVATE_NAMES_FILE_VARIABLE: build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
 PRIVATE_NAME_LIST: build/index.d.ts#PRIVATE_NAME_LIST
 PRIVATE_PATTERNS_VARIABLE: build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
+PROPAGATION_ENTRY: build/index.d.ts#PROPAGATION_ENTRY
 type PackageInfo: build/index.d.ts#PackageInfo
 type PagesCall: build/index.d.ts#PagesCall
 type ParsedConcurrency: build/index.d.ts#ParsedConcurrency
@@ -179,6 +181,7 @@ globToRegExp: build/workspace.chunk.d.ts#globToRegExp
 groupParts: build/index.d.ts#groupParts
 hasFile: build/index.d.ts#hasFile
 hasImportMetaMain: build/index.d.ts#hasImportMetaMain
+hasPropagationGate: build/index.d.ts#hasPropagationGate
 hasReleaseMode: build/index.d.ts#hasReleaseMode
 hasSummaryJob: build/index.d.ts#hasSummaryJob
 hasTests: build/index.d.ts#hasTests
@@ -302,6 +305,7 @@ runFix: build/index.d.ts#runFix
 runGit: build/index.d.ts#runGit
 runGitShow: build/index.d.ts#runGitShow
 runPrePushArgs: build/index.d.ts#runPrePushArgs
+runStartFault: build/index.d.ts#runStartFault
 runnerBudget: build/index.d.ts#runnerBudget
 runnerPeak: build/index.d.ts#runnerPeak
 runsAtOnce: build/index.d.ts#runsAtOnce
@@ -311,6 +315,7 @@ securityCallers: build/index.d.ts#securityCallers
 securityGate: build/index.d.ts#securityGate
 securityOneJob: build/index.d.ts#securityOneJob
 securityWorkflow: build/index.d.ts#securityWorkflow
+serviceContext: build/index.d.ts#serviceContext
 serviceOtel: build/index.d.ts#serviceOtel
 serviceRunMain: build/index.d.ts#serviceRunMain
 setVersions: build/index.d.ts#setVersions
@@ -328,6 +333,7 @@ skippableJobs: build/index.d.ts#skippableJobs
 sourceMain: build/index.d.ts#sourceMain
 spansOf: build/index.d.ts#spansOf
 specifiersOf: build/index.d.ts#specifiersOf
+startsContext: build/index.d.ts#startsContext
 startsOnPullRequest: build/index.d.ts#startsOnPullRequest
 startsTests: build/index.d.ts#startsTests
 summaryJob: build/index.d.ts#summaryJob
@@ -437,6 +443,9 @@ interface Break {
 
 ### build/index.d.ts#CONSOLE_LAST_DAY
 export declare const CONSOLE_LAST_DAY = "2027-01-20";
+
+### build/index.d.ts#CONTEXT_START_MINOR
+export declare const CONTEXT_START_MINOR: readonly [number, number];
 
 ### build/index.d.ts#CheckOptions
 interface CheckOptions {
@@ -742,6 +751,9 @@ export declare const PRIVATE_NAME_LIST = "the private name list";
 
 ### build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
 export declare const PRIVATE_PATTERNS_VARIABLE = "CONVENTIONS_PRIVATE_PATTERNS";
+
+### build/index.d.ts#PROPAGATION_ENTRY
+export declare const PROPAGATION_ENTRY = "@mark1russell7/rigor-testkit/propagation";
 
 ### build/index.d.ts#PackageInfo
 interface PackageInfo {
@@ -1247,6 +1259,9 @@ export declare const hasFile: (dir: string, file: string) => boolean;
 ### build/index.d.ts#hasImportMetaMain
 export declare function hasImportMetaMain(range: unknown): boolean;
 
+### build/index.d.ts#hasPropagationGate
+export declare function hasPropagationGate(text: string): boolean;
+
 ### build/index.d.ts#hasReleaseMode
 export declare function hasReleaseMode(text: string): boolean;
 
@@ -1604,6 +1619,9 @@ export declare function runGitShow(root: string, specs: readonly string[]): (str
 ### build/index.d.ts#runPrePushArgs
 export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">): number;
 
+### build/index.d.ts#runStartFault
+export declare function runStartFault(main: string, manifest: PackageInfo["manifest"]): string | undefined;
+
 ### build/index.d.ts#runnerBudget
 export declare const runnerBudget: Rule;
 
@@ -1630,6 +1648,9 @@ export declare const securityOneJob: Rule;
 
 ### build/index.d.ts#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
+
+### build/index.d.ts#serviceContext
+export declare const serviceContext: Rule;
 
 ### build/index.d.ts#serviceOtel
 export declare const serviceOtel: Rule;
@@ -1678,6 +1699,9 @@ export declare function spansOf(functions: readonly FunctionShape[], lineCount: 
 
 ### build/index.d.ts#specifiersOf
 export declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
+
+### build/index.d.ts#startsContext
+export declare function startsContext(text: string): boolean;
 
 ### build/index.d.ts#startsOnPullRequest
 export declare function startsOnPullRequest(text: string): boolean;

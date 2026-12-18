@@ -86,6 +86,7 @@ The rules come from the invariants audit of 2026-10-26 (strategy item s38). The 
 | `security-one-job` | The security scans run in one job, the check `Security OK`, with the action `security-scan` of the template. The shared workflow `reusable-security.yml` gives three scan jobs, and its caller adds a summary job. Each job asks for its own runner, so in a full queue a run waits for four runners. On 2026-11-06 each scan job of one repository waited 23 to 40 minutes. |
 | `service-run-main` | In a server package, only the entry `src/main.ts` starts the service with `run()`. A server package has a dependency on `@mark1russell7/service` and a file `src/main.ts`, as the preset `service` writes it. A source file that imports the service package and starts `run()` is a break. A file that imports only the tool entries (`/channel`, `/clock`, `/heartbeat`, `/backoff`, `/limiter`, `/rules`) is not read: their values have their own `run`, as the pool of `/channel`. `run()` owns the process, so a module that starts it cannot be imported by a test. |
 | `service-otel` | A server package has a dependency on `@mark1russell7/otel-ts`, not only a dev dependency. Its entry starts the telemetry with `startNodeTelemetry()` of `@mark1russell7/otel-ts/node`. `@mark1russell7/service` has `otel-ts` only as an optional peer. With no SDK, its spans and metrics go nowhere. The rule is a ratchet: the option `known` lists the packages that break it today, each with its tracker item. It fails from 2026-12-28. | a decision of 2026-12-07 (direction 112): each new piece of work ships as procedures, with all kinds of observability and with tests. |
+| `service-context` | A server package starts the context of `@mark1russell7/otel-ts`. Its entry calls `run()` of `@mark1russell7/service` 0.13 or later, or a source file calls `startNodeTelemetry()` or `startNodeContext()`. A test of the package calls `propagationGate()` of `@mark1russell7/rigor-testkit/propagation`. Then each span and each log record has the keys of [the context keys of each signal](#the-context-keys-of-each-signal). The preset `service` of `pnpm package add` writes the two parts. The rule is a ratchet (the option `known`). It fails from 2027-01-11. | otel-ts `docs/CONTEXT-DESIGN.md`, sections 2, 4 and 6 |
 | `otel-one-context` | No source file registers a tracer provider, a propagator or a context manager of its own: no `setGlobalTracerProvider`, `setGlobalPropagator`, `setGlobalContextManager`, `new NodeSDK` or `new NodeTracerProvider`. Only `@mark1russell7/otel-ts` registers them, and `@mark1russell7/rigor-testkit` for the capture of a test. Then the trace and the baggage cross each call of `@procedures/client`, `@procedures/peer` and `@mark1russell7/service`. Tests, fixtures, scripts, benches and examples are not sources. The rule is a ratchet (the option `known`). It fails from 2026-12-28. | direction 112 |
 | `telemetry-tested` | A package that declares procedures (the field `client.procedures`) or a server package has a test that imports `captureTelemetry` of `@mark1russell7/rigor-testkit/otel`. A test file or a file in a folder `test` counts. Thus a test reads each span, metric and log record. Fault tests (`rigor-chaos`) and mutation tests (`rigor-mutation`) stay with the test owner. The rule is a ratchet (the option `known`). It fails from 2026-12-28. | direction 112 |
 | `shared-ci` | The workflow `ci.yml` calls the shared workflow `reusable-ci.yml` of the template, and no workflow or action of the repository has the name of a shared one of the template. A `ci.yml` with its own steps, or a local copy, does not get the fixes and the new checks of the template. The template itself is not examined (option `home`). On 2026-11-07, 3 of 19 repositories of the account ran CI steps of their own. |
@@ -122,6 +123,24 @@ The rule `release-files` also needs each commit of the change. A shallow checkou
 The rule `unreleased-change` also needs the base of the change and its merge base. The CI of the template deepens the checkout of each pull request to the merge base, also on a dispatched run of a pull request. Without it, the rule shows `skip`. The rule also reads a push to the default branch: the event file gives the commit before the push and the time of the push. With `versionEachChange`, two pull requests that set the same version break only on the push. The check of the second pull request passed before the first release.
 
 A repository that collects changes and raises the version in a separate pull request keeps the default. Each pull request can then change the code with no version change.
+
+### The context keys of each signal
+
+A server package sets these keys where it knows them, with `withContext()` of `@mark1russell7/otel-ts/context`. The start of otel-ts copies each key to the signals of the table. The rule `service-context` examines the start and the gate.
+
+| Key | What it identifies | Spans | Log records | Metric points |
+| --- | --- | --- | --- | --- |
+| `enduser.id` | The person | Yes | Yes | No |
+| `session.id` | The session | Yes | Yes | No |
+| `request.id` | One request or one call of a procedure | Yes | Yes | No |
+| `record.id` | The record that the signal is about | Yes | Yes | No |
+| The trace id and the span id | The active span | Yes | Yes | No |
+
+- These keys are `COMMON_CONTEXT_KEYS` of otel-ts. Each one has many values, so a metric point with it makes one time series for each value.
+- A metric point has only keys with few values, for example the route and the status.
+- Add a key of an app with `extendContextKeys()`, and give its cardinality.
+- `request.id` is the id of a trusted caller, or else a new id. Do not trust the keys of a caller before a token check.
+- In the test, start the service outside the context of the client. A server that starts inside it gets the context without the headers, and the gate then passes with a fault.
 
 ## Configuration
 
@@ -170,6 +189,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `no-console.baseline` | `-1` (no baseline) | The count of the calls in the sources. The check fails when the count is not the baseline. |
 | `no-console.skip` | the globs of tests, fixtures, scripts, benches and examples | The files that are not sources. |
 | `service-otel.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
+| `service-context.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
 | `otel-one-context.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
 | `telemetry-tested.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
 | `follow-hash.skip` | the globs of `NOT_SOURCE` | The globs of the files that are not sources: tests, fixtures, scripts, benches and examples. |

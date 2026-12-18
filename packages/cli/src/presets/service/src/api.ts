@@ -36,8 +36,8 @@ const s = (value: number) => ({ value, unit: "s" });
 
 /**
  * This function does the work of one request in its context. `request.id` is the id of a trusted caller, or else a new
- * id. otel-ts copies it to each span and each log record of the work. At this edge, also set `enduser.id`,
- * `session.id` and `record.id` when the service knows them.
+ * id. Each span and each log record of the work gets it from otel-ts. Also set `enduser.id`, `session.id` and
+ * `record.id` here when the service knows them.
  */
 const inRequest = <T>(work: () => T): T => withContext({ "request.id": contextValue("request.id") ?? randomUUID() }, work);
 

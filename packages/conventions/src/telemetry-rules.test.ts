@@ -1,18 +1,18 @@
-// The rules of direction 112 on fixture repositories: telemetry-tested, service-otel and otel-one-context, and their
+// The rules of telemetry on fixture repositories: telemetry-tested, service-otel, service-context and otel-one-context, and their
 // ratchet (the option known). Each rule has a fixture that fails, a fixture that passes, and a known break.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { otelRegistrations, parseKnown, runChecks, type RuleResult } from "./index.ts";
+import { hasPropagationGate, otelRegistrations, parseKnown, runChecks, runStartFault, startsContext, type RuleResult } from "./index.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-telemetry-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 let fixtures = 0;
 
-/** The day of each check: after the day failsFrom of the three rules, so a break fails. */
-const TODAY = "2027-01-05";
+/** The day of each check: after the day failsFrom of the four rules, so a break fails. */
+const TODAY = "2027-01-12";
 
 const SERVER = { name: "api", dependencies: { "@mark1russell7/service": "^1.0.0", "@mark1russell7/otel-ts": "^0.16.0" } };
 const PROCEDURES = { name: "@procedures/thing", client: { procedures: "./dist/register.js" } };
@@ -88,6 +88,64 @@ describe("the rule service-otel", () => {
   it("passes a server package with the dependency, and a package with no src/main.ts", () => {
     expect(check(repository(SERVER, { "src/main.ts": MAIN }), "service-otel").status).toBe("pass");
     expect(check(repository({ name: "api", dependencies: { "@mark1russell7/service": "^1.0.0" } }, { "src/index.ts": "export {};\n" }), "service-otel").status).toBe("pass");
+  });
+});
+
+describe("the rule service-context", () => {
+  const RUNNER = { name: "api", dependencies: { "@mark1russell7/service": "^0.13.9", "@mark1russell7/otel-ts": "^0.16.9" } };
+  const RUN = 'import { declare } from "./index.ts";\nawait declare().run();\n';
+  const GATE = 'import { propagationGate } from "@mark1russell7/rigor-testkit/propagation";\nawait propagationGate({ key: "request.id", capture, transports });\n';
+  const messages = (manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string[] => check(repository(manifest, files), "service-context").breaks.map((each) => each.message);
+
+  it("passes a server package with a start and a gate: the run of service, or a call of otel-ts", () => {
+    expect(messages(RUNNER, { "src/main.ts": RUN, "src/context.test.ts": GATE })).toEqual([]);
+    const own = RUN.replace("run()", "run({ telemetry: false })");
+    expect(messages(RUNNER, { "src/main.ts": own, "src/telemetry.ts": MAIN, "test/gate.ts": GATE })).toEqual([]);
+  });
+
+  it("breaks a server package with no context start", () => {
+    const off = RUN.replace("run()", "run({\n  telemetry: false,\n})");
+    const root = repository(RUNNER, { "src/main.ts": off, "src/context.test.ts": `${MAIN}${GATE}` });
+    const result = check(root, "service-context");
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.message])).toEqual([["src/main.ts", "api is a server package with no context start: run() has the option telemetry: false."]]);
+  });
+
+  it("breaks a server package with no gate, also with the gate only in a source file or in a comment", () => {
+    const fault = ["api is a server package, and no test of it calls propagationGate() of @mark1russell7/rigor-testkit/propagation."];
+    expect(messages(RUNNER, { "src/main.ts": RUN, "src/gate.ts": GATE })).toEqual(fault);
+    expect(messages(RUNNER, { "src/main.ts": RUN, "src/context.test.ts": GATE.replaceAll(/^/gm, "// ") })).toEqual(fault);
+  });
+
+  it("does not examine a package that is not a server package", () => {
+    expect(messages({ name: "lib" }, { "src/index.ts": "export {};\n" })).toEqual([]);
+  });
+
+  it("tells why run() does not start the context", () => {
+    const on = (service: string, otel = true) => ({ dependencies: { "@mark1russell7/service": service, ...(otel ? { "@mark1russell7/otel-ts": "^0.16.9" } : {}) } });
+    for (const range of ["^0.13.0", "~0.14.2", "^1.0.0", "workspace:*", "workspace:^"]) expect(runStartFault(RUN, on(range)), range).toBeUndefined();
+    expect(runStartFault(RUN, on("^0.12.5"))).toBe("run() starts the context from @mark1russell7/service 0.13.0, and the range is ^0.12.5");
+    expect(runStartFault(RUN, on("^0.13.9", false))).toBe("@mark1russell7/otel-ts is not a dependency, and run() then starts nothing");
+    expect(runStartFault("// declare().run();\nexport {};\n", on("^0.13.9"))).toBe("src/main.ts has no call of run()");
+  });
+
+  it("reads a start only from a call with the import of otel-ts", () => {
+    expect(startsContext(MAIN)).toBe(true);
+    expect(startsContext(MAIN.replace("otel-ts/node", "otel-ts/node/context").replaceAll("Telemetry", "Context"))).toBe(true);
+    expect(startsContext('import { startNodeTelemetry } from "./fake.ts";\nstartNodeTelemetry();\n')).toBe(false);
+    expect(startsContext('import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";\n')).toBe(false);
+    expect(hasPropagationGate(GATE)).toBe(true);
+    expect(hasPropagationGate('import type { PropagationCapture } from "@mark1russell7/rigor-testkit/propagation";\n')).toBe(false);
+  });
+
+  it("passes the files of the preset service, so a new service holds the rule", () => {
+    const preset = (file: string): string => readFileSync(new URL(`../../cli/src/presets/service/src/${file}`, import.meta.url), "utf8");
+    expect(messages(RUNNER, { "src/main.ts": preset("main.ts"), "src/context.test.ts": preset("context.test.ts") })).toEqual([]);
+  });
+
+  it("is a ratchet with the option known", () => {
+    expect(messages(withKnown(RUNNER, "service-context", ["api TK-4"]), { "src/main.ts": RUN })).toEqual([]);
+    expect(messages(withKnown(RUNNER, "service-context", ["api TK-4"]), { "src/main.ts": RUN, "src/context.test.ts": GATE })).toEqual(["api now passes service-context. Remove its entry from service-context.known, and close TK-4."]);
   });
 });
 
