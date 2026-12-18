@@ -6,6 +6,7 @@ import {
   CONTENT_HASH_HEADER,
   contentHashes,
   FALLBACK_HEADER,
+  FINAL_STATUSES,
   MAX_FILE_BYTES,
   offlineBase,
   offlineCacheName,
@@ -133,6 +134,9 @@ interface FakeNetwork {
   fetched?: string[];
 }
 
+/** The id of the window that a navigation of the fake worker opens. A window with another id is closed. */
+const OPEN_WINDOW = "open window";
+
 /** This function starts the source of a worker in a fake worker scope, with the given caches and network. `windows`: the open windows of the scope. */
 function startWorker(source: string, stores: Map<string, FakeCache>, network: FakeNetwork, windows: readonly string[] = []) {
   const origin = "https://example.test";
@@ -167,6 +171,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
     skipWaiting: async () => void calls.push("skipWaiting"),
     clients: {
       claim: async () => void calls.push("claim"),
+      get: async (id: string) => (id === OPEN_WINDOW ? { navigate: async (to: string) => void calls.push(`navigate ${to}`) } : undefined),
       matchAll: async () => windows.map((url) => ({ url: new URL(url, origin).href, navigate: async (to: string) => void calls.push(`navigate ${to}`) })),
     },
     registration: { scope: `${origin}/site/`, unregister: async () => (calls.push("unregister"), true) },
@@ -179,10 +184,11 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   };
   /** This function sends a request to the worker. It gives the answer of the worker, or undefined when the worker does not answer. */
   const pending: Promise<unknown>[] = [];
-  const request = async (url: string, init: { method?: string; mode?: string; cache?: string } = {}): Promise<Response | undefined> => {
+  const request = async (url: string, init: { method?: string; mode?: string; cache?: string; window?: string } = {}): Promise<Response | undefined> => {
     let answer: Promise<Response> | undefined;
     listeners.get("fetch")!({
       request: { url: new URL(url, origin).href, method: init.method ?? "GET", mode: init.mode ?? "cors", cache: init.cache ?? "default" },
+      resultingClientId: init.mode === "navigate" ? (init.window ?? OPEN_WINDOW) : "",
       respondWith: (promise: Promise<Response>) => (answer = promise),
       waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
     });
@@ -336,50 +342,94 @@ describe("serviceWorkerSource", () => {
     expect(answer.headers.get(FALLBACK_HEADER)).toBeNull();
   });
 
-  it("gives the answer of the site for a page that is gone or refused, and removes the copy of a gone page only", async () => {
+  it.each(FINAL_STATUSES)("gives the answer of the site for a page with the status %i, and removes only the copy of that page", async (status) => {
     const stores = new Map<string, FakeCache>();
     const network: FakeNetwork = { on: true, served };
     const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
     await worker.lifecycle("install");
-    for (const status of [401, 403]) {
-      network.status = status;
-      expect((await worker.request("/site/notes/", { mode: "navigate" }))!.status).toBe(status);
-      await worker.settle();
-      expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(true);
-    }
-    network.status = 404;
-    const gone = (await worker.request("/site/notes/", { mode: "navigate" }))!;
-    expect(gone.status).toBe(404);
-    expect(gone.headers.get(FALLBACK_HEADER)).toBeNull();
+    network.status = status;
+    const answer = (await worker.request("/site/notes/", { mode: "navigate" }))!;
+    expect(answer.status).toBe(status);
+    expect(answer.headers.get(FALLBACK_HEADER)).toBeNull();
     await worker.settle();
-    expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(false);
-    expect(stores.get(cache)!.has("/site/index.html")).toBe(true);
-    expect(worker.calls).not.toContain("unregister");
+    expect([...stores.get(cache)!.keys()].sort()).toEqual(["/site/app.js", "/site/index.html"]);
+    // The window has the answer of the site, so the worker does not open the page again.
+    expect(worker.calls).toEqual(["skipWaiting"]);
   });
 
-  it("removes each cache of its base and its registration when the home page is gone", async () => {
+  it.each([401, 403])("does not give the copy of a page with no network after the status %i", async (status) => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), network);
+    await worker.lifecycle("install");
+    network.status = status;
+    await worker.request("/site/notes/", { mode: "navigate" });
+    await worker.settle();
+    network.on = false;
+    const offline = (await worker.request("/site/notes/", { mode: "navigate" }))!;
+    expect(await offline.text()).toBe("<h1>Home</h1>");
+    expect(offline.headers.get(FALLBACK_HEADER)).toBe("fallback");
+  });
+
+  it.each(FINAL_STATUSES)("removes each cache of its base and its registration when the home page gives the status %i", async (status) => {
     const other = `${cachePrefix("/")}0000000000000000`;
     const stores = new Map<string, FakeCache>([[other, new Map()], ["another app", new Map()]]);
     const network: FakeNetwork = { on: true, served };
     const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
     await worker.lifecycle("install");
-    network.status = 410;
-    expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(410);
+    network.status = status;
+    expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(status);
     await worker.settle();
     expect([...stores.keys()].sort()).toEqual([other, "another app"].sort());
     expect(worker.calls).toContain("unregister");
   });
 
-  it("removes the copy of a gone page also when the answer comes after the wait", async () => {
+  it.each(FINAL_STATUSES)("gives the status %i also when it comes after the wait: the window opens the page again with no copy", async (status) => {
     const stores = new Map<string, FakeCache>();
     const network: FakeNetwork = { on: true, served };
     const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), stores, network);
     await worker.lifecycle("install");
-    network.status = 404;
+    network.status = status;
     network.delayMs = 40;
-    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+    expect(await (await worker.request("/site/notes/?tab=one#part", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
     await worker.settle();
     expect(stores.get(cache)!.has("/site/notes/index.html")).toBe(false);
+    // A URL with a fragment only moves the open page, so the URL has no fragment.
+    const again = "navigate https://example.test/site/notes/?tab=one";
+    expect(worker.calls).toEqual(["skipWaiting", again]);
+    // The network is slow again. With no copy, the visit waits for the answer of the site, and the window opens no third time.
+    expect((await worker.request("/site/notes/?tab=one", { mode: "navigate" }))!.status).toBe(status);
+    await worker.settle();
+    expect(worker.calls).toEqual(["skipWaiting", again]);
+  });
+
+  it("opens the home page again after it removes its caches and its registration, when the status comes after the wait", async () => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), stores, network);
+    await worker.lifecycle("install");
+    network.status = 403;
+    network.delayMs = 40;
+    expect(await (await worker.request("/site/", { mode: "navigate" }))!.text()).toBe("<h1>Home</h1>");
+    await worker.settle();
+    expect([...stores.keys()]).toEqual([]);
+    expect(worker.calls).toEqual(["skipWaiting", "unregister", "navigate https://example.test/site/"]);
+  });
+
+  it("does not open the page again for another status after the wait, for a fetch of a page or for a closed window", async () => {
+    const network: FakeNetwork = { on: true, served: { ...served, "/site/notes/": "<h1>Notes 2</h1>" }, delayMs: 40 };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), new Map(), network);
+    await worker.lifecycle("install");
+    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes</h1>");
+    await worker.settle();
+    network.status = 503;
+    expect(await (await worker.request("/site/notes/", { mode: "navigate" }))!.text()).toBe("<h1>Notes 2</h1>");
+    await worker.settle();
+    network.status = 403;
+    expect(await (await worker.request("/site/notes/", { cache: "no-store" }))!.text()).toBe("<h1>Notes 2</h1>");
+    await worker.settle();
+    expect(await (await worker.request("/site/", { mode: "navigate", window: "closed window" }))!.text()).toBe("<h1>Home</h1>");
+    await worker.settle();
+    expect(worker.calls.filter((call) => call.startsWith("navigate"))).toEqual([]);
   });
 
   it("refuses a cache name of another base, and a wait that is not a positive number", () => {
