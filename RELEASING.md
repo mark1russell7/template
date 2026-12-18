@@ -190,7 +190,7 @@ Without the job `version`, a run in the mode `version` opens no pull request. Wi
 
 ## Only a commit on main
 
-A release publishes only a commit that is on `main`. The first step of the build job compares the commit of the run with `main`, with the GitHub compare API. The commit must be the head of `main` or an older commit of `main`. For a different commit, the step fails. Then the run publishes nothing and makes no tag.
+A release publishes only a commit that is on `main`. Before the checkout, the build job compares the commit of the run with `main`, with the GitHub compare API. The commit must be the head of `main` or an older commit of `main`. For a different commit, the step fails. Then the run publishes nothing and makes no tag.
 
 - A manual run on the branch of a pull request does not publish the code of that branch. Merge the pull request first.
 - A temporary branch `release/<version>` at a version commit of `main` is correct. Use it to publish the version of an older commit when `main` has newer changes: `gh workflow run release.yml --ref release/<version>`.
@@ -236,6 +236,15 @@ The token of a workflow cannot change workflow files. Thus GitHub refuses a tag 
 - For a version that the run published, the job fails. For a different version, the job gives a warning.
 - For each refused tag, the summary of the run shows a `gh release create` command. Start it with your own GitHub token.
 - The job `release-window` of the shared CI fails a pull request that changes a workflow file while a release is open (`CI.md`, "The release window").
+
+### A transient error of GitHub
+
+GitHub can give a short server error (HTTP 5xx) during a release. The jobs of the release start `gh` through `scripts/release/gh-retry.ts`.
+
+- HTTP 5xx, HTTP 429 and a broken connection get 3 tries. The waits are 5 seconds and 15 seconds.
+- Each other error stops at once, for example HTTP 403 or 422.
+- The log of the step shows a notice for each failed try.
+- After 3 failed tries, the job fails. Start the failed job again. The job skips each tag that exists.
 
 ### Tag rulesets
 

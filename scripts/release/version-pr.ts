@@ -30,12 +30,12 @@
 // a warning with the fix (the version App, scripts/release/version-app-setup.ts) and gives exit 0. Each other failure
 // stays a failure, for example a changeset that `changeset version` refuses.
 
-import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareWithMain, errorText, type Gh } from "./dispatch.ts";
+import { gh, sleep } from "./gh-retry.ts";
 
 /** The first line of the steps. The step finds the steps in the text by this line. */
 export const NOTE_MARK = "<!-- release-version-note -->";
@@ -83,16 +83,6 @@ export function headCheck(repository: string, sha: string, run?: Gh): HeadCheck 
   throw new Error(`The commit ${sha} is not on main (status: ${status}). The run does not change the version pull request.`);
 }
 
-/** This function starts gh and gives its output text. Its error has the error text of gh. */
-function gh(args: readonly string[]): string {
-  try {
-    return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const stderr = (error as { stderr?: unknown }).stderr;
-    throw new Error(String(stderr ?? "").trim() || errorText(error));
-  }
-}
-
 /** This function adds the steps to the text of a pull request on GitHub. It gives true when it changed the text. */
 export function addNote(repository: string, number: string, run: Gh = gh): boolean {
   const body = run(["pr", "view", number, "--repo", repository, "--json", "body", "--jq", ".body"]).replace(/\n$/u, "");
@@ -111,11 +101,6 @@ export function addNote(repository: string, number: string, run: Gh = gh): boole
 
 /** A function that waits for a number of milliseconds. */
 export type Wait = (milliseconds: number) => void;
-
-/** This function waits with no busy loop. */
-function sleep(milliseconds: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-}
 
 /** The result of the checks step: the workflows that it started, and the lines for the log. */
 export interface HeldChecks {
