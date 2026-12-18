@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.68.5
+
+### Patch Changes
+
+- af22b4d: The rows of apps and of datastores name their packages. `@procedures/apps` and `@procedures/datastore` are on npm, so each row has the state published and no pending package.
+
 ## 0.68.4
 
 ### Patch Changes
