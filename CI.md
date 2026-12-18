@@ -1145,6 +1145,10 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - An entry of `scripts/conventions-audit/exceptions.json` covers a gap of one repository. It has the repository, the reason and its last day (`until`).
 - The summary has a table of the gaps and the baselines of the rule `no-console` of each repository. The artifact `conventions-audit` has `conventions-audit.json`.
 - The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
+- The audit also runs each rule whose day `failsFrom` is in the next 14 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- The summary lists the repository, the rule, the file and the line of each break. These breaks turn the CI of the repository red on the day.
+- From 7 days before the day, such a break fails the scheduled run. An error names the repository, and GitHub sends its notice of a failed run.
+- The input `today` starts a replay. The audit takes that day as its day, and it reads the last commit of each default branch up to that day. The rules are the rules of the checkout.
 - The audit is not a gate of pull requests. To test a change, start the workflow by hand on its branch, with `strict` false.
 
 ### The compare of the import boundaries
