@@ -1,7 +1,7 @@
 // The audit of the conventions check. `conventions-audit.ts` has the rules, and its test does not start this file.
 //
 //   node scripts/conventions-audit/main.ts [--owners a,b] [--repos a,b] [--out <folder>] [--strict] [--fails-from YYYY-MM-DD]
-//     [--previous <conventions-audit.json>] [--console-fails-from YYYY-MM-DD]
+//     [--previous <conventions-audit.json>] [--console-fails-from YYYY-MM-DD] [--today YYYY-MM-DD]
 //
 // For each public repository of the owners (default: each owner of the package conventions) that is not archived (or each
 // one of --repos), the script reads the root package.json and the workflow files of the default branch. A fork is out of
@@ -10,11 +10,16 @@
 // For each repository with a package.json, the script also unpacks the tarball of the default branch into a temporary
 // folder and counts the console calls in its sources, with the functions of the rule no-console. --previous is the report
 // of the last run: the script compares each count with it. A missing file is a first count.
+// In the same folder, the script runs each rule of this checkout whose day `failsFrom` is in the next 14 days
+// (`upcoming.ts`), and the summary lists the repository, the rule, the file and the line of each break.
+// --today is a replay: the script takes that day as the day of the audit, and it reads the last commit of the default
+// branch of each repository up to the end of that day (UTC). The rules are the rules of this checkout.
 // The script writes conventions-audit.json and the summary into --out, and an annotation for each gap and each rise.
 // With --strict, exit code 1 tells that the script could not read a repository (a no-read is never a pass), or that a
 // repository has a gap with no exception on or after the day --fails-from. Before that day, a gap gives a warning. An
 // empty --fails-from fails at once. A rise of the console calls with no baseline fails from the day --console-fails-from.
-// With no such day, a rise gives a warning. Without --strict, the audit is a report, and only a wrong command line or a
+// With no such day, a rise gives a warning. A break of a rule fails from 7 days before the day `failsFrom` of the rule.
+// Before that, it gives a warning. Without --strict, the audit is a report, and only a wrong command line or a
 // wrong exceptions.json fails (exit code 2).
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +30,8 @@ import { parseArgs } from "node:util";
 import { ownersOf } from "../../packages/conventions/src/owners.ts";
 import { readWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { retry } from "@mark1russell7/service";
-import { RETRY, errorText, gh, lines, pool, publicRepos, transient } from "../lib/gh.ts";
+import { RETRY, errorText, gh, lines, page, pool, publicRepos, transient } from "../lib/gh.ts";
+import { checkEnv, dispatchEvent } from "../workflows/rule-compare.ts";
 import {
   type ConsoleCount,
   type Exception,
@@ -43,6 +49,7 @@ import {
   previousCounts,
   render,
 } from "./conventions-audit.ts";
+import { type UpcomingResult, renderUpcoming, trackFiles, upcomingAnnotations, upcomingBreaks, upcomingExitCode, upcomingRules } from "./upcoming.ts";
 
 const { values } = parseArgs({
   options: {
@@ -53,11 +60,17 @@ const { values } = parseArgs({
     "fails-from": { type: "string", default: "" },
     previous: { type: "string", default: "" },
     "console-fails-from": { type: "string" },
+    today: { type: "string", default: "" },
   },
 });
 const failsFrom = values["fails-from"];
 const consoleFailsFrom = values["console-fails-from"];
-const today = new Date().toISOString().slice(0, 10);
+const replay = values.today !== "";
+const today = replay ? values.today : new Date().toISOString().slice(0, 10);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || Number.isNaN(Date.parse(today))) {
+  console.error(`Usage: --today: "${today}" is not a day: use YYYY-MM-DD.`);
+  process.exit(2);
+}
 try {
   failsOn(failsFrom, today);
   if (consoleFailsFrom !== undefined) failsOn(consoleFailsFrom, today);
@@ -137,8 +150,24 @@ function unpack(full: string, ref: string, into: string): Promise<void> {
   });
 }
 
-/** This function counts the console calls of the default branch of a repository, from its tarball in a temporary folder. */
-async function countConsole(full: string, ref: string, packageJson: string): Promise<ConsoleCount> {
+/** This function gives the results of the rules of the window in the files of a repository. The rules read the repository as a dispatched run of its CI does. */
+function upcomingOf(full: string, folder: string): UpcomingResult {
+  const events = mkdtempSync(join(tmpdir(), "conventions-audit-event-"));
+  try {
+    const eventFile = join(events, "event.json");
+    writeFileSync(eventFile, dispatchEvent(full));
+    trackFiles(folder);
+    return upcomingBreaks(full, folder, today, checkEnv(process.env, full, eventFile));
+  } finally {
+    rmSync(events, { recursive: true, force: true });
+  }
+}
+
+/**
+ * This function reads the tarball of a branch or a commit of a repository into a temporary folder. It counts the console
+ * calls of the files, and it runs the rules whose day `failsFrom` comes soon over them.
+ */
+async function examineFiles(full: string, ref: string, packageJson: string): Promise<{ readonly counted: ConsoleCount; readonly upcoming: UpcomingResult }> {
   const folder = mkdtempSync(join(tmpdir(), "conventions-audit-"));
   try {
     await retry(
@@ -159,7 +188,8 @@ async function countConsole(full: string, ref: string, packageJson: string): Pro
         return null;
       }
     };
-    return { count: consoleCount(paths, read, consoleOptionsOf(packageJson)?.skip ?? null), previous: previous.get(full.toLowerCase()) ?? null };
+    const counted = { count: consoleCount(paths, read, consoleOptionsOf(packageJson)?.skip ?? null), previous: previous.get(full.toLowerCase()) ?? null };
+    return { counted, upcoming: upcomingOf(full, folder) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -168,9 +198,15 @@ async function countConsole(full: string, ref: string, packageJson: string): Pro
 let calls = 0;
 const results = await pool(repos, 4, async (repo) => {
   const full = `${repo.owner}/${repo.name}`;
-  const ref = encodeURIComponent(repo.default_branch);
+  let ref = encodeURIComponent(repo.default_branch);
   try {
-    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), error: undefined };
+    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), upcoming: undefined, error: undefined };
+    if (replay) {
+      const [sha] = await page<string>(`repos/${full}/commits?sha=${ref}&until=${today}T23:59:59Z&per_page=1`, ".[] | .sha | tojson");
+      calls++;
+      if (sha === undefined) return { result: undefined, upcoming: undefined, error: `${full} (no commit up to ${today})` };
+      ref = sha;
+    }
     const packageJson = await fileText(`repos/${full}/contents/package.json?ref=${ref}`);
     calls++;
     const workflows: WorkflowFile[] = [];
@@ -188,27 +224,33 @@ const results = await pool(repos, 4, async (repo) => {
         if (text !== null) workflows.push({ file, text });
       }
     }
-    let counted: ConsoleCount | null = null;
+    let files: Awaited<ReturnType<typeof examineFiles>> | null = null;
     if (packageJson !== null) {
-      counted = await countConsole(full, ref, packageJson);
+      files = await examineFiles(full, ref, packageJson);
       calls++;
     }
-    return { result: judge({ repo: full, fork: false, packageJson, workflows, console: counted }, defaultScripts, exceptions as Exception[], today), error: undefined };
+    const result = judge({ repo: full, fork: false, packageJson, workflows, console: files?.counted ?? null }, defaultScripts, exceptions as Exception[], today);
+    return { result, upcoming: files?.upcoming, error: undefined };
   } catch (error) {
     const text = errorText(error).split("\n").find((line) => line.trim() !== "") ?? "no message";
-    return { result: undefined, error: `${full} (${text.slice(0, 120)})` };
+    return { result: undefined, upcoming: undefined, error: `${full} (${text.slice(0, 120)})` };
   }
 });
 const read: RepoResult[] = [];
+const upcoming: UpcomingResult[] = [];
 for (const each of results) {
   if (each.result !== undefined) read.push(each.result);
+  if (each.upcoming !== undefined) {
+    upcoming.push(each.upcoming);
+    for (const reason of each.upcoming.noRead) notRead.push(`${each.upcoming.repo} (${reason.split("\n")[0] ?? ""})`);
+  }
   if (each.error !== undefined) notRead.push(each.error);
 }
 
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), repos: repos.length, calls, defaultScripts, notRead, results: read }, null, 2)}\n`);
-const summary = render(read, notRead);
+writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming }, null, 2)}\n`);
+const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...render(read, notRead)];
 writeFileSync(join(out, "summary.md"), `${summary.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summary.join("\n")}\n`);
 for (const result of read.filter((each) => GAPS.includes(each.verdict))) console.log(annotation(result, failsFrom, today));
@@ -216,7 +258,8 @@ for (const result of read) {
   const line = consoleAnnotation(result, consoleFailsFrom, today);
   if (line !== null) console.log(line);
 }
+for (const line of upcomingAnnotations(upcoming)) console.log(line);
 for (const repo of notRead) console.log(`::error title=Conventions audit%3A no read::The audit could not read ${repo}.`);
 console.log(summary.join("\n"));
 console.log(`${String(calls)} API reads.`);
-process.exit(exitCode(read, notRead, values.strict, failsFrom, today, consoleFailsFrom));
+process.exit(Math.max(exitCode(read, notRead, values.strict, failsFrom, today, consoleFailsFrom), upcomingExitCode(upcoming, values.strict)));

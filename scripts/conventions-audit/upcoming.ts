@@ -1,0 +1,164 @@
+// The part of the conventions audit that looks at the day `failsFrom` of each rule. `main.ts` gives it the files of each
+// repository, and `scripts/workflows/conventions-audit-upcoming.test.ts` tests it.
+//
+// A rule with a day `failsFrom` warns before the day and fails from the day. The compare of the conventions rules
+// (scripts/workflows/rule-compare.ts) runs at the merge of a rule, when its breaks are still warnings, so it passes.
+// Thus this part runs each rule whose day is in the next WINDOW_DAYS days over each repository, as the check of the
+// repository does on that day. A break that it finds turns the CI of the repository red on the day.
+// From FAIL_DAYS days before the day, such a break fails the strict audit.
+import { runChecks, RULES, type Break, type Rule } from "../../packages/conventions/src/index.ts";
+import { runGit } from "../../packages/conventions/src/rule.ts";
+import { escapeMarkdown, escapeWorkflowData, escapeWorkflowProperty } from "@mark1russell7/text";
+
+/** The audit runs a rule when its day `failsFrom` is in the next 14 days. */
+export const WINDOW_DAYS = 14;
+
+/** From 7 days before the day `failsFrom` of a rule, a break of the rule fails the strict audit. */
+export const FAIL_DAYS = 7;
+
+/** The most breaks of one rule in one repository that the summary lists. The report conventions-audit.json has each break. */
+export const MAX_LISTED = 100;
+
+/** The most places that an annotation names. */
+const MAX_PLACES = 5;
+
+const DAY_MS = 86_400_000;
+
+/** A break of a rule whose day `failsFrom` comes soon, in one repository. */
+export interface UpcomingBreak {
+  readonly rule: string;
+  /** The day from which the break fails the check of the repository, YYYY-MM-DD. */
+  readonly failsFrom: string;
+  /** The days from the day of the audit to `failsFrom`. */
+  readonly daysLeft: number;
+  readonly file: string;
+  readonly line: number | null;
+  readonly message: string;
+}
+
+/** The result of the rules of the window in one repository. */
+export interface UpcomingResult {
+  /** The repository, as owner/name. */
+  readonly repo: string;
+  readonly breaks: readonly UpcomingBreak[];
+  /** The rules that did not start or that did not read a part, each with its reason. An example is a rule that reads only the change of a pull request. */
+  readonly skipped: readonly { readonly rule: string; readonly reason: string }[];
+  /** The rules with no result, each with its reason: the rule threw, or the configuration of the repository does not parse. */
+  readonly noRead: readonly string[];
+}
+
+/** This function gives the days from `today` to `day`, two days of the form YYYY-MM-DD. A day in the past gives a negative count. */
+export const daysUntil = (day: string, today: string): number => Math.round((Date.parse(day) - Date.parse(today)) / DAY_MS);
+
+/** This function gives the rules whose day `failsFrom` is in the next `WINDOW_DAYS` days after `today`, in the order of their days. */
+export function upcomingRules(today: string, rules: readonly Rule[] = RULES): Rule[] {
+  return rules
+    .filter((rule) => rule.failsFrom !== undefined && daysUntil(rule.failsFrom, today) > 0 && daysUntil(rule.failsFrom, today) <= WINDOW_DAYS)
+    .sort((a, b) => (a.failsFrom ?? "").localeCompare(b.failsFrom ?? ""));
+}
+
+/**
+ * This function makes a git repository of a folder that has the files of a tarball, because many rules read the list of
+ * the tracked files. A file that `.gitignore` names is in the tarball only when git tracks it, so the function adds it.
+ */
+export function trackFiles(root: string): void {
+  for (const args of [["init", "--quiet"], ["add", "--all", "--force"]]) {
+    if (runGit(root, args) === undefined) throw new Error(`git ${args[0] ?? ""} failed in the files of the repository`);
+  }
+}
+
+/**
+ * This function runs the rules of the window over the files of one repository at `root`. Each rule runs with its own day
+ * `failsFrom` as the day of the check. Thus a break is one that fails on that day: an exception that ends before the day
+ * does not hide it, and a rule that only warns on that day gives none.
+ */
+export function upcomingBreaks(repo: string, root: string, today: string, env: Readonly<Record<string, string | undefined>> = {}, rules: readonly Rule[] = RULES): UpcomingResult {
+  const breaks: UpcomingBreak[] = [];
+  const skipped: { rule: string; reason: string }[] = [];
+  const noRead: string[] = [];
+  const byDay = Map.groupBy(upcomingRules(today, rules), (rule) => rule.failsFrom ?? "");
+  for (const [failsFrom, group] of byDay) {
+    const ids = group.map((rule) => rule.id);
+    let results: ReturnType<typeof runChecks>["rules"];
+    try {
+      results = runChecks({ root, rules, only: ids, env, today: failsFrom }).rules;
+    } catch (error) {
+      noRead.push(`${ids.join(", ")}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    for (const result of results) {
+      if (result.status === "skipped") skipped.push({ rule: result.id, reason: result.note ?? "" });
+      if (result.status === "error") noRead.push(`${result.id}: the rule threw: ${result.note ?? ""}`);
+      // The check of the repository passes over a part with no read, so it is not a fault of the audit
+      if (result.noRead !== undefined) skipped.push({ rule: result.id, reason: `no read of a part: ${result.noRead}` });
+      if (result.status !== "break") continue;
+      breaks.push(...result.breaks.map((item: Break) => ({ rule: result.id, failsFrom, daysLeft: daysUntil(failsFrom, today), file: item.file, line: item.line ?? null, message: item.message })));
+    }
+  }
+  return { repo, breaks, skipped, noRead };
+}
+
+/** This function tells if a break fails the strict audit: its day is `FAIL_DAYS` days away or less. */
+export const isDue = (item: UpcomingBreak): boolean => item.daysLeft <= FAIL_DAYS;
+
+/** This function gives the exit code of this part: 1 when the audit is strict and a repository has a break that is due. */
+export const upcomingExitCode = (results: readonly UpcomingResult[], strict: boolean): number => (strict && results.some((each) => each.breaks.some(isDue)) ? 1 : 0);
+
+const placeOf = (item: UpcomingBreak): string => (item.line === null ? item.file : `${item.file}:${String(item.line)}`);
+
+const days = (count: number): string => `${String(count)} ${count === 1 ? "day" : "days"}`;
+
+/** This function gives the breaks of a repository by rule, in the order of the days. */
+const byRule = (result: UpcomingResult): [string, UpcomingBreak[]][] => [...Map.groupBy(result.breaks, (item) => item.rule)];
+
+/**
+ * This function gives the Markdown summary. It has the rules of the window, then a table with the count of the breaks of
+ * each rule in each repository. Then each repository has a folded list with the rule, the file and the line of each break.
+ */
+export function renderUpcoming(results: readonly UpcomingResult[], rules: readonly Rule[], today: string): string[] {
+  const broken = results.filter((each) => each.breaks.length > 0);
+  const out = [`## Rules that fail in the next ${String(WINDOW_DAYS)} days: ${String(broken.length)} of ${String(results.length)} repositories still break one`, ""];
+  if (rules.length === 0) return [...out, `No rule has a day \`failsFrom\` in the ${String(WINDOW_DAYS)} days after ${today}.`, ""];
+  out.push(`The rules: ${rules.map((rule) => `\`${rule.id}\` (${rule.failsFrom ?? ""})`).join(", ")}. From ${String(FAIL_DAYS)} days before its day, a break fails the scheduled run.`, "");
+  if (broken.length > 0) {
+    out.push("| Repository | Rule | Breaks | Fails from |", "| --- | --- | ---: | --- |");
+    for (const result of broken) {
+      for (const [rule, items] of byRule(result)) {
+        const first = items[0] as UpcomingBreak;
+        out.push(`| ${escapeMarkdown(result.repo)} | \`${rule}\` | ${String(items.length)} | ${first.failsFrom} (${days(first.daysLeft)}${isDue(first) ? ", **due**" : ""}) |`);
+      }
+    }
+    out.push("");
+    for (const result of broken) {
+      out.push(`<details><summary>${result.repo}: ${String(result.breaks.length)} breaks</summary>`, "");
+      for (const [rule, items] of byRule(result)) {
+        for (const item of items.slice(0, MAX_LISTED)) out.push(`- \`${rule}\` ${escapeMarkdown(placeOf(item))}: ${escapeMarkdown(item.message)}`);
+        if (items.length > MAX_LISTED) out.push(`- \`${rule}\`: ${String(items.length - MAX_LISTED)} more breaks, in the artifact`);
+      }
+      out.push("", "</details>", "");
+    }
+  }
+  const skips = Map.groupBy(results.flatMap((each) => each.skipped), (each) => `\`${each.rule}\`: ${escapeMarkdown(each.reason)}`);
+  for (const [text, each] of skips) out.push(`- Not examined in ${String(each.length)} of ${String(results.length)} repositories: ${text}`);
+  return [...out, ...(skips.size > 0 ? [""] : [])];
+}
+
+/**
+ * This function gives one GitHub annotation for each repository with a break: an error when a break is due, else a
+ * warning. It names each rule with its day and its first places. GitHub shows only 10 errors of a step, so a repository
+ * gets one line, and the errors come first.
+ */
+export function upcomingAnnotations(results: readonly UpcomingResult[]): string[] {
+  return results
+    .filter((each) => each.breaks.length > 0)
+    .sort((a, b) => Number(b.breaks.some(isDue)) - Number(a.breaks.some(isDue)))
+    .map((each) => {
+      const parts = byRule(each).map(([rule, items]) => {
+        const places = items.slice(0, MAX_PLACES).map(placeOf).join(", ");
+        const more = items.length > MAX_PLACES ? ` and ${String(items.length - MAX_PLACES)} more` : "";
+        return `${rule} (fails from ${items[0]?.failsFrom ?? ""}, in ${days(items[0]?.daysLeft ?? 0)}) at ${places}${more}`;
+      });
+      const level = each.breaks.some(isDue) ? "error" : "warning";
+      return `::${level} title=${escapeWorkflowProperty(`Rule with a day: ${each.repo}`)}::${escapeWorkflowData(`${each.repo} still breaks ${parts.join("; ")}. Fix each break before the day, or its check fails from the day.`)}`;
+    });
+}
