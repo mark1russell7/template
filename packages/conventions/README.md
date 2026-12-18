@@ -222,7 +222,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `--base <ref>` | The base commit of the change, for the rules `release-files`, `home-package`, `home-shape`, `home-module`, `unreleased-change` and `version-title`. The first default is the environment variable `CONVENTIONS_BASE`, when it is not empty. Outside CI, the next default is the default branch of origin. Thus a local check examines the same added lines as the check of the pull request. |
 | `--no-base` | Do not use a default base. |
 | `--json` | Write the result as JSON. |
-| `pre-push <remote> [<url>]` | Examine the new commits of a push with the private name list. The git hook `pre-push` starts it. |
+| `pre-push <remote> [<url>]` | Examine the ref names and the new commits of a push with the private name list. The git hook `pre-push` starts it. |
 | `pre-push --base <ref> [--head <ref>]` | Examine the commits of `<base>..<head>` (the default head is `HEAD`) and the text of the pull request of the run, with the same rules. The shared CI starts a bundle of this command before the install. |
 | `hook install` | Write the git hook `pre-push`. In CI, or outside a git repository, the command does nothing. |
 | `move plan <owner/name=owner/name>...` | Show each place of the repository that names a moved repository by its old name, and the steps of the move that no file holds. `--known` adds the moves that the package knows. `--json` writes the plan as JSON. No file changes. |
@@ -303,9 +303,11 @@ Before each push, the hook starts `conventions pre-push`. The command examines e
 - each path that the commit adds or changes.
 - each line that the commit adds.
 
+The command also examines the name of each ref that the push writes on the remote, for example a branch or a tag. A branch name is public in a public repository. The name of the local branch does not count. The delete of a ref does not count, because it makes no name public. To repair a break, push to a plain name.
+
 The command also examines the home folders of users, with the settings of the rule `no-local-paths` in `package.json`. The environment variable `CONVENTIONS_PRIVATE_PATTERNS` adds one regular expression on each line, as in the rule. A break stops the push with the exit code 1.
 
-A break shows the commit, the place and the index of the name in the list. An example is `commit 0123456789ab notes.md:2  A text names name 1 of the private name list.` A break does not show the text, the id, the project or the pattern, because the id is the private name. A break of a path does not show the path.
+A break shows the commit, the place and the index of the name in the list. An example is `commit 0123456789ab notes.md:2  A text names name 1 of the private name list.` A break does not show the text, the id, the project or the pattern, because the id is the private name. A break of a path does not show the path. A break of a ref shows only the number of the ref in the push. An example is `pushed ref 1  The branch name names name 1 of the private name list.`
 
 When no list and no pattern is set, the command writes one line that starts with `conventions pre-push: No read`, and the push continues. A push with no read is not a pass. The push stops when the command cannot read the list that a setting names. It also stops when the list is not JSON, does not agree with the schema, or has a bad regular expression. The line of the stop gives the reason and the index of the entry, not its values.
 
