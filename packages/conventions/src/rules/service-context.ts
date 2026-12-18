@@ -57,7 +57,11 @@ function withoutComments(text: string): string {
   return text
     .split(/\r?\n/)
     .filter((line) => !/^\s*(?:\/\/|\/\*|\*)/.test(line))
-    .map((line) => line.replace(/\s\/\/.*$/, ""))
+    .map((line) => {
+      // A search and a cut, because a replace up to the end of the line is slow on a line with many comment marks.
+      const start = line.search(/\s\/\//);
+      return start === -1 ? line : line.slice(0, start);
+    })
     .join("\n");
 }
 

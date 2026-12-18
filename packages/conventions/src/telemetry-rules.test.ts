@@ -92,6 +92,12 @@ describe("the rule service-otel", () => {
 });
 
 describe("the rule service-context", () => {
+  it("reads no code in a comment that holds a line separator", () => {
+    const imports = `import { startNodeContext } from "@mark1russell7/otel-ts/node/context";\n`;
+    expect(startsContext(`${imports}startNodeContext();`)).toBe(true);
+    expect(startsContext(`${imports}const a = 1; // startNodeContext()\u2028`)).toBe(false);
+  });
+
   const RUNNER = { name: "api", dependencies: { "@mark1russell7/service": "^0.13.9", "@mark1russell7/otel-ts": "^0.16.9" } };
   const RUN = 'import { declare } from "./index.ts";\nawait declare().run();\n';
   const GATE = 'import { propagationGate } from "@mark1russell7/rigor-testkit/propagation";\nawait propagationGate({ key: "request.id", capture, transports });\n';
