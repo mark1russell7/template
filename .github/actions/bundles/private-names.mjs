@@ -1265,15 +1265,18 @@ function runPrePushArgs(args, io) {
 }
 /** The marker line of the hook that `conventions hook install` writes. The command rewrites only a hook with this line. */
 const HOOK_MARKER = "# conventions hook: pre-push";
-/** The first version of the package with the command `conventions pre-push`. */
-const FIRST_PRE_PUSH_VERSION = "0.37.1";
-/** This function gives the version of this package, from its package.json, or FIRST_PRE_PUSH_VERSION when it cannot read it. */
+/**
+* The first version of the package that examines the merge of all private name lists of the settings. An older version
+* reads only the last list of the git config. The hook starts a local conventions only from this version.
+*/
+const ALL_NAME_LISTS_VERSION = "0.47.2";
+/** This function gives the version of this package, from its package.json, or ALL_NAME_LISTS_VERSION when it cannot read it. */
 function ownVersion() {
 	try {
 		const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-		return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : FIRST_PRE_PUSH_VERSION;
+		return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : ALL_NAME_LISTS_VERSION;
 	} catch {
-		return FIRST_PRE_PUSH_VERSION;
+		return ALL_NAME_LISTS_VERSION;
 	}
 }
 /**
@@ -1286,19 +1289,20 @@ const AT_LEAST = "let v;try{v=JSON.parse(require(\"fs\").readFileSync(process.ar
 * The text of the hook `pre-push` that `conventions hook install` writes: a POSIX shell script.
 *
 * Git keeps one hooks folder for all worktrees of a repository, but each worktree has its own node_modules. A worktree
-* of an older branch can have a conventions with no pre-push command (before 0.37.1). Then the hook starts the
-* version that wrote it, with pnpm dlx. The hook stays closed: when no conventions can start, the push stops.
+* of an older branch can have an old conventions. Before 0.37.1, it has no pre-push command. Before 0.47.2, it reads
+* only one private name list. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
+* closed: when no conventions can start, the push stops.
 */
 const PRE_PUSH_HOOK = `#!/bin/sh
 ${HOOK_MARKER}
 # The command "conventions hook install" wrote this file, and each install writes it again.
 # The hook examines the new commits of each push with the private name list.
-# All worktrees use this file. A worktree with a conventions older than ${FIRST_PRE_PUSH_VERSION} has no pre-push command,
-# so then the hook starts the version that wrote it.
+# All worktrees use this file. A worktree can have a conventions older than ${ALL_NAME_LISTS_VERSION}.
+# It has no pre-push command, or it reads only one private name list. Then the hook starts the version that wrote it.
 root="$(git rev-parse --show-toplevel)" || exit 1
 bin="$root/node_modules/.bin/conventions"
 pkg="$root/node_modules/@mark1russell7/conventions/package.json"
-if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${FIRST_PRE_PUSH_VERSION} 2>/dev/null; then
+if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null; then
   exec "$bin" pre-push "$@"
 fi
 exec pnpm dlx @mark1russell7/conventions@${ownVersion()} pre-push "$@"

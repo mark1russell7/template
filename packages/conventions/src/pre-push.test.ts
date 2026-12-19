@@ -33,7 +33,7 @@ import {
   type CliIo,
   type NameRule,
 } from "./index.ts";
-import { addedRuns, FIRST_PRE_PUSH_VERSION } from "./pre-push.ts";
+import { addedRuns, ALL_NAME_LISTS_VERSION } from "./pre-push.ts";
 
 /** The private probe of each test. No real name is private here. */
 const PROBE = "zz-test-pattern-7316";
@@ -751,7 +751,7 @@ describe("conventions hook install", () => {
     expect(install(root).stdout).toBe("conventions hook install: .git/hooks/pre-push is current.\n");
   });
 
-  describe("the hook picks the conventions that has pre-push (one hook for all worktrees)", () => {
+  describe("the hook picks the conventions that reads all private name lists (one hook for all worktrees)", () => {
     const sh = spawnSync("sh", ["-c", "exit 0"]).status === 0;
     /** This function starts the hook in a repository with the conventions version of node_modules, and gives what it started. */
     function startHook(version: string | undefined): string {
@@ -773,16 +773,22 @@ describe("conventions hook install", () => {
       return result.stdout.trim();
     }
 
-    it.runIf(sh)("starts the local conventions when it has pre-push", () => {
-      expect(startHook(FIRST_PRE_PUSH_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
-      expect(startHook("0.38.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
+    it("has the floor of the first version that reads all private name lists", () => {
+      expect(ALL_NAME_LISTS_VERSION).toBe("0.47.2");
+      expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null`);
+    });
+
+    it.runIf(sh)("starts the local conventions when it reads all private name lists", () => {
+      expect(startHook(ALL_NAME_LISTS_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
+      expect(startHook("0.48.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
       expect(startHook("1.0.0")).toBe(`local pre-push origin ${HTTPS}`);
     });
 
-    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push)", () => {
+    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push, 0.47.1 reads one list)", () => {
       const own = (JSON.parse(readFileSync(join(dirname(import.meta.dirname), "package.json"), "utf8")) as { version: string }).version;
       expect(startHook("0.35.0")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
-      expect(startHook("0.37.0")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
+      expect(startHook("0.37.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
+      expect(startHook("0.47.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook(undefined)).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
     });
   });
