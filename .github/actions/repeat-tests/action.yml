@@ -1,0 +1,51 @@
+name: repeat-tests
+description: >-
+  Starts each test file that a pull request adds or changes several more times, each time in a new process, on the
+  Node.js of the job. It fails when one of the runs fails, so a test that passes one time by chance does not get to main.
+inputs:
+  count:
+    description: The number of runs of each test file. 0 starts no run.
+    default: "5"
+  minutes:
+    description: >-
+      The time limit of all the runs, in minutes. At the limit, the step stops with a warning that gives the number of
+      the runs. A run that takes more than two times the slowest run before it and reaches the limit is a failure.
+    default: "5"
+  deadline:
+    description: The time, in seconds since 1970 (date +%s), when the step stops the runs, also before the limit of minutes. "" is no deadline.
+    default: ""
+  base:
+    description: The base commit of the change. "" takes the first parent of the checkout, the merge commit of a pull request.
+    default: ""
+  scripts:
+    description: >-
+      The scripts of the root package.json that the CI starts, separated by spaces. The action finds the command of each
+      test file in them, and in the scripts of the packages that they start.
+    default: test
+  recursive-scripts:
+    description: The scripts that run in each package of the workspace when the root package.json does not have them.
+    default: ""
+  working-directory:
+    description: The folder of the root package.json, relative to the root of the repository.
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Repeat the changed tests
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COUNT: ${{ inputs.count }}
+        MINUTES: ${{ inputs.minutes }}
+        DEADLINE: ${{ inputs.deadline }}
+        BASE: ${{ inputs.base }}
+        SCRIPTS: ${{ inputs.scripts }}
+        RECURSIVE: ${{ inputs.recursive-scripts }}
+        SCRIPT: ${{ github.action_path }}/main.ts
+      run: |
+        # The scripts of the action are TypeScript. Node.js starts a .ts file from 22.18.
+        if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          echo "::warning title=Repeat runs::No read: Node.js $(node --version) cannot start the script of the action repeat-tests (Node.js 22.18 or later can)."
+          exit 0
+        fi
+        node "$SCRIPT"

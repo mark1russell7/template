@@ -172,11 +172,13 @@ export async function readBaseAlerts(fetcher: Fetch, input: { api: string; repos
   throw new Error("the code-scanning alerts API gave more than 100 pages");
 }
 
-function property(text: string): string {
+/** This function escapes the text of a property of a workflow command, for example the title of an annotation. */
+export function annotationProperty(text: string): string {
   return text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/:/g, "%3A").replace(/,/g, "%2C");
 }
 
-function data(text: string): string {
+/** This function escapes the message of a workflow command. */
+export function annotationData(text: string): string {
   return text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
 
@@ -223,7 +225,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch 
   const known = results.filter((result) => result.touches).length - found.length;
   for (const alert of found) {
     const title = `CodeQL: ${alert.rule} (security-severity ${alert.score.toFixed(1)})`;
-    out(`::error file=${property(alert.file)},line=${String(alert.line)},title=${property(title)}::${data(alert.message)}`);
+    out(`::error file=${annotationProperty(alert.file)},line=${String(alert.line)},title=${annotationProperty(title)}::${annotationData(alert.message)}`);
   }
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], summaryText(found, total, known, severity));
   if (found.length > 0) {
