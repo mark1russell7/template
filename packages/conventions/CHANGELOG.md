@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.68.9
+
+### Patch Changes
+
+- e00d9b8: The README tells that the job of the home indexes opens a pull request with the new index of the exports. Auto-merge merges it when its checks pass.
+
 ## 0.68.8
 
 ### Patch Changes
