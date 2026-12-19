@@ -273,7 +273,7 @@ jobs:
 
       - name: Upload the results to code scanning
         if: github.event_name != 'pull_request'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif
           category: osv-scanner
@@ -340,14 +340,14 @@ jobs:
 
       - name: Initialize CodeQL
         if: steps.languages.outputs.languages != ''
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ steps.languages.outputs.languages }}
           build-mode: ${{ inputs.codeql-build-mode }}
 
       - name: Analyze
         if: steps.languages.outputs.languages != ''
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # A pull request uploads nothing. The step "Fail on new alerts" examines its results.
           upload: ${{ github.event_name == 'pull_request' && 'never' || 'always' }}
