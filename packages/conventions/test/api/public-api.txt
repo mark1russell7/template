@@ -71,6 +71,7 @@ type Options: build/index.d.ts#Options
 type Owner: build/owners.d.ts#Owner
 PAGES_WORKFLOWS: build/index.d.ts#PAGES_WORKFLOWS
 PNPM_YAML: build/index.d.ts#PNPM_YAML
+PORT_SHAPES: build/index.d.ts#PORT_SHAPES
 PRE_PUSH_HOOK: build/index.d.ts#PRE_PUSH_HOOK
 PRIVATE_NAMES_FILE_CONFIG: build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
 PRIVATE_NAMES_FILE_VARIABLE: build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
@@ -84,6 +85,7 @@ type ParsedStep: build/index.d.ts#ParsedStep
 type ParsedWorkflow: build/index.d.ts#ParsedWorkflow
 type PathFilter: build/index.d.ts#PathFilter
 type PeakOptions: build/index.d.ts#PeakOptions
+type PortHit: build/index.d.ts#PortHit
 type PrePushArgs: build/index.d.ts#PrePushArgs
 type PrePushOptions: build/index.d.ts#PrePushOptions
 type PrivateNameList: build/index.d.ts#PrivateNameList
@@ -264,6 +266,7 @@ pipeFails: build/index.d.ts#pipeFails
 playwrightInstall: build/index.d.ts#playwrightInstall
 pnpmInstall: build/index.d.ts#pnpmInstall
 pnpmYamlParses: build/index.d.ts#pnpmYamlParses
+portHits: build/index.d.ts#portHits
 prPathFilters: build/index.d.ts#prPathFilters
 prePush: build/index.d.ts#prePush
 privateNamesFile: build/index.d.ts#privateNamesFile
@@ -337,6 +340,8 @@ summaryName: build/index.d.ts#summaryName
 swallowsTests: build/index.d.ts#swallowsTests
 tagName: build/index.d.ts#tagName
 telemetryTested: build/index.d.ts#telemetryTested
+testPortBreaks: build/index.d.ts#testPortBreaks
+testPorts: build/index.d.ts#testPorts
 testsRequired: build/index.d.ts#testsRequired
 trustPolicy: build/index.d.ts#trustPolicy
 tsconfigTest: build/index.d.ts#tsconfigTest
@@ -728,6 +733,12 @@ export declare const PAGES_WORKFLOWS: readonly string[];
 ### build/index.d.ts#PNPM_YAML
 export declare const PNPM_YAML: RegExp;
 
+### build/index.d.ts#PORT_SHAPES
+export declare const PORT_SHAPES: readonly {
+  readonly name: string;
+  readonly test: (line: string) => boolean;
+}[];
+
 ### build/index.d.ts#PRE_PUSH_HOOK
 export declare const PRE_PUSH_HOOK: string;
 
@@ -821,6 +832,12 @@ interface PeakOptions {
   readonly pushBurst?: number;
   readonly called: Readonly<Record<string, number>>;
   readonly runs?: Readonly<Record<string, number>>;
+}
+
+### build/index.d.ts#PortHit
+interface PortHit {
+  readonly line: number;
+  readonly shape: string;
 }
 
 ### build/index.d.ts#PrePushArgs
@@ -1493,6 +1510,9 @@ export declare const pnpmInstall: Rule;
 ### build/index.d.ts#pnpmYamlParses
 export declare const pnpmYamlParses: Rule;
 
+### build/index.d.ts#portHits
+export declare function portHits(text: string): PortHit[];
+
 ### build/index.d.ts#prPathFilters
 export declare function prPathFilters(text: string): PathFilter[];
 
@@ -1705,6 +1725,12 @@ export declare function tagName(name: string, version: string, packageCount: num
 
 ### build/index.d.ts#telemetryTested
 export declare const telemetryTested: Rule;
+
+### build/index.d.ts#testPortBreaks
+export declare function testPortBreaks(file: string, text: string): Break[];
+
+### build/index.d.ts#testPorts
+export declare const testPorts: Rule;
 
 ### build/index.d.ts#testsRequired
 export declare const testsRequired: Rule;
