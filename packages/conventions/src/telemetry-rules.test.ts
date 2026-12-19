@@ -150,8 +150,8 @@ describe("the rule service-context", () => {
   });
 
   it("is a ratchet with the option known", () => {
-    expect(messages(withKnown(RUNNER, "service-context", ["api TK-4"]), { "src/main.ts": RUN })).toEqual([]);
-    expect(messages(withKnown(RUNNER, "service-context", ["api TK-4"]), { "src/main.ts": RUN, "src/context.test.ts": GATE })).toEqual(["api now passes service-context. Remove its entry from service-context.known, and close TK-4."]);
+    expect(messages(withKnown(RUNNER, "service-context", ["api ref-1"]), { "src/main.ts": RUN })).toEqual([]);
+    expect(messages(withKnown(RUNNER, "service-context", ["api ref-1"]), { "src/main.ts": RUN, "src/context.test.ts": GATE })).toEqual(["api now passes service-context. Remove its entry from service-context.known, and close ref-1."]);
   });
 });
 
