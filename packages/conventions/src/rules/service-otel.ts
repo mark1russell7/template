@@ -1,8 +1,9 @@
 /**
  * The rules of the one context of telemetry.
  *
- * - `service-otel`: a server package has a dependency on `@mark1russell7/otel-ts`. Its entry starts the telemetry
- *   with `startNodeTelemetry()` of `@mark1russell7/otel-ts/node`, so its spans, metrics and logs go over OTLP.
+ * - `service-otel`: a server package has a dependency on `@mark1russell7/otel-ts`, and its entry starts the telemetry:
+ *   with `startNodeTelemetry()` of `@mark1russell7/otel-ts/node`, or with `run()` of `@mark1russell7/service`. Then its
+ *   spans, metrics and logs go over OTLP. The file `telemetry-start.ts` has the read of the entry.
  * - `otel-one-context`: no source file registers a tracer provider, a propagator or a context manager of its own. Only
  *   `@mark1russell7/otel-ts` registers them, and the test kit for the capture of a test. `@procedures/client`, `@procedures/peer` and `@mark1russell7/service` then
  *   carry the trace and the baggage across each call.
@@ -12,9 +13,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byCode } from "../workspace.ts";
-import { codePackages, keyLine, type Break, type Rule } from "../rule.ts";
+import { codePackages, inFolder, keyLine, specifiersOf, type Break, type Rule } from "../rule.ts";
 import { applyKnown, KNOWN_OPTION, packageKey } from "./known-packages.ts";
-import { isServerPackage } from "./service-run-main.ts";
+import { isServerPackage, SERVICE_PACKAGE } from "./service-run-main.ts";
+import { CAN_READ_TYPESCRIPT, telemetryStartFault } from "./telemetry-start.ts";
 import { isTestFile } from "./tsconfig-test.ts";
 
 /** The home of telemetry: the one package that registers the providers, the propagator and the context manager. */
@@ -65,19 +67,32 @@ export const serviceOtel: Rule = {
   id: "service-otel",
   title: "A server package has a dependency on `@mark1russell7/otel-ts`, and its entry starts the telemetry with it.",
   reason:
-    "Direction 112 asks each service for traces, metrics and logs over OTLP to the sink. @mark1russell7/service has otel-ts only as an optional peer: with no SDK, its spans and metrics go nowhere, and the check passes.",
-  fix: "Add @mark1russell7/otel-ts to the dependencies, and call startNodeTelemetry() of @mark1russell7/otel-ts/node in src/main.ts before the service starts. Until then, add the package to the option known with the id of the tracker item.",
+    "Direction 112 asks each service for traces, metrics and logs over OTLP to the sink. @mark1russell7/service has otel-ts only as an optional peer: with no SDK, its spans and metrics go nowhere, and the check passes. A dependency with no start call has the same result.",
+  fix: "Add @mark1russell7/otel-ts to the dependencies. Then use run() of @mark1russell7/service 0.13 or later in src/main.ts: it starts the telemetry. Or call startNodeTelemetry() of @mark1russell7/otel-ts/node in src/main.ts, or in a module that it imports, before the service starts. Until then, add the package to the option known with the id of the tracker item.",
   sources: [D112],
   options: { known: KNOWN_OPTION },
   failsFrom: "2026-12-28",
   check(context, options) {
     const byPackage = new Map<string, Break[]>();
+    const read = (file: string): string | undefined => {
+      try {
+        return readFileSync(join(context.root, file), "utf8");
+      } catch {
+        return undefined;
+      }
+    };
     for (const info of codePackages(context)) {
       if (!isServerPackage(info)) continue;
-      const own = dependsOnOtel(info.manifest)
-        ? []
-        : [{ file: info.file, line: keyLine(info.text, "dependencies", "@mark1russell7/service") ?? 1, message: `${packageKey(info)} is a server package with no dependency on ${OTEL_HOME}.` }];
-      byPackage.set(packageKey(info), own);
+      const key = packageKey(info);
+      if (!dependsOnOtel(info.manifest)) {
+        byPackage.set(key, [{ file: info.file, line: keyLine(info.text, "dependencies", SERVICE_PACKAGE) ?? 1, message: `${key} is a server package with no dependency on ${OTEL_HOME}.` }]);
+        continue;
+      }
+      if (!CAN_READ_TYPESCRIPT) return { skipped: "this Node.js cannot remove the types of TypeScript: the rule needs Node.js 22.13 or later" };
+      const entry = inFolder(info.folder, "src/main.ts");
+      const serviceRange = new Map(specifiersOf(info.manifest, "dependencies")).get(SERVICE_PACKAGE) ?? "";
+      const fault = telemetryStartFault({ entry, read, serviceRange });
+      byPackage.set(key, fault === undefined ? [] : [{ file: entry, line: fault.line, message: `${key} is a server package, and ${entry} does not start the telemetry: ${fault.cause}` }]);
     }
     return applyKnown("service-otel", options, context.rootPackage.text, byPackage);
   },
