@@ -5,6 +5,7 @@
     "CLAUDE.md",
     "RELEASING.md",
     "CI.md",
+    ".changeset/*.md",
     "packages/*/README.md",
     "packages/*/src/**/*.{ts,tsx}",
     "packages/*/*.config.{ts,mts}"
@@ -16,7 +17,8 @@
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.spec.ts",
-    "**/*.spec.tsx"
+    "**/*.spec.tsx",
+    ".changeset/README.md"
   ],
   "technicalNouns": [],
   "technicalVerbs": [],
