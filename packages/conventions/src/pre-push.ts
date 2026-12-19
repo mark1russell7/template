@@ -1,7 +1,7 @@
 /**
  * The commands `conventions pre-push` and `conventions hook install`. The hook `pre-push` of git starts the first
- * command before each push. It examines the new commits of the push with the private name list, which is outside
- * of the public repositories. The second command writes that hook.
+ * command before each push. It examines the ref names and the new commits of the push with the private name list, which
+ * is outside of the public repositories. The second command writes that hook.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -225,6 +225,21 @@ function readCommit(sha: string, privates: PrivateSources, home: HomeSettings, r
   return { breaks, lines };
 }
 
+/**
+ * This function examines the name that the push gives a ref on the remote: a branch, a tag or another ref. The name is
+ * public in a public repository. The place of a break is the number of the ref in the push, because the name has the
+ * private text. A home folder does not count, because `feature/home/settings` is a plain name.
+ */
+function refNameBreaks(ref: string, at: number, privates: PrivateSources): Break[] {
+  const [, kind, short] = /^refs\/(heads|tags)\/(.+)$/.exec(ref) ?? [];
+  const subject = kind === "heads" ? "The branch name" : kind === "tags" ? "The tag name" : "The ref name";
+  return privateTextBreaks("", short ?? ref, privates, { homes: false }).map((item) => ({
+    file: `pushed ref ${String(at)}`,
+    message: item.message.replace(/^A text /, `${subject} `),
+    fix: `Push to a plain name, for example git push origin HEAD:refs/${kind ?? "heads"}/<plain name>. The check does not show the name, because it is private.`,
+  }));
+}
+
 /** This function gives the reason of a read that failed, in words. */
 function readReason(error: unknown): string {
   const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "";
@@ -244,9 +259,11 @@ function repoOfPush(options: PrePushOptions): string | undefined {
 }
 
 /**
- * This function is the command `conventions pre-push`. It examines each new commit of the push: its message, the paths
- * that it adds or changes, and each line that it adds. It writes the breaks to `stderr`, and gives the exit code: 1 on a
- * break, 0 on a pass. With no private name list and no private pattern, it writes the line `NO_READ_LINE` and gives 0.
+ * This function is the command `conventions pre-push`. It examines the name of each ref that the push writes on the remote.
+ * It also examines each new commit of the push: its message, the paths that it adds or changes, and each line that it adds.
+ *
+ * It writes the breaks to `stderr`, and gives the exit code: 1 on a break, 0 on a pass. With no private name list and no
+ * private pattern, it writes the line `NO_READ_LINE` and gives 0.
  * The settings can name more than one list (`privateNamesFiles`). The command then examines the merge of the lists.
  *
  * With the option `base`, the command is the check of a change in CI. It examines each commit of `base..head` with
@@ -300,6 +317,7 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
   const home = homeSettings(options.root, readFile);
   const breaks: Break[] = invalidPatternBreaks(patterns);
   const commits = new Set<string>();
+  let lines = 0;
   if (options.base !== undefined) {
     const head = options.head ?? "HEAD";
     const listed = options.git(["rev-list", head, `^${options.base}`, "--"]);
@@ -309,15 +327,20 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     }
     for (const sha of listed.split(/\r?\n/)) if (SHA.test(sha.trim())) commits.add(sha.trim());
   }
+  let refs = 0;
+  const refBreaks: Break[] = [];
   for (const line of change ? [] : options.input.split(/\r?\n/)) {
     if (line.trim() === "") continue;
-    const [localRef, localSha, , remoteSha] = line.trim().split(/\s+/);
-    if (localSha === undefined || remoteSha === undefined || !SHA.test(localSha) || !SHA.test(remoteSha)) {
+    const [localRef, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/);
+    if (localSha === undefined || remoteRef === undefined || remoteSha === undefined || !SHA.test(localSha) || !SHA.test(remoteSha)) {
       io.stderr(`conventions pre-push: The input line "${line.trim()}" does not have the form <local ref> <local sha> <remote ref> <remote sha>. The push stops.\n`);
       return 1;
     }
-    // The push deletes the ref, so it adds no commit
+    refs += 1;
+    // The push deletes the ref, so it adds no commit, and it makes no name public: a delete can remove a private name
     if (ZERO.test(localSha)) continue;
+    for (const item of refNameBreaks(remoteRef, refs, privates)) refBreaks.push(item);
+    lines += 1;
     // A commit that a remote branch has is not new: a merge of main into a branch does not read main again
     const others = ["rev-list", localSha, "--not", `--remotes=${options.remote}`];
     const listed = ZERO.test(remoteSha) ? options.git(others) : (options.git(["rev-list", localSha, "--not", remoteSha, `--remotes=${options.remote}`]) ?? options.git(others));
@@ -327,7 +350,6 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     }
     for (const sha of listed.split(/\r?\n/)) if (SHA.test(sha.trim())) commits.add(sha.trim());
   }
-  let lines = 0;
   for (const sha of commits) {
     const read = readCommit(sha, privates, home, repo, options.git);
     if (read === undefined) {
@@ -347,16 +369,18 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     lines += text === "" ? 0 : text.replace(/\r?\n$/, "").split(/\r?\n/).length;
   }
   const read = `${String(commits.size)} commits${texts > 0 ? " and the text of the pull request" : ""}, ${String(lines)} lines read`;
-  if (breaks.length === 0) {
+  const all = [...refBreaks, ...breaks];
+  if (all.length === 0) {
     io.stderr(`conventions pre-push: ${read}, 0 breaks.\n`);
     return 0;
   }
-  const out = [`conventions pre-push: ${read}, ${String(breaks.length)} breaks. ${stops}`];
-  for (const item of breaks) {
+  const out = [`conventions pre-push: ${read}, ${String(all.length)} breaks. ${stops}`];
+  for (const item of all) {
     out.push(`  ${placeOf(item)}  ${item.message}`);
     if (item.fix !== undefined) out.push(`    fix: ${item.fix}`);
   }
-  out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
+  // A break of a ref name has its own repair, and a change of the commits does not help there
+  if (breaks.length > 0) out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
   io.stderr(`${out.join("\n")}\n`);
   return 1;
 }

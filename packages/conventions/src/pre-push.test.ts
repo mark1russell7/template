@@ -459,6 +459,59 @@ describe("conventions pre-push", () => {
     expect(push(root, `refs/heads/feature ${head} refs/heads/feature ${pushed}\n`).code).toBe(1);
   });
 
+  it("stops a push to a branch with a private name, and does not show the name", () => {
+    const { root } = repository();
+    const head = commit(root, { "notes.md": "1\n2\n" }, "a clean change");
+    // The name of the local branch stays on the computer, so only the name on the remote counts
+    const { code, stderr } = push(root, `refs/heads/plain ${head} refs/heads/fix/${PROBE}-notes ${ZEROS}\n`);
+    expect(code).toBe(1);
+    expect(stderr).toContain("pushed ref 1  The branch name names name 2 of the private name list.");
+    expect(stderr).toContain("    fix: Push to a plain name, for example git push origin HEAD:refs/heads/<plain name>.");
+    expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 1 breaks\. The push stops\./);
+    // The commits have no break, so the output does not tell to change them
+    expect(stderr).not.toContain("git commit --amend");
+    expect(stderr).not.toContain(PROBE);
+    expect(push(root, `refs/heads/${PROBE} ${head} refs/heads/plain ${ZEROS}\n`).code).toBe(0);
+  });
+
+  it("passes a push to a branch with a plain name, also when a part of the name is a home folder word", () => {
+    const { root } = repository();
+    const head = commit(root, { "notes.md": "1\n2\n" }, "a clean change");
+    for (const name of ["fix/plain-notes", "feature/home/settings", "acme-corp-notes"]) {
+      const { code, stderr } = push(root, `refs/heads/plain ${head} refs/heads/${name} ${ZEROS}\n`);
+      expect(code, name).toBe(0);
+      expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 0 breaks\.\n$/);
+    }
+  });
+
+  it("examines each ref of the push, also a tag and a ref with no new commit", () => {
+    const { root, base } = repository();
+    const lines = [`refs/heads/main ${base} refs/heads/main ${base}`, `refs/heads/a ${base} refs/heads/acme-app ${ZEROS}`, `refs/tags/a ${base} refs/tags/${PROBE} ${ZEROS}`, `refs/notes/a ${base} refs/notes/${PROBE} ${ZEROS}`];
+    const { code, stderr } = push(root, `${lines.join("\n")}\n`);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/^conventions pre-push: 0 commits, \d+ lines read, 3 breaks\./);
+    expect(stderr).toContain("pushed ref 2  The branch name names name 1 of the private name list.");
+    expect(stderr).toContain("pushed ref 3  The tag name names name 2 of the private name list.");
+    expect(stderr).toContain("pushed ref 4  The ref name names name 2 of the private name list.");
+    expect(stderr).not.toContain("acme-app");
+    expect(stderr).not.toContain(PROBE);
+  });
+
+  it("examines the name of a branch with the patterns of the environment variable, and tells the two repairs for a ref and a commit", () => {
+    const { root } = repository();
+    const head = commit(root, { "notes.md": `${PROBE}\n` }, "second");
+    const { code, stderr } = push(root, `refs/heads/a ${head} refs/heads/${PROBE} ${ZEROS}\n`, { CONVENTIONS_PRIVATE_PATTERNS: PROBE });
+    expect(code).toBe(1);
+    expect(stderr).toContain("pushed ref 1  The branch name matches the private pattern on line 1 of CONVENTIONS_PRIVATE_PATTERNS.");
+    expect(stderr).toContain("git commit --amend");
+    expect(stderr).not.toContain(PROBE);
+  });
+
+  it("does not stop the delete of a branch with a private name", () => {
+    const { root, base } = repository();
+    expect(push(root, `(delete) ${ZEROS} refs/heads/${PROBE} ${base}\n`).code).toBe(0);
+  });
+
   it("skips a deleted ref", () => {
     const { root, base } = repository();
     const { code, stderr } = push(root, `(delete) ${ZEROS} refs/heads/old ${base}\n`);
