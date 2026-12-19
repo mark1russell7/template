@@ -101,7 +101,7 @@ describe("reusable-release-build.yml in the two modes", () => {
       "No install before the mode.",
     );
     // The steps before the mode start in each mode, with the conditions that they had before the mode.
-    assert.deepEqual(before.map((step) => bare(step.if)), ["inputs.require-main", undefined, undefined, undefined, undefined]);
+    assert.deepEqual(before.map((step) => bare(step.if)), [undefined, undefined, "inputs.require-main", undefined, undefined]);
   });
 
   it("starts each step of the release before the mode in the mode publish, with its condition before the mode", () => {
@@ -246,7 +246,7 @@ describe("the release scripts import only files of the checkout", () => {
   // that the checkout did not have, and the build stopped with ERR_MODULE_NOT_FOUND. The test starts at each script that
   // a step of the workflow starts, and follows the imports. A tool that no release job starts (bump-pins.ts) can import
   // other files of the template.
-  for (const file of ["reusable-release-build.yml", "reusable-release-version.yml"]) {
+  for (const file of ["reusable-release-build.yml", "reusable-release-tag.yml", "reusable-release-version.yml"]) {
     it(file, () => {
       const steps = Object.values(workflow(file).jobs).flatMap((job) => job.steps ?? []);
       const checkout = steps.find((item) => item.with?.["sparse-checkout"] !== undefined && String(item.with?.["path"]) === ".release-template");
