@@ -14,8 +14,9 @@
 // A home that changes its names on npm gets GRACE_DAYS. The grace starts at the publish time of the first version
 // after the version of the index with other names. A later version with the same names does not start it. In the
 // grace, --check passes with a warning, and writes stale=true to GITHUB_OUTPUT. Thus one refresh of the index takes
-// the releases of a week, and main stays green. A package that is new or gone fails at once: only a change of the
-// map in this repository makes it. A package with no publish time on npm also fails.
+// the releases of some days, and main stays green. A package that is new or gone fails at once: only a change of the
+// map in this repository makes it. A package with no publish time on npm also fails. After a new index, the job gives
+// it to refresh-pr.ts, which opens the pull request of the refresh. No person commits the index by hand.
 //
 // Only the map decides which packages the index has (indexPackages). The job of homes-npm.yml reads npm, so it does not
 // run on a pull request. A test of exports.test.ts holds the keys of the index to the map with no read of npm, so a pull
@@ -113,11 +114,12 @@ export function versionsOf(text: string): Map<string, string> {
 
 /**
  * The days that a home can have new names on npm before the check fails. This grace is a tolerance. In it, a release
- * of conventions can carry an index up to 7 days old, and the rule home-package misses the new names of a home.
- * The grace ends when the job opens the pull request of the refresh itself, with a token that starts CI. Then the
- * grace goes to 1 day, or goes away.
+ * of conventions can carry an old index, and the rule home-package misses the new names of a home. The job of the
+ * index runs each day, and it opens the pull request of the refresh itself with the token of the version App
+ * (refresh-pr.ts). Auto-merge merges that pull request when its checks pass. Thus 2 days give one run and one more run
+ * when the first pull request does not merge.
  */
-export const GRACE_DAYS: number = 7;
+export const GRACE_DAYS: number = 2;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
