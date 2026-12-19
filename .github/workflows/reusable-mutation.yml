@@ -106,13 +106,21 @@ on:
         description: The folder of the root package.json, relative to the root of the repository.
         type: string
         default: "."
+      runners:
+        description: >-
+          Own runners for the jobs, as a JSON object from a runner of GitHub to a label, a JSON array of labels or the
+          run label, for example {"ubuntu-latest": "run"}. A private repository has no free minutes on the runners of
+          GitHub, so it gives its own runners here (CI.md, "Own runners"). Empty keeps each job on the runners of GitHub.
+          A pull request from a different repository always runs on the runners of GitHub.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -187,7 +195,7 @@ jobs:
     # A matrix with no value is an error, so a plan with no selection starts no job. A plan-only run starts no job.
     if: ${{ !inputs.plan-only && needs.plan.outputs.selections != '[]' }}
     name: mutate (${{ matrix.selection }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     strategy:
       fail-fast: false
@@ -305,7 +313,7 @@ jobs:
   gate:
     needs: [plan, mutate]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.selections != '[]' && !inputs.dry-run && !inputs.plan-only }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 15
     defaults:
       run:
