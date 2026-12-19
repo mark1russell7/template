@@ -9,11 +9,15 @@
 # the counts, their changes and the baselines of the rule no-console. The artifact conventions-audit has
 # conventions-audit.json. One run takes about 8 reads for each repository, thus it stays under the limit of the token
 # of GitHub Actions, 1000 reads each hour.
+# The audit also runs each rule whose day failsFrom is in the next 14 days over the same files. The summary lists the
+# repository, the rule, the file and the line of each break. From 7 days before the day, such a break fails the
+# scheduled run, with an error that names the repository. GitHub then sends its notice of a failed run to the owner.
 # The scheduled run fails when the audit could not read a repository. A gap gives a warning until the day FAILS_FROM,
 # and from that day it fails the run. A rise of the console calls in a repository with no baseline gives a warning
 # until the day CONSOLE_FAILS_FROM, and from that day it fails the run. An entry of scripts/conventions-audit/exceptions.json covers a gap of one
 # repository to its last day, with its reason. The audit is not a gate of pull requests. To test a change, start the
-# workflow by hand on its branch, with strict false.
+# workflow by hand on its branch, with strict false. The input today is a replay: the audit takes that day as its day,
+# and it reads the last commit of each default branch up to that day.
 name: Conventions audit
 
 on:
@@ -24,9 +28,13 @@ on:
         type: string
         default: ""
       strict:
-        description: "true: the run fails when the audit could not read a repository, or, from FAILS_FROM, when a repository has a gap."
+        description: "true: the run fails when the audit could not read a repository, when a repository breaks a rule that fails in 7 days or less, or, from FAILS_FROM, when a repository has a gap."
         type: boolean
         default: true
+      today:
+        description: "The day of a replay, YYYY-MM-DD. Empty: the day of the run."
+        type: string
+        default: ""
   # Each day
   schedule:
     - cron: "27 7 * * *"
@@ -75,6 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOS: ${{ inputs.repos }}
+          TODAY: ${{ inputs.today }}
           # Until this day, a gap gives a warning and the run stays green. From this day, a gap fails the run.
           FAILS_FROM: "2026-12-16"
           # Until this day, a rise of the console calls with no baseline gives a warning. From this day, it fails the run.
@@ -84,6 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(--repos "$REPOS" --fails-from "$FAILS_FROM" --console-fails-from "$CONSOLE_FAILS_FROM" --previous "$RUNNER_TEMP/previous/conventions-audit.json" --out "$RUNNER_TEMP/conventions-audit")
+          if [ -n "$TODAY" ]; then args+=(--today "$TODAY"); fi
           if [ "$STRICT" = "true" ]; then args+=(--strict); fi
           node scripts/conventions-audit/main.ts "${args[@]}"
       - name: The report of the audit
