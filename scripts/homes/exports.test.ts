@@ -106,20 +106,20 @@ test("verdictOf gives a changed home its grace from the start of its new names, 
   const changed = changedPackages(current, next);
   assert.deepEqual(changed, ["a", "b", "fresh", "gone"]);
   const starts = new Map([
-    ["a", "2026-11-14T00:00:00.000Z"],
+    ["a", "2026-11-15T00:00:00.000Z"],
     ["b", "2026-11-02T00:00:00.000Z"],
     ["fresh", "2026-11-15T00:00:00.000Z"],
   ]);
   const now = new Date("2026-11-16T08:00:00.000Z");
-  // a: the names changed on 11-14, so the grace ends on 11-21. b: the names changed on 11-02, so the grace ended on 11-09.
+  // a: the names changed on 11-15, so the grace ends on 11-17. b: the names changed on 11-02, so the grace ended on 11-04.
   assert.deepEqual(verdictOf(current, next, changed, starts, now), {
     fail: ["b", "fresh", "gone"],
-    grace: [{ name: "a", ends: "2026-11-21T00:00:00.000Z" }],
+    grace: [{ name: "a", ends: "2026-11-17T00:00:00.000Z" }],
   });
   // At the end of the grace the check fails. A package with no start also fails.
-  assert.deepEqual(verdictOf(current, next, ["a"], starts, new Date("2026-11-21T00:00:00.000Z")).fail, ["a"]);
+  assert.deepEqual(verdictOf(current, next, ["a"], starts, new Date("2026-11-17T00:00:00.000Z")).fail, ["a"]);
   assert.deepEqual(verdictOf(current, next, ["a"], new Map(), now).fail, ["a"]);
-  assert.equal(GRACE_DAYS, 7);
+  assert.equal(GRACE_DAYS, 2);
 });
 
 test("the job exports writes and uploads the new index also in the grace", () => {
