@@ -133,7 +133,7 @@ A repository with no `.changeset/config.json` always gets the mode `publish`. It
 
 ### A release with Changesets
 
-1. Each pull request that changes a shipped file adds a changeset (`pnpm changeset`). Then the release check of the pull request passes.
+1. Each pull request that changes a shipped file adds a changeset (`pnpm changeset`). Then the release check of the pull request passes. `pnpm lint:ste` examines the text of the changeset, because the release copies it into `CHANGELOG.md`.
 2. The merge starts `release.yml`, because `.changeset/*.md` is in its `paths`. The mode is `version`, and the job `version` opens or updates the version pull request. Its branch is `changeset-release/main`.
 3. GitHub holds each `pull_request` run of a push of the workflow token until a person approves it. Thus the last step of the job `version` starts the workflow of each held run again with `workflow_dispatch` on `changeset-release/main`. A dispatch of the workflow token needs no approval. The check runs of its jobs land on the head commit with the same names, so the checks of the rules pass. A workflow with no `workflow_dispatch` trigger cannot start this way: the step gives a warning that names it. Add the trigger to that workflow.
 4. When the checks pass, merge the version pull request with your own account. A merge with the workflow token starts no workflow.
