@@ -14,6 +14,11 @@ inputs:
   artifact-prefix:
     description: A prefix of the names of the artifacts github-pages and site-check.
     default: ""
+  data-stamps-base:
+    description: >-
+      The input base of the action data-stamps. Empty (the default) checks all the rules of the data stamps with no
+      base, as a deploy does. "auto" checks a pull request against its base, so it fails only on a fault that it causes.
+    default: ""
 runs:
   using: composite
   steps:
@@ -63,6 +68,12 @@ runs:
       uses: ./.shared-actions/.github/actions/data-stamps
       with:
         stamps: ${{ fromJSON(inputs.config)['data-stamps'] }}
+        base: ${{ inputs.data-stamps-base }}
+        # The base installs and builds as the steps above do for the change.
+        build: |
+          pnpm install --frozen-lockfile --prefer-offline
+          ${{ fromJSON(inputs.config).build }}
+        token: ${{ fromJSON(inputs.config)['github-token'] && github.token || '' }}
     # The Releases page and the Status page (releases/, status/ and their data/*.json)
     - if: fromJSON(inputs.config)['site-pages']
       uses: ./.shared-actions/.github/actions/site-pages

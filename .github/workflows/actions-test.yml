@@ -691,6 +691,52 @@ jobs:
         run: |
           echo "older commit: $OLDER, same commit: $SAME"
           [ "$OLDER" = success ] && [ "$SAME" = failure ]
+      # A base commit with old data: a study with a limit of 30 days, on a daily schedule
+      - id: fixture
+        name: A base with old data
+        shell: bash
+        run: |
+          printf 'on:\n  schedule:\n    - cron: "0 5 * * *"\n' > stamps-fixture.yml
+          node -e '
+            const run = { id: "7", url: "https://example.com/7", date: "2026-01-01T00:00:00Z", engines: { redis: "7.4" }, commit: "abcdef0123456789abcdef0123456789abcdef01" };
+            const limit = { days: 30, reason: "The runs are heavy.", workflow: "stamps-fixture.yml", ruling: "https://example.com/ruling" };
+            const page = { page: "index.html", study: true, limit, runs: [run] };
+            require("node:fs").writeFileSync("stamps-fixture.json", JSON.stringify({ schema: "data-stamp/1", pages: [page] }));
+          '
+          git add stamps-fixture.yml stamps-fixture.json
+          git -c user.name=test -c user.email=test@example.com commit -q -m "A base with old data"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The change does not touch the data, so the gate passes against the base and fails with no base
+      - id: untouched
+        uses: ./.github/actions/data-stamps
+        with:
+          stamps: stamps-fixture.json
+          base: ${{ steps.fixture.outputs.sha }}
+          build: "true"
+      - id: alone
+        continue-on-error: true
+        uses: ./.github/actions/data-stamps
+        with:
+          stamps: stamps-fixture.json
+      # The change swaps in an older run, so the gate fails also against the base
+      - name: A change to an older run
+        shell: bash
+        run: sed -i 's/"id":"7"/"id":"9"/; s/2026-01-01/2025-12-01/' stamps-fixture.json
+      - id: older-run
+        continue-on-error: true
+        uses: ./.github/actions/data-stamps
+        with:
+          stamps: stamps-fixture.json
+          base: ${{ steps.fixture.outputs.sha }}
+          build: "true"
+      - name: The gate fails only on a fault that the change causes
+        env:
+          UNTOUCHED: ${{ steps.untouched.outcome }}
+          ALONE: ${{ steps.alone.outcome }}
+          OLDER_RUN: ${{ steps.older-run.outcome }}
+        run: |
+          echo "untouched against the base: $UNTOUCHED, with no base: $ALONE, older run against the base: $OLDER_RUN"
+          [ "$UNTOUCHED" = success ] && [ "$ALONE" = failure ] && [ "$OLDER_RUN" = failure ]
 
   pages:
     needs: changes

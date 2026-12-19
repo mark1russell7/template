@@ -305,6 +305,23 @@ Two fields of a stamp change the age rule:
 - `"limit"` sets a longer age limit: `{ "days": 7, "reason": "The scan is weekly.", "workflow": ".github/workflows/scan.yml" }`. The stamp line shows the limit and the reason. The schedule of that workflow must meet the limit, or the gate fails. A limit with no schedule fails. A limit over 14 days (`MAX_LIMIT_DAYS_WITHOUT_RULING`) also needs a `ruling`, a public https link for that site. A study has the same line, and its limit is at most 30 days (`MAX_STUDY_LIMIT_DAYS`), also with a ruling. Each run of the study names the full `commit` of the code that ran. A monthly line has a gap of 31 days, so it fails a limit of 30.
 - `"startsAt"` in a limit is the time at which the age rule and the commit rule start. Before it, a break of these rules is a warning: `::warning::` in GitHub Actions. The start does not change the age, which is always the time of the check minus the date of the data. The schedule rule applies at once. A site removes the field at the first green read of its workflow. The gate refuses a time after 2026-12-07 (`LAST_LIMIT_START`), so each limit turns on by that date.
 
+### A change against its base
+
+The data of the default branch gets old with no change. So a pull request that does not touch the data must not fail on that age. With `--base <folder>`, the gate checks a change against a checkout of its base, at the same time:
+
+```sh
+site-pages freshness --stamps dist/data-stamps.json --base ../base
+```
+
+The base has its file of stamps at the same path in its folder. The gate reads the workflows and the packages of each side from its own folder. A fault of the change fails the gate only when the change causes it:
+
+- A fault with the same words in the base does not fail. The words name the page, the run, the age and the rule.
+- An age fault does not fail when the base has an age fault on the same page that is at least as old. The old runs of the two sides pair from the oldest. So a newer run that is still old does not fail, and an older run fails.
+- A commit fault does not fail when the base has at least as many runs with no commit on the same page. So a change that drops the commit of a run fails.
+- Each other fault fails, and each fault on a page that the base does not have fails.
+
+Each fault of the change that the base has too is a warning, with the reason. The default branch, a deploy and a scheduled build check with no base, so they fail on old data. A base with no file of stamps that the gate can use gives `Not run`, and the gate checks the change with no base. The function `checkAgainstBase(change, base)` is the same rule for the stamps and the options of the two sides.
+
 When npm does not answer for an engine that is not a package of the repository, the gate prints the rule 3 under `Not run`. It does not fail. A workflow turns the gate on with the input `data-stamps` of `reusable-pages.yml`. A site with its own Pages workflow uses the action `data-stamps` of the template. The gate then runs from the template commit, so it needs no install.
 
 `renderDataStamp(stamp)` gives the line that the page shows with its data: the run, its date, its engine versions and the run in flight. The line also shows the age of the oldest run at the build.
