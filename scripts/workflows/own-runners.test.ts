@@ -1,4 +1,4 @@
-// The gate of the input runners of reusable-ci.yml (CI.md, "Own runners"). Start it with "pnpm test:workflows".
+// The gate of the input runners of reusable-ci.yml and reusable-mutation.yml (CI.md, "Own runners"). Start it with "pnpm test:workflows".
 // Each job of the workflow reads its runner through the input, with the guard that keeps a pull request from a
 // different repository on the runners of GitHub. A new job with a plain runs-on, or a job without the guard, fails it.
 // The evaluator of GitHub (@actions/expressions) then evaluates the runs-on value of each job for each mode of the input.
@@ -11,7 +11,11 @@ import { describe, it } from "node:test";
 import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const text = readFileSync(resolve(root, ".github", "workflows", "reusable-ci.yml"), "utf8");
+/** Each workflow with the input runners, and the least count of its jobs. */
+const WORKFLOWS: { file: string; least: number }[] = [
+  { file: "reusable-ci.yml", least: 6 },
+  { file: "reusable-mutation.yml", least: 3 },
+];
 
 /** The guard: the event is not a pull request, or the head of the pull request is in this repository. */
 const GUARD = "(github.event.pull_request.head.repo.full_name || github.repository) == github.repository";
@@ -76,7 +80,10 @@ function contexts(runners: string, head?: string): Record<string, unknown> {
   };
 }
 
-describe("the input runners of reusable-ci.yml", () => {
+for (const { file, least } of WORKFLOWS) {
+const text = readFileSync(resolve(root, ".github", "workflows", file), "utf8");
+
+describe(`the input runners of ${file}`, () => {
   it("is a string input with an empty default", () => {
     const input = /\n {6}runners:\n((?: {8}.*\n| {10}.*\n)+)/.exec(text);
     assert.ok(input?.[1] !== undefined, "the input runners is missing");
@@ -86,7 +93,7 @@ describe("the input runners of reusable-ci.yml", () => {
 
   it("moves each job through the input, with the guard for a pull request from a different repository", () => {
     const all = jobs(text);
-    assert.ok(all.length >= 6, `expected 6 or more jobs, found ${all.length}`);
+    assert.ok(all.length >= least, `expected ${least} or more jobs, found ${all.length}`);
     for (const { name, runsOn } of all) {
       assert.ok(runsOn !== undefined, `the job ${name} has no runs-on`);
       assert.ok(ACCEPTED.has(runsOn), `the job ${name} does not read its runner through the input runners: ${runsOn}`);
@@ -132,3 +139,4 @@ describe("the input runners of reusable-ci.yml", () => {
     }
   });
 });
+}
