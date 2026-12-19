@@ -89,6 +89,14 @@ describe("the rule service-otel", () => {
     expect(check(repository(SERVER, { "src/main.ts": MAIN }), "service-otel").status).toBe("pass");
     expect(check(repository({ name: "api", dependencies: { "@mark1russell7/service": "^1.0.0" } }, { "src/index.ts": "export {};\n" }), "service-otel").status).toBe("pass");
   });
+
+  it("breaks a server package that has the dependency, and whose entry never starts the telemetry", () => {
+    const result = check(repository(SERVER, { "src/main.ts": 'import { listen } from "./server.ts";\nlisten();\n', "src/server.ts": "export const listen = (): void => {};\n" }), "service-otel");
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.line, each.message])).toEqual([
+      ["src/main.ts", 1, "api is a server package, and src/main.ts does not start the telemetry: no code that it reaches calls startNodeTelemetry(), and it has no call of run()."],
+    ]);
+  });
 });
 
 describe("the rule otel-one-context", () => {

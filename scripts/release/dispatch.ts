@@ -1,11 +1,11 @@
 // The start of the release workflow by a script (npm-bootstrap.ts --dispatch).
 //
 // A release publishes only a commit that is on main: the head of main, or an older commit of main
-// (RELEASING.md). The first step of the build job (reusable-release-build.yml) compares the commit
+// (RELEASING.md). Before the checkout, the build job (reusable-release-build.yml) compares the commit
 // of the run with main and stops for a different commit. Thus a script starts a release only after
 // the same check: the GitHub compare API, main...<commit>.
 
-import { execFileSync } from "node:child_process";
+import { gh } from "./gh-retry.ts";
 
 /** The statuses of the GitHub compare API (main...<commit>) for a commit that is on main. */
 export const ON_MAIN: ReadonlySet<string> = new Set(["identical", "behind"]);
@@ -23,16 +23,6 @@ export interface DispatchStep {
   readonly repository: string;
   readonly start: boolean;
   readonly text: string;
-}
-
-/** This function starts gh and gives its output text. Its error has the error text of gh. */
-function gh(args: readonly string[]): string {
-  try {
-    return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const stderr = (error as { stderr?: unknown }).stderr;
-    throw new Error(String(stderr ?? "").trim() || errorText(error));
-  }
 }
 
 /**

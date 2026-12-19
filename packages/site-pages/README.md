@@ -786,7 +786,9 @@ The worker answers a request of a kept file from its cache. The path of a folder
 
 A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is slower than `pageWaitMs` (the default is 3 seconds).
 
-The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. When the page is gone (404 or 410), the worker also removes its copy. When the home page is gone, the worker removes each cache of its base and its registration. A page that registers the worker again brings it back.
+The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. The worker also removes the copy of that page, so a slow network or no network does not show it again. When the home page has such a status, the worker removes each cache of its base and its registration. A page that registers the worker again brings it back.
+
+When such a status comes after `pageWaitMs`, the window already shows the kept copy. The worker then removes the copy and opens the page again in that window. Thus the window shows the answer of the site.
 
 The browser does not remove a worker when its script gives 404. To remove the offline copy of a site that is gone, serve `retireWorkerSource()` at the address of the worker script. The browser installs it after the next navigation in the scope. It removes each cache of the scope and its registration. With `{ home: "/" }`, it also sends each open window of the scope to that address.
 

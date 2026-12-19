@@ -12,7 +12,8 @@
 #
 # The job makes a git tag and a GitHub release for each version that the publish job published. It
 # runs no code of the repository: gh creates each tag on GitHub, from the data of the plan
-# (the artifact "tags" of reusable-release-build.yml).
+# (the artifact "tags" of reusable-release-build.yml). Its one script is scripts/release/gh-retry.ts of the same
+# template commit as this file: it starts gh again after a transient error of GitHub.
 #
 # The job has no "permissions" key: it gets the permissions of the caller job. The release.yml of a
 # repository gives it "contents: write", and only this job of the release holds that permission.
@@ -47,6 +48,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The release scripts of the same template commit as this file, before the artifacts: a checkout empties its folder
+      - name: Get the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .release-template
+          # The release scripts, and each file that they import (the test "the release scripts import only files of the checkout").
+          sparse-checkout: |
+            scripts/release
+          persist-credentials: false
+      - name: Move the release scripts out of the workspace
+        run: mv .release-template "$RUNNER_TEMP/release-template"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tags
@@ -74,6 +88,8 @@ jobs:
       # A tag that exists is skipped, so a second run does no harm. gh creates the tag on GitHub.
       # The tag jobs of two runs can start at the same time (release.yml). When gh fails and the tag
       # exists after it, a different run made the tag, and the job skips it.
+      # Each start of gh goes through gh-retry.ts: HTTP 5xx, HTTP 429 and a broken connection get 3 tries. GitHub can make
+      # a release and lose the reply. Then the next try fails, and the tag exists: the job skips it too.
       #
       # GitHub refuses (HTTP 403) a tag from the workflow token on a commit whose workflow files differ
       # from the workflow files of each branch: that token cannot change workflows. Thus an old commit
@@ -90,6 +106,10 @@ jobs:
           REPOSITORY_ID: ${{ github.repository_id }}
         run: |
           set -o pipefail
+          # gh with the retry. Its notes go to the log (file descriptor 3), not into the variables of this step.
+          # Node 22.18 and later run TypeScript with no build. The ubuntu-latest image has such a Node.
+          exec 3>&1
+          gh_retry() { GH_RETRY_NOTES_FD=3 node "$RUNNER_TEMP/release-template/scripts/release/gh-retry.ts" "$@"; }
           # The commit of the npm provenance statement of a version, when this repository published it
           provenance_commit() {
             local status
@@ -165,7 +185,7 @@ jobs:
             if [ "$DRY_RUN" = true ]; then
               echo "Dry run: the flags of $tag are \"${flags[*]}\"."
             fi
-            if response=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
+            if response=$(gh_retry api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
               echo "The tag $tag exists."
               continue
             elif ! grep -q "HTTP 404" <<<"$response"; then
@@ -198,12 +218,12 @@ jobs:
               echo "Dry run: gh release create $tag ${files[*]} --target $target --title \"$title\" ${flags[*]}"
               continue
             fi
-            if output=$(gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$target" --title "$title" --notes-file notes.md "${flags[@]}" 2>&1); then
+            if output=$(gh_retry release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$target" --title "$title" --notes-file notes.md "${flags[@]}" 2>&1); then
               echo "$output"
               continue
             fi
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
-              echo "gh did not make the release $tag, but the tag exists: a different run made it at the same time."
+            if gh_retry api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "gh did not make the release $tag, but the tag exists: a different run made it at the same time. Or GitHub lost the reply of an earlier try."
               continue
             fi
             if ! grep -q "HTTP 403" <<<"$output"; then

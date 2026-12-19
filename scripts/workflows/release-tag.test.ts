@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -39,10 +39,18 @@ interface Run {
 
 // The fake gh: "api repos/<repository>/git/ref/tags/<tag>" gives the tag or HTTP 404, and "release create <tag> ...
 // --target <commit>" adds the tag. A tag in race.txt gets made by a different run first: then gh fails with HTTP 422.
-// A tag in fail.txt gives HTTP 500 and no tag.
+// A tag in fail.txt gives HTTP 500 and no tag. Each line of down-api.txt and down-release.txt is the error of one call:
+// the call removes its line. With "made: " before the error, GitHub makes the tag, and only its reply is the error.
 const FAKE_GH = [
   "#!/usr/bin/env bash",
   'echo "$*" >> "$FAKE/gh.log"',
+  'down="$FAKE/down-$1.txt"',
+  'if [ -s "$down" ]; then',
+  '  line=$(head -n 1 "$down"); rest=$(tail -n +2 "$down"); printf "%s" "${rest:+$rest$\'\\n\'}" > "$down"',
+  '  if [[ "$line" == "made: "* ]]; then echo "$3 reply-lost" >> "$FAKE/tags.txt"; line="${line#made: }"; fi',
+  '  echo "$line" >&2',
+  "  exit 1",
+  "fi",
   'if [ "$1" = api ]; then',
   '  tag="${2#"repos/$GITHUB_REPOSITORY/git/ref/tags/"}"',
   '  if awk -v tag="$tag" \'$1 == tag { found = 1 } END { exit !found }\' "$FAKE/tags.txt"; then echo "{}"; exit 0; fi',
@@ -102,7 +110,9 @@ class Fixture {
     writeFileSync(join(bin, "curl"), FAKE_CURL);
     for (const tool of ["gh", "curl"]) chmodSync(join(bin, tool), 0o755);
     writeFileSync(join(this.folder, "tags.txt"), Object.entries(tags).map(([tag, commit]) => `${tag} ${commit}\n`).join(""));
-    for (const file of ["race.txt", "fail.txt", "gh.log"]) writeFileSync(join(this.folder, file), "");
+    // The release scripts of the template commit, where the job puts them
+    symlinkSync(root, join(this.folder, "release-template"));
+    for (const file of ["race.txt", "fail.txt", "down-api.txt", "down-release.txt", "gh.log"]) writeFileSync(join(this.folder, file), "");
     for (const [version, { repositoryId, commit }] of Object.entries(provenance)) {
       writeFileSync(join(this.folder, "attestations", `${version.replace("/", "__")}.json`), attestations(repositoryId, commit));
     }
@@ -111,6 +121,16 @@ class Fixture {
   /** This function makes gh fail for a tag: "race" when a different run makes the tag first, "fail" with no tag. */
   failCreate(tag: string, how: "race" | "fail"): void {
     writeFileSync(join(this.folder, `${how}.txt`), `${tag}\n`, { flag: "a" });
+  }
+
+  /** This function gives the next calls of "gh api" or "gh release" an error each. */
+  failNext(command: "api" | "release", errors: readonly string[]): void {
+    writeFileSync(join(this.folder, `down-${command}.txt`), errors.map((error) => `${error}\n`).join(""));
+  }
+
+  /** This function gives the arguments of each start of gh that has a text. */
+  calls(text: string): string[] {
+    return readFileSync(join(this.folder, "gh.log"), "utf8").split("\n").filter((line) => line.includes(text));
   }
 
   /** This function gives the tags of the repository, each with its commit. */
@@ -134,6 +154,8 @@ class Fixture {
       env: {
         PATH: [join(this.folder, "bin"), dirname(process.execPath), process.env["PATH"] ?? ""].join(delimiter),
         FAKE: this.folder,
+        RUNNER_TEMP: this.folder,
+        GH_RETRY_WAIT_MS: "0",
         GH_TOKEN: "token",
         PUBLISHED: published.map(({ name, version }) => `${name}@${version}`).join(" "),
         DRY_RUN: "false",
@@ -224,6 +246,81 @@ describe("the step Tag and release", { skip: process.platform === "win32" ? "the
       assert.equal(failed.status, 1, failed.log);
       assert.match(failed.log, /::error::gh did not make the release @scope\/a@0\.42\.4: HTTP 500: Server Error/u);
       assert.equal(failed.tags.has("@scope/a@0.42.4"), false, failed.log);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  // On 2026-12-05 one HTTP 502 at the lookup of a tag stopped the job of a release of 68 packages, and 53 GitHub
+  // releases were missing until a person started the job again.
+  it("tries the lookup of a tag again after HTTP 502 two times, and tags each version", () => {
+    const fixture = new Fixture({});
+    fixture.failNext("api", ["gh: Server Error (HTTP 502)", "gh: Server Error (HTTP 502)"]);
+    try {
+      const run = fixture.run(S3, [A4, B1], [A4, B1]);
+      assert.equal(run.status, 0, run.log);
+      assert.deepEqual([...run.tags], [["@scope/a@0.42.4", S3], ["b@1.0.1", S3]]);
+      assert.equal(fixture.calls("git/ref/tags/@scope/a@0.42.4").length, 3);
+      assert.equal(run.log.match(/^::notice title=GitHub::Try [12] of 3 of "gh api" failed: gh: Server Error \(HTTP 502\)\./gmu)?.length, 2, run.log);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it("stops at the third HTTP 502 of the lookup of a tag, with the error of GitHub", () => {
+    const fixture = new Fixture({});
+    fixture.failNext("api", Array.from({ length: 4 }, () => "gh: Server Error (HTTP 502)"));
+    try {
+      const run = fixture.run(S3, [A4], [A4]);
+      assert.equal(run.status, 1, run.log);
+      assert.match(run.log, /::error::GitHub gave an error for the tag @scope\/a@0\.42\.4: gh: Server Error \(HTTP 502\)/u);
+      assert.equal(fixture.calls("git/ref/tags/").length, 3);
+      assert.equal(run.tags.size, 0);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it("does not try the lookup of a tag again after HTTP 403", () => {
+    const fixture = new Fixture({});
+    fixture.failNext("api", ["gh: Resource not accessible by integration (HTTP 403)"]);
+    try {
+      const run = fixture.run(S3, [A4], [A4]);
+      assert.equal(run.status, 1, run.log);
+      assert.match(run.log, /::error::GitHub gave an error for the tag @scope\/a@0\.42\.4: gh: Resource not accessible by integration \(HTTP 403\)/u);
+      assert.equal(fixture.calls("git/ref/tags/").length, 1);
+      assert.doesNotMatch(run.log, /::notice title=GitHub::/u);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it("tries the release again after HTTP 502, and not after HTTP 403", () => {
+    const fixture = new Fixture({});
+    fixture.failNext("release", ["HTTP 502: Server Error (https://api.github.com/repos/owner/repo/releases)"]);
+    try {
+      const run = fixture.run(S3, [A4], [A4]);
+      assert.equal(run.status, 0, run.log);
+      assert.equal(run.tags.get("@scope/a@0.42.4"), S3, run.log);
+      assert.equal(fixture.calls("release create").length, 2);
+      fixture.failNext("release", ["HTTP 403: Resource not accessible by integration (https://api.github.com/repos/owner/repo/releases)"]);
+      const refused = fixture.run(S3, [B1], [B1]);
+      assert.equal(refused.status, 1, refused.log);
+      assert.match(refused.log, /::error::GitHub refused the tag b@1\.0\.1/u);
+      assert.equal(fixture.calls("release create b@1.0.1").length, 1);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it("passes when GitHub makes the release and only its reply is HTTP 502", () => {
+    const fixture = new Fixture({});
+    fixture.failNext("release", ["made: HTTP 502: Server Error (https://api.github.com/repos/owner/repo/releases)", "HTTP 422: Validation Failed: Release.tag_name already exists"]);
+    try {
+      const run = fixture.run(S3, [A4], [A4]);
+      assert.equal(run.status, 0, run.log);
+      assert.equal(run.tags.get("@scope/a@0.42.4"), "reply-lost", run.log);
+      assert.equal(fixture.calls("release create").length, 2);
     } finally {
       fixture.dispose();
     }
