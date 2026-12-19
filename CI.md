@@ -970,6 +970,7 @@ A package can import the build of a different package of the same repository. A 
 | `build` | (empty) | The command of the build before Stryker. `DIR` has the folder of the package of the selection. Empty starts no build. |
 | `node-version` | `26` | The Node.js version. |
 | `working-directory` | `.` | The folder of the root `package.json`. |
+| `runners` | (empty) | Own runners for the jobs, as in `reusable-ci.yml` (refer to "Own runners"). A private repository gives its own runners here. |
 
 The gates are in the lane file, not in an input. Thus a local run and CI use the same gate.
 
