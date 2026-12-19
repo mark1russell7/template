@@ -128,11 +128,16 @@ export function contentHashes(files: readonly { readonly url: string; readonly c
 /**
  * The statuses of a navigation that the worker gives as they are, and not the kept copy. The site tells with them that the
  * page is not there (404, 410) or that the visitor cannot open it (401, 403). A kept copy then shows an old page as if the
- * network is off. Each other error status (for example 500 or 503) can end soon, so it gives the kept copy.
+ * network is off. The worker also removes the kept copy of such a page. Thus a slow network or no network does not show it
+ * again. Each other error status (for example 500 or 503) can end soon, so it gives the kept copy.
  */
 export const FINAL_STATUSES: readonly number[] = [401, 403, 404, 410];
 
-/** The statuses that tell that a page is gone. The worker removes the kept copy of such a page. */
+/**
+ * The statuses that tell that a page is gone.
+ *
+ * @deprecated The worker removes the kept copy for each status of `FINAL_STATUSES`. Use `FINAL_STATUSES`.
+ */
 export const GONE_STATUSES: readonly number[] = [404, 410];
 
 /** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
@@ -163,9 +168,14 @@ export interface ServiceWorkerInput {
  *
  * A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good
  * answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is
- * slower than `pageWaitMs`. A status of `FINAL_STATUSES` is the answer of the site, so the worker gives it and not the
- * kept copy. When the page is gone (404 or 410), the worker also removes its copy. When the home page is gone, the site
- * is gone: the worker removes each cache of its base and its registration. The next visit then goes to the network only.
+ * slower than `pageWaitMs`.
+ *
+ * A status of `FINAL_STATUSES` is the answer of the site, so the worker gives it and not the kept copy. The worker also
+ * removes the copy of that page. When the home page has such a status, the site is gone or
+ * refused: the worker removes each cache of its base and its registration. The next visit then goes to the network only.
+ * When the status comes after `pageWaitMs`, the window already has the kept copy. The worker then removes the copy and opens
+ * the page again in that window, so the window shows the answer of the site.
+ *
  * When the page registers the worker again, the worker comes back, and keeps the files again. A request of a kept URL
  * with the cache mode `no-store`, `reload` or `no-cache` also goes to the network first. Thus a page that reads its own HTML again gets the new copy. Another request of a kept URL gets the
  * copy from the cache.
@@ -194,7 +204,6 @@ const FRESH_MODES = new Set(["no-store", "reload", "no-cache"]);
 const HASHES = ${JSON.stringify(input.hashes ?? {})};
 const HASH_HEADER = ${JSON.stringify(CONTENT_HASH_HEADER)};
 const FINAL = new Set(${JSON.stringify(FINAL_STATUSES)});
-const GONE = new Set(${JSON.stringify(GONE_STATUSES)});
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -214,8 +223,8 @@ function home() {
   return kept(START).then((copy) => (copy ? marked(copy) : Response.error()));
 }
 
-// The site does not have the page now. The worker removes its copy. When the home is gone, the site is gone: the worker
-// removes each cache of its base and its registration.
+// The site does not give the page to the visitor now. The worker removes its copy. With no home, the visitor has no site: the
+// worker removes each cache of its base and its registration.
 function forget(key) {
   if (key !== START) return caches.open(CACHE).then((cache) => cache.delete(key));
   return caches
@@ -224,15 +233,29 @@ function forget(key) {
     .then(() => self.registration.unregister());
 }
 
+// The window of a navigation has the kept copy, but the site gave a final status after the wait. The window opens the page
+// again. The copy is gone, so the window gets the answer of the site. A URL with a fragment only moves the open page, so the
+// URL has no fragment. A fetch of a page opens no window, and a closed window has no client.
+function reopen(event) {
+  if (!event.resultingClientId) return undefined;
+  const url = new URL(event.request.url);
+  url.hash = "";
+  return self.clients.get(event.resultingClientId).then((client) => client && client.navigate(url.href));
+}
+
 // A kept page: the network first, so the copy does not go old. A good answer replaces the copy. The clone comes before
-// the page reads the body. A final status is the answer of the site, and a gone page loses its copy, also after the wait.
+// the page reads the body. A final status is the answer of the site, and the page loses its copy, also after the wait.
 // A failure, another error status or a slow network gives the kept copy.
 function freshPage(event, key) {
   const network = fetch(event.request);
   event.waitUntil(
     network
       .then((answer) => {
-        if (GONE.has(answer.status)) return forget(key);
+        if (FINAL.has(answer.status)) {
+          return forget(key)
+            .then(() => given)
+            .then((response) => (response === answer ? undefined : reopen(event)));
+        }
         if (!answer.ok || answer.redirected) return undefined;
         const copy = answer.clone();
         return caches.open(CACHE).then((cache) => cache.put(key, copy));
@@ -241,7 +264,8 @@ function freshPage(event, key) {
   );
   const answered = network.then((answer) => (answer.ok || FINAL.has(answer.status) ? answer : kept(key).then((copy) => copy || answer)));
   const late = new Promise((resolve) => setTimeout(resolve, WAIT)).then(() => kept(key).then((copy) => copy || network));
-  return Promise.race([answered, late]).catch(() => kept(key).then((copy) => copy || home()));
+  const given = Promise.race([answered, late]).catch(() => kept(key).then((copy) => copy || home()));
+  return given;
 }
 
 function stamped(answer, hash) {
