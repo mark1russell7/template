@@ -328,7 +328,7 @@ conventions map --overlay homes.json --markdown   # with more homes from a JSON 
 
 Each home can give `signatures`: the names of functions that only the home has, as regular expressions of a whole name. The rule `home-package` breaks on a new function with such a name in another repository. Its message says if the home already exports the name. The index of the exports is `src/home-exports.ts`. The script `scripts/homes/exports.ts` of the template writes it from the latest version of each home on npm.
 
-The job `exports` of the workflow Homes npm compares the index with npm each day. When the index is old, the job uploads a new index as the artifact `home-exports`.
+The job `exports` of the workflow Homes npm compares the index with npm each day. When the index is old, the job uploads a new index as the artifact `home-exports`. On main, the job also opens a pull request with the new index. Auto-merge merges it when its checks pass.
 
 The rule `home-shape` finds a copy with another name. It reads `src/home-shapes.ts`, the index of the shapes. The index has the shape tokens of the body of each exported function of each home on npm. It keeps a body of 16 to 50 tokens, and one function for each shape. The script `scripts/homes/shapes.ts` of the template writes it from the latest version of each home on npm. Start it again after a release of a home that changes the body of an export.
 
