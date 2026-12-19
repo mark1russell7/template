@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.68.6
+
+### Patch Changes
+
+- 85829a8: The rule `service-otel` reads the entry of a server package, not only its dependencies. A package with the dependency on `@mark1russell7/otel-ts` now also needs a call that starts the telemetry: `startNodeTelemetry()`, `startNodeContext()` with an export, or `run()` of `@mark1russell7/service` 0.13 or later. The rule parses the entry and the files of its relative imports. The package now has a dependency on `acorn`.
+- 2938a3f: The rule `shared-ci` knows the shared action `repeat-tests`, so a local copy of it in a repository is a break.
+
 ## 0.68.5
 
 ### Patch Changes
