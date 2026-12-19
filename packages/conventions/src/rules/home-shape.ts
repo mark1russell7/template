@@ -20,6 +20,42 @@ export interface HomeShape {
   readonly tokens: readonly string[];
 }
 
+/**
+ * The tokens that a name, a literal, a bracket or a separator fills. They are in almost all code, so the weight of a shape
+ * does not count them.
+ */
+const FILLER_TOKENS: ReadonlySet<string> = new Set(["$id", "$str", "$num", "$re", "$bool", "$big", "(", ")", "[", "]", "{", "}", ".", ",", ";", ":", "=>", "?.", "...", "`", "${"]);
+
+/**
+ * The smallest weight (shapeWeight) of a home shape that the rule examines. On 2026-12-19, a sweep with no floor over 16 public
+ * repositories of the map gave 1029 matches, and each match has a mark (scripts/homes/shape-sweep.jsonl). Under the weight 2,
+ * 43 of 836 matches (5%) were real copies. From the weight 2, 125 of 193 matches (65%) were real copies. A floor of the count of
+ * the tokens removed the real copies first. The length floor of the sweep (35) kept 5 of the 168 real copies.
+ */
+export const SHAPE_FLOOR: number = 2;
+
+/**
+ * This function gives the weight of a shape: the count of its keywords and operators. A shape of names and brackets only,
+ * for example `a.b.find((x) => x.c === d)`, has the weight 1, and it matches almost any code.
+ */
+export function shapeWeight(tokens: readonly string[]): number {
+  return tokens.filter((token) => !FILLER_TOKENS.has(token)).length;
+}
+
+/** This function gives the package of a specifier: `@o/p` for `@o/p/read`, and `p` for `p/sub`. */
+export function packageOfSpecifier(specifier: string): string {
+  const parts = specifier.split("/");
+  return (specifier.startsWith("@") ? parts.slice(0, 2) : parts.slice(0, 1)).join("/");
+}
+
+/**
+ * This function gives the home shapes that the rule examines in a repository. It removes the shapes of the homes of the
+ * repository and the shapes under `floor`. It also removes the shapes of the packages of the repository: their source is not a copy.
+ */
+export function examinedShapes(shapes: readonly HomeShape[], repo: string | undefined, ownPackages: ReadonlySet<string>, floor: number = SHAPE_FLOOR): HomeShape[] {
+  return shapes.filter((shape) => !reposOf(shape.home).includes(repo ?? "") && !ownPackages.has(packageOfSpecifier(shape.pkg)) && shapeWeight(shape.tokens) >= floor);
+}
+
 /** The files of TypeScript: the read removes their types first. */
 const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
 
@@ -70,7 +106,7 @@ export const homeShape: Rule = {
   id: "home-shape",
   title: "A change does not add a function that contains the body of an exported function of another home of the map of homes, also with another name.",
   reason:
-    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. The index of the shapes is src/home-shapes.ts, from the published code of each home. The rule examines only the functions that a change adds or changes, so the copies that exist do not break.",
+    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. A shape with fewer than 2 keywords and operators (the option floor) matches almost any code, so the rule does not examine it (a sweep of 2026-12-19 over 16 repositories). The index of the shapes is src/home-shapes.ts, from the published code of each home. The rule examines only the functions that a change adds or changes, so the copies that exist do not break.",
   fix: "Import the function of the home in place of the copy. A function that only has the shape of a home function and does another thing is rare: it goes in `ignore` with a reason.",
   sources: [{ repo: "private", rule: "direction-18", doc: "a decision of 2026-11-02: one map of homes, checked when the code is written" }],
   options: {
@@ -78,6 +114,11 @@ export const homeShape: Rule = {
       type: "string",
       default: "change",
       description: "`change`: only the functions with a line that the change adds (a pull request, or `--base`). `all`: each function of each tracked file, for a sweep of the copies that exist.",
+    },
+    floor: {
+      type: "number",
+      default: SHAPE_FLOOR,
+      description: "The smallest weight of a home shape that the rule examines: the count of its keywords and operators. A shorter shape matches almost any code.",
     },
     level: {
       type: "string",
@@ -95,8 +136,10 @@ export const homeShape: Rule = {
     if (scope !== "change" && scope !== "all") throw new Error(`The option scope is "change" or "all", not ${JSON.stringify(scope)}.`);
     const level = options["level"];
     if (level !== "warn" && level !== "fail") throw new Error(`The option level is "warn" or "fail", not ${JSON.stringify(level)}.`);
-    const repo = repoOf(context);
-    const shapes = homeShapesOf(HOMES).filter((shape) => !reposOf(shape.home).includes(repo ?? ""));
+    const floor = options["floor"];
+    if (typeof floor !== "number" || !Number.isInteger(floor) || floor < 0) throw new Error(`The option floor is a whole number from 0, not ${JSON.stringify(floor)}.`);
+    const ownPackages = new Set([context.rootPackage, ...context.packages].map((item) => item.manifest["name"]).filter((name): name is string => typeof name === "string"));
+    const shapes = examinedShapes(homeShapesOf(HOMES), repoOf(context), ownPackages, floor);
     if (shapes.length === 0) return [];
     let files: readonly string[];
     let added: ReadonlyMap<string, ReadonlySet<number>> | undefined;
