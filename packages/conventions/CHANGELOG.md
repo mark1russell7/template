@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.68.8
+
+### Patch Changes
+
+- 763cad5: The rule `home-shape` does not examine a home body with fewer than 2 keywords and operators, because such a body matches almost any code. The new option `floor` sets this smallest weight. The rule also does not examine the bodies of the packages of the repository. A sweep over 16 repositories gave the floor: from the weight 2, 65% of the matches were real copies, and under it 5%.
+
 ## 0.68.7
 
 ### Patch Changes
