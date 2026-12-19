@@ -282,6 +282,8 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     label: "service — HTTP server on @mark1russell7/service",
     tsconfig: "node",
     dependencies: ["@mark1russell7/service", ...SERVICE_TELEMETRY],
+    // The propagation gate and the capture of its test (src/context.test.ts)
+    install: { dependencies: [], devDependencies: ["@mark1russell7/rigor-testkit@latest"] },
     scripts: { start: "node src/main.ts" },
     files: "service",
   },

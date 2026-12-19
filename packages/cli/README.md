@@ -63,10 +63,14 @@ The preset `service` makes an HTTP server on the one service runner, [`@mark1rus
 | `src/api.ts` | The component: an HTTP server (`httpTransport`), its controller and its routes. It does not start. |
 | `src/index.ts` | The declaration of the one service: the API, the probe server (`probeServer`), the policies and the profiles. It starts nothing. |
 | `src/main.ts` | The entry of the process, and the only file that uses `run()`. `pnpm start` starts it. |
+| `src/context.test.ts` | The context gate: the run starts the context, and `propagationGate()` sends `request.id` over HTTP. |
 | `src/index.test.ts` | The tests: the declaration passes `describe()` and `lint()`, and the server answers and exits 0. |
 
 - The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI.
 - The run starts the context of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts). Thus each log and each span of a request has the context of that request.
+- Each request has a `request.id`. The service takes the id of a caller only when `trustCaller` gives `true`, for example after a token check.
+- Add a route to the list `ROUTES` of `src/api.ts`. Each route of the list operates in the context of its request.
+- `pnpm add` gives the package the newest `@mark1russell7/rigor-testkit`, which has the gate. The rule `service-context` of [`@mark1russell7/conventions`](https://www.npmjs.com/package/@mark1russell7/conventions) fails a service with no start or no gate.
 - The package gets otel-ts and each package that its entries `/node/context` and `/node/export` load, with the ranges of the repository or of the CLI.
 - With a value in `OTEL_EXPORTER_OTLP_ENDPOINT`, the run exports the spans. Without it, the service exports nothing.
 - `PORT` (8080), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports and the profile.

@@ -49,16 +49,16 @@ describe("writePackage", () => {
   it("writes the server entry of the preset service, on the ranges of @mark1russell7/service and of the telemetry of the CLI", async () => {
     const root = repo();
     const written = await writePackage(root, "api", "service", cli);
-    expect(written).toMatchObject({ name: "@demo/api", install: [] });
+    expect(written).toMatchObject({ name: "@demo/api", install: ["pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit@latest"] });
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["dependencies"]).toEqual({ "@mark1russell7/service": "^0.5.8", ...Object.fromEntries(SERVICE_TELEMETRY.map((name) => [name, "^1.0.0"])) });
     expect(manifest["scripts"]).toMatchObject({ start: "node src/main.ts", test: "vitest run" });
     expect(json(join(written.dir, "tsconfig.json"))["extends"]).toBe("@mark1russell7/cue/ts/config/node.json");
-    for (const file of ["api.ts", "index.ts", "index.test.ts", "main.ts"]) {
+    for (const file of ["api.ts", "context.test.ts", "index.ts", "index.test.ts", "main.ts"]) {
       const text = readFileSync(join(written.dir, "src", file), "utf8");
       expect(text, file).not.toContain("{{");
       // only the entry of the process starts the service
-      expect(text.includes(".run("), file).toBe(file === "main.ts" || file === "index.test.ts");
+      expect(text.includes(".run("), file).toBe(file === "main.ts" || file.endsWith(".test.ts"));
     }
     expect(readFileSync(join(written.dir, "src", "index.ts"), "utf8")).toContain('service("api")');
     expect(existsSync(join(written.dir, "vitest.config.ts"))).toBe(true);

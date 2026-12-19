@@ -1,9 +1,9 @@
 import { kubernetes, localDev, service } from "@mark1russell7/service";
 import type { Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
-import { attachApi } from "./api.ts";
+import { attachApi, type ApiOptions } from "./api.ts";
 
-export { attachApi, type ApiOptions } from "./api.ts";
+export { ROUTES, attachApi, type ApiOptions, type Route } from "./api.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -18,9 +18,7 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
 };
 
 /** These are the options of the service. */
-export interface Options {
-  /** This number is the port of the API. */
-  readonly port: number;
+export interface Options extends ApiOptions {
   /** This number is the port of the probes: `/startup`, `/readiness`, `/liveness` and `/report`. */
   readonly probePort: number;
   /** This profile gives the phases of the shutdown and the effect of a second signal. */
@@ -32,7 +30,7 @@ export interface Options {
  * declaration as data, and `lint()` examines it. Only the entry (`main.ts`) uses `run()`.
  */
 export const declare = (options: Options): ServiceBuilder =>
-  attachApi(service("{{name}}"), { port: options.port })
+  attachApi(service("{{name}}"), options)
     // The probes have a port of their own. Thus they answer through the whole shutdown.
     .healthServer(probeServer({ port: options.probePort, server_retry_after: s(1) }))
     // The policies apply to the checks of the service. Add a check with `check(check, run)`.
