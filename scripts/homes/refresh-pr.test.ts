@@ -79,7 +79,8 @@ test("refresh commits both indexes with a changeset, pushes the branch, opens th
   }
   const create = calls.find((call) => call.startsWith("gh pr create"));
   assert.ok(create?.includes(`--base main --head ${BRANCH} --title ${TITLE}`));
-  assert.ok(create?.includes("https://github.com/o/r/actions/runs/42"));
+  // The whole link must be equal: a check of a part of the text also passes a link to run 420.
+  assert.equal(/^The run: (\S+)$/mu.exec(create ?? "")?.[1], "https://github.com/o/r/actions/runs/42");
   assert.ok(calls.includes("gh pr merge 7 -R o/r --auto --squash"));
   assert.ok(!calls.some((call) => call.startsWith("gh pr edit")));
 });
