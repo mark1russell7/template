@@ -8,7 +8,7 @@ import { functionsOf, MIN_SHAPE_TOKENS } from "@mark1russell7/code-shape";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type Home, type RuleResult } from "./index.ts";
 import { HOME_SHAPES } from "./home-shapes.ts";
-import { containedHome, homeShape, homeShapesOf, shapeMessage, spansOf, type HomeShape } from "./rules/home-shape.ts";
+import { containedHome, examinedShapes, homeShape, homeShapesOf, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type HomeShape } from "./rules/home-shape.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-shape-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -129,5 +129,37 @@ describe("home-shape", () => {
     ]);
     const home = HOMES.find((item) => item.area === "optional") as Home;
     expect(shapeMessage("f", "src/x.ts", 3, { name: "isRecord", pkg: "@mark1russell7/optional/read", home, tokens: [] })).toBe("f at src/x.ts:3 contains the body of isRecord of @mark1russell7/optional/read. Import isRecord from @mark1russell7/optional/read.");
+  });
+
+  it("gives the weight of a shape: its keywords and operators, with no names, literals, brackets and separators", () => {
+    const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item.name === "isRecord");
+    // typeof, ===, &&, !==, null, && and ! count. The names, "object" and the brackets do not
+    expect(shapeWeight(isRecord?.tokens ?? [])).toBe(7);
+    expect(shapeWeight(["$id", ".", "$id", "(", "(", "$id", ")", "=>", "$id", ".", "$id", "===", "$id", ")"])).toBe(1);
+    expect(shapeWeight(["`", "${", "$id", "}", "`", "$str", "$num", "?.", "..."])).toBe(0);
+    expect(SHAPE_FLOOR).toBe(2);
+  });
+
+  it("gives the package of a specifier, and examines no shape of the repository, of its packages or under the floor", () => {
+    expect(packageOfSpecifier("@mark1russell7/optional/read")).toBe("@mark1russell7/optional");
+    expect(packageOfSpecifier("polite-crawler/api")).toBe("polite-crawler");
+    expect(packageOfSpecifier("ireko")).toBe("ireko");
+    const shapes = homeShapesOf(HOMES);
+    const names = (list: readonly HomeShape[]): string[] => list.map((shape) => shape.name);
+    const all = examinedShapes(shapes, "mark1russell7/other", new Set(), 0);
+    expect(all).toHaveLength(shapes.length);
+    const floored = examinedShapes(shapes, "mark1russell7/other", new Set());
+    expect(names(floored)).toContain("isRecord");
+    expect(names(floored)).not.toContain("faultsOf");
+    expect(floored.every((shape) => shapeWeight(shape.tokens) >= SHAPE_FLOOR)).toBe(true);
+    expect(names(examinedShapes(shapes, "mark1russell7/other", new Set(["@mark1russell7/optional"])))).not.toContain("isRecord");
+    expect(names(examinedShapes(shapes, "mark1russell7/optional", new Set()))).not.toContain("isRecord");
+  });
+
+  it("refuses an option floor that is not a whole number from 0", () => {
+    const root = changed(RENAMED, "mark1russell7/other", "export const one = 1;\n", { name: "one", conventions: { rules: { "home-shape": { floor: -1, reason: "a bad floor" } } } });
+    const result = check(root);
+    expect(result.status).toBe("error");
+    expect(result.note).toMatch(/option floor is a whole number from 0, not -1/u);
   });
 });
