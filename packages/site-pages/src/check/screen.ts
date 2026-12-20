@@ -14,6 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PAGE_CLIPS } from "./clips.ts";
 
 /** The kinds of a count of a first screen, in the order of the log and the summary. */
 export const SCREEN_KINDS = ["words", "controls", "links", "labels"] as const;
@@ -105,66 +106,10 @@ export const SCREEN_COUNTS: string = `(() => {
     counts[kind] += 1;
     if (items[kind].length < ${String(SCREEN_ITEM_LIMIT)}) items[kind].push(item);
   };
-  const cut = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
-  const shows = (box) => box.right - box.left > 1 && box.bottom - box.top > 1;
+  ${PAGE_CLIPS}
   // A box of 1 px or less, for example .sr-only. A box with a negative side is the cut of two clips that do not meet: no label.
   const thin = (box) => box.right >= box.left && box.bottom >= box.top && (box.right - box.left <= 1 || box.bottom - box.top <= 1);
   const touches = (box) => box.left <= view.right && box.right >= view.left && box.top <= view.bottom && box.bottom >= view.top;
-  const parentOf = (node) => node.assignedSlot ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
-  const px = (value, size) => (value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0);
-  const edge = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-  // The box that an element cuts from itself and its content: clip and clip-path. A shape that is not inset() cuts at the border box.
-  const selfClip = (style, r) => {
-    let box;
-    if (style.clip && style.clip !== "auto" && (style.position === "absolute" || style.position === "fixed")) {
-      const parts = style.clip.replace(/^rect\\(|\\)$/g, "").split(/[\\s,]+/).filter(Boolean);
-      if (parts.length === 4) {
-        const at = (value, auto, start) => (value === "auto" ? auto : start + (parseFloat(value) || 0));
-        box = { top: at(parts[0], r.top, r.top), right: at(parts[1], r.right, r.left), bottom: at(parts[2], r.bottom, r.top), left: at(parts[3], r.left, r.left) };
-      }
-    }
-    if (style.clipPath && style.clipPath !== "none") {
-      let shape = edge(r);
-      const inset = /^inset\\(([^)]*)\\)/.exec(style.clipPath);
-      if (inset) {
-        const [top = "0", right = top, bottom = top, left = right] = inset[1].split(/\\s+round\\s+/)[0].trim().split(/\\s+/);
-        const width = r.right - r.left;
-        const height = r.bottom - r.top;
-        shape = { top: r.top + px(top, height), right: r.right - px(right, width), bottom: r.bottom - px(bottom, height), left: r.left + px(left, width) };
-      }
-      box = box ? cut(box, shape) : shape;
-    }
-    return box;
-  };
-  // The box that an element cuts from its content: its border box, on each axis that does not show overflow.
-  const contentClip = (style, r) => {
-    const paint = /paint|strict|content/.test(style.contain || "");
-    const x = paint || style.overflowX !== "visible";
-    const y = paint || style.overflowY !== "visible";
-    if (!x && !y) return undefined;
-    return { left: x ? r.left : -Infinity, right: x ? r.right : Infinity, top: y ? r.top : -Infinity, bottom: y ? r.bottom : Infinity };
-  };
-  // The part of the page where the content of an element can show: the cut of its own clips and of the clips of each ancestor.
-  const chains = new Map();
-  const contentBox = (element) => {
-    const known = chains.get(element);
-    if (known) return known;
-    let box = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-    let escape = false;
-    for (let e = element; e && e !== body && e !== root; e = parentOf(e)) {
-      const style = getComputedStyle(e);
-      if (escape && style.position === "static") continue;
-      const r = e.getBoundingClientRect();
-      const own = selfClip(style, r);
-      if (own) box = cut(box, own);
-      const content = contentClip(style, r);
-      if (content) box = cut(box, content);
-      if (style.position === "fixed") break;
-      escape = style.position === "absolute";
-    }
-    chains.set(element, box);
-    return box;
-  };
   // The visible box of an element: its border box, cut by its own clips and by the content box of the ancestor that clips it.
   const boxOf = (element) => {
     const style = getComputedStyle(element);
@@ -176,13 +121,6 @@ export const SCREEN_COUNTS: string = `(() => {
     let parent = parentOf(element);
     if (style.position === "absolute") while (parent && parent !== body && parent !== root && getComputedStyle(parent).position === "static") parent = parentOf(parent);
     return parent && parent !== body && parent !== root ? cut(box, contentBox(parent)) : box;
-  };
-  // An element with display: contents has no box, so the check reads the visibility of the first ancestor with a box.
-  const visible = (element) => {
-    let e = element;
-    while (e && getComputedStyle(e).display === "contents") e = parentOf(e);
-    if (!e || getComputedStyle(element).visibility !== "visible") return false;
-    return typeof e.checkVisibility !== "function" || e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   };
   const name = (e) => e.localName + (e.id ? "#" + e.id : "");
   const TEXT_FIELD = /^(text|search|email|url|tel|number|date|datetime-local|month|week|time)$/;
