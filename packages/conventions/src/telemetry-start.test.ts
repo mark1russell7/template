@@ -92,7 +92,7 @@ describe("a start by run() of the service", () => {
   });
 
   it("passes the entry of the preset service, so a new service holds the rule", () => {
-    const main = readFileSync(new URL("../../cli/src/presets/service/src/main.ts", import.meta.url), "utf8");
+    const main = readFileSync(new URL("../../cli/src/presets/service/src/main.ts.tmpl", import.meta.url), "utf8");
     expect(causeOf(main)).toBeUndefined();
   });
 });

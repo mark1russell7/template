@@ -1,10 +1,24 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CLI_NAME } from "../../paths.ts";
-import { BROWSER_TELEMETRY, PRESETS, SERVICE_TELEMETRY, scopeOf, withAllowBuilds, withPackagesGlob, writePackage } from "./add.ts";
+import {
+  BROWSER_TELEMETRY,
+  COMMAND_FACE,
+  FACE_TESTS,
+  LIBRARY_FACE,
+  MUTATION_TOOLS,
+  PRESETS,
+  SERVICE_TELEMETRY,
+  installSpec,
+  scopeOf,
+  withAllowBuilds,
+  withMutationLane,
+  withPackagesGlob,
+  writePackage,
+} from "./add.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -32,35 +46,123 @@ function repo(): string {
 
 const json = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
 
+/** The files of the face of each new package: the first function, its procedure, their tests and the wraps gate. */
+const FACE_FILES = [
+  "wrap.json",
+  ...["index.ts", "manifest.ts", "procedures.ts", "index.test.ts", "telemetry.test.ts", "wraps.test.ts"].map((file) => `src/${file}`),
+];
+
 describe("writePackage", () => {
-  it("writes a library package with an empty entry for the preset node", async () => {
-    const root = repo();
-    const written = await writePackage(root, "lib", "node", cli);
-    expect(written).toMatchObject({ name: "@demo/lib", install: [] });
+  it("gives each preset the face: a function, its procedure, their tests and the wraps gate of @procedures/compiler", async () => {
+    for (const preset of Object.keys(PRESETS) as (keyof typeof PRESETS)[]) {
+      const written = await writePackage(repo(), "tool", preset, cli);
+      for (const file of FACE_FILES) expect(readFileSync(join(written.dir, file), "utf8"), `${preset} ${file}`).not.toMatch(/\{\{\w+\}\}/);
+      const manifest = json(join(written.dir, "package.json"));
+      expect(manifest["scripts"], preset).toMatchObject({ wraps: "procedures-wraps generate" });
+      // The gate reads the manifest of the package itself, and each procedure path starts with the name of the package
+      expect(json(join(written.dir, "wrap.json")), preset).toEqual({ home: "@demo/tool", namespace: ["tool"], manifest: "src/manifest.ts" });
+      // The entry has only the first function, and the manifest gives it its procedure. A new package has no list of exceptions.
+      expect(readFileSync(join(written.dir, "src", "index.ts"), "utf8").match(/^export .*/gm), preset).toEqual(["export function greet(name: string): string {"]);
+      expect(readFileSync(join(written.dir, "src", "manifest.ts"), "utf8"), preset).toContain('"path": [\n        "tool",\n        "greet"\n      ]');
+      expect(existsSync(join(written.dir, "wraps.unwrapped.json")), preset).toBe(false);
+      // The preset calls the gate of its home: it has no copy of the gate
+      expect(readFileSync(join(written.dir, "src", "wraps.test.ts"), "utf8"), preset).toContain('import { checkWrap } from "@procedures/compiler/wraps";');
+      // The install gives the gate and the types that it reads
+      const [dependencies = "", devDependencies = ""] = written.install;
+      expect(dependencies, preset).toContain("@procedures/compiler@latest");
+      expect(devDependencies, preset).toContain("typescript-api@npm:typescript@5");
+      // A package that the preset has as a dependency keeps its range: no `pnpm add` of the face moves it
+      for (const name of Object.keys((manifest["dependencies"] ?? {}) as object)) {
+        expect(written.install.join(" ").split(" ").filter((word) => word === name || word.startsWith(`${name}@`)), `${preset} ${name}`).toEqual([]);
+      }
+    }
+  });
+
+  it("installs the major of fast-check that rigor-testkit takes, because a newer major has no default export", () => {
+    expect(FACE_TESTS).toContain("fast-check@4");
+    expect(FACE_TESTS).not.toContain("fast-check");
+  });
+
+  it("writes only the page of the preset site without the face, so the stamp needs no package of the face", async () => {
+    const written = await writePackage(repo(), "site", "site", cli, {}, { face: false });
+    expect(readdirSync(join(written.dir, "src")).sort()).toEqual(["index.ts", "page.test.ts", "page.ts", "style.css"]);
     expect(readFileSync(join(written.dir, "src", "index.ts"), "utf8")).toBe("export {};\n");
-    const manifest = json(join(written.dir, "package.json"));
-    expect(manifest["dependencies"]).toBeUndefined();
-    // The coverage of the shared CI needs the provider in each package with Vitest.
-    expect(manifest["devDependencies"]).toMatchObject({ "@vitest/coverage-v8": "^5.0.0", vitest: "^5.0.0" });
-    expect(manifest["main"]).toBe("./src/index.ts");
-    expect(json(join(written.dir, "tsconfig.json"))["extends"]).toBe("@mark1russell7/cue/ts/config/node.json");
+    expect(existsSync(join(written.dir, "wrap.json"))).toBe(false);
+    expect(written.install).toEqual(["pnpm add -D --filter=@demo/site vite @mark1russell7/site-pages@latest"]);
+    expect(json(join(written.dir, "package.json"))["scripts"]).not.toHaveProperty("wraps");
+  });
+
+  it("writes a library with its command line, its MCP server and its mutation lane for the presets node, node-cjs and ts", async () => {
+    for (const preset of ["node", "node-cjs", "ts"] as const) {
+      const root = repo();
+      const written = await writePackage(root, "text-tools", preset, cli);
+      expect(written.install, preset).toEqual([
+        `pnpm add --filter=@demo/text-tools ${LIBRARY_FACE.map(installSpec).join(" ")}`,
+        `pnpm add -D --filter=@demo/text-tools ${FACE_TESTS.map(installSpec).join(" ")}`,
+        `pnpm add -D -w ${MUTATION_TOOLS.map(installSpec).join(" ")}`,
+      ]);
+      const manifest = json(join(written.dir, "package.json"));
+      expect(manifest["scripts"], preset).toMatchObject({ wraps: "procedures-wraps generate", cli: "node src/cli.ts", mcp: "node src/mcp.ts" });
+      for (const file of [...FACE_FILES, "vitest.mutation.config.ts", "src/cli.ts", "src/mcp.ts"]) expect(readFileSync(join(written.dir, file), "utf8"), `${preset} ${file}`).not.toContain("{{");
+      expect(json(join(root, "mutation.json")), preset).toEqual({
+        packages: {
+          "text-tools": {
+            dir: "packages/text-tools",
+            mutate: ["src/**/*.ts", "!src/**/*.test.ts", "!src/manifest.ts", "!src/cli.ts", "!src/mcp.ts"],
+            vitestConfig: "vitest.mutation.config.ts",
+            notRead: { "src/wraps.test.ts": expect.any(String) },
+          },
+        },
+      });
+      // The Vitest config of the lane leaves out each test that the lane does not read
+      expect(readFileSync(join(written.dir, "vitest.mutation.config.ts"), "utf8"), preset).toContain('["src/wraps.test.ts"]');
+    }
+  });
+
+  it("writes the mutation workflow on the template commit of the repository, and adds only the mutation tools that the root does not have", async () => {
+    const root = repo();
+    const pin = "0123456789abcdef0123456789abcdef01234567";
+    mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(root, ".github", "workflows", "ci.yml"), `jobs:\n  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@${pin} # main\n`);
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "demo-monorepo", devDependencies: { "@stryker-mutator/core": "^9.0.0" } }));
+    const written = await writePackage(root, "lib", "node", cli);
+    expect(written.skipped).toEqual([]);
+    expect(written.install.at(-1)).toBe("pnpm add -D -w @mark1russell7/rigor-mutation@latest @stryker-mutator/vitest-runner");
+    const workflow = readFileSync(join(root, ".github", "workflows", "mutation.yml"), "utf8");
+    expect(workflow).toContain(`uses: mark1russell7/template/.github/workflows/reusable-mutation.yml@${pin} # main`);
+    // The workflow keeps the expressions of GitHub, and has no placeholder of the CLI
+    expect(workflow).not.toMatch(/{{[a-zA-Z]+}}/);
+    expect(workflow).toContain("${{");
+    // A second library joins the lane, and the CLI keeps the workflow
+    await writePackage(root, "other", "ts", cli);
+    expect(Object.keys((json(join(root, "mutation.json"))["packages"] ?? {}) as object)).toEqual(["lib", "other"]);
   });
 
   it("writes the server entry of the preset service, on the ranges of @mark1russell7/service and of the telemetry of the CLI", async () => {
     const root = repo();
     const written = await writePackage(root, "api", "service", cli);
-    expect(written).toMatchObject({ name: "@demo/api", install: [] });
+    expect(written).toMatchObject({ name: "@demo/api" });
+    expect(written.install).toEqual([
+      "pnpm add --filter=@demo/api @procedures/client@latest @procedures/compiler@latest @procedures/cli-kit@latest @procedures/mcp-server@latest @procedures/peer@latest",
+      "pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit@latest @mark1russell7/rigor-generators@latest fast-check@4 @opentelemetry/api-logs typescript-api@npm:typescript@5",
+    ]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["dependencies"]).toEqual({ "@mark1russell7/service": "^0.5.8", ...Object.fromEntries(SERVICE_TELEMETRY.map((name) => [name, "^1.0.0"])) });
     expect(manifest["scripts"]).toMatchObject({ start: "node src/main.ts", test: "vitest run" });
     expect(json(join(written.dir, "tsconfig.json"))["extends"]).toBe("@mark1russell7/cue/ts/config/node.json");
-    for (const file of ["api.ts", "index.ts", "index.test.ts", "main.ts"]) {
+    for (const file of ["service.ts", "procedures.ts", "service.test.ts", "server-span.test.ts", "main.ts"]) {
       const text = readFileSync(join(written.dir, "src", file), "utf8");
       expect(text, file).not.toContain("{{");
       // only the entry of the process starts the service
-      expect(text.includes(".run("), file).toBe(file === "main.ts" || file === "index.test.ts");
+      expect(text.includes(".run("), file).toBe(file === "main.ts" || file.endsWith(".test.ts"));
     }
-    expect(readFileSync(join(written.dir, "src", "index.ts"), "utf8")).toContain('service("api")');
+    // The service registers its procedures on the procedures host of @procedures/peer
+    const declaration = readFileSync(join(written.dir, "src", "service.ts"), "utf8");
+    expect(declaration).toContain('service("api")');
+    expect(declaration).toContain("createProcedureHost({");
+    expect(declaration).toContain("registry: proceduresRegistry(),");
+    // The procedures of the host are the procedures of the manifest, so a new export goes to the host
+    expect(readFileSync(join(written.dir, "src", "procedures.ts"), "utf8")).toContain("exportsModule(manifest, functions)");
     expect(existsSync(join(written.dir, "vitest.config.ts"))).toBe(true);
   });
 
@@ -68,11 +170,14 @@ describe("writePackage", () => {
     const root = repo();
     const written = await writePackage(root, "desktop", "electron", cli);
     expect(written).toMatchObject({ name: "@demo/desktop", allowed: [] });
-    expect(written.install).toEqual(["pnpm add --filter=@demo/desktop @mark1russell7/text", "pnpm add -D --filter=@demo/desktop electron tsdown"]);
+    expect(written.install).toEqual([
+      `pnpm add --filter=@demo/desktop ${LIBRARY_FACE.map(installSpec).join(" ")} @mark1russell7/text@latest`,
+      `pnpm add -D --filter=@demo/desktop ${FACE_TESTS.map(installSpec).join(" ")} electron tsdown`,
+    ]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["main"]).toBe("./src/index.ts");
     expect(manifest["scripts"]).toMatchObject({ build: "tsdown", smoke: "tsdown && electron build/main/main.js --smoke" });
-    const files = ["src/index.ts", "src/index.test.ts", "src/main.ts", "src/preload.ts", "src/page.ts", "page/index.html", "page/page.css", "tsdown.config.ts"];
+    const files = ["src/rules.ts", "src/rules.test.ts", "src/main.ts", "src/preload.ts", "src/page.ts", "page/index.html", "page/page.css", "tsdown.config.ts"];
     for (const file of files) expect(readFileSync(join(written.dir, file), "utf8"), file).not.toContain("{{");
     expect(readFileSync(join(written.dir, "page", "index.html"), "utf8")).toContain("<title>desktop</title>");
     // The page gets no Electron API: only the preload script imports electron, and it gives the page a port
@@ -87,18 +192,31 @@ describe("writePackage", () => {
       const written = await writePackage(repo(), "web", preset, cli);
       const manifest = json(join(written.dir, "package.json"));
       expect(manifest["dependencies"], preset).toEqual(Object.fromEntries(BROWSER_TELEMETRY.map((name) => [name, "^1.0.0"])));
-      const entry = readFileSync(join(written.dir, "src", "index.ts"), "utf8");
-      expect(entry, preset).toContain('serviceName: "web"');
-      expect(entry, preset).not.toContain("{{");
-      expect(readFileSync(join(written.dir, "src", "index.test.ts"), "utf8"), preset).toContain("reportFailure");
+      const start = readFileSync(join(written.dir, "src", "page-telemetry.ts"), "utf8");
+      expect(start, preset).toContain('serviceName: "web"');
+      expect(start, preset).not.toContain("{{ name }}");
+      expect(readFileSync(join(written.dir, "src", "page-telemetry.test.ts"), "utf8"), preset).toContain("reportFailure");
+      // A page has no process for a command line
+      expect(existsSync(join(written.dir, "src", "cli.ts")), preset).toBe(false);
     }
+  });
+
+  it("gives the tag latest to a package of our own scopes with no version, and keeps each other spec", () => {
+    expect(installSpec("@mark1russell7/otel-ts")).toBe("@mark1russell7/otel-ts@latest");
+    expect(installSpec("@procedures/client")).toBe("@procedures/client@latest");
+    expect(installSpec("@procedures/client@^0.71.5")).toBe("@procedures/client@^0.71.5");
+    expect(installSpec("@opentelemetry/api")).toBe("@opentelemetry/api");
+    expect(installSpec("typescript-api@npm:typescript@5")).toBe("typescript-api@npm:typescript@5");
+    expect(installSpec("zod")).toBe("zod");
   });
 
   it("gives the pnpm add commands of a preset that installs its packages", async () => {
     const written = await writePackage(repo(), "web", "react", cli);
+    const face = LIBRARY_FACE.filter((name) => !(COMMAND_FACE as readonly string[]).includes(name) && !(BROWSER_TELEMETRY as readonly string[]).includes(name));
+    const tests = FACE_TESTS.filter((name) => !(BROWSER_TELEMETRY as readonly string[]).includes(name));
     expect(written.install).toEqual([
-      "pnpm add --filter=@demo/web react react-dom",
-      "pnpm add -D --filter=@demo/web vite @vitejs/plugin-react @types/react @types/react-dom",
+      `pnpm add --filter=@demo/web ${face.map(installSpec).join(" ")} react react-dom`,
+      `pnpm add -D --filter=@demo/web ${tests.map(installSpec).join(" ")} vite @vitejs/plugin-react @types/react @types/react-dom`,
     ]);
   });
 
@@ -186,6 +304,21 @@ describe("the files of the presets", () => {
     expect(files.length).toBeGreaterThan(0);
     const calls = files.filter((file) => /\bconsole\s*\.\s*\w+\s*\(/.test(readFileSync(join(presets, file), "utf8")));
     expect(calls).toEqual([]);
+  });
+});
+
+describe("withMutationLane", () => {
+  const lane = { mutate: ["src/**/*.ts"], vitestConfig: "vitest.mutation.config.ts", notRead: {} };
+
+  it("makes the lane file with the package, by its folder name", () => {
+    expect(JSON.parse(withMutationLane(undefined, "lib", lane) ?? "")).toEqual({ packages: { lib: { dir: "packages/lib", ...lane } } });
+  });
+
+  it("keeps the other fields and packages of the lane, and gives undefined when the lane has the package", () => {
+    const text = JSON.stringify({ targetMinutes: 60, packages: { core: { dir: "packages/core", mutate: ["src/a.ts"], gate: 80 } } });
+    const next = JSON.parse(withMutationLane(text, "lib", lane) ?? "") as Record<string, unknown>;
+    expect(next).toEqual({ targetMinutes: 60, packages: { core: { dir: "packages/core", mutate: ["src/a.ts"], gate: 80 }, lib: { dir: "packages/lib", ...lane } } });
+    expect(withMutationLane(text, "core", lane)).toBeUndefined();
   });
 });
 

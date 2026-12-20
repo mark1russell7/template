@@ -258,7 +258,8 @@ export async function stamp({ name, description, npm, template, out, ref, latest
   writeFileSync(join(out, "docs", "ROADMAP.md"), firstRoadmap(name));
 
   // The site needs the workflows above: the CLI reads the pin from them
-  const written = await writePackage(out, "site", "site", undefined, { description, npm });
+  // No face: the stamp installs no packages for it. `pnpm package add` gives each later package the face and its gate.
+  const written = await writePackage(out, "site", "site", undefined, { description, npm }, { face: false });
   if (written.skipped.length > 0) throw new Error(`The preset site did not write ${written.skipped.join(", ")}.`);
   const siteFile = join(written.dir, "package.json");
   const site = JSON.parse(readFileSync(siteFile, "utf8")) as { devDependencies: Record<string, string> };
