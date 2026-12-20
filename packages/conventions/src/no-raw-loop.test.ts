@@ -123,6 +123,23 @@ describe("rawLoopBreaks", () => {
     const lone = rawLoopBreaks("src/a.ts", "// no-raw-loop: it holds the process (ends at the stop)\nconst a = 1;\n", TODAY);
     expect(lone.map((each) => each.message)).toEqual(["src/a.ts has a marker no-raw-loop with no raw loop on its line or on the next line. Remove the marker."]);
   });
+
+  it("reads a marker with a long run of spaces in a short time", () => {
+    const run = " ".repeat(2_000);
+    const text = `// no-raw-loop: !(ends${run}!)${run}!\nsetInterval(f, 5);\n`;
+    const start = performance.now();
+    expect(rawLoopBreaks("src/a.ts", text, TODAY)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("reads the reason and the end of a marker with brackets and a final period", () => {
+    const messages = (marker: string): string[] => rawLoopBreaks("src/a.ts", `// no-raw-loop: ${marker}\nsetInterval(f, 5);\n`, TODAY).map((each) => each.message);
+    expect(messages("it holds the process (see the doc) (ends at the stop).")).toEqual([]);
+    expect(messages("it holds the process (ends 2027-01-31) .")).toEqual(["src/a.ts has a marker no-raw-loop that ended on 2027-01-31. Move the loop to the loop core, or give a new end with its reason."]);
+    expect(messages("it holds the process (ends at the call of stop())")).toEqual([]);
+    expect(messages("it holds the process (ends at the stop) and more")).toHaveLength(1);
+    expect(messages("it holds the process (ends )")).toHaveLength(1);
+  });
 });
 
 describe("the rule no-raw-loop", () => {

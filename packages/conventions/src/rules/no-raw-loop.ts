@@ -18,6 +18,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { escapeRegExp } from "@mark1russell7/text";
 import { byCode } from "../workspace.ts";
 import { codePackages, type Break, type Rule } from "../rule.ts";
 import { applyKnown, KNOWN_OPTION, packageKey } from "./known-packages.ts";
@@ -139,7 +140,7 @@ function bodyAfter(masked: string, from: number): readonly [number, number] {
  * declaration, a function or an arrow function in a variable or a property, or a method.
  */
 function bodiesOf(masked: string, name: string): (readonly [number, number])[] {
-  const word = name.replace(/\$/g, "\\$");
+  const word = escapeRegExp(name);
   const shapes = [
     new RegExp(`\\bfunction\\s*\\*?\\s*${word}\\s*\\(`, "g"),
     new RegExp(`(?<![\\w$.])${word}\\s*(?::[^=;\\n]*)?(?<![=!<>])[:=](?![=>])\\s*(?:async\\s+)?(?:function\\b[^(]*\\(|\\(|[\\w$]+\\s*=>)`, "g"),
@@ -251,8 +252,8 @@ export function rawLoops(text: string): RawLoop[] {
 /** A marker of an exception. The group `text` is the text after the colon. */
 const MARKER = /(?:\/\/|\/\*|^\s*\*)\s*no-raw-loop:(?<text>[^*]*)/;
 
-/** The shape of the text of a marker: a reason, then its end in parentheses. */
-const MARKER_TEXT = /^\s*(?<reason>\S.*?)\s*\(\s*ends\s+(?<end>[^)]*\S)\s*\)\s*\.?\s*$/;
+/** The start of the end of a marker: a bracket and the word `ends`. */
+const MARKER_END = /\(\s*ends\s/;
 
 /** The fewest words of the reason of a marker. */
 const REASON_WORDS = 3;
@@ -263,6 +264,24 @@ const KIND_TEXT: Readonly<Record<RawLoopKind, string>> = {
   "timeout-again": "has a setTimeout that starts its own function again",
   "await-timer": "has a loop that awaits a timer",
 };
+
+/**
+ * This function gives the reason and the end of a marker text of the shape `<reason> (ends <end>)`, or undefined. A
+ * period can end the text. It uses no pattern that goes back over the text, so a long run of spaces costs no time.
+ */
+function markerParts(marker: string): { readonly reason: string; readonly end: string } | undefined {
+  let text = marker.trim();
+  if (text.endsWith(".")) text = text.slice(0, -1).trimEnd();
+  if (!text.endsWith(")")) return undefined;
+  const inner = text.slice(0, -1);
+  // Only the last character of the end can be a `)`, so the bracket of the end comes after each other `)`.
+  const from = inner.trimEnd().slice(0, -1).lastIndexOf(")") + 1;
+  const found = MARKER_END.exec(inner.slice(from));
+  if (found === null) return undefined;
+  const reason = inner.slice(0, from + found.index).trim();
+  const end = inner.slice(from + found.index + found[0].length).trim();
+  return reason === "" || end === "" ? undefined : { reason, end };
+}
 
 /**
  * This function gives the breaks of one source file of a server package. A break is a raw loop with no valid marker.
@@ -294,10 +313,10 @@ export function rawLoopBreaks(file: string, text: string, today: string): Break[
       breaks.push({ file, line, message: `${file} has a marker no-raw-loop with no raw loop on its line or on the next line. Remove the marker.` });
       continue;
     }
-    const parts = MARKER_TEXT.exec(marker)?.groups;
-    const reason = parts?.["reason"] ?? "";
-    const end = parts?.["end"] ?? "";
-    if (parts === undefined || reason.split(/\s+/).filter((word) => word !== "").length < REASON_WORDS) {
+    const parts = markerParts(marker);
+    const reason = parts?.reason ?? "";
+    const end = parts?.end ?? "";
+    if (parts === undefined || reason.split(/\s+/).length < REASON_WORDS) {
       breaks.push({ file, line, message: `${file} has a marker no-raw-loop with no reason or no end. Write it as no-raw-loop: <reason> (ends <day or condition>).` });
     } else if (/^\d{4}-\d{2}-\d{2}$/.test(end) && end < today) {
       breaks.push({ file, line, message: `${file} has a marker no-raw-loop that ended on ${end}. Move the loop to the loop core, or give a new end with its reason.` });
@@ -315,6 +334,8 @@ export const noRawLoop: Rule = {
   sources: [
     { repo: "systems", rule: "loop-core", doc: "docs/ROADMAP.md: one loop core, with the poller and the worker loop as two settings. Part 3 is this check of the conventions." },
     { repo: "systems", rule: "loop-core", doc: "packages/service/src/loop.ts: the schedule as data, and pollSchedule, workerSchedule and streamSchedule" },
+    { repo: "headroom", rule: "loop-core", doc: "packages/daemon/src/daemon.ts: the tick, the sweep and the worktree check are each a raw setInterval" },
+    { repo: "client", rule: "loop-core", doc: "packages/client/src/adapters/websocket/server/transport.ts: the heartbeat of the server is a raw setInterval" },
   ],
   options: {
     known: KNOWN_OPTION,
