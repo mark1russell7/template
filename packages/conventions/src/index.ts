@@ -59,6 +59,7 @@ export {
   noBuildOutput,
   noConsole,
   noLocalPaths,
+  noRawLoop,
   packNoBuildinfo,
   pagesAfterRelease,
   pagesSite,
@@ -192,6 +193,7 @@ export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/securit
 export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
 export { SERVICE_PACKAGE, isServerPackage, runCalls } from "./rules/service-run-main.ts";
 export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-otel.ts";
+export { maskText, rawLoopBreaks, rawLoops, type RawLoop, type RawLoopKind } from "./rules/no-raw-loop.ts";
 export { declaresProcedures, importsTelemetryEntry, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
 export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";

@@ -96,6 +96,8 @@ REAL_COMPARE: build/index.d.ts#REAL_COMPARE
 RETIRED_FILES: build/index.d.ts#RETIRED_FILES
 RULES: build/index.d.ts#RULES
 RULE_WARN_DAYS: build/index.d.ts#RULE_WARN_DAYS
+type RawLoop: build/index.d.ts#RawLoop
+type RawLoopKind: build/index.d.ts#RawLoopKind
 type RegistryAnswer: build/index.d.ts#RegistryAnswer
 type RegistryLookup: build/index.d.ts#RegistryLookup
 type RepoRef: build/owners.d.ts#RepoRef
@@ -217,6 +219,7 @@ lockedVersions: build/index.d.ts#lockedVersions
 mainCheck: build/index.d.ts#mainCheck
 mapMarkdown: build/index.d.ts#mapMarkdown
 mapText: build/index.d.ts#mapText
+maskText: build/index.d.ts#maskText
 matchesAny: build/index.d.ts#matchesAny
 matrixPeak: build/index.d.ts#matrixPeak
 mayRun: build/index.d.ts#mayRun
@@ -233,6 +236,7 @@ namedVersions: build/index.d.ts#namedVersions
 noBuildOutput: build/index.d.ts#noBuildOutput
 noConsole: build/index.d.ts#noConsole
 noLocalPaths: build/index.d.ts#noLocalPaths
+noRawLoop: build/index.d.ts#noRawLoop
 npmDrift: build/index.d.ts#npmDrift
 npmLookup: build/index.d.ts#npmLookup
 npmNames: build/index.d.ts#npmNames
@@ -277,6 +281,8 @@ publishTextSafe: build/index.d.ts#publishTextSafe
 publishedMinor: build/index.d.ts#publishedMinor
 publishedMinorRule: build/index.d.ts#publishedMinorRule
 pushMainOnly: build/index.d.ts#pushMainOnly
+rawLoopBreaks: build/index.d.ts#rawLoopBreaks
+rawLoops: build/index.d.ts#rawLoops
 reachOf: build/index.d.ts#reachOf
 readAction: build/index.d.ts#readAction
 readConfig: build/index.d.ts#readConfig
@@ -898,6 +904,15 @@ export declare const RULES: readonly Rule[];
 ### build/index.d.ts#RULE_WARN_DAYS
 export declare const RULE_WARN_DAYS = 14;
 
+### build/index.d.ts#RawLoop
+interface RawLoop {
+  readonly line: number;
+  readonly kind: RawLoopKind;
+}
+
+### build/index.d.ts#RawLoopKind
+type RawLoopKind = "interval" | "timeout-again" | "await-timer";
+
 ### build/index.d.ts#RegistryAnswer
 type RegistryAnswer = {
   readonly versions: readonly string[];
@@ -1369,6 +1384,9 @@ export declare function mapMarkdown(homes?: readonly Home[]): string;
 ### build/index.d.ts#mapText
 export declare function mapText(homes: readonly Home[]): string;
 
+### build/index.d.ts#maskText
+export declare function maskText(text: string): string;
+
 ### build/index.d.ts#matchesAny
 export declare function matchesAny(path: string, globs: readonly string[]): boolean;
 
@@ -1416,6 +1434,9 @@ export declare const noConsole: Rule;
 
 ### build/index.d.ts#noLocalPaths
 export declare const noLocalPaths: Rule;
+
+### build/index.d.ts#noRawLoop
+export declare const noRawLoop: Rule;
 
 ### build/index.d.ts#npmDrift
 export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
@@ -1542,6 +1563,12 @@ export declare function publishedMinorRule(lookup?: RegistryLookup, now?: () => 
 
 ### build/index.d.ts#pushMainOnly
 export declare const pushMainOnly: Rule;
+
+### build/index.d.ts#rawLoopBreaks
+export declare function rawLoopBreaks(file: string, text: string, today: string): Break[];
+
+### build/index.d.ts#rawLoops
+export declare function rawLoops(text: string): RawLoop[];
 
 ### build/index.d.ts#reachOf
 export declare function reachOf(specifier: string): Minor | undefined;
