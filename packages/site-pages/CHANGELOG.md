@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.9.9
+
+### Patch Changes
+
+- c3395d2: The release train: the ranges of @mark1russell7/text change to a version outside the old range.
+
 ## 0.9.8
 
 ### Patch Changes
