@@ -80,6 +80,7 @@ export {
 export { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./render/releases.ts";
 export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, type BoardSection, type ItemGroup } from "./render/status.ts";
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
+export { TEXT_LAYOUT, TEXT_LAYOUT_LIMIT, textLayoutProblems, type TextLayout } from "./check/text-layout.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
 export {
   checkFreshness,

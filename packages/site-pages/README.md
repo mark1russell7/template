@@ -72,6 +72,7 @@ A view fails for each of these problems:
 - A request to the site fails, or gets a status of 400 or more.
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
+- With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, or two texts overlap.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
@@ -177,6 +178,40 @@ By default, the check only reports each problem, and the view does not fail. The
 ```
 
 The value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
+
+### Text past the left edge, and text on text
+
+A page does not scroll to the left, so the width of a page does not show a text that starts past the left edge. It also does not show a badge that goes out of its column onto the next text. The check finds both faults:
+
+- A line of a text starts more than 1 px left of the screen.
+- The boxes of two texts share more than 2 px on each axis.
+- The probe reads the lines of each text node, also in each open shadow root. It cuts each box to the clips of its ancestors, so the hidden part of a text does not count.
+- The probe is in the first scheme only, and not in an offline view.
+
+These texts do not count:
+
+- A hidden text, and a text for a screen reader: `.sr`, `.sr-only`, `.visually-hidden` or `.skip`.
+- Past the left edge: a text fully left of the screen in an absolute, fixed or moved box, for example a closed drawer.
+- Past the left edge: a text in an element with `data-overflow-ok`, or in a box that the visitor scrolled.
+- Overlap: two texts of one element, or of an element and an element in it.
+- Overlap: two texts of different layers. A fixed or sticky box, a dialog and a popover cover the page on purpose.
+- Overlap: a text in an element with `data-overlap-ok`.
+
+By default, the check only reports each problem, and the view does not fail. The log, `summary.md` and `report.json` (the field `textLayout` of a view) give the problems. To make each problem fail its view, set the field `sitePages.textLayout` to `"fail"`:
+
+```json
+{ "sitePages": { "textLayout": "fail" } }
+```
+
+The value `"off"` skips the probe. The option `--text-layout fail`, `--text-layout report` or `--text-layout off` overrides the field.
+
+A screenshot gate that does not use `site-pages check` can use the same probe. The root of the package gives the page expression `TEXT_LAYOUT` and the function `textLayoutProblems`:
+
+```ts
+import { TEXT_LAYOUT, textLayoutProblems, type TextLayout } from "@mark1russell7/site-pages";
+
+const problems = textLayoutProblems(await page.evaluate<TextLayout>(TEXT_LAYOUT));
+```
 
 ### The first screen
 
