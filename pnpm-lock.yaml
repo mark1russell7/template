@@ -213,8 +213,8 @@ importers:
         specifier: ^0.12.0
         version: 0.12.0
       '@mark1russell7/text':
-        specifier: ^0.0.39
-        version: 0.0.39
+        specifier: ^0.0.40
+        version: 0.0.40
       '@swc/core':
         specifier: ^1.15.0
         version: 1.16.30
@@ -389,8 +389,8 @@ importers:
         specifier: ^0.0.2
         version: 0.0.2
       '@mark1russell7/text':
-        specifier: ^0.0.39
-        version: 0.0.39
+        specifier: ^0.0.40
+        version: 0.0.40
       acorn:
         specifier: ^8.19.0
         version: 8.19.0
@@ -480,8 +480,8 @@ importers:
         specifier: ^0.2.4
         version: 0.2.43
       '@mark1russell7/text':
-        specifier: ^0.0.39
-        version: 0.0.39
+        specifier: ^0.0.40
+        version: 0.0.40
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
@@ -1162,8 +1162,8 @@ packages:
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.39':
-    resolution: {integrity: sha512-M/z7uBlAtOVNuBym/FLT6CUfun+09qH/c1pOBV/PZIBEYPvhhqG/ivCGzYK2qKDXdWILp6zsslJPVmsCCZ6mXg==}
+  '@mark1russell7/text@0.0.40':
+    resolution: {integrity: sha512-YwqEX0rKmUx0FZxwn3iXZ1N9VLdpnnix8VTYAaRowHGalpP39bYttUARkUDxWepuI3tN6kmUa2IUwLfz5lXO2g==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3200,7 +3200,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.30': {}
 
-  '@mark1russell7/text@0.0.39': {}
+  '@mark1russell7/text@0.0.40': {}
 
   '@mark1russell7/text@0.0.6': {}
 
