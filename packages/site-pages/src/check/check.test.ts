@@ -23,6 +23,22 @@ const STACKED_CSS = `<style>.table-scroll{overflow-x:auto}table{min-width:0}@med
 /** A script that gives the box #box the width of its text #text, plus the given number of pixels. */
 const fit = (pixels: number) => `<div id="box" style="overflow: hidden; width: max-content; ${NOWRAP}"><span id="text">A short text</span></div><script>document.getElementById("box").style.width = document.getElementById("text").getBoundingClientRect().width + (${pixels}) + "px";</script>`;
 
+/** A paragraph that starts past the left edge, one in a shadow root, and a badge that goes out of its column, for the text probe. */
+const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
+/** The usual ways to hide, to cover and to crowd a text on purpose. The text probe finds none of them. */
+const TEXT_TRAPS = [
+  `<a href="#main" style="position: absolute; left: -9999px">Skip to the text</a>`,
+  `<header style="position: fixed; top: 0; left: 0; right: 0; padding: 24px 8px">A fixed header over the title</header>`,
+  `<nav style="position: fixed; top: 0; left: 0; width: 200px; transform: translateX(-100%)"><a href="#main">A closed drawer</a></nav>`,
+  `<main id="main"><h1>Traps</h1>`,
+  `<div style="float: left; width: 90px; height: 60px">A float</div><p>A paragraph that goes around the float, with enough words for more than one line of a phone.</p>`,
+  `<h2 style="clear: both; margin: 0; font-size: 40px; line-height: 1">Tight</h2><p style="margin: 0; font-size: 40px; line-height: 1">lines</p>`,
+  `<div style="overflow: hidden"><div style="display: flex; transform: translateX(-100%)"><div style="flex: 0 0 100%">Slide one</div><div style="flex: 0 0 100%">Slide two</div></div></div>`,
+  `<div style="display: flex"><div style="width: 60px; overflow: hidden; text-overflow: ellipsis; ${NOWRAP}">a long name that the column cuts</div><div>the next column</div></div>`,
+  `<div style="position: relative; height: 40px" data-overlap-ok><span style="position: absolute; left: 0">On purpose</span><span style="position: absolute; left: 10px">On purpose</span></div>`,
+  `<details><summary>More</summary><p>A closed part</p></details></main>`,
+].join("");
+
 /** A long word with no place to break, for the wide-font pass. */
 const FONT_WORD = "Unbreakable".repeat(4) + "word";
 /** A narrow font: a system font at 60 % of its size. A monospace font keeps its own font in the wide-font pass. */
@@ -37,6 +53,8 @@ beforeAll(() => {
     mkdirSync(join(root, file, ".."), { recursive: true });
     writeFileSync(join(root, file), text);
   };
+  write("text-faults/index.html", page(TEXT_FAULTS));
+  write("text-traps/index.html", page(TEXT_TRAPS));
   write("index.html", page(`<h1>Home</h1><button id="go">Go</button><output id="out"></output><script src="app.js"></script>`));
   write("app.js", `document.getElementById("go").addEventListener("click", () => { document.getElementById("out").textContent = "done"; });`);
   write("wide/index.html", page(`<h1>Wide</h1><div id="wide" style="width: 900px">A wide block</div>`));
@@ -626,6 +644,32 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
     const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "off" }));
     expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
+  }, 120_000);
+
+  it("finds a text past the left edge and two texts that overlap, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
+    const pages = ["/text-faults/", "/text-traps/"];
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "fail" }));
+    const [faults, traps] = failing.views;
+    expect(faults?.textLayout).toEqual([
+      expect.stringMatching(/^text starts past the left edge of the screen: p "Text that starts left" from -\d+\./),
+      expect.stringMatching(/^text starts past the left edge of the screen: p "In a shadow root" from -\d+\./),
+      expect.stringMatching(/^two texts overlap: span "a badge that spills out" on div "the next column" at \d+,\d+\./),
+    ]);
+    expect(faults?.problems).toEqual(faults?.textLayout);
+    expect(faults?.ok).toBe(false);
+    expect(traps).toMatchObject({ ok: true, problems: [] });
+    expect(traps?.textLayout).toBeUndefined();
+
+    const reporting = await checkSite(options(pages, { widths: [360] }));
+    expect(reporting.ok).toBe(true);
+    expect(reporting.views[0]?.textLayout).toHaveLength(3);
+    // The places of texts do not depend on the scheme: the probe runs in the first scheme only.
+    expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.textLayout === undefined)).toBe(true);
+    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, or a text on a text. The check does not fail");
+    expect(summary(failing)).not.toContain("views have a text past the left edge");
+
+    const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "off" }));
+    expect(off.views.every((view) => view.ok && view.textLayout === undefined)).toBe(true);
   }, 120_000);
 
   it("counts the words, controls, links and label words of the first screen, and holds the budget of a page", async () => {

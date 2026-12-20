@@ -145,9 +145,12 @@ type StaticSiteResult: build/index.d.ts#StaticSiteResult
 type StatusBoardData: build/chunks/freshness.d.ts#StatusBoardData
 type StatusBoardInput: build/index.d.ts#StatusBoardInput
 type StatusClass: build/chunks/freshness.d.ts#StatusClass
+TEXT_LAYOUT: build/index.d.ts#TEXT_LAYOUT
+TEXT_LAYOUT_LIMIT: build/index.d.ts#TEXT_LAYOUT_LIMIT
 TYPESCRIPT_PROBE: build/index.d.ts#TYPESCRIPT_PROBE
 type TagDate: build/index.d.ts#TagDate
 type TagVersion: build/index.d.ts#TagVersion
+type TextLayout: build/index.d.ts#TextLayout
 type TimelineBand: build/index.d.ts#TimelineBand
 type TimelineLayout: build/index.d.ts#TimelineLayout
 type TimelineMark: build/index.d.ts#TimelineMark
@@ -270,6 +273,7 @@ staticSitePlugin: build/index.d.ts#staticSitePlugin
 statusClassOf: build/index.d.ts#statusClassOf
 statusLead: build/index.d.ts#statusLead
 structuredData: build/index.d.ts#structuredData
+textLayoutProblems: build/index.d.ts#textLayoutProblems
 timelineLayout: build/index.d.ts#timelineLayout
 utcDay: build/index.d.ts#utcDay
 versionCommitTime: build/index.d.ts#versionCommitTime
@@ -1954,6 +1958,12 @@ interface StatusBoardInput {
   generatedAt?: string;
 }
 
+### build/index.d.ts#TEXT_LAYOUT
+export declare const TEXT_LAYOUT: string;
+
+### build/index.d.ts#TEXT_LAYOUT_LIMIT
+export declare const TEXT_LAYOUT_LIMIT = 5;
+
 ### build/index.d.ts#TYPESCRIPT_PROBE
 export declare const TYPESCRIPT_PROBE: RegExp;
 
@@ -1967,6 +1977,12 @@ interface TagDate {
 interface TagVersion {
   version: string;
   package: string | null;
+}
+
+### build/index.d.ts#TextLayout
+interface TextLayout {
+  under: string[];
+  overlap: string[];
 }
 
 ### build/index.d.ts#TimelineBand
@@ -2366,6 +2382,9 @@ export declare function statusLead(data: StatusBoardData): string;
 
 ### build/index.d.ts#structuredData
 export declare function structuredData(route: StaticRoute, routes: readonly StaticRoute[], site: SiteFacts, options?: HeadOptions): Record<string, unknown>;
+
+### build/index.d.ts#textLayoutProblems
+export declare function textLayoutProblems(layout: TextLayout): string[];
 
 ### build/index.d.ts#timelineLayout
 export declare function timelineLayout<T extends ReleasePoint>(releases: readonly T[], options: TimelineOptions): TimelineLayout<T>;

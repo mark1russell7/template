@@ -7,6 +7,8 @@
  * exception and a failed request of the site also fail it. A script that does not load and a failed check of the probe
  * fail it too. The command
  * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
+ *
+ * The text probe (`text-layout.ts`) reports text past the left edge of the screen and texts that overlap.
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +22,7 @@ import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type Bud
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
+import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -84,6 +87,11 @@ export interface CheckOptions {
    * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass.
    */
   wideFont?: WideFontMode | undefined;
+  /**
+   * What a text past the left edge of the screen, or a text on a text, does (`text-layout.ts`). `fail` fails the view.
+   * `report`, the default, gives the problem in `textLayout` of the view, and the view does not fail. `off` skips the probe.
+   */
+  textLayout?: TextLayoutMode | undefined;
   /**
    * The budgets of the first screens (`screen.ts`). The check counts the words, controls, links and label words of the first
    * screen of each page, in the first scheme, at each width. A count over its limit fails the check. Each page of a budget must
@@ -155,6 +163,8 @@ export interface ViewResult {
   bareErrors?: string[] | undefined;
   /** The width problems of the view in a wide font, when the view has none in its own fonts (`WIDE_FONT`). */
   wideFont?: string[] | undefined;
+  /** The problems of the text probe of the view (`TEXT_LAYOUT`), in the first scheme and not offline. */
+  textLayout?: string[] | undefined;
   /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
   screen?: ScreenMeasure | undefined;
 }
@@ -375,7 +385,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem)].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -387,6 +397,11 @@ function reportedOnly(view: ViewResult): string[] {
 /** The width problems in a wide font of a view that are not problems of the view: the mode is report. */
 function wideReportedOnly(view: ViewResult): string[] {
   return (view.wideFont ?? []).filter((entry) => !view.problems.includes(wideFontProblem(entry)));
+}
+
+/** The problems of the text probe of a view that are not problems of the view: the mode is report. */
+function textReportedOnly(view: ViewResult): string[] {
+  return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /**
@@ -555,6 +570,21 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     const fits = widthProblems(measure, width);
     view.problems.push(...fits);
     if (measure.text === 0) view.problems.push("the page shows no text");
+    // The text probe, also before the probe of the site changes the page. The places of texts do not depend on the scheme.
+    const textMode = options.textLayout ?? "report";
+    if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+      let found: string[];
+      try {
+        found = textLayoutProblems(await page.evaluate<TextLayout>(TEXT_LAYOUT));
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`the text probe failed: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.textLayout = found;
+        if (textMode === "fail") view.problems.push(...found);
+      }
+    }
     // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
     // A page with no budget gets its counts too, in report.json, so a site can choose its budget from them.
     if (scheme === options.schemes[0] && input.offline !== true) {
@@ -654,6 +684,15 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
+  if (texts.length > 0) {
+    lines.push(
+      `${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`,
+      "",
+      ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
+      "",
+    );
+  }
   if (result.screens !== undefined && result.screens.length > 0) {
     lines.push(
       "| First screen | Words | Controls | Links | Labels | Result |",
@@ -695,7 +734,8 @@ Opens the pages of the site in a headless Chromium at phone and desktop widths, 
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
 edge, a text area hides its text, a box cuts text, a table goes out of view on a phone, a page
 shows no text, or on a console error, an exception, a failed request of the site, a script that
-does not load or a failed check of the probe. Add data-overflow-ok to a box that is meant to
+does not load or a failed check of the probe. It reports each text past the left edge of the screen
+and each text on a text (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
 
@@ -746,6 +786,10 @@ Options:
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
                        folder, else report.
+  --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
+                       fail the view. report: the check reports them only. off: no such probe. Add
+                       data-overlap-ok to a box whose text is meant to overlap. Default: the field
+                       sitePages.textLayout of the package.json in the working folder, else report.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -788,6 +832,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         header: { type: "string", multiple: true },
         "bare-errors": { type: "string" },
         "wide-font": { type: "string" },
+        "text-layout": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         help: { type: "boolean" },
       },
@@ -894,6 +939,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const wideFont = text("wide-font") ?? readWideFontMode(io.cwd);
   if (wideFont instanceof Error) return usage(wideFont.message);
   if (!WIDE_FONT_MODES.includes(wideFont as WideFontMode)) return usage(`--wide-font must be fail, report or off, not "${wideFont}"`);
+  const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
+  if (textLayout instanceof Error) return usage(textLayout.message);
+  if (!TEXT_LAYOUT_MODES.includes(textLayout as TextLayoutMode)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
   const configuredScreens = readScreenBudgets(io.cwd);
   if (configuredScreens instanceof Error) return usage(configuredScreens.message);
   const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
@@ -927,6 +975,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     headers,
     bareErrors: bareErrors as BareErrorMode,
     wideFont: wideFont as WideFontMode,
+    textLayout: textLayout as TextLayoutMode,
     screenBudgets: [...screenBudgets.values()],
     log: (line) => io.stdout(`${line}\n`),
   });

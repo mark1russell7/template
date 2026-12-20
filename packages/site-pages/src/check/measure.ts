@@ -42,6 +42,9 @@ export interface Measure {
   cut: Cut[];
 }
 
+/** The source of a page function that gives the name of an element for a problem: its tag, its id and at most 3 classes. */
+export const ELEMENT_NAME: string = `(e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "")`;
+
 /**
  * This expression measures the page. An element counts as past the edge when its right side is
  * more than half a pixel past the width of the document. These elements do not count:
@@ -68,10 +71,10 @@ export interface Measure {
  * - a text that is not visible, or with an element around it of 1 px or less or with `opacity: 0`.
  * Only the first text of a box counts. An element with no text does not count. Vertical overflow does not count.
  */
-export const MEASURE = `(() => {
+export const MEASURE: string = `(() => {
   const root = document.documentElement;
   const w = root.clientWidth;
-  const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "");
+  const name = ${ELEMENT_NAME};
   const inScroller = (e) => {
     for (let p = e.parentElement; p && p !== document.body && p !== root; p = p.parentElement) {
       if (getComputedStyle(p).overflowX !== "visible") return true;
