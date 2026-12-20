@@ -516,6 +516,15 @@ export interface WrittenPackage {
   readonly allowed: readonly string[];
 }
 
+/** The options of `writePackage`. */
+export interface WriteOptions {
+  /**
+   * `false` writes only the files of the preset: no first function, no procedure and no wraps gate. The stamp of a
+   * new repository uses it, because the stamp starts no `pnpm add` for the packages of the face.
+   */
+  readonly face?: boolean;
+}
+
 /**
  * This function writes the folder `packages/<name>` of a new package of a preset in a repository.
  * It writes `package.json`, `tsconfig.json`, `tsconfig.test.json`, `vitest.config.ts` and the files
@@ -530,6 +539,7 @@ export async function writePackage(
   presetName: PresetName,
   cli: Manifest = cliManifest(),
   site: SiteText = {},
+  options: WriteOptions = {},
 ): Promise<WrittenPackage> {
   const scope = await getScope(root);
   if (!scope) {
@@ -538,7 +548,7 @@ export async function writePackage(
   if (!NAME_RE.test(name)) {
     throw new Error(`Invalid package name "${name}". Allowed: ^[a-z0-9][a-z0-9-]*$`);
   }
-  const preset = withFace(PRESETS[presetName]);
+  const preset = options.face === false ? PRESETS[presetName] : withFace(PRESETS[presetName]);
   const dir = resolve(root, "packages", name);
   if (existsSync(dir)) {
     throw new Error(`Package already exists: packages/${name}`);
@@ -611,6 +621,9 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
       await writeFile(target, fill(text, words));
     }
   }
+  // The face gives the entry of the package. Without the face, the entry is empty.
+  const entry = resolve(dir, "src", "index.ts");
+  if (!existsSync(entry)) await writeFile(entry, "export {};\n");
 
   await writeFile(
     resolve(dir, "vitest.config.ts"),

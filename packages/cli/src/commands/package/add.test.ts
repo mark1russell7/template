@@ -78,6 +78,15 @@ describe("writePackage", () => {
     }
   });
 
+  it("writes only the page of the preset site without the face, so the stamp needs no package of the face", async () => {
+    const written = await writePackage(repo(), "site", "site", cli, {}, { face: false });
+    expect(readdirSync(join(written.dir, "src")).sort()).toEqual(["index.ts", "page.test.ts", "page.ts", "style.css"]);
+    expect(readFileSync(join(written.dir, "src", "index.ts"), "utf8")).toBe("export {};\n");
+    expect(existsSync(join(written.dir, "wrap.json"))).toBe(false);
+    expect(written.install).toEqual(["pnpm add -D --filter=@demo/site vite @mark1russell7/site-pages@latest"]);
+    expect(json(join(written.dir, "package.json"))["scripts"]).not.toHaveProperty("wraps");
+  });
+
   it("writes a library with its command line, its MCP server and its mutation lane for the presets node, node-cjs and ts", async () => {
     for (const preset of ["node", "node-cjs", "ts"] as const) {
       const root = repo();
