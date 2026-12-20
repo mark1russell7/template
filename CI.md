@@ -433,6 +433,34 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
           stamp: ${{ needs.changes.outputs.stamp }}
 ```
 
+### The records of a gate run
+
+A verdict of a speed gate stays in the log of one job. A gate record (`gate-run/1` of `@mark1russell7/rigor-bench`) keeps the outcome, the value and the limit of each case as data. The action `gate-record` puts the records of a job into an artifact whose name starts with `gate-run`. A reader outside the job then gets the newest run of each gate.
+
+Give the job that decides the verdict two steps, one before the bench and one after it:
+
+```yaml
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-record@<commit> # main
+        with:
+          mode: start
+      - run: pnpm bench
+      - uses: mark1russell7/template/.github/actions/gate-record@<commit> # main
+        if: always()
+        with:
+          mode: upload
+```
+
+- The mode `start` sets `GATE_RECORD_DIR` to an empty folder. `writeGateRecord` and `rigor-gate-line` write there.
+- A bench that uses `writeGateLine` also uses `writeGateRecord`, with `limitRecordCases` or `budgetRecordCases`. The field `gate` of a record does not change between runs.
+- The step of the mode `upload` needs `if: always()`. Without it, a gate that blocks keeps no record.
+- The artifact is `gate-run-<job>-<workflow file>-<matrix index>`. The input `name` gives the part after `gate-run-`.
+- A job with no record uploads nothing and gives a notice.
+- A reader takes only the artifacts of the default branch. Thus the gate also starts on a push to `main`, or on a schedule. A gate that starts only on pull requests gives no reading.
+
 ### A dispatched run of a gate
 
 A person can start the gates of a pull request with `workflow_dispatch`. Such a run has no pull request in its event. Without the input `pull-request`, `changes` gives a match, and each gate job runs. The steps `pull` and `changes` of the example give the pull request of the run to `changes`:
