@@ -123,7 +123,8 @@ export const LIBRARY_FACE = [
 export const FACE_TESTS = [
   "@mark1russell7/rigor-testkit",
   "@mark1russell7/rigor-generators",
-  "fast-check",
+  // rigor-testkit has the peer fast-check 4. fast-check 5 has no default export.
+  "fast-check@4",
   "@opentelemetry/api-logs",
   "@opentelemetry/context-async-hooks",
   "@opentelemetry/sdk-logs",

@@ -78,6 +78,11 @@ describe("writePackage", () => {
     }
   });
 
+  it("installs the major of fast-check that rigor-testkit takes, because a newer major has no default export", () => {
+    expect(FACE_TESTS).toContain("fast-check@4");
+    expect(FACE_TESTS).not.toContain("fast-check");
+  });
+
   it("writes only the page of the preset site without the face, so the stamp needs no package of the face", async () => {
     const written = await writePackage(repo(), "site", "site", cli, {}, { face: false });
     expect(readdirSync(join(written.dir, "src")).sort()).toEqual(["index.ts", "page.test.ts", "page.ts", "style.css"]);
@@ -139,7 +144,7 @@ describe("writePackage", () => {
     expect(written).toMatchObject({ name: "@demo/api" });
     expect(written.install).toEqual([
       "pnpm add --filter=@demo/api @procedures/client@latest @procedures/compiler@latest @procedures/cli-kit@latest @procedures/mcp-server@latest @procedures/peer@latest",
-      "pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit@latest @mark1russell7/rigor-generators@latest fast-check @opentelemetry/api-logs typescript-api@npm:typescript@5",
+      "pnpm add -D --filter=@demo/api @mark1russell7/rigor-testkit@latest @mark1russell7/rigor-generators@latest fast-check@4 @opentelemetry/api-logs typescript-api@npm:typescript@5",
     ]);
     const manifest = json(join(written.dir, "package.json"));
     expect(manifest["dependencies"]).toEqual({ "@mark1russell7/service": "^0.5.8", ...Object.fromEntries(SERVICE_TELEMETRY.map((name) => [name, "^1.0.0"])) });
