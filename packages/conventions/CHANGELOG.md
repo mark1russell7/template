@@ -1,5 +1,15 @@
 # @mark1russell7/conventions
 
+## 0.69.0
+
+### Minor Changes
+
+- 76c092a: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- f398e6e: The rule `shared-ci` knows the shared action `gate-record` of the template, so a local copy of it is a break.
+
 ## 0.68.10
 
 ### Patch Changes
