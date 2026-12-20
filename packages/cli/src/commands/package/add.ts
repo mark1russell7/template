@@ -99,6 +99,9 @@ export const BROWSER_TELEMETRY = [
   "page-lifecycle-tracker",
 ] as const;
 
+/** The packages of the command line and the MCP server of a package of Node. */
+export const COMMAND_FACE = ["@procedures/cli-kit", "@procedures/mcp-server"] as const;
+
 /**
  * The packages of the procedure face of a library. `@procedures/client` gives the procedures. `@procedures/compiler`
  * gives the manifest and the wraps gate. `@procedures/cli-kit` gives the command line, and `@procedures/mcp-server`
@@ -114,10 +117,10 @@ export const LIBRARY_FACE = [
 ] as const;
 
 /**
- * The packages of the tests of a library. rigor-testkit gives the property tests and the capture of the telemetry. The
+ * The packages of the tests of the face. rigor-testkit gives the property tests and the capture of the telemetry. The
  * SDK packages serve the capture. rigor-generators gives the seeds, and `typescript-api` serves the wraps gate.
  */
-export const LIBRARY_TESTS = [
+export const FACE_TESTS = [
   "@mark1russell7/rigor-testkit",
   "@mark1russell7/rigor-generators",
   "fast-check",
@@ -247,17 +250,19 @@ export interface Preset {
     readonly devDependencies: readonly string[];
     readonly rootDevDependencies?: readonly string[];
   };
+  /** A package of Node also starts with a command line and an MCP server of its procedures (`pnpm cli`, `pnpm mcp`). */
+  readonly commands?: boolean;
   /** The entry of the package in the lane file `mutation.json` at the root. The CLI keeps an entry that exists. */
   readonly mutation?: MutationLane;
   /** These scripts go in the `package.json` of the package, after the scripts of each package. */
   readonly scripts?: Readonly<Record<string, string>>;
   /**
-   * This folder of `src/presets` has the files of the package, at their paths in the package. The
-   * CLI replaces `{{name}}`, `{{scope}}` and `{{package}}` in each file, and removes the end
-   * `.tmpl` of a file name. Thus the checks of the CLI do not examine that file. Without a folder,
-   * the package gets an empty `src/index.ts`.
+   * These folders of `src/presets` have the files of the package, at their paths in the package. They come after the
+   * folders of the face (`withFace`), and a later folder replaces a file of an earlier one. The CLI replaces
+   * `{{name}}`, `{{scope}}` and `{{package}}` in each file, and removes the end `.tmpl` of a file name. Thus the
+   * checks of the CLI do not examine that file.
    */
-  readonly files?: string;
+  readonly files?: readonly string[];
   /**
    * These files of `src/presets` go to the repository, by their path in the repository. The CLI
    * replaces the same words, and `{{pin}}` with the template commit of the workflows of the
@@ -342,24 +347,46 @@ async function templatePin(root: string): Promise<string | undefined> {
 }
 
 /**
- * The parts of a library preset. They are the files of `library`, the packages of its face and its tests, and the
- * mutation tools at the root. They also include the workflow of the mutation lane and its entry. `pnpm wraps` writes the manifest again after a change
- * of the exports, `pnpm cli` starts the command line and `pnpm mcp` the MCP server.
+ * This function gives a preset with the face of each new package. The face is the first function of `src/index.ts`,
+ * with its manifest, procedures and tests. It also has the wraps gate (`src/wraps.test.ts`).
+ * After a change of the exports, `pnpm wraps` writes the manifest again.
+ * With `commands`, the package also has a command line and an MCP server.
+ * A package that the preset already has in `dependencies` keeps that range, so no `pnpm add` of the face names it.
+ */
+export function withFace(preset: Preset): Preset {
+  const present = new Set(preset.dependencies);
+  const fresh = (names: readonly string[]): string[] => names.filter((name) => !present.has(name));
+  const face: readonly string[] = preset.commands ? LIBRARY_FACE : LIBRARY_FACE.filter((name) => !(COMMAND_FACE as readonly string[]).includes(name));
+  return {
+    ...preset,
+    files: ["face", ...(preset.commands ? ["commands"] : []), ...(preset.files ?? [])],
+    scripts: { wraps: "procedures-wraps generate", ...(preset.commands ? { cli: "node src/cli.ts", mcp: "node src/mcp.ts" } : {}), ...preset.scripts },
+    install: {
+      ...preset.install,
+      dependencies: [...fresh(face), ...(preset.install?.dependencies ?? [])],
+      devDependencies: [...fresh(FACE_TESTS), ...(preset.install?.devDependencies ?? [])],
+    },
+  };
+}
+
+/**
+ * The parts of a library preset. They are the command line, the MCP server and the mutation tools at the root.
+ * They also include the workflow of the mutation lane and its entry.
  */
 const LIBRARY = {
-  install: { dependencies: LIBRARY_FACE, devDependencies: LIBRARY_TESTS, rootDevDependencies: MUTATION_TOOLS },
-  scripts: { wraps: "procedures-wraps generate", cli: "node src/cli.ts", mcp: "node src/mcp.ts" },
-  files: "library",
+  commands: true,
+  install: { dependencies: [], devDependencies: [], rootDevDependencies: MUTATION_TOOLS },
+  files: ["library"],
   repoFiles: { ".github/workflows/mutation.yml": "library-repo/mutation.yml" },
   mutation: LIBRARY_LANE,
 } satisfies Partial<Preset>;
 
 /** These are the presets of `pnpm package add`, by name. */
 export const PRESETS: Readonly<Record<PresetName, Preset>> = {
-  // A library starts with its procedure face: a manifest of its functions, the procedures with their command line and
-  // MCP server, the wraps gate, the logs and metrics of its first function, a capture of its telemetry and a mutation lane.
+  // Each preset starts with the face of `withFace`: a first function, its procedure, their tests and the wraps gate.
+  // A library also has a command line, an MCP server and a mutation lane.
   node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node", ...LIBRARY },
-  "node-cjs": { label: "node-cjs — Node.js library (CJS)", tsconfig: "node-cjs" },
+  "node-cjs": { label: "node-cjs — Node.js library (CJS)", tsconfig: "node-cjs", ...LIBRARY },
   ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts", ...LIBRARY },
   // The vite and react presets reference types (vite/client, react-jsx) that only these packages provide. A page starts
   // with the telemetry of otel-ts: the context of each call, a logger and the record of each error.
@@ -368,25 +395,27 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     tsconfig: "vite",
     dependencies: BROWSER_TELEMETRY,
     install: { dependencies: [], devDependencies: ["vite"] },
-    files: "browser",
+    files: ["browser"],
   },
   react: {
     label: "react — React + Vite",
     tsconfig: "react",
     dependencies: BROWSER_TELEMETRY,
-    files: "browser",
+    files: ["browser"],
     install: { dependencies: ["react", "react-dom"], devDependencies: ["vite", "@vitejs/plugin-react", "@types/react", "@types/react-dom"] },
   },
   // A server on the one service runner: a component, a declaration, and an entry that alone uses run(). The run starts
   // the context of otel-ts, so each log and span of the service has the context of its request.
   // The procedures host of @procedures/peer gives its parts to the service: each procedure is a call over HTTP and WebSocket.
+  // Thus a new export of `src/index.ts` is on the host after `pnpm wraps`.
   service: {
     label: "service — procedures over HTTP and WebSocket on @mark1russell7/service",
     tsconfig: "node",
     dependencies: ["@mark1russell7/service", ...SERVICE_TELEMETRY],
-    install: { dependencies: ["@procedures/client", "@procedures/peer", "zod"], devDependencies: ["@mark1russell7/rigor-testkit", "@opentelemetry/api-logs"] },
+    commands: true,
+    install: { dependencies: ["@procedures/peer"], devDependencies: [] },
     scripts: { start: "node src/main.ts" },
-    files: "service",
+    files: ["service"],
   },
   // A first site: the name, one line, a command, and the links to the pages of site-pages. It passes the site check.
   site: {
@@ -394,16 +423,17 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     tsconfig: "vite",
     install: { dependencies: [], devDependencies: ["vite", "@mark1russell7/site-pages"] },
     scripts: { dev: "vite", build: "vite build" },
-    files: "site",
+    files: ["site"],
     repoFiles: { ".github/workflows/pages.yml": "site-repo/pages.yml", ".github/site.json": "site-repo/site.json" },
   },
   // A desktop app: a main process with safe defaults, a preload script that gives the page only a message port, and a page.
   electron: {
     label: "electron — desktop app (Electron)",
     tsconfig: "node",
+    commands: true,
     install: { dependencies: ["@mark1russell7/text"], devDependencies: ["electron", "tsdown"] },
     scripts: { build: "tsdown", start: "tsdown && electron build/main/main.js", smoke: "tsdown && electron build/main/main.js --smoke" },
-    files: "electron",
+    files: ["electron"],
   },
 };
 
@@ -489,7 +519,7 @@ export interface WrittenPackage {
 /**
  * This function writes the folder `packages/<name>` of a new package of a preset in a repository.
  * It writes `package.json`, `tsconfig.json`, `tsconfig.test.json`, `vitest.config.ts` and the files
- * of the preset, or `src/index.ts` and a first test. A preset with a mutation lane also gets its entry in `mutation.json`
+ * of the face and of the preset. A preset with a mutation lane also gets its entry in `mutation.json`
  * at the root. It installs nothing: it gives the `pnpm add` commands of the preset.
  *
  * @throws Error when the name is not valid, the scope is not found, or the package exists
@@ -508,7 +538,7 @@ export async function writePackage(
   if (!NAME_RE.test(name)) {
     throw new Error(`Invalid package name "${name}". Allowed: ^[a-z0-9][a-z0-9-]*$`);
   }
-  const preset = PRESETS[presetName];
+  const preset = withFace(PRESETS[presetName]);
   const dir = resolve(root, "packages", name);
   if (existsSync(dir)) {
     throw new Error(`Package already exists: packages/${name}`);
@@ -572,21 +602,14 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
   await writeFile(resolve(dir, "tsconfig.test.json"), JSON.stringify(testTsconfig(preset.tsconfig), null, 2) + "\n");
 
   const words: Readonly<Record<string, string>> = { ...siteWords(scope, site), name, scope, package: packageName };
-  if (preset.files) {
-    const source = presetDir(preset.files);
+  for (const folder of preset.files ?? []) {
+    const source = presetDir(folder);
     for (const file of await filesOf(source)) {
       const text = await readFile(resolve(source, file), "utf8");
       const target = resolve(dir, file.replace(/\.tmpl$/, ""));
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, fill(text, words));
     }
-  } else {
-    await writeFile(resolve(dir, "src", "index.ts"), `export {};\n`);
-    // A first test, so that the test step runs a test: the runner fails when it finds none (rule tests-required)
-    await writeFile(
-      resolve(dir, "src", "index.test.ts"),
-      `import { describe, expect, it } from "vitest";\nimport * as entry from "./index.ts";\n\ndescribe("the entry", () => {\n  it("loads", () => {\n    expect(entry).toBeTypeOf("object");\n  });\n});\n`,
-    );
   }
 
   await writeFile(

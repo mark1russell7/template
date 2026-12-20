@@ -38,9 +38,11 @@ describe("the output of the CLI for each preset", () => {
   });
 
   it("has the pnpm add commands of the presets node, vite and react", () => {
-    expect(preset("node-cjs")?.install).toEqual([]);
-    expect(preset("node")?.install[0]).toContain("@procedures/client@latest");
-    expect(preset("vite")?.install).toEqual([`pnpm add -D --filter=@${data.scopeMark}/${data.nameMark} vite`]);
+    // Each preset starts with a function, its procedure and the wraps gate, so each one installs the gate
+    for (const { name, install } of data.presets) expect(install[0], name).toContain("@procedures/compiler@latest");
+    expect(preset("node")?.install[0]).toContain("@procedures/cli-kit@latest");
+    expect(preset("vite")?.install[0]).not.toContain("@procedures/cli-kit");
+    expect(preset("vite")?.install[1]).toMatch(/ vite$/);
     expect(preset("react")?.install[0]).toContain("react react-dom");
   });
 });

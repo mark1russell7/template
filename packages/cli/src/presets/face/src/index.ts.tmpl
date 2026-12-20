@@ -1,6 +1,7 @@
 /**
  * The functions of {{package}}. Each exported function with JSON inputs and a JSON output is a procedure. The
- * manifest `src/manifest.ts` lists them, and `pnpm wraps` writes it again after a change of an export.
+ * manifest `src/manifest.ts` lists them, and `pnpm wraps` writes it again after a change of an export. Keep the parts
+ * that cannot be a procedure, for example the start of a server or of a page, in other files.
  */
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { metrics, type Counter, type MeterProvider } from "@opentelemetry/api";

@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { PROFILES, declare } from "./index.ts";
+import { PROFILES, declare } from "./service.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -97,11 +97,11 @@ describe("the lifecycle of the service", () => {
     // embeddedProcess() adds no signal handler and does not end the process of the test
     const life = await declare({ port, probePort, profile: localDev }).run({ process: embeddedProcess() });
     try {
-      const hello = await call(port, "{{name}}/hello", { name: "Ada" });
-      expect(hello.status).toBe(200);
-      expect(await hello.json()).toEqual({ hello: "Ada" });
+      const greeting = await call(port, "{{name}}/greet", { name: "Ada" });
+      expect(greeting.status).toBe(200);
+      expect(await greeting.json()).toBe("Hello, Ada!");
       // the input schema of the procedure refuses an input with no name
-      expect((await call(port, "{{name}}/hello", {})).status).toBe(400);
+      expect((await call(port, "{{name}}/greet", {})).status).toBe(400);
       expect((await call(port, "{{name}}/nothing", {})).status).toBe(404);
       expect((await fetch(`http://127.0.0.1:${probePort}/readiness`)).status).toBe(200);
     } finally {

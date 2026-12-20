@@ -4,9 +4,9 @@ import { probeServer } from "@mark1russell7/service/http";
 import { createProcedureHost } from "@procedures/peer";
 import { proceduresRegistry } from "./procedures.ts";
 
-export { proceduresModule, proceduresRegistry } from "./procedures.ts";
-
 const s = (value: number) => ({ value, unit: "s" });
+
+// The functions of the service are in `src/index.ts`, and `src/procedures.ts` gives each one its procedure.
 
 /**
  * These are the profiles of the shutdown, by name. `local` is for the computer of a developer.

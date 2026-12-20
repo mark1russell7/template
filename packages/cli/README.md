@@ -31,38 +31,36 @@ pnpm package add <name> --preset=<node|node-cjs|ts|vite|react|service|site|elect
 - Each development dependency gets the range that the repository uses: the root `package.json`, then the packages in name order. A dependency that the repository does not have gets the range of the CLI. Thus `pnpm up -r --latest` keeps the new packages current.
 - Without a name or a preset, the command asks for them.
 
-### A library with its procedures
+### Each package starts with its procedures
 
-The rule: each function that a library exports is also a procedure of [`@procedures/client`](https://www.npmjs.com/package/@procedures/client). A procedure is one typed call in the process, on the command line, over MCP, and over HTTP and WebSocket on a host. The presets `node` and `ts` start with this face. Their CI fails when an export has no procedure and no entry in `wraps.unwrapped.json`. Each function also has its spans, metrics and logs through otel-ts, a test of that telemetry, and a place in the mutation lane.
+The rule: each function that a package exports is also a procedure of [`@procedures/client`](https://www.npmjs.com/package/@procedures/client), and each preset starts that way. A procedure is one typed call in the process and over HTTP and WebSocket on a host. The test `src/wraps.test.ts` uses the wraps gate of [`@procedures/compiler`](https://www.npmjs.com/package/@procedures/compiler), so the CI of a new package fails on an export with no procedure. An export that cannot be a procedure needs an entry in `wraps.unwrapped.json`, and a new package has no such list. Thus the parts that cannot be a procedure, for example the start of a server, are not in `src/index.ts`.
 
 | File | What it does |
 | --- | --- |
-| `src/index.ts` | The functions of the library. The first function, `greet`, writes a log record through `diagnostics()` of otel-ts and counts each call in the metric `greetings`. Replace it with your own. |
+| `src/index.ts` | The functions of the package. The first function, `greet`, writes a log record through `diagnostics()` of otel-ts and counts each call in the metric `greetings`. Replace it with your own. |
 | `src/manifest.ts` | The manifest of the exports, made from their types by `pnpm wraps` (`procedures-wraps generate` of `@procedures/compiler`). Do not edit it. |
 | `src/procedures.ts` | The procedures of the manifest (`exportsModule()`), and a registry of them. The client of the procedures makes a span for each call. |
-| `src/cli.ts` | The command line: one command for each procedure. `pnpm cli <name> greet --name Ada` starts it. |
-| `src/mcp.ts` | The MCP server on standard input and output: each procedure is a tool. `pnpm mcp` starts it. |
 | `src/index.test.ts` | Unit tests, a property test with a seed of `rigor-generators`, and a metamorphic relation of `rigor-testkit`. |
 | `src/telemetry.test.ts` | `captureTelemetry()` of `rigor-testkit` checks the span of a call, a log record in its trace and a point of the metric. |
 | `src/wraps.test.ts` | The wraps gate: `checkWrap()` of `@procedures/compiler/wraps`. The preset has no copy of the gate. |
 | `wrap.json` | The home, the namespace and the manifest file of the gate. |
-| `vitest.mutation.config.ts` | The Vitest config of the mutation lane. It leaves out the tests that read the source files as text. |
 
 - After a change of the exports, start `pnpm wraps`. It writes the manifest again.
-- An export that cannot be a procedure, for example a class, gets an entry with its reason in `wraps.unwrapped.json`.
-- The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.
-- The CLI adds the package to the lane file `mutation.json`. It also writes `.github/workflows/mutation.yml`, which starts `reusable-mutation.yml` of the template. It keeps a file that exists.
+- The presets of Node (`node`, `node-cjs`, `ts`, `service` and `electron`) also have `src/cli.ts` and `src/mcp.ts`. `pnpm cli <name> greet --name Ada` starts the command line, and `pnpm mcp` starts the MCP server.
+- The libraries (`node`, `node-cjs` and `ts`) also get a mutation lane. The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.
+- The CLI adds a library to the lane file `mutation.json`. It also writes `.github/workflows/mutation.yml`, which starts `reusable-mutation.yml` of the template. It keeps a file that exists.
+- `vitest.mutation.config.ts` is the Vitest config of the lane. It leaves out the tests that read the source files as text.
 - The lane reports the score of the package. Add a `gate` to its entry in `mutation.json` when the library has functions of its own.
-- The CI job `presets` adds an export with no procedure to a new library, and the gate must fail. Then `pnpm wraps` makes the gate pass again.
+- The CI job `presets` adds two exports to a new package of each preset. The gate must fail on each one that has no procedure and no list entry.
 
 ### A page with telemetry
 
-The presets `vite` and `react` start with the telemetry of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts).
+The presets `vite` and `react` also have the start of the telemetry of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts), in `src/page-telemetry.ts`.
 
 | File | What it does |
 | --- | --- |
-| `src/index.ts` | `startTelemetry()` starts traces, metrics and logs with the context of each call. `reportFailure()` makes the record of a failed procedure. |
-| `src/index.test.ts` | The tests: the entry loads, and a failure gives a record with its procedure. |
+| `src/page-telemetry.ts` | `startTelemetry()` starts traces, metrics and logs with the context of each call. `reportFailure()` makes the record of a failed procedure. |
+| `src/page-telemetry.test.ts` | The tests: the start function loads, and a failure gives a record with its procedure. |
 
 - The package gets otel-ts, its OpenTelemetry API and each package that the root entry of otel-ts loads. Each gets the range of the repository or of the CLI.
 - Show a record with `errorView` of the entry `/error-view`. The entries `/error` and `/error-view` need no other package.
@@ -84,13 +82,13 @@ The preset `service` makes a server of procedures on the one service runner, [`@
 
 | File | What it does |
 | --- | --- |
-| `src/procedures.ts` | The procedures of the service, as data. Each one is a call over HTTP (`POST /api/<path>`) and WebSocket (`/ws`). |
-| `src/index.ts` | The declaration of the one service: the parts of the procedures host, the probe server (`probeServer`), the policies and the profiles. It starts nothing. |
+| `src/procedures.ts` | The procedures of the manifest. Each one is a call over HTTP (`POST /api/<path>`) and WebSocket (`/ws`). |
+| `src/service.ts` | The declaration of the one service: the parts of the procedures host, the probe server (`probeServer`), the policies and the profiles. It starts nothing. |
 | `src/main.ts` | The entry of the process, and the only file that uses `run()`. `pnpm start` starts it. |
-| `src/index.test.ts` | The tests: the declaration passes `describe()` and `lint()`, a procedure answers, and the service exits 0. |
-| `src/telemetry.test.ts` | The host makes a server span for each call, in the trace of the `traceparent` header of the caller. |
+| `src/service.test.ts` | The tests: the declaration passes `describe()` and `lint()`, a procedure answers, and the service exits 0. |
+| `src/server-span.test.ts` | The host makes a server span for each call, in the trace of the `traceparent` header of the caller. |
 
-- The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI. `pnpm add` gives `@procedures/client`, `@procedures/peer` and `zod`.
+- The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI. `pnpm add` gives the packages of the procedures and `@procedures/peer`.
 - The run starts the context of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts). Thus each log and each span of a request has the context of that request.
 - The package gets otel-ts and each package that its entries `/node/context` and `/node/export` load, with the ranges of the repository or of the CLI.
 - With a value in `OTEL_EXPORTER_OTLP_ENDPOINT`, the run exports the spans. Without it, the service exports nothing.
@@ -103,19 +101,19 @@ The preset `electron` makes a desktop app on [Electron](https://www.electronjs.o
 
 | File | What it does |
 | --- | --- |
-| `src/index.ts` | The rules of the app as pure functions: the options of the window, the navigation, the files of the page and the content security policy. |
+| `src/rules.ts` | The rules of the app as pure functions: the options of the window, the navigation, the files of the page and the content security policy. |
 | `src/main.ts` | The main process. It serves `build/page/` under `app://page/`, refuses each permission, and keeps each window at the origin of its page. |
 | `src/preload.ts` | The preload script. It gives the page only a message port of the main process, and no Electron API. |
 | `src/page.ts`, `page/` | The first page. It sends `ping` on the port and shows the answer. Replace it with the interface of the app. |
-| `src/index.test.ts` | The tests of the rules. They need no Electron process. |
+| `src/rules.test.ts` | The tests of the rules. They need no Electron process. |
 
 - The page has no Node.js and operates in a sandbox. The preload script is isolated from it.
 - `pnpm start` builds the app and opens it. With `PAGE_URL`, the window shows a page server, for example Vite in development.
 - `pnpm smoke` opens the app and stops with 0 after the page sends its first message. The CI job `presets` starts it on a virtual display.
 - Electron 45 and later have no install script. The binary downloads at the first start of `electron`. In CI, the action `setup-electron` installs it from a cache before the first start.
 
-- The files of each preset are in `src/presets/<preset>/`. The CLI replaces `{{name}}`, `{{scope}}` and `{{package}}` in them, and it removes the end `.tmpl` of a file name.
-- The job `presets` of the CI makes a package of each preset. The package must pass its typecheck and its tests. A library must also pass its wraps gate.
+- The files of each preset are in `src/presets/`: `face/` for each preset, `commands/` for the presets of Node, then the folders of the preset. The CLI replaces `{{name}}`, `{{scope}}` and `{{package}}` in them, and it removes the end `.tmpl` of a file name.
+- The job `presets` of the CI makes a package of each preset. The package must pass its typecheck, its tests and its wraps gate.
 
 ## Rename a new repository
 
