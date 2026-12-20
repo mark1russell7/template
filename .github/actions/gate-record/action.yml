@@ -1,0 +1,86 @@
+name: gate-record
+description: >-
+  The records of a speed gate (gate-run/1 of @mark1russell7/rigor-bench). The mode start sets GATE_RECORD_DIR, the
+  folder where writeGateRecord and rigor-gate-line write. The mode upload puts that folder into an artifact whose name
+  starts with "gate-run". A reader outside the job then gets the newest run of each gate. Give the step of the mode
+  upload "if: always()", so a gate that blocks also keeps its record.
+inputs:
+  mode:
+    description: start (before the bench) or upload (after the bench).
+    required: true
+  name:
+    description: >-
+      The part of the artifact name after the prefix. Empty gives the job id, the name of the workflow file and the
+      index of the job in its matrix. Give a name when two jobs of one run give the same default.
+    default: ""
+  prefix:
+    description: The start of the artifact name. A reader finds "gate-run". Give another value only in a test of this action.
+    default: gate-run
+outputs:
+  dir:
+    description: The folder of the records, for the mode start.
+    value: ${{ steps.start.outputs.dir }}
+  artifact:
+    description: The name of the artifact, for the mode upload. It is empty when the job wrote no record.
+    value: ${{ steps.find.outputs.artifact }}
+runs:
+  using: composite
+  steps:
+    - name: The mode of the step
+      if: always() && inputs.mode != 'start' && inputs.mode != 'upload'
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        echo "::error title=gate-record::The input mode is $MODE. Give start or upload."
+        exit 1
+    - id: start
+      name: The folder of the gate records
+      if: inputs.mode == 'start'
+      shell: bash
+      run: |
+        # .github/actions/gate-record.test.ts starts this script and the script of the step find.
+        # A runner of our own can keep the folder of an earlier job, so the step starts with an empty one.
+        dir="$RUNNER_TEMP/gate-records"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        echo "GATE_RECORD_DIR=$dir" >> "$GITHUB_ENV"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+    - id: find
+      name: The records of the job
+      if: always() && inputs.mode == 'upload'
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        PREFIX: ${{ inputs.prefix }}
+        JOB: ${{ github.job }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        INDEX: ${{ strategy.job-index }}
+      run: |
+        if [ -z "${GATE_RECORD_DIR:-}" ]; then
+          echo "::error title=gate-record::GATE_RECORD_DIR is empty. Put a step with mode start before the bench."
+          exit 1
+        fi
+        shopt -s nullglob
+        records=("$GATE_RECORD_DIR"/*.json)
+        if [ "${#records[@]}" -eq 0 ]; then
+          echo "::notice title=gate-record::The job wrote no gate record, so it uploads no artifact."
+          exit 0
+        fi
+        if [ -z "$NAME" ]; then
+          # owner/repo/.github/workflows/bench.yml@refs/heads/main gives bench. Two workflows can have the same job id.
+          file="${WORKFLOW_REF%%@*}"
+          file="${file##*/}"
+          NAME="$JOB-${file%.*}-${INDEX:-0}"
+        fi
+        artifact="$PREFIX-${NAME//[^A-Za-z0-9._-]/-}"
+        echo "The artifact $artifact gets ${#records[@]} gate records."
+        echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+    - name: Upload the gate records
+      if: always() && inputs.mode == 'upload' && steps.find.outputs.artifact != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.find.outputs.artifact }}
+        path: ${{ env.GATE_RECORD_DIR }}
+        # A second attempt of a run has the same artifact name. The newest records replace the earlier ones.
+        overwrite: true
