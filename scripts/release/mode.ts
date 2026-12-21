@@ -24,6 +24,10 @@
 // Thus a changeset that pre.json names is not pending. After `changeset pre exit` ("mode": "exit"), the next version
 // step reads each changeset again, so each file is pending.
 //
+// The input mode of reusable-release-build.yml comes in RELEASE_MODE. "auto" (the default) gives the decision above.
+// "publish" gives the mode publish also when changesets wait. A caller with its own gate of version commits uses it: the
+// run of a version commit publishes the versions of its commit, also when a newer changeset waits at that commit.
+//
 // The script reads only files. It needs no install, so it starts before the install of the repository.
 
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -162,11 +166,40 @@ export function releaseMode(repo: string): ModeDecision {
   };
 }
 
-/** This function writes the mode to GITHUB_OUTPUT, and the reason to the log and to the summary. It gives the exit code. */
+/** The values of the input mode of reusable-release-build.yml (RELEASE_MODE). */
+export const MODE_INPUTS: readonly string[] = ["auto", "publish"];
+
+/**
+ * This function gives the mode of a run for the input mode of reusable-release-build.yml. The input "auto" (or no input)
+ * gives the decision of releaseMode. The input "publish" gives the mode publish, also when changesets wait. An unknown
+ * input stops the decision.
+ */
+export function modeForInput(repo: string, input: string | undefined): ModeDecision {
+  const value = input === undefined || input.trim() === "" ? "auto" : input.trim();
+  if (!MODE_INPUTS.includes(value)) {
+    throw new Error(`The input mode "${value}" is not known. Use ${MODE_INPUTS.map((x) => `"${x}"`).join(" or ")}.`);
+  }
+  if (value === "auto") return releaseMode(repo);
+  const changesets = pendingChangesetFiles(repo) ?? [];
+  return {
+    mode: "publish",
+    changesets,
+    reason:
+      changesets.length === 0
+        ? 'The caller gave the input mode "publish". The release publishes each version that npm does not have.'
+        : `The caller gave the input mode "publish", so the waiting changesets do not stop the publish: ${listFiles(changesets)}. ` +
+          "The release publishes each version that npm does not have. A later run opens the version pull request for them.",
+  };
+}
+
+/**
+ * This function writes the mode to GITHUB_OUTPUT, and the reason to the log and to the summary. It gives the exit code.
+ * RELEASE_MODE is the input mode of reusable-release-build.yml ("auto" or "publish").
+ */
 export function main(repo: string = root, env: Readonly<Record<string, string | undefined>> = process.env): number {
   let decision: ModeDecision;
   try {
-    decision = releaseMode(repo);
+    decision = modeForInput(repo, env["RELEASE_MODE"]);
   } catch (error) {
     process.stdout.write(`::error title=Release mode::${error instanceof Error ? error.message : String(error)}\n`);
     return 1;

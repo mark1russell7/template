@@ -9,6 +9,8 @@
 #                   main checks that the commit is on main (the input require-main). The input
 #                   after-pack tests the tarballs, writes an output, adds a title and the
 #                   tarballs to each entry of the plan, and sets "latest" on one entry.
+#   release-build-publish-mode reusable-release-build.yml with the input mode "publish": it packs also when changesets
+#                   wait on main. release-publish-mode-check reads its outputs: the mode "publish" and the tarballs.
 #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
 #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
 #                   the output of after-pack.
@@ -858,6 +860,34 @@ jobs:
           echo "after-pack: $AFTER_PACK"
           [ "$AFTER_PACK" = "{}" ]
 
+  # The input mode "publish": the build packs also when changesets wait, for the version commit of a caller gate
+  # (RELEASING.md, "The input mode"). Without changesets, the mode is "publish" also with the input "auto".
+  release-build-publish-mode:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    uses: ./.github/workflows/reusable-release-build.yml
+    permissions:
+      contents: read
+    with:
+      require-main: ${{ github.ref == 'refs/heads/main' }}
+      mode: publish
+      after-pack: echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt" || true)" >> "$GITHUB_OUTPUT"
+
+  release-publish-mode-check:
+    needs: release-build-publish-mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: With the input mode "publish", the build packs and runs the after-pack command
+        env:
+          MODE: ${{ needs.release-build-publish-mode.outputs.mode }}
+          AFTER_PACK: ${{ needs.release-build-publish-mode.outputs.after-pack }}
+        run: |
+          echo "mode: $MODE, after-pack: $AFTER_PACK"
+          [ "$MODE" = publish ]
+          [ "$AFTER_PACK" != "{}" ]
+
   release-tag:
     needs: [release-build, release-publish]
     uses: ./.github/workflows/reusable-release-tag.yml
@@ -1035,7 +1065,7 @@ jobs:
   actions-ok:
     name: Actions OK
     if: ${{ !cancelled() }}
-    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
