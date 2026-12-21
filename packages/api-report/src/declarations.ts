@@ -109,6 +109,22 @@ const KIND_KEYWORD = unicode`^(?:export )?(?:default )?(?:declare )?(?:abstract 
 const VARIABLE = /^(?:export )?(?:declare )?(?:const|let|var) (?!enum\b)(.*?);?$/;
 const TYPED_DECLARATOR = unicode`^\s*${NAME}\s*\??\s*:\s*([\s\S]*)$`;
 
+// A string or a template, which keeps its text, or a number literal. The number has no name part or dot before it and no name part after it.
+const NUMBER_LITERAL = new RegExp(String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60|(?<![\p{ID_Continue}$.])(?:(0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+)|([0-9][0-9_]*))(n?)(?![\p{ID_Continue}$.])`, "gu");
+
+/**
+ * This function writes each integer literal of a declaration in one form: in decimal digits, with no separator.
+ * The emit of a declaration file can print a number as `154857853` or as `0x93af17d`, and each form is the same
+ * type. The text of a string or of a template stays as it is. A literal with a fraction or an exponent stays as it is.
+ */
+export function canonicalNumbers(text: string): string {
+  return text.replace(NUMBER_LITERAL, (found, radix: string | undefined, decimal: string | undefined, big: string | undefined) => {
+    if (radix !== undefined) return `${BigInt(radix.replaceAll("_", "")).toString()}${big ?? ""}`;
+    if (decimal !== undefined) return `${decimal.replaceAll("_", "")}${big ?? ""}`;
+    return found;
+  });
+}
+
 /**
  * This function splits the text of a declaration file into its top-level statements. It removes the
  * comments, the blank lines and the spaces at the ends of the lines.
@@ -361,12 +377,12 @@ export function parseDeclarations(source: string, file = "<text>"): DeclarationI
   // The doc comment of the statement that the loop reads
   let doc: string | undefined;
   const addLocal = (name: string, statement: string): void => {
-    info.locals.set(name, [...(info.locals.get(name) ?? []), statement]);
+    info.locals.set(name, [...(info.locals.get(name) ?? []), canonicalNumbers(statement)]);
     // The first doc comment of a name wins: an overload or a merged interface can repeat it
     if (doc !== undefined && doc !== "" && !info.docs.has(name)) info.docs.set(name, doc);
   };
   const addAmbient = (label: string, statement: string): void => {
-    info.ambient.set(label, [...(info.ambient.get(label) ?? []), statement]);
+    info.ambient.set(label, [...(info.ambient.get(label) ?? []), canonicalNumbers(statement)]);
   };
   for (const documented of documentedStatementsOf(source)) {
     const { statement } = documented;
