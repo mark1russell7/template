@@ -78,13 +78,13 @@ jobs:
         with:
           persist-credentials: false
       # The pnpm version comes from "packageManager" in package.json
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           package-manager-cache: false
       # No package scripts: `changeset version` needs only the installed CLI
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           args: --frozen-lockfile --ignore-scripts
       # Only the run of the head of main changes the pull request. The run of an older commit would remove the
