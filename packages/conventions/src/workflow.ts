@@ -556,7 +556,7 @@ export interface ParsedWorkflow {
   readonly name: string;
   /** The events of `on`, in the order of the file. */
   readonly triggers: readonly string[];
-  /** The inputs of `on.workflow_call`, by name, in the order of the file. A file that GitHub cannot call has none. */
+  /** The inputs of `on.workflow_call`, by name, in the order of the file. A file with no `workflow_call` has none. */
   readonly inputs: Readonly<Record<string, ParsedInput>>;
   /**
    * The filters of each event that has one. The keys are `paths`, `paths-ignore`, `branches`, `branches-ignore`, `tags`
@@ -845,7 +845,7 @@ function oneDocument(text: string, kind: string): OneDocument {
   return { document: first, faults, lineOf: (offset) => lineCounter.linePos(offset).line };
 }
 
-/** This function gives the line (from 1) of each item of a list node of the parser, or the line `fallback` for an item with no range. */
+/** This function gives the line (from 1) of each item of a list node of the parser. An item with no range gets the line `fallback`. */
 function itemLinesOf(node: unknown, lineOf: (offset: number) => number, fallback: number): number[] {
   if (!isSeq(node)) return [];
   return node.items.map((item) => (item !== null && typeof item === "object" && "range" in item && Array.isArray(item.range) ? lineOf(item.range[0] as number) : fallback));
