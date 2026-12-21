@@ -894,13 +894,14 @@ describe("runner-budget", () => {
   });
 
   it("lets a job call a shared workflow of grouped, and examines the jobs of that workflow", () => {
-    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-ai-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
+    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
     const shared = "on:\n  workflow_call:\njobs:\n  review:\n    concurrency:\n      group: r\n    runs-on: ubuntu-latest\n  post:\n    runs-on: ubuntu-latest\n";
-    const root = fixture({ "package.json": { name: "one" }, ".github/workflows/ai.yml": caller, ".github/workflows/reusable-ai-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
+    const grouped = { conventions: { rules: { "runner-budget": { grouped: ["reusable-review.yml"], reason: "the shared review gives a group in each job" } } } };
+    const root = fixture({ "package.json": { name: "one", ...grouped }, ".github/workflows/review-caller.yml": caller, ".github/workflows/reusable-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
     commitAll(root);
     expect(show(root)).toEqual([
-      ".github/workflows/ai.yml:5: .github/workflows/ai.yml: the job other has no concurrency group, and the workflow has none.",
-      ".github/workflows/reusable-ai-review.yml:8: .github/workflows/reusable-ai-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/reusable-review.yml:8: .github/workflows/reusable-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/review-caller.yml:5: .github/workflows/review-caller.yml: the job other has no concurrency group, and the workflow has none.",
     ]);
   });
 
