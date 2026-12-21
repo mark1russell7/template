@@ -477,6 +477,10 @@ export interface ParsedStep {
   readonly with: Readonly<Record<string, string>>;
   /** The shell script of the step (`run`), or an empty text. */
   readonly run: string;
+  /** The id of the step (`id`), or an empty text. */
+  readonly id: string;
+  /** The variables of the step (`env`), each as text. An expression stays as it is. A step with no variables has an empty map. */
+  readonly env: Readonly<Record<string, string>>;
   /** The line (from 1) of the first key of the step. A rule gives the line of a break of the step from it. */
   readonly line: number;
 }
@@ -494,6 +498,18 @@ export interface ParsedConcurrency {
  * keys deep. A rule gives the line of a break, and the line that an edit changes, from it.
  */
 export type KeyLines = Readonly<Record<string, number>>;
+
+/** An input of a called workflow (`on.workflow_call.inputs`) or of an action (`inputs`), as the YAML parser reads it. */
+export interface ParsedInput {
+  /** The value of `type`, or `string` when the input has none. An input of an action has no type. */
+  readonly type: string;
+  /** The value of `description`, or an empty text. */
+  readonly description: string;
+  /** The value of `required`. No key is false. */
+  readonly required: boolean;
+  /** The value of `default` as the parser reads it: a text, a number or a boolean. No default is null. */
+  readonly default: string | number | boolean | null;
+}
 
 /** A job of a workflow, as the YAML parser reads it. */
 export interface ParsedJob {
@@ -540,6 +556,8 @@ export interface ParsedWorkflow {
   readonly name: string;
   /** The events of `on`, in the order of the file. */
   readonly triggers: readonly string[];
+  /** The inputs of `on.workflow_call`, by name, in the order of the file. A file with no `workflow_call` has none. */
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
   /**
    * The filters of each event that has one. The keys are `paths`, `paths-ignore`, `branches`, `branches-ignore`, `tags`
    * and `tags-ignore`, each with its patterns in the order of the file. An event with no filter is not a key.
@@ -653,12 +671,41 @@ function inputsOf(owner: Readonly<Record<string, unknown>>): Record<string, stri
   return Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, optionalText(value)]));
 }
 
+/** This function gives the variables (`env`) of a step, each as text. */
+function envOf(owner: Readonly<Record<string, unknown>>): Record<string, string> {
+  const env = isObject(owner["env"]) ? owner["env"] : {};
+  return Object.fromEntries(Object.entries(env).map(([key, value]) => [key, optionalText(value)]));
+}
+
+/** This function gives the default of an input: a text, a number or a boolean as the parser reads it, or null. */
+function defaultOf(value: unknown): string | number | boolean | null {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  return value === undefined || value === null ? null : textOf(value);
+}
+
+/** This function gives the inputs of a map `inputs` of a called workflow or of an action. */
+function declaredInputs(value: unknown): Record<string, ParsedInput> {
+  if (!isObject(value)) return {};
+  const inputs: Record<string, ParsedInput> = {};
+  for (const [name, spec] of Object.entries(value)) {
+    const keys = isObject(spec) ? spec : {};
+    inputs[name] = { type: optionalText(keys["type"]) || "string", description: optionalText(keys["description"]), required: keys["required"] === true, default: defaultOf(keys["default"]) };
+  }
+  return inputs;
+}
+
+/** This function gives the inputs of `on.workflow_call` of a workflow. */
+function callInputsOf(on: unknown): Record<string, ParsedInput> {
+  const call = isObject(on) ? on["workflow_call"] : undefined;
+  return declaredInputs(isObject(call) ? call["inputs"] : undefined);
+}
+
 /** This function reads a step: the same label as the line reader gives, its condition, its action and its secrets. */
 function parsedStep(value: unknown, line: number): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), line };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), id: optionalText(step["id"]), env: envOf(step), line };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
@@ -776,32 +823,52 @@ function keyLinesOf(node: unknown, lineOf: (offset: number) => number, prefix = 
 /** This function gives the line (from 1) of the offset `at` of a text. */
 const lineAt = (text: string, at: number): number => text.slice(0, at).split("\n").length;
 
+/** One YAML document of a file, the faults of the file, and the line of each offset. */
+interface OneDocument {
+  readonly document: Document.Parsed | undefined;
+  readonly faults: YamlFault[];
+  readonly lineOf: (offset: number) => number;
+}
+
+/**
+ * This function reads a text as one YAML document. Each fault of the parser is a fault of the result. A second document
+ * and a version of YAML that is not 1.2 are faults too, because YAML 1.1 reads the key `on` as `true`.
+ */
+function oneDocument(text: string, kind: string): OneDocument {
+  const lineCounter = new LineCounter();
+  const documents = parseAllDocuments(text, { ...PARSE, lineCounter });
+  const faults = faultsOf(documents);
+  const [first, second] = documents;
+  if (second !== undefined) faults.push({ line: lineAt(text, second.range[0]), column: 1, message: `The file has ${documents.length} YAML documents, and ${kind} is one document` });
+  const version = first?.directives?.yaml.version ?? "1.2";
+  if (version !== "1.2") faults.push({ line: 1, column: 1, message: `The file asks for YAML ${version}, and the reader takes only YAML 1.2` });
+  return { document: first, faults, lineOf: (offset) => lineCounter.linePos(offset).line };
+}
+
+/** This function gives the line (from 1) of each item of a list node of the parser. An item with no range gets the line `fallback`. */
+function itemLinesOf(node: unknown, lineOf: (offset: number) => number, fallback: number): number[] {
+  if (!isSeq(node)) return [];
+  return node.items.map((item) => (item !== null && typeof item === "object" && "range" in item && Array.isArray(item.range) ? lineOf(item.range[0] as number) : fallback));
+}
+
 /**
  * This function reads a workflow file with the YAML parser. The file name goes into the result. It does not throw: each
  * problem is a fault of the result. A file with a fault gives no trigger and no job.
  */
 export function parseWorkflow(file: string, text: string): ParsedWorkflow {
-  const lineCounter = new LineCounter();
-  const documents = parseAllDocuments(text, { ...PARSE, lineCounter });
-  const faults = faultsOf(documents);
-  const [first, second] = documents;
-  if (second !== undefined) faults.push({ line: lineAt(text, second.range[0]), column: 1, message: `The file has ${documents.length} YAML documents, and a workflow is one document` });
-  const version = first?.directives?.yaml.version ?? "1.2";
-  if (version !== "1.2") faults.push({ line: 1, column: 1, message: `The file asks for YAML ${version}, and the reader takes only YAML 1.2` });
-  const none: ParsedWorkflow = { file, name: file, triggers: [], filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
+  const { document: first, faults, lineOf } = oneDocument(text, "a workflow");
+  const none: ParsedWorkflow = { file, name: file, triggers: [], inputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
   if (first === undefined || faults.length > 0) return none;
   try {
     const top: unknown = first.toJS();
     if (!isObject(top)) return none;
-    const lineOf = (offset: number): number => lineCounter.linePos(offset).line;
     const jobNodes = new Map<string, JobLines>();
     const jobsNode = first.get("jobs");
     if (isMap(jobsNode)) {
       for (const pair of jobsNode.items) {
         const at = isScalar(pair.key) ? pair.key.range?.[0] : undefined;
         if (at === undefined) continue;
-        const stepsNode = isMap(pair.value) ? pair.value.get("steps", true) : undefined;
-        const steps = isSeq(stepsNode) ? stepsNode.items.map((item) => (item !== null && typeof item === "object" && "range" in item && Array.isArray(item.range) ? lineOf(item.range[0] as number) : lineOf(at))) : [];
+        const steps = itemLinesOf(isMap(pair.value) ? pair.value.get("steps", true) : undefined, lineOf, lineOf(at));
         jobNodes.set(String((pair.key as { value: unknown }).value), { line: lineOf(at), lines: keyLinesOf(pair.value, lineOf), steps });
       }
     }
@@ -809,9 +876,49 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
     const secrets = secretsOf(top);
     if (jobs.some((job) => job.secrets.includes("inherit"))) secrets.add("inherit");
     const lines = keyLinesOf(first.contents, lineOf);
-    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
+    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), inputs: callInputsOf(top["on"]), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
   } catch (error) {
     // The parser throws for too many aliases, and a deep value can stop the stack
+    return { ...none, faults: [{ line: 1, column: 1, message: errorMessage(error) }] };
+  }
+}
+
+/** The facts of an action file (`action.yml`) from the YAML parser. */
+export interface ParsedAction {
+  /** The file name, for example `.github/actions/pnpm-install/action.yml`. */
+  readonly file: string;
+  /** The value of `name`, or the file name. */
+  readonly name: string;
+  /** The value of `description`, or an empty text. */
+  readonly description: string;
+  /** The value of `runs.using`, for example `composite` or `node24`, or an empty text. */
+  readonly using: string;
+  /** The inputs of the action, by name, in the order of the file. */
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
+  /** The steps of `runs.steps` of a composite action, in the order of the file. Another action has no steps. */
+  readonly steps: readonly ParsedStep[];
+  /** The faults of the file, as in {@link ParsedWorkflow}. A file with a fault gives no input and no step. */
+  readonly faults: readonly YamlFault[];
+}
+
+/**
+ * This function reads an action file with the YAML parser. The file name goes into the result. It does not throw: each
+ * problem is a fault of the result. A composite action gives its steps in the same form as the steps of a workflow job.
+ */
+export function parseAction(file: string, text: string): ParsedAction {
+  const { document, faults, lineOf } = oneDocument(text, "an action");
+  const none: ParsedAction = { file, name: file, description: "", using: "", inputs: {}, steps: [], faults };
+  if (document === undefined || faults.length > 0) return none;
+  try {
+    const top: unknown = document.toJS();
+    if (!isObject(top)) return none;
+    const runs = isObject(top["runs"]) ? top["runs"] : {};
+    const using = optionalText(runs["using"]);
+    const runsNode = document.get("runs", true);
+    const stepLines = itemLinesOf(isMap(runsNode) ? runsNode.get("steps", true) : undefined, lineOf, 1);
+    const steps = using === "composite" && Array.isArray(runs["steps"]) ? runs["steps"].map((step, index) => parsedStep(step, stepLines[index] ?? 1)) : [];
+    return { file, name: optionalText(top["name"]) || file, description: optionalText(top["description"]), using, inputs: declaredInputs(top["inputs"]), steps, faults };
+  } catch (error) {
     return { ...none, faults: [{ line: 1, column: 1, message: errorMessage(error) }] };
   }
 }

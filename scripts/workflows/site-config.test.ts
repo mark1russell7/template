@@ -2,81 +2,90 @@
 // reusable-pages.yml with the same default, so a caller with no .github/site.json keeps its site. The deploy
 // (reusable-pages.yml) and the check of a pull request (reusable-pages-check.yml) build the site with the same two
 // actions, so a pull request checks the site that main deploys. Start the tests with "pnpm test:workflows".
+// The test reads each workflow and action with the one reader of conventions.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { parseAction, parseWorkflow, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { resolveSiteConfig, SITE_CONFIG_KEYS, SITE_CONFIG_PATH } from "../../packages/site-pages/src/config/site-config.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const read = (path: string): string => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
-const pages = read(".github/workflows/reusable-pages.yml");
-const check = read(".github/workflows/reusable-pages-check.yml");
-const build = read(".github/actions/pages-build/action.yml");
 
-/** This function gives the default of one input of a workflow file, or undefined when the input has no default. */
-function defaultOf(workflow: string, key: string): unknown {
-  const block = new RegExp(`\\n      ${key}:\\n((?:        .*\\n)*)`).exec(workflow);
-  if (block === null) return undefined;
-  const line = /^        default: (.*)$/m.exec(block[1] ?? "");
-  if (line === null) return undefined;
-  const text = (line[1] ?? "").trim();
-  if (text === "true") return true;
-  if (text === "false") return false;
-  return text.startsWith('"') ? (JSON.parse(text) as string) : text;
+/** This function reads a workflow of the template. A file that does not parse fails the test. */
+function workflowAt(path: string): ParsedWorkflow & { readonly text: string } {
+  const text = read(path);
+  const workflow = parseWorkflow(path, text);
+  assert.deepEqual(workflow.faults, [], `${path} parses as YAML.`);
+  return { ...workflow, text };
 }
 
-/** The text of a job of a workflow, from its key to the key of the next job. */
-function jobText(workflow: string, name: string): string {
-  const start = workflow.indexOf(`\n  ${name}:\n`);
-  assert.ok(start >= 0, `The workflow has the job ${name}.`);
-  const next = /\n  [a-z-]+:\n/g;
-  next.lastIndex = start + 1;
-  return workflow.slice(start, next.exec(workflow)?.index ?? workflow.length);
+const pages = workflowAt(".github/workflows/reusable-pages.yml");
+const check = workflowAt(".github/workflows/reusable-pages-check.yml");
+const buildText = read(".github/actions/pages-build/action.yml");
+const build = parseAction("pages-build", buildText);
+
+/** This function gives a job of a workflow, and fails the test when the workflow has no such job. */
+function jobOf(workflow: ParsedWorkflow, id: string): ParsedJob {
+  const job = workflow.jobs.find((one) => one.id === id);
+  assert.ok(job !== undefined, `${workflow.file} has the job ${id}.`);
+  return job;
 }
 
-/** The steps of a job from the checkout of the shared actions to its end, with no comment lines. */
-function sharedSteps(job: string): string {
-  const start = job.indexOf("      - name: Shared actions (the site config, site-pages and the site check)\n");
+/** This function gives the text of the line of a key of a job, two keys deep (for example `outputs.page-url`), with no indent. */
+function keyLine(workflow: ParsedWorkflow & { readonly text: string }, job: string, key: string): string {
+  const line = jobOf(workflow, job).lines[key];
+  assert.ok(line !== undefined, `The job ${job} of ${workflow.file} has the key ${key}.`);
+  return (workflow.text.split("\n")[line - 1] ?? "").trim();
+}
+
+/** The name of the first step of the shared checkout, in the deploy and in the check of a pull request. */
+const SHARED = "Shared actions (the site config, site-pages and the site check)";
+
+/** The steps of a job from the checkout of the shared actions to its end, with no lines, so two files can compare. */
+function sharedSteps(job: ParsedJob): Omit<ParsedStep, "line">[] {
+  const start = job.steps.findIndex((step) => step.label === SHARED);
   assert.ok(start >= 0, "The job checks out the shared actions.");
-  return job
-    .slice(start)
-    .split("\n")
-    .filter((line) => !/^\s*#/.test(line))
-    .join("\n")
-    .trimEnd();
+  return job.steps.slice(start).map(({ line: _line, ...step }) => step);
 }
 
 describe("the site config and reusable-pages.yml", () => {
   it("gives each key of the site config the default of the input of the same name", () => {
     for (const [key, spec] of Object.entries(SITE_CONFIG_KEYS)) {
-      const value = defaultOf(pages, key);
+      const value = pages.inputs[key]?.default ?? undefined;
       assert.notEqual(value, undefined, `reusable-pages.yml has the input ${key} with a default`);
       assert.deepEqual(key === "env" ? (JSON.parse(value as string) as unknown) : value, spec.default, `the default of ${key}`);
     }
   });
 
   it("reads no site input in a job, because the action site-config gives each value", () => {
-    const job = jobText(pages, "build");
-    const jobs = pages.slice(pages.indexOf("\njobs:\n"));
+    const at = pages.lines["jobs"];
+    assert.ok(at !== undefined, "reusable-pages.yml has jobs.");
+    const jobs = pages.text.split("\n").slice(at - 1).join("\n");
     for (const key of Object.keys(SITE_CONFIG_KEYS)) assert.doesNotMatch(jobs, new RegExp(`inputs\\.${key}\\b(?!-)`), `a job reads inputs.${key}`);
-    assert.ok(job.includes("          inputs: ${{ toJSON(inputs) }}\n"), "site-config gets the inputs of the workflow");
+    const inputs = jobOf(pages, "build").steps.map((step) => step.with["inputs"]);
+    assert.ok(inputs.includes("${{ toJSON(inputs) }}"), "site-config gets the inputs of the workflow");
   });
 
   it("gives each key site-check-<name> of the site config to the action site-check", () => {
     const keys = Object.keys(SITE_CONFIG_KEYS).filter((key) => key.startsWith("site-check-"));
     assert.ok(keys.includes("site-check-bare-errors"), "the key site-check-bare-errors exists");
-    for (const key of keys) assert.ok(build.includes(`        ${key}: \${{ fromJSON(inputs.config)['${key}'] }}\n`), `pages-build gives ${key} to the site check`);
+    assert.deepEqual(build.faults, []);
+    for (const key of keys) {
+      const given = build.steps.some((step) => step.with[key] === `\${{ fromJSON(inputs.config)['${key}'] }}`);
+      assert.ok(given, `pages-build gives ${key} to the site check`);
+    }
   });
 });
 
 describe("the action pages-build", () => {
   it("reads each key of the site config, so a key cannot be in the file and do nothing", () => {
     // The job indexnow of the deploy reads its key from an output of the job build
-    assert.ok(jobText(pages, "build").includes("      indexnow-key: ${{ fromJSON(steps.config.outputs.config)['indexnow-key'] }}\n"));
-    assert.ok(jobText(pages, "indexnow").includes("          KEY: ${{ needs.build.outputs.indexnow-key }}\n"));
+    assert.equal(keyLine(pages, "build", "outputs.indexnow-key"), "indexnow-key: ${{ fromJSON(steps.config.outputs.config)['indexnow-key'] }}");
+    assert.ok(jobOf(pages, "indexnow").steps.some((step) => step.env["KEY"] === "${{ needs.build.outputs.indexnow-key }}"));
     for (const key of Object.keys(SITE_CONFIG_KEYS).filter((each) => each !== "indexnow-key")) {
-      const read = build.includes(`fromJSON(inputs.config).${key} `) || build.includes(`fromJSON(inputs.config).${key})`) || build.includes(`fromJSON(inputs.config)['${key}']`);
+      const read = buildText.includes(`fromJSON(inputs.config).${key} `) || buildText.includes(`fromJSON(inputs.config).${key})`) || buildText.includes(`fromJSON(inputs.config)['${key}']`);
       assert.ok(read, `pages-build reads the key ${key}`);
     }
   });
@@ -84,23 +93,24 @@ describe("the action pages-build", () => {
 
 describe("reusable-pages-check.yml", () => {
   it("builds the site with the same shared checkout and the same two actions as the deploy", () => {
-    const deploy = sharedSteps(jobText(pages, "build"));
-    const pr = sharedSteps(jobText(check, "site"));
     // The deploy also gives the old inputs to site-config. The check reads only the file.
-    assert.equal(pr, deploy.replace("          inputs: ${{ toJSON(inputs) }}\n", ""));
+    const deploy = sharedSteps(jobOf(pages, "build")).map((step) => {
+      const { inputs: _inputs, ...rest } = step.with;
+      return { ...step, with: rest };
+    });
+    assert.deepEqual(sharedSteps(jobOf(check, "site")), deploy);
   });
 
   it("gets only contents: read, because a called workflow cannot get more than the CI job of a pull request", () => {
-    assert.doesNotMatch(check, /^permissions:/m, "The workflow has no top-level permissions.");
-    const job = jobText(check, "site");
-    assert.ok(job.includes("\n    permissions:\n      contents: read\n    steps:\n"), "The job has only contents: read.");
-    assert.doesNotMatch(check, /: write\b/);
-    assert.doesNotMatch(check, /deploy-pages|environment:/);
+    assert.equal(check.permissions, null, "The workflow has no top-level permissions.");
+    assert.deepEqual(jobOf(check, "site").permissions, { contents: "read" }, "The job has only contents: read.");
+    assert.doesNotMatch(check.text, /: write\b/);
+    assert.doesNotMatch(check.text, /deploy-pages|environment:/);
   });
 });
 
 describe("the site of the template", () => {
-  const ci = read(".github/workflows/ci.yml");
+  const ci = workflowAt(".github/workflows/ci.yml");
 
   it("has a site config that resolves", () => {
     const result = resolveSiteConfig({ file: read(SITE_CONFIG_PATH), path: SITE_CONFIG_PATH, inputs: undefined, repository: "mark1russell7/template" });
@@ -110,9 +120,10 @@ describe("the site of the template", () => {
   });
 
   it("deploys from pages.yml with no site input, and checks each pull request in the job site of ci.yml", () => {
-    assert.doesNotMatch(read(".github/workflows/pages.yml"), /\n    with:\n/);
-    assert.ok(jobText(ci, "site").includes("\n    uses: ./.github/workflows/reusable-pages-check.yml\n"));
-    assert.match(jobText(ci, "ci-ok"), /\n    needs: \[[^\]]*\bsite\b[^\]]*\]\n/);
-    assert.doesNotMatch(jobText(ci, "ci-ok"), /ALLOW_SKIP: "[^"]*\bsite\b/);
+    assert.deepEqual(workflowAt(".github/workflows/pages.yml").jobs.filter((job) => Object.keys(job.with).length > 0).map((job) => job.id), []);
+    assert.equal(jobOf(ci, "site").uses, "./.github/workflows/reusable-pages-check.yml");
+    assert.ok(jobOf(ci, "ci-ok").needs.includes("site"));
+    const skips = jobOf(ci, "ci-ok").steps.flatMap((step) => (step.env["ALLOW_SKIP"] ?? "").split(/\s+/));
+    assert.ok(!skips.includes("site"), "ALLOW_SKIP of ci-ok does not name site");
   });
 });

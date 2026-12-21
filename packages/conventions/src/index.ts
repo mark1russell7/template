@@ -212,8 +212,11 @@ export { hiddenFailures, parseAdvisory, startsTests, swallowsTests, type Advisor
 export {
   FILTER_KEYS,
   MATRIX_EXPAND_MAX,
+  parseAction,
   parseWorkflow,
   type KeyLines,
+  type ParsedAction,
+  type ParsedInput,
   readAction,
   readWorkflow,
   type ParsedConcurrency,
