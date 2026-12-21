@@ -59,21 +59,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
+import { CHECK, SUMMARY, OPTIONAL, missingChecks } from "../../packages/conventions/src/summary-checks.ts";
 
-export const CHECK = "CI OK";
-// The name of a summary job: one word or more, the first with a capital letter, then " OK" ("Joint bench OK").
-export const SUMMARY: RegExp = /^[A-Z][A-Za-z0-9]*( [A-Za-z0-9]+)* OK$/;
+// The summary checks and the function missingChecks have one home: packages/conventions/src/summary-checks.ts. The rule
+// summary-check-required of the conventions check uses them too, so a pull request warns on what the daily run fails on.
+export { CHECK, SUMMARY, OPTIONAL, missingChecks };
 // The app id of GitHub Actions, so that only a check of Actions passes the rule.
 export const ACTIONS_APP = 15368;
-// The summary checks that a ruleset does not require, for each repository, with the reason. A speed gate can read red
-// from the noise of a shared runner. Thus a required speed gate can block a pull request with no fault in its code.
-// The check names each one in its report, so a person sees it. A pull request adds a line here, with its reason.
-export const OPTIONAL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "mark1russell7/algebra": { "Bench integer OK": "a speed gate" },
-  "mark1russell7/client": { "MongoDB speed OK": "a speed gate" },
-  "mark1russell7/otel-ts": { "Measure CPU OK": "a speed gate", "Measure profiles OK": "a size reading, not a gate" },
-  "mark1russell7/sqlite": { "Compare OK": "a timed comparison of stores" },
-};
 // The workflows of the template that need a setting of the repository: CI needs a ruleset, Pages needs a Pages source.
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
 export const PAGES_WORKFLOW = ".github/workflows/pages.yml";
@@ -347,25 +339,6 @@ function dropCovered(repo: string, covered: ReadonlySet<string>, apply: boolean)
     changed++;
   }
   return changed;
-}
-
-/**
- * This function gives the summary checks that the ruleset must name ("CI OK" first), and the ones that no rule of the
- * branch names. A check in `optional` is not wanted: it goes to `optional` with its reason, also when a rule names it.
- */
-export function missingChecks(
-  passed: ReadonlySet<string>,
-  required: readonly string[],
-  optional: Readonly<Record<string, string>> = {},
-): { wanted: string[]; missing: string[]; optional: string[] } {
-  const sorted = [...passed].sort((a, b) => (a === CHECK ? -1 : b === CHECK ? 1 : a.localeCompare(b)));
-  const isOptional = (c: string): boolean => c !== CHECK && Object.hasOwn(optional, c);
-  const wanted = sorted.filter((c) => !isOptional(c));
-  return {
-    wanted,
-    missing: wanted.filter((c) => !required.includes(c)),
-    optional: sorted.filter(isOptional).map((c) => `${c} (${optional[c]})`),
-  };
 }
 
 /** The result of the check of one repository. */
