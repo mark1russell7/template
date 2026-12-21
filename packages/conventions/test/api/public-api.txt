@@ -544,11 +544,7 @@ export declare const HOME_PATTERNS: readonly RegExp[];
 ### build/index.d.ts#HOME_SHAPES
 export declare const HOME_SHAPES: Readonly<Record<string, {
   readonly version: string;
-  readonly functions: readonly {
-    readonly name: string;
-    readonly from?: string;
-    readonly tokens: readonly string[];
-  }[];
+  readonly functions: readonly (readonly [name: string, length: number, weight: number, hash: string, from?: string])[];
 }>>;
 
 ### build/index.d.ts#HOME_TIMEOUT_MS
@@ -602,7 +598,8 @@ interface HomeShape {
   readonly name: string;
   readonly pkg: string;
   readonly home: Home;
-  readonly tokens: readonly string[];
+  readonly key: ShapeKey;
+  readonly weight: number;
 }
 
 ### build/index.d.ts#HomeState
