@@ -291,11 +291,20 @@ jobs:
       - id: before
         name: Remove one font, then read the missing packages
         run: |
-          # The fonts of the list of Playwright 1.64.1 for ubuntu24.04-x64. Chromium starts with no such font. dpkg
-          # removes one that is installed and that no other installed package needs, with no network.
+          # The fonts of the list of Playwright 1.64.1 for the image of the runner (ubuntu24.04-x64, ubuntu26.04-x64). The
+          # list is one list for each image: a new image of ubuntu-latest has no list until a person reads it from
+          # nativeDeps of Playwright, so the leg fails with the name of the image, not with a wrong result. Chromium starts
+          # with no such font. dpkg removes one that is installed and that no other installed package needs, with no network.
+          . /etc/os-release
+          case "${ID:-}${VERSION_ID:-}" in
+            ubuntu24.04 | ubuntu26.04)
+              fonts="fonts-noto-color-emoji fonts-freefont-ttf fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-unifont xfonts-scalable xfonts-cyrillic fonts-liberation" ;;
+            *)
+              echo "::error title=Font list::This leg has no font list for the image ${ID:-unknown}${VERSION_ID:-}. Add the fonts of Playwright $PLAYWRIGHT_VERSION for it (nativeDeps.js of playwright-core)."
+              exit 1 ;;
+          esac
           removed=""
-          for pkg in fonts-noto-color-emoji fonts-freefont-ttf fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
-            fonts-unifont xfonts-scalable xfonts-cyrillic fonts-liberation; do
+          for pkg in $fonts; do
             [ "$(dpkg-query -W -f='${db:Status-Abbrev}' "$pkg" 2>/dev/null)" = "ii " ] || continue
             if sudo dpkg --dry-run --remove "$pkg" > /dev/null 2>&1; then
               sudo dpkg --remove "$pkg"

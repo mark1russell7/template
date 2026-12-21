@@ -490,6 +490,18 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 - The artifact `ci-minutes` has `ci-minutes.json` with each record of a job and of a pull request. A later study takes its quantiles from these records with no new read.
 - The token of GitHub Actions has 1000 reads each hour. Before each repository, the read examines the limit. When too few reads are left, it waits for the next hour of the token, up to 65 minutes. Else it stops and names each repository that it did not read. The scheduled run fails when the read cannot read a repository.
 
+### The runner image
+
+GitHub moves the label `ubuntu-latest` to a new Ubuntu image from time to time. In 2026 it moved from Ubuntu 24.04 to Ubuntu 26.04 (`actions/runner-images`, issue 14748). A step can break on the new image with no name. The cause is a package that the image dropped, a tool at a new major version or a changed system default. The shared workflows choose `ubuntu-latest`, and this section gives the reason.
+
+- **The choice.** The jobs use the label `ubuntu-latest`, not a pinned label, for example `ubuntu-24.04`.
+- **The reason.** The names of the checks hold the runner, for example `checks (ubuntu-latest, node 26)`. The rulesets need those names. A pinned label changes the names, so each ruleset needs a change at each move. A pinned label also hides the problem. GitHub removes an old image at its end of life, and then each job breaks at one time. With `ubuntu-latest`, the break has a date in the issue of the runner images. The canary below shows it first.
+- **The canary.** The workflow `runner-canary.yml` starts `reusable-ci.yml` each Monday on the label of the next image. The repository variable `RUNNER_CANARY_LABEL` names that label. With no variable, the label is `ubuntu-26.04`. A person can start the workflow with the input `label`.
+- **The report.** The action `runner-canary` compares each check of the canary run with the same check of the CI run of the same commit on `ubuntu-latest`. It fails for each check that passes on `ubuntu-latest` and does not pass on the canary label. A check that fails on both labels is not a difference. The summary of the run lists each difference.
+- **The same image.** When the canary label gives the same image as `ubuntu-latest`, the report tells it with a notice, because the canary then tests nothing new. After a move, set `RUNNER_CANARY_LABEL` to the label of the next image. GitHub gives that label in the issue of the move, before the date.
+- **The scope.** The canary starts the jobs `checks` and `coverage` of `reusable-ci.yml`, because only they take the runner from the input `os`. A job with its own `runs-on: ubuntu-latest` is not in the canary. A repository can start `reusable-ci.yml` on the canary label with its own `os` input.
+- **No hidden name of an image.** The action `setup-playwright` reads the image from `/etc/os-release`. Its cache key holds the variable `ImageOS`, and it stops with the fix when its Playwright version does not know the image (`FIRST_VERSION_OF_HOST`). The leg of `actions-test.yml` that removes one font has a font list for each image. It stops with the name of an image that has no list.
+
 ### Own runners
 
 The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub. Each value is a label, a JSON array of labels or the run label (refer to "The run label"). The caller gives it from a repository variable:

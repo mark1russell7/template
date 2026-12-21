@@ -1,0 +1,98 @@
+# The canary of the runner image. GitHub moves the label ubuntu-latest to a new Ubuntu image (actions/runner-images issue
+# 14748 moved it to Ubuntu 26.04). A workflow that works on the old image can break on the new one with no name. Each week
+# this workflow runs the shared CI (reusable-ci.yml: the jobs checks and coverage) on the label of the NEXT image. Then
+# the action runner-canary compares each check with the same check of the CI run of the same commit on ubuntu-latest,
+# and fails for each check that passes there and does not pass here. The next label is the repository variable
+# RUNNER_CANARY_LABEL. When it names the image of ubuntu-latest, the report tells that the canary tests nothing new.
+# The choice between a pinned label and ubuntu-latest is in CI.md ("The runner image"). It is not a gate of pull requests.
+# To examine one label, start the workflow by hand with the input label.
+name: Runner canary
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "The runner label of the canary, for example ubuntu-26.04. Empty: the variable RUNNER_CANARY_LABEL, else ubuntu-26.04."
+        type: string
+        default: ""
+  # Each week, on Monday, so a break shows before the move of the label
+  schedule:
+    - cron: "40 5 * * 1"
+
+permissions: {}
+
+# A newer run of the same ref cancels the older run.
+concurrency:
+  group: runner-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      label: ${{ steps.label.outputs.label }}
+    steps:
+      - id: label
+        name: The label of the canary
+        env:
+          INPUT: ${{ inputs.label }}
+          VARIABLE: ${{ vars.RUNNER_CANARY_LABEL }}
+        run: |
+          label="${INPUT:-${VARIABLE:-ubuntu-26.04}}"
+          # A label is a word with letters, digits, dots and dashes. A text with more goes into no expression.
+          if ! printf '%s' "$label" | grep -qE '^[a-z0-9][a-z0-9.-]*$'; then
+            echo "::error title=Runner canary::The label \"$label\" is not a runner label."
+            exit 1
+          fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+
+  # The name of this job is the name of the job ci of ci.yml, so each check has the same name on the two labels, except
+  # for the label itself.
+  ci:
+    needs: plan
+    uses: ./.github/workflows/reusable-ci.yml
+    with:
+      os: ${{ format('["{0}"]', needs.plan.outputs.label) }}
+    permissions:
+      contents: read
+
+  # The image of the canary label, read on a runner with that label
+  probe:
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.label }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - id: image
+        name: The image of the runner
+        run: |
+          echo "ImageOS=${ImageOS:-}, ImageVersion=${ImageVersion:-}"
+          echo "image=${ImageOS:-}" >> "$GITHUB_OUTPUT"
+
+  report:
+    needs: [plan, ci, probe]
+    # The report also tells the result of a canary that failed: only a cancelled run has no report.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: image
+        name: The image of ubuntu-latest
+        run: echo "image=${ImageOS:-}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/runner-canary
+        with:
+          sha: ${{ github.sha }}
+          canary-label: ${{ needs.plan.outputs.label }}
+          reference-image: ${{ steps.image.outputs.image }}
+          canary-image: ${{ needs.probe.outputs.image }}

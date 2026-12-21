@@ -1,0 +1,48 @@
+name: runner-canary
+description: >-
+  Compares the jobs of a canary run, which the shared CI starts on the label of the next runner image, with the jobs of
+  the CI run of the same commit on ubuntu-latest. It fails for each check that passes on ubuntu-latest and does not pass on
+  the canary label, and it tells when the canary label gives the same image as ubuntu-latest. report.ts tells the rules.
+inputs:
+  sha:
+    description: The commit of the canary run. The reference run is the CI run of this commit.
+    required: true
+  reference-label:
+    description: The runner label of the reference run.
+    default: ubuntu-latest
+  canary-label:
+    description: The runner label of the canary run.
+    required: true
+  reference-image:
+    description: The image of the reference label, from the variable ImageOS of a runner with that label. An empty value means unknown.
+    default: ""
+  canary-image:
+    description: The image of the canary label, from the variable ImageOS of a runner with that label. An empty value means unknown.
+    default: ""
+  reference-workflow:
+    description: The file name of the CI workflow of the reference run.
+    default: ci.yml
+  token:
+    description: A GitHub token that can read the Actions runs of the repository (permission "actions read").
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    # The script needs Node.js 22.18 or later (TypeScript with no build).
+    - name: Compare the canary run with the reference run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        SHA: ${{ inputs.sha }}
+        REFERENCE_LABEL: ${{ inputs.reference-label }}
+        CANARY_LABEL: ${{ inputs.canary-label }}
+        REFERENCE_IMAGE: ${{ inputs.reference-image }}
+        CANARY_IMAGE: ${{ inputs.canary-image }}
+        REFERENCE_WORKFLOW: ${{ inputs.reference-workflow }}
+        SCRIPT: ${{ github.action_path }}/report.ts
+      run: |
+        if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          echo "::error::Node.js $(node --version) cannot start the script of the action runner-canary (Node.js 22.18 or later can)."
+          exit 1
+        fi
+        node "$SCRIPT"
