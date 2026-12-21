@@ -160,6 +160,33 @@ export function templateCalls(text: string, owner: string, template = "template"
   return out;
 }
 
+/**
+ * The commit mark of a file of the same repository. A local call (`uses: ./.github/workflows/<file>`) runs the file of the
+ * caller commit, so the file has no pin. The walk keys it as `<path>@local`.
+ */
+export const LOCAL = "local";
+
+/** The text of a `uses:` value that names a workflow file of the same repository. */
+const LOCAL_USES = /^\.\/(\.github\/workflows\/[^/@\s]+\.ya?ml)$/;
+
+/**
+ * This function gives each job of a workflow text that calls a workflow file of the same repository
+ * (`uses: ./.github/workflows/<file>`). Its `sha` is `LOCAL`. A ref of a composite action has no permissions, so it is
+ * not in the list. The cap is the `permissions` of the job, else of the workflow, else null.
+ */
+export function localCalls(text: string): TemplateCall[] {
+  const parsed = jobsOf(text);
+  if (!parsed) return [];
+  const top = grantOf(parsed.doc.permissions);
+  const out: TemplateCall[] = [];
+  for (const [job, j] of parsed.jobs) {
+    if (typeof j.uses !== "string") continue;
+    const m = LOCAL_USES.exec(j.uses.trim());
+    if (m?.[1]) out.push({ job, path: m[1], sha: LOCAL, grant: grantOf(j.permissions) ?? top });
+  }
+  return out;
+}
+
 /** A file of the template at a commit. */
 export interface TemplateFile {
   readonly path: string;
@@ -234,6 +261,15 @@ export function checkedCalls(text: string, owner: string, template = "template")
   return templateCalls(text, owner, template).filter((call): call is TemplateCall & { readonly grant: Grant } => call.grant !== null);
 }
 
+/**
+ * This function gives the local calls of a workflow text that a gap walk examines: each local call with a cap in the
+ * file. A call with no `permissions` in the job or in the workflow gets the default of the repository. The walk does not
+ * know this default, so it does not examine such a call.
+ */
+export function checkedLocalCalls(text: string): (TemplateCall & { readonly grant: Grant })[] {
+  return localCalls(text).filter((call): call is TemplateCall & { readonly grant: Grant } => call.grant !== null);
+}
+
 /** This function walks the calls, and reads the needs of each walk with `read`, until the walk needs no file. */
 async function readAndWalk(calls: readonly (TemplateCall & { readonly grant: Grant })[], owner: string, read: ReadAt, template: string): Promise<PermissionGap[]> {
   const known = new Map<string, string | null>();
@@ -260,11 +296,11 @@ export async function workflowGaps(text: string, owner: string, read: ReadAt, te
 
 /** This function gives one line of a gap for the report: the caller job, the called workflow and each missing permission. */
 export function gapLine(path: string, g: PermissionGap): string {
-  const at = `\`${g.workflow}\` at \`${g.sha.slice(0, 7)}\``;
+  const at = g.sha === LOCAL ? `\`${g.workflow}\`` : `\`${g.workflow}\` at \`${g.sha.slice(0, 7)}\``;
   if (g.unread) {
     const through = g.calledJob === null ? "" : ` (through its job \`${g.calledJob}\`)`;
     return `\`${path}\` job \`${g.job}\` calls ${at}${through}, but its file cannot be read, so the permission check cannot examine it.`;
   }
   const list = g.missing.map((m) => `\`${m.scope}: ${m.asked}\` (the caller grants \`${m.granted}\`)`).join(", ");
-  return `\`${path}\` job \`${g.job}\` calls ${at}. Its job \`${g.calledJob}\` asks for ${list}. GitHub refuses such a run at its start. Add the permissions to the caller job, or remove them from the template.`;
+  return `\`${path}\` job \`${g.job}\` calls ${at}. Its job \`${g.calledJob}\` asks for ${list}. GitHub refuses such a run at its start. Add the permissions to the caller job, or remove them from the called workflow.`;
 }
