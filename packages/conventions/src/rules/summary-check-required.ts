@@ -174,6 +174,8 @@ export function summaryCheckRequired(read: RulesReader): Rule {
       branch: { type: "string", default: "", description: "The branch whose rules the rule reads. The default is the default branch of the repository." },
     },
     changeScoped: true,
+    // Each new rule gives a day. warnOnly has no end, so the breaks stay warnings after this day.
+    failsFrom: "2026-12-21",
     warnOnly: () => "A summary check that no rule names is a warning in the pull request: the owner adds the ruleset.",
     check(context, options) {
       const made = plan(context, options);

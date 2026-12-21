@@ -30,6 +30,7 @@ export const releaseBreakMark: Rule = {
   sources: [
     { repo: "packing", rule: "changelog", doc: "the page of releases undercounted its breaking releases (packing #350)" },
     { repo: "template", rule: "site-pages", doc: "changelogFaults and sectionMarksBreak (template #183)" },
+    { repo: "release-train", rule: "changeset", doc: "the train writes 'This release has breaking changes.' in each changeset with a break" },
   ],
   options: {
     file: { type: "string", default: "CHANGELOG.md", description: "The name of the changelog in the folder of each package." },
