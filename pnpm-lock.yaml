@@ -246,6 +246,9 @@ importers:
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
+      '@mark1russell7/rigor-generators':
+        specifier: ^0.2.0
+        version: 0.2.10
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.12

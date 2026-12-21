@@ -6,14 +6,20 @@
 
 ## . (build/index.d.ts): names
 
+type ApiChange: build/index.d.ts#ApiChange
+type ApiChangeKind: build/index.d.ts#ApiChangeKind
 type ApiDeclaration: build/index.d.ts#ApiDeclaration
 type ApiEntry: build/index.d.ts#ApiEntry
+type ApiExport: build/index.d.ts#ApiExport
+type ApiLevel: build/index.d.ts#ApiLevel
 type ApiModel: build/index.d.ts#ApiModel
 type ApiName: build/index.d.ts#ApiName
 type ApiNameKind: build/index.d.ts#ApiNameKind
 type ApiPage: build/index.d.ts#ApiPage
 type ApiReportConfig: build/index.d.ts#ApiReportConfig
 type Bin: build/index.d.ts#Bin
+type Bump: build/index.d.ts#Bump
+type BumpCheck: build/index.d.ts#BumpCheck
 type CliIo: build/index.d.ts#CliIo
 DEFAULT_TOOL: build/index.d.ts#DEFAULT_TOOL
 type DeclarationInfo: build/index.d.ts#DeclarationInfo
@@ -21,7 +27,13 @@ type DeclarationKind: build/index.d.ts#DeclarationKind
 type DiffLine: build/index.d.ts#DiffLine
 type Entry: build/index.d.ts#Entry
 type EntryFile: build/index.d.ts#EntryFile
+FIT_FILES: build/index.d.ts#FIT_FILES
+type FitProgram: build/index.d.ts#FitProgram
+type FitResult: build/index.d.ts#FitResult
+type FitStubs: build/index.d.ts#FitStubs
+type FitVerdict: build/index.d.ts#FitVerdict
 type FrontmatterValue: build/index.d.ts#FrontmatterValue
+type GitRead: build/index.d.ts#GitRead
 HEADER_LINES: build/index.d.ts#HEADER_LINES
 type ImportBinding: build/index.d.ts#ImportBinding
 type LocalExport: build/index.d.ts#LocalExport
@@ -35,24 +47,44 @@ type Reexport: build/index.d.ts#Reexport
 type ReportOptions: build/index.d.ts#ReportOptions
 type RunOptions: build/index.d.ts#RunOptions
 type RunResult: build/index.d.ts#RunResult
+SEMVER_USAGE: build/index.d.ts#SEMVER_USAGE
+type SemverOptions: build/index.d.ts#SemverOptions
+type SemverPackage: build/index.d.ts#SemverPackage
+type SemverResult: build/index.d.ts#SemverResult
+type TypeDiagnostic: build/index.d.ts#TypeDiagnostic
+type Typecheck: build/index.d.ts#Typecheck
 USAGE: build/index.d.ts#USAGE
 type UnifiedDiffOptions: build/index.d.ts#UnifiedDiffOptions
+type Version: build/index.d.ts#Version
+apiLevel: build/index.d.ts#apiLevel
 apiModel: build/index.d.ts#apiModel
 apiReport: build/index.d.ts#apiReport
 binsOf: build/index.d.ts#binsOf
+bumpOf: build/index.d.ts#bumpOf
 byCode: build/index.d.ts#byCode
+changesetBumps: build/index.d.ts#changesetBumps
+checkBump: build/index.d.ts#checkBump
+classifyReports: build/index.d.ts#classifyReports
 declarationKinds: build/index.d.ts#declarationKinds
 declarationPathOf: build/index.d.ts#declarationPathOf
 diffLines: build/index.d.ts#diffLines
 entriesOf: build/index.d.ts#entriesOf
+fitChanges: build/index.d.ts#fitChanges
+fitProgram: build/index.d.ts#fitProgram
 formatResult: build/index.d.ts#formatResult
+formatSemver: build/index.d.ts#formatSemver
+gitRead: build/index.d.ts#gitRead
 globFolders: @mark1russell7/conventions/workspace#globFolders (external)
 globToRegExp: @mark1russell7/conventions/workspace#globToRegExp (external)
+largerBump: build/index.d.ts#largerBump
+neededBump: build/index.d.ts#neededBump
 packageFolders: @mark1russell7/conventions/workspace#packageFolders (external)
 packageModel: build/index.d.ts#packageModel
 packageReport: build/index.d.ts#packageReport
 pageFaults: build/index.d.ts#pageFaults
 parseDeclarations: build/index.d.ts#parseDeclarations
+parseTscOutput: build/index.d.ts#parseTscOutput
+parseVersion: build/index.d.ts#parseVersion
 patternMatch: build/index.d.ts#patternMatch
 publishedManifest: build/index.d.ts#publishedManifest
 readConfig: build/index.d.ts#readConfig
@@ -61,9 +93,13 @@ reportEntries: build/index.d.ts#reportEntries
 reportFolders: @mark1russell7/conventions/workspace#reportFolders (external)
 runCli: build/index.d.ts#runCli
 runReports: build/index.d.ts#runReports
+runSemver: build/index.d.ts#runSemver
+runSemverCli: build/index.d.ts#runSemverCli
 statementsOf: build/index.d.ts#statementsOf
 summaryMarkdown: build/index.d.ts#summaryMarkdown
 targetOf: build/index.d.ts#targetOf
+tscTypecheck: build/index.d.ts#tscTypecheck
+typeParametersOf: build/index.d.ts#typeParametersOf
 unifiedDiff: build/index.d.ts#unifiedDiff
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 
@@ -72,6 +108,18 @@ workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 api-report: ./build/cli.js
 
 ## Declarations
+
+### build/index.d.ts#ApiChange
+interface ApiChange {
+  readonly change: ApiChangeKind;
+  readonly subpath: string;
+  readonly name: string;
+  readonly before?: ApiExport;
+  readonly after?: ApiExport;
+}
+
+### build/index.d.ts#ApiChangeKind
+type ApiChangeKind = "removed" | "changed" | "added";
 
 ### build/index.d.ts#ApiDeclaration
 interface ApiDeclaration {
@@ -84,6 +132,17 @@ interface ApiEntry {
   readonly subpath: string;
   readonly names: readonly ApiName[];
 }
+
+### build/index.d.ts#ApiExport
+interface ApiExport {
+  readonly key: string;
+  readonly isType: boolean;
+  readonly kind: ApiNameKind;
+  readonly text: string;
+}
+
+### build/index.d.ts#ApiLevel
+type ApiLevel = "break" | "feature" | "none";
 
 ### build/index.d.ts#ApiModel
 interface ApiModel {
@@ -129,6 +188,18 @@ interface ApiReportConfig {
 interface Bin {
   readonly name: string;
   readonly path: string;
+}
+
+### build/index.d.ts#Bump
+type Bump = "none" | "patch" | "minor" | "major";
+
+### build/index.d.ts#BumpCheck
+interface BumpCheck {
+  readonly ok: boolean;
+  readonly level: ApiLevel;
+  readonly needed: Bump;
+  readonly actual: Bump;
+  readonly message: string;
 }
 
 ### build/index.d.ts#CliIo
@@ -185,8 +256,43 @@ interface EntryFile {
   readonly path: string;
 }
 
+### build/index.d.ts#FIT_FILES
+export declare const FIT_FILES: {
+  readonly old: "old.ts";
+  readonly new: "new.ts";
+  readonly stubs: "stubs.d.ts";
+};
+
+### build/index.d.ts#FitProgram
+interface FitProgram {
+  readonly files: Readonly<Record<string, string>>;
+  readonly firstCheckLine: number;
+  readonly checkLines: ReadonlyMap<number, ApiChange>;
+  readonly decided: readonly FitResult[];
+}
+
+### build/index.d.ts#FitResult
+interface FitResult {
+  readonly change: ApiChange;
+  readonly verdict: FitVerdict;
+  readonly reason: string;
+}
+
+### build/index.d.ts#FitStubs
+interface FitStubs {
+  readonly names: readonly string[];
+  readonly namespaces: Readonly<Record<string, readonly string[]>>;
+  readonly modules: Readonly<Record<string, readonly string[]>>;
+}
+
+### build/index.d.ts#FitVerdict
+type FitVerdict = "fits" | "breaks" | "unchecked";
+
 ### build/index.d.ts#FrontmatterValue
 type FrontmatterValue = string | number | boolean;
+
+### build/index.d.ts#GitRead
+type GitRead = (args: readonly string[]) => string | undefined;
 
 ### build/index.d.ts#HEADER_LINES
 export declare const HEADER_LINES = 5;
@@ -276,6 +382,49 @@ interface RunResult {
   readonly failed: boolean;
 }
 
+### build/index.d.ts#SEMVER_USAGE
+export declare const SEMVER_USAGE: string;
+
+### build/index.d.ts#SemverOptions
+interface SemverOptions {
+  readonly root: string;
+  readonly base: string;
+  readonly packages?: readonly string[];
+  readonly folders?: readonly string[];
+  readonly report?: string;
+  readonly git?: GitRead;
+  readonly typecheck?: Typecheck;
+}
+
+### build/index.d.ts#SemverPackage
+interface SemverPackage {
+  readonly folder: string;
+  readonly name: string;
+  readonly status: "pass" | "fail" | "new" | "skip" | "error";
+  readonly changes?: readonly ApiChange[];
+  readonly fits?: readonly FitResult[];
+  readonly check?: BumpCheck;
+  readonly error?: string;
+}
+
+### build/index.d.ts#SemverResult
+interface SemverResult {
+  readonly base: string;
+  readonly packages: readonly SemverPackage[];
+  readonly failed: boolean;
+}
+
+### build/index.d.ts#TypeDiagnostic
+interface TypeDiagnostic {
+  readonly file: string;
+  readonly line: number;
+  readonly code: number;
+  readonly text: string;
+}
+
+### build/index.d.ts#Typecheck
+type Typecheck = (files: Readonly<Record<string, string>>) => readonly TypeDiagnostic[];
+
 ### build/index.d.ts#USAGE
 export declare const USAGE: string;
 
@@ -286,6 +435,17 @@ interface UnifiedDiffOptions {
   readonly to?: string;
 }
 
+### build/index.d.ts#Version
+interface Version {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: string;
+}
+
+### build/index.d.ts#apiLevel
+export declare function apiLevel(changes: readonly ApiChange[], fits: readonly FitResult[]): ApiLevel;
+
 ### build/index.d.ts#apiModel
 export declare function apiModel(report: string, packageName: string, docs?: ReadonlyMap<string, string>): ApiModel;
 
@@ -295,8 +455,20 @@ export declare function apiReport(packageName: string, root: string, entries: re
 ### build/index.d.ts#binsOf
 export declare function binsOf(manifest: Manifest): Bin[];
 
+### build/index.d.ts#bumpOf
+export declare function bumpOf(base: string, head: string): Bump;
+
 ### build/index.d.ts#byCode
 export declare const byCode: (a: string, b: string) => number;
+
+### build/index.d.ts#changesetBumps
+export declare function changesetBumps(files: readonly string[]): Map<string, Bump>;
+
+### build/index.d.ts#checkBump
+export declare function checkBump(level: ApiLevel, base: string, actual: Bump): BumpCheck;
+
+### build/index.d.ts#classifyReports
+export declare function classifyReports(base: string, head: string): ApiChange[];
 
 ### build/index.d.ts#declarationKinds
 export declare function declarationKinds(text: string): DeclarationKind[];
@@ -310,8 +482,26 @@ export declare function diffLines(before: readonly string[], after: readonly str
 ### build/index.d.ts#entriesOf
 export declare function entriesOf(manifest: Manifest, root: string): Entry[];
 
+### build/index.d.ts#fitChanges
+export declare function fitChanges(base: string, head: string, typecheck: Typecheck, changes?: readonly ApiChange[]): FitResult[];
+
+### build/index.d.ts#fitProgram
+export declare function fitProgram(base: string, head: string, changes: readonly ApiChange[], stubs?: FitStubs): FitProgram;
+
 ### build/index.d.ts#formatResult
 export declare function formatResult(result: RunResult, tool?: string): string;
+
+### build/index.d.ts#formatSemver
+export declare function formatSemver(result: SemverResult): string;
+
+### build/index.d.ts#gitRead
+export declare function gitRead(root: string): GitRead;
+
+### build/index.d.ts#largerBump
+export declare const largerBump: (a: Bump, b: Bump) => Bump;
+
+### build/index.d.ts#neededBump
+export declare function neededBump(level: ApiLevel, version: string): Bump;
 
 ### build/index.d.ts#packageModel
 export declare function packageModel(dir: string, options?: PackageReportOptions): ApiModel;
@@ -324,6 +514,12 @@ export declare function pageFaults(report: string, packageName: string, pages: r
 
 ### build/index.d.ts#parseDeclarations
 export declare function parseDeclarations(source: string, file?: string): DeclarationInfo;
+
+### build/index.d.ts#parseTscOutput
+export declare function parseTscOutput(output: string): TypeDiagnostic[];
+
+### build/index.d.ts#parseVersion
+export declare function parseVersion(text: string): Version | undefined;
 
 ### build/index.d.ts#patternMatch
 export declare function patternMatch(pattern: string, subpath: string): string | undefined;
@@ -347,6 +543,15 @@ export declare function runCli(args: readonly string[], io: CliIo): number;
 ### build/index.d.ts#runReports
 export declare function runReports(options: RunOptions): RunResult;
 
+### build/index.d.ts#runSemver
+export declare function runSemver(options: SemverOptions): SemverResult;
+
+### build/index.d.ts#runSemverCli
+export declare function runSemverCli(args: readonly string[], io: CliIo, config: (root: string) => {
+  readonly packages?: readonly string[];
+  readonly report?: string;
+}, options?: Pick<SemverOptions, "git" | "typecheck">): number;
+
 ### build/index.d.ts#statementsOf
 export declare function statementsOf(source: string): string[];
 
@@ -355,6 +560,15 @@ export declare function summaryMarkdown(result: RunResult): string;
 
 ### build/index.d.ts#targetOf
 export declare function targetOf(value: unknown): string | null | undefined;
+
+### build/index.d.ts#tscTypecheck
+export declare function tscTypecheck(root: string): Typecheck;
+
+### build/index.d.ts#typeParametersOf
+export declare function typeParametersOf(text: string, name: string): {
+  readonly list: string;
+  readonly names: readonly string[];
+};
 
 ### build/index.d.ts#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;

@@ -86,6 +86,7 @@ Then commit the reports with the change. Put the pathspec of `git diff` in quote
 |---|---|
 | `api-report check` | It compares each report with the built `.d.ts` files. It shows the diff of each changed report. The exit code is 1 when a report differs, is missing or has an error, when a folder has a report that the command does not read, or when the command finds no package. A repository of private packages passes. |
 | `api-report update` | It writes each report that is not current. It removes each report that the command does not read: the report of a private package, an excluded package or a removed package. The exit code is 1 when the command finds no package. |
+| `api-report semver` | It checks that the version bump of each package fits the change of its API. Refer to [The semver gate](#the-semver-gate). The exit code is 1 when a bump is too small or a check has an error, and 2 for wrong arguments. |
 
 In GitHub Actions, `check` also writes the diff to the summary of the run (`GITHUB_STEP_SUMMARY`).
 
@@ -99,6 +100,60 @@ In GitHub Actions, `check` also writes the diff to the summary of the run (`GITH
 | `--entries-only` | A declaration that is not in the declaration file of an entry is an error. Refer to [A report with no chunk](#a-report-with-no-chunk). |
 | `--unique-names` | A declaration that the bundler renamed with `$` and a number is an error. Refer to [A name with a number](#a-name-with-a-number). |
 | `<package folder>` | Only these packages. A named private package also gets a report. |
+
+## The semver gate
+
+The command `api-report semver` compares the report at the base of a pull request with the report at the head. Then it checks that the version bump fits the change of the API:
+
+```sh
+pnpm exec api-report semver --base origin/main
+```
+
+The command reads the report and the `version` of each package at the merge base of `--base` and `HEAD` with git. It reads the report and the version at the head from the files.
+
+The default base is `origin/$GITHUB_BASE_REF` in a pull request, and `origin/main` in other runs. In a repository with Changesets, the largest bump of the changesets of a package also counts.
+
+Each export of a report gets one of these classes:
+
+| Class | Level |
+|---|---|
+| A removed export, entry or command | A break. |
+| A changed export that does not fit | A break. |
+| A changed export that the gate cannot check | A break: an unclear change counts as a break. |
+| A changed export that fits | A feature. |
+| An added export, entry or command | A feature. |
+
+A line diff is not sufficient. For example, a `Pick` that adds an optional member changes a line, and it breaks nothing. So the gate asks the TypeScript checker.
+
+The gate writes the old declarations and the new declarations into two modules. For each changed export, a check assigns the new export to the old type: each old use of the value still compiles. An interface or a type alias can also be an input, so a second check assigns the old type to the new type. A class gets the check of its value and of its instance type, from new to old.
+
+| Change | Result |
+|---|---|
+| A new member with no `?` in an interface | A break: an old object of a user does not have the member. |
+| An optional member added to an interface | A fit. |
+| A removed member | A break. |
+| A narrowed return of a function | A fit. |
+| A widened return of a function | A break. |
+| A narrowed return of a method of an interface | A break: a user can implement the interface. |
+| A new optional parameter | A fit. |
+| A value export that becomes a type-only export | A break. |
+
+A break needs a MAJOR bump, and a feature needs a MINOR bump. Before 1.0.0, a break needs a MINOR bump, and a feature needs a PATCH bump. A larger bump also passes.
+
+The gate has these limits:
+
+- A name that the report does not declare gets the type `any` in the two versions. Examples are a name of a different package and `Buffer`. Thus the gate does not see a change of that name.
+- The gate does not check an enum, a namespace with no value or an ambient declaration. A change of one of them is unclear, so it is a break.
+- An interface that is only an output still counts as an input. Thus a new member with no `?` is a break.
+- The type check uses the package `typescript` of the root of the repository.
+
+| Option | What it sets |
+|---|---|
+| `--base <commit>` | The base commit or branch. |
+| `--root <folder>` | The root of the repository. The default is the current folder. |
+| `--packages <glob>` | A glob of package folders. Use it again for more globs. |
+| `--report <path>` | The path of the report in each package folder. |
+| `<package folder>` | Only these packages. |
 
 ## Configuration
 
@@ -245,3 +300,5 @@ The package also exports the functions of the tool:
 - `pageFaults(report, packageName, pages, except, complete)` and `reportEntries(report)` hold a hand-written page against a report.
 - `referencePage(model, frontmatter)` and `referencePage(report, packageName, frontmatter)` give the Markdown of the page of each export. The argument `frontmatter` is optional.
 - `packageModel(folder)` and `apiModel(report, packageName, docs)` give the model of the API.
+- `classifyReports(base, head)` gives each removed, changed and added export between two reports. `fitChanges(base, head, typecheck)` gives the fit of each changed export. `tscTypecheck(root)` gives the type check of `tsc`.
+- `apiLevel(changes, fits)`, `neededBump(level, version)`, `bumpOf(base, head)` and `checkBump(level, version, bump)` apply the rules of Semantic Versioning. `runSemver(options)` is the command `semver`.
