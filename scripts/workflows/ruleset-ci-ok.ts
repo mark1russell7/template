@@ -44,6 +44,8 @@
 // off), and a Pages source when the repository has the workflow pages.yml. A fault of a setting fails the check also
 // for a new repository with no merged pull request, so the window between the first push and the first merge is held.
 // scripts/stamp/settings.ts sets the settings. Another answer of the SBOM request is a no read, never a pass.
+// It also gives a fault for each guard rule (see --guard) that the rules of the default branch lack, so a new repository
+// with no deletion rule or no force-push rule fails the daily run until --guard --apply adds the ruleset "Main guard".
 //
 // --guard reads the rules of the default branch of each repository that is not a fork. The default branch must stop a
 // deletion and a force push (the rules "deletion" and "non_fast_forward"). A rule of any ruleset counts. With --apply,
@@ -228,18 +230,34 @@ export interface SettingsRead {
   readonly hasPages: boolean;
   /** The HTTP status of the request for the SBOM of the dependency graph. */
   readonly sbom: number;
+  /** The types of the rules of the default branch, from each ruleset of any name (`deletion`, `non_fast_forward`). */
+  readonly ruleTypes: readonly string[];
+}
+
+/** The fault of --check for each guard rule that the default branch lacks. `--guard --apply` clears it. */
+export const GUARD_FAULTS: Readonly<Record<string, string>> = {
+  deletion: "no rule that stops a deletion of the default branch",
+  non_fast_forward: "no rule that stops a force push to the default branch",
+};
+
+/** This function tells if a fault of --check is a missing guard rule. */
+export function isGuardFault(fault: string): boolean {
+  return Object.values(GUARD_FAULTS).includes(fault);
 }
 
 /**
  * This function gives the faults of the settings of a repository. A new repository has them until a person sets the
  * settings (`scripts/stamp/settings.ts`). A ruleset needs proof that its checks start on a pull request, so this function
- * asks for a ruleset only when the repository has the workflow `ci.yml` of the template.
+ * asks for a ruleset only when the repository has the workflow `ci.yml` of the template. A repository whose default branch
+ * lacks the rule `deletion` or the rule `non_fast_forward` has a fault for each, with no condition on its workflows.
  */
 export function settingsFaults(read: SettingsRead): { faults: string[]; unread: string[] } {
   const faults: string[] = [];
   const unread: string[] = [];
   if (read.fork) return { faults, unread };
   if (read.required.length === 0 && read.workflows.includes(CI_WORKFLOW)) faults.push("no ruleset on the default branch");
+  // The default branch must stop a deletion and a force push: a new repository has no such rule until --guard adds it.
+  for (const type of guardMissing(read.ruleTypes)) faults.push(GUARD_FAULTS[type] ?? `no ${type} rule on the default branch`);
   if (read.sbom === 404) faults.push("the dependency graph is off");
   else if (read.sbom !== 200) unread.push(`the dependency graph gave HTTP ${String(read.sbom)}`);
   if (!read.hasPages && read.workflows.includes(PAGES_WORKFLOW)) faults.push("no Pages source");
@@ -407,12 +425,16 @@ export function checkReport(states: readonly CheckState[]): { text: string; code
   if (forks.length > 0) lines.push("", `Forks (their pull requests go to the source, so the check has no pull request to read and no ruleset to require): ${forks.join(", ")}.`);
   const missing = sorted.filter((s) => s.state === "missing");
   const checks = missing.filter((s) => s.missing.length > 0);
-  const settings = missing.filter((s) => (s.faults ?? []).length > 0);
+  const settings = missing.filter((s) => (s.faults ?? []).some((fault) => !isGuardFault(fault)));
+  const guards = missing.filter((s) => (s.faults ?? []).some(isGuardFault));
   if (checks.length > 0) {
     lines.push("", "Add the rulesets: `node scripts/workflows/ruleset-ci-ok.ts " + checks.map((s) => s.repo).join(" ") + " --only-summary --apply`");
   }
   for (const s of settings) {
     lines.push("", `Set the settings of ${s.repo}, with its clone next to the clone of the template: \`node scripts/stamp/settings.ts ${s.repo} --apply\``);
+  }
+  if (guards.length > 0) {
+    lines.push("", "Add the guard: `node scripts/workflows/ruleset-ci-ok.ts " + guards.map((s) => s.repo).join(" ") + " --guard --apply`");
   }
   return { text: `${lines.join("\n")}\n`, code: missing.length > 0 ? 1 : 0 };
 }
@@ -424,13 +446,14 @@ function check(repos: readonly string[]): number {
       const info = json<{ default_branch: string; fork: boolean; has_pages: boolean }>(["api", `repos/${repo}`]);
       const branch = info.default_branch;
       const rules = json<BranchRule[]>(["api", `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`]);
+      const ruleTypes = rules.map((r) => r.type.toLowerCase());
       const required = rules.filter((r) => r.type === "required_status_checks").flatMap((r) => r.parameters?.required_status_checks ?? []).map((c) => c.context);
       // The active workflows: a repository with no active ci.yml has no gate. A fork reads no setting.
       const workflows = json<{ workflows: { path: string; state: string }[] }>(["api", `repos/${repo}/actions/workflows?per_page=100`])
         .workflows.filter((w) => w.state === "active")
         .map((w) => w.path);
       const sbom = info.fork ? 200 : statusOf(["api", `repos/${repo}/dependency-graph/sbom`]);
-      const { faults, unread } = settingsFaults({ fork: info.fork, required, workflows, hasPages: info.has_pages, sbom });
+      const { faults, unread } = settingsFaults({ fork: info.fork, required, workflows, hasPages: info.has_pages, sbom, ruleTypes });
       const { passed } = passedSummaries(repo, branch);
       if (!passed.has(CHECK)) {
         // A fork gets its pull requests in its source, so the last pull requests into its own branch are not a read to wait for
