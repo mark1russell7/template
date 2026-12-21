@@ -205,12 +205,8 @@ export function matchesAny(path: string, globs: readonly string[]): boolean {
   return globs.some((glob) => globToRegExp(cleanPath(glob)).test(path));
 }
 
-/**
- * This function reads a JSON file with comments and commas at the end of a list (a `tsconfig.json`).
- *
- * @throws SyntaxError when the text is not JSON after the comments are removed
- */
-export function parseJsonc(text: string): unknown {
+/** This function gives `text` with the comments `//` and `/* *\/` removed. It keeps each string, and it keeps the line ends. */
+export function stripJsoncComments(text: string): string {
   let out = "";
   let inString = false;
   for (let index = 0; index < text.length; index++) {
@@ -233,7 +229,16 @@ export function parseJsonc(text: string): unknown {
       index = end < 0 ? text.length : end + 1;
     } else out += char;
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  return out;
+}
+
+/**
+ * This function reads a JSON file with comments and commas at the end of a list (a `tsconfig.json`).
+ *
+ * @throws SyntaxError when the text is not JSON after the comments are removed
+ */
+export function parseJsonc(text: string): unknown {
+  return JSON.parse(stripJsoncComments(text).replace(/,(\s*[}\]])/g, "$1"));
 }
 
 /** This function reads a JSON file with comments, or gives undefined when the file does not exist or is not JSON. */
