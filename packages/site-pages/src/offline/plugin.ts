@@ -29,6 +29,11 @@ export interface SiteOfflineOptions {
   readonly maxFileBytes?: number | undefined;
   /** The time in milliseconds that a navigation to a kept page waits for the network. The default is `PAGE_WAIT_MS`. */
   readonly pageWaitMs?: number | undefined;
+  /**
+   * The time in milliseconds that a final status of the home page must last before the worker removes the offline copy. The default is
+   * `FORGET_GRACE_MS`. With `0`, the first final status removes the copy.
+   */
+  readonly forgetGraceMs?: number | undefined;
   /** The patterns of the paths, from the root of the folder, that stay out of the cache. */
   readonly exclude?: readonly RegExp[] | undefined;
   /** This function gets the list of the kept files and of the files that stay out, after each build. */
@@ -101,7 +106,7 @@ export function siteOffline(options: SiteOfflineOptions): SiteOfflinePlugin {
       const kept = new Set(list.urls);
       const contents = files.filter((file) => kept.has(base() + file.path)).map((file) => ({ url: base() + file.path, content: readFileSync(file.file) }));
       const cache = offlineCacheName(base(), contents);
-      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls, pageWaitMs: options.pageWaitMs, hashes: contentHashes(contents) }));
+      writeFileSync(join(folder, SERVICE_WORKER_FILE), serviceWorkerSource({ base: base(), cache, urls: list.urls, pageWaitMs: options.pageWaitMs, forgetGraceMs: options.forgetGraceMs, hashes: contentHashes(contents) }));
       config.logger?.info(`site-pages offline: the service worker keeps ${list.urls.length} files, and ${list.skipped.length} files stay out.`);
       options.onList?.({ ...list, cache });
     },

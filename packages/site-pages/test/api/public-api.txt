@@ -290,7 +290,13 @@ Choice: build/chunks/chrome.d.ts#Choice
 CopyTextOptions: build/chunks/chrome.d.ts#CopyTextOptions
 OFFLINE_ATTRIBUTE: build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: build/chunks/chrome.d.ts#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: build/chunks/chrome.d.ts#OFFLINE_FORGET_EVENT
+OFFLINE_FORGET_METRIC: build/chunks/chrome.d.ts#OFFLINE_FORGET_METRIC
 OFFLINE_STATES: build/chunks/chrome.d.ts#OFFLINE_STATES
+OfflineForgetAction: build/chunks/chrome.d.ts#OfflineForgetAction
+OfflineForgetRecord: build/chunks/chrome.d.ts#OfflineForgetRecord
+OfflineLogger: build/chunks/chrome.d.ts#OfflineLogger
+OfflineMeter: build/chunks/chrome.d.ts#OfflineMeter
 OfflineState: build/chunks/chrome.d.ts#OfflineState
 RovingAxis: build/chunks/chrome.d.ts#RovingAxis
 Segmented: build/chunks/chrome.d.ts#Segmented
@@ -306,6 +312,8 @@ followingTheme: build/chunks/chrome.d.ts#followingTheme
 h: build/chunks/chrome.d.ts#h
 hashText: build/chunks/chrome.d.ts#hashText
 nextTheme: build/chunks/chrome.d.ts#nextTheme
+offlineForgetOf: build/chunks/chrome.d.ts#offlineForgetOf
+offlineForgetTelemetry: build/chunks/chrome.d.ts#offlineForgetTelemetry
 parseTheme: build/chunks/chrome.d.ts#parseTheme
 rovingIndex: build/chunks/chrome.d.ts#rovingIndex
 setThemeAttribute: build/chunks/chrome.d.ts#setThemeAttribute
@@ -313,6 +321,7 @@ setupTheme: build/chunks/chrome.d.ts#setupTheme
 showBuild: build/chunks/chrome.d.ts#showBuild
 svg: build/chunks/chrome.d.ts#svg
 watchOffline: build/chunks/chrome.d.ts#watchOffline
+watchOfflineForget: build/chunks/chrome.d.ts#watchOfflineForget
 
 ## ./demo (build/demo.d.ts): names
 
@@ -408,13 +417,17 @@ themeScript: build/vite.d.ts#themeScript
 CONTENT_HASH_HEADER: build/offline/index.d.ts#CONTENT_HASH_HEADER
 FALLBACK_HEADER: build/offline/index.d.ts#FALLBACK_HEADER
 FINAL_STATUSES: build/offline/index.d.ts#FINAL_STATUSES
+FORGET_GRACE_MS: build/offline/index.d.ts#FORGET_GRACE_MS
 GONE_STATUSES: build/offline/index.d.ts#GONE_STATUSES
 MANIFEST_FILE: build/offline/index.d.ts#MANIFEST_FILE
 MAX_FILE_BYTES: build/offline/index.d.ts#MAX_FILE_BYTES
 OFFLINE_ATTRIBUTE: build/chunks/chrome.d.ts#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: build/chunks/chrome.d.ts#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: build/chunks/chrome.d.ts#OFFLINE_FORGET_EVENT
 OFFLINE_STATES: build/chunks/chrome.d.ts#OFFLINE_STATES
 type OfflineFile: build/offline/index.d.ts#OfflineFile
+type OfflineForgetAction: build/chunks/chrome.d.ts#OfflineForgetAction
+type OfflineForgetRecord: build/chunks/chrome.d.ts#OfflineForgetRecord
 type OfflineIcon: build/offline/index.d.ts#OfflineIcon
 type OfflineState: build/chunks/chrome.d.ts#OfflineState
 PAGE_WAIT_MS: build/offline/index.d.ts#PAGE_WAIT_MS
@@ -561,8 +574,46 @@ declare const OFFLINE_ATTRIBUTE = "data-offline";
 ### build/chunks/chrome.d.ts#OFFLINE_EVENT
 declare const OFFLINE_EVENT = "site-offline";
 
+### build/chunks/chrome.d.ts#OFFLINE_FORGET_EVENT
+declare const OFFLINE_FORGET_EVENT = "site-offline-forget";
+
+### build/chunks/chrome.d.ts#OFFLINE_FORGET_METRIC
+declare const OFFLINE_FORGET_METRIC = "site.offline.removals";
+
 ### build/chunks/chrome.d.ts#OFFLINE_STATES
-declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"];
+declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed", "gone"];
+
+### build/chunks/chrome.d.ts#OfflineForgetAction
+type OfflineForgetAction = "forget" | "retire" | "hold";
+
+### build/chunks/chrome.d.ts#OfflineForgetRecord
+interface OfflineForgetRecord {
+  readonly type: typeof OFFLINE_FORGET_EVENT;
+  readonly action: OfflineForgetAction;
+  readonly scope: string;
+  readonly status?: number | undefined;
+  readonly caches: number;
+}
+
+### build/chunks/chrome.d.ts#OfflineLogger
+interface OfflineLogger {
+  emit(record: {
+    severityNumber?: number;
+    severityText?: string;
+    body?: string;
+    attributes?: SignalAttributes;
+  }): void;
+}
+
+### build/chunks/chrome.d.ts#OfflineMeter
+interface OfflineMeter {
+  createCounter(name: string, options?: {
+    description?: string;
+    unit?: string;
+  }): {
+    add(value: number, attributes?: SignalAttributes): void;
+  };
+}
 
 ### build/chunks/chrome.d.ts#OfflineState
 type OfflineState = (typeof OFFLINE_STATES)[number];
@@ -613,6 +664,15 @@ declare function hashText(hash: string): string;
 ### build/chunks/chrome.d.ts#nextTheme
 declare function nextTheme(storageKey: string): Theme;
 
+### build/chunks/chrome.d.ts#offlineForgetOf
+declare function offlineForgetOf(value: unknown): OfflineForgetRecord | undefined;
+
+### build/chunks/chrome.d.ts#offlineForgetTelemetry
+declare function offlineForgetTelemetry(telemetry: {
+  readonly logger: OfflineLogger;
+  readonly meter: OfflineMeter;
+}): (record: OfflineForgetRecord) => void;
+
 ### build/chunks/chrome.d.ts#parseTheme
 declare function parseTheme(value: string | null | undefined): Theme;
 
@@ -633,6 +693,9 @@ declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Reado
 
 ### build/chunks/chrome.d.ts#watchOffline
 declare function watchOffline(listener: (state: OfflineState) => void): () => void;
+
+### build/chunks/chrome.d.ts#watchOfflineForget
+declare function watchOfflineForget(listener: (record: OfflineForgetRecord) => void): () => void;
 
 ### build/chunks/freshness.d.ts#BoardIssue
 interface BoardIssue {
@@ -2410,6 +2473,9 @@ export declare const FALLBACK_HEADER = "x-site-offline";
 ### build/offline/index.d.ts#FINAL_STATUSES
 export declare const FINAL_STATUSES: readonly number[];
 
+### build/offline/index.d.ts#FORGET_GRACE_MS
+export declare const FORGET_GRACE_MS: number;
+
 ### build/offline/index.d.ts#GONE_STATUSES
 export declare const GONE_STATUSES: readonly number[];
 
@@ -2464,6 +2530,7 @@ interface ServiceWorkerInput {
   readonly urls: readonly string[];
   readonly pageWaitMs?: number | undefined;
   readonly hashes?: Readonly<Record<string, string>> | undefined;
+  readonly forgetGraceMs?: number | undefined;
 }
 
 ### build/offline/index.d.ts#SiteOfflineConfig
@@ -2484,6 +2551,7 @@ interface SiteOfflineOptions {
   readonly manifest: WebManifestOptions | false;
   readonly maxFileBytes?: number | undefined;
   readonly pageWaitMs?: number | undefined;
+  readonly forgetGraceMs?: number | undefined;
   readonly exclude?: readonly RegExp[] | undefined;
   readonly onList?: ((list: PrecacheList & {
     readonly cache: string;

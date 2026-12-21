@@ -1,12 +1,13 @@
 import { Script, createContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { OFFLINE_ATTRIBUTE, OFFLINE_EVENT } from "../chrome.ts";
+import { OFFLINE_ATTRIBUTE, OFFLINE_EVENT, OFFLINE_FORGET_EVENT } from "../chrome.ts";
 import {
   cachePrefix,
   CONTENT_HASH_HEADER,
   contentHashes,
   FALLBACK_HEADER,
   FINAL_STATUSES,
+  FORGET_GRACE_MS,
   MAX_FILE_BYTES,
   offlineBase,
   offlineCacheName,
@@ -134,6 +135,9 @@ interface FakeNetwork {
   fetched?: string[];
 }
 
+/** The time of the fake worker in milliseconds. A test moves it to pass the grace time. */
+const clock = { now: 1_000_000 };
+
 /** The id of the window that a navigation of the fake worker opens. A window with another id is closed. */
 const OPEN_WINDOW = "open window";
 
@@ -165,6 +169,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
     delete: async (name: string) => stores.delete(name),
   };
   const calls: string[] = [];
+  const posted: unknown[] = [];
   const self = {
     location: new URL(`${origin}/site/${SERVICE_WORKER_FILE}`),
     addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
@@ -172,11 +177,16 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
     clients: {
       claim: async () => void calls.push("claim"),
       get: async (id: string) => (id === OPEN_WINDOW ? { navigate: async (to: string) => void calls.push(`navigate ${to}`) } : undefined),
-      matchAll: async () => windows.map((url) => ({ url: new URL(url, origin).href, navigate: async (to: string) => void calls.push(`navigate ${to}`) })),
+      matchAll: async () =>
+        ["/other/", ...windows].map((url) => ({
+          url: new URL(url, origin).href,
+          navigate: async (to: string) => void calls.push(`navigate ${to}`),
+          postMessage: (message: unknown) => void posted.push(message),
+        })),
     },
     registration: { scope: `${origin}/site/`, unregister: async () => (calls.push("unregister"), true) },
   };
-  new Script(source).runInContext(createContext({ self, caches, fetch, URL, Headers, Response, Set, Promise, JSON, setTimeout }));
+  new Script(source).runInContext(createContext({ self, caches, fetch, URL, Headers, Response, Set, Promise, JSON, setTimeout, Date: { now: () => clock.now }, Number }));
   const lifecycle = async (type: "install" | "activate") => {
     const waits: Promise<unknown>[] = [];
     listeners.get(type)!({ waitUntil: (promise: Promise<unknown>) => waits.push(promise) });
@@ -196,7 +206,7 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
   };
   /** This function waits for the work of `waitUntil` of each fetch event, for example a write to the cache. */
   const settle = async () => void (await Promise.all(pending.splice(0)));
-  return { lifecycle, request, settle, calls, listens: (type: string) => listeners.has(type) };
+  return { lifecycle, request, settle, calls, posted, listens: (type: string) => listeners.has(type) };
 }
 
 describe("serviceWorkerSource", () => {
@@ -374,13 +384,96 @@ describe("serviceWorkerSource", () => {
     const other = `${cachePrefix("/")}0000000000000000`;
     const stores = new Map<string, FakeCache>([[other, new Map()], ["another app", new Map()]]);
     const network: FakeNetwork = { on: true, served };
-    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, forgetGraceMs: 0 }), stores, network, ["/site/"]);
     await worker.lifecycle("install");
     network.status = status;
     expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(status);
     await worker.settle();
     expect([...stores.keys()].sort()).toEqual([other, "another app"].sort());
     expect(worker.calls).toContain("unregister");
+    // The record goes to the windows of the base only, and it names the action, the status and the count of the removed caches.
+    expect(worker.posted).toEqual([{ type: OFFLINE_FORGET_EVENT, action: "forget", scope: "/site/", status, caches: 1 }]);
+  });
+
+  it.each(FINAL_STATUSES)("keeps each cache and the registration at the first status %i of the home page, and tells a hold", async (status) => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network, ["/site/"]);
+    await worker.lifecycle("install");
+    network.status = status;
+    expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(status);
+    await worker.settle();
+    expect([...stores.keys()]).toEqual([cache]);
+    expect(stores.get(cache)!.has("/site/index.html")).toBe(true);
+    expect(worker.calls).toEqual(["skipWaiting"]);
+    expect(worker.posted).toEqual([{ type: OFFLINE_FORGET_EVENT, action: "hold", scope: "/site/", status, caches: 0 }]);
+    // With no network, the visit still opens the kept home page.
+    network.on = false;
+    expect(await (await worker.request("/site/", { mode: "navigate" }))!.text()).toBe("<h1>Home</h1>");
+  });
+
+  it("removes the copy at the status of the home page after the grace time, and not before", async () => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network, ["/site/"]);
+    await worker.lifecycle("install");
+    network.status = 404;
+    await worker.request("/site/", { mode: "navigate" });
+    clock.now += FORGET_GRACE_MS - 1;
+    await worker.request("/site/", { mode: "navigate" });
+    await worker.settle();
+    expect(stores.size).toBe(1);
+    expect(worker.posted.map((record) => (record as { action: string }).action)).toEqual(["hold", "hold"]);
+    clock.now += 1;
+    await worker.request("/site/", { mode: "navigate" });
+    await worker.settle();
+    expect([...stores.keys()]).toEqual([]);
+    expect(worker.calls).toContain("unregister");
+    expect(worker.posted.at(-1)).toEqual({ type: OFFLINE_FORGET_EVENT, action: "forget", scope: "/site/", status: 404, caches: 1 });
+  });
+
+  it("clears the note of a final status when the home page gives a good answer, so a short fault of a deploy removes nothing", async () => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served: { ...served, "/site/": "<h1>Home</h1>" } };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network, ["/site/"]);
+    await worker.lifecycle("install");
+    network.status = 404;
+    await worker.request("/site/", { mode: "navigate" });
+    await worker.settle();
+    expect(stores.get(cache)!.has("/site/.offline-home-gone")).toBe(true);
+    delete network.status;
+    expect((await worker.request("/site/", { mode: "navigate" }))!.status).toBe(200);
+    await worker.settle();
+    expect(stores.get(cache)!.has("/site/.offline-home-gone")).toBe(false);
+    // The next fault of a deploy starts a new grace time, also long after the first fault.
+    clock.now += 10 * FORGET_GRACE_MS;
+    network.status = 404;
+    await worker.request("/site/", { mode: "navigate" });
+    await worker.settle();
+    expect(stores.size).toBe(1);
+    expect(worker.calls).toEqual(["skipWaiting"]);
+    expect(worker.posted.map((record) => (record as { action: string }).action)).toEqual(["hold", "hold"]);
+  });
+
+  it("does not open the page again for a hold, also when the status comes after the wait", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), new Map(), network);
+    await worker.lifecycle("install");
+    network.status = 404;
+    network.delayMs = 40;
+    expect(await (await worker.request("/site/", { mode: "navigate" }))!.text()).toBe("<h1>Home</h1>");
+    await worker.settle();
+    expect(worker.calls).toEqual(["skipWaiting"]);
+  });
+
+  it("writes no record for the copy of a page that is not the home page", async () => {
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), new Map(), network);
+    await worker.lifecycle("install");
+    network.status = 404;
+    await worker.request("/site/notes/", { mode: "navigate" });
+    await worker.settle();
+    expect(worker.posted).toEqual([]);
   });
 
   it.each(FINAL_STATUSES)("gives the status %i also when it comes after the wait: the window opens the page again with no copy", async (status) => {
@@ -405,7 +498,7 @@ describe("serviceWorkerSource", () => {
   it("opens the home page again after it removes its caches and its registration, when the status comes after the wait", async () => {
     const stores = new Map<string, FakeCache>();
     const network: FakeNetwork = { on: true, served };
-    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5 }), stores, network);
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls, pageWaitMs: 5, forgetGraceMs: 0 }), stores, network);
     await worker.lifecycle("install");
     network.status = 403;
     network.delayMs = 40;
@@ -432,6 +525,13 @@ describe("serviceWorkerSource", () => {
     expect(worker.calls.filter((call) => call.startsWith("navigate"))).toEqual([]);
   });
 
+  it("refuses a grace time that is negative or not finite", () => {
+    for (const forgetGraceMs of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => serviceWorkerSource({ base: "/site/", cache, urls, forgetGraceMs })).toThrow(RangeError);
+    }
+    expect(() => serviceWorkerSource({ base: "/site/", cache, urls, forgetGraceMs: 0 })).not.toThrow();
+  });
+
   it("refuses a cache name of another base, and a wait that is not a positive number", () => {
     expect(() => serviceWorkerSource({ base: "/other/", cache, urls })).toThrow(RangeError);
     for (const pageWaitMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -452,6 +552,8 @@ describe("retireWorkerSource", () => {
     await worker.lifecycle("activate");
     expect([...stores.keys()].sort()).toEqual([`${cachePrefix("/")}cccccccccccccccc`, "another app"].sort());
     expect(worker.calls).toEqual(["skipWaiting", "claim", "unregister"]);
+    // The record goes to the window of the scope only, and it counts the removed caches.
+    expect(worker.posted).toEqual([{ type: OFFLINE_FORGET_EVENT, action: "retire", scope: "/site/", caches: 2 }]);
   });
 
   it("sends each open window of the scope to the home, after the registration is removed", async () => {
@@ -459,6 +561,7 @@ describe("retireWorkerSource", () => {
     await worker.lifecycle("install");
     await worker.lifecycle("activate");
     expect(worker.calls).toEqual(["skipWaiting", "claim", "unregister", "navigate /", "navigate /"]);
+    expect(worker.posted).toHaveLength(2);
   });
 
   it("refuses a home that is not a path from the root of the origin", () => {
