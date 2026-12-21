@@ -491,6 +491,19 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 - The artifact `ci-minutes` has `ci-minutes.json` with each record of a job and of a pull request. A later study takes its quantiles from these records with no new read.
 - The token of GitHub Actions has 1000 reads each hour. Before each repository, the read examines the limit. When too few reads are left, it waits for the next hour of the token, up to 65 minutes. Else it stops and names each repository that it did not read. The scheduled run fails when the read cannot read a repository.
 
+### The runner image
+
+The shared workflows run on `ubuntu-latest`. GitHub moves this label to a new image of Ubuntu from time to time. The issue [actions/runner-images 14748](https://github.com/actions/runner-images/issues/14748) gave the move to Ubuntu 26.04 (the plan was the weeks from 2026-10-19 to 2026-11-19). A job log shows the image in the group `Runner Image`, for example `Image: ubuntu-26.04`.
+
+**The choice: `ubuntu-latest`, with a canary, and no pinned label.** A pinned label (`ubuntu-24.04`) does not remove the move. GitHub removes an old image later, and each repository then fails on its removal, at a day that GitHub chooses. The label `ubuntu-latest` moves at a day that GitHub announces, and the canary shows each break before that day. A job pins a label only when it needs a package of one image. That job names its reason in a comment, and it names the issue or the date that ends the pin.
+
+- **The canary.** The workflow `runner-canary.yml` starts the CI matrix (`reusable-ci.yml`) each week on the label of the next image. The label comes from the repository variable `RUNNER_CANARY_LABEL`, or from the input `label` of a run by hand. With no label, no image is ahead of `ubuntu-latest`, and the run ends with a notice. Set the variable when the issue of the runner images announces the next image. Clear it after the move.
+- **The report.** The job `report` of the canary starts `scripts/workflows/runner-canary.ts`. The script compares each job and each step of the canary with the same job and step of the CI run on the same commit. It names each difference in the summary and in an error annotation, and the job fails. A step that fails on both images is not a difference of the image. A job of the CI that is not a leg of the runner matrix is not part of the compare.
+- **The browser setup.** The action `setup-playwright` reads the image from `/etc/os-release`. It stops at once, with the fix, when its Playwright version does not know the image (`FIRST_VERSION_OF_HOST`). The key of its cache holds the image (`ImageOS`), so a cache of one image does not restore on another image.
+
+  The mode `fonts` of `install.ts` gives the font packages of the image (`FONTS_OF_HOST`). The test of `actions-test.yml` removes one of them. An image with no list stops with its name, and the list of another image does not replace it.
+- **A new image.** Add its row to `FIRST_VERSION_OF_HOST` (the first Playwright version that knows it) and to `FONTS_OF_HOST` (the key `tools` of its row in the registry of Playwright). Then read the report of the canary.
+
 ### The tools of the runner images
 
 Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `windows-latest` had no `unzip`, and the action `setup-cue` failed there with exit 127. The check `scripts/workflows/runner-tools.ts` finds such a call before a pull request goes red.
