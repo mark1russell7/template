@@ -230,6 +230,11 @@ describe("parseTscOutput", () => {
   it("reads the file name, the line, the code and the text of each error", () => {
     expect(parseTscOutput("/tmp/x/old.ts(4,64): error TS2741: Property 'e' is missing.\nother line\n")).toEqual([{ file: "old.ts", line: 4, code: 2741, text: "Property 'e' is missing." }]);
   });
+
+  it("reads a folder with parentheses, and skips a line with no place or no code", () => {
+    expect(parseTscOutput("C:\\a (1,2)\\new.ts(7,1): error TS2322: Not (this).")).toEqual([{ file: "new.ts", line: 7, code: 2322, text: "Not (this)." }]);
+    expect(parseTscOutput(["(1,2): error TS1: no file", "a.ts(x,2): error TS1: no line", "a.ts(1,2): error TSx: no code", "a.ts(1,2): warning"].join("\n"))).toEqual([]);
+  });
 });
 
 describe("api-report semver", () => {

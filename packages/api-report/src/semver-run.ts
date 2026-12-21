@@ -72,13 +72,21 @@ export function gitRead(root: string): GitRead {
 /** The options of the type check of a fit: strict, with the DOM and the newest library. */
 const TSC_FLAGS = ["--noEmit", "--pretty", "false", "--strict", "--target", "esnext", "--module", "nodenext", "--lib", "esnext,dom", "--allowImportingTsExtensions", "--skipLibCheck"];
 
+/** The text between the place and the code of an error of `tsc --pretty false`. */
+const ERROR_MARK = "): error TS";
+
 /** This function reads the errors of the output of `tsc --pretty false`. */
 export function parseTscOutput(output: string): TypeDiagnostic[] {
   const diagnostics: TypeDiagnostic[] = [];
   for (const line of output.split(/\r?\n/)) {
-    const match = /^(.+?)\((\d+),\d+\): error TS(\d+): (.*)$/.exec(line);
-    if (match === null) continue;
-    diagnostics.push({ file: (match[1] ?? "").replaceAll("\\", "/").split("/").at(-1) ?? "", line: Number(match[2]), code: Number(match[3]), text: match[4] ?? "" });
+    // `file(line,column): error TS<code>: <text>`, read from the mark in the middle, so a long line takes linear time
+    const mark = line.indexOf(ERROR_MARK);
+    const open = mark < 0 ? -1 : line.lastIndexOf("(", mark);
+    if (open < 1) continue;
+    const place = /^(\d+),\d+$/.exec(line.slice(open + 1, mark));
+    const error = /^(\d+): (.*)$/.exec(line.slice(mark + ERROR_MARK.length));
+    if (place === null || error === null) continue;
+    diagnostics.push({ file: line.slice(0, open).replaceAll("\\", "/").split("/").at(-1) ?? "", line: Number(place[1]), code: Number(error[1]), text: error[2] ?? "" });
   }
   return diagnostics;
 }
