@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkReport, GUARD, guardBody, guardMissing, guardQuery, guardReads, httpStatusOf, missingChecks, OPTIONAL, settingsFaults, SUMMARY, type SettingsRead } from "./ruleset-ci-ok.ts";
+import { checkReport, GUARD, GUARD_FAULTS, GUARD_RULES, guardBody, guardMissing, guardQuery, guardReads, httpStatusOf, isGuardFault, missingChecks, OPTIONAL, settingsFaults, SUMMARY, type SettingsRead } from "./ruleset-ci-ok.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -95,6 +95,20 @@ describe("checkReport", () => {
     assert.doesNotMatch(text, /no CI/);
   });
 
+  it("exits 1 for a missing guard and gives the --guard command, not the settings command", () => {
+    const { code, text } = checkReport([
+      { repo: "o/a", state: "have", checks: ["CI OK"] },
+      { repo: "o/new", state: "missing", missing: [], faults: [GUARD_FAULTS["deletion"] ?? ""] },
+      { repo: "o/other", state: "missing", missing: [], faults: ["no Pages source"] },
+    ]);
+    assert.equal(code, 1);
+    assert.match(text, /\| o\/new \| missing \| no rule that stops a deletion of the default branch \|/);
+    assert.match(text, /`node scripts\/workflows\/ruleset-ci-ok\.ts o\/new --guard --apply`/);
+    assert.doesNotMatch(text, /settings\.ts o\/new/);
+    assert.match(text, /settings\.ts o\/other --apply/);
+    assert.doesNotMatch(text, /--guard --apply`.*o\/other/);
+  });
+
   it("exits 1 when a repository misses a check, lists it first, and gives the command that adds the ruleset", () => {
     const { code, text } = checkReport([
       { repo: "o/a", state: "have", checks: ["CI OK"] },
@@ -139,7 +153,7 @@ describe("checkReport", () => {
 });
 
 describe("settingsFaults", () => {
-  const ok: SettingsRead = { fork: false, required: ["CI OK"], workflows: [".github/workflows/ci.yml", ".github/workflows/pages.yml"], hasPages: true, sbom: 200 };
+  const ok: SettingsRead = { fork: false, required: ["CI OK"], workflows: [".github/workflows/ci.yml", ".github/workflows/pages.yml"], hasPages: true, sbom: 200, ruleTypes: ["required_status_checks", "deletion", "non_fast_forward"] };
 
   it("finds no fault for a repository with each setting", () => {
     assert.deepEqual(settingsFaults(ok), { faults: [], unread: [] });
@@ -160,8 +174,26 @@ describe("settingsFaults", () => {
     assert.deepEqual(settingsFaults({ ...ok, hasPages: false, workflows: [".github/workflows/ci.yml"] }).faults, []);
   });
 
+  it("finds a new repository whose default branch has no deletion rule or no force-push rule, with or without ci.yml", () => {
+    assert.deepEqual(settingsFaults({ ...ok, ruleTypes: ["required_status_checks", "non_fast_forward"] }).faults, [GUARD_FAULTS["deletion"]]);
+    assert.deepEqual(settingsFaults({ ...ok, ruleTypes: ["required_status_checks", "deletion"] }).faults, [GUARD_FAULTS["non_fast_forward"]]);
+    assert.deepEqual(settingsFaults({ ...ok, ruleTypes: ["required_status_checks"] }).faults, [GUARD_FAULTS["deletion"], GUARD_FAULTS["non_fast_forward"]]);
+    assert.deepEqual(settingsFaults({ ...ok, workflows: [], ruleTypes: [] }).faults, [GUARD_FAULTS["deletion"], GUARD_FAULTS["non_fast_forward"]]);
+  });
+
+  it("counts a guard rule of any ruleset and ignores other rule types", () => {
+    assert.deepEqual(settingsFaults({ ...ok, ruleTypes: ["non_fast_forward", "deletion"] }).faults, []);
+    assert.deepEqual(settingsFaults({ ...ok, ruleTypes: ["creation", "update", "required_signatures"] }).faults.length, 2);
+  });
+
+  it("has a fault text for each guard rule that guardBody adds", () => {
+    assert.deepEqual(Object.keys(GUARD_FAULTS).sort(), [...GUARD_RULES].sort());
+    for (const fault of Object.values(GUARD_FAULTS)) assert.ok(isGuardFault(fault));
+    assert.equal(isGuardFault("no Pages source"), false);
+  });
+
   it("reads no setting of a fork", () => {
-    assert.deepEqual(settingsFaults({ fork: true, required: [], workflows: [".github/workflows/ci.yml"], hasPages: false, sbom: 404 }), { faults: [], unread: [] });
+    assert.deepEqual(settingsFaults({ fork: true, required: [], workflows: [".github/workflows/ci.yml"], hasPages: false, sbom: 404, ruleTypes: [] }), { faults: [], unread: [] });
   });
 });
 
