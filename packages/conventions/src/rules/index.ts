@@ -61,6 +61,7 @@ import { scheduleDispatch } from "./schedule-dispatch.ts";
 import { scheduleLiterals } from "./schedule-literals.ts";
 import { sharedDocs } from "./shared-docs.ts";
 import { sourceMain } from "./source-main.ts";
+import { testFilesRun } from "./test-files-run.ts";
 import { testPorts } from "./test-ports.ts";
 import { testsRequired } from "./tests-required.ts";
 import { tsconfigTest } from "./tsconfig-test.ts";
@@ -108,6 +109,7 @@ export const RULES: readonly Rule[] = [
   mainCheck,
   testsRequired,
   testPorts,
+  testFilesRun,
   roadmapParses,
   workflowParses,
   pnpmYamlParses,
@@ -153,4 +155,4 @@ export const RULES: readonly Rule[] = [
 
 export { publishedMinor };
 export { contextGated, otelOneContext, serviceOtel, telemetryTested };
-export { apiReportScript, callPermissions, releaseBreakMark, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, summaryCheckRequiredRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleDispatch, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, releaseBreakMark, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, summaryCheckRequiredRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleDispatch, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testFilesRun, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

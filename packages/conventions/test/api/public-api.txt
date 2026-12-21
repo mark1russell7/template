@@ -47,6 +47,7 @@ KNOWN_OPTION: build/index.d.ts#KNOWN_OPTION
 type KeyLines: build/index.d.ts#KeyLines
 type KnownPackage: build/index.d.ts#KnownPackage
 LICENSE_TEXTS: build/index.d.ts#LICENSE_TEXTS
+LOOK_ALIKE_WORDS: build/index.d.ts#LOOK_ALIKE_WORDS
 type LinePlace: build/index.d.ts#LinePlace
 MAP_RULE: build/index.d.ts#MAP_RULE
 MATRIX_EXPAND_MAX: build/index.d.ts#MATRIX_EXPAND_MAX
@@ -221,6 +222,7 @@ lineNameHits: build/index.d.ts#lineNameHits
 lineOf: build/index.d.ts#lineOf
 listRules: build/index.d.ts#listRules
 lockedVersions: build/index.d.ts#lockedVersions
+looksLikeTest: build/index.d.ts#looksLikeTest
 mainCheck: build/index.d.ts#mainCheck
 mapMarkdown: build/index.d.ts#mapMarkdown
 mapText: build/index.d.ts#mapText
@@ -352,6 +354,7 @@ summaryName: build/index.d.ts#summaryName
 swallowsTests: build/index.d.ts#swallowsTests
 tagName: build/index.d.ts#tagName
 telemetryTested: build/index.d.ts#telemetryTested
+testFilesRun: build/index.d.ts#testFilesRun
 testPortBreaks: build/index.d.ts#testPortBreaks
 testPorts: build/index.d.ts#testPorts
 testsRequired: build/index.d.ts#testsRequired
@@ -648,6 +651,9 @@ interface KnownPackage {
 
 ### build/index.d.ts#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
+
+### build/index.d.ts#LOOK_ALIKE_WORDS
+export declare const LOOK_ALIKE_WORDS: readonly string[];
 
 ### build/index.d.ts#LinePlace
 interface LinePlace {
@@ -1412,6 +1418,9 @@ export declare function listRules(config: ConventionsConfig | undefined, rules?:
 ### build/index.d.ts#lockedVersions
 export declare function lockedVersions(text: string): ReadonlyMap<string, ReadonlyMap<string, string>>;
 
+### build/index.d.ts#looksLikeTest
+export declare function looksLikeTest(path: string, words?: readonly string[]): boolean;
+
 ### build/index.d.ts#mainCheck
 export declare const mainCheck: Rule;
 
@@ -1792,6 +1801,9 @@ export declare function tagName(name: string, version: string, packageCount: num
 
 ### build/index.d.ts#telemetryTested
 export declare const telemetryTested: Rule;
+
+### build/index.d.ts#testFilesRun
+export declare const testFilesRun: Rule;
 
 ### build/index.d.ts#testPortBreaks
 export declare function testPortBreaks(file: string, text: string): Break[];
