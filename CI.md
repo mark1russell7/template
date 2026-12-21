@@ -490,6 +490,21 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 - The artifact `ci-minutes` has `ci-minutes.json` with each record of a job and of a pull request. A later study takes its quantiles from these records with no new read.
 - The token of GitHub Actions has 1000 reads each hour. Before each repository, the read examines the limit. When too few reads are left, it waits for the next hour of the token, up to 65 minutes. Else it stops and names each repository that it did not read. The scheduled run fails when the read cannot read a repository.
 
+### The tools of the runner images
+
+Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `windows-latest` had no `unzip`, and the action `setup-cue` failed there with exit 127. The check `scripts/workflows/runner-tools.ts` finds such a call before a pull request goes red.
+
+- A bash parser (`scripts/workflows/bash-words.ts`) gives the command words of each run block. A word in a string, the code of `node -e`, the text of a here-document and a shell function are not commands.
+- The OS set of a job comes from `runs-on` and its matrix. An input `os` gives each OS. An action gets the OS set of each caller in the repository.
+- The condition `if` of a step with `runner.os` or `matrix.os` removes the other OS.
+- The data file `scripts/workflows/runner-tools.json` lists the tools of each image. They come from the readme of the image in `actions/runner-images`, and from its base system.
+- A `uses` step puts tools on the `PATH` for the later steps. For example, `setup-node` gives `node` and `npm`, `setup-pnpm` gives `pnpm`, and `setup-cue` gives `cue`.
+- A call in a branch of one OS is an exception in the data, with its reason. An example is `cygpath` in the Windows branch of `setup-cue`.
+- The test `scripts/workflows/runner-tools.test.ts` starts the check on the template in `pnpm test`. It also fails on the action `setup-cue` of commit `5adf787`.
+- Each Monday, the workflow `runner-tools.yml` compares the data file with the current readme of each image. A line that a readme drops fails the run.
+
+Start the check with `node scripts/workflows/runner-tools.ts check`. Start the compare with `node scripts/workflows/runner-tools.ts compare`.
+
 ### Own runners
 
 The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub. Each value is a label, a JSON array of labels or the run label (refer to "The run label"). The caller gives it from a repository variable:
