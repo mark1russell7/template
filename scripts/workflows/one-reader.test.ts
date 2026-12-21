@@ -44,6 +44,7 @@ const KNOWN: ReadonlyMap<string, string> = new Map([
   ["scripts/workflows/queue.test.ts", "it reads queue.yml and reusable-queue.yml as text"],
   ["scripts/workflows/rule-compare.test.ts", "it reads ci.yml as text"],
   ["scripts/workflows/ruleset-ci-ok.test.ts", "it reads rulesets.yml as text"],
+  ["scripts/workflows/runner-tools.ts", "it needs the shell, the container, the matrix and the line of each script, which the reader does not give"],
   ["scripts/workflows/security-scan.test.ts", "it reads security.yml as text"],
   ["scripts/workflows/site-compare.test.ts", "it reads site-audit.yml as text"],
   ["scripts/workflows/verified-tree.test.ts", "it reads ci.yml as text"],
@@ -69,7 +70,7 @@ export function readsWorkflows(text: string): boolean {
     const helper = /\b(?:const|function)\s+([A-Za-z_$][\w$]*)\b/u.exec(line);
     if (helper?.[1] !== undefined && READ_CALL.test(line)) helpers.add(helper[1]);
   }
-  const names = (line: string, set: ReadonlySet<string>, after = ""): boolean => [...set].some((name) => new RegExp(`(?<![\\w$.])${name.replace(/\$/gu, "\\$")}${after}`, "u").test(line));
+  const names = (line: string, set: ReadonlySet<string>, after = ""): boolean => [...set].some((name) => new RegExp(`(?<![\\w$.])${name.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}${after}`, "u").test(line));
   return lines.some((line) => {
     const reads = READ_CALL.test(line);
     if (!reads && !names(line, helpers, "\\s*\\(")) return false;
