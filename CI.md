@@ -18,6 +18,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/workflows/reusable-security.yml` | Workflow | Deprecated. The same scans in three jobs ("Security", "The old workflow"). |
 | `.github/workflows/reusable-queue.yml` | Workflow | Merges `main` into each pull request with auto-merge that is behind, and starts the held runs of its new head ("The queue"). |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
+| `.github/workflows/reusable-stamp.yml` | Workflow | Makes a new repository on a runner, with no local install, and gives the tree as an artifact ("The stamp on a runner"). |
 | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
 
 ## CI
@@ -761,6 +762,24 @@ A run does these steps:
 - The branch also needs the file. Merge the default branch into it first.
 - The caller has no `pull_request` trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
 - The stamp gives each new repository this `lockfile.yml`.
+
+## The stamp on a runner
+
+The stamp (`scripts/stamp/main.ts`) needs an install of the template. On a computer with low memory, `reusable-stamp.yml` makes the repository on a runner. The workflow `stamp.yml` of the template starts it:
+
+```sh
+gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
+gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
+tar -xzf <folder>/<name>.tgz -C <parent folder>
+```
+
+- `owner` is the GitHub owner of the new repository. The default is `mark1russell7`. The site, its links and the minute of each schedule name that owner. The script `main.ts` has the same option, `--owner`.
+- `npm` and `ref` are optional. `ref` is the commit of the template to copy. The default is the commit of the workflow.
+- The artifact `stamp-<name>` has one file, `<name>.tgz`. It holds the folder `<name>` with its `.git` folder and the staged files. A tar file keeps the hidden files that an artifact drops.
+- The job has only `contents: read`. It pushes nothing and makes no repository on GitHub. After the download, start `gh repo create <owner>/<name> --push`. Then set the settings ("The settings of a new repository").
+- The job gives each input to the stamp in an environment variable, so an input cannot add a command.
+- The jobs `stamp-runner` and `stamp-runner-artifact` of `actions-test.yml` test the workflow. They stamp the commit with the owner `acme-labs` and examine the artifact.
+- The release train of the new repository starts with no `keep` entry. The `keep` entries of the template name its packages, and the new repository has none of them.
 
 ## The bisect of a grouped update
 
