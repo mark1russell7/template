@@ -10,6 +10,7 @@ import { pageFaults, type ApiPage, type FrontmatterValue } from "./page.ts";
 import { apiModel } from "./model.ts";
 import { referencePage } from "./reference.ts";
 import { DEFAULT_TOOL, documentedPackageReport, type DocumentedReport } from "./report.ts";
+import { runSemverCli } from "./semver-run.ts";
 import { globFolders, reportFolders, workspaceGlobs } from "@mark1russell7/conventions/workspace";
 
 /** The path of the report in a package folder, when the configuration gives no other path. */
@@ -378,11 +379,13 @@ export interface CliIo {
 
 /** The help text of the bin. */
 export const USAGE: string = `Usage: api-report <check | update> [options] [<package folder>...]
+       api-report semver [--base <commit>] [options] [<package folder>...]
 
   check                  Compare each report with the built .d.ts files. Exit code 1 when a report differs, is missing or has no
                          package that the command reads, or when the command finds no package.
   update                 Write each report again, and each page of the field reference. Remove each report of a package that the
                          command does not read.
+  semver                 Check that the version bump of each package fits the change of its API. Refer to api-report semver --help.
 
   --root <folder>        The root of the repository. The default is the current folder.
   --packages <glob>      A glob of package folders. Use it again for more globs. The default is the globs of the workspace and a public root package.
@@ -404,6 +407,7 @@ class UsageError extends Error {}
 
 /** This function starts the bin with the arguments `args`, and gives its exit code. */
 export function runCli(args: readonly string[], io: CliIo): number {
+  if (args[0] === "semver") return runSemverCli(args.slice(1), io, readConfig);
   let mode: Mode | undefined;
   let root = io.cwd;
   const packages: string[] = [];

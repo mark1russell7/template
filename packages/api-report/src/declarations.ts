@@ -226,7 +226,7 @@ function documentedStatementsOf(source: string): DocumentedStatement[] {
 }
 
 /** This function splits `text` at each comma outside brackets, type arguments and strings. */
-function splitTopLevel(text: string): string[] {
+export function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
@@ -301,7 +301,7 @@ function isFunctionType(type: string): boolean {
  * This function gives the index after the bracket that closes the bracket at `start`, or -1. It skips strings, and
  * the `>` of an arrow `=>` closes nothing.
  */
-function afterGroup(text: string, start: number): number {
+export function afterGroup(text: string, start: number): number {
   let depth = 0;
   for (let index = start; index < text.length; index++) {
     const char = text.charAt(index);
