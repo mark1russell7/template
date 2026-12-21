@@ -1,0 +1,152 @@
+/**
+ * The context gate of the service: the propagation gate of `@mark1russell7/rigor-testkit/propagation`.
+ *
+ * A caller sends one id of each common context key of otel-ts (`request.id`, `enduser.id`, `session.id` and the
+ * others) to the service, over HTTP and over WebSocket. The gate then reads the records of the call:
+ *
+ * - the `SERVER` span of the procedure and the span of the handler have the id,
+ * - the log record of the handler has the id and the trace of the caller,
+ * - no metric point has the id, because each common key has high cardinality.
+ *
+ * The gate also runs a broken copy of each transport, which drops the context. That copy must fail. Thus the gate
+ * fails when the service loses the context of a call. Keep this test: the conventions check `context-gated` asks for
+ * it in each server package.
+ */
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { COMMON_CONTEXT_KEYS, contextValue, withContext } from "@mark1russell7/otel-ts/context";
+import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";
+import { embeddedProcess, localDev, type Lifecycle } from "@mark1russell7/service";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { formatPropagationReport, propagationGate, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
+import { SpanKind } from "@opentelemetry/api";
+import { Client, createRegistry, defineProcedure, HttpTransport, WebSocketTransport, type Transport } from "@procedures/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { declare } from "./service.ts";
+import { proceduresModule } from "./procedures.ts";
+
+/** The token of the test. A caller with the token of the service can send its context to the handler. */
+const TOKEN = "context-gate-token-0123456789";
+
+/** The common context keys of otel-ts. Each one gets the gate, also a key that a new otel-ts adds. */
+const KEYS = [...COMMON_CONTEXT_KEYS.rules.keys()];
+
+/** A schema that takes each value (a Standard Schema), so the test needs no schema library. */
+const anyValue = { "~standard": { version: 1, vendor: "context-gate", validate: (value: unknown) => ({ value }) } } as const;
+
+/** The handler of the gate for the call in progress. The procedure `gate.run` starts it on the side of the service. */
+let handler: (() => Promise<void>) | undefined;
+
+/** The procedure of the test: it runs the handler of the gate in the context of the call. */
+const gateProcedure = defineProcedure({
+  path: ["gate", "run"],
+  input: anyValue,
+  output: anyValue,
+  metadata: { description: "One call of the context gate", effects: { reads: [], writes: [] } },
+  handler: async () => {
+    await handler?.();
+    return 1;
+  },
+});
+
+/** The capture of rigor-testkit. The SDK of otel-ts exports to it, as in the service. */
+const capture = captureTelemetry({ sdk: "external" });
+let telemetry: ReturnType<typeof startNodeTelemetry> | undefined;
+let life: Lifecycle | undefined;
+const transports: Transport[] = [];
+let port = 0;
+
+/** This function gives a free TCP port of the loopback interface. */
+const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port: free } = (probe.address() as AddressInfo);
+      probe.close(() => resolve(free));
+    });
+  });
+
+beforeAll(async () => {
+  // The same start as the run of the service, with the exporters of the capture. The start copies the context keys
+  // to each span and each log record.
+  telemetry = startNodeTelemetry({ enabled: true, stopOnSignals: false, env: {}, traceExporter: capture.spanExporter, logExporter: capture.logExporter, metricReaders: [capture.metricReader] });
+  port = await freePort();
+  const registry = createRegistry(proceduresModule, { name: "context-gate", procedures: [gateProcedure] });
+  life = await declare({ port, probePort: await freePort(), profile: localDev, token: TOKEN, registry }).run({ process: embeddedProcess() });
+});
+
+afterAll(async () => {
+  for (const transport of transports) await (transport as { close?: () => unknown }).close?.();
+  await life?.shutdown("the test ended");
+  await telemetry?.shutdown();
+});
+
+/** This function makes a client on a transport that the end of the tests closes. */
+function clientOn(transport: Transport): Client {
+  transports.push(transport);
+  return new Client({ transport, throwOnError: true });
+}
+
+/** This function makes a transport of the gate: one call of `gate.run`, then the check of the server span of the call. */
+const callOf = (name: string, key: string, client: Client): PropagationTransport => ({
+  name,
+  call: async (run) => {
+    const value = contextValue(key);
+    handler = run;
+    try {
+      await client.call({ service: "gate", operation: "run" }, {});
+    } finally {
+      handler = undefined;
+    }
+    const spans = (await capture.spans()).filter((span) => span.kind === SpanKind.SERVER && span.attributes["rpc.method"] === "gate.run");
+    if (spans.length !== 1) throw new Error(`${spans.length} SERVER spans of gate.run, not 1`);
+    if (spans[0]?.attributes[key] !== value) throw new Error(`the SERVER span of gate.run has ${key}=${String(spans[0]?.attributes[key])}, not ${String(value)}`);
+  },
+});
+
+/** The transports of the service: its faces HTTP and WebSocket, with the token of the service. */
+function faces(key: string): PropagationTransport[] {
+  const http = clientOn(new HttpTransport({ baseUrl: `http://127.0.0.1:${port}/api`, defaultHeaders: { Authorization: `Bearer ${TOKEN}` } }));
+  const ws = clientOn(new WebSocketTransport({ url: `ws://127.0.0.1:${port}/ws?token=${TOKEN}`, heartbeat: { enabled: false }, reconnect: { enabled: false } }));
+  return [callOf("http", key, http), callOf("websocket", key, ws)];
+}
+
+/** This function writes a report to the summary of the CI job. */
+function publish(report: PropagationReport): void {
+  const summary = process.env["GITHUB_STEP_SUMMARY"];
+  if (summary) appendFileSync(summary, `${formatPropagationReport(report)}\n\n`);
+}
+
+describe("the context gate of the service", () => {
+  it("examines the common context keys of otel-ts", () => {
+    expect(KEYS).toEqual(expect.arrayContaining(["enduser.id", "session.id", "request.id"]));
+  });
+
+  it.each(KEYS)("takes %s from the caller to the server span, the handler span and the log record, and to no metric point", async (key) => {
+    const report = await propagationGate({
+      key,
+      transports: faces(key),
+      capture,
+      withValue: (name, value, fn) => withContext({ [name]: value }, fn),
+      readValue: (name) => contextValue(name),
+    });
+    publish(report);
+    expect(report.lines.map((line) => [line.transport, line.verdict, line.faults])).toEqual([
+      ["http", "pass", []],
+      ["websocket", "pass", []],
+    ]);
+  });
+
+  it("gives no metric point of the service a common context key", async () => {
+    await capture.reset();
+    const client = clientOn(new HttpTransport({ baseUrl: `http://127.0.0.1:${port}/api`, defaultHeaders: { Authorization: `Bearer ${TOKEN}` } }));
+    const ids = Object.fromEntries(KEYS.map((key) => [key, `one-${key}`]));
+    expect(await withContext(ids, () => client.call({ service: "{{name}}", operation: "greet" }, { name: "Ada" }))).toBe("Hello, Ada!");
+    const points = await capture.metricPoints();
+    // The function greet counts each greeting, so the check is not empty
+    expect(points.map((point) => point.name)).toContain("greetings");
+    expect(points.filter((point) => KEYS.some((key) => key in point.attributes)).map((point) => point.name)).toEqual([]);
+  });
+});

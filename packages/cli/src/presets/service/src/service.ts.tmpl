@@ -1,6 +1,7 @@
 import { kubernetes, localDev, service } from "@mark1russell7/service";
 import type { Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
+import { hostPolicy, type ProcedureRegistry } from "@procedures/client";
 import { createProcedureHost } from "@procedures/peer";
 import { proceduresRegistry } from "./procedures.ts";
 
@@ -28,6 +29,14 @@ export interface Options {
   readonly probePort: number;
   /** This profile gives the phases of the shutdown and the effect of a second signal. */
   readonly profile: Profile;
+  /**
+   * The token of the services that call this service. With a token, each request must have it. A caller with the
+   * token sends its context (`request.id`, `enduser.id`, `session.id` and the other keys of otel-ts) to the handler.
+   * Without a token, a request needs no token, and the handler gets only the trace of the caller.
+   */
+  readonly token?: string | undefined;
+  /** The registry of the procedures. The default is the registry of `src/procedures.ts`. A test can add procedures. */
+  readonly registry?: ProcedureRegistry | undefined;
 }
 
 /**
@@ -37,10 +46,13 @@ export interface Options {
  * The procedures host of `@procedures/peer` gives the parts of the service: the procedure server, the stop part of
  * the WebSocket face and the listener. Each call goes through the service, so the drain waits for it and the
  * shutdown can cut it. The host makes a span for each call and counts the calls of each procedure (`host.metrics`).
+ * The host also puts `request.id` and `enduser.id` into the context of each call, so each span and each log record of
+ * the call has them. The test `src/context-gate.test.ts` holds this.
  */
 export const declare = (options: Options): ServiceBuilder => {
   const host = createProcedureHost({
-    registry: proceduresRegistry(),
+    registry: options.registry ?? proceduresRegistry(),
+    ...(options.token === undefined ? {} : { policy: hostPolicy({ token: options.token }) }),
     faces: { http: true, ws: true },
     listen: [
       {

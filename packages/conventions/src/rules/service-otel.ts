@@ -92,7 +92,7 @@ export const serviceOtel: Rule = {
       const entry = inFolder(info.folder, "src/main.ts");
       const serviceRange = new Map(specifiersOf(info.manifest, "dependencies")).get(SERVICE_PACKAGE) ?? "";
       const fault = telemetryStartFault({ entry, read, serviceRange });
-      byPackage.set(key, fault === undefined ? [] : [{ file: entry, line: fault.line, message: `${key} is a server package, and ${entry} does not start the telemetry: ${fault.cause}` }]);
+      byPackage.set(key, fault === undefined ? [] : [{ file: fault.file ?? entry, line: fault.line, message: `${key} is a server package, and ${entry} does not start the telemetry: ${fault.cause}` }]);
     }
     return applyKnown("service-otel", options, context.rootPackage.text, byPackage);
   },

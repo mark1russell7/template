@@ -1,7 +1,7 @@
-// The rules of direction 112 on fixture repositories: telemetry-tested, service-otel and otel-one-context, and their
+// The rules of direction 112 on fixture repositories: telemetry-tested, context-gated, service-otel and otel-one-context, and their
 // ratchet (the option known). Each rule has a fixture that fails, a fixture that passes, and a known break.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -19,6 +19,10 @@ const PROCEDURES = { name: "@procedures/thing", client: { procedures: "./dist/re
 const MAIN = 'import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";\nstartNodeTelemetry();\n';
 const OTEL_TEST = 'import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";\nconst capture = captureTelemetry();\n';
 const PLAIN_TEST = 'import { it } from "vitest";\nit("runs", () => {});\n';
+const GATE_TEST = 'import { propagationGate } from "@mark1russell7/rigor-testkit/propagation";\nawait propagationGate(options);\n';
+
+/** A day after the day failsFrom of the rule context-gated, so a break fails. */
+const GATE_DAY = "2027-01-12";
 
 /** This function makes a git repository of one package with the manifest and the files, and gives its root. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
@@ -36,8 +40,8 @@ function repository(manifest: Record<string, unknown>, files: Readonly<Record<st
   return root;
 }
 
-function check(root: string, id: string): RuleResult {
-  const result = runChecks({ root, only: [id], today: TODAY }).rules[0];
+function check(root: string, id: string, today = TODAY): RuleResult {
+  const result = runChecks({ root, only: [id], today }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }
@@ -73,6 +77,39 @@ describe("the rule telemetry-tested", () => {
 
   it("does not examine a package with no procedures and no service", () => {
     expect(check(repository({ name: "lib" }, { "src/index.ts": "export const a = 1;\n" }), "telemetry-tested").status).toBe("pass");
+  });
+});
+
+describe("the rule context-gated", () => {
+  it("breaks a server package with a test of its telemetry and no context gate", () => {
+    const result = check(repository(SERVER, { "src/main.ts": MAIN, "src/main.test.ts": OTEL_TEST }), "context-gated", GATE_DAY);
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => each.message)).toEqual(["api is a server package, and no test of it imports propagationGate of @mark1russell7/rigor-testkit/propagation."]);
+  });
+
+  it("warns before its day failsFrom", () => {
+    expect(check(repository(SERVER, { "src/main.ts": MAIN }), "context-gated", "2027-01-10").status).toBe("warn");
+  });
+
+  it("passes a server package with a test that imports the gate, also in a folder test or by a dynamic import", () => {
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/context.test.ts": GATE_TEST }), "context-gated", GATE_DAY).status).toBe("pass");
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "test/context.ts": GATE_TEST }), "context-gated", GATE_DAY).status).toBe("pass");
+    const dynamic = 'const { propagationGate } = await import("@mark1russell7/rigor-testkit/propagation");\n';
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/main.test.ts": dynamic }), "context-gated", GATE_DAY).status).toBe("pass");
+  });
+
+  it("does not count an import in a source file that is not a test, or the entry /otel", () => {
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/gate.ts": GATE_TEST }), "context-gated", GATE_DAY).status).toBe("break");
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/main.test.ts": GATE_TEST.replace("/propagation", "/otel") }), "context-gated", GATE_DAY).status).toBe("break");
+  });
+
+  it("does not examine a package that is not a server, also with procedures", () => {
+    expect(check(repository(PROCEDURES, { "src/index.ts": "export const a = 1;\n" }), "context-gated", GATE_DAY).status).toBe("pass");
+  });
+
+  it("passes the gate of the preset service, so a new service holds the rule", () => {
+    const gate = readFileSync(new URL("../../cli/src/presets/service/src/context-gate.test.ts.tmpl", import.meta.url), "utf8");
+    expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/context-gate.test.ts": gate }), "context-gated", GATE_DAY).status).toBe("pass");
   });
 });
 

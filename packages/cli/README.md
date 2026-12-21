@@ -88,12 +88,14 @@ The preset `service` makes a server of procedures on the one service runner, [`@
 | `src/main.ts` | The entry of the process, and the only file that uses `run()`. `pnpm start` starts it. |
 | `src/service.test.ts` | The tests: the declaration passes `describe()` and `lint()`, a procedure answers, and the service exits 0. |
 | `src/server-span.test.ts` | The host makes a server span for each call, in the trace of the `traceparent` header of the caller. |
+| `src/context-gate.test.ts` | The context gate: one id of each context key of otel-ts goes from a caller to the server span, the handler span and the log record, and to no metric point. The rule `context-gated` of `conventions` asks for this test. |
 
 - The dependency `@mark1russell7/service` gets the range of the repository, or the range of the CLI. `pnpm add` gives the packages of the procedures and `@procedures/peer`.
 - The run starts the context of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts). Thus each log and each span of a request has the context of that request.
 - The package gets otel-ts and each package that its entries `/node/context` and `/node/export` load, with the ranges of the repository or of the CLI.
 - With a value in `OTEL_EXPORTER_OTLP_ENDPOINT`, the run exports the spans. Without it, the service exports nothing.
 - `PORT` (8080), `HOST` (127.0.0.1), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports, the address and the profile.
+- `SERVICE_TOKEN` is the token of the services that call this service. A caller with the token sends its context keys to the handler.
 - The profile `pod` is for Kubernetes with a grace of 30 s. Make its grace equal to the grace of the pod. In a pod, give `HOST=0.0.0.0`.
 
 ### A desktop app

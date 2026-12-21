@@ -150,7 +150,7 @@ describe("writePackage", () => {
     expect(manifest["dependencies"]).toEqual({ "@mark1russell7/service": "^0.5.8", ...Object.fromEntries(SERVICE_TELEMETRY.map((name) => [name, "^1.0.0"])) });
     expect(manifest["scripts"]).toMatchObject({ start: "node src/main.ts", test: "vitest run" });
     expect(json(join(written.dir, "tsconfig.json"))["extends"]).toBe("@mark1russell7/cue/ts/config/node.json");
-    for (const file of ["service.ts", "procedures.ts", "service.test.ts", "server-span.test.ts", "main.ts"]) {
+    for (const file of ["service.ts", "procedures.ts", "service.test.ts", "server-span.test.ts", "context-gate.test.ts", "main.ts"]) {
       const text = readFileSync(join(written.dir, "src", file), "utf8");
       expect(text, file).not.toContain("{{");
       // only the entry of the process starts the service
@@ -160,7 +160,11 @@ describe("writePackage", () => {
     const declaration = readFileSync(join(written.dir, "src", "service.ts"), "utf8");
     expect(declaration).toContain('service("api")');
     expect(declaration).toContain("createProcedureHost({");
-    expect(declaration).toContain("registry: proceduresRegistry(),");
+    expect(declaration).toContain("registry: options.registry ?? proceduresRegistry(),");
+    // The context gate holds the context of each call: the rule context-gated of conventions asks for it
+    const gate = readFileSync(join(written.dir, "src", "context-gate.test.ts"), "utf8");
+    expect(gate).toContain('from "@mark1russell7/rigor-testkit/propagation"');
+    expect(gate).toContain("propagationGate({");
     // The procedures of the host are the procedures of the manifest, so a new export goes to the host
     expect(readFileSync(join(written.dir, "src", "procedures.ts"), "utf8")).toContain("exportsModule(manifest, functions)");
     expect(existsSync(join(written.dir, "vitest.config.ts"))).toBe(true);

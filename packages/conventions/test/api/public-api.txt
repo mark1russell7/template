@@ -77,6 +77,7 @@ PRIVATE_NAMES_FILE_CONFIG: build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
 PRIVATE_NAMES_FILE_VARIABLE: build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
 PRIVATE_NAME_LIST: build/index.d.ts#PRIVATE_NAME_LIST
 PRIVATE_PATTERNS_VARIABLE: build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
+PROPAGATION_ENTRY: build/index.d.ts#PROPAGATION_ENTRY
 type PackageInfo: build/index.d.ts#PackageInfo
 type PagesCall: build/index.d.ts#PagesCall
 type ParsedConcurrency: build/index.d.ts#ParsedConcurrency
@@ -157,6 +158,7 @@ consoleBreaks: build/index.d.ts#consoleBreaks
 consoleGate: build/index.d.ts#consoleGate
 consoleKind: build/index.d.ts#consoleKind
 containedHome: build/index.d.ts#containedHome
+contextGated: build/index.d.ts#contextGated
 convertGate: build/index.d.ts#convertGate
 coverageProvider: build/index.d.ts#coverageProvider
 createContext: build/index.d.ts#createContext
@@ -192,6 +194,7 @@ homeModule: build/index.d.ts#homeModule
 homePackage: build/index.d.ts#homePackage
 homeShape: build/index.d.ts#homeShape
 homeShapesOf: build/index.d.ts#homeShapesOf
+importsPropagationEntry: build/index.d.ts#importsPropagationEntry
 importsTelemetryEntry: build/index.d.ts#importsTelemetryEntry
 inFolder: build/index.d.ts#inFolder
 installHook: build/index.d.ts#installHook
@@ -760,6 +763,9 @@ export declare const PRIVATE_NAME_LIST = "the private name list";
 ### build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
 export declare const PRIVATE_PATTERNS_VARIABLE = "CONVENTIONS_PRIVATE_PATTERNS";
 
+### build/index.d.ts#PROPAGATION_ENTRY
+export declare const PROPAGATION_ENTRY = "@mark1russell7/rigor-testkit/propagation";
+
 ### build/index.d.ts#PackageInfo
 interface PackageInfo {
   readonly folder: string;
@@ -1203,6 +1209,9 @@ export declare function consoleKind(cli: boolean, method: string): ConsoleKind;
 ### build/index.d.ts#containedHome
 export declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
 
+### build/index.d.ts#contextGated
+export declare const contextGated: Rule;
+
 ### build/index.d.ts#convertGate
 export declare function convertGate(text: string, file: string, commit?: string): {
   text: string;
@@ -1305,6 +1314,9 @@ export declare const homeShape: Rule;
 
 ### build/index.d.ts#homeShapesOf
 export declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
+
+### build/index.d.ts#importsPropagationEntry
+export declare const importsPropagationEntry: (text: string) => boolean;
 
 ### build/index.d.ts#importsTelemetryEntry
 export declare const importsTelemetryEntry: (text: string) => boolean;

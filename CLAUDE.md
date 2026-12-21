@@ -27,6 +27,8 @@ Write all prose of this repository in the style of ASD-STE100 Simplified Technic
 - Use the one context of `@mark1russell7/otel-ts`. Do not register a tracer, a propagator or a context manager.
 - Give each procedure and each outside call a span. Give each procedure metrics for its rate, errors and duration.
 - Write log records with the trace context. Do not use `console` in library code or service code.
+- Give each span and log record the context keys. Give a metric point no high cardinality key.
+- `docs/INSTRUMENTATION.md` names the necessary keys of each signal. Each service keeps its context gate test.
 - Make each error a record with its context and its trace link.
 - Test with `@mark1russell7/rigor-testkit`: unit tests, property tests, and `captureTelemetry` for spans, metrics and logs.
 - Give each network client and each server a fault test with a plan of `@mark1russell7/rigor-chaos`.

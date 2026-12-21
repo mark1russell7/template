@@ -9,6 +9,10 @@
  *   provider. With none of them, it exports nothing.
  * - `run()` of `@mark1russell7/service` 0.13 or later in the entry, without `telemetry: false`.
  *
+ * A call of `startNodeTelemetry()` or `startNodeContext()` with the option `contextAttributes: false` is a fault, also
+ * next to `run()`. That start copies no context key (`request.id`, `enduser.id`, `session.id`) to the spans and the log
+ * records. Then a record does not tell its request, user or session.
+ *
  * The read does not follow an import of another package. When it is not sure that code runs, it counts the code as reached.
  */
 import * as nodeModule from "node:module";
@@ -41,6 +45,12 @@ interface Binding {
   readonly name: string;
 }
 
+/** A start of otel-ts with the option `contextAttributes: false`: the line of the call and its name. */
+interface ContextOff {
+  readonly line: number;
+  readonly call: string;
+}
+
 /** A call of `run()` on a value. */
 interface RunCall {
   readonly line: number;
@@ -54,6 +64,8 @@ interface Unit {
   /** The modules that the code loads with `import()`, with a result that the read does not follow by name. */
   readonly loads: Set<string>;
   readonly runs: RunCall[];
+  /** The starts of otel-ts that turn off the context keys. */
+  readonly contextOff: ContextOff[];
   starts: boolean;
 }
 
@@ -131,12 +143,15 @@ function givesExport(call: CallExpression): boolean {
   return options.properties.some((property) => property.type === "SpreadElement" || property.computed || EXPORT_OPTIONS.has(nameOf(property.key) ?? ""));
 }
 
-/** This function tells if a call of `run()` has the option `telemetry: false`. */
-function turnsOff(call: CallExpression): boolean {
+/** This function tells if the options of a call have the option `name` with the literal value `false`. */
+function hasFalse(call: CallExpression, name: string): boolean {
   const options = optionsOf(call);
   if (options?.type !== "ObjectExpression") return false;
-  return options.properties.some((property) => property.type === "Property" && nameOf(property.key) === "telemetry" && property.value.type === "Literal" && property.value.value === false);
+  return options.properties.some((property) => property.type === "Property" && nameOf(property.key) === name && property.value.type === "Literal" && property.value.value === false);
 }
+
+/** This function tells if a call of `run()` has the option `telemetry: false`. */
+const turnsOff = (call: CallExpression): boolean => hasFalse(call, "telemetry");
 
 /** This function gives the exported name that a call uses and its module, or undefined for a local function. */
 function calleeOf(call: CallExpression, bindings: ReadonlyMap<string, Binding>): Binding | undefined {
@@ -150,7 +165,7 @@ function calleeOf(call: CallExpression, bindings: ReadonlyMap<string, Binding>):
 
 /** This function reads the code of one part of a module. */
 function unitOf(roots: readonly AnyNode[], bindings: ReadonlyMap<string, Binding>): Unit {
-  const unit: Unit = { names: new Set(), loads: new Set(), runs: [], starts: false };
+  const unit: Unit = { names: new Set(), loads: new Set(), runs: [], contextOff: [], starts: false };
   for (const root of roots) {
     for (const node of nodesOf(root)) {
       if (node.type === "Identifier") unit.names.add(node.name);
@@ -159,7 +174,9 @@ function unitOf(roots: readonly AnyNode[], bindings: ReadonlyMap<string, Binding
         if (from !== undefined) unit.loads.add(from);
       } else if (node.type === "CallExpression") {
         const callee = calleeOf(node, bindings);
-        if (callee !== undefined && STARTS.get(callee.from) === callee.name && (callee.name !== "startNodeContext" || givesExport(node))) unit.starts = true;
+        const start = callee !== undefined && STARTS.get(callee.from) === callee.name;
+        if (start && hasFalse(node, "contextAttributes")) unit.contextOff.push({ line: node.loc?.start.line ?? 1, call: callee.name });
+        else if (start && (callee.name !== "startNodeContext" || givesExport(node))) unit.starts = true;
         if (node.callee.type === "MemberExpression" && node.callee.object.type !== "ThisExpression" && nameOf(node.callee.property) === "run") {
           unit.runs.push({ line: node.loc?.start.line ?? 1, off: turnsOff(node) });
         }
@@ -256,8 +273,9 @@ export interface TelemetryStartInput {
   readonly serviceRange: string;
 }
 
-/** The reason that a server package does not start the telemetry: the line of the entry and the cause. */
+/** The reason that a server package does not start the telemetry: the file (the entry when absent), the line and the cause. */
 export interface TelemetryStartFault {
+  readonly file?: string | undefined;
   readonly line: number;
   readonly cause: string;
 }
@@ -271,12 +289,14 @@ export function telemetryStartFault({ entry, read, serviceRange }: TelemetryStar
   const unread: string[] = [];
   const seen = new Set<Unit | string>();
   const runs: RunCall[] = [];
+  const contextOff: (ContextOff & { readonly file: string })[] = [];
   let starts = false;
 
   const visitUnit = (file: string, parts: ModuleParts, unit: Unit): void => {
     if (seen.has(unit)) return;
     seen.add(unit);
     if (unit.starts) starts = true;
+    contextOff.push(...unit.contextOff.map((off) => ({ ...off, file })));
     if (file === entry) runs.push(...unit.runs);
     for (const name of unit.names) visitLocal(file, parts, name);
     const named = new Set([...unit.names].map((name) => parts.bindings.get(name)?.from));
@@ -322,6 +342,10 @@ export function telemetryStartFault({ entry, read, serviceRange }: TelemetryStar
   const locate = (file: string, specifier: string): string | undefined => (/^\.\.?\//.test(specifier) ? candidatesOf(file, specifier).find((path) => read(path) !== undefined) : undefined);
 
   visitModule(entry);
+  const off = contextOff[0];
+  if (off !== undefined) {
+    return { file: off.file, line: off.line, cause: `${off.call}() in ${off.file} has the option contextAttributes: false, so the spans and the log records get no context keys (request.id, enduser.id, session.id).` };
+  }
   if (starts) return undefined;
   const run = runs.find((call) => !call.off) ?? runs[0];
   const reach = reachOf(serviceRange);
