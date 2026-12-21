@@ -1895,6 +1895,67 @@ describe("changelog-version", () => {
   });
 });
 
+describe("release-break-mark", () => {
+  const ID = "release-break-mark";
+  const MARK = "### Breaking\n\n- 1234567: The export `old` is gone.\n";
+  const section = (version: string, body = "- 1234567: A change.\n"): string => `## ${version}\n\n${body}\n`;
+  const log = (...sections: string[]): string => `# Changelog\n\n${sections.join("")}`;
+  const one = (changelog: string | undefined, options: Record<string, unknown> = {}, version = "0.5.0"): string =>
+    fixture({ "package.json": { name: "@x/a", version, conventions: { rules: { [ID]: options } } }, ...(changelog === undefined ? {} : { "CHANGELOG.md": changelog }) });
+
+  it("skips a repository with no changelog", () => {
+    expect(rule(one(undefined), ID).status).toBe("skipped");
+  });
+
+  it("breaks on the newest section that is a break by the version rule and has no mark, with its line", () => {
+    const result = rule(one(log(section("0.5.0"), section("0.4.1"), section("0.4.0"))), ID);
+    expect(result.status).toBe("break");
+    expect(result.breaks).toHaveLength(1);
+    expect(result.breaks[0]?.file).toBe("CHANGELOG.md");
+    expect(result.breaks[0]?.line).toBe(3);
+    expect(result.breaks[0]?.message).toContain("section 0.5.0 is a break by the version rule");
+  });
+
+  it("passes a section with either of the two marks, and a release that is no break", () => {
+    expect(rule(one(log(section("0.5.0", MARK), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.5.0", "- 1234567: The release has breaking changes: `old` is gone.\n"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.4.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("1.2.0"), section("1.1.0"), section("1.0.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("2.0.0"), section("1.0.0"))), ID).status).toBe("break");
+  });
+
+  it("reads only the newest section with no option from, so an old section needs no rewrite", () => {
+    const old = log(section("0.5.0", MARK), section("0.4.0"), section("0.3.0"), section("0.2.0"));
+    expect(rule(one(old), ID).breaks).toEqual([]);
+    const result = rule(one(old, { from: "0.3.0", reason: "the gate starts at 0.3.0" }), ID);
+    expect(result.breaks.map((b) => b.message.match(/section (\S+)/)?.[1])).toEqual(["0.4.0", "0.3.0"]);
+  });
+
+  it("gives a skip for an option from that is not a version, and ignores a pre-release", () => {
+    expect(rule(one(log(section("0.5.0")), { from: "next", reason: "a test" }), ID).status).toBe("skipped");
+    expect(rule(one(log(section("0.5.0-rc.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+  });
+
+  it("with fixedGroup, passes a section with only dependency lines or PATCH changes", () => {
+    const deps = log(section("0.5.0", "### Patch Changes\n\n- Updated dependencies [abc1234]\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(deps), ID).status).toBe("break");
+    expect(rule(one(deps, { fixedGroup: true, reason: "one fixed group" }), ID).breaks).toEqual([]);
+    const minor = log(section("0.5.0", "### Minor Changes\n\n- 1234567: A new export.\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(minor, { fixedGroup: true, reason: "one fixed group" }), ID).status).toBe("break");
+  });
+
+  it("warns before its day failsFrom, and reads the changelog of each public package of a workspace", () => {
+    const root = workspace({}, {
+      "packages/a/package.json": { name: "@x/a", version: "0.2.0" },
+      "packages/a/CHANGELOG.md": log(section("0.2.0"), section("0.1.0")),
+      "packages/b/package.json": { name: "@x/b", version: "0.9.0", private: true },
+      "packages/b/CHANGELOG.md": log(section("0.9.0"), section("0.8.0")),
+    });
+    expect(rule(root, ID).breaks.map((b) => b.file)).toEqual(["packages/a/CHANGELOG.md"]);
+    expect(rule(root, ID, { today: "2026-12-21" }).status).toBe("warn");
+  });
+});
+
 describe("main-runs-finish", () => {
   const PR = "${{ github.event_name == 'pull_request' }}";
   const OWN = "${{ github.event_name == 'pull_request' && github.ref || github.sha }}";
