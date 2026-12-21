@@ -180,7 +180,7 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
   }
 
   beforeAll(async () => {
-    browser = await launch(executable as string, 30_000);
+    browser = await launch(executable as string);
     await Promise.all([browser.page.send("Page.enable"), browser.page.send("Runtime.enable")]);
     // A tall view: the page does not scroll, so a sticky part covers no other part.
     await browser.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 3000, deviceScaleFactor: 1, mobile: false });
