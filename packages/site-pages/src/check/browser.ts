@@ -151,7 +151,7 @@ export class NoPortError extends Error {}
  *
  * @throws Error when the browser does not start in `timeoutMs`, also after the second start
  */
-export async function launch(executable: string, timeoutMs = launchWaitMs(), callMs: number = CALL_LIMIT_MS): Promise<Browser> {
+export async function launch(executable: string, timeoutMs: number = launchWaitMs(), callMs: number = CALL_LIMIT_MS): Promise<Browser> {
   try {
     return await launchOnce(executable, timeoutMs, callMs);
   } catch (error) {
