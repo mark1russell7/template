@@ -398,6 +398,7 @@ Access: build/permissions.d.ts#Access
 GapWalk: build/permissions.d.ts#GapWalk
 Grant: build/permissions.d.ts#Grant
 KnownFiles: build/permissions.d.ts#KnownFiles
+LOCAL: build/permissions.d.ts#LOCAL
 MissingPermission: build/permissions.d.ts#MissingPermission
 PERMISSION_SCOPES: build/permissions.d.ts#PERMISSION_SCOPES
 PermissionGap: build/permissions.d.ts#PermissionGap
@@ -406,9 +407,11 @@ TemplateCall: build/permissions.d.ts#TemplateCall
 TemplateFile: build/permissions.d.ts#TemplateFile
 callGaps: build/permissions.d.ts#callGaps
 checkedCalls: build/permissions.d.ts#checkedCalls
+checkedLocalCalls: build/permissions.d.ts#checkedLocalCalls
 fileKey: build/permissions.d.ts#fileKey
 gapLine: build/permissions.d.ts#gapLine
 grantOf: build/permissions.d.ts#grantOf
+localCalls: build/permissions.d.ts#localCalls
 missingPermissions: build/permissions.d.ts#missingPermissions
 templateCalls: build/permissions.d.ts#templateCalls
 walkGaps: build/permissions.d.ts#walkGaps
@@ -1902,6 +1905,9 @@ export interface Grant {
 ### build/permissions.d.ts#KnownFiles
 export type KnownFiles = ReadonlyMap<string, string | null>;
 
+### build/permissions.d.ts#LOCAL
+export declare const LOCAL = "local";
+
 ### build/permissions.d.ts#MissingPermission
 export interface MissingPermission {
   readonly scope: string;
@@ -1949,6 +1955,11 @@ export declare function checkedCalls(text: string, owner: string, template?: str
   readonly grant: Grant;
 })[];
 
+### build/permissions.d.ts#checkedLocalCalls
+export declare function checkedLocalCalls(text: string): (TemplateCall & {
+  readonly grant: Grant;
+})[];
+
 ### build/permissions.d.ts#fileKey
 export declare const fileKey: (file: TemplateFile) => string;
 
@@ -1957,6 +1968,9 @@ export declare function gapLine(path: string, g: PermissionGap): string;
 
 ### build/permissions.d.ts#grantOf
 export declare function grantOf(value: unknown): Grant | null;
+
+### build/permissions.d.ts#localCalls
+export declare function localCalls(text: string): TemplateCall[];
 
 ### build/permissions.d.ts#missingPermissions
 export declare function missingPermissions(granted: Grant, asked: Grant): MissingPermission[];
