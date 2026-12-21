@@ -123,15 +123,45 @@ export interface Browser {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The default wait for the DevTools port of a started browser, in milliseconds. */
+export const LAUNCH_WAIT_MS = 30_000;
+
+/**
+ * This function gives the one wait of a browser launch, in milliseconds. It reads `$SITE_CHECK_LAUNCH_MS` when the value is a
+ * positive whole number, and else it gives `LAUNCH_WAIT_MS`. A busy runner sets a longer wait with this variable.
+ */
+export function launchWaitMs(env: NodeJS.ProcessEnv = process.env): number {
+  const text = env["SITE_CHECK_LAUNCH_MS"]?.trim() ?? "";
+  const value = /^\d+$/.test(text) ? Number(text) : 0;
+  return Number.isSafeInteger(value) && value > 0 ? value : LAUNCH_WAIT_MS;
+}
+
+/** This error tells that a started browser wrote no DevTools port in the wait. A busy machine can cause it, so `launch` tries once more. */
+export class NoPortError extends Error {}
+
 /**
  * This function starts the browser in headless mode with a new profile, and connects to its page.
  * The browser picks a free port, so two checks can run at the same time.
  *
+ * The wait for the DevTools port is `timeoutMs`, and by default the one setting of `launchWaitMs`. When the browser writes no
+ * port in the wait, this function stops it, makes a new profile folder, and starts the browser one more time. A second start
+ * with no port fails. A browser that stops or does not start fails at once, with no new try.
+ *
  * Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
  *
- * @throws Error when the browser does not start in `timeoutMs`
+ * @throws Error when the browser does not start in `timeoutMs`, also after the second start
  */
-export async function launch(executable: string, timeoutMs = 30_000, callMs: number = CALL_LIMIT_MS): Promise<Browser> {
+export async function launch(executable: string, timeoutMs = launchWaitMs(), callMs: number = CALL_LIMIT_MS): Promise<Browser> {
+  try {
+    return await launchOnce(executable, timeoutMs, callMs);
+  } catch (error) {
+    if (!(error instanceof NoPortError)) throw error;
+    process.stderr.write(`site-pages check: ${error.message}, so the check starts the browser one more time with a new profile\n`);
+    return launchOnce(executable, timeoutMs, callMs);
+  }
+}
+
+async function launchOnce(executable: string, timeoutMs: number, callMs: number): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), "site-check-"));
   const args = [
     "--headless=new",
@@ -176,7 +206,7 @@ export async function launch(executable: string, timeoutMs = 30_000, callMs: num
     let port = "";
     while (port === "") {
       if (exited !== undefined) throw new Error(`${executable}: ${exited}`);
-      if (Date.now() > end) throw new Error(`${executable}: no DevTools port after ${timeoutMs} ms`);
+      if (Date.now() > end) throw new NoPortError(`${executable}: no DevTools port after ${timeoutMs} ms`);
       if (existsSync(portFile)) port = readFileSync(portFile, "utf8").split("\n")[0]?.trim() ?? "";
       if (port === "") await sleep(100);
     }

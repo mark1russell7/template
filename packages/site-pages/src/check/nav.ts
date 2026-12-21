@@ -348,7 +348,7 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   let sitemap: string[] = [];
   let left: string[] = [];
   try {
-    browser = await launch(executable, options.timeoutMs);
+    browser = await launch(executable);
     const { page } = browser;
     await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
     if (options.previewBar !== undefined) await previewBar(page, home, options.previewBar);

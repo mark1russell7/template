@@ -88,7 +88,7 @@ describe.skipIf(executable === undefined)("the scroll cue in a browser", () => {
   };
 
   beforeAll(async () => {
-    browser = await launch(executable as string, 30_000);
+    browser = await launch(executable as string);
     await Promise.all([browser.page.send("Page.enable"), browser.page.send("Runtime.enable")]);
     await browser.page.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 900, deviceScaleFactor: 1, mobile: false });
   }, 60_000);
