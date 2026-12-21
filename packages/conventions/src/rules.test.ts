@@ -1500,8 +1500,9 @@ describe("unreleased-change", () => {
     return { lookup, asked };
   }
   /** A workspace with one published package `@x/a` at `version`, committed and tagged `base`. The option sets the mode. */
-  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict = true): string {
-    const conventions = strict ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version" } } } } : {};
+  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict: boolean | Record<string, unknown> = true): string {
+    const more = typeof strict === "object" ? strict : {};
+    const conventions = strict !== false ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version", ...more } } } } : {};
     const root = workspace(conventions, {
       "packages/a/package.json": { name: "@x/a", version, ...manifest },
       "packages/a/src/index.ts": "export const a = 1;\n",
@@ -1620,6 +1621,47 @@ describe("unreleased-change", () => {
       const packed = repo("1.0.0", { "packages/a/cli/run.sh": "1\n" }, { files: ["schema"], bin: { run: "./cli/run.sh" } });
       change(packed, { "packages/a/cli/run.sh": "2\n" });
       expect(check(packed, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining("The change ships packages/a/cli/run.sh.")]);
+    });
+
+    it("counts the files that the include of the tsconfig names as inputs of a build output", () => {
+      const files = { "packages/a/web/page.vue": "<p/>\n", "packages/a/go/go.mod": "module a\n", "packages/a/assets/a.css": "a {}\n", "packages/a/assets/skip.txt": "x\n" };
+      const tsconfig = { "packages/a/tsconfig.json": '{\n  // comment\n  "include": ["web", "./assets/*.css", "../outside/**", "!src/x"],\n}\n' };
+      // Without an include, the vue file is not an input
+      const bare = repo("1.0.0", files, { files: ["build"] });
+      change(bare, { "packages/a/web/page.vue": "<b/>\n", "packages/a/assets/a.css": "b {}\n" });
+      expect(check(bare, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A folder, a glob and a path with ./ ship. A file that the include does not name, and a path outside the package, do not ship
+      for (const file of ["packages/a/web/page.vue", "packages/a/assets/a.css"]) {
+        const root = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+        change(root, { [file]: "changed\n" });
+        expect(check(root, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining(`The change ships ${file}.`)]);
+      }
+      const other = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+      change(other, { "packages/a/go/go.mod": "module b\n", "packages/a/assets/skip.txt": "y\n" });
+      expect(check(other, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A tracked field files lists its own entries: the include does not add files
+      const tracked = repo("1.0.0", { ...files, ...tsconfig }, { files: ["go"] });
+      change(tracked, { "packages/a/web/page.vue": "<b/>\n" });
+      expect(check(tracked, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+    });
+
+    it("adds the globs of alsoUnshipped to the default list, and unshipped replaces the default list", () => {
+      const files = { "packages/a/src/gen/x.ts": "1\n" };
+      // alsoUnshipped keeps the defaults: the generated folder and the Markdown file do not ship, a source file does
+      const more = { alsoUnshipped: ["src/gen/**"] };
+      const added = repo("1.0.0", files, {}, more);
+      change(added, { "packages/a/src/gen/x.ts": "2\n", "packages/a/README.md": "# b\n", "packages/a/src/index.test.ts": "2\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      change(added, { "packages/a/src/index.ts": "export const a = 2;\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // Without the option, the generated folder ships
+      const plain = repo("1.0.0", files);
+      change(plain, { "packages/a/src/gen/x.ts": "2\n" });
+      expect(check(plain, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // unshipped replaces the defaults: the Markdown file ships again
+      const replaced = repo("1.0.0", files, {}, { unshipped: ["src/gen/**"] });
+      change(replaced, { "packages/a/README.md": "# b\n" });
+      expect(check(replaced, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
     });
 
     it("skips a Changesets repository, a placeholder version, a registry error and a run with no change", () => {

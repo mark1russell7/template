@@ -4,8 +4,9 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { rangeOf } from "../change.ts";
-import { cleanPath, hasFile, lineOf, matchesAny, showFiles, versionedPackages, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
+import { cleanPath, hasFile, lineOf, matchesAny, readJsonc, showFiles, versionedPackages, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
 
 /**
  * The answer of the registry for one package, or an error. The answer has each version that npm has or had (none for a
@@ -42,6 +43,27 @@ export const UNSHIPPED_FILES: readonly string[] = [
  * each script, module and JSON file. The rule counts no other file as an input, for example `go.mod` or a `Dockerfile`.
  */
 export const BUILD_INPUTS: readonly string[] = ["src/**", "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}"];
+
+/**
+ * This function gives the globs of the inputs of a build, from the field `include` of the `tsconfig.json` of the package.
+ * The globs are relative to the folder of the package. A folder with no wildcard becomes the folder with `/**`, because
+ * the compiler reads each file under it. A path outside the folder and a negative glob give no glob. A config with no
+ * `include` gives no glob.
+ */
+export function tsconfigInputs(file: string): readonly string[] {
+  const config = readJsonc(file) as { include?: unknown } | undefined;
+  if (config === undefined || config === null || typeof config !== "object" || !Array.isArray(config.include)) return [];
+  const globs: string[] = [];
+  for (const entry of config.include) {
+    if (typeof entry !== "string") continue;
+    let glob = cleanPath(entry.trim());
+    while (glob.endsWith("/")) glob = glob.slice(0, -1);
+    if (glob === "" || glob === "." || glob.startsWith("..") || glob.startsWith("/") || glob.startsWith("!")) continue;
+    const last = glob.slice(glob.lastIndexOf("/") + 1);
+    globs.push(/[*?{]/.test(glob) || last.includes(".") ? glob : `${glob}/**`);
+  }
+  return globs;
+}
 
 /** The fields of `package.json` that change what the package gives to a user. A change of the dependencies is not here. */
 export const SHIPPED_FIELDS: readonly string[] = ["main", "module", "types", "typings", "exports", "imports", "bin", "files", "type", "publishConfig", "sideEffects", "browser"];
@@ -159,7 +181,9 @@ function shippedFiles(pkg: PackageInfo, changed: readonly string[], before: Mani
   const negative = entries.filter((entry) => entry.startsWith("!")).flatMap((entry) => entryGlobs(entry.slice(1)));
   const ownTracked = (context.gitFiles() ?? []).filter(own).map(relative);
   const tracked = positive.filter((entry) => ownTracked.some((path) => matchesAny(path, entryGlobs(entry))));
-  const whitelist = [...tracked.flatMap(entryGlobs), ...(tracked.length < positive.length ? BUILD_INPUTS : [])];
+  // The inputs of a build are the default globs and the `include` of the `tsconfig.json` of the package
+  const inputs = tracked.length < positive.length ? [...BUILD_INPUTS, ...tsconfigInputs(join(context.root, pkg.folder, "tsconfig.json"))] : [];
+  const whitelist = [...tracked.flatMap(entryGlobs), ...inputs];
   const packed = alwaysPacked(pkg.manifest);
   const listed = (path: string): boolean => packed.includes(path) || (matchesAny(path, whitelist) && !matchesAny(path, negative));
   const ships = (path: string): boolean => path !== "package.json" && !matchesAny(path, unshipped) && (positive.length === 0 || listed(path));
@@ -191,7 +215,12 @@ export function unreleasedChangeRule(lookup: RegistryLookup = npmLookup): Rule {
       unshipped: {
         type: "strings",
         default: UNSHIPPED_FILES,
-        description: "With `versionEachChange`: the globs of the files of a package, relative to its folder, that do not ship.",
+        description: "With `versionEachChange`: the globs of the files of a package, relative to its folder, that do not ship. This list replaces the default list. To keep the default list, use `alsoUnshipped`.",
+      },
+      alsoUnshipped: {
+        type: "strings",
+        default: [],
+        description: "With `versionEachChange`: more globs of the files of a package, relative to its folder, that do not ship. They add to the list of `unshipped`, so the default list stays.",
       },
       fields: {
         type: "strings",
@@ -211,7 +240,9 @@ export function unreleasedChangeRule(lookup: RegistryLookup = npmLookup): Rule {
       const out = strict ? context.git(["diff", "--name-only", "--no-renames", ...range.diff]) : "";
       if (out === undefined) return { skipped: "git cannot give the changed files of the change" };
       const changed = out.split(/\r?\n/).filter((file) => file !== "");
-      const unshipped = Array.isArray(options["unshipped"]) ? (options["unshipped"] as readonly string[]) : UNSHIPPED_FILES;
+      const listOf = (name: string, fallback: readonly string[]): readonly string[] => (Array.isArray(options[name]) ? (options[name] as readonly string[]) : fallback);
+      // The option `alsoUnshipped` adds to the list, and the option `unshipped` replaces the default list
+      const unshipped = [...listOf("unshipped", UNSHIPPED_FILES), ...listOf("alsoUnshipped", [])];
       const fields = Array.isArray(options["fields"]) ? (options["fields"] as readonly string[]) : SHIPPED_FIELDS;
       const registry = typeof options["registry"] === "string" ? options["registry"] : NPM_REGISTRY;
       // The commits of the change itself go from the merge base to the head of the change. A push starts at the commit
