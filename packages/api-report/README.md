@@ -25,6 +25,10 @@ The label is for the report only: it is not a file of the package. Two limits ap
 - A hash of small letters and hyphens only reads as a word, so it stays in the report until the next build. This occurs in approximately 1 of 1,000 builds of a chunk.
 - A bundler can add a number to a local name, for example `Options$1`. The report keeps that name, so a change of that number changes the report. The field `uniqueNames` makes such a name an error. Refer to [A name with a number](#a-name-with-a-number).
 
+### A number in each form
+
+A new declaration emitter can print one number in a different form, for example `154857853` as `0x93af17d`. The type is the same. The report writes each integer literal in decimal digits with no separator, so the form of the number does not change the report. A `bigint` literal keeps its `n`. A literal with a fraction or an exponent, and a number in a string or in a template, stay as they are.
+
 ### A report with no chunk
 
 The label stops the change of a hash. But the bundler decides which chunk gets a declaration. When a declaration moves from one chunk to a different chunk, the report changes, and the API does not. The field `entriesOnly` removes this coupling.
