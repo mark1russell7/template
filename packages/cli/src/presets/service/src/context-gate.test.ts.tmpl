@@ -16,11 +16,14 @@ import { appendFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { COMMON_CONTEXT_KEYS, contextValue, withContext } from "@mark1russell7/otel-ts/context";
-import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";
+import { startNodeContext, type NodeLoggerProvider, type NodeMeterProvider } from "@mark1russell7/otel-ts/node/context";
+import { exportLoggerProvider, exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
 import { embeddedProcess, localDev, type Lifecycle } from "@mark1russell7/service";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { formatPropagationReport, propagationGate, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
+import { formatPropagationReport, propagationGate, type PropagationCapture, type PropagationMetricPoint, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
 import { SpanKind } from "@opentelemetry/api";
+import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { Client, createRegistry, defineProcedure, HttpTransport, WebSocketTransport, type Transport } from "@procedures/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { declare } from "./service.ts";
@@ -50,9 +53,14 @@ const gateProcedure = defineProcedure({
   },
 });
 
-/** The capture of rigor-testkit. The SDK of otel-ts exports to it, as in the service. */
+/** The capture of rigor-testkit. The context of otel-ts exports the spans and the log records to it. */
 const capture = captureTelemetry({ sdk: "external" });
-let telemetry: ReturnType<typeof startNodeTelemetry> | undefined;
+
+/** The exporter of the metric points. The meter provider of `/node/export` has the views of the service. */
+const metricExporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
+let loggers: NodeLoggerProvider | undefined;
+let meters: NodeMeterProvider | undefined;
+let telemetry: ReturnType<typeof startNodeContext> | undefined;
 let life: Lifecycle | undefined;
 const transports: Transport[] = [];
 let port = 0;
@@ -68,10 +76,45 @@ const freePort = (): Promise<number> =>
     });
   });
 
+/**
+ * The records of the test for the gate. The logger provider and the meter provider export in batches, so each read
+ * flushes them first.
+ */
+const records: PropagationCapture = {
+  spans: () => capture.spans(),
+  logRecords: async () => {
+    await loggers?.forceFlush();
+    return capture.logRecords();
+  },
+  metricPoints: async () => {
+    await meters?.forceFlush();
+    return metricExporter.getMetrics().flatMap((resource) =>
+      resource.scopeMetrics.flatMap((scope) => scope.metrics.flatMap((metric) => metric.dataPoints.map((point): PropagationMetricPoint => ({ name: metric.descriptor.name, attributes: point.attributes })))),
+    );
+  },
+  reset: async () => {
+    await loggers?.forceFlush();
+    await meters?.forceFlush();
+    // The metric reader of the capture has no meter provider here, so the reset clears each exporter itself.
+    metricExporter.reset();
+    capture.spanExporter.reset();
+    capture.logExporter.reset();
+  },
+};
+
 beforeAll(async () => {
-  // The same start as the run of the service, with the exporters of the capture. The start copies the context keys
-  // to each span and each log record.
-  telemetry = startNodeTelemetry({ enabled: true, stopOnSignals: false, env: {}, traceExporter: capture.spanExporter, logExporter: capture.logExporter, metricReaders: [capture.metricReader] });
+  // The start of the context, with the providers of the entry /node/export and the exporters of the test. The start
+  // copies the context keys to each span and each log record, and the views of the meter provider remove each key of
+  // high cardinality from each metric point.
+  const loggerFactory = exportLoggerProvider({ env: {}, exporter: capture.logExporter });
+  const meterFactory = exportMeterProvider({ env: {}, exporter: metricExporter });
+  telemetry = startNodeContext({
+    serviceName: "{{name}}",
+    env: {},
+    spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })],
+    ...(loggerFactory === undefined ? {} : { loggerProvider: (resource) => (loggers = loggerFactory(resource)) }),
+    ...(meterFactory === undefined ? {} : { meterProvider: (resource) => (meters = meterFactory(resource)) }),
+  });
   port = await freePort();
   const registry = createRegistry(proceduresModule, { name: "context-gate", procedures: [gateProcedure] });
   life = await declare({ port, probePort: await freePort(), profile: localDev, token: TOKEN, registry }).run({ process: embeddedProcess() });
@@ -128,7 +171,7 @@ describe("the context gate of the service", () => {
     const report = await propagationGate({
       key,
       transports: faces(key),
-      capture,
+      capture: records,
       withValue: (name, value, fn) => withContext({ [name]: value }, fn),
       readValue: (name) => contextValue(name),
     });
@@ -140,11 +183,11 @@ describe("the context gate of the service", () => {
   });
 
   it("gives no metric point of the service a common context key", async () => {
-    await capture.reset();
+    await records.reset();
     const client = clientOn(new HttpTransport({ baseUrl: `http://127.0.0.1:${port}/api`, defaultHeaders: { Authorization: `Bearer ${TOKEN}` } }));
     const ids = Object.fromEntries(KEYS.map((key) => [key, `one-${key}`]));
     expect(await withContext(ids, () => client.call({ service: "{{name}}", operation: "greet" }, { name: "Ada" }))).toBe("Hello, Ada!");
-    const points = await capture.metricPoints();
+    const points = await records.metricPoints();
     // The function greet counts each greeting, so the check is not empty
     expect(points.map((point) => point.name)).toContain("greetings");
     expect(points.filter((point) => KEYS.some((key) => key in point.attributes)).map((point) => point.name)).toEqual([]);
