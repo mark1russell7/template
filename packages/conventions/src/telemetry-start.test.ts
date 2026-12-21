@@ -96,3 +96,25 @@ describe("a start by run() of the service", () => {
     expect(causeOf(main)).toBeUndefined();
   });
 });
+
+describe("a start that turns off the context keys", () => {
+  const OFF = /^startNodeTelemetry\(\) in src\/main\.ts has the option contextAttributes: false, so the spans and the log records get no context keys/;
+
+  it.each([
+    ["startNodeTelemetry() in the entry", `${NODE}startNodeTelemetry({ serviceName: "api", contextAttributes: false });\n`],
+    ["startNodeTelemetry() next to run()", `${NODE}import { declare } from "./index.ts";\nstartNodeTelemetry({ contextAttributes: false });\nawait declare().run();\n`],
+  ])("finds a fault in %s", (_, main) => {
+    expect(causeOf(main)).toMatch(OFF);
+  });
+
+  it("names the file and the line of a start in a module of the package", () => {
+    const files = { "src/telemetry.ts": `${CONTEXT}\nstartNodeContext({ spanProcessors, contextAttributes: false });\n` };
+    const read = (path: string): string | undefined => ({ [ENTRY]: 'import "./telemetry.ts";\n', ...files })[path];
+    expect(telemetryStartFault({ entry: ENTRY, read, serviceRange: "^0.13.0" })).toMatchObject({ file: "src/telemetry.ts", line: 3, cause: expect.stringMatching(/^startNodeContext\(\) in src\/telemetry\.ts has the option contextAttributes: false/) });
+  });
+
+  it("passes a start with contextAttributes: true, or with a value that the read cannot know", () => {
+    expect(causeOf(`${NODE}startNodeTelemetry({ contextAttributes: true });\n`)).toBeUndefined();
+    expect(causeOf(`${NODE}startNodeTelemetry({ contextAttributes: options.context });\n`)).toBeUndefined();
+  });
+});

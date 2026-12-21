@@ -86,6 +86,7 @@ export {
   serviceOtel,
   otelOneContext,
   telemetryTested,
+  contextGated,
   summaryJobRule,
   releaseModeRule,
   callPermissions,
@@ -194,7 +195,7 @@ export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, s
 export { SERVICE_PACKAGE, isServerPackage, runCalls } from "./rules/service-run-main.ts";
 export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-otel.ts";
 export { maskText, rawLoopBreaks, rawLoops, type RawLoop, type RawLoopKind } from "./rules/no-raw-loop.ts";
-export { declaresProcedures, importsTelemetryEntry, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
+export { declaresProcedures, importsPropagationEntry, importsTelemetryEntry, PROPAGATION_ENTRY, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
 export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
 export { pinWorkflow } from "./pin-workflow.ts";
