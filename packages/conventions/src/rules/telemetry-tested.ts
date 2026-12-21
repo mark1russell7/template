@@ -26,14 +26,11 @@ export const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
 /** The entry of the test kit that gives the propagation gate of the context keys. */
 export const PROPAGATION_ENTRY = "@mark1russell7/rigor-testkit/propagation";
 
-/** This function gives the pattern of an import of an entry: a static import, an export from it, or a dynamic import. */
-const importOf = (entry: string): RegExp => new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)["']${entry.replace(/[/.]/g, "\\$&")}["']`);
+/** An import of the entry `/otel`: a static import, an export from it, or a dynamic import. */
+const ENTRY_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']@mark1russell7\/rigor-testkit\/otel["']/;
 
-/** An import of the entry `/otel`. */
-const ENTRY_IMPORT = importOf(TELEMETRY_ENTRY);
-
-/** An import of the entry `/propagation`. */
-const PROPAGATION_IMPORT = importOf(PROPAGATION_ENTRY);
+/** An import of the entry `/propagation`: a static import, an export from it, or a dynamic import. */
+const PROPAGATION_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']@mark1russell7\/rigor-testkit\/propagation["']/;
 
 /** The files of JavaScript and TypeScript. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
