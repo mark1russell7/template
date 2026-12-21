@@ -80,7 +80,9 @@ PRIVATE_PATTERNS_VARIABLE: build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
 PROPAGATION_ENTRY: build/index.d.ts#PROPAGATION_ENTRY
 type PackageInfo: build/index.d.ts#PackageInfo
 type PagesCall: build/index.d.ts#PagesCall
+type ParsedAction: build/index.d.ts#ParsedAction
 type ParsedConcurrency: build/index.d.ts#ParsedConcurrency
+type ParsedInput: build/index.d.ts#ParsedInput
 type ParsedJob: build/index.d.ts#ParsedJob
 type ParsedStep: build/index.d.ts#ParsedStep
 type ParsedWorkflow: build/index.d.ts#ParsedWorkflow
@@ -255,6 +257,7 @@ packageKey: build/index.d.ts#packageKey
 pagesAfterRelease: build/index.d.ts#pagesAfterRelease
 pagesCalls: build/index.d.ts#pagesCalls
 pagesSite: build/index.d.ts#pagesSite
+parseAction: build/index.d.ts#parseAction
 parseAdvisory: build/index.d.ts#parseAdvisory
 parseCatFileBatch: build/index.d.ts#parseCatFileBatch
 parseConfig: build/index.d.ts#parseConfig
@@ -781,10 +784,29 @@ interface PagesCall {
   readonly deploys: boolean;
 }
 
+### build/index.d.ts#ParsedAction
+interface ParsedAction {
+  readonly file: string;
+  readonly name: string;
+  readonly description: string;
+  readonly using: string;
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
+  readonly steps: readonly ParsedStep[];
+  readonly faults: readonly YamlFault[];
+}
+
 ### build/index.d.ts#ParsedConcurrency
 interface ParsedConcurrency {
   readonly group: string;
   readonly cancelInProgress: boolean | string;
+}
+
+### build/index.d.ts#ParsedInput
+interface ParsedInput {
+  readonly type: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly default: string | number | boolean | null;
 }
 
 ### build/index.d.ts#ParsedJob
@@ -814,6 +836,8 @@ interface ParsedStep {
   readonly secrets: readonly string[];
   readonly with: Readonly<Record<string, string>>;
   readonly run: string;
+  readonly id: string;
+  readonly env: Readonly<Record<string, string>>;
   readonly line: number;
 }
 
@@ -822,6 +846,7 @@ interface ParsedWorkflow {
   readonly file: string;
   readonly name: string;
   readonly triggers: readonly string[];
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
   readonly concurrency: ParsedConcurrency | null;
@@ -1488,6 +1513,9 @@ export declare function pagesCalls(text: string, workflows?: readonly string[]):
 
 ### build/index.d.ts#pagesSite
 export declare const pagesSite: Rule;
+
+### build/index.d.ts#parseAction
+export declare function parseAction(file: string, text: string): ParsedAction;
 
 ### build/index.d.ts#parseAdvisory
 export declare function parseAdvisory(entry: string): Advisory | undefined;

@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MATRIX_EXPAND_MAX, parseWorkflow, readWorkflow, type ParsedWorkflow } from "./index.ts";
+import { MATRIX_EXPAND_MAX, parseAction, parseWorkflow, readAction, readWorkflow, type ParsedWorkflow } from "./index.ts";
 
 const lines = (...text: string[]): string => `${text.join("\n")}\n`;
 
@@ -105,6 +105,48 @@ describe("parseWorkflow", () => {
       [{ "node-version": "26" }, ""],
       [{}, "pnpm install\npnpm check:conventions"],
     ]);
+  });
+
+  it("reads the inputs of workflow_call with their type, default and required, and the id and env of a step", () => {
+    const workflow = parsed(
+      lines(
+        "on:",
+        "  push:",
+        "  workflow_call:",
+        "    inputs:",
+        "      deploy:",
+        "        type: boolean",
+        "        default: true",
+        "      env:",
+        "        description: The variables as JSON",
+        "        type: string",
+        '        default: "{}"',
+        "      retries:",
+        "        type: number",
+        "        default: 2",
+        "      base:",
+        "        required: true",
+        "jobs:",
+        "  build:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - id: config",
+        "        env:",
+        "          ALLOW_SKIP: a b",
+        "          NEEDS: ${{ toJSON(needs) }}",
+        "        run: echo",
+      ),
+    );
+    expect(workflow.inputs).toEqual({
+      deploy: { type: "boolean", description: "", required: false, default: true },
+      env: { type: "string", description: "The variables as JSON", required: false, default: "{}" },
+      retries: { type: "number", description: "", required: false, default: 2 },
+      base: { type: "string", description: "", required: true, default: null },
+    });
+    expect(Object.keys(workflow.inputs)).toEqual(["deploy", "env", "retries", "base"]);
+    const [step] = workflow.jobs[0]?.steps ?? [];
+    expect([step?.id, step?.env]).toEqual(["config", { ALLOW_SKIP: "a b", NEEDS: "${{ toJSON(needs) }}" }]);
+    expect(parsed(lines("on: workflow_dispatch", "jobs: {}")).inputs).toEqual({});
   });
 
   it("gives the line of each step, and the default folder of each job, else of the workflow", () => {
@@ -383,7 +425,7 @@ describe("parseWorkflow", () => {
   });
 
   it("gives no fact and no fault for an empty file or a file that is not a map", () => {
-    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
+    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], inputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
     expect(parseWorkflow("demo.yml", "- push\n")).toMatchObject({ triggers: [], jobs: [], faults: [] });
   });
 
@@ -416,6 +458,78 @@ describe("the two readers on the workflows of the template", () => {
       steps: job.steps.length === 0 && job.uses !== "" ? [{ label: `calls ${job.uses}`, if: "", uses: job.uses }] : job.steps.map(({ label, if: condition, uses }) => ({ label, if: condition, uses })),
     }));
     expect(asLines).toEqual(line.jobs);
+    expect(parser.name).toBe(line.name);
+  });
+});
+
+describe("parseAction", () => {
+  it("reads the inputs and the steps of a composite action, with the line of each step", () => {
+    const action = parseAction(
+      "demo/action.yml",
+      lines(
+        "name: Demo",
+        "description: A demo action",
+        "inputs:",
+        "  token:",
+        "    description: The token",
+        "    required: true",
+        "  retries:",
+        '    default: "3"',
+        "runs:",
+        "  using: composite",
+        "  steps:",
+        "    # A comment is no step",
+        "    - id: parents",
+        "      shell: bash",
+        "      env:",
+        "        TOKEN: ${{ inputs.token }}",
+        "      run: |",
+        "        git log -1",
+        "        echo done",
+        "    - uses: actions/checkout@v7",
+        "      with:",
+        "        path: .x",
+      ),
+    );
+    expect(action.faults).toEqual([]);
+    expect([action.name, action.description, action.using]).toEqual(["Demo", "A demo action", "composite"]);
+    expect(action.inputs).toEqual({
+      token: { type: "string", description: "The token", required: true, default: null },
+      retries: { type: "string", description: "", required: false, default: "3" },
+    });
+    expect(action.steps.map((step) => [step.line, step.label, step.id, step.run, step.uses, step.with, step.env, step.secrets])).toEqual([
+      [13, "git log -1", "parents", "git log -1\necho done", "", {}, { TOKEN: "${{ inputs.token }}" }, []],
+      [20, "actions/checkout", "", "", "actions/checkout", { path: ".x" }, {}, []],
+    ]);
+  });
+
+  it("gives no steps for an action that is not composite, and faults for a file that does not parse", () => {
+    const node = parseAction("a.yml", lines("name: Node", "runs:", "  using: node24", "  main: index.js"));
+    expect([node.using, node.steps, node.faults]).toEqual(["node24", [], []]);
+    const broken = parseAction("a.yml", lines("name: [", "runs: {}"));
+    expect(broken.faults.length).toBeGreaterThan(0);
+    expect([broken.name, broken.steps]).toEqual(["a.yml", []]);
+    expect(parseAction("a.yml", lines("a: 1", "---", "b: 2")).faults.map((fault) => fault.message)).toEqual(["The file has 2 YAML documents, and an action is one document"]);
+    expect(parseAction("a.yml", "")).toEqual({ file: "a.yml", name: "a.yml", description: "", using: "", inputs: {}, steps: [], faults: [] });
+  });
+
+  const folder = join(import.meta.dirname, "../../../.github/actions");
+  const actions = readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && readdirSync(join(folder, entry.name)).includes("action.yml"))
+    .map((entry) => entry.name)
+    .sort();
+
+  it("finds the actions of the template", () => {
+    expect(actions.length).toBeGreaterThan(5);
+  });
+
+  it.each(actions)("%s: the steps and the inputs are the same as the line reader gives", (name) => {
+    const text = readFileSync(join(folder, name, "action.yml"), "utf8");
+    const parser = parseAction(name, text);
+    expect(parser.faults).toEqual([]);
+    const line = readAction(name, text);
+    expect(parser.steps.map(({ label, if: condition, uses }) => ({ label, if: condition, uses }))).toEqual(line.jobs[0]?.steps ?? []);
+    expect(Object.keys(parser.inputs)).toEqual(line.inputs.map((input) => input.name));
     expect(parser.name).toBe(line.name);
   });
 });
