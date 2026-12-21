@@ -12,9 +12,7 @@ import { WORKFLOW, readWorkflow } from "../workflow.ts";
 
 /** The shared workflows of the template, by file name. */
 export const SHARED_WORKFLOWS: readonly string[] = [
-  "reusable-ai-review.yml",
   "reusable-ci.yml",
-  "reusable-codex-review.yml",
   "reusable-lockfile.yml",
   "reusable-mutation.yml",
   "reusable-pages-check.yml",

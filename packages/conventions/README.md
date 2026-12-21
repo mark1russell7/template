@@ -200,7 +200,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `trust-policy.ignoreAfter` | `10080` | The smallest `trustPolicyIgnoreAfter`, in minutes. |
 | `runner-budget.maxParallel` | `3` | The largest `max-parallel` of a matrix. |
 | `runner-budget.minute` | `true` | When `false`, the rule does not examine the minute of the schedules. |
-| `runner-budget.grouped` | `["reusable-ai-review.yml", "reusable-codex-review.yml"]` | The shared workflows that give a concurrency group in each of their jobs. |
+| `runner-budget.grouped` | `[]` | The shared workflows that give a concurrency group in each of their jobs. |
 | `runner-peak.share` | `0` | The most jobs that the workflows of the repository hold at one time in a busy minute. `0` turns the rule off. |
 | `runner-peak.burst` | `5` | The runs of pull requests that start in a busy minute when each run has its own group. It is also the burst of `push` when `pushBurst` is `0`. |
 | `runner-peak.pushBurst` | `0` | The runs of `push` (a burst of merges) that start in a busy minute when each run has its own group. `0` uses `burst`. |
