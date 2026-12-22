@@ -509,6 +509,7 @@ useThemeColors: ./react#useThemeColors
 
 ## ./probe (build/probe.d.ts): names
 
+PointerTarget: ./probe#PointerTarget
 ProbeHelpers: ./probe#ProbeHelpers
 
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
@@ -2622,6 +2623,12 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 ### ./offline#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
 
+### ./probe#PointerTarget
+export type PointerTarget = string | Element | {
+  readonly x: number;
+  readonly y: number;
+};
+
 ### ./probe#ProbeHelpers
 export interface ProbeHelpers {
   readonly check: (name: string, ok: unknown, detail?: unknown) => boolean;
@@ -2631,6 +2638,15 @@ export interface ProbeHelpers {
   readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
   readonly type: (target: string | Element, text: string) => void;
   readonly click: (target: string | Element) => void;
+  readonly mouse: {
+    readonly move: (target: PointerTarget) => Promise<void>;
+    readonly down: (target: PointerTarget) => Promise<void>;
+    readonly up: (target: PointerTarget) => Promise<void>;
+    readonly click: (target: PointerTarget) => Promise<void>;
+  };
+  readonly touchscreen: {
+    readonly tap: (target: PointerTarget) => Promise<void>;
+  };
 }
 
 ### ./react#Callout
