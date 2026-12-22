@@ -119,6 +119,45 @@ describe("workspace-protocol", () => {
     const strict = workspace({ conventions: { rules: { "workspace-protocol": { prefix: "workspace:*", reason: "each dependency is exact" } } } }, packages("workspace:^"));
     expect(rule(strict, "workspace-protocol").status).toBe("break");
   });
+
+  // pnpm publishes workspace:* as an exact version, so two packages of npm that need one package get two copies of it
+  describe("a runtime dependency of a public package", () => {
+    const b = (more: Record<string, unknown>, conventions: Record<string, unknown> = {}): string =>
+      workspace(conventions, { "packages/a/package.json": { name: "a" }, "packages/c/package.json": { name: "c" }, "packages/b/package.json": { name: "b", ...more } });
+
+    it("uses workspace:^, and warns before the day and fails from it", () => {
+      const root = b({ dependencies: { a: "workspace:*", c: "workspace:1.2.3" }, peerDependencies: { a: "workspace:*" }, devDependencies: { a: "workspace:*" } });
+      const before = rule(root, "workspace-protocol", { today: "2027-01-14" });
+      expect(before.breaks.map((item) => item.line)).toEqual([4, 5, 8]);
+      expect(before.breaks[0]?.message).toContain('dependencies "a" is "workspace:*"');
+      expect(before.status).toBe("warn");
+      expect(before.note).toContain("2027-01-15");
+      expect(rule(root, "workspace-protocol", { today: "2027-01-15" }).status).toBe("break");
+    });
+
+    it("passes with workspace:^, a range of a peer, a private package and a dev dependency", () => {
+      expect(rule(b({ dependencies: { a: "workspace:^" }, peerDependencies: { a: ">=1.0.0", c: "workspace:^1.0.0" } }), "workspace-protocol").breaks).toEqual([]);
+      expect(rule(b({ private: true, dependencies: { a: "workspace:*" } }), "workspace-protocol").breaks).toEqual([]);
+      expect(rule(b({ devDependencies: { a: "workspace:*" } }), "workspace-protocol").breaks).toEqual([]);
+    });
+
+    it("does not read the form when the option prefix asks for a different form", () => {
+      const prefix = { conventions: { rules: { "workspace-protocol": { prefix: "workspace:*", reason: "each dependency is exact" } } } };
+      expect(rule(b({ dependencies: { a: "workspace:*" } }, prefix), "workspace-protocol").status).toBe("pass");
+    });
+
+    it("fails before the day when a different break is there", () => {
+      expect(rule(b({ dependencies: { a: "workspace:*", c: "^1.0.0" } }), "workspace-protocol", { today: "2026-12-22" }).status).toBe("break");
+    });
+
+    it("gives an edit that corrects each runtime dependency of the file, and keeps the dev dependencies", () => {
+      const root = b({ dependencies: { a: "workspace:*", c: "workspace:*" }, devDependencies: { a: "workspace:*" } });
+      const fixed = runFix({ root, only: ["workspace-protocol"], today: "2026-12-22" });
+      expect(fixed.changed).toEqual(["packages/b/package.json"]);
+      expect(fixed.passes).toBe(2);
+      expect(JSON.parse(readFileSync(join(root, "packages/b/package.json"), "utf8"))).toEqual({ name: "b", dependencies: { a: "workspace:^", c: "workspace:^" }, devDependencies: { a: "workspace:*" } });
+    });
+  });
 });
 
 describe("source-main", () => {
