@@ -392,6 +392,7 @@ SiteKpiInput: ./vite#SiteKpiInput
 SiteKpiPlugin: ./vite#SiteKpiPlugin
 SiteShellConfig: ./vite#SiteShellConfig
 SiteShellConfigInput: ./vite#SiteShellConfigInput
+SiteShellFile: ./vite#SiteShellFile
 SiteShellIconTag: ./vite#SiteShellIconTag
 SiteShellOptions: ./vite#SiteShellOptions
 SiteShellPlugin: ./vite#SiteShellPlugin
@@ -3007,6 +3008,12 @@ export interface SiteShellConfigInput {
   } | null | undefined;
 }
 
+### ./vite#SiteShellFile
+export interface SiteShellFile {
+  readonly type: "asset" | "chunk";
+  source?: string | Uint8Array;
+}
+
 ### ./vite#SiteShellIconTag
 export interface SiteShellIconTag {
   readonly tag: "link";
@@ -3029,6 +3036,10 @@ export interface SiteShellPlugin {
   readonly name: string;
   config(config: SiteShellConfigInput): SiteShellConfig;
   transformIndexHtml(html?: string): (SiteShellTag | SiteShellIconTag)[];
+  readonly generateBundle: {
+    readonly order: "post";
+    handler(options: unknown, files: Readonly<Record<string, SiteShellFile>>): void;
+  };
 }
 
 ### ./vite#SiteShellTag

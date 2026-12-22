@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { build as viteBuild, resolveConfig, type InlineConfig, type Plugin, type Rolldown } from "vite";
+import { cspHash } from "./bar/csp.ts";
 import { applyTheme } from "./chrome.ts";
 import { iconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import type { DataStamps } from "./check/freshness.ts";
@@ -158,6 +159,18 @@ describe("siteShell in a real Vite", () => {
     expect(code).toContain("0123456");
     expect(code).toContain("1.2.3");
     expect(code).not.toContain("__BUILD__");
+  });
+
+  it("adds the hash of the theme script to the policy of a page, in the files of the build", async () => {
+    const page = (policy: string) => `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><title>t</title></head><body></body></html>`;
+    writeFileSync(join(site, "index.html"), page("script-src 'self'; style-src 'self'"));
+    await viteBuild(config({ build: { outDir: join(dir, "out") } }));
+    const html = readFileSync(join(dir, "out", "index.html"), "utf8");
+    expect(html).toContain(`content="script-src 'self' ${cspHash(themeScript("site-theme"))}; style-src 'self'"`);
+
+    writeFileSync(join(site, "index.html"), page("script-src 'self' 'unsafe-inline'"));
+    await viteBuild(config({ build: { outDir: join(dir, "out"), emptyOutDir: true } }));
+    expect(readFileSync(join(dir, "out", "index.html"), "utf8")).toContain("content=\"script-src 'self' 'unsafe-inline'\"");
   });
 
   it("sets the base and the target of a site that sets neither", async () => {
