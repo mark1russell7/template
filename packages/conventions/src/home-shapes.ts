@@ -136,7 +136,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "udpFrameLength", tokens: ["$id","(","$id","(","$id",",","$str",")","+","$big","+","(","$id","===","$num","?","$big",":","$big",")","+","$big",",","$str",")"] },
     { name: "weekdayOfDate", from: "@mark1russell7/algebra/clock", tokens: ["const","$id","=","$id","(","$id",")","return","$id","===","void","$num","?","void","$num",":","(","(","$id","+","$num",")","%","$num","+","$num",")","%","$num"] },
   ] },
-  "@mark1russell7/api-report": { version: "0.5.38", functions: [
+  "@mark1russell7/api-report": { version: "0.5.40", functions: [
     { name: "packageModel", tokens: ["const","{","$id",",","$id",",","$id","}","=","$id","(","$id",",","$id",")","return","$id","(","$id",",","$id",",","$id",")"] },
     { name: "publishedManifest", tokens: ["const","$id","=","$id",".","$id","if","(","!","$id",")","return","$id","const","$id","=","{","...","$id","}","for","(","const","$id","of","$id",")","if","(","$id","[","$id","]","!==","void","$num",")","$id","[","$id","]","=","$id","[","$id","]","return","$id"] },
   ] },
@@ -146,7 +146,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "isStoreKey", tokens: ["if","(","typeof","$id","!==","$str","||","$id",".","$id","===","$num","||","$id",".","$id",">","$num",")","return","$bool","return","$id",".","$id","(","$str",")",".","$id","(","(","$id",")","=>","$id",".","$id","(","$id",")","&&","$id","!==","$str","&&","$id","!==","$str",")"] },
     { name: "parseManifest", tokens: ["const","$id","=","$id","(","$id",")","if","(","$id","!==","void","$num",")","throw","new","$id","(","$str",",","`","${","$id","}","`",")","return","$id"] },
   ] },
-  "@mark1russell7/board": { version: "0.2.0", functions: [
+  "@mark1russell7/board": { version: "0.2.1", functions: [
     { name: "arrowsOf", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str","&&","[","$id",".","$id",",","$id",".","$id","]",".","$id","(","(","$id",")","=>","$id","(","$id",")","&&","$id",".","$id","===","$id",")",")"] },
     { name: "blockKindOf", tokens: ["for","(","const","$id","of","$id",")","for","(","const","$id","of","$id",".","$id",")","if","(","$id",".","$id","===","$id",")","return","$id"] },
     { name: "emptyBoard", tokens: ["{","$id",":","$id",",","$id",",","$id",":","[","{","$id",":","$id",",","$id",":","$str","}","]",",","$id",":","[","]","}"] },
@@ -169,10 +169,11 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "programOf", tokens: ["$id","(","$id",",","$id",",","$id","(","$id",",","(","$id",")","=>","$id",".","$id",")",")"] },
     { name: "requestPath", tokens: ["$id","(","$id",".","$id",",","$id",".","$id","(","$id",".","$id","(","$id",")",".","$id","(","(","[","$id",",","$id","]",")","=>","[","$id",",","$id","(","$id","(","$id",")",")","]",")",")",")"] },
   ] },
-  "@mark1russell7/cartography": { version: "0.2.10", functions: [
+  "@mark1russell7/cartography": { version: "0.2.12", functions: [
     { name: "atlasPages", tokens: ["const","$id","=","$id","(","$id",",","{","$id",":","$str",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}",")","return","{","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}"] },
     { name: "atlasRegionPages", tokens: ["const","$id","=","$id","(","$id",",","$id",".","$id",")","return","{","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}"] },
     { name: "attributionLines", tokens: ["$id","(","$id",".","$id",",","$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id",")",")"] },
+    { name: "frameFromData", from: "@mark1russell7/cartography/catalog", tokens: ["{","$id",":","$id",".","$id","===","$str","?","$id",":","$id","(","$id",".","$id",")",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}"] },
     { name: "grayColor", tokens: ["const","$id","=","$id",".","$id","(","$id","*","$num",")",".","$id","(","$num",")",".","$id","(","$num",",","$str",")","return","`","${","$id","}","${","$id","}","${","$id","}","`"] },
     { name: "mapMargins", tokens: ["$id","(","$id",")","return","$id","(","$id","(","$id",",","$id","(","$id",")",")",")"] },
     { name: "northArrowSvg", tokens: ["const","{","$id",",","$id",",","$id","}","=","$id","(","$id",")","return","`","${","$id","(","$id",")","}","${","$id","(","$id",")","}","${","$id","(","$id",")","}","${","$id","}","${","$id","}","${","$id","}","${","$id","}","`"] },
@@ -188,10 +189,11 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "workObjectives", tokens: ["$id",".","$id","(","(","$id",")","=>","(","{","$id",":","`","${","$id",".","$id","}","`",",","$id",":","$str",",","$id",":","`","${","$id",".","$id","}","`","}",")",")"] },
     { name: "workRecord", tokens: ["{","$id",":","$id",",","class",":","$id",",","$id",":","$id",".","$id",",","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}"] },
   ] },
-  "@mark1russell7/coeval": { version: "0.39.7", functions: [
+  "@mark1russell7/coeval": { version: "0.40.0", functions: [
     { name: "bindProgram", from: "@mark1russell7/coeval/query", tokens: ["$id","(","$str",",","(",")","=>","$id","(","$id",",","$id",",","$id",",","$str",",","$str",")",",","$id",")"] },
     { name: "capKeys", tokens: ["typeof","$id","===","$str","?","$id",".","$id","(","$str",")",":","$id",".","$id","(","$id",")"] },
     { name: "check", tokens: ["$id",".","$id","===","$bool","?","$id","(","$id",",","$id",",","$id",")",".","$id",":","$id","(","$id",",","$id",",","$id",",","void","$num",")"] },
+    { name: "checkQuery", from: "@mark1russell7/coeval/query", tokens: ["const","$id","=","$id","(","$id",",","$id",",","$id",")","return","$id",".","$id","?","{","$id",":","$bool",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}",":","$id"] },
     { name: "compilePath", tokens: ["const","$id","=","$id","(","$id",",","$num",")","return","new","$id","(","$id",",","$id",",","$id","?","void","$num",":","$id","(","$id",",","$id",")",",","$id","(","$id",",","$id",",","$id",")",",","$id",".","$id","===","$bool",")"] },
     { name: "conflictOf", from: "@mark1russell7/coeval/versions", tokens: ["$id","===","$id","?","void","$num",":","{","$id",":","$str",",","$id",",","$id","}"] },
     { name: "context", tokens: ["{","$id",":","$id",".","$id","??","null",",","$id",":","$id",".","$id","??","{","}",",","$id",":","$id",".","$id","??","null",",","$id",":","$id",".","$id","??","null",",","$id",":","$id",".","$id","??","[","]","}"] },
@@ -207,6 +209,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "historyOf", from: "@mark1russell7/coeval/versions", tokens: ["{","$id",":","[","]",",","$id",":","$id",",","$id",":","[","]",",","$id",":","$id",",","$id",":","$id",".","$id","(","$num",",","$id",".","$id","(","$id",")",")","}"] },
     { name: "isAlias", tokens: ["$id","!==","void","$num","&&","$id",".","$id","===","$str","&&","$id",".","$id","(","$id",".","$id",")"] },
     { name: "isCellOf", from: "@mark1russell7/coeval/query", tokens: ["if","(","$id","===","$str",")","return","$id","(","$id",")","!==","void","$num","if","(","$id","===","$str",")","return","typeof","$id","===","$str","return","typeof","$id","===","$str","&&","(","$id","!==","$str","||","$id",".","$id","===","$num","&&","$id","(","$id",")","!==","void","$num",")"] },
+    { name: "isCheckpointVersion", from: "@mark1russell7/coeval/versions", tokens: ["$id",".","$id","(","$id",")","&&","$id",">=","$num","&&","$id",".","$id","(","$id",")","&&","$id",">=","$num","&&","$id","%","$id","===","$num"] },
     { name: "isKey", tokens: ["typeof","$id","===","$str","||","typeof","$id","===","$str","&&","$id",".","$id","(","$id",")","&&","$id",">=","$num"] },
     { name: "isNamespace", tokens: ["$id","!==","void","$num","&&","!","$id","(","$id",")","&&","!","$id","(","$id",")","&&","$id",".","$id","(","$id",",","$str",")"] },
     { name: "isStackOverflow", tokens: ["try","{","return","(","$id","instanceof","$id","||","$id","instanceof","$id",")","&&","$id",".","$id",".","$id","(","$str",")","}","catch","{","return","$bool","}"] },
@@ -216,19 +219,22 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "kindOf", tokens: ["$id",".","$id","===","$str","?","$str",":","$id",".","$id","===","$str","?","$str",":","$id",".","$id","(","$id",".","$id",")"] },
     { name: "markSaved", from: "@mark1russell7/coeval/versions", tokens: ["{","...","$id",",","$id",":","$id",",","$id",":","$id",",","$id",":","void","$num",",","$id",":","void","$num","}"] },
     { name: "narrow", tokens: ["if","(","$id","===","$id","||","$id",".","$id","===","$id",".","$id",")","return","$id","const","$id","=","$id","(","$id",".","$id",",","$id",".","$id",")","return","$id","===","$id",".","$id","?","$id",":","{","...","$id",",","$id","}"] },
+    { name: "nearestCheckpoint", from: "@mark1russell7/coeval/versions", tokens: ["let","$id","for","(","const","$id","of","$id",")","if","(","$id",".","$id","(","$id",".","$id",")","&&","$id",".","$id",">=","$num","&&","$id",".","$id","<=","$id","&&","$id",".","$id",">","(","$id","?.","$id","??","$num",")",")","$id","=","$id","return","$id"] },
     { name: "nodeAt", tokens: ["let","$id","=","$id",".","$id","(","$id",")","if","(","$id","===","void","$num",")","{","$id","=","{","}","$id",".","$id","(","$id",",","$id",")","}","return","$id"] },
     { name: "nodeLayers", tokens: ["const","$id","=","[","]","for","(","const","[","$id",",","$id","]","of","$id","(","$id",",","$id",")",")","{","while","(","$id",".","$id","<=","$id",")","$id",".","$id","(","[","]",")","$id","[","$id","]","?.","$id","(","$id",")","}","return","$id"] },
     { name: "parsePipeline", from: "@mark1russell7/coeval/query", tokens: ["$id","(","$id",",","(","$id",")","=>","new","$id","(","$id","(","$id",")",",","$id",")",".","$id","(",")",")"] },
+    { name: "parseSql", from: "@mark1russell7/coeval/query", tokens: ["$id","(","$id",",","(","$id",")","=>","$id","(","$id","(","$id",")",",","$id",")",")"] },
     { name: "placed", tokens: ["if","(","$id",".","$id","||","$id",".","$id",".","$id","!==","void","$num",")","return","$id","return","{","$id",":","$bool",",","$id",":","{","...","$id",".","$id",",","$id","}","}"] },
     { name: "print", tokens: ["const","$id","=","$id","(","$id",")","try","{","return","$id","(","$id",",","$id",",","[","]",")","}","catch","(","$id",")","{","if","(","$id","(","$id",")",")","return","$id","(","$str",",","$str",",","{","$id",":","$id","}",")","throw","$id","}"] },
     { name: "printReads", tokens: ["const","$id","=","new","$id","(",")","return","{","$id",":","$id",".","$id","(","(","$id",")","=>","$id",".","$id","?","$id","(","$id",".","$id",",","$id",",","$id",")",":","void","$num",")",",","$id","}"] },
+    { name: "readCheckpoint", from: "@mark1russell7/coeval/versions", tokens: ["const","$id","=","$id","(","$id",",","$id",",","$id",")","return","$id",".","$id",">","$num","?","$id","(","$id",")",":","$id","(","$id",")"] },
     { name: "readVersion", from: "@mark1russell7/coeval/versions", tokens: ["const","$id","=","$id","(","$id",",","$id",")","return","$id",".","$id",">","$num","?","$id","(","$id",")",":","$id","(","$id",")"] },
+    { name: "rebaseOf", from: "@mark1russell7/coeval/versions", tokens: ["if","(","$id",".","$id","===","$id",".","$id",")","return","void","$num","return","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id","(","$id",",","$id",".","$id",",","$id",".","$id",")","}"] },
     { name: "reference", tokens: ["$id","(","$id",",","$id",",","$id",",","$id",",","void","$num",",","void","$num",")"] },
     { name: "resolveCompiled", tokens: ["$id","instanceof","$id","?","$id",".","$id","(","$id",",","$id",")",":","$id",".","$id","(","$id",",","$id",".","$id",")"] },
     { name: "sameValue", tokens: ["$id","(","$id",",","$id",",","$id","===","void","$num","?","$id",":","(","$id",",","$id",")","=>","$id","(","$id",",","$id",")","??","$id","(","$id",",","$id",")",")"] },
     { name: "sqliteCellOf", from: "@mark1russell7/coeval/query", tokens: ["if","(","!","$id","(","$id",",","$id",")",")","return","null","return","typeof","$id","===","$str","?","$id","(","$id",")",":","$id"] },
     { name: "stepRank", tokens: ["const","$id","=","$id",".","$id",".","$id","(","$id",")","if","(","$id","<","$num",")","throw","new","$id","(","`","${","$id","(","$id",")","}","${","$id",".","$id",".","$id","(","$str",")","}","`",")","return","$id"] },
-    { name: "tablesOfQuery", from: "@mark1russell7/coeval/query", tokens: ["[","...","new","$id","(","[","$id",".","$id",",","...","$id",".","$id","??","[","]","]",".","$id","(","(","$id",")","=>","$id",".","$id",")",")","]"] },
     { name: "treeNodeEvaluator", tokens: ["const","$id","=","$id",".","$id","return","$id","===","void","$num","?","$id","[","$str","]",":","(","$id",")","=>","$id","(","$id",",","$id",")"] },
     { name: "typeName", tokens: ["if","(","typeof","$id","===","$str",")","return","$id","return","$id","(","$id",")","?.","$id","(","$str",")","??","$str"] },
     { name: "typePath", tokens: ["if","(","typeof","$id","===","$str",")","return","[","$id","]","if","(","$id",".","$id","(","$id",")",")","return","$id","const","$id","=","$id",".","$id",".","$id","(","$num",")","return","$id",".","$id","(","$id",")","?","$id",":","void","$num"] },
@@ -236,7 +242,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "typed", tokens: ["{","$id",",","$id",",","...","$id",".","$id","===","void","$num","?","{","}",":","{","$id",":","$id",".","$id","}",",","...","$id",".","$id","===","void","$num","?","{","}",":","{","$id",":","$id",".","$id","}","}"] },
     { name: "worldThing", tokens: ["let","$id","=","$id",".","$id","(","$id",")","if","(","$id","===","void","$num",")","{","$id","=","$id","(","$id",".","$id",")","$id",".","$id","(","$id",",","$id",")","}","return","$id"] },
   ] },
-  "@mark1russell7/collections": { version: "0.12.6", functions: [
+  "@mark1russell7/collections": { version: "0.12.7", functions: [
     { name: "arrayList", tokens: ["if","(","$id","&&","$id",".","$id","in","$id",")","{","const","$id","=","new","$id","(",")","$id",".","$id","(","$id",")","return","$id","}","return","new","$id","(","$id",")"] },
     { name: "at", from: "@mark1russell7/collections/summary-tree", tokens: ["const","$id","=","$id","(","$id",",","$id","(","$id",".","$id",")",")","return","$id","===","-","$num","?","void","$num",":","$id","(","$id",".","$id",",","$id",")"] },
     { name: "average", tokens: ["const","$id","=","$id","(","$id",")","return","$id",".","$id","===","$num","?","void","$num",":","$id","(","$id",")"] },
@@ -321,7 +327,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "ttlCache", tokens: ["new","$id","(","$id",",","$id","?.","$id",",","$id","?.","$id",",","$id","?.","$id",")"] },
     { name: "window", tokens: ["const","$id","=","[","]","for","(","const","$id","of","$id",")","{","$id",".","$id","(","$id",")","if","(","$id",".","$id",">","$id",")","$id",".","$id","(",")","if","(","$id",".","$id","===","$id",")","yield","[","...","$id","]","}"] },
   ] },
-  "@mark1russell7/conventions": { version: "0.68.4", functions: [
+  "@mark1russell7/conventions": { version: "0.70.1", functions: [
     { name: "blockHash", tokens: ["$id","(","$str",")",".","$id","(","`","${","$id",".","$id","(","$str",")","}","`",")",".","$id","(","$str",")"] },
     { name: "calledJobs", tokens: ["const","$id","=","{","}","for","(","const","$id","of","$id",")","{","const","$id","=","$re",".","$id","(","$id",")","if","(","$id",")","$id","[","$id","[","$num","]","??","$str","]","=","$id","(","$id","[","$num","]",")","}","return","$id"] },
     { name: "callsSharedCi", tokens: ["$id","(","$id",",","$id",")",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$id",")",")"] },
@@ -387,7 +393,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "siteViewPreferences", tokens: ["if","(","$id","===","$str",")","throw","new","$id","(","$str",")","return","{","$id",",","...","$id","}"] },
     { name: "windowOptions", tokens: ["{","$id",":","$num",",","$id",":","$num",",","$id",":","$bool",",","...","$id",",","$id",":","{","$id",",","...","$id","}","}"] },
   ] },
-  "@mark1russell7/electrical": { version: "0.4.12", functions: [
+  "@mark1russell7/electrical": { version: "0.4.13", functions: [
     { name: "electricalAddOn", from: "@mark1russell7/electrical/add-on", tokens: ["{","$id",":","$id",",","$id",":","$id",",","$id",":","$id",",","$id",":","$id",",","$id",":","(","$id",",","$id",")","=>","$id","(","$id",",","$id",",","$id",")",",","$id",":","$id",",","$id",":","$id","}"] },
     { name: "electricalAddOnMarks", from: "@mark1russell7/electrical/marks", tokens: ["{","$id",":","$id",",","$id",":","(","$id",",","$id",")","=>","$id","(","$id",",","$id",",","$id",")","}"] },
     { name: "evaluateCircuit", tokens: ["$id","(","$id",",","{","$id",":","$id",",","$id",":","$id","(","$str",",","$id",")",",","$id",":","[","$id",",","$id",",","$id","]",",","$id",":","$id","(","$id",")","}",")"] },
@@ -431,12 +437,12 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "usStateBox", tokens: ["const","$id","=","$id","(","$id",")","return","$id","===","void","$num","?","void","$num",":","$id",".","$id","(","$id",".","$id",")"] },
     { name: "usStatesNear", tokens: ["$id",".","$id","(","(","$id",")","=>","{","const","$id","=","$id",".","$id","(","$id",".","$id",")","return","$id","!==","void","$num","&&","$id","(","$id","(","$id",",","$id",")",",","$id",")","}",")"] },
   ] },
-  "@mark1russell7/guidebook": { version: "0.18.0", functions: [
+  "@mark1russell7/guidebook": { version: "0.20.0", functions: [
     { name: "gate", tokens: ["$id","(","[","...","$id","(","$id",",","$id",")",",","...","$id","(","$id",",","$id",",","$id",")","]",")"] },
     { name: "layerOf", tokens: ["$id",".","$id","===","$str","?","$id","[","$id",".","$id","]",".","$id",":","$str"] },
     { name: "resultOf", tokens: ["{","$id",":","$id",".","$id","(","(","$id",")","=>","$id",".","$id","!==","$str",")",",","$id","}"] },
   ] },
-  "@mark1russell7/guidebook-library": { version: "0.17.0", functions: [
+  "@mark1russell7/guidebook-library": { version: "0.19.0", functions: [
     { name: "fitAgrees", tokens: ["const","$id","=","$id","(","$id",",","$id",".","$id",",","{","...","$id",",","$id",":","$id",".","$id","}",")","return","$id","!==","void","$num","&&","$id",".","$id",">=","$id",".","$id","&&","$id",".","$id","<=","$id",".","$id"] },
     { name: "keepChance", tokens: ["if","(","!","(","$id",">=","$num","&&","$id","<=","$num",")","||","!","(","$id",">=","$num",")",")","throw","new","$id","(","`","${","$id","}","${","$id","}","`",")","return","(","$num","-","$id",")","**","(","$id","/","$num",")"] },
   ] },
@@ -712,7 +718,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "watchEventLoop", from: "@mark1russell7/lag/node", tokens: ["if","(","$id","===","$id",")","return","$id","(","$id",",","$id",")","return","$id","(","$id",",","$id",")"] },
     { name: "withEventContext", tokens: ["{","$id",":","(","$id",",","$id",",","...","$id",")","=>","$id",".","$id","(","$id",",","{","...","$id","(",")",",","...","$id","}",",","...","$id",")","}"] },
   ] },
-  "@mark1russell7/lag-hud": { version: "0.4.0", functions: [
+  "@mark1russell7/lag-hud": { version: "0.4.1", functions: [
     { name: "lagHudText", tokens: ["const","$id","=","$id",".","$id","(",")","return","[","$id",",","...","$id",".","$id","===","$num","?","[","$str","]",":","$id",".","$id","(","$id",")","]",".","$id","(","$str",")"] },
   ] },
   "@mark1russell7/layout-contract": { version: "0.12.1", functions: [
@@ -829,15 +835,18 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "relationId", tokens: ["const","[","$id",",","$id","]","=","$id","&&","$id","<","$id","?","[","$id",",","$id","]",":","[","$id",",","$id","]","return","`","${","$id","}","${","$id","(","`","${","$id","}","${","$id","}","`",")","}","`"] },
     { name: "seriesSpan", tokens: ["(","{","$id",":","{","$id",":","$id",",","$id",":","$bool","}",",","$id",":","{","$id",":","$id","(","$id",")",",","$id",":","$bool","}","}",")"] },
   ] },
-  "@mark1russell7/optional": { version: "1.7.0", functions: [
+  "@mark1russell7/optional": { version: "1.8.0", functions: [
+    { name: "decodeAbsentOr", from: "@mark1russell7/optional/read", tokens: ["(","$id",")","=>","(","$id","===","$id","?","$id","(","$id",")",":","$id","(","$id",")",")"] },
     { name: "decodeOneOf", from: "@mark1russell7/optional/read", tokens: ["const","$id","=","new","$id","(","$id",")","return","(","$id",")","=>","(","typeof","$id","===","$str","&&","$id",".","$id","(","$id",")","?","$id","(","$id",")",":","$id","(","{","$id",":","[","]",",","$id",",","$id",":","$id","(","$id",")","}",")",")"] },
     { name: "decodeOptional", from: "@mark1russell7/optional/read", tokens: ["(","$id",")","=>","(","$id","===","$id","||","$id","===","null","?","$id","(","$id",")",":","$id","(","$id",")",")"] },
+    { name: "decodePattern", from: "@mark1russell7/optional/read", tokens: ["const","$id","=","new","$id","(","$id",",","$str",")","return","(","$id",")","=>","(","typeof","$id","===","$str","&&","$id",".","$id","(","$id",")","?","$id","(","$id",")",":","$id","(","$id","(","[","]",",","$id",",","$id",")",")",")"] },
     { name: "decoderOf", from: "@mark1russell7/optional/read", tokens: ["(","$id",")","=>","{","const","$id","=","$id","(","$id",")","return","$id","===","$id","?","$id","(","{","$id",":","[","]",",","$id",",","$id",":","$id","(","$id",")","}",")",":","$id","(","$id",")","}"] },
     { name: "fieldOf", from: "@mark1russell7/optional/read", tokens: ["$id","(","$id",")","&&","$id",".","$id","(","$id",",","$id",")","?","$id","[","$id","]",":","$id"] },
     { name: "fromNullable", tokens: ["(","$id","===","null","||","$id","===","$id","?","$id",":","$id","(","$id",")",")"] },
     { name: "fromOptional", tokens: ["(","$id","(","$id",")","?","$id","(","$id",".","$id",")",":","$id","(","$id",")",")"] },
     { name: "isPlainObject", from: "@mark1russell7/optional/read", tokens: ["if","(","!","$id","(","$id",")",")","return","$bool","const","$id","=","$id",".","$id","(","$id",")","return","$id","===","$id",".","$id","||","$id","===","null"] },
     { name: "isRecord", from: "@mark1russell7/optional/read", tokens: ["typeof","$id","===","$str","&&","$id","!==","null","&&","!","$id",".","$id","(","$id",")"] },
+    { name: "jsonDecoder", from: "@mark1russell7/optional/read", tokens: ["const","$id","=","$id",".","$id","??","$id","return","(","$id",")","=>","{","const","$id","=","$id","(","$id",",","[","]",",","$num",",","$id",")","return","$id","===","$id","?","$id","(","$id",")",":","$id","(","$id",")","}"] },
     { name: "kindOf", from: "@mark1russell7/optional/read", tokens: ["if","(","$id","===","null",")","return","$str","return","$id",".","$id","(","$id",")","?","$str",":","typeof","$id"] },
     { name: "map", tokens: ["(","$id","(","$id",")","?","$id","(","$id","(","$id",".","$id",")",")",":","$id",")"] },
     { name: "readArray", from: "@mark1russell7/optional/read", tokens: ["if","(","!","$id",".","$id","(","$id",")",")","return","$id","const","$id","=","[","]","for","(","const","$id","of","$id",")","{","const","$id","=","$id","(","$id",")","if","(","$id","!==","$id",")","$id",".","$id","(","$id",")","}","return","$id"] },
@@ -845,33 +854,48 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "tryCatch", tokens: ["try","{","return","$id","(","$id","(",")",")","}","catch","(","$id",")","{","return","$id","(","$id","===","$id","?","$id",":","$id","(","$id",")",")","}"] },
     { name: "tryCatchAsync", tokens: ["try","{","return","$id","(","await","$id","(",")",")","}","catch","(","$id",")","{","return","$id","(","$id","===","$id","?","$id",":","$id","(","$id",")",")","}"] },
   ] },
-  "@mark1russell7/otel-sink": { version: "0.4.16", functions: [
+  "@mark1russell7/otel-sink": { version: "0.4.21", functions: [
     { name: "attributesOf", tokens: ["$id",".","$id","(","$id",".","$id","(","(","{","$id",",","$id","}",")","=>","[","$id",",","$id","(","$id",")","]",")",")"] },
-    { name: "labelPaths", tokens: ["$id","(","$id",",","$id",")",".","$id","(","(","$id",")","=>","`","${","$id","}","`",")"] },
+    { name: "enduserProblems", tokens: ["$id","===","$id","||","(","$id","!==","$str","&&","$id",".","$id","<=","$id",")","?","[","]",":","[","`","${","$id","}","`","]"] },
+    { name: "errorWindowOf", tokens: ["(","{","...","$id","(","$id",",","$id",")",",","...","$id","(","new","$id","(","$id","??","$str",",","$str",")",".","$id",")","}",")"] },
     { name: "lastShapeRun", tokens: ["const","$id","=","$id",".","$id","(","$str",")",".","$id","(",")","return","$id","===","$id","||","$id","[","$str","]","===","null","?","null",":","$id","(","$id","[","$str","]",")"] },
-    { name: "nameWindowProblems", tokens: ["[","...","$id","(","$id",")",",","...","(","$id",".","$id","(","$id",".","$id",")","?","[","]",":","[","`","${","$id",".","$id","(","$str",")","}","`","]",")","]"] },
+    { name: "logPageWindowProblems", tokens: ["[","...","$id","(","$id",")",",","...","(","$id",".","$id","===","$id","||","$id","(","$id",".","$id",")","!==","$id","?","[","]",":","[","$str","]",")","]"] },
     { name: "pointWindowOf", tokens: ["(","{","...","$id","(","$id",",","$id",")",",","$id",":","new","$id","(","$id","??","$str",",","$str",")",".","$id",".","$id","(","$str",")","??","$str","}",")"] },
     { name: "pointWindowProblems", tokens: ["[","...","$id","(","$id",")",",","...","$id","(","$id",".","$id",",","$str",")","]"] },
     { name: "profileRuleOf", tokens: ["$id",".","$id","??","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id","(","$num",",","$id",".","$id","(","$id",".","$id",",","$id","-","$id","(","$id",")",")",")","}"] },
     { name: "sloOf", tokens: ["const","$id","=","$id",".","$id","(","$id",")","if","(","!","$id",".","$id","(","$id",")",")","throw","new","$id","(","$str",")","return","$id"] },
     { name: "slowest", tokens: ["$id","(","$id",",","(",")","=>","$id","(","$id",",","$id",".","$id","(","`","${","$id","}","${","$id","(","$id",")","}","`",")",".","$id","(","$id","(","$id",")",",","...","$id","(","$id",")",",","$id",".","$id",")",")",")"] },
     { name: "traceSearch", tokens: ["$id","(","$id",",","(",")","=>","$id","(","$id",",","$id","(","$id",",","$id",")",")",")"] },
-    { name: "traceShapeLosses", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id",".","$id","===","$str",")"] },
+    { name: "traceShapeBreaks", tokens: ["$id","(","$id",",","$id",",","$id",",","(","$id",",","$id",",","$id",")","=>","$id","===","null","||","$id","(","$id",",","$id",",","$id",")",")"] },
+    { name: "traceShapeGains", tokens: ["$id","(","$id",",","$id",",","$id",",","(","$id",",","$id",",","$id",")","=>","$id","!==","null","&&","$id","(","$id",",","$id",",","$id",")",")"] },
+    { name: "traceShapeLosses", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id",".","$id","===","$str","||","$id",".","$id",")"] },
     { name: "traceShapeReadings", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","(","(","$id",")","=>","(","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","(","$id",")","}",")",")",")"] },
+    { name: "traceWalk", tokens: ["const","$id","=","$id","(","$id",")","return","{","$id",":","`","${","$id",".","$id","}","`",",","$id",":","$id",".","$id","}"] },
+    { name: "traceqlLeaves", tokens: ["(","$id",".","$id","===","$str","?","[","$id",".","$id","]",":","[","...","$id","(","$id",".","$id",")",",","...","$id","(","$id",".","$id",")","]",")"] },
+    { name: "traceqlText", tokens: ["$id","(","$id",".","$id",")","+","(","$id",".","$id",".","$id","===","$num","?","$str",":","`","${","$id",".","$id",".","$id","(","$id",")",".","$id","(","$str",")","}","`",")"] },
   ] },
-  "@mark1russell7/otel-sink-ui": { version: "0.1.7", functions: [
+  "@mark1russell7/otel-sink-ui": { version: "0.1.12", functions: [
     { name: "attributeEntries", tokens: ["$id",".","$id","(","$id",")",".","$id","(","(","[","$id","]",",","[","$id","]",")","=>","$id",".","$id","(","$id",")",")",".","$id","(","(","[","$id",",","$id","]",")","=>","[","$id",",","$id","(","$id",")","]",")"] },
     { name: "attributeText", tokens: ["(","typeof","$id","===","$str","?","$id",":","(","$id",".","$id","(","$id",")","??","$id","(","$id",")",")",")"] },
+    { name: "countText", tokens: ["if","(","$id","===","null",")","return","$str","if","(","$id",".","$id","===","$str",")","return","`","${","$id",".","$id",".","$id","}","${","$id",".","$id",".","$id",">=","$id","?","`","${","$id","}","`",":","$str","}","`","return","$id","(","$id",")"] },
     { name: "eventPlace", tokens: ["if","(","!","(","$id",".","$id",">","$num",")","||","!","$id",".","$id","(","$id",")",")","return","$num","return","$id",".","$id","(","$num",",","$id",".","$id","(","$num",",","(","$id","-","$id",".","$id",")","/","$id",".","$id",")",")"] },
     { name: "histogramQueries", tokens: ["[","{","$id",":","$str",",","$id",":","`","${","$id","(","$id",",","$str",")","}","`","}",",","{","$id",":","$str",",","$id",":","`","${","$id","(","$id",",","$str",")","}","`","}","]"] },
+    { name: "labelNameOf", tokens: ["const","$id","=","$id",".","$id","(","$str",",","$str",")","return","$id",".","$id","(","$id",")","&&","!","$id",".","$id","(","$id",")","?","$id",":","$id"] },
+    { name: "labelOf", from: "@mark1russell7/otel-sink-ui/catalog", tokens: ["try","{","const","$id","=","$id","(","$id",")","?","$id","[","$str","]",":","$id","return","typeof","$id","===","$str","&&","$id","!==","$str","?","$id",":","$id","[","$id","]","}","catch","{","return","$id","[","$id","]","}"] },
+    { name: "labelOf", from: "@mark1russell7/otel-sink-ui/catalog", tokens: ["(","$id",".","$id","(","$id",",","$id",")","?","(","$id","[","$id","]","??","$str",")",":","$str",")"] },
     { name: "levelOf", tokens: ["$id","===","null","||","!","$id",".","$id","(","$id",")","||","$id","<","$num","||","$id",">","$num","?","$id",":","$id","[","$id",".","$id","(","(","$id","-","$num",")","/","$num",")","]"] },
     { name: "metricDetail", tokens: ["[","`","${","$id",".","$id","}","`",",","...","(","$id",".","$id",".","$id","===","$num","?","[","]",":","[","$id",".","$id",".","$id","(","$str",")","]",")","]",".","$id","(","$str",")"] },
     { name: "metricNameParams", tokens: ["(","{","of",":","$str",",","$id",":","$id",".","$id","(","$id",".","$id",")",",","$id",":","$id",".","$id","(","$id",".","$id",")",",","$id",":","$id",",","...","(","$id","===","$str","?","{","}",":","{","$id","}",")","}",")"] },
     { name: "metricOfQuery", tokens: ["const","$id","=","$id",".","$id","(",")","return","$id",".","$id","(","(","$id",")","=>","$id","(","$id",".","$id",")","===","$id",")","?.","$id"] },
+    { name: "notAfter", tokens: ["$id",".","$id","<=","$id","?","$id",":","{","$id",":","$id",".","$id","-","(","$id",".","$id","-","$id",")",",","$id",":","$id","}"] },
+    { name: "personChoices", tokens: ["[","...","new","$id","(","[","...","$id",",","...","$id",".","$id","(","(","$id",")","=>","$id",".","$id",")","]",")","]",".","$id","(","(","$id",")","=>","$id","!==","$str",")",".","$id","(",")"] },
+    { name: "personText", tokens: ["$id",".","$id","===","$num","?","$str",":","$id",".","$id","===","$num","?","(","$id","[","$num","]","??","$str",")",":","`","${","$id","[","$num","]","??","$str","}","${","$id","(","$id",".","$id","-","$num",")","}","`"] },
     { name: "positionOf", tokens: ["const","$id","=","$id","(","$id",")","?","$id","(","$id",",","$str",")",":","$id","return","$id","!==","$id","&&","$id",".","$id","(","$id",")","&&","$id",">=","$num","?","$id",":","$id"] },
     { name: "problemOf", tokens: ["const","$id","=","$id","(","$id",")","?","$id","(","$id",",","$str",",","$id",")",":","$id","if","(","$id","!==","$id","&&","$id",".","$id",">","$num",")","return","$id",".","$id","(","$str",")","return","$id","instanceof","$id","?","$id",".","$id",":","$id","(","$id",")"] },
     { name: "promqlSeriesName", tokens: ["const","{","$id",":","$id",",","...","$id","}","=","$id","if","(","$id","===","$id",")","return","$id","(","$id",")","return","$id",".","$id","(","$id",")",".","$id","===","$num","?","$id",":","`","${","$id","}","${","$id","(","$id",")","}","`"] },
+    { name: "queryLogPage", tokens: ["$id","(","$id",",","{","$id",":","$str",",","$id",":","$str",",","$id",":","$str",",","$id",":","$id",",","$id",":","$id",",","$id",":","$id","(","$id",")",",","$id","}",")"] },
     { name: "rangeOf", tokens: ["const","$id","=","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$id",")","??","$id","[","$num","]","return","{","$id",":","$id","-","(","$id","?.","$id","??","$num","*","$id",")",",","$id",":","$id","}"] },
+    { name: "rangeText", tokens: ["`","${","$id","(","$id",".","$id",")","}","${","$id","(","$id",".","$id",")","}","`"] },
     { name: "readLogql", tokens: ["const","$id","=","$id","(","$id",",","$str",")","if","(","$id","===","$str",")","return","$id","(","$id",")","if","(","$id","===","$str",")","return","$id","(","$id",")","return","$id"] },
     { name: "readLogqlLogs", tokens: ["(","{","$id",":","$str",",","$id",":","$id","(","$id","(","$id",",","$str",")",")","}",")"] },
     { name: "readMetricNames", tokens: ["$id","(","$id",",","$id",")","??","$id","(","$id",",","$str",",","$id",")","??","[","]"] },
@@ -880,15 +904,21 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "readSeries", tokens: ["(","{","$id",":","$str",",","$id",":","$id","(","$id",",","$str",")","??","$num",",","$id",":","$id","(","$id","(","$id",",","$str",")",",","$id",")",",","$id",":","$id","(","$id",",","$str",")","===","$bool","}",")"] },
     { name: "readShapeRecord", tokens: ["(","{","$id",":","$id","(","$id",",","$str",")","??","$num",",","$id",":","$id","(","$id",",","$str",")","??","null",",","$id",":","$id","(","$id",",","$str",",","$id",")","??","[","]","}",")"] },
     { name: "sampleServices", tokens: ["$id",".","$id","(","(","$id",",","$id",")","=>","(","{","$id",",","$id",":","$num","-","$id","*","$num",",","$id",":","$num","+","$id","*","$num","}",")",")"] },
+    { name: "sampleTraces", tokens: ["$id",".","$id","(","{","$id",":","$id","}",",","(","$id",",","$id",")","=>","$id","(","$id","(","$id",",","$id",")",")",")"] },
     { name: "scopeText", tokens: ["(","$id",".","$id","===","null","||","$id",".","$id","===","$str","?","$id",".","$id",":","`","${","$id",".","$id","}","${","$id",".","$id","}","`",")"] },
+    { name: "selectedEntries", tokens: ["$id",".","$id","(","$id",")",".","$id","(","(","[","$id",",","$id","]",")","=>","[","$id",",","$id","===","null","?","$str",":","$id","===","$str","&&","typeof","$id","===","$str","?","$id","(","$id","/","$num",")",":","$id","(","$id",")","]",")"] },
     { name: "seriesName", tokens: ["`","${","$id",".","$id","(","$id",")",".","$id","(",")",".","$id","(","(","$id",")","=>","`","${","$id","}","${","$id",".","$id","(","$id","[","$id","]",")","}","`",")",".","$id","(","$str",")","}","`"] },
     { name: "serviceParams", tokens: ["(","{","$id",":","$id",".","$id","(","$id",".","$id",")",",","$id",":","$id",".","$id","(","$id",".","$id",")",",","$id",":","$num","}",")"] },
-    { name: "shapeLosses", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str",")"] },
     { name: "shapeValueText", tokens: ["if","(","$id","===","null",")","return","$str","if","(","$id","===","$str",")","return","`","${","(","$id","*","$num",")",".","$id","(","$num",")","}","`","return","$id",".","$id","(","$id",")","?","$id","(","$id",")",":","$id",".","$id","(","$num",")"] },
+    { name: "shiftRange", tokens: ["const","$id","=","$id","*","$id",".","$id","(","(","$id",".","$id","-","$id",".","$id",")","/","$num",")","return","$id","(","{","$id",":","$id",".","$id","+","$id",",","$id",":","$id",".","$id","+","$id","}",",","$id",")"] },
     { name: "shortId", tokens: ["(","$id",".","$id",">","$num","?","`","${","$id",".","$id","(","$num",",","$num",")","}","`",":","$id",")"] },
+    { name: "spanPerson", tokens: ["const","of","=","(","$id",")","=>","(","typeof","$id","===","$str","&&","$id","!==","$str","?","$id",":","$id",")","return","of","(","$id",".","$id","[","$str","]",")","??","of","(","$id",".","$id","?.","[","$str","]",")"] },
+    { name: "startOf", from: "@mark1russell7/otel-sink-ui/catalog", tokens: ["try","{","return","$id","(","$id",",","$id",")","}","catch","{","return","{","$id",":","{","}",",","$id",":","[","{","$id",":","$str",",","$id",":","$str","}","]","}","}"] },
+    { name: "tailKey", tokens: ["$id",".","$id","(","[","$id",".","$id",",","$id",".","$id",",","$id",".","$id",",","$id",".","$id",",","$id",".","$id",",","$id",".","$id","]",")"] },
+    { name: "traceqlCountText", tokens: ["const","$id","=","$id",".","$id",".","$id","return","`","${","$id","}","${","$id","===","$num","?","$str",":","$str","}","${","$id",">=","$id","?","`","${","$id","}","`",":","$str","}","`"] },
     { name: "valueText", tokens: ["(","$id",".","$id","(","$id",")","?","$id","(","$id",")",":","$id","(","$id","(","$id",".","$id","(","$num",")",")",")",")"] },
   ] },
-  "@mark1russell7/otel-ts": { version: "0.16.9", functions: [
+  "@mark1russell7/otel-ts": { version: "0.18.0", functions: [
     { name: "captureLink", from: "@mark1russell7/otel-ts/spans", tokens: ["const","$id","=","$id",".","$id","(","$id",")","return","$id","&&","$id","(","$id",")","?","$id","(","$id",")",":","$id"] },
     { name: "collectReadings", from: "@mark1russell7/otel-ts/pull", tokens: ["const","$id","=","await","$id",".","$id","(",")","return","{","$id",":","$id","(","$id",".","$id",",","$id",",","$id",")",",","$id",":","$id",".","$id",".","$id","}"] },
     { name: "contextOwner", from: "@mark1russell7/otel-ts/context", tokens: ["const","$id","=","$id","[","$id","]","if","(","$id","!==","$id",")","return","$id","const","$id","=","$id","[","$id","]","return","$id",".","$id","(","(","$id",")","=>","$id","?.","[","$id","]","!==","$id",")","?","$id",":","$id"] },
@@ -979,7 +1009,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "sub", tokens: ["$id","(","$id",".","$id","*","$id",".","$id","-","$id",".","$id","*","$id",".","$id",",","$id",".","$id","*","$id",".","$id",")"] },
     { name: "toString", tokens: ["$id",".","$id","===","$big","?","`","${","$id",".","$id","}","`",":","`","${","$id",".","$id","}","${","$id",".","$id","}","`"] },
   ] },
-  "@mark1russell7/render-dsl": { version: "0.7.1", functions: [
+  "@mark1russell7/render-dsl": { version: "0.7.2", functions: [
     { name: "app", tokens: ["$id","(","$id",",","$id",")","??","{","$id",":","[","$str",",","...","$id",".","$id","(","$str",")","]",",","$id",":","$id",".","$id","(","$id",")","}"] },
     { name: "checkExpr", tokens: ["if","(","!","$id","(","$id",")",")","return","[","{","$id",":","$str",",","$id",":","[","]",",","$id",":","$str","}","]","return","$id","(","$id",",","$id",",","$id",")"] },
     { name: "evaluateIn", tokens: ["const","$id","=","$id","(","$id",")","(","$id",")",".","$id","(","$id","(","{","$id","}",")",")","if","(","$id",".","$id",")","return","$id","(","$id",".","$id",")","$id","?.","$id","(","...","$id","(","$id",",","$id",".","$id",")",")","return","$id"] },
@@ -991,16 +1021,17 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "record", tokens: ["(","{","$id",":","$str",",","$id",":","$id",".","$id","(","$id",".","$id","(","$id",")",".","$id","(","(","[","$id",",","$id","]",")","=>","[","$id",",","$id","(","$id",")","]",")",")","}",")"] },
     { name: "ref", tokens: ["(","{","$id",":","$str",",","$id",":","[","$str",",","...","$id","]","}",")"] },
   ] },
-  "@mark1russell7/render-node": { version: "0.7.2", functions: [
+  "@mark1russell7/render-node": { version: "0.7.3", functions: [
     { name: "addNode", tokens: ["const","$id","=","$id","(","$id",")","const","$id","=","$id","(","$id",",","$id","(","$id",",","$id",")",",","$id",")","$id","(","$id",",","$id",")","$id","(","$id",")","return","$id",".","$id"] },
     { name: "defaultSplash", tokens: ["const","$id","=","$id",".","$id","if","(","$id","(","$id",")","?","$id","(","$id",")","&&","$id","(","$id",".","$id",",","$id",".","$id",")",":","!","$id","(","$id",")",")","return","$bool","$id",".","$id","=","$id","return","$bool"] },
     { name: "expandNode", tokens: ["const","$id","=","$id","(","$id",")","if","(","$id",".","$id",">","$num",")","$id","(","$id",",","$id",")","else","$id","(","$id",",","$id",")","$id","(","$id",")"] },
     { name: "fillMany", tokens: ["$id","(","$id",",","(",")","=>","{","for","(","const","[","$id",",","$id","]","of","$id",")","$id","(","$id",",","$id",",","$id",")","}",")"] },
     { name: "isPlainObject", tokens: ["if","(","$id","===","null","||","typeof","$id","!==","$str",")","return","$bool","const","$id","=","$id",".","$id","(","$id",")","return","$id","===","$id",".","$id","||","$id","===","null"] },
-    { name: "nodeStore", tokens: ["$id","(","$id","(","$id",".","$id","??","$id",",","$id",".","$id","??","{","}",")",")"] },
+    { name: "nodeStore", tokens: ["$id","(","$id","(","$id",",","$id",".","$id","??","$id",",","$id",".","$id","??","{","}",")",")"] },
+    { name: "plainStore", from: "@mark1russell7/render-node/plain", tokens: ["$id","(","$id","(","$id",",","$id",".","$id","??","$id",",","{","}",")",")"] },
     { name: "removeNode", tokens: ["const","$id","=","$id","(","$id",")","const","$id","=","$id",".","$id",".","$id","(","$id",")","if","(","$id",")","$id","(","$id",",","$id",")","$id","(","$id",")"] },
   ] },
-  "@mark1russell7/rigor-bench": { version: "0.3.36", functions: [
+  "@mark1russell7/rigor-bench": { version: "0.3.38", functions: [
     { name: "aaSpread", tokens: ["const","$id","=","$id","(","$id",")","if","(","$id",".","$id","===","$num",")","throw","new","$id","(","$str",")","return","$id","(","$id",",","$id",")"] },
     { name: "balancedRounds", tokens: ["if","(","!","$id",".","$id","(","$id",")","||","$id","<","$num",")","throw","new","$id","(","`","${","$id","}","`",")","return","$num","*","$id"] },
     { name: "gateCaseMargin", tokens: ["const","$id","=","$id",".","$id","??","$id",".","$id","if","(","$id",".","$id","===","void","$num","||","$id","===","void","$num","||","$id",".","$id","===","$num",")","return","void","$num","return","(","$id",".","$id","-","$id",")","/","$id",".","$id","(","$id",".","$id",")"] },
@@ -1038,7 +1069,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "shrinkPointAsync", tokens: ["const","$id","=","$id","(","$id",",","$id",",","$id",")","let","$id","=","$id",".","$id","(",")","while","(","$id",".","$id","!==","$bool",")","$id","=","$id",".","$id","(","await","$id","(","$id",".","$id",")","===","$bool",")","return","$id",".","$id"] },
     { name: "shrinkTarget", tokens: ["if","(","$id",".","$id",">","$num",")","return","$id",".","$id","if","(","$id",".","$id","<","$num",")","return","$id",".","$id","return","$num"] },
   ] },
-  "@mark1russell7/rigor-mutation": { version: "0.2.32", functions: [
+  "@mark1russell7/rigor-mutation": { version: "0.2.34", functions: [
     { name: "dryRunOf", tokens: ["{","$id",":","$id",".","$id",",","$id",":","$id",".","$id","(","$id",".","$id","(","(","$id",",","$id",")","=>","$id","+","$id",".","$id",",","$num",")",")","}"] },
     { name: "isConfigFile", tokens: ["$id",".","$id","(","$id",")","||","$id","!==","void","$num","&&","$id",".","$id","(","$id",".","$id","(","$str",",","$str",")",")","===","$id"] },
     { name: "isHitLimit", tokens: ["$id",".","$id","===","$str","&&","(","$id",".","$id","??","$str",")",".","$id","(","$str",")"] },
@@ -1048,7 +1079,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "chunkFramer", tokens: ["{","$id",":","(","$id",")","=>","$id",".","$id","===","$num","?","[","]",":","[","$id","]",",","$id",":","(",")","=>","[","]","}"] },
     { name: "httpFramers", tokens: ["const","$id","=","{","$id",":","[","]",",","$id",":","null",",","$id",":","null","}","return","{","$id",":","$id","(","$str",",","$id",")",",","$id",":","$id","(","$str",",","$id",")","}"] },
   ] },
-  "@mark1russell7/rigor-statistics": { version: "0.2.44", functions: [
+  "@mark1russell7/rigor-statistics": { version: "0.2.45", functions: [
     { name: "bayesRisk", tokens: ["$id","(","$str",",","$str",",","$id",")","$id","(","$str",",","$id",",","$id",".","$id",")","return","$id","(","$id",",","$id",")"] },
     { name: "bestSmoothLaw", tokens: ["$id","(","$id",")",".","$id","(","(","$id",",","$id",")","=>","$id",".","$id",">","$id",".","$id","?","$id",":","$id",")",".","$id"] },
     { name: "bootstrapMedianRatio", tokens: ["$id","(","$id",",","$id",",","(","$id",",","$id",")","=>","$id","(","$id",")","/","$id","(","$id",")",",","$id",")"] },
@@ -1082,7 +1113,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "survivalQuantile", tokens: ["if","(","!","(","$id",">","$num","&&","$id","<","$num",")",")","throw","new","$id","(","$str",")","return","$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","-","$id","<=","$num",")","?.","$id"] },
     { name: "whenHolds", tokens: ["$id",".","$id","===","void","$num","||","$id",".","$id",".","$id",".","$id","(","$id","[","$id",".","$id",".","$id","]",")"] },
   ] },
-  "@mark1russell7/rigor-testkit": { version: "0.2.16", functions: [
+  "@mark1russell7/rigor-testkit": { version: "0.2.17", functions: [
     { name: "commandName", from: "@mark1russell7/rigor-testkit/process-starts", tokens: ["if","(","typeof","$id","!==","$str",")","return","$str","if","(","$id","===","$id",".","$id",")","return","$str","return","$id","(","$id",".","$id","(","$re",",","$str",")",")",".","$id","(","$re",",","$str",")",".","$id","(",")"] },
     { name: "invariant", from: "@mark1russell7/rigor-testkit/metamorphic", tokens: ["$id","(","$id",",","{","...","$id",",","$id",":","(","$id",")","=>","$id","}",")"] },
     { name: "lineCommandName", from: "@mark1russell7/rigor-testkit/process-starts", tokens: ["if","(","typeof","$id","!==","$str",")","return","$str","const","$id","=","$re",".","$id","(","$id",")","return","$id","(","$id","?.","[","$num","]","??","$id","?.","[","$num","]","??","$str",")"] },
@@ -1090,15 +1121,17 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "mapRules", from: "@mark1russell7/rigor-testkit/rigs", tokens: ["[","...","$id",".","$id","===","void","$num","?","[","]",":","$id","(","$id",".","$id",",","$id",".","$id",")",",","...","$id",".","$id","??","[","]","]"] },
     { name: "ranInFull", from: "@mark1russell7/rigor-testkit/process-starts", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id","!==","void","$num","?","$id","(","$id",".","$id",")",":","(","$id",".","$id","===","$str","||","$id",".","$id","===","$str",")","&&","$id",".","$id","?.","$id","===","$str",")"] },
     { name: "rigPaths", from: "@mark1russell7/rigor-testkit/rigs", tokens: ["(","$id",".","$id","??","$str",")",".","$id","(","$str",")",".","$id","(","(","$id",")","=>","$id",".","$id","(",")",")",".","$id","(","(","$id",")","=>","$id","!==","$str",")"] },
+    { name: "spanEndFaults", from: "@mark1russell7/rigor-testkit/otel", tokens: ["const","$id","=","$id","(","$id",")",".","$id","(",")","return","{","$id",":","$id",".","$id","(","(","$id",")","=>","!","$id",".","$id",")",",","$id",":","$id",".","$id","(","(","$id",")","=>","$id",".","$id",">","$num",")","}"] },
     { name: "startsIn", from: "@mark1russell7/rigor-testkit/process-starts", tokens: ["let","$id","=","$num","for","(","const","[","$id",",","$id","]","of","$id",")","if","(","$id","===","$id","||","$id",".","$id","(","`","${","$id","}","`",")",")","$id","+=","$id","return","$id"] },
     { name: "wallVerdicts", from: "@mark1russell7/rigor-testkit/test-cpu", tokens: ["$id","(","$id",")","return","$id",".","$id","(","(","$id",")","=>","{","const","$id","=","$id","(","$id",".","$id",")","?","$id",".","$id","/","$id",".","$id",":","$num","return","{","...","$id",",","$id",",","$id",",","$id",":","$id",">","$id","}","}",")"] },
     { name: "webSocketAccept", from: "@mark1russell7/rigor-testkit/http", tokens: ["$id","(","$str",")",".","$id","(","`","${","$id","}","${","$id","}","`",")",".","$id","(","$str",")"] },
   ] },
-  "@mark1russell7/room-view": { version: "0.7.5", functions: [
+  "@mark1russell7/room-view": { version: "0.7.6", functions: [
     { name: "boundsOfSolids", tokens: ["$id","(","$id",".","$id","(","(","$id",")","=>","$id","(","$id",")",")",")"] },
     { name: "layerPart", tokens: ["$id","===","void","$num","?","{","$id",",","$id",":","(","$id",")","=>","$id","}",":","{","$id",",","$id",",","$id",":","(","$id",")","=>","$id","(","$id",",","$id",")","}"] },
     { name: "lengthsInRange", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id","(","$id",")","<=","$id",")"] },
     { name: "lineLength", from: "@mark1russell7/room-view/import", tokens: ["$id",".","$id","(","$id",".","$id","[","$num","]","-","$id",".","$id","[","$num","]",",","$id",".","$id","[","$num","]","-","$id",".","$id","[","$num","]",")"] },
+    { name: "logFault", from: "@mark1russell7/room-view/catalog", tokens: ["$id","(","(",")","=>","$id","?.","$id","(","$id",",","{","[","$id",".","$id","]",":","$id",",","[","$id",".","$id","]",":","$id",",","$id","}",")",")"] },
     { name: "parseRecordName", tokens: ["const","$id","=","$id",".","$id","(","$str",")","return","$id","<","$num","?","void","$num",":","{","$id",":","$id",".","$id","(","$num",",","$id",")",",","$id",":","$id",".","$id","(","$id","+","$num",")","}"] },
     { name: "readLayer", tokens: ["const","$id","=","$id",".","$id","??","{","}","return","$id",".","$id","(","$id",",","$id",".","$id",")","?","$id",".","$id","(","$id","[","$id",".","$id","]",")",":","void","$num"] },
     { name: "solidVolume", tokens: ["const","$id","=","$id",".","$id","return","$id",".","$id","===","$str","?","$id","(","$id",".","$id",")",":","$id","(","{","$id",":","$str",",","$id",":","$id",".","$id","}",")","*","$id",".","$id"] },
@@ -1106,11 +1139,13 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "wallHasOutline", tokens: ["$id","(","$id",".","$id",".","$id",",","$id",".","$id",".","$id",",","$id",".","$id",".","$id",",","$id",".","$id",".","$id",",","$id",".","$id",")","&&","$id",".","$id",">","$num","&&","$id",".","$id",">","$num"] },
     { name: "wallPoint", tokens: ["{","$id",":","$id",".","$id",".","$id","+","$id",".","$id",".","$id","*","$id","+","$id",".","$id",".","$id","*","$id",",","$id",":","$id",".","$id",".","$id","+","$id",".","$id",".","$id","*","$id","+","$id",".","$id",".","$id","*","$id","}"] },
   ] },
-  "@mark1russell7/runner-dispatch": { version: "0.2.1", functions: [
+  "@mark1russell7/runner-dispatch": { version: "0.3.1", functions: [
     { name: "countingSuffix", from: "@mark1russell7/runner-dispatch/testing", tokens: ["let","$id","=","$id","return","(",")","=>","{","const","$id","=","(","$id","%","$num",")",".","$id","(","$num",")",".","$id","(","$num",",","$str",")","$id","+=","$num","return","$id","}"] },
+    { name: "dispatcherOf", tokens: ["const","$id","=","$id",".","$id","(","$str",")","return","$id","<","$num","?","$id",":","$id",".","$id","(","$num",",","$id",")"] },
     { name: "due", tokens: ["const","$id","=","$id","(","$id",".","$id",",","$id",",","$id",".","$id",")","if","(","$id","===","null",")","return","null","return","$id","-","$id",".","$id",">=","$id",".","$id","?","$id",".","$id",":","null"] },
     { name: "foldName", tokens: ["$id",".","$id","(","$re",",","(","$id",")","=>","$id",".","$id","(","$id",".","$id","(","$num",")","+","$num",")",")"] },
     { name: "folderStatus", from: "@mark1russell7/runner-dispatch/folder", tokens: ["if","(","$id",".","$id","(","$id",".","$id",")",")","return","$str","if","(","$id",".","$id","(","$id",".","$id",")",")","return","$str","if","(","$id",".","$id","(","$id",".","$id",")",")","return","$str","return","$str"] },
+    { name: "isJobStart", tokens: ["if","(","$id",".","$id","===","void","$num","||","$id",".","$id","===","null",")","return","$bool","return","!","(","$id",".","$id","===","$str","&&","$id",".","$id","===","null",")"] },
     { name: "isMoment", tokens: ["const","$id","=","$id","(","$id",")","if","(","$id","===","null",")","return","$bool","const","{","$id",",","$id","}","=","$id","return","$id","(","$id",")","&&","(","$id","===","null","||","$id","(","$id",")","&&","$id","<=","$id",")"] },
     { name: "isVmid", from: "@mark1russell7/runner-dispatch/proxmox", tokens: ["typeof","$id","===","$str","&&","$id",".","$id","(","$id",")","&&","$id",">=","$num","&&","$id","<=","$num"] },
     { name: "jobSpans", tokens: ["{","$id",":","$id","(","$id",".","$id",",","$id",".","$id",")",",","$id",":","$id","(","$id",".","$id",",","$id",".","$id",")","}"] },
@@ -1167,7 +1202,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "wsDial", from: "@mark1russell7/service/websocket", tokens: ["(","$id",",","$id",",","$id",")","=>","$id","(","$id","(","{","...","$id",",","$id",",","$id","}",")",",","$id",")","(","$id",",","$id",",","$id",")"] },
     { name: "wsUrl", from: "@mark1russell7/service/websocket", tokens: ["`","${","$id","(","$id",".","$id",",","$id",".","$id",")","}","${","$id",".","$id","??","$str","}","`"] },
   ] },
-  "@mark1russell7/site-pages": { version: "0.9.6", functions: [
+  "@mark1russell7/site-pages": { version: "0.9.9", functions: [
     { name: "SiteLinkProvider", from: "@mark1russell7/site-pages/react", tokens: ["const","$id","=","$id","(","(",")","=>","(","{","$id",":","$id",",","$id","}",")",",","[","$id",",","$id","]",")","return","$id","(","$id",",","{","$id",",","$id","}",")"] },
     { name: "applyTheme", from: "@mark1russell7/site-pages/chrome", tokens: ["$id","(","$id",")","try","{","if","(","$id","===","$str",")","$id",".","$id","(","$id",")","else","$id",".","$id","(","$id",",","$id",")","}","catch","{","}"] },
     { name: "axisChoices", from: "@mark1russell7/site-pages/explorer", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","{","const","$id","=","$id","(","$id",",","$id",",","$id",",","$id",")","return","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id","!==","$str",",","$id","}","}",")"] },
@@ -1215,13 +1250,14 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "slugOf", tokens: ["$id",".","$id","(",")",".","$id","(","$re",",","$str",")",".","$id","(","$re",",","$str",")","||","$str"] },
     { name: "slugOf", tokens: ["if","(","$id","===","$str",")","return","$str","return","$id",".","$id","(","$str",")","?","$id",".","$id","(","$num",",","-","$num",")",":","$id"] },
     { name: "svg", from: "@mark1russell7/site-pages/chrome", tokens: ["const","$id","=","$id",".","$id","(","$id",",","$id",")","return","$id","(","$id",",","$id",",","$id",",","(","$id",")","=>","{","$id",".","$id","(","$str",",","$id",")","}",")"] },
+    { name: "textLayoutProblems", tokens: ["[","...","$id",".","$id",".","$id","(","(","$id",")","=>","`","${","$id","}","`",")",",","...","$id",".","$id",".","$id","(","(","$id",")","=>","`","${","$id","}","`",")","]"] },
     { name: "themeScript", from: "@mark1russell7/site-pages/vite", tokens: ["`","${","$id",".","$id","(","$id",")",".","$id","(","$str",",","$str",")","}","`"] },
     { name: "useContentRegistry", from: "@mark1russell7/site-pages/react", tokens: ["const","$id","=","$id","(","$id",")","if","(","!","$id",")","throw","new","$id","(","$str",")","return","$id"] },
     { name: "useThemeColors", from: "@mark1russell7/site-pages/react", tokens: ["const","{","$id","}","=","$id","(",")","return","$id","(","(",")","=>","$id","(",")",",","[","$id","]",")"] },
     { name: "versionCommitTime", tokens: ["$id","(","$id",",","$str",",","$str",",","$str",",","$str",",","$str",",","$str",",","$id",")","?.","$id","(",")","||","null"] },
     { name: "writeKpi", tokens: ["const","$id","=","$id","(","$id","(","$id",",","$id",")",")","$id","(","$id",",","{","$id",":","$bool","}",")","const","$id","=","$id","(","$id",",","$id",")","$id","(","$id",",","$id",")","return","$id"] },
   ] },
-  "@mark1russell7/splay": { version: "0.2.9", functions: [
+  "@mark1russell7/splay": { version: "0.2.12", functions: [
     { name: "describe", from: "@mark1russell7/splay/catalog", tokens: ["const","$id","=","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$id",")","return","$id","===","$id","?","$id",":","{","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}"] },
     { name: "objectPath", tokens: ["if","(","!","$id",".","$id","(","$id",")",")","return","`","${","$id","}","${","$id","}","`","return","`","${","$id","}","${","$id",".","$id","(","$re",",","$str",")","}","`"] },
     { name: "resolve", tokens: ["if","(","typeof","$id","===","$str",")","{","return","$id",".","$id","(","$id","(","$id","??","{","}",")",")","}","return","$id"] },
@@ -1229,13 +1265,15 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "splitLayout", tokens: ["{","$id",":","{","$id",":","$id",".","$id","*","$id",",","$id",":","$id",".","$id","}",",","$id",":","{","$id",":","$id",".","$id","*","(","$num","-","$id",")",",","$id",":","$id",".","$id","}","}"] },
     { name: "validate", from: "@mark1russell7/splay/catalog", tokens: ["const","$id","=","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$id",")","if","(","$id","===","$id",")","return","[","$id","(","[","]",",","`","${","$id","}","`",")","]","return","$id","(","$id",",","$id",",","$id",",","$id",")"] },
   ] },
-  "@mark1russell7/sqlite": { version: "0.9.0", functions: [
+  "@mark1russell7/sqlite": { version: "0.10.3", functions: [
     { name: "checkIntegrityInBackground", tokens: ["if","(","$id",".","$id","===","$str",")","return","$id","(","$id",",","$id",",","(",")","=>","void","$num",")","return","$id","(","$id",",","$id",",","(",")","=>","void","$num",")"] },
     { name: "confineToFile", tokens: ["const","$id","=","$id","if","(","typeof","$id",".","$id","!==","$str",")","throw","new","$id","(",")","$id",".","$id","(","$id",")"] },
     { name: "readTransaction", tokens: ["$id","(","$id",",","$str",",","$id",",","(",")","=>","$id","(","$id",",","$id",",","$id",")",")"] },
     { name: "setAutocheckpoint", tokens: ["$id",".","$id","(","`","${","$id","(","$id","(","$id",")",")","}","`",")"] },
     { name: "syncedTransaction", tokens: ["$id","(","$id",",","$str",",","{","...","$id",",","$id",":","$str","}",",","(",")","=>","$id","(","$id",",","$id",",","$id",")",")"] },
     { name: "tableColumns", tokens: ["$id","(","$str",",","$id",")","return","$id",".","$id","(","$str",")",".","$id","(","$id",")",".","$id","(","(","$id",")","=>","$id",".","$id",")"] },
+    { name: "tableKey", from: "@mark1russell7/sqlite/tables", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","$id","(","$id","[","$id","]",")",")",".","$id","(","$str",")"] },
+    { name: "tableText", from: "@mark1russell7/sqlite/tables", tokens: ["`","${","$id",".","$id","(","[","...","$id","]",".","$id","(","(","$id",",","$id",")","=>","$id","(","$id",",","$id",",","$id",")",")",",","null",",","$num",")","}","`"] },
     { name: "transaction", tokens: ["$id","(","$id",",","$str",",","$id",",","(",")","=>","$id","(","$id",",","$str",",","$id",",","$id",")",")"] },
   ] },
   "@mark1russell7/stack-endurance": { version: "0.8.43", functions: [
@@ -1345,8 +1383,8 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "partsById", tokens: ["const","$id","=","new","$id","(",")","for","(","const","$id","of","$id",".","$id",")","if","(","!","$id",".","$id","(","$id",".","$id",")",")","$id",".","$id","(","$id",".","$id",",","$id",")","return","$id"] },
     { name: "shareFault", tokens: ["const","{","$id",",","$id","}","=","$id","if","(","!","(","$id",".","$id","(","$id",")","&&","$id",".","$id","(","$id",")","&&","$id",">=","$num","&&","$id","<=","$id","&&","$id","<=","$num",")",")","return","$str"] },
   ] },
-  "@mark1russell7/template-cli": { version: "0.1.16", functions: [] },
-  "@mark1russell7/text": { version: "0.0.38", functions: [
+  "@mark1russell7/template-cli": { version: "0.1.18", functions: [] },
+  "@mark1russell7/text": { version: "0.0.40", functions: [
     { name: "countOf", tokens: ["`","${","$id",".","$id","(","$str",")","}","${","$id","===","$num","?","$id",":","$id","}","`"] },
     { name: "escapeHtml", tokens: ["$id",".","$id","(","$re",",","(","$id",")","=>","$id","[","$id","]","??","$id",")"] },
     { name: "escapeShell", from: "@mark1russell7/text/shell", tokens: ["if","(","$id",".","$id","(","$str",")",")","throw","new","$id","(","$str",")","if","(","$id",".","$id","(","$id",")",")","return","$id","return","`","${","$id",".","$id","(","$str",",","$str",")","}","`"] },
@@ -1357,6 +1395,10 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "partsOf", from: "@mark1russell7/text/parts", tokens: ["if","(","$id","===","$str",")","yield","*","$id","else","for","(","const","{","$id","}","of","(","$id","[","$id","]","??=","new","$id",".","$id","(","void","$num",",","{","$id",":","$id","}",")",")",".","$id","(","$id",")",")","yield","$id"] },
     { name: "plainText", from: "@mark1russell7/text/plain-text", tokens: ["if","(","$id","===","void","$num",")","return","void","$num","const","$id","=","$id","(","$id","(","$id",")",".","$id",")",".","$id","(","$re",",","$str",")",".","$id","(",")","return","$id","===","$str","?","void","$num",":","$id"] },
     { name: "searchKey", tokens: ["$id",".","$id","(","$str",")",".","$id","(",")",".","$id","(",")",".","$id","(",")",".","$id","(","$id",",","$str",")",".","$id","(","$str",")"] },
+    { name: "searchTerms", from: "@mark1russell7/text/word-index", tokens: ["[","...","new","$id","(","$id","(","$id",".","$id","(","$num",",","$id",")",")",")","]"] },
+    { name: "textWords", from: "@mark1russell7/text/word-index", tokens: ["if","(","$id",".","$id","(","$id",")",")","return","$id","(","$id",")",".","$id","(","(","$id",")","=>","$id","(","$id","(","$id",")",")",")","return","$id","(","$id","(","$id",")",")"] },
+    { name: "wordAgrees", from: "@mark1russell7/text/word-index", tokens: ["$id","===","$id","||","$id",".","$id",">=","$id","&&","$id",".","$id","(","$id",")"] },
+    { name: "wordCounts", from: "@mark1russell7/text/word-index", tokens: ["const","$id","=","new","$id","(",")","for","(","const","{","$id",",","$id","}","of","$id",")","for","(","const","$id","of","$id","(","$id",")",")","$id",".","$id","(","$id",",","(","$id",".","$id","(","$id",")","??","$num",")","+","$id",")","return","$id"] },
   ] },
   "@mark1russell7/typeset": { version: "0.8.2", functions: [
     { name: "canvasSegments", from: "@mark1russell7/typeset/fonts/inspect", tokens: ["const","{","$id",",","$id","}","=","$id","(","$id",")","return","$id","(","$id",",","$id",")"] },
@@ -1371,7 +1413,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "wordBreaks", from: "@mark1russell7/typeset/segmentation", tokens: ["const","$id","=","$id",".","$id","(","$id",".","$id","(","$id",")",",","(","$id",")","=>","$id",".","$id",")",".","$id","(","$num",")","if","(","$id",".","$id",">","$num",")","$id",".","$id","(","$id",".","$id",")","return","$id"] },
     { name: "worstRatio", from: "@mark1russell7/typeset/breaking", tokens: ["$id",".","$id","(","$num",",","...","$id","(","$id",",","$id",",","$id",")",".","$id","(","$id",".","$id",")",")"] },
   ] },
-  "@mark1russell7/vex": { version: "0.20.4", functions: [
+  "@mark1russell7/vex": { version: "0.20.5", functions: [
     { name: "addrExprs", tokens: ["(","$id","??","[","]",")",".","$id","(","(","$id",")","=>","$id","(","$id",")","??","[","]",")"] },
     { name: "asList", tokens: ["$id","(","$id",")","?","$id",":","$id",".","$id","(","$id",")","?","$id","(","$id",",","$id",")",":","void","$num"] },
     { name: "cell", tokens: ["$id","(","$id",")","?","$id","(","$id",",","$id",")",":","$id","(","$str",",","$id","(","$id",".","$id","(","$num",",","$num",")",",","$id","(","$id",",","[","]",")",",","$id",")",",","$id","(","{","$id",":","$bool","}",")",")"] },
@@ -1407,13 +1449,13 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "vexMachine", tokens: ["{","$id",":","$id",",","$id",":","{","...","$id","(","$id","(","$id",")",")",",","...","$id","(","$id",".","$id","??","[","]",")",",","...","$id",",","...","$id",",","$str",":","$id","}",",","$id",":","$id",",","...","$id","}"] },
     { name: "worstRow", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str",")","??","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str",")","??","(","$id",".","$id","===","$num","?","$id","[","$num","]",":","void","$num",")"] },
   ] },
-  "@mark1russell7/vex-compiler": { version: "0.20.4", functions: [
+  "@mark1russell7/vex-compiler": { version: "0.20.5", functions: [
     { name: "emitModule", from: "@mark1russell7/vex-compiler/module", tokens: ["$id","(","$id",",","(","$id",")","=>","$id","(","(","$id",")","=>","$id","(","$id",",","$id",",","$id",",","$id",")",")",")"] },
   ] },
-  "@mark1russell7/vex-domains": { version: "0.20.4", functions: [
+  "@mark1russell7/vex-domains": { version: "0.20.5", functions: [
     { name: "isQuantityValue", from: "@mark1russell7/vex-domains/quantity", tokens: ["$id","(","$id",")","&&","$id",".","$id","(","$id",")",".","$id","===","$num","&&","typeof","$id",".","$id","===","$str","&&","typeof","$id",".","$id","===","$str","&&","$id","(","$id",".","$id",")"] },
   ] },
-  "@mark1russell7/visuals": { version: "0.5.18", functions: [
+  "@mark1russell7/visuals": { version: "0.7.0", functions: [
     { name: "aimAll", from: "@mark1russell7/visuals/graph", tokens: ["(","$id",")","=>","$id","(","$id",".","$id",",","$id",".","$id",",","{","...","$id",",","$id",":","$id",".","$id","??","$id",".","$id","}",")"] },
     { name: "aimReveal", from: "@mark1russell7/visuals/graph", tokens: ["(","$id",")","=>","$id","(","$id",".","$id",",","$id",",","$id",".","$id",",","{","...","$id",",","$id",":","$id",".","$id","??","$id",".","$id","}",")"] },
     { name: "axisPart", from: "@mark1russell7/visuals/charts", tokens: ["$id",".","$id",">","$id",".","$id","?","(","$id","-","$id",".","$id",")","/","(","$id",".","$id","-","$id",".","$id",")",":","$num"] },
@@ -1424,16 +1466,26 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "cameraPosition", tokens: ["const","{","$id","}","=","$id","(","$id",")","return","{","$id",":","$id",".","$id","+","$id",".","$id","*","$id",",","$id",":","$id",".","$id","+","$id",".","$id","*","$id",",","$id",":","$id",".","$id","+","$id",".","$id","*","$id","}"] },
     { name: "capacitySolids", from: "@mark1russell7/visuals/capacity", tokens: ["if","(","$id",".","$id","===","$str",")","return","$id","(","$id",",","$id",".","$id","??","$num",")","return","[","...","$id","(","$id",")",",","...","$id","(","$id",",","$id",".","$id","??","$num",")","]"] },
     { name: "capacityView", from: "@mark1russell7/visuals/capacity", tokens: ["const","$id","=","$id","(","$id",")","const","$id","=","$id","(","$id",",","$id",")","return","(","$id",")","=>","$id","(","{","...","$id",",","$id","}",")"] },
+    { name: "chartTelemetry", from: "@mark1russell7/visuals/charts/otel", tokens: ["{","$id",":","$id",".","$id","(","$id",")",",","$id",":","$id",".","$id","(","$id",")","}"] },
     { name: "clampZoom", from: "@mark1russell7/visuals/graph", tokens: ["$id",">=","$id",".","$id","?","$id",".","$id","(","$id",",","$id",".","$id",")",":","$id",".","$id"] },
+    { name: "drawnReferences", from: "@mark1russell7/visuals/charts", tokens: ["(","$id","??","[","]",")",".","$id","(","(","$id",")","=>","$id",".","$id",".","$id","(",")","!==","$str","&&","$id",".","$id","(","$id",".","$id",")",")"] },
     { name: "easeInOut", tokens: ["const","$id","=","$id",".","$id","(","$id",".","$id","(","$id",",","$num",")",",","$num",")","return","$id","<","$num","?","$num","*","$id","*","$id","*","$id",":","$num","-","(","-","$num","*","$id","+","$num",")","**","$num","/","$num"] },
     { name: "fanBands", from: "@mark1russell7/visuals/charts", tokens: ["const","$id","=","$id","(","$id",")","const","$id","=","[","]","for","(","let","$id","=","$num","$id","<=","$id","$id","+=","$num",")","$id",".","$id","(","{","$id",":","$id","-","$id",",","$id",":","$id","+","$id","}",")","return","$id"] },
     { name: "fanPlace", from: "@mark1russell7/visuals/charts", tokens: ["$id","(","$id",".","$id",",","$id",".","$id",",","$id",".","$id",",","$id",")"] },
+    { name: "flowLinkTexts", from: "@mark1russell7/visuals/charts", tokens: ["const","$id","=","$id","(","$id",",","$id",")","return","$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","(","$id",".","$id",",","$id",".","$id",",","$id","(","$id",".","$id",")",")",")"] },
+    { name: "flowNames", from: "@mark1russell7/visuals/charts", tokens: ["const","$id","=","new","$id","(",")","for","(","const","$id","of","$id",".","$id",")","$id",".","$id","(","$id",".","$id",")",".","$id","(","$id",".","$id",")","return","[","...","$id","]"] },
     { name: "globeAngles", from: "@mark1russell7/visuals/globe", tokens: ["{","$id",":","$id",".","$id","/","$num","-","$id",".","$id","*","$id",",","$id",":","$id",".","$id","*","$id","}"] },
     { name: "globeExtent", from: "@mark1russell7/visuals/globe", tokens: ["{","$id",":","{","$id",":","$num",",","$id",":","$num",",","$id",":","$num","}",",","$id",":","[","]",",","$id",":","$id",",","$id",":","$id","*","(","$num","+","$id",".","$id","(","$id",",","$num",")",")","}"] },
     { name: "globePoint", from: "@mark1russell7/visuals/globe", tokens: ["const","$id","=","$id","(","$id",")","return","{","$id",":","$id",".","$id","*","$id",",","$id",":","$id",".","$id","*","$id",",","$id",":","$id",".","$id","*","$id","}"] },
     { name: "globeView", from: "@mark1russell7/visuals/globe", tokens: ["$id","(","$id","(","$id",")",",","$id",".","$id","(","$id",".","$id","(","$id",",","$num",")",",","$num",")","*","$id",",","$id",")"] },
+    { name: "heatFormat", from: "@mark1russell7/visuals/charts", tokens: ["$id",".","$id","??","(","(","$id",")","=>","$id","(","$id",".","$id",",","$id",")",")"] },
+    { name: "heatLevel", from: "@mark1russell7/visuals/charts", tokens: ["if","(","$id","<=","$num",")","return","$id",".","$id","(","$num",")","const","$id","=","$id",".","$id","(","$id","-","$num",",","$id",".","$id","(","$num",",","$id",")",")","return","$num","+","$id",".","$id","(","$id","*","$num","/","(","$id","-","$num",")",")"] },
+    { name: "heatStep", from: "@mark1russell7/visuals/charts", tokens: ["if","(","$id",".","$id",".","$id","===","$num","||","!","$id",".","$id","(","$id",")",")","return","void","$num","let","$id","=","$num","for","(","const","$id","of","$id",".","$id",")","if","(","$id",">=","$id",".","$id",")","$id","=","$id",".","$id","return","$id"] },
+    { name: "heldScale", from: "@mark1russell7/visuals/charts", tokens: ["let","$id","=","$num","for","(","const","$id","of","$id",")","for","(","const","$id","of","[","$id",".","$id",",","$id",".","$id",",","$id",".","$id","]",")","if","(","$id","(","$id",")","&&","$id",">","$id",")","$id","=","$id","return","$id"] },
+    { name: "heldValueText", from: "@mark1russell7/visuals/charts", tokens: ["$id",".","$id","(","$id",")","?","$id","(","$id",")",":","$id","(","$id","(","$id",".","$id","(","$num",")",")",")"] },
     { name: "highlightOf", tokens: ["if","(","$id","===","$id",".","$id",")","return","$num","return","$id","===","$id",".","$id","||","$id",".","$id",".","$id","(","$id",")","?","$num",":","$num"] },
     { name: "isClick", tokens: ["$id",".","$id","(","$id",".","$id","-","$id",".","$id",",","$id",".","$id","-","$id",".","$id",")","<=","$id"] },
+    { name: "isFloorFree", from: "@mark1russell7/visuals/floor", tokens: ["!","$id","(","$id",",","$id",",","$id",")","&&","$id",".","$id","(","(","$id",")","=>","!","$id","(","$id",",","$id",",","$id",")",")"] },
     { name: "isLive", tokens: ["$id",".","$id","<=","$id","&&","(","$id",".","$id","===","void","$num","||","$id","<","$id",".","$id",")"] },
     { name: "laneBarState", from: "@mark1russell7/visuals/charts", tokens: ["$id",".","$id","===","$bool","?","$str",":","$id","===","void","$num","?","void","$num",":","$id",".","$id","<=","$id","?","$str",":","$str"] },
     { name: "laneLoad", from: "@mark1russell7/visuals/charts", tokens: ["let","$id","=","$num","for","(","const","$id","of","$id",")","if","(","$id",".","$id","<=","$id","&&","$id","<","$id",".","$id",")","$id","+=","$id","(","$id",")","return","$id"] },
@@ -1466,24 +1518,26 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "toPicture", from: "@mark1russell7/visuals/graph", tokens: ["{","$id",":","(","$id",".","$id","-","$id",".","$id",")","/","$id",".","$id",",","$id",":","(","$id",".","$id","-","$id",".","$id",")","/","$id",".","$id","}"] },
     { name: "toScreen", from: "@mark1russell7/visuals/graph", tokens: ["{","$id",":","$id",".","$id","*","$id",".","$id","+","$id",".","$id",",","$id",":","$id",".","$id","*","$id",".","$id","+","$id",".","$id","}"] },
     { name: "turnBetween", tokens: ["const","$id","=","$num","*","$id",".","$id","const","$id","=","(","(","$id","-","$id",")","%","$id","+","$id",")","%","$id","return","$id",">","$id",".","$id","?","$id","-","$id",":","$id"] },
+    { name: "valueText", from: "@mark1russell7/visuals/charts", tokens: ["$id",".","$id","===","void","$num","?","$id","(","$id",".","$id",")",":","`","${","$id","(","$id",".","$id",")","}","${","$id",".","$id","}","`"] },
     { name: "valueText", from: "@mark1russell7/visuals/charts", tokens: ["if","(","typeof","$id","===","$str","||","typeof","$id","===","$str",")","return","$id","(","$id",")","try","{","return","$id",".","$id","(","$id",")","??","typeof","$id","}","catch","{","return","typeof","$id","}"] },
     { name: "viewAt", from: "@mark1russell7/visuals/graph", tokens: ["{","$id",":","$id",".","$id","-","$id",".","$id","*","$id",",","$id",":","$id",".","$id","-","$id",".","$id","*","$id",",","$id","}"] },
     { name: "wheelFactor", from: "@mark1russell7/visuals/graph", tokens: ["const","$id","=","$id","===","$num","?","$id","*","$num",":","$id","return","$id",".","$id","(","$num","-","$id","*","$id","*","(","$id","?","$num",":","$num",")",")"] },
     { name: "zoomLimitsFor", from: "@mark1russell7/visuals/graph", tokens: ["const","$id","=","$id","(","$id",",","$id",",","$id",")","return","$id",">","$num","&&","$id","<","$id",".","$id","?","{","$id",":","$id",",","$id",":","$id",".","$id","}",":","$id"] },
   ] },
-  "@mark1russell7/workflow": { version: "0.3.5", functions: [
+  "@mark1russell7/workflow": { version: "0.4.3", functions: [
     { name: "callPath", tokens: ["$id","(","$id",")","&&","$id",".","$id","(","$id",".","$id",")","&&","$id",".","$id","[","$num","]","===","$str","?","$id",".","$id",".","$id","(","$num",")",".","$id","(","$str",")",":","$str"] },
     { name: "grantsUnknown", tokens: ["$id",".","$id",".","$id","(","(","$id",")","=>","!","$id",".","$id","&&","$id",".","$id",".","$id","===","void","$num",")"] },
     { name: "isSecretRef", tokens: ["$id","(","$id",")","&&","typeof","$id","[","$str","]","===","$str","&&","$id",".","$id","(","$id",")",".","$id","===","$num","&&","$id",".","$id","(","$id",")"] },
+    { name: "outputOfStep", tokens: ["$id","(","$id",")","&&","$id","(","$id",".","$id",")","&&","$id",".","$id","[","$str","]","===","$str","?","$id",":","$id"] },
     { name: "triggerIdOf", tokens: ["const","$id","=","$id","(","$id",")","?","$id","(","$id",".","$id",")","[","$str","]",":","void","$num","return","typeof","$id","===","$str","&&","$id",".","$id","(","$id",")","?","$id",":","$id","(","$id",")"] },
     { name: "workflowMachineWith", tokens: ["const","{","$id",",","...","$id","}","=","$id","(","$id",")","const","$id","=","$id","(","{","$id",":","$str",",","$id",":","$str",",","$id",",","$id","}",")","return","$id","(","$id",",","$id",",","...","$id",")"] },
     { name: "workspaceDefaultOf", tokens: ["const","$id","=","$id","?.","$id","!==","void","$num","&&","$id",".","$id","(","$id",".","$id",",","$id",")","?","$id",".","$id","[","$id","]",":","void","$num","if","(","$id","===","void","$num",")","return","void","$num","return","$id","===","$str","?","$id",":","$id",".","$id"] },
   ] },
-  "@mark1russell7/workflow-github": { version: "0.1.30", functions: [
+  "@mark1russell7/workflow-github": { version: "0.1.34", functions: [
     { name: "printExpression", tokens: ["const","$id","=","$id","(","$id",",","$id","(","$id",")",")","if","(","!","$id",".","$id",")","throw","new","$id","(","`","${","$id",".","$id",".","$id","}","`",")","return","$id",".","$id"] },
     { name: "readText", tokens: ["const","$id","=","[","]","const","$id","=","$id","(","$id",",","$id",",","$id",")","return","{","$id",":","$id","===","void","$num","?","$id",":","$id",",","$id","}"] },
   ] },
-  "@mark1russell7/workflow-runner": { version: "0.5.6", functions: [
+  "@mark1russell7/workflow-runner": { version: "0.6.0", functions: [
     { name: "blobIdsOf", tokens: ["[","...","new","$id","(","$id",".","$id","(","(","$id",")","=>","$id","(","$id",")",".","$id","(","(","$id",")","=>","$id",".","$id",")",")",")","]",".","$id","(",")"] },
     { name: "blobsToRelease", tokens: ["const","$id","=","new","$id","(","$id",".","$id","(","$id",")",")","return","[","...","new","$id","(","$id",".","$id","(","$id",")",")","]",".","$id","(","(","$id",")","=>","!","$id",".","$id","(","$id",")",")",".","$id","(",")"] },
     { name: "foldRunRecord", tokens: ["let","$id","=","$id","for","(","let","$id","=","$id",".","$id","$id","<","$id",".","$id","$id","+=","$num",")","{","const","$id","=","$id","[","$id","]","if","(","$id","!==","void","$num",")","$id","=","$id","(","$id",",","$id",")","}","return","$id"] },
