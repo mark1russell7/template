@@ -3,8 +3,9 @@
  * The line also shows the age of the data at the build. It tells when the numbers are a study, and it shows the reason for a longer age limit.
  */
 
+import { listOf } from "@mark1russell7/text/english";
 import type { DataRun, PageStamp } from "../check/freshness.ts";
-import { escapeHtml, link, listText } from "./html.ts";
+import { escapeHtml, link } from "./html.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -16,15 +17,15 @@ function engineText(name: string, version: string): string {
 /** This function gives the html of one run: a link to the run, the day of its start and each engine. */
 function runHtml(run: DataRun): string {
   const engines = Object.entries(run.engines).map(([name, version]) => escapeHtml(engineText(name, version)));
-  return `${escapeHtml(run.method ?? "run")} ${link(run.url, escapeHtml(run.id))} of ${escapeHtml(run.date.slice(0, 10))}${run.commit === undefined ? "" : `, at commit ${escapeHtml(run.commit.slice(0, 7))}`}, on ${listText(engines)}`;
+  return `${escapeHtml(run.method ?? "run")} ${link(run.url, escapeHtml(run.id))} of ${escapeHtml(run.date.slice(0, 10))}${run.commit === undefined ? "" : `, at commit ${escapeHtml(run.commit.slice(0, 7))}`}, on ${listOf(engines)}`;
 }
 
 /** This function gives the html of the sentences of a study, with each version of its runs once. A study with a limit is not a fixed study. */
 function studyHtml(stamp: PageStamp): string {
   const engines = [...new Set(stamp.runs.flatMap((run) => Object.entries(run.engines).map(([name, version]) => engineText(name, version))))].map(escapeHtml);
-  if (stamp.limit !== undefined) return `<span>The measured numbers of this page are a study of ${listText(engines)}.</span> `;
+  if (stamp.limit !== undefined) return `<span>The measured numbers of this page are a study of ${listOf(engines)}.</span> `;
   const statements = stamp.noLimit === undefined ? "" : ` ${escapeHtml(stamp.noLimit.reproduce)} ${escapeHtml(stamp.noLimit.today)}`;
-  return `<span>The measured numbers of this page are a fixed study of ${listText(engines)}. They tell nothing about a newer release.${statements}</span> `;
+  return `<span>The measured numbers of this page are a fixed study of ${listOf(engines)}. They tell nothing about a newer release.${statements}</span> `;
 }
 
 /** This function gives the html of the age of the oldest run, at the time of the build. */
@@ -37,7 +38,7 @@ function ageHtml(stamp: PageStamp, now: string): string {
 /** This function gives the html line of the stamp of a page. A page shows this line with its data. The value `now` is the ISO time of the build. */
 export function renderDataStamp(stamp: PageStamp, now: string = new Date().toISOString()): string {
   const study = stamp.study === true ? studyHtml(stamp) : "";
-  const data = `<span>The data comes from ${listText(stamp.runs.map(runHtml))}.</span>`;
+  const data = `<span>The data comes from ${listOf(stamp.runs.map(runHtml))}.</span>`;
   const flight = stamp.inFlight === undefined ? "" : ` <span>A newer run is in flight: ${runHtml(stamp.inFlight)}.</span>`;
   const start = stamp.limit?.startsAt === undefined ? "" : `, from ${escapeHtml(stamp.limit.startsAt.slice(0, 10))}`;
   const limit = stamp.limit === undefined ? "" : ` <span>The age limit of this data is ${stamp.limit.days} days${start}. ${escapeHtml(stamp.limit.reason)}</span>`;

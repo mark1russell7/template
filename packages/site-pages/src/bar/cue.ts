@@ -26,8 +26,12 @@ const SCRIPT_ID = "site-cue-js";
 const STYLE_PATTERN = /<style id="site-cue-css">[\s\S]*?<\/style>/;
 const SCRIPT_PATTERN = /<script id="site-cue-js">[\s\S]*?<\/script>/;
 
-/** This function reads `scroll-cue.css` of the package, the one source of the style of the cue. */
+/** The text of `scroll-cue.css` in the bundle of the shared actions. The build of the bundle writes it. */
+declare const __SCROLL_CUE_CSS__: string | undefined;
+
+/** This function gives `scroll-cue.css` of the package, the one source of the style of the cue. */
 export function cueCss(): string {
+  if (typeof __SCROLL_CUE_CSS__ === "string") return __SCROLL_CUE_CSS__;
   return readFileSync(new URL("../../styles/scroll-cue.css", import.meta.url), "utf8");
 }
 
