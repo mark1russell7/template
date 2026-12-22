@@ -2,17 +2,14 @@
  * The probe of the home page. The site check of the Pages workflow starts it in a browser at each width, before the
  * deploy. A failed check stops the deploy.
  *
- * The site check reads this TypeScript file directly. It removes the types and the `export` line, and it starts the
+ * The site check reads this TypeScript file directly. It removes the types, and it starts the
  * result as the body of an async function.
  */
 
+import type { ProbeHelpers } from "@mark1russell7/site-pages/probe";
+
 // The site check gives these helpers to the probe.
-declare const check: (name: string, ok: unknown, detail?: unknown) => boolean;
-declare const until: <T>(fn: () => T | Promise<T>, ms?: number) => Promise<T>;
-declare const $: (selector: string) => Element | null;
-declare const $$: (selector: string) => Element[];
-declare const type: (target: string | Element, text: string) => void;
-declare const click: (target: string | Element) => void;
+declare const { check, until, $, $$, type, click }: ProbeHelpers;
 
 const files = (): string[] => $$("#tree .file").map((li) => li.getAttribute("data-path") ?? "");
 const code = (): string => $("#code")?.textContent ?? "";
@@ -27,7 +24,7 @@ check("the page shows the seven presets of the CLI", await until(() => $$("#pres
 click('[data-preset="react"]');
 type(field("#pkg-name"), "probe-web");
 check("the preset react writes package.json, tsconfig.json and src/index.ts", await until(() => ["package.json", "tsconfig.json", "src/index.ts"].every((path) => files().includes(path))), files().join(", "));
-const typed = ($("#pkg-name") as HTMLInputElement | null)?.value;
+const typed = $<HTMLInputElement>("#pkg-name")?.value;
 check("the command names the package and the preset", typed === "probe-web" && $("#cmd-preset")?.textContent === "react", `${typed} --preset=${$("#cmd-preset")?.textContent}`);
 
 click('#tree [data-path="package.json"]');
@@ -49,7 +46,7 @@ type(field("#pkg-name"), "web");
 // The workflow explorer: the shared Pages workflow on a pull request.
 const job = (id: string): string => $(`#wf-jobs [data-job="${id}"]`)?.className ?? "";
 const step = (label: string): string => $$("#wf-jobs .step").find((li) => li.getAttribute("data-step") === label)?.className ?? "";
-const pick = (name: string): HTMLInputElement | null => $(`#wf-inputs [data-input="${name}"]`) as HTMLInputElement | null;
+const pick = (name: string): HTMLInputElement | null => $<HTMLInputElement>(`#wf-inputs [data-input="${name}"]`);
 const select = field("#wf-file") as HTMLSelectElement;
 select.value = "reusable-pages.yml";
 select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -131,5 +128,3 @@ click("#theme");
 // The choice of the probe must not stay for the next page of the check, which can have the other theme.
 localStorage.removeItem("theme");
 delete document.documentElement.dataset["theme"];
-
-export {};

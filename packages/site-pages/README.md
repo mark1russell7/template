@@ -134,7 +134,16 @@ type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
 
-For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. Declare the functions of the table with `declare const`, and add `export {};` at the end, so the file is a module. `probeScript` does the same operation for a script of your own.
+For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
+
+The entry `/probe` has the types of the functions of the table. The check removes these two lines with the types, and the import makes the file a module:
+
+```ts
+import type { ProbeHelpers } from "@mark1russell7/site-pages/probe";
+declare const { check, until, $ }: ProbeHelpers;
+```
+
+`$` and `$$` give HTML elements. For a different kind, name its type, for example `$<HTMLInputElement>("#name")` or `$<SVGElement>("svg")`.
 
 The probe runs in one call of the browser. Each call has a time limit of 60 s (`CALL_LIMIT_MS`). A probe that waits for a long job of the page needs a larger limit: give `--call-limit <ms>`, or the option `callMs`.
 

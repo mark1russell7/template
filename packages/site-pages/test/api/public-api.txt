@@ -502,6 +502,10 @@ useStoredFlag: build/react/index.d.ts#useStoredFlag
 useTheme: build/react/index.d.ts#useTheme
 useThemeColors: build/react/index.d.ts#useThemeColors
 
+## ./probe (build/probe.d.ts): names
+
+ProbeHelpers: build/probe.d.ts#ProbeHelpers
+
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
 file ./scroll-cue.css: styles/scroll-cue.css
@@ -2581,6 +2585,17 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 
 ### build/offline/index.d.ts#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
+
+### build/probe.d.ts#ProbeHelpers
+export interface ProbeHelpers {
+  readonly check: (name: string, ok: unknown, detail?: unknown) => boolean;
+  readonly wait: (ms: number) => Promise<void>;
+  readonly until: <T>(fn: () => T | Promise<T>, ms?: number) => Promise<T>;
+  readonly $: <E extends Element = HTMLElement>(selector: string) => E | null;
+  readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
+  readonly type: (target: string | Element, text: string) => void;
+  readonly click: (target: string | Element) => void;
+}
 
 ### build/react/index.d.ts#Callout
 export declare function Callout({ type, title, children }: CalloutProps): ReactElement;
