@@ -472,7 +472,7 @@ The package also exports the functions of the tool:
 - `privateNamesFiles(env, git)`, `privateNamesFile(env, git)`, `privatePatterns(env)` and `invalidPatternBreaks(patterns)` read the settings and the patterns. `privateNamesFiles` gives each path, and `privateNamesFile` gives one.
 - `mergePrivateNames(lists)` merges the lists in order. It throws a `PrivateNameListError` when two lists have the same id.
 - `readWorkflow(file, text)` and `readAction(file, text)` read a workflow or a composite action by the indent of its lines. The site of the template shows their result.
-- `parseWorkflow(file, text)` reads a workflow with the YAML parser. It gives the triggers, the permissions, the jobs and their steps, and the secrets that each job and each step read. A gate uses this reader.
+- `parseWorkflow(file, text)` reads a workflow with the YAML parser. It gives the triggers, the permissions, the jobs and their steps, and the secrets that each job and each step read. The field `runsOn` of a job gives the labels and the group of its runner. A gate uses this reader.
   - `permissions` is `null` when the key is not there. Else it is a text (for example `read-all`) or a record (for example `{}`).
   - A secret is `secrets.NAME` or `secrets['NAME']` in an expression, or in the value of a key `if`. The name `*` is the whole context, and `inherit` is `secrets: inherit`.
   - The reader does not throw. A file that does not parse gives its `faults` and no job, because GitHub starts no job of it. Two documents and a version of YAML that is not 1.2 are faults too.

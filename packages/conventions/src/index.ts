@@ -234,6 +234,7 @@ export {
   readWorkflow,
   type ParsedConcurrency,
   type ParsedJob,
+  type ParsedRunner,
   type ParsedStep,
   type TriggerFilters,
   type ParsedWorkflow,

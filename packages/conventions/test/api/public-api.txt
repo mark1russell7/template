@@ -90,6 +90,7 @@ type PagesCall: .#PagesCall
 type ParentManifest: .#ParentManifest
 type ParsedConcurrency: .#ParsedConcurrency
 type ParsedJob: .#ParsedJob
+type ParsedRunner: .#ParsedRunner
 type ParsedStep: .#ParsedStep
 type ParsedWorkflow: .#ParsedWorkflow
 type PathFilter: .#PathFilter
@@ -953,6 +954,7 @@ interface ParsedJob {
   readonly maxParallelExpression: boolean;
   readonly matrixJobs: number | null;
   readonly concurrency: ParsedConcurrency | null;
+  readonly runsOn: ParsedRunner | null;
   readonly if: string;
   readonly needs: readonly string[];
   readonly uses: string;
@@ -961,6 +963,12 @@ interface ParsedJob {
   readonly secrets: readonly string[];
   readonly steps: readonly ParsedStep[];
   readonly defaultDirectory: string;
+}
+
+### .#ParsedRunner
+interface ParsedRunner {
+  readonly labels: readonly string[];
+  readonly group: string;
 }
 
 ### .#ParsedStep
