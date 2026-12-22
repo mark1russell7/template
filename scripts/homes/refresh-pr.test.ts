@@ -1,6 +1,7 @@
 // The tests of refresh-pr.ts: node --test scripts/homes/
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BRANCH, EXPORTS_FILE, type RefreshTools, SHAPES_FILE, TITLE, changedIndexFiles, changesetPath, changesetText, pullNumber, refresh } from "./refresh-pr.ts";
 
@@ -99,4 +100,13 @@ test("a failure of auto-merge gives a warning and keeps the pull request", async
   const outcome = await refresh(INPUTS, tools);
   assert.equal(outcome.autoMerge, false);
   assert.ok(outcome.lines.some((line) => line.startsWith("::warning") && line.includes("#8") && line.includes("auto-merge is not allowed")));
+});
+
+// The job exports of homes-npm.yml gives the new index to this script with the token of the version App. Only a run on
+// main with a new index of the exports opens the pull request.
+test("the job exports opens the pull request of the refresh with the token of the App, only on main", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/homes-npm.yml", import.meta.url), "utf8");
+  assert.match(workflow, /\n {8}id: app\n {8}if: always\(\) && github\.ref == 'refs\/heads\/main' && steps\.write\.outputs\.changed == 'true'\n {8}uses: actions\/create-github-app-token@[0-9a-f]{40} /u);
+  assert.match(workflow, /app-id: \$\{\{ vars\.VERSION_PR_APP_ID \}\}\n {10}private-key: \$\{\{ secrets\.VERSION_PR_APP_KEY \}\}/u);
+  assert.match(workflow, /\n {8}if: always\(\) && steps\.app\.outputs\.token != ''\n(?: {8,}.*\n)*? {8}run: node scripts\/homes\/refresh-pr\.ts\n/u);
 });
