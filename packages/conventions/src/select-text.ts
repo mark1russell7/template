@@ -72,6 +72,29 @@ export function withoutTypeImports(text: string): string {
   return out + text.slice(kept);
 }
 
+/** This function removes the comments from a code text with no strings, for example the list of an import. A block with no end stays. */
+export function withoutComments(text: string): string {
+  let out = "";
+  let kept = 0;
+  let blocks = true;
+  const start = /\/[/*]/g;
+  for (let match = start.exec(text); match !== null; match = start.exec(text)) {
+    const line = match[0] === "//";
+    if (!line && !blocks) continue;
+    const at = text.indexOf(line ? "\n" : "*/", start.lastIndex);
+    if (at < 0 && !line) {
+      // Each later block also has no end
+      blocks = false;
+      continue;
+    }
+    const end = at < 0 ? text.length : line ? at : at + 2;
+    out += text.slice(kept, match.index);
+    kept = end;
+    start.lastIndex = end;
+  }
+  return out + text.slice(kept);
+}
+
 /** This function gives an address without its query and its fragment. */
 export function withoutQuery(address: string): string {
   const at = address.search(/[?#]/);

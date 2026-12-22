@@ -26,7 +26,7 @@
 import { posix } from "node:path";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { byCode, trimEndSlashes } from "./workspace.ts";
-import { nameTokens, withoutQuery, withoutTypeImports } from "./select-text.ts";
+import { nameTokens, withoutComments, withoutQuery, withoutTypeImports } from "./select-text.ts";
 import { type TracedInputs, changedLists } from "./select-traced.ts";
 
 /** A code file: TypeScript or JavaScript. */
@@ -308,25 +308,25 @@ export function packageEntries(text: string | undefined, folder: string, files: 
 const IMPORT_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
 
 /** A named import of a module: `import { a, b as c } from "./x.ts"`. A default or a namespace import is not in it. */
-const NAMED_IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
+const NAMED_IMPORT = /\bimport\s*\{([^{}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
 
 /** A list of re-exports: `export { a, b as c } from "./x.ts"`. */
-const REEXPORT_LIST = /\bexport\s*\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
+const REEXPORT_LIST = /\bexport\s*\{([^{}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
 
 /** A re-export of all the names of a module: `export * from "./x.ts"`. A namespace re-export (`export * as`) is a local name. */
 const REEXPORT_ALL = /\bexport\s*\*\s*from\s*["']([^"'\n]+)["']/g;
 
 /** A local export: a declaration, or a list with no source. */
 const LOCAL_EXPORT =
-  /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract\s+class|enum)\s+([\w$]+)|\bexport\s*\*\s*as\s+([\w$]+)|\bexport\s*\{([^}]*)\}(?!\s*from)/g;
+  /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract\s+class|enum)\s+([\w$]+)|\bexport\s*\*\s*as\s+([\w$]+)|\bexport\s*\{([^{}]*)\}(?!\s*from)/g;
 
 /** The names of a brace list of an import or an export: the imported name of `a as b` is `a`. A `type` name is not in it. */
 function braceNames(list: string, side: "from" | "to"): string[] {
   const out: string[] = [];
   for (const raw of list.split(",")) {
-    const item = raw.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").trim();
+    const item = withoutComments(raw).trim();
     if (item === "" || /^type\s/.test(item)) continue;
-    const [from, to] = item.split(/\s+as\s+/);
+    const [from, to] = item.replace(/\s/g, " ").split(" as ");
     const name = side === "from" ? from : (to ?? from);
     if (name !== undefined && name !== "") out.push(name.trim());
   }

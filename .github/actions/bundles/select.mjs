@@ -6254,6 +6254,27 @@ function withoutTypeImports(text) {
 	}
 	return out + text.slice(kept);
 }
+/** This function removes the comments from a code text with no strings, for example the list of an import. A block with no end stays. */
+function withoutComments(text) {
+	let out = "";
+	let kept = 0;
+	let blocks = true;
+	const start = /\/[/*]/g;
+	for (let match = start.exec(text); match !== null; match = start.exec(text)) {
+		const line = match[0] === "//";
+		if (!line && !blocks) continue;
+		const at = text.indexOf(line ? "\n" : "*/", start.lastIndex);
+		if (at < 0 && !line) {
+			blocks = false;
+			continue;
+		}
+		const end = at < 0 ? text.length : line ? at : at + 2;
+		out += text.slice(kept, match.index);
+		kept = end;
+		start.lastIndex = end;
+	}
+	return out + text.slice(kept);
+}
 /** This function gives an address without its query and its fragment. */
 function withoutQuery(address) {
 	const at = address.search(/[?#]/);
@@ -6535,20 +6556,20 @@ const IMPORT_EXTENSIONS = [
 	".json"
 ];
 /** A named import of a module: `import { a, b as c } from "./x.ts"`. A default or a namespace import is not in it. */
-const NAMED_IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
+const NAMED_IMPORT = /\bimport\s*\{([^{}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
 /** A list of re-exports: `export { a, b as c } from "./x.ts"`. */
-const REEXPORT_LIST = /\bexport\s*\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
+const REEXPORT_LIST = /\bexport\s*\{([^{}]*)\}\s*from\s*["']([^"'\n]+)["']/g;
 /** A re-export of all the names of a module: `export * from "./x.ts"`. A namespace re-export (`export * as`) is a local name. */
 const REEXPORT_ALL = /\bexport\s*\*\s*from\s*["']([^"'\n]+)["']/g;
 /** A local export: a declaration, or a list with no source. */
-const LOCAL_EXPORT = /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract\s+class|enum)\s+([\w$]+)|\bexport\s*\*\s*as\s+([\w$]+)|\bexport\s*\{([^}]*)\}(?!\s*from)/g;
+const LOCAL_EXPORT = /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract\s+class|enum)\s+([\w$]+)|\bexport\s*\*\s*as\s+([\w$]+)|\bexport\s*\{([^{}]*)\}(?!\s*from)/g;
 /** The names of a brace list of an import or an export: the imported name of `a as b` is `a`. A `type` name is not in it. */
 function braceNames(list, side) {
 	const out = [];
 	for (const raw of list.split(",")) {
-		const item = raw.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").trim();
+		const item = withoutComments(raw).trim();
 		if (item === "" || /^type\s/.test(item)) continue;
-		const [from, to] = item.split(/\s+as\s+/);
+		const [from, to] = item.replace(/\s/g, " ").split(" as ");
 		const name = side === "from" ? from : to ?? from;
 		if (name !== void 0 && name !== "") out.push(name.trim());
 	}

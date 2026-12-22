@@ -1,10 +1,11 @@
 // The text scans of the test selection: the same result as the regular expressions that they replace, in a linear time.
 import { describe, expect, it } from "vitest";
-import { nameTokens, withoutQuery, withoutTypeImports } from "./select-text.ts";
+import { nameTokens, withoutComments, withoutQuery, withoutTypeImports } from "./select-text.ts";
 
 /** The regular expressions of before. They are right, but their time grows with the square of the length on some texts. */
 const NAME_TOKEN = /[\w@$+-][\w.@$+-]*\.[A-Za-z0-9]+/g;
 const TYPE_IMPORT = /^[ \t]*(?:import|export)[ \t]+type[ \t]+[^;'"]*?from[ \t]*["'][^"'\n]+["'];?/gm;
+const COMMENT = /\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 
 /** This function gives each text of up to `count` pieces. */
 function* textsOf(pieces: readonly string[], count: number): Generator<string> {
@@ -45,6 +46,18 @@ describe("withoutTypeImports", () => {
       expect(withoutTypeImports(text)).toBe(text);
       expect(withoutTypeImports(`${text};`)).toBe(`${text};`);
     }
+  });
+});
+
+describe("withoutComments", () => {
+  it("removes the text of the regular expression for each text of up to 7 pieces", () => {
+    const wrong = [...textsOf(["/", "*", "a", " ", "\n", "//"], 7)].filter((text) => withoutComments(text) !== text.replace(COMMENT, ""));
+    expect(wrong).toEqual([]);
+  });
+
+  it("reads many starts of a block with no end in a linear time", () => {
+    const text = "a/*".repeat(LENGTH);
+    expect(withoutComments(text)).toBe(text);
   });
 });
 
