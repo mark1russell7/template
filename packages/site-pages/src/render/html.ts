@@ -1,12 +1,14 @@
 /**
- * The HTML helpers of the pages: the escape functions and a small inline Markdown renderer.
+ * The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
  */
+import { escapeAttribute } from "@mark1russell7/text";
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-
-/** This function escapes a text for HTML content and for an attribute value in double quotes. */
+/**
+ * This function escapes a text for HTML content and for an attribute value in double quotes. It is `escapeAttribute` of
+ * `@mark1russell7/text`, also for a value that is not a text: the data of a page comes from JSON files.
+ */
 export function escapeHtml(text: string): string {
-  return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
+  return escapeAttribute(String(text));
 }
 
 /**
