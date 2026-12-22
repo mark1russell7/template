@@ -16,7 +16,7 @@ const RUN_START = /\b(?:run_started_at|runStartedAt|startedAt|started_at|workflo
 const FOLLOWED = /\bworkflow_run\.(?:id|head_sha|artifacts_url)\b|\bgh\s+run\s+download\b|\brun-id\b/;
 
 /** This function gives the texts of a step that can hold a command or an expression. The key of an input counts too. */
-function textOf(step: ParsedStep): string {
+function scalarText(step: ParsedStep): string {
   return [step.run, step.if, ...Object.values(step.env), ...Object.entries(step.with).map(([key, value]) => `${key}: ${value}`)].join("\n");
 }
 
@@ -24,9 +24,9 @@ function textOf(step: ParsedStep): string {
 export function windowSteps(workflow: ParsedWorkflow): ParsedStep[] {
   if (!workflow.triggers.includes("workflow_run")) return [];
   const steps = workflow.jobs.flatMap((job) => job.steps);
-  if (steps.some((step) => FOLLOWED.test(textOf(step)))) return [];
+  if (steps.some((step) => FOLLOWED.test(scalarText(step)))) return [];
   return steps.filter((step) => {
-    const text = textOf(step);
+    const text = scalarText(step);
     // The start of the run is also a created_at, so the record needs a second time
     return RUN_START.test(text) && CREATED.test(text.replaceAll("workflow_run.created_at", ""));
   });

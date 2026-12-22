@@ -1135,6 +1135,7 @@ interface ParsedWorkflow {
   readonly name: string;
   readonly triggers: readonly string[];
   readonly inputs: Readonly<Record<string, ParsedInput>>;
+  readonly dispatchInputs: Readonly<Record<string, ParsedInput>>;
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
   readonly concurrency: ParsedConcurrency | null;
