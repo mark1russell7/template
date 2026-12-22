@@ -197,7 +197,7 @@ export const replaceFunction: Rule = {
   reason:
     "A replacement text reads the patterns `$$`, `$&`, `$\`` and `$'`. A data value with one of them, for example a price, a path or a script, puts a part of the input in the output or loses a character. No error shows the fault. The text that a function gives has no patterns.",
   fix: "Give a function: text.replace(mark, () => value). A replacement with a group takes the group as a parameter: text.replace(/(name: ).*/, (_all, start: string) => `${start}${value}`).",
-  sources: [{ repo: "mark1russell7/template", rule: "replace-function", doc: "a data value with the pattern $' put the rest of a page in the page a second time" }],
+  sources: [{ repo: "private", rule: "replace-string-lint", doc: "a decision of 2026-11-16: a data value with the pattern $` put the start of a page in the JSON data of the page" }],
   options: {
     skip: { type: "strings", default: NOT_REPLACED, description: "The globs of the files that the rule does not read: type files, tests, fixtures and the code of others." },
   },
