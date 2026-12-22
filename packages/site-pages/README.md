@@ -73,6 +73,7 @@ A view fails for each of these problems:
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, or two texts overlap.
+- With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
@@ -212,6 +213,27 @@ import { TEXT_LAYOUT, textLayoutProblems, type TextLayout } from "@mark1russell7
 
 const problems = textLayoutProblems(await page.evaluate<TextLayout>(TEXT_LAYOUT));
 ```
+
+### Labels that leave out the visible text
+
+The check reads each control with an `aria-label` or an `aria-labelledby`. A visitor who speaks the visible words to voice control gets no match when the label leaves them out. The rule follows `label-content-name-mismatch` of axe-core 4.14, and a test compares the two.
+
+```text
+a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
+```
+
+By default, the check only reports each problem. To make each problem fail its view, set the field `sitePages.labels` to `"fail"`. A control of a package that the site cannot change goes to the accepted list, with a reason:
+
+```json
+{
+  "sitePages": {
+    "labels": "fail",
+    "labelsAccept": [{ "selector": "site-search button[data-open-modal]", "reason": "The search button of Starlight has a label with no shortcut keys." }]
+  }
+}
+```
+
+The value `"off"` skips the probe. The option `--labels fail`, `--labels report` or `--labels off` overrides the field. The probe reads no icon font, so the name of an icon in the text can give a false problem.
 
 ### The first screen
 
