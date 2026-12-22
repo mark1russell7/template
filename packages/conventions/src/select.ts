@@ -11,8 +11,8 @@
  * bundle is not current.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, posix } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, posix, resolve } from "node:path";
 import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
@@ -167,6 +167,34 @@ export const SHARED_JOBS: readonly JobRule[] = [
   { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: ["scripts/release/**"] },
   { workflow: "reusable-ci.yml", job: "release-window", packages: "none", paths: [".github/workflows/**", "scripts/release/**"] },
 ];
+
+/** The values of the field `packages` of a job rule. */
+const JOB_PACKAGES: readonly JobRule["packages"][] = ["all", "published", "none"];
+
+/**
+ * This function gives the job rules of a repository from the text of its JSON file: a list of `JobRule`. It throws on
+ * each rule that it cannot read. A rule that reads no package and no path is also an error, because its job does not start.
+ */
+export function readJobRules(text: string): JobRule[] {
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error("the job rules are not a list");
+  const seen = new Set(SHARED_JOBS.map((job) => `${job.workflow} ${job.job}`));
+  return data.map((item: unknown, index): JobRule => {
+    const at = `the job rule ${String(index)}`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error(`${at} is not an object`);
+    const { workflow, job, packages, paths } = item as Record<string, unknown>;
+    if (typeof workflow !== "string" || workflow === "") throw new Error(`${at} has no workflow`);
+    if (typeof job !== "string" || job === "") throw new Error(`${at} has no job`);
+    const reads = JOB_PACKAGES.find((value) => value === packages);
+    if (reads === undefined) throw new Error(`${at} has a wrong value of packages: use ${JOB_PACKAGES.join(", ")}`);
+    if (!Array.isArray(paths) || !paths.every((path): path is string => typeof path === "string" && path !== "")) throw new Error(`${at} has no list of paths`);
+    if (reads === "none" && paths.length === 0) throw new Error(`${at} reads no package and no path`);
+    const key = `${workflow} ${job}`;
+    if (seen.has(key)) throw new Error(`${at} names a job that has a rule: ${key}`);
+    seen.add(key);
+    return { workflow, job, packages: reads, paths };
+  });
+}
 
 /**
  * This function gives the packages of a workspace. The input is the text of `pnpm-workspace.yaml` (undefined in a
@@ -398,6 +426,8 @@ export interface GitSelectInput {
   readonly root: string;
   /** More global globs, relative to the workspace root. */
   readonly global?: readonly string[];
+  /** The rules of the jobs of the repository. The selection gives them after the shared jobs. */
+  readonly jobs?: readonly JobRule[];
   /** The rules of the test selection. With no rules, the selection has no field `tests`. */
   readonly tests?: TestRules;
   /** The traced inputs of the tests, from the last full run of the default branch. */
@@ -453,7 +483,7 @@ export function selectFromGit(input: GitSelectInput): Selection {
     run = workflowClosure(input.workflow, readAt(cwd, head, paths));
   }
   const given = { ...(lockfile === undefined ? {} : { lockfile }), versions, ...(run === undefined ? {} : { run }) };
-  const selection = select({ base, head, files, root, packages, global: [...extra, ...GLOBAL_FILES], ...given });
+  const selection = select({ base, head, files, root, packages, jobs: [...SHARED_JOBS, ...(input.jobs ?? [])], global: [...extra, ...GLOBAL_FILES], ...given });
   if (input.tests === undefined) return selection;
   return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions, input.traced) };
 }
@@ -530,7 +560,9 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
     const tests = linesOf(env["TESTS"]);
     const rules: TestRules | undefined = tests.length === 0 ? undefined : { tests, inert: linesOf(env["INERT"]), global, routes: linesOf(env["ROUTES"]) };
     const workflow = workflowPath(env["GITHUB_WORKFLOW_REF"]);
-    result = selectFromGit({ cwd, ...(workflow === undefined ? {} : { workflow }), base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, ...(rules === undefined ? {} : { tests: rules, traced: readTraced(env["TRACED"] ?? "") }) });
+    const jobsFile = env["JOBS_FILE"] ?? "";
+    const jobs = jobsFile === "" ? [] : readJobRules(readFileSync(resolve(cwd, jobsFile), "utf8"));
+    result = selectFromGit({ cwd, ...(workflow === undefined ? {} : { workflow }), base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, jobs, ...(rules === undefined ? {} : { tests: rules, traced: readTraced(env["TRACED"] ?? "") }) });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     result = { format: SELECTION_FORMAT, noRead: message.split("\n")[0] ?? message };
