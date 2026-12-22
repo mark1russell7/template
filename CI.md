@@ -1543,6 +1543,8 @@ The job starts the stamp with `--link`. Then each package of the template in tha
 
 The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. The option `--check` asks for a `LICENSE` only with `--public` too.
 
+The rule `template-current` of conventions compares each older repository with the files of `KEEP`, and it warns of each missing part. `node scripts/stamp/main.ts --check <folder>` gives the same compare at a commit of the template.
+
 ### The settings of a new repository
 
 Some settings of a repository are on GitHub, not in its files. The stamp cannot write them. After `gh repo create` with the push of the first commit, start:
