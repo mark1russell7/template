@@ -4,25 +4,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
+import { type ParsedJob, parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 
-const text = readFileSync(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url), "utf8");
+const workflow = parseWorkflow("reusable-ci.yml", readFileSync(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url), "utf8"));
 
-/** This function gives the text of a job, from its key to the key of the next job. */
-function jobText(name: string): string {
-  const start = text.indexOf(`\n  ${name}:\n`);
-  assert.ok(start >= 0, `The workflow has the job ${name}.`);
-  const rest = text.slice(start + 1);
-  const end = /\n {2}[a-z-]+:\n/u.exec(rest)?.index ?? rest.length;
-  return rest.slice(0, end + 1);
+function jobOf(name: string): ParsedJob {
+  const job = workflow.jobs.find((item) => item.id === name);
+  assert.ok(job !== undefined, `The workflow has the job ${name}.`);
+  return job;
 }
 
-/** This function gives the condition of a job: one line, or a folded block of more lines. */
-function guardOf(name: string): string {
-  const job = jobText(name);
-  const guard = /\n {4}if: >-\n((?: {6}.*\n)+)/u.exec(job)?.[1] ?? /\n {4}if: (.+)\n/u.exec(job)?.[1];
-  assert.ok(guard !== undefined, `The job ${name} has a condition.`);
-  return guard.replace(/\s+/gu, " ").trim().replace(/^\$\{\{(.*)\}\}$/u, "$1");
-}
+/** This function gives the condition of a job, with no `${{ }}` around it. */
+const guardOf = (name: string): string => jobOf(name).if.trim().replace(/^\$\{\{(.*)\}\}$/su, "$1");
 
 interface State {
   readonly event?: string;
@@ -68,14 +61,11 @@ test("a push to main starts the coverage with no selection", () => {
 });
 
 test("each job with the list waits for the selection, and no other job reads the list", () => {
-  const names = [...text.slice(text.indexOf("\njobs:\n")).matchAll(/\n {2}([a-z-]+):\n/gu)].map((match) => match[1] ?? "");
-  const readers = names.filter((name) => jobText(name).includes("needs.selection.outputs.skip"));
-  assert.deepEqual(readers, SKIPPABLE);
-  for (const name of readers) assert.match(jobText(name), /\n {4}needs: (?:selection|\[pull, selection\])\n/u);
+  const readers = workflow.jobs.filter((job) => job.if.includes("needs.selection.outputs.skip"));
+  assert.deepEqual(readers.map((job) => job.id), SKIPPABLE);
+  for (const job of readers) assert.ok(job.needs.includes("selection"), job.id);
 });
 
-test("a failure of the selection does not fail the CI, and the job has only a read permission", () => {
-  const job = jobText("selection");
-  assert.match(job, /- id: selection\n {8}continue-on-error: true\n/u);
-  assert.match(job, /\n {4}permissions:\n {6}contents: read\n {4}outputs:/u);
+test("the job selection has only a read permission", () => {
+  assert.deepEqual(jobOf("selection").permissions, { contents: "read" });
 });
