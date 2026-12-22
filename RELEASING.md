@@ -274,6 +274,8 @@ Else the script shows the reason and the command `gh workflow run release.yml --
 
 Without the bootstrap, the release publishes the other packages and then fails with the names of the new packages. With the input `new-packages: warning` of the action `npm-publish`, the release gives a warning and does not fail.
 
+In the two cases, the release also skips each package that depends on a new package. npm cannot install such a package before the bootstrap. The summary of the run lists the skipped versions. After the bootstrap, start the release again to publish them.
+
 npm asks for the 2FA. The script opens the npm page in the browser. Confirm with the security key. Select the option to skip the 2FA for 5 minutes.
 
 npm asks for each change. In those 5 minutes, the page confirms without a new key tap. The script accepts more than one repository folder.
