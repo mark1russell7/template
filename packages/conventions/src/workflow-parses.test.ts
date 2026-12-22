@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { GITHUB_YAML, yamlFaults } from "./rules/workflow-parses.ts";
+import { stepFaults, usesFault } from "./workflow.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-yaml-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -81,6 +82,37 @@ describe("the rule workflow-parses", () => {
     const action = ACTION.replace("      run: echo stamp", "      run: echo stamp\n   bad: [");
     const breaks = check(repository({ ".github/actions/stamp/action.yml": action })).breaks;
     expect(breaks.map((each) => each.file)).toEqual([".github/actions/stamp/action.yml"]);
+  });
+
+  // The slip of 2026-11-08: a script wrote a backquote for each `@`. The file still parses as YAML.
+  it("fails on a broken uses value and a broken run block, with the line of each", () => {
+    const sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+    const workflow = [
+      "on: workflow_dispatch",
+      "jobs:",
+      "  a:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      `      - uses: actions/cache/restore\\\`${sha} # v6.1.0`,
+      "      - run: |",
+      "          retry=(--retry 3)",
+      '          curl "${retry[\\`]}" https://example.com',
+      "  b:",
+      `    uses: x/y/.github/workflows/ci.yml\\\`${sha}`,
+      "",
+    ].join("\n");
+    expect(yamlFaults(workflow)).toEqual([]);
+    expect(check(repository({ ".github/workflows/ci.yml": workflow })).breaks.map((each) => each.line)).toEqual([6, 9, 11]);
+    expect(stepFaults(workflow.replaceAll("\\`", "@"))).toEqual([]);
+    const action = ACTION.replace("    - shell: bash", "    - uses: actions/checkout\n    - shell: bash");
+    expect(check(repository({ ".github/actions/stamp/action.yml": action })).breaks.map((each) => each.line)).toEqual([5]);
+  });
+
+  it("knows the forms of a uses value", () => {
+    for (const good of ["actions/checkout@v5", "github/codeql-action/init@v4.1.0", "x/y@feature/one", "./.github/actions/a", "./", "docker://alpine:3.22", "docker://ghcr.io/x/y@sha256:0123abcd"]) expect(usesFault(good, "step"), good).toBeUndefined();
+    for (const bad of ["actions/checkout", "checkout@v5", "actions/checkout@", "actions/checkout @v5", "../a", "x/y/.github/workflows/ci.yml@v1", "", null, 5]) expect(usesFault(bad, "step"), String(bad)).toBeDefined();
+    for (const good of ["x/y/.github/workflows/ci.yml@main", "./.github/workflows/ci.yaml"]) expect(usesFault(good, "job"), good).toBeUndefined();
+    for (const bad of ["x/y@main", "./.github/actions/a", "x/y/.github/workflows/ci.yml", "x/y/.github/workflows/ci@v1"]) expect(usesFault(bad, "job"), bad).toBeDefined();
   });
 
   it("does not read a file that git does not keep", () => {
