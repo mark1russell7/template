@@ -17,6 +17,7 @@ const state = process.env.FAKE_BROWSER_STATE;
 const profile = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
 appendFileSync(state, profile + "\\n");
 const start = readFileSync(state, "utf8").split("\\n").filter(Boolean).length;
+if (process.env.FAKE_BROWSER_WRITES) process.stderr.write(process.env.FAKE_BROWSER_WRITES + "\\n");
 if (start < Number(process.env.FAKE_BROWSER_OPENS_ON)) {
   setInterval(() => {}, 1000);
 } else {
@@ -55,6 +56,7 @@ describe.skipIf(process.platform === "win32")("launch: a browser that gives no D
     vi.restoreAllMocks();
     delete process.env["FAKE_BROWSER_STATE"];
     delete process.env["FAKE_BROWSER_OPENS_ON"];
+    delete process.env["FAKE_BROWSER_WRITES"];
     rmSync(folder, { recursive: true, force: true });
   });
 
@@ -89,6 +91,25 @@ describe.skipIf(process.platform === "win32")("launch: a browser that gives no D
     await browser.close();
     expect(starts()).toHaveLength(1);
     expect(warnings.join("")).toBe("");
+  }, 20_000);
+
+  it("gives the last output of the browser in the error of the wait", async () => {
+    process.env["FAKE_BROWSER_OPENS_ON"] = "99";
+    process.env["FAKE_BROWSER_WRITES"] = "ERROR:zygote_host_impl_linux.cc: a cause of the slow start";
+    await expect(launch(executable, 600)).rejects.toThrow(/no DevTools port after 600 ms\. The browser wrote:\nERROR:zygote_host_impl_linux\.cc: a cause of the slow start/);
+  }, 20_000);
+
+  it("ends the wait at once when the browser writes that it cannot open its port", async () => {
+    process.env["FAKE_BROWSER_OPENS_ON"] = "99";
+    process.env["FAKE_BROWSER_WRITES"] = "ERROR:devtools_http_handler.cc: Cannot start http server for devtools.";
+    // The wait is longer than the limit of the test, so only the output can end it.
+    await expect(launch(executable, 600_000)).rejects.toThrow(/cannot open its DevTools port\. The browser wrote:\nERROR:devtools_http_handler/);
+    expect(starts()).toHaveLength(2);
+  }, 20_000);
+
+  it("gives the output of a browser that stops at once", async () => {
+    // Node is the browser here: it writes the flag that it does not know, and it stops.
+    await expect(launch(process.execPath, 10_000)).rejects.toThrow(/the browser stopped[^]*The browser wrote:\n[^]*bad option/);
   }, 20_000);
 
   it("does not retry a browser that stops at once", async () => {

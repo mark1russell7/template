@@ -136,6 +136,12 @@ export function launchWaitMs(env: NodeJS.ProcessEnv = process.env): number {
   return Number.isSafeInteger(value) && value > 0 ? value : LAUNCH_WAIT_MS;
 }
 
+/** The most characters of the output of the browser that an error shows. The last lines of the output have the cause. */
+const OUTPUT_KEPT = 2000;
+
+/** The line that Chromium writes when it cannot open its DevTools port. It then stays alive with no port, so no wait helps. */
+const NO_PORT_LINE = /cannot start http server for devtools/i;
+
 /** This error tells that a started browser wrote no DevTools port in the wait. A busy machine can cause it, so `launch` tries once more. */
 export class NoPortError extends Error {}
 
@@ -145,13 +151,14 @@ export class NoPortError extends Error {}
  *
  * The wait for the DevTools port is `timeoutMs`, and by default the one setting of `launchWaitMs`. When the browser writes no
  * port in the wait, this function stops it, makes a new profile folder, and starts the browser one more time. A second start
- * with no port fails. A browser that stops or does not start fails at once, with no new try.
+ * with no port fails. A browser that stops or does not start fails at once, with no new try. A browser that writes that it
+ * cannot open its port ends the wait at once. Each error has the last lines that the browser wrote to its standard error.
  *
  * Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
  *
  * @throws Error when the browser does not start in `timeoutMs`, also after the second start
  */
-export async function launch(executable: string, timeoutMs = launchWaitMs(), callMs: number = CALL_LIMIT_MS): Promise<Browser> {
+export async function launch(executable: string, timeoutMs: number = launchWaitMs(), callMs: number = CALL_LIMIT_MS): Promise<Browser> {
   try {
     return await launchOnce(executable, timeoutMs, callMs);
   } catch (error) {
@@ -183,15 +190,22 @@ async function launchOnce(executable: string, timeoutMs: number, callMs: number)
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
     "about:blank",
   ];
-  const child: ChildProcess = spawn(executable, args, { stdio: "ignore" });
+  const child: ChildProcess = spawn(executable, args, { stdio: ["ignore", "ignore", "pipe"] });
   let exited: string | undefined;
+  // The listener reads the output for the full life of the browser, because a full pipe stops the browser.
+  let output = "";
+  child.stderr?.setEncoding("utf8").on("data", (text: string) => (output = (output + text).slice(-OUTPUT_KEPT)));
+  const withOutput = (message: string) => (output.trim() === "" ? message : `${message}. The browser wrote:\n${output.trim()}`);
   child.once("exit", (code, signal) => (exited = `the browser stopped (code ${code}, signal ${signal})`));
   child.once("error", (error) => (exited = `the browser did not start: ${error.message}`));
+  const closed = new Promise((resolve) => child.once("close", resolve));
   const stop = async () => {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill();
       await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5000)]);
     }
+    // A child process of the browser can keep the pipe open after the stop. An open pipe keeps this process alive.
+    child.stderr?.destroy();
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     } catch (error) {
@@ -205,8 +219,13 @@ async function launchOnce(executable: string, timeoutMs: number, callMs: number)
     const end = Date.now() + timeoutMs;
     let port = "";
     while (port === "") {
-      if (exited !== undefined) throw new Error(`${executable}: ${exited}`);
-      if (Date.now() > end) throw new NoPortError(`${executable}: no DevTools port after ${timeoutMs} ms`);
+      if (exited !== undefined) {
+        // The last output can come after the exit.
+        await Promise.race([closed, sleep(500)]);
+        throw new Error(withOutput(`${executable}: ${exited}`));
+      }
+      if (NO_PORT_LINE.test(output)) throw new NoPortError(withOutput(`${executable}: the browser cannot open its DevTools port`));
+      if (Date.now() > end) throw new NoPortError(withOutput(`${executable}: no DevTools port after ${timeoutMs} ms`));
       if (existsSync(portFile)) port = readFileSync(portFile, "utf8").split("\n")[0]?.trim() ?? "";
       if (port === "") await sleep(100);
     }
