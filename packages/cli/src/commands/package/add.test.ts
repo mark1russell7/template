@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,9 @@ import {
 } from "./add.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+/** The folder of the CLI package: its `node_modules` has the tools of a new package. */
+const CLI_DIR = resolve(here, "../../..");
 
 /** A manifest of the CLI with the ranges that a new package gets when the repository does not have them. */
 const cli = {
@@ -98,7 +102,7 @@ describe("writePackage", () => {
       const written = await writePackage(root, "text-tools", preset, cli);
       expect(written.install, preset).toEqual([
         `pnpm add --filter=@demo/text-tools ${LIBRARY_FACE.map(installSpec).join(" ")}`,
-        `pnpm add -D --filter=@demo/text-tools ${FACE_TESTS.map(installSpec).join(" ")}`,
+        `pnpm add -D --filter=@demo/text-tools ${FACE_TESTS.map(installSpec).join(" ")}${preset === "node-cjs" ? "" : " tsdown"}`,
         `pnpm add -D -w ${MUTATION_TOOLS.map(installSpec).join(" ")}`,
       ]);
       const manifest = json(join(written.dir, "package.json"));
@@ -118,6 +122,22 @@ describe("writePackage", () => {
       expect(readFileSync(join(written.dir, "vitest.mutation.config.ts"), "utf8"), preset).toContain('["src/wraps.test.ts"]');
     }
   });
+
+  it("gives a library of ES modules a build with one file for each source file, so a bundler drops what nothing imports", async () => {
+    for (const preset of ["node", "ts"] as const) {
+      const written = await writePackage(repo(), "text-tools", preset, cli);
+      expect(json(join(written.dir, "package.json")), preset).toMatchObject({ sideEffects: false, scripts: { build: "tsdown" } });
+      writeFileSync(join(written.dir, "src", "index.ts"), 'export { one } from "./one.ts";\nexport { two } from "./two.ts";\n');
+      for (const name of ["one", "two"]) writeFileSync(join(written.dir, "src", `${name}.ts`), `export const ${name}: readonly string[] = ["${name}"].map((word) => word.trim());\n`);
+      // The packages of the CLI are the packages of the new package: tsdown, TypeScript and the base config
+      symlinkSync(join(CLI_DIR, "node_modules"), join(written.dir, "node_modules"), "junction");
+      const built = spawnSync(process.execPath, [join(CLI_DIR, "node_modules", "tsdown", "dist", "run.mjs")], { cwd: written.dir, encoding: "utf8" });
+      expect(built.status, `${built.stdout}${built.stderr}`).toBe(0);
+      const files = readdirSync(join(written.dir, "build")).filter((file) => /(?<!\.d)\.js$/.test(file));
+      expect(files.sort(), preset).toEqual(["index.js", "one.js", "two.js"]);
+      expect(existsSync(join(written.dir, "build", "index.d.ts")), preset).toBe(true);
+    }
+  }, 60_000);
 
   it("writes the mutation workflow on the template commit of the repository, and adds only the mutation tools that the root does not have", async () => {
     const root = repo();
