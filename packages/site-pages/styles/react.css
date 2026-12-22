@@ -252,8 +252,21 @@
   font-size: var(--text-sm, 0.9375rem);
 }
 
+/* The rules have the specificity of one class, so a class of the site can change each of them. */
+.sp-toc:where([data-form="column"]) {
+  position: sticky;
+  top: calc(var(--header-height, 3.5rem) + var(--space-4, 1rem));
+  max-height: calc(100vh - var(--header-height, 3.5rem) - var(--space-6, 2rem));
+  overflow-y: auto;
+  padding: 0 0 0 var(--space-4, 1rem);
+  border: 0;
+  border-left: 1px solid var(--color-rule, #d6dbe5);
+  border-radius: 0;
+  background: transparent;
+}
+
 @media (min-width: 76rem) {
-  .sp-toc {
+  .sp-toc:where(:not([data-form="box"])) {
     position: sticky;
     top: calc(var(--header-height, 3.5rem) + var(--space-4, 1rem));
     max-height: calc(100vh - var(--header-height, 3.5rem) - var(--space-6, 2rem));
@@ -264,6 +277,10 @@
     border-radius: 0;
     background: transparent;
   }
+}
+
+.sp-toc:where([data-form="box"]) {
+  max-width: var(--measure, 68ch);
 }
 
 .sp-toc .sp-toc__title {
@@ -283,6 +300,22 @@
 
 .sp-toc .sp-toc__list li[data-depth="3"] {
   padding-left: var(--space-3, 0.75rem);
+}
+
+/* In the box, the links have two columns when the box is wide. */
+.sp-toc:where([data-form="box"]) .sp-toc__list {
+  columns: 2 15rem;
+  column-gap: var(--space-6, 2rem);
+}
+
+.sp-toc:where([data-form="box"]) .sp-toc__list li {
+  margin-top: 0;
+  padding-block: 0.15rem;
+  break-inside: avoid;
+}
+
+.sp-toc:where([data-form="box"]) .sp-toc__list li + li {
+  margin-top: 0;
 }
 
 .sp-toc .sp-toc__link {

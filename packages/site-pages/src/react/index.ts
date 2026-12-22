@@ -7,6 +7,7 @@
 export { LIGHT_THEME_COLORS, readThemeColors, seriesColor, type ThemeColors } from "./colors.ts";
 export {
   createContentRegistry,
+  fallbackTitle,
   folderLabel,
   parseContentKey,
   parsePageMeta,
@@ -37,6 +38,7 @@ export {
   type CalloutType,
   type PageFooterProps,
   type SectionSidebarProps,
+  type TableOfContentsForm,
   type TableOfContentsProps,
   type TabProps,
   type TabsProps,

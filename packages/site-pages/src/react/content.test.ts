@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createContentRegistry, folderLabel, parseContentKey, parsePageMeta, slugOf, type ContentEntry } from "./content.ts";
+import { createContentRegistry, fallbackTitle, folderLabel, parseContentKey, parsePageMeta, slugOf, type ContentEntry } from "./content.ts";
 
 /** The module of a page in these tests. The registry does not read it. */
 const MODULE = { name: "page" } as const;
@@ -43,6 +43,17 @@ describe("slugOf and folderLabel", () => {
   it("makes a label from the name of a folder", () => {
     expect(folderLabel("getting-started")).toBe("Getting started");
     expect(folderLabel("concepts")).toBe("Concepts");
+  });
+
+  it("makes the title of a page with no title from its file, and the title of an index page from its folder", () => {
+    expect(fallbackTitle("concepts/event-loop")).toBe("Event loop");
+    expect(fallbackTitle("monitors/index")).toBe("Monitors");
+    expect(fallbackTitle("index")).toBe("Index");
+  });
+
+  it("gives the title that the registry gives to a page with no title", () => {
+    const registry = createContentRegistry([{ key: "content/docs/event-loop.mdx", frontmatter: undefined, load: () => Promise.resolve(null) }], { sourceRoot: "content" });
+    expect(registry.page("docs", "event-loop")?.meta.title).toBe(fallbackTitle("docs/event-loop"));
   });
 });
 

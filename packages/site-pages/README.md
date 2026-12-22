@@ -976,6 +976,10 @@ const store = createBrowserPreferenceStore();
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
 
+`TableOfContents` has the property `form`. The form `auto` is a box on a narrow screen and a column on a wide screen. The form `column` or `box` is the same at each width.
+
+A build that reads the content files with no registry uses `fallbackTitle` for a page with no title.
+
 Each class of `react.css` starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
 
 The rules of `react.css` have no cascade layer. Each selector starts with the class of its part, so the global rules of a site do not change the parts:

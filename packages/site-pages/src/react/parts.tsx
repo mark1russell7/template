@@ -271,18 +271,29 @@ export function SectionSidebar<M>({ label, items, className }: SectionSidebarPro
   );
 }
 
+/**
+ * The form of a table of contents:
+ *
+ * - `auto`: a box on a narrow screen, and a column next to the article from a width of 76rem.
+ * - `column`: a column at each width.
+ * - `box`: a box at each width. A wide box has two columns of links.
+ */
+export type TableOfContentsForm = "auto" | "column" | "box";
+
 /** The properties of `TableOfContents`. */
 export interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
+  /** The form of the table. The default is `auto`. */
+  readonly form?: TableOfContentsForm | undefined;
   /** A class of the site for the `nav` element, for example a class of a CSS module. */
   readonly className?: string | undefined;
 }
 
 /** This component shows the links to the headings of levels 2 and 3 of the page. */
-export function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement {
+export function TableOfContents({ entries, form = "auto", className }: TableOfContentsProps): ReactElement {
   const headingId = useId();
   return (
-    <nav className={classNames("sp-toc", className)} aria-labelledby={headingId}>
+    <nav className={classNames("sp-toc", className)} data-form={form} aria-labelledby={headingId}>
       <p id={headingId} className="sp-toc__title">
         On this page
       </p>
