@@ -162,6 +162,40 @@ describe("the rule otel-one-context", () => {
   });
 });
 
+describe("the rule context-range", () => {
+  const ranges = (manifest: Record<string, unknown>, files: Readonly<Record<string, string>> = {}): RuleResult => check(repository(manifest, files), "context-range");
+
+  it("breaks the ranges of the old service preset, also in the root of a workspace", () => {
+    const old = { "@mark1russell7/otel-ts": "^0.10.3", "@mark1russell7/service": "^0.9.3" };
+    const result = ranges(
+      { name: "root", private: true, devDependencies: old },
+      { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "packages/api/package.json": `${JSON.stringify({ name: "api", dependencies: { "@mark1russell7/service": "0.12.4" } }, null, 2)}\n` },
+    );
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.line, each.message.split(".")[0]?.split(":")[0]])).toEqual([
+      ["package.json", 5, "@mark1russell7/otel-ts"],
+      ["package.json", 6, "@mark1russell7/service"],
+      ["packages/api/package.json", 4, "@mark1russell7/service"],
+    ]);
+    expect(result.breaks[1]?.message).toBe(
+      "@mark1russell7/service: the range ^0.9.3 in devDependencies cannot reach 0.13, the first version that starts the context of telemetry. A service with it drops the trace of each caller. Raise the range to the newest version.",
+    );
+  });
+
+  it("passes the first version, a later version, a range that it does not read and a package with no dependency on them", () => {
+    const pass = { "@mark1russell7/otel-ts": "^0.11.0", "@mark1russell7/service": "^0.13.0" };
+    expect(ranges({ name: "a", dependencies: pass, devDependencies: { "@mark1russell7/service": "^1.0.0" }, peerDependencies: { "@mark1russell7/otel-ts": "^0.7.6 || ^0.16.9" } }).status).toBe("pass");
+    expect(ranges({ name: "b", dependencies: { "@mark1russell7/service": "workspace:*", "@mark1russell7/lag": "^0.1.0" } }).status).toBe("pass");
+  });
+
+  it("keeps a known break until its package passes, and warns before its day", () => {
+    const manifest = { name: "api", dependencies: { "@mark1russell7/service": "^0.9.3" } };
+    expect(ranges(withKnown(manifest, "context-range", ["api TK-4"])).status).toBe("pass");
+    expect(ranges(withKnown({ name: "api" }, "context-range", ["api TK-4"])).breaks[0]?.message).toContain("api now passes context-range");
+    expect(check(repository(manifest, {}), "context-range", "2027-01-04").status).toBe("warn");
+  });
+});
+
 describe("the ratchet known", () => {
   it("passes a known break, and fails a new break in another package", () => {
     const manifest = withKnown({ ...PROCEDURES, private: true, workspaces: ["packages/*"] }, "telemetry-tested", ["@procedures/a TK-1"]);

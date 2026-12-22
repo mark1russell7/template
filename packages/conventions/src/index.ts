@@ -87,6 +87,7 @@ export {
   otelOneContext,
   telemetryTested,
   contextGated,
+  contextRange,
   summaryJobRule,
   releaseModeRule,
   callPermissions,
@@ -209,6 +210,7 @@ export { STRICT_OPTIONS } from "./rules/cue-preset.ts";
 export { hasTests } from "./rules/tsconfig-test.ts";
 export { IGNORE_AFTER, TRAIN_SCOPES } from "./rules/trust-policy.ts";
 export { configsOfScript, scriptsOf } from "./rules/typed-files.ts";
+export { FIRST_CONTEXT_MINORS } from "./rules/context-range.ts";
 export { lockedVersions, minorOf, publishedMinorRule, reachOf, type Minor } from "./rules/published-minor.ts";
 export { NPM_REGISTRY, npmLookup, SHIPPED_FIELDS, UNSHIPPED_FILES, unreleasedChangeRule, type RegistryAnswer, type RegistryLookup } from "./rules/unreleased-change.ts";
 export { namedVersions, setVersions } from "./rules/version-title.ts";

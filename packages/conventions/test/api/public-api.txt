@@ -24,6 +24,7 @@ type Edit: .#Edit
 type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
+FIRST_CONTEXT_MINORS: .#FIRST_CONTEXT_MINORS
 type FixResult: .#FixResult
 GITHUB_YAML: .#GITHUB_YAML
 HOMES: .#HOMES
@@ -164,6 +165,7 @@ consoleGate: .#consoleGate
 consoleKind: .#consoleKind
 containedHome: .#containedHome
 contextGated: .#contextGated
+contextRange: .#contextRange
 convertGate: .#convertGate
 coverageProvider: .#coverageProvider
 createContext: .#createContext
@@ -525,6 +527,9 @@ interface ExpressionValue {
 
 ### .#FILTER_KEYS
 export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"];
+
+### .#FIRST_CONTEXT_MINORS
+export declare const FIRST_CONTEXT_MINORS: ReadonlyMap<string, Minor>;
 
 ### .#FixResult
 interface FixResult {
@@ -1258,6 +1263,9 @@ export declare function containedHome(tokens: readonly string[], shapes: readonl
 
 ### .#contextGated
 export declare const contextGated: Rule;
+
+### .#contextRange
+export declare const contextRange: Rule;
 
 ### .#convertGate
 export declare function convertGate(text: string, file: string, commit?: string): {
