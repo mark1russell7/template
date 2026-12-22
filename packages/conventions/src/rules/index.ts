@@ -2,6 +2,7 @@
  * The list of the rules, in the order of the output.
  */
 import type { Rule } from "../rule.ts";
+import { releaseBreakMark } from "./release-break-mark.ts";
 import { changelogVersion } from "./changelog-version.ts";
 import { cuePreset } from "./cue-preset.ts";
 import { gateAfterCancel } from "./gate-after-cancel.ts";
@@ -10,6 +11,7 @@ import { generatedFiles } from "./generated-files.ts";
 import { securityGate } from "./security-gate.ts";
 import { securityOneJob } from "./security-one-job.ts";
 import { summaryJobRule } from "./summary-job.ts";
+import { summaryCheckRequiredRule } from "./summary-check-required.ts";
 import { releaseModeRule } from "./release-mode.ts";
 import { callPermissions } from "./call-permissions.ts";
 import { setupCue } from "./setup-cue.ts";
@@ -61,9 +63,11 @@ import { retiredFiles } from "./retired-files.ts";
 import { roadmapParses } from "./roadmap-parses.ts";
 import { runnerBudget } from "./runner-budget.ts";
 import { runnerPeak } from "./runner-peak.ts";
+import { scheduleDispatch } from "./schedule-dispatch.ts";
 import { scheduleLiterals } from "./schedule-literals.ts";
 import { sharedDocs } from "./shared-docs.ts";
 import { sourceMain } from "./source-main.ts";
+import { testFilesRun } from "./test-files-run.ts";
 import { testPorts } from "./test-ports.ts";
 import { testsRequired } from "./tests-required.ts";
 import { tsconfigTest } from "./tsconfig-test.ts";
@@ -108,6 +112,7 @@ export const RULES: readonly Rule[] = [
   versionTitle,
   publishedMinor,
   changelogVersion,
+  releaseBreakMark,
   typedScripts,
   typedFiles,
   mainCheck,
@@ -116,6 +121,7 @@ export const RULES: readonly Rule[] = [
   libraryMutated,
   appBrowserTest,
   testPorts,
+  testFilesRun,
   roadmapParses,
   workflowParses,
   pnpmYamlParses,
@@ -133,6 +139,7 @@ export const RULES: readonly Rule[] = [
   securityOneJob,
   securityGate,
   summaryJobRule,
+  summaryCheckRequiredRule,
   releaseModeRule,
   callPermissions,
   sharedCi,
@@ -145,6 +152,7 @@ export const RULES: readonly Rule[] = [
   movedRepoNames,
   scheduleLiterals,
   renovateSchedule,
+  scheduleDispatch,
   homePackage,
   homeShape,
   homeModule,
@@ -164,4 +172,4 @@ export const RULES: readonly Rule[] = [
 export { publishedMinor };
 export { appBrowserTest, libraryMutated, packageTested };
 export { contextGated, otelOneContext, serviceOtel, telemetryTested };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, testFilesRun };

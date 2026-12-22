@@ -77,6 +77,7 @@ pnpm package add site --preset=site --description="One line about the project." 
 ```
 
 - Without `--npm`, the page gives `git clone`, because a command on the page must work today.
+- `--owner=<owner>` sets the GitHub owner that the links of the page and the Pages workflow name. The default is `mark1russell7`.
 - The CLI also writes `.github/workflows/pages.yml`, with the template commit that the other workflows pin. It keeps a file that exists.
 - The CLI also writes `.github/site.json`, the site config. `pages.yml` and the job `site` of `ci.yml` read it, so a pull request checks the site that `main` deploys.
 

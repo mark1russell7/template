@@ -1,7 +1,8 @@
 name: changeset-check
 description: >-
   Fails a pull request when it changes a published package and has no changeset for it, or when a changeset
-  would make a 0.x package into 1.0.0. A repository with no .changeset/config.json passes.
+  would make a 0.x package into 1.0.0. A package that the pull request versions itself (a new version and its
+  CHANGELOG.md entry) needs no changeset. A repository with no .changeset/config.json passes.
 inputs:
   ignore:
     description: >-

@@ -27,6 +27,9 @@ type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
 type FixResult: .#FixResult
 GITHUB_YAML: .#GITHUB_YAML
+type GeneratedFacts: .#GeneratedFacts
+type GeneratedFault: .#GeneratedFault
+type GeneratedFile: .#GeneratedFile
 HOMES: .#HOMES
 HOME_EXPORTS: .#HOME_EXPORTS
 HOME_PATTERNS: .#HOME_PATTERNS
@@ -49,6 +52,7 @@ KNOWN_OPTION: .#KNOWN_OPTION
 type KeyLines: .#KeyLines
 type KnownPackage: .#KnownPackage
 LICENSE_TEXTS: .#LICENSE_TEXTS
+LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
 type LinePlace: .#LinePlace
 type LockPlan: .#LockPlan
 MAP_RULE: .#MAP_RULE
@@ -58,6 +62,8 @@ type Manifest: .#Manifest
 type ManifestAnswer: .#ManifestAnswer
 type ManifestLookup: .#ManifestLookup
 type ManifestOf: .#ManifestOf
+type MergeCase: .#MergeCase
+type MergeResult: .#MergeResult
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
@@ -88,7 +94,9 @@ PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
 type PackageInfo: .#PackageInfo
 type PagesCall: .#PagesCall
 type ParentManifest: .#ParentManifest
+type ParsedAction: .#ParsedAction
 type ParsedConcurrency: .#ParsedConcurrency
+type ParsedInput: .#ParsedInput
 type ParsedJob: .#ParsedJob
 type ParsedRunner: .#ParsedRunner
 type ParsedStep: .#ParsedStep
@@ -110,6 +118,7 @@ RULES: .#RULES
 RULE_WARN_DAYS: .#RULE_WARN_DAYS
 type RawLoop: .#RawLoop
 type RawLoopKind: .#RawLoopKind
+type RecordFile: .#RecordFile
 type RegistryAnswer: .#RegistryAnswer
 type RegistryLookup: .#RegistryLookup
 type RepoRef: .#RepoRef
@@ -135,16 +144,20 @@ STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
 type SharedBump: .#SharedBump
+type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
 TRAIN_SCOPES: .#TRAIN_SCOPES
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
+type Tree: .#Tree
 type TriggerFilters: .#TriggerFilters
 UNKNOWN_MATRIX_JOBS: .#UNKNOWN_MATRIX_JOBS
 UNSHIPPED_FILES: .#UNSHIPPED_FILES
 USAGE: .#USAGE
+type ViewFile: .#ViewFile
+type ViewRenderers: .#ViewRenderers
 type Workflow: .#Workflow
 type WorkflowInput: .#WorkflowInput
 type WorkflowJob: .#WorkflowJob
@@ -177,6 +190,7 @@ contextGated: .#contextGated
 convertGate: .#convertGate
 coverageProvider: .#coverageProvider
 createContext: .#createContext
+createWriteReader: .#createWriteReader
 cuePreset: .#cuePreset
 declaredName: .#declaredName
 declaresProcedures: .#declaresProcedures
@@ -192,6 +206,7 @@ followHashRule: .#followHashRule
 formatResult: .#formatResult
 gateAfterCancel: .#gateAfterCancel
 gateTrigger: .#gateTrigger
+generatedFiles: .#generatedFiles
 gitPinOnNpm: .#gitPinOnNpm
 githubFetch: .#githubFetch
 giveWaySlots: .#giveWaySlots
@@ -220,6 +235,7 @@ isCliFile: .#isCliFile
 isCommonUse: .#isCommonUse
 isConsoleSource: .#isConsoleSource
 isGitSpecifier: .#isGitSpecifier
+isMarkedGenerated: .#isMarkedGenerated
 isPinned: .#isPinned
 isSecurityGate: .#isSecurityGate
 isServerPackage: .#isServerPackage
@@ -237,6 +253,7 @@ lineNameHits: .#lineNameHits
 lineOf: .#lineOf
 listRules: .#listRules
 lockedVersions: .#lockedVersions
+looksLikeTest: .#looksLikeTest
 mainCheck: .#mainCheck
 mapMarkdown: .#mapMarkdown
 mapText: .#mapText
@@ -246,6 +263,8 @@ matrixPeak: .#matrixPeak
 mayRun: .#mayRun
 mergeHomes: .#mergeHomes
 mergePrivateNames: .#mergePrivateNames
+mergeProblems: .#mergeProblems
+mergeViews: .#mergeViews
 messageOf: .#messageOf
 minorOf: .#minorOf
 mitText: .#mitText
@@ -277,6 +296,7 @@ pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
 parentsToRead: .#parentsToRead
+parseAction: .#parseAction
 parseAdvisory: .#parseAdvisory
 parseCatFileBatch: .#parseCatFileBatch
 parseConfig: .#parseConfig
@@ -284,6 +304,7 @@ parseJsonc: .#parseJsonc
 parseKnown: .#parseKnown
 parsePrePushArgs: .#parsePrePushArgs
 parsePrivateNames: .#parsePrivateNames
+parseRegistry: .#parseRegistry
 parseRuleConfig: .#parseRuleConfig
 parseWorkflow: .#parseWorkflow
 parseWorkspaceGlobs: .#parseWorkspaceGlobs
@@ -316,6 +337,7 @@ readConfig: .#readConfig
 readJsonc: .#readJsonc
 readOverlay: .#readOverlay
 readWorkflow: .#readWorkflow
+registryFaults: .#registryFaults
 releaseFiles: .#releaseFiles
 releaseModeRule: .#releaseModeRule
 releaseNotes: .#releaseNotes
@@ -375,6 +397,7 @@ summaryName: .#summaryName
 swallowsTests: .#swallowsTests
 tagName: .#tagName
 telemetryTested: .#telemetryTested
+testFilesRun: .#testFilesRun
 testPortBreaks: .#testPortBreaks
 testPorts: .#testPorts
 testsRequired: .#testsRequired
@@ -419,6 +442,7 @@ Access: ./permissions#Access
 GapWalk: ./permissions#GapWalk
 Grant: ./permissions#Grant
 KnownFiles: ./permissions#KnownFiles
+LOCAL: ./permissions#LOCAL
 MissingPermission: ./permissions#MissingPermission
 PERMISSION_SCOPES: ./permissions#PERMISSION_SCOPES
 PermissionGap: ./permissions#PermissionGap
@@ -427,9 +451,11 @@ TemplateCall: ./permissions#TemplateCall
 TemplateFile: ./permissions#TemplateFile
 callGaps: ./permissions#callGaps
 checkedCalls: ./permissions#checkedCalls
+checkedLocalCalls: ./permissions#checkedLocalCalls
 fileKey: ./permissions#fileKey
 gapLine: ./permissions#gapLine
 grantOf: ./permissions#grantOf
+localCalls: ./permissions#localCalls
 missingPermissions: ./permissions#missingPermissions
 templateCalls: ./permissions#templateCalls
 walkGaps: ./permissions#walkGaps
@@ -633,6 +659,22 @@ interface FixResult {
 ### .#GITHUB_YAML
 export declare const GITHUB_YAML: RegExp;
 
+### .#GeneratedFacts
+interface GeneratedFacts {
+  readonly tracked: readonly string[];
+  readonly ignored: (path: string) => boolean;
+  readonly packages: readonly string[];
+}
+
+### .#GeneratedFault
+interface GeneratedFault {
+  readonly path: string;
+  readonly message: string;
+}
+
+### .#GeneratedFile
+type GeneratedFile = ViewFile | RecordFile;
+
 ### .#HOMES
 export declare const HOMES: readonly Home[];
 
@@ -756,6 +798,9 @@ interface KnownPackage {
 ### .#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
 
+### .#LOOK_ALIKE_WORDS
+export declare const LOOK_ALIKE_WORDS: readonly string[];
+
 ### .#LinePlace
 interface LinePlace {
   readonly repo?: string;
@@ -802,6 +847,21 @@ type ManifestLookup = (packages: readonly {
 
 ### .#ManifestOf
 type ManifestOf = (name: string, version: string) => ParentManifest | undefined;
+
+### .#MergeCase
+interface MergeCase {
+  readonly name: string;
+  readonly base: Tree;
+  readonly a: Tree;
+  readonly b: Tree;
+}
+
+### .#MergeResult
+interface MergeResult {
+  readonly name: string;
+  readonly conflicts: readonly string[];
+  readonly stale: readonly string[];
+}
 
 ### .#Minor
 type Minor = readonly [major: number, minor: number];
@@ -938,10 +998,29 @@ interface PagesCall {
 ### .#ParentManifest
 type ParentManifest = Readonly<Partial<Record<"dependencies" | "optionalDependencies" | "peerDependencies", Readonly<Record<string, string>>>>>;
 
+### .#ParsedAction
+interface ParsedAction {
+  readonly file: string;
+  readonly name: string;
+  readonly description: string;
+  readonly using: string;
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
+  readonly steps: readonly ParsedStep[];
+  readonly faults: readonly YamlFault[];
+}
+
 ### .#ParsedConcurrency
 interface ParsedConcurrency {
   readonly group: string;
   readonly cancelInProgress: boolean | string;
+}
+
+### .#ParsedInput
+interface ParsedInput {
+  readonly type: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly default: string | number | boolean | null;
 }
 
 ### .#ParsedJob
@@ -979,6 +1058,8 @@ interface ParsedStep {
   readonly secrets: readonly string[];
   readonly with: Readonly<Record<string, string>>;
   readonly run: string;
+  readonly id: string;
+  readonly env: Readonly<Record<string, string>>;
   readonly line: number;
 }
 
@@ -987,6 +1068,7 @@ interface ParsedWorkflow {
   readonly file: string;
   readonly name: string;
   readonly triggers: readonly string[];
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
   readonly concurrency: ParsedConcurrency | null;
@@ -1093,6 +1175,16 @@ interface RawLoop {
 
 ### .#RawLoopKind
 type RawLoopKind = "interval" | "timeout-again" | "await-timer";
+
+### .#RecordFile
+interface RecordFile {
+  readonly kind: "record";
+  readonly path: string;
+  readonly writer: string;
+  readonly scope: "package" | "repository";
+  readonly reason: string;
+  readonly end?: string;
+}
 
 ### .#RegistryAnswer
 type RegistryAnswer = {
@@ -1235,6 +1327,12 @@ interface SharedBump {
   readonly advisories: readonly string[];
 }
 
+### .#SourceWrite
+interface SourceWrite {
+  readonly path: string;
+  readonly line: number;
+}
+
 ### .#SummaryJob
 interface SummaryJob {
   readonly jobIndent: string;
@@ -1271,6 +1369,9 @@ interface TextBreakOptions {
 ### .#TipsOfPush
 type TipsOfPush = () => ReadonlyMap<string, readonly string[]> | undefined;
 
+### .#Tree
+type Tree = ReadonlyMap<string, string>;
+
 ### .#TriggerFilters
 type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
 
@@ -1282,6 +1383,17 @@ export declare const UNSHIPPED_FILES: readonly string[];
 
 ### .#USAGE
 export declare const USAGE: string;
+
+### .#ViewFile
+interface ViewFile {
+  readonly kind: "view";
+  readonly path: string;
+  readonly writer: string;
+  readonly readAt: string;
+}
+
+### .#ViewRenderers
+type ViewRenderers = Readonly<Record<string, (sources: Tree) => string>>;
 
 ### .#Workflow
 interface Workflow {
@@ -1425,6 +1537,9 @@ export declare const coverageProvider: Rule;
 ### .#createContext
 export declare function createContext(root: string, config: ConventionsConfig, options?: Pick<CheckOptions, "base" | "env" | "today">): RuleContext;
 
+### .#createWriteReader
+export declare function createWriteReader(read: (path: string) => string | undefined): (path: string) => readonly SourceWrite[] | undefined;
+
 ### .#cuePreset
 export declare const cuePreset: Rule;
 
@@ -1469,6 +1584,9 @@ export declare const gateAfterCancel: Rule;
 
 ### .#gateTrigger
 export declare const gateTrigger: Rule;
+
+### .#generatedFiles
+export declare const generatedFiles: Rule;
 
 ### .#gitPinOnNpm
 export declare const gitPinOnNpm: Rule;
@@ -1554,6 +1672,9 @@ export declare function isConsoleSource(path: string, skip?: readonly string[]):
 ### .#isGitSpecifier
 export declare function isGitSpecifier(spec: string): boolean;
 
+### .#isMarkedGenerated
+export declare function isMarkedGenerated(text: string): boolean;
+
 ### .#isPinned
 export declare function isPinned(spec: string, fullSha: boolean): boolean;
 
@@ -1605,6 +1726,9 @@ export declare function listRules(config: ConventionsConfig | undefined, rules?:
 ### .#lockedVersions
 export declare function lockedVersions(text: string): ReadonlyMap<string, ReadonlyMap<string, string>>;
 
+### .#looksLikeTest
+export declare function looksLikeTest(path: string, words?: readonly string[]): boolean;
+
 ### .#mainCheck
 export declare const mainCheck: Rule;
 
@@ -1631,6 +1755,12 @@ export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]
 
 ### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
+
+### .#mergeProblems
+export declare function mergeProblems(results: readonly MergeResult[]): string[];
+
+### .#mergeViews
+export declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
 
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
@@ -1731,6 +1861,9 @@ export declare function parentsToRead(text: string, bump: SharedBump): readonly 
   readonly version: string;
 }[];
 
+### .#parseAction
+export declare function parseAction(file: string, text: string): ParsedAction;
+
 ### .#parseAdvisory
 export declare function parseAdvisory(entry: string): Advisory | undefined;
 
@@ -1754,6 +1887,12 @@ export declare function parsePrePushArgs(args: readonly string[]): PrePushArgs |
 
 ### .#parsePrivateNames
 export declare function parsePrivateNames(text: string): PrivateNameList;
+
+### .#parseRegistry
+export declare function parseRegistry(text: string): {
+  readonly files: readonly GeneratedFile[];
+  readonly problems: readonly string[];
+};
 
 ### .#parseRuleConfig
 export declare function parseRuleConfig(value: unknown, rule: Rule): RuleConfig;
@@ -1850,6 +1989,9 @@ export declare function readOverlay(file: string): readonly Home[];
 
 ### .#readWorkflow
 export declare function readWorkflow(file: string, text: string): Workflow;
+
+### .#registryFaults
+export declare function registryFaults(files: readonly GeneratedFile[], facts: GeneratedFacts): GeneratedFault[];
 
 ### .#releaseFiles
 export declare const releaseFiles: Rule;
@@ -2028,6 +2170,9 @@ export declare function tagName(name: string, version: string, packageCount: num
 ### .#telemetryTested
 export declare const telemetryTested: Rule;
 
+### .#testFilesRun
+export declare const testFilesRun: Rule;
+
 ### .#testPortBreaks
 export declare function testPortBreaks(file: string, text: string): Break[];
 
@@ -2101,6 +2246,9 @@ export interface Grant {
 ### ./permissions#KnownFiles
 export type KnownFiles = ReadonlyMap<string, string | null>;
 
+### ./permissions#LOCAL
+export declare const LOCAL = "local";
+
 ### ./permissions#MissingPermission
 export interface MissingPermission {
   readonly scope: string;
@@ -2148,6 +2296,11 @@ export declare function checkedCalls(text: string, owner: string, template?: str
   readonly grant: Grant;
 })[];
 
+### ./permissions#checkedLocalCalls
+export declare function checkedLocalCalls(text: string): (TemplateCall & {
+  readonly grant: Grant;
+})[];
+
 ### ./permissions#fileKey
 export declare const fileKey: (file: TemplateFile) => string;
 
@@ -2156,6 +2309,9 @@ export declare function gapLine(path: string, g: PermissionGap): string;
 
 ### ./permissions#grantOf
 export declare function grantOf(value: unknown): Grant | null;
+
+### ./permissions#localCalls
+export declare function localCalls(text: string): TemplateCall[];
 
 ### ./permissions#missingPermissions
 export declare function missingPermissions(granted: Grant, asked: Grant): MissingPermission[];

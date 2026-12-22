@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
+import { builtOutputGlobs } from "./built-output.ts";
 import { parseConfig, RULES, runChecks, runCli, summaryMarkdown, type CliIo } from "./index.ts";
 
 const repos = gitFixtures("conventions-run-");
@@ -118,6 +119,50 @@ describe("the configuration", () => {
     const rule = runChecks({ root, only: ["typed-scripts"], base }).rules[0];
     expect(rule?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
     expect(rule).toMatchObject({ status: "break", ignored: 2 });
+  });
+
+  describe("build output that a tsconfig declares", () => {
+    /** A repository with a committed `dist/`, and a change that adds `dist/x.js` and `new.mjs`. */
+    function withChange(files: Record<string, unknown>): ReturnType<typeof runChecks>["rules"][number] | undefined {
+      const root = fixture({ "dist/old.js": "export {};\n", ...files });
+      repos.commitAll(root, "base");
+      const base = repos.commitOf(root);
+      writeFileSync(join(root, "dist/x.js"), "export const built = 1;\n");
+      writeFileSync(join(root, "new.mjs"), "export const script = 1;\n");
+      repos.git(root, "add", ".");
+      repos.git(root, "commit", "-q", "-m", "change");
+      return runChecks({ root, only: ["typed-scripts"], base }).rules[0];
+    }
+    const ignoreDist = { rules: { "typed-scripts": { ignore: ["dist/**"], reason: "dist is in git" } } };
+
+    it("does not report a new file of the outDir, with `ignore` or with no line", () => {
+      const tsconfig = { compilerOptions: { outDir: "dist" } };
+      const ignored = withChange({ "package.json": { name: "root", private: true, conventions: ignoreDist }, "tsconfig.json": tsconfig });
+      expect(ignored?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
+      const bare = withChange({ "package.json": { name: "root", private: true }, "tsconfig.json": tsconfig });
+      expect(bare?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
+    });
+
+    it("finds the outDir of a package, of a build config and of a config that it extends", () => {
+      const root = fixture({
+        "package.json": { name: "root", private: true },
+        "base.json": { compilerOptions: { outDir: "./out" } },
+        "packages/a/tsconfig.build.json": { extends: "../../base.json" },
+        "packages/b/tsconfig.json": { compilerOptions: { outDir: "${configDir}/lib" } },
+        "packages/c/tsconfig.json": { compilerOptions: { outDir: "dist", noEmit: true } },
+        "packages/d/tsconfig.json": { compilerOptions: { outDir: "../../.." } },
+      });
+      repos.stageAll(root);
+      const globs = builtOutputGlobs({ root, gitFiles: () => ["base.json", "packages/a/tsconfig.build.json", "packages/b/tsconfig.json", "packages/c/tsconfig.json", "packages/d/tsconfig.json"] });
+      expect(globs).toEqual(["out/**", "packages/b/lib/**"]);
+    });
+
+    it("names `generated` when the repository declares no build to the folder", () => {
+      const rule = withChange({ "package.json": { name: "root", private: true, conventions: ignoreDist } });
+      expect(rule?.breaks.map((item) => item.file)).toEqual(["dist/x.js", "new.mjs"]);
+      expect(rule?.breaks[0]?.message).toMatch(/put its glob in `generated`, not in `ignore`\.$/);
+      expect(rule?.breaks[1]?.message).not.toMatch(/generated/);
+    });
   });
 
   it("reports an entry of `generated` that matches no break, and `generated` without a reason", () => {

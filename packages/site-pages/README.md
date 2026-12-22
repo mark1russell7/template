@@ -907,11 +907,30 @@ The worker answers a request of a kept file from its cache. The path of a folder
 
 A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is slower than `pageWaitMs` (the default is 3 seconds).
 
-The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. The worker also removes the copy of that page, so a slow network or no network does not show it again. When the home page has such a status, the worker removes each cache of its base and its registration. A page that registers the worker again brings it back.
+The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. The worker also removes the copy of that page, so a slow network or no network does not show it again. When the home page has such a status, the site can be gone. A deploy can also give a short 404 of the home page, and one answer must not delete the copy of each visitor. So the first such status only notes its time, and the worker keeps each cache. The next final status of the home page, at least `forgetGraceMs` later, removes each cache of its base and its registration. The default `FORGET_GRACE_MS` is 10 minutes. A good answer of the home page clears the note. With `forgetGraceMs: 0`, the first status removes the copy. A page that registers the worker again brings it back.
 
 When such a status comes after `pageWaitMs`, the window already shows the kept copy. The worker then removes the copy and opens the page again in that window. Thus the window shows the answer of the site.
 
 The browser does not remove a worker when its script gives 404. To remove the offline copy of a site that is gone, serve `retireWorkerSource()` at the address of the worker script. The browser installs it after the next navigation in the scope. It removes each cache of the scope and its registration. With `{ home: "/" }`, it also sends each open window of the scope to that address.
+
+### The record of a removal
+
+The worker posts a record to each open window of its scope for each removal and for each kept copy. The register script sends it to the page as the event `site-offline-forget` on `window`, and it sets the state `gone` after a removal. The record has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `action` | `forget` (the home page kept its final status, so the worker removed each cache of its base and its registration), `retire` (the retire worker removed the copy of its scope) or `hold` (the home page gave a final status, and the worker kept the copy for the grace time). |
+| `scope` | The path of the scope, for example `/site/`. |
+| `status` | The status of the home page. A `retire` has none. |
+| `caches` | The number of caches that the worker removed. A `hold` removes none. |
+
+`watchOfflineForget(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with each record. `offlineForgetTelemetry({ logger, meter })` gives a listener that writes one log record (a warning for `forget` and `retire`, info for `hold`) and adds 1 to the counter `site.offline.removals` with the attributes `site.offline.action` and `http.response.status_code`. Give it the logger and the meter of `@mark1russell7/otel-ts`. Then the log record has the trace context of the page. The chrome module imports no OpenTelemetry package. A window that goes to `home` after a `retire` can leave before it logs the record.
+
+```ts
+import { offlineForgetTelemetry, watchOfflineForget } from "@mark1russell7/site-pages/chrome";
+
+watchOfflineForget(offlineForgetTelemetry({ logger, meter }));
+```
 
 A navigation to a page that the worker does not keep goes to the network. With no network, it gets the home page from the cache, with the header `x-site-offline: fallback`. The worker does not answer other requests.
 
@@ -926,6 +945,7 @@ The register script also tells the state of the offline copy to the page. It set
 | `saving` | The worker keeps the files. The copy is not complete. |
 | `ready` | An active worker kept each file. The site opens with no network. |
 | `failed` | The browser refused the worker, or the worker did not keep each file. |
+| `gone` | The worker removed the offline copy and its registration. The next visit goes to the network only. |
 
 `watchOffline(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with the current state and with each change. It gives the function that stops the calls.
 
@@ -941,7 +961,7 @@ The base of the site must be a path from the root of the origin, for example `/`
 
 | Export of `./offline` | Operation |
 | --- | --- |
-| `siteOffline({ manifest, maxFileBytes, exclude, onList })` | Makes the plugin. The value `false` for `manifest` writes no manifest. `onList` gets the kept files and the files that stay out. |
+| `siteOffline({ manifest, maxFileBytes, forgetGraceMs, exclude, onList })` | Makes the plugin. The value `false` for `manifest` writes no manifest. `onList` gets the kept files and the files that stay out. |
 | `precacheList(files, { base, maxFileBytes, exclude })` | Gives the URLs that the worker keeps, in order, and the reason of each file that stays out. It has no I/O. |
 | `offlineCacheName(base, files)` | Gives the name of the cache from the URLs and the contents of the kept files. |
 | `serviceWorkerSource({ base, cache, urls })` | Gives the source of the service worker. |
@@ -949,6 +969,7 @@ The base of the site must be a path from the root of the origin, for example `/`
 | `webManifest(options, base)` | Gives the web manifest. |
 | `registerScript(base)` | Gives the script that registers the worker and tells the state of the copy, for a page without the plugin. |
 | `OFFLINE_STATES`, `OFFLINE_EVENT`, `OFFLINE_ATTRIBUTE` | Give the states of the copy, the name of the event and the name of the attribute. |
+| `OFFLINE_FORGET_EVENT`, `FORGET_GRACE_MS` | Give the name of the event of a removal and the default grace time. |
 
 The command `site-pages check --out <dir> --offline` is the gate of the offline shell. After the usual views, it opens the home page in a new browser and waits until a service worker controls the page. Then it stops its server, cuts the network of the page, and opens each page again, at the first width and in the first scheme. An offline view fails for each of these problems:
 

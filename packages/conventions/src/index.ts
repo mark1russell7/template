@@ -102,6 +102,7 @@ export {
   sharedCi,
   siteCheckInCi,
   sourceMain,
+  testFilesRun,
   testPorts,
   testsRequired,
   trustPolicy,
@@ -201,6 +202,7 @@ export { ACTIONS_COMMIT, convertGate, prPathFilters, skippableJobs, summaryJob, 
 export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
 export { PNPM_INSTALL_COMMIT, useInstallAction, type InstallFix } from "./rules/pnpm-install.ts";
 export { JOB_LIMIT_FLOOR_MINUTES } from "./rules/job-limit-floor.ts";
+export { LOOK_ALIKE_WORDS, looksLikeTest } from "./rules/test-files-run.ts";
 export { PORT_SHAPES, portHits, testPortBreaks, type PortHit } from "./rules/test-ports.ts";
 export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
 export { callPermissionsRule } from "./rules/call-permissions.ts";
@@ -228,8 +230,11 @@ export { hiddenFailures, parseAdvisory, startsTests, swallowsTests, type Advisor
 export {
   FILTER_KEYS,
   MATRIX_EXPAND_MAX,
+  parseAction,
   parseWorkflow,
   type KeyLines,
+  type ParsedAction,
+  type ParsedInput,
   readAction,
   readWorkflow,
   type ParsedConcurrency,

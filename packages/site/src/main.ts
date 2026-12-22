@@ -3,47 +3,26 @@
  * (`virtual:site-data`). This module connects the model (`model.ts`) to the DOM.
  */
 
+import { byId, copyText, currentTheme, h, nextTheme } from "@mark1russell7/site-pages/chrome";
 import data from "virtual:site-data";
 import { highlight } from "./highlight.ts";
 import { compareFiles, conditionInputs, EVENTS, explore, inputDefault, lineMarks, personalize, treeRows, type EventName, type FileMark, type RunState } from "./model.ts";
 import { UNKNOWN, type Value } from "./expr.ts";
 import type { ScaffoldPreset, Workflow } from "./types.ts";
 
-const $ = <T extends HTMLElement>(id: string): T => {
-  const el = document.getElementById(id);
-  if (el === null) throw new Error(`The page has no #${id}.`);
-  return el as T;
-};
+const $ = byId;
 
 // The response explorer and its record load after the first paint, so the rest of the page does not wait for them.
 void Promise.all([import("@mark1russell7/site-pages/explorer"), import("./packing-record.json")]).then(([explorer, record]) => {
   explorer.mountExplorer($("response-explorer"), record.default, { initial: { x: "boxes", hold: { strategy: "skyline" } } });
 });
 
-/** This function makes an element with some attributes and children. */
-function h(tag: string, attrs: Record<string, string | boolean | undefined> = {}, ...children: (Node | string)[]): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === undefined || value === false) continue;
-    if (key === "class") el.className = String(value);
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  el.append(...children);
-  return el;
-}
-
-// The theme: the choice of the visitor goes in localStorage. Without a choice, the page follows the system.
-const root = document.documentElement;
-const dark = (): boolean => (root.dataset["theme"] ? root.dataset["theme"] === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
-const themeButton = $("theme");
-const showTheme = (): void => themeButton.setAttribute("aria-label", dark() ? "Use the light theme" : "Use the dark theme");
+// The theme: the choice of the visitor is stored by the theme helper. Without a choice, the page follows the system.
+const THEME_KEY = "theme";
+const themeButton = $<HTMLButtonElement>("theme");
+const showTheme = (): void => themeButton.setAttribute("aria-label", `Color theme: ${currentTheme()}. Select to change.`);
 themeButton.addEventListener("click", () => {
-  root.dataset["theme"] = dark() ? "light" : "dark";
-  try {
-    localStorage.setItem("theme", root.dataset["theme"]);
-  } catch {
-    // A browser can refuse the storage. The theme still changes.
-  }
+  nextTheme(THEME_KEY);
   showTheme();
 });
 showTheme();
@@ -208,17 +187,7 @@ compareSelect.addEventListener("change", () => {
   render();
 });
 $("copy").addEventListener("click", () => {
-  const command = `pnpm package add ${displayName()} --preset=${state.preset}`;
-  const button = $("copy");
-  void navigator.clipboard?.writeText(command).then(
-    () => {
-      button.textContent = "Copied";
-      setTimeout(() => (button.textContent = "Copy"), 1500);
-    },
-    () => {
-      button.textContent = "Select it";
-    },
-  );
+  void copyText($<HTMLButtonElement>("copy"), `pnpm package add ${displayName()} --preset=${state.preset}`, { failed: "Select it", ms: 1500 });
 });
 
 // ---- The workflow explorer ----

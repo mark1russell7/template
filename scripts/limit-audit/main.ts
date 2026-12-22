@@ -6,6 +6,8 @@
 // the default branch that started in the last --hours hours. It reads the jobs of each run that did not pass and each run with a second
 // attempt, if the run took a minute or more, and the newest --ci-runs runs of ci.yml. Then it reads the annotations of each cancelled job of a
 // minute or more and of each job coverage. It writes limit-audit.json and the summary into --out, and an annotation for each finding.
+// A cancelled job whose steps all ended a minute or more before the job ended is "not ended by GitHub": it has its own table and
+// it does not fail the audit. limit-audit.json holds the stall of each job (stallMs) and the stall of each repository (stallMsByRepo).
 // With --strict, exit code 1 tells that the script could not read a repository (a no-read is never a pass), or that a
 // job stopped at a limit on or after the day --fails-from. Before that day, a stop gives a warning. An empty
 // --fails-from fails at once. Without --strict, the audit is a report, and only a wrong command line fails (exit code 2).
@@ -26,6 +28,7 @@ import {
   readsJob,
   readsRun,
   render,
+  stallByRepo,
 } from "./limit-audit.ts";
 
 const { values } = parseArgs({
@@ -79,7 +82,7 @@ const results = await pool(repos, 4, async (repo) => {
     for (const r of runs.filter((r) => readsRun(r, ci))) {
       const jobs = await lines<Job>(
         `repos/${full}/actions/runs/${r.id}/jobs?filter=all&per_page=100`,
-        ".jobs[] | {id, name, conclusion, run_attempt, started_at, completed_at} | tojson",
+        ".jobs[] | {id, name, conclusion, run_attempt, started_at, completed_at, steps: [(.steps // [])[] | {name, conclusion, started_at, completed_at}]} | tojson",
       );
       calls++;
       for (const job of jobs.filter(readsJob)) {
@@ -101,7 +104,7 @@ for (const result of results) {
 
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "limit-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), since, hours, repos: repos.length, calls, notRead, findings }, null, 2)}\n`);
+writeFileSync(join(out, "limit-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), since, hours, repos: repos.length, calls, notRead, stallMsByRepo: stallByRepo(findings), findings }, null, 2)}\n`);
 const summary = render(findings, repos.length, notRead, hours);
 writeFileSync(join(out, "summary.md"), `${summary.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summary.join("\n")}\n`);

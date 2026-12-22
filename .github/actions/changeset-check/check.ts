@@ -30,6 +30,11 @@ export interface EvaluateInput {
   readonly packageJsonChanges?: Readonly<Record<string, boolean>>;
   /** For the changed package.json files: true when the change is only a release (packageJsonReleaseOnly). */
   readonly releaseOnly?: Readonly<Record<string, boolean>>;
+  /**
+   * For the changed package.json files: true when the pull request carries its own version (packageSelfVersioned).
+   * The version changes, the change is only a release, and the CHANGELOG.md of the package gets the entry of the new version.
+   */
+  readonly selfVersioned?: Readonly<Record<string, boolean>>;
   /** The changeset files that the pull request deletes: a version pull request consumes them. */
   readonly consumedChangesets?: readonly string[];
   readonly changesets: readonly ChangesetEntry[];
@@ -165,11 +170,43 @@ export function packageJsonReleaseOnly(
 }
 
 /**
+ * True when the text of a CHANGELOG.md has a heading of the version ("## 1.2.3", "## v1.2.3" or "## [1.2.3] - date").
+ * "changeset version" writes "## 1.2.3".
+ */
+export function changelogHasVersion(text: string | undefined, version: string): boolean {
+  if (text === undefined || version === "") return false;
+  const escaped = version.replace(/[.+^${}()|[\]\\*?]/g, "\\$&");
+  return new RegExp(`^##[ \\t]+\\[?v?${escaped}\\]?(?:[ \\t].*)?$`, "m").test(text);
+}
+
+/**
+ * True when a pull request carries its own version for a package (version in the pull request). Three facts must hold.
+ * The field version changes. The change of the package.json is only a release (packageJsonReleaseOnly). The CHANGELOG.md
+ * gets the entry of the new version in the same change. The pull request adds and consumes its changeset
+ * ("changeset version"), so the diff has no changeset file. A bump with no CHANGELOG entry is not a release.
+ */
+export function packageSelfVersioned(
+  before: Readonly<Record<string, unknown>> | undefined,
+  after: Readonly<Record<string, unknown>> | undefined,
+  internal: ReadonlySet<string>,
+  changelogBefore: string | undefined,
+  changelogAfter: string | undefined,
+): boolean {
+  if (before === undefined || after === undefined) return false;
+  const was = before["version"];
+  const now = after["version"];
+  if (typeof now !== "string" || now === "" || typeof was !== "string" || was === now) return false;
+  if (!packageJsonReleaseOnly(before, after, internal)) return false;
+  return changelogHasVersion(changelogAfter, now) && !changelogHasVersion(changelogBefore, now);
+}
+
+/**
  * The rules. Input:
  * - packages: [{ name, dir, version, private }] (dir "." is the root)
  * - changedFiles: [path] (paths from the root, with "/")
  * - packageJsonChanges: { path: boolean } for the changed package.json files (packageJsonChanged)
  * - releaseOnly: { path: boolean } for the changed package.json files (packageJsonReleaseOnly)
+ * - selfVersioned: { path: boolean } for the changed package.json files (packageSelfVersioned)
  * - consumedChangesets: [path] of the changeset files that the pull request deletes
  * - changesets: [{ file, releases }] or [{ file, error }] for the changeset files that the pull request adds or changes
  * - headRef, labels, ignore, fixed (the "fixed" groups of .changeset/config.json)
@@ -180,6 +217,7 @@ export function evaluate({
   changedFiles,
   packageJsonChanges = {},
   releaseOnly = {},
+  selfVersioned = {},
   consumedChangesets = [],
   changesets,
   headRef = "",
@@ -213,10 +251,19 @@ export function evaluate({
   const versionPullRequest = consumedChangesets.length > 0 && changesets.length === 0;
   const released = new Set<string>();
   const changed = new Set<string>();
+  // A package that carries its own version (version in the pull request): its bump and its CHANGELOG entry are its
+  // release, and each other change of the package in this pull request ships with that version.
+  const selfReleased = new Set<string>();
+  for (const file of changedFiles) {
+    if (posix.basename(file) !== "package.json" || selfVersioned[file] !== true) continue;
+    const pkg = owner(file);
+    if (pkg && (pkg.dir === "." ? file : file.slice(pkg.dir.length + 1)) === "package.json") selfReleased.add(pkg.name);
+  }
   for (const file of changedFiles) {
     if (file.startsWith(".changeset/")) continue;
     const pkg = owner(file);
     if (!pkg) continue;
+    if (selfReleased.has(pkg.name)) continue;
     const local = pkg.dir === "." ? file : file.slice(pkg.dir.length + 1);
     if (ignored.some((re) => re.test(file) || re.test(local))) continue;
     if (posix.basename(file) === "package.json" && local === "package.json") {
@@ -233,6 +280,13 @@ export function evaluate({
     notes.push(
       `The pull request consumes ${consumedChangesets.length} changesets and adds none: it is a version pull request. ` +
         `It releases ${released.size} packages, and their version changes need no changeset.`,
+    );
+  }
+
+  if (selfReleased.size > 0) {
+    notes.push(
+      `The pull request carries its own version for ${[...selfReleased].sort().join(", ")}: the version changes and the CHANGELOG.md ` +
+        "has the entry of the new version. The check needs no changeset for them.",
     );
   }
 
@@ -350,6 +404,14 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
 
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
+function readTextAt(ref: string, path: string): string | undefined {
+  try {
+    return git("show", `${ref}:${path}`);
+  } catch {
+    return undefined;
+  }
+}
+
 function readJsonAt(ref: string, path: string): Record<string, unknown> | undefined {
   try {
     return JSON.parse(git("show", `${ref}:${path}`)) as Record<string, unknown>;
@@ -435,6 +497,11 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     packageJsonChanges[file] = packageJsonChanged(before, after);
     releaseOnly[file] = packageJsonReleaseOnly(before, after, internal);
   }
+  const selfVersioned: Record<string, boolean> = {};
+  for (const file of changedFiles.filter((f) => posix.basename(f) === "package.json")) {
+    const changelog = posix.join(posix.dirname(file), "CHANGELOG.md");
+    selfVersioned[file] = packageSelfVersioned(readJsonAt(base, file), readJsonAt(head, file), internal, readTextAt(base, changelog), readTextAt(head, changelog));
+  }
   const changesets = csFiles.map((file) => readChangeset(head, file));
   const fixed = (config["fixed"] as string[][] | undefined) ?? [];
   const headRef = env["HEAD_REF"] ?? "";
@@ -444,6 +511,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     changedFiles,
     packageJsonChanges,
     releaseOnly,
+    selfVersioned,
     consumedChangesets,
     changesets,
     headRef,

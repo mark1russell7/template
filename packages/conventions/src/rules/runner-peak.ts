@@ -301,10 +301,8 @@ function peakText(item: WorkflowPeak): string {
  * computes them from its files, so a change of a shared workflow changes this list.
  */
 export const TEMPLATE_CALLED: readonly string[] = [
-  "reusable-ai-review.yml=1",
   "reusable-ci.yml=7",
   "reusable-clock-forward.yml=2",
-  "reusable-codex-review.yml=1",
   "reusable-lockfile.yml=1",
   "reusable-mutation.yml=3",
   "reusable-pages-check.yml=1",

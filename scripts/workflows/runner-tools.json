@@ -1,0 +1,153 @@
+{
+  "$comment": "The tools that each runner image promises, for the check scripts/workflows/runner-tools.ts. 'documented' and 'apt' have the names of the readme lines of actions/runner-images: the weekly compare reads each name in the current readme. 'base' has the tools of the base system, which the readme does not name. 'gives' has the tools that a uses step puts on the PATH. Each exception has its reason.",
+  "images": {
+    "Linux": {
+      "label": "ubuntu-latest",
+      "readme": "images/ubuntu/Ubuntu2604-Readme.md",
+      "image": "Ubuntu 26.04 20261214.36.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Dash": ["dash", "sh"],
+        "Node.js": ["node"],
+        "Npm": ["npm", "npx"],
+        "Perl": ["perl", "shasum"],
+        "Python": ["python3"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "yq": ["yq"],
+        "zstd": ["zstd"],
+        "OpenSSL": ["openssl"],
+        "Docker Client": ["docker"],
+        "Kubectl": ["kubectl"],
+        "Kind": ["kind"]
+      },
+      "apt": {
+        "coreutils": ["base64", "basename", "cat", "chmod", "cp", "cut", "date", "dirname", "du", "env", "head", "id", "ln", "ls", "md5sum", "mkdir", "mktemp", "mv", "nice", "nohup", "nproc", "od", "paste", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha256sum", "sha512sum", "sleep", "sort", "stat", "tail", "tee", "timeout", "touch", "tr", "uname", "uniq", "wc"],
+        "findutils": ["find", "xargs"],
+        "curl": ["curl"],
+        "wget": ["wget"],
+        "tar": ["tar"],
+        "unzip": ["unzip"],
+        "zip": ["zip"],
+        "xz-utils": ["xz"],
+        "bzip2": ["bzip2"],
+        "7zip": ["7z"],
+        "sudo": ["sudo"],
+        "dpkg": ["dpkg", "dpkg-query"],
+        "xvfb": ["Xvfb", "xvfb-run"],
+        "rsync": ["rsync"],
+        "sqlite3": ["sqlite3"],
+        "file": ["file"],
+        "tree": ["tree"],
+        "shellcheck": ["shellcheck"]
+      },
+      "base": [
+        {
+          "tools": ["sed", "grep", "awk", "gzip", "gunzip", "diff", "cmp", "apt-get", "apt-cache", "ps", "pgrep", "pkill", "sysctl", "hostname", "systemctl"],
+          "note": "The essential and important packages of Ubuntu (sed, grep, mawk, gzip, diffutils, apt, procps, hostname, systemd). The readme does not name them."
+        }
+      ]
+    },
+    "macOS": {
+      "label": "macos-latest",
+      "readme": "images/macos/macos-26-arm64-Readme.md",
+      "image": "macOS 26 arm64 20261215.0569.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Node.js": ["node"],
+        "NPM": ["npm", "npx"],
+        "Perl": ["perl"],
+        "Python3": ["python3"],
+        "Homebrew": ["brew"],
+        "Curl": ["curl"],
+        "GNU Wget": ["wget"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "yq": ["yq"],
+        "zstd": ["zstd"],
+        "7-Zip": ["7z"],
+        "bsdtar": ["tar", "bsdtar"],
+        "GNU Tar": ["gtar"],
+        "OpenSSL": ["openssl"],
+        "gpg": ["gpg"]
+      },
+      "base": [
+        {
+          "tools": ["sh", "awk", "base64", "basename", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env", "find", "grep", "gzip", "gunzip", "head", "hostname", "id", "ln", "ls", "mkdir", "mktemp", "mv", "nice", "nohup", "od", "paste", "pgrep", "pkill", "ps", "readlink", "rm", "rmdir", "sed", "seq", "shasum", "sleep", "sort", "stat", "sudo", "sysctl", "tail", "tee", "touch", "tr", "uname", "uniq", "unzip", "wc", "xargs", "zip"],
+          "note": "The BSD tools of macOS in /bin and /usr/bin. The readme does not name them. macOS has no sha256sum and no timeout of GNU coreutils."
+        }
+      ]
+    },
+    "Windows": {
+      "label": "windows-latest",
+      "readme": "images/windows/Windows2025-VS2026-Readme.md",
+      "image": "Windows Server 2025 (windows-2025-vs2026) 20261213.340.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Node": ["node"],
+        "NPM": ["npm", "npx"],
+        "Perl": ["perl"],
+        "Python": ["python"],
+        "Go": ["go"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "zstd": ["zstd"],
+        "7zip": ["7z"],
+        "OpenSSL": ["openssl"],
+        "Docker": ["docker"],
+        "Kubectl": ["kubectl"],
+        "Chocolatey": ["choco"]
+      },
+      "base": [
+        {
+          "with": "Git",
+          "tools": ["sh", "awk", "base64", "basename", "cat", "chmod", "cmp", "comm", "cp", "curl", "cut", "cygpath", "date", "diff", "dirname", "du", "env", "find", "grep", "gzip", "gunzip", "head", "ln", "ls", "mkdir", "mktemp", "mv", "od", "paste", "readlink", "realpath", "rm", "rmdir", "sed", "seq", "sha1sum", "sha256sum", "sleep", "sort", "ssh", "stat", "tail", "tar", "tee", "touch", "tr", "uname", "uniq", "wc", "xargs"],
+          "note": "Git for Windows: the bash of the runner (Git Bash) has its usr/bin and mingw64/bin on the PATH. Git for Windows has no unzip: on 2026-12-12 an unzip of setup-cue failed here with exit 127."
+        }
+      ]
+    }
+  },
+  "gives": {
+    "actions/setup-node": { "tools": ["node", "npm", "npx", "corepack"], "note": "Node.js of the input node-version." },
+    "actions/setup-python": { "tools": ["python", "python3", "pip", "pip3"], "note": "Python of the input python-version." },
+    "actions/setup-go": { "tools": ["go", "gofmt"], "note": "Go of the input go-version." },
+    "pnpm/action-setup": { "tools": ["pnpm", "pnpx"], "note": "pnpm of the input version or of packageManager." },
+    "setup-pnpm": { "tools": ["pnpm", "pnpx"], "note": "The shared action setup-pnpm." },
+    "setup-pnpm-case": { "tools": ["pnpm", "pnpx"], "note": "A copy of setup-pnpm with a fault, which the job setup-pnpm of actions-test.yml makes before its use." },
+    "setup-cue": { "tools": ["cue"], "note": "The shared action setup-cue adds the folder of the CLI to GITHUB_PATH." }
+  },
+  "uncalled": ["Linux"],
+  "outside": {
+    "stamp-gate": {
+      "os": ["Linux"],
+      "given": ["pnpm", "pnpx"],
+      "note": "The caller installs the head with pnpm before the action (the input install-outcome), so pnpm is on the PATH."
+    }
+  },
+  "exceptions": [
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "check",
+      "tool": "cygpath",
+      "os": ["Linux", "macOS"],
+      "note": "The step calls cygpath only in the branch of a .zip asset. The step plan gives a .zip asset only on Windows, and Git for Windows has cygpath."
+    },
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "get",
+      "tool": "sha256sum",
+      "os": ["macOS"],
+      "note": "The step calls sha256sum only when `command -v sha256sum` finds it. Else it calls shasum, which macOS has."
+    },
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "get",
+      "tool": "shasum",
+      "os": ["Windows"],
+      "note": "The step calls shasum only when `command -v sha256sum` finds no sha256sum. Git for Windows has sha256sum."
+    }
+  ]
+}

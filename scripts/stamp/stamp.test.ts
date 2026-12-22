@@ -7,18 +7,38 @@ import { fileURLToPath } from "node:url";
 import { RETIRED_FILES } from "../../packages/conventions/src/retired.ts";
 import { minuteField, scheduleMinute } from "../../packages/conventions/src/rules/runner-budget.ts";
 import { parseRoadmap } from "../../packages/site-pages/src/index.ts";
-import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
+import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, rootScripts, stamp, stampReleaseTrain, stampRoot, workflowShape } from "./stamp.ts";
 
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** This function makes a repository in a new folder, with made-up versions from npm. */
-async function stamped(npm?: string, publicRepo = true): Promise<{ out: string; sha: string }> {
+async function stamped(npm?: string, { publicRepo = true, owner }: { readonly publicRepo?: boolean; readonly owner?: string } = {}): Promise<{ out: string; sha: string }> {
   const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
-  const sha = await stamp({ name: "demo-repo", description: "One <line> of text.", npm, template, out, ref: "HEAD", latest: () => "9.8.7", publicRepo });
+  const sha = await stamp({ name: "demo-repo", description: "One <line> of text.", npm, template, out, ref: "HEAD", latest: () => "9.8.7", publicRepo, owner });
   return { out, sha };
 }
 
 const read = (out: string, path: string): string => readFileSync(join(out, path), "utf8");
+
+/** This function gives each file of a folder, by its path, except the folder `.git`. */
+function filesUnder(root: string, folder = ""): string[] {
+  return readdirSync(join(root, folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.name === ".git") return [];
+    return entry.isDirectory() ? filesUnder(root, path) : [path];
+  });
+}
+
+/** The owner of the template. It is the one owner that a new repository of another owner may still name. */
+const TEMPLATE_OWNER = "mark1russell7";
+
+/**
+ * This function gives each place where a text names the owner of the template in a form that is not a use of the template: a
+ * package scope (`@mark1russell7/`) and a path of the template (`mark1russell7/template`) are fine.
+ */
+function foreignOwnerMarks(text: string): string[] {
+  return [...text.matchAll(new RegExp(`(?<!@)${TEMPLATE_OWNER}(?!/template\\b)`, "g"))].map((match) => text.slice(Math.max(0, match.index - 30), match.index + 40));
+}
 
 describe("the stamp", () => {
   it("gives the repository its own site, not the site of the template", async () => {
@@ -145,7 +165,7 @@ describe("the stamp", () => {
 
   it("gives the MIT license only to a public repository", async () => {
     assert.match(read((await stamped()).out, "LICENSE"), /MIT License/);
-    const { out } = await stamped(undefined, false);
+    const { out } = await stamped(undefined, { publicRepo: false });
     assert.equal(existsSync(join(out, "LICENSE")), false);
     for (const path of KEEP) assert.ok(existsSync(join(out, path)), path);
   });
@@ -159,6 +179,66 @@ describe("the stamp", () => {
   it("stops when the folder exists", async () => {
     const { out } = await stamped();
     await assert.rejects(stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "1.0.0" }), /The folder exists/);
+  });
+});
+
+describe("the owner of the stamp", () => {
+  it("names the owner that the option gives, and no other owner, in each file of the result", async () => {
+    const { out } = await stamped(undefined, { owner: "acme-labs" });
+    const home = read(out, "packages/site/index.html");
+    assert.match(home, /git clone https:\/\/github\.com\/acme-labs\/demo-repo\.git/);
+    assert.match(home, /<a href="https:\/\/github\.com\/acme-labs\/demo-repo">GitHub<\/a>/);
+    assert.match(read(out, "packages/site/src/page.test.ts"), /github\.com\/acme-labs\/demo-repo/);
+    assert.match(read(out, ".github/workflows/pages.yml"), /https:\/\/acme-labs\.github\.io\/demo-repo\//);
+    // The files that the stamp copies keep their prose about the template, and the jobs of ci.yml for the template do not run here
+    const copied = new Set(KEEP.filter((path) => path !== "package.json"));
+    for (const path of filesUnder(out).filter((file) => !copied.has(file))) assert.deepEqual(foreignOwnerMarks(read(out, path)), [], path);
+  });
+
+  it("uses the owner of the template when the option is absent", async () => {
+    const { out } = await stamped();
+    assert.match(read(out, "packages/site/index.html"), /github\.com\/mark1russell7\/demo-repo/);
+  });
+
+  it("sets each schedule to the minute of the repository of the owner", async () => {
+    const { out } = await stamped(undefined, { owner: "acme-labs" });
+    const pages = read(out, ".github/workflows/pages.yml");
+    assert.match(pages, new RegExp(`cron: "${minuteField(scheduleMinute("acme-labs/demo-repo", ".github/workflows/pages.yml"), 1)} `));
+    assert.notEqual(scheduleMinute("acme-labs/demo-repo", ".github/workflows/pages.yml"), scheduleMinute("mark1russell7/demo-repo", ".github/workflows/pages.yml"));
+  });
+
+  it("refuses an owner that is not a GitHub owner", async () => {
+    for (const owner of ["", "a/b", "-x", "x-", "a--b", "a b", "a".repeat(40)]) {
+      const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
+      await assert.rejects(stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "1.0.0", owner }), /Invalid owner/, owner);
+      assert.equal(existsSync(out), false, owner);
+    }
+  });
+});
+
+describe("the release train of the stamp", () => {
+  it("keeps no entry of a package that the new repository does not have", async () => {
+    const { out } = await stamped();
+    const root = JSON.parse(read(out, "package.json")) as Record<string, unknown>;
+    assert.equal("releaseTrain" in root, false);
+    assert.doesNotMatch(read(out, "package.json"), /packing/);
+  });
+
+  it("keeps an entry only when the folder is in the repository and its package has the dependency", () => {
+    const train = { keep: { "packages/site": { "@x/a": "Why a.", "@x/b": "Why b." }, "packages/gone": { "@x/c": "Why c." } }, other: 1 };
+    const have = new Map([["packages/site", new Set(["@x/a"])]]);
+    assert.deepEqual(stampReleaseTrain(train, have), { other: 1, keep: { "packages/site": { "@x/a": "Why a." } } });
+    assert.deepEqual(stampReleaseTrain(train, new Map()), { other: 1 });
+    assert.equal(stampReleaseTrain({ keep: train.keep }, new Map()), undefined);
+    assert.equal(stampReleaseTrain(undefined, have), undefined);
+  });
+
+  it("gives stampRoot no releaseTrain from the template, and does not change the template", () => {
+    const keep = { "packages/site": { "@mark1russell7/packing": "Exact 0.6.1." } };
+    const source: RootManifest = { name: "template-monorepo", scripts: {}, devDependencies: {}, releaseTrain: { keep } };
+    assert.equal("releaseTrain" in stampRoot(source, "demo-repo", new Set<string>(), () => "^1.0.0"), false);
+    assert.deepEqual(stampRoot(source, "demo-repo", new Set<string>(), () => "^1.0.0", new Map([["packages/site", new Set(["@mark1russell7/packing"])]]))["releaseTrain"], { keep });
+    assert.deepEqual(source["releaseTrain"], { keep });
   });
 });
 
@@ -213,7 +293,7 @@ describe("checkStamp", () => {
   });
 
   it("asks for the license only in a public repository", async () => {
-    const { out } = await stamped(undefined, false);
+    const { out } = await stamped(undefined, { publicRepo: false });
     assert.deepEqual(states(out), { LICENSE: "missing" });
     assert.deepEqual(checkStamp({ repo: out, template, ref: "HEAD" }).files.filter((file) => file.state !== "same"), []);
   });

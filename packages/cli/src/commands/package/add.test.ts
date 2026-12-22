@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import { CLI_NAME } from "../../paths.ts";
 import {
   BROWSER_TELEMETRY,
+  checkOwner,
+  DEFAULT_OWNER,
   COMMAND_FACE,
   FACE_TESTS,
   LIBRARY_FACE,
@@ -94,6 +96,24 @@ describe("writePackage", () => {
     expect(existsSync(join(written.dir, "wrap.json"))).toBe(false);
     expect(written.install).toEqual(["pnpm add -D --filter=@demo/site vite @mark1russell7/site-pages@latest"]);
     expect(json(join(written.dir, "package.json"))["scripts"]).not.toHaveProperty("wraps");
+  });
+
+  it("writes the owner of the options in the files of the preset site, and mark1russell7 when there is none", async () => {
+    const named = await writePackage(repo(), "site", "site", cli, { npm: undefined }, { face: false, owner: "Acme-Labs" });
+    const page = readFileSync(join(named.dir, "index.html"), "utf8");
+    expect(page).toContain("https://github.com/Acme-Labs/demo");
+    expect(page).not.toContain(DEFAULT_OWNER);
+    expect(readFileSync(join(named.dir, "src", "page.test.ts"), "utf8")).toContain("github.com/Acme-Labs/demo");
+    const fallback = await writePackage(repo(), "site", "site", cli, {}, { face: false });
+    expect(readFileSync(join(fallback.dir, "index.html"), "utf8")).toContain(`https://github.com/${DEFAULT_OWNER}/demo`);
+  });
+
+  it("refuses an owner that is not a GitHub owner, and writes no folder", async () => {
+    const root = repo();
+    await expect(writePackage(root, "site", "site", cli, {}, { owner: "a/b" })).rejects.toThrow(/Invalid owner/);
+    expect(existsSync(join(root, "packages", "site"))).toBe(false);
+    for (const owner of ["", "-x", "x-", "a--b", "a b", "a".repeat(40)]) expect(() => checkOwner(owner)).toThrow(/Invalid owner/);
+    for (const owner of ["a", "mark1russell7", "metrograph-labs", "a".repeat(39)]) expect(checkOwner(owner)).toBe(owner);
   });
 
   it("writes a library with its command line, its MCP server and its mutation lane for the presets node, node-cjs and ts", async () => {

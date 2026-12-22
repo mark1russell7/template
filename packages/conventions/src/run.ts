@@ -5,6 +5,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { BUILT_OUTPUT_RULES, builtOutputGlobs } from "./built-output.ts";
 import { addedFiles } from "./change.ts";
 import { applyMoves, movePlan, movePlanText, type PlanFile } from "./move-plan.ts";
 import { MOVES, parseMove, type RepoMove } from "./moves.ts";
@@ -117,6 +118,9 @@ export function createContext(root: string, config: ConventionsConfig, options: 
   };
 }
 
+/** A path in a folder named `dist` or `build`: the folders of build output. */
+const BUILD_FOLDER = /(?:^|\/)(?:dist|build)\//;
+
 /** This function starts each rule on the repository at `options.root`, and gives the result of each rule. */
 export function runChecks(options: CheckOptions): CheckResult {
   const root = resolve(options.root);
@@ -149,13 +153,18 @@ export function runChecks(options: CheckOptions): CheckResult {
     // `ignore` keeps the exceptions that exist. A file that the change adds is not one of them, so `ignore` does not
     // cover it: the glob scripts/*.mjs let new JavaScript files in with no check (client, 11-02).
     // `generated` is build output: a build adds a file there for each new source file, so it covers added files too.
+    // A rule of BUILT_OUTPUT_RULES also skips the `outDir` folders that a tsconfig declares, with no line of configuration.
     const generated = ruleConfig.generated ?? [];
+    const declared = BUILT_OUTPUT_RULES.has(rule.id) ? builtOutputGlobs(context) : [];
     const added = ruleConfig.ignore.length > 0 ? addedFiles(context) : undefined;
     const breaks: Break[] = [];
     for (const item of outcome) {
-      if (matchesAny(item.file, generated)) continue;
+      if (matchesAny(item.file, generated) || matchesAny(item.file, declared)) continue;
       if (!matchesAny(item.file, ruleConfig.ignore)) breaks.push(item);
-      else if (added?.has(item.file) === true) breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.` });
+      else if (added?.has(item.file) === true) {
+        const hint = BUILD_FOLDER.test(item.file) ? " The file is in a folder of build output: put its glob in `generated`, not in `ignore`." : "";
+        breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.${hint}` });
+      }
     }
     const ignored = outcome.length - breaks.length;
     breaks.unshift(...(rule.summary?.(ruleConfig.options, { breaks, today }) ?? []));

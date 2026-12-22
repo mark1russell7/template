@@ -306,7 +306,13 @@ Choice: ./chrome#Choice
 CopyTextOptions: ./chrome#CopyTextOptions
 OFFLINE_ATTRIBUTE: ./chrome#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: ./chrome#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: ./chrome#OFFLINE_FORGET_EVENT
+OFFLINE_FORGET_METRIC: ./chrome#OFFLINE_FORGET_METRIC
 OFFLINE_STATES: ./chrome#OFFLINE_STATES
+OfflineForgetAction: ./chrome#OfflineForgetAction
+OfflineForgetRecord: ./chrome#OfflineForgetRecord
+OfflineLogger: ./chrome#OfflineLogger
+OfflineMeter: ./chrome#OfflineMeter
 OfflineState: ./chrome#OfflineState
 RovingAxis: ./chrome#RovingAxis
 Segmented: ./chrome#Segmented
@@ -322,6 +328,8 @@ followingTheme: ./chrome#followingTheme
 h: ./chrome#h
 hashText: ./chrome#hashText
 nextTheme: ./chrome#nextTheme
+offlineForgetOf: ./chrome#offlineForgetOf
+offlineForgetTelemetry: ./chrome#offlineForgetTelemetry
 parseTheme: ./chrome#parseTheme
 rovingIndex: ./chrome#rovingIndex
 setThemeAttribute: ./chrome#setThemeAttribute
@@ -329,6 +337,7 @@ setupTheme: ./chrome#setupTheme
 showBuild: ./chrome#showBuild
 svg: ./chrome#svg
 watchOffline: ./chrome#watchOffline
+watchOfflineForget: ./chrome#watchOfflineForget
 
 ## ./demo (build/demo.d.ts): names
 
@@ -429,13 +438,17 @@ themeScript: ./vite#themeScript
 CONTENT_HASH_HEADER: ./offline#CONTENT_HASH_HEADER
 FALLBACK_HEADER: ./offline#FALLBACK_HEADER
 FINAL_STATUSES: ./offline#FINAL_STATUSES
+FORGET_GRACE_MS: ./offline#FORGET_GRACE_MS
 GONE_STATUSES: ./offline#GONE_STATUSES
 MANIFEST_FILE: ./offline#MANIFEST_FILE
 MAX_FILE_BYTES: ./offline#MAX_FILE_BYTES
 OFFLINE_ATTRIBUTE: ./chrome#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: ./chrome#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: ./chrome#OFFLINE_FORGET_EVENT
 OFFLINE_STATES: ./chrome#OFFLINE_STATES
 type OfflineFile: ./offline#OfflineFile
+type OfflineForgetAction: ./chrome#OfflineForgetAction
+type OfflineForgetRecord: ./chrome#OfflineForgetRecord
 type OfflineIcon: ./offline#OfflineIcon
 type OfflineState: ./chrome#OfflineState
 PAGE_WAIT_MS: ./offline#PAGE_WAIT_MS
@@ -527,6 +540,7 @@ useThemeColors: ./react#useThemeColors
 
 ## ./probe (build/probe.d.ts): names
 
+PointerTarget: ./probe#PointerTarget
 ProbeHelpers: ./probe#ProbeHelpers
 
 ## ./mdx (build/mdx/index.d.ts): names
@@ -2200,8 +2214,46 @@ declare const OFFLINE_ATTRIBUTE = "data-offline";
 ### ./chrome#OFFLINE_EVENT
 declare const OFFLINE_EVENT = "site-offline";
 
+### ./chrome#OFFLINE_FORGET_EVENT
+declare const OFFLINE_FORGET_EVENT = "site-offline-forget";
+
+### ./chrome#OFFLINE_FORGET_METRIC
+declare const OFFLINE_FORGET_METRIC = "site.offline.removals";
+
 ### ./chrome#OFFLINE_STATES
-declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"];
+declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed", "gone"];
+
+### ./chrome#OfflineForgetAction
+type OfflineForgetAction = "forget" | "retire" | "hold";
+
+### ./chrome#OfflineForgetRecord
+interface OfflineForgetRecord {
+  readonly type: typeof OFFLINE_FORGET_EVENT;
+  readonly action: OfflineForgetAction;
+  readonly scope: string;
+  readonly status?: number | undefined;
+  readonly caches: number;
+}
+
+### ./chrome#OfflineLogger
+interface OfflineLogger {
+  emit(record: {
+    severityNumber?: number;
+    severityText?: string;
+    body?: string;
+    attributes?: SignalAttributes;
+  }): void;
+}
+
+### ./chrome#OfflineMeter
+interface OfflineMeter {
+  createCounter(name: string, options?: {
+    description?: string;
+    unit?: string;
+  }): {
+    add(value: number, attributes?: SignalAttributes): void;
+  };
+}
 
 ### ./chrome#OfflineState
 type OfflineState = (typeof OFFLINE_STATES)[number];
@@ -2252,6 +2304,15 @@ declare function hashText(hash: string): string;
 ### ./chrome#nextTheme
 declare function nextTheme(storageKey: string): Theme;
 
+### ./chrome#offlineForgetOf
+declare function offlineForgetOf(value: unknown): OfflineForgetRecord | undefined;
+
+### ./chrome#offlineForgetTelemetry
+declare function offlineForgetTelemetry(telemetry: {
+  readonly logger: OfflineLogger;
+  readonly meter: OfflineMeter;
+}): (record: OfflineForgetRecord) => void;
+
 ### ./chrome#parseTheme
 declare function parseTheme(value: string | null | undefined): Theme;
 
@@ -2272,6 +2333,9 @@ declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Reado
 
 ### ./chrome#watchOffline
 declare function watchOffline(listener: (state: OfflineState) => void): () => void;
+
+### ./chrome#watchOfflineForget
+declare function watchOfflineForget(listener: (record: OfflineForgetRecord) => void): () => void;
 
 ### ./config#SITE_CONFIG_KEYS
 export declare const SITE_CONFIG_KEYS: { readonly [K in SiteConfigKey]: SiteConfigKeySpec<SiteConfig[K]>; };
@@ -2775,6 +2839,9 @@ export declare const FALLBACK_HEADER = "x-site-offline";
 ### ./offline#FINAL_STATUSES
 export declare const FINAL_STATUSES: readonly number[];
 
+### ./offline#FORGET_GRACE_MS
+export declare const FORGET_GRACE_MS: number;
+
 ### ./offline#GONE_STATUSES
 export declare const GONE_STATUSES: readonly number[];
 
@@ -2829,6 +2896,7 @@ interface ServiceWorkerInput {
   readonly urls: readonly string[];
   readonly pageWaitMs?: number | undefined;
   readonly hashes?: Readonly<Record<string, string>> | undefined;
+  readonly forgetGraceMs?: number | undefined;
 }
 
 ### ./offline#SiteOfflineConfig
@@ -2849,6 +2917,7 @@ interface SiteOfflineOptions {
   readonly manifest: WebManifestOptions | false;
   readonly maxFileBytes?: number | undefined;
   readonly pageWaitMs?: number | undefined;
+  readonly forgetGraceMs?: number | undefined;
   readonly exclude?: readonly RegExp[] | undefined;
   readonly onList?: ((list: PrecacheList & {
     readonly cache: string;
@@ -2947,6 +3016,12 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 ### ./offline#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
 
+### ./probe#PointerTarget
+export type PointerTarget = string | Element | {
+  readonly x: number;
+  readonly y: number;
+};
+
 ### ./probe#ProbeHelpers
 export interface ProbeHelpers {
   readonly check: (name: string, ok: unknown, detail?: unknown) => boolean;
@@ -2956,6 +3031,15 @@ export interface ProbeHelpers {
   readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
   readonly type: (target: string | Element, text: string) => void;
   readonly click: (target: string | Element) => void;
+  readonly mouse: {
+    readonly move: (target: PointerTarget) => Promise<void>;
+    readonly down: (target: PointerTarget) => Promise<void>;
+    readonly up: (target: PointerTarget) => Promise<void>;
+    readonly click: (target: PointerTarget) => Promise<void>;
+  };
+  readonly touchscreen: {
+    readonly tap: (target: PointerTarget) => Promise<void>;
+  };
 }
 
 ### ./react#Callout

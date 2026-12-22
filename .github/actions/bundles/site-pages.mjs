@@ -4006,6 +4006,176 @@ async function connect(url, callMs) {
 	};
 }
 
+/** The name of the binding that the check adds to the page. */
+const INPUT_BINDING = "__siteCheckInput";
+/**
+* This function gives the commands of the DevTools protocol for a pointer command, in order. A mouse click is a move, a press
+* and a release of the left button. A tap is a start and an end of one touch, and the browser then makes the click.
+*/
+function inputCalls(command) {
+	const { x, y } = command;
+	const mouse = (type, extra = {}) => ({
+		method: "Input.dispatchMouseEvent",
+		params: {
+			type,
+			x,
+			y,
+			...extra
+		}
+	});
+	switch (command.kind) {
+		case "move": return [mouse("mouseMoved")];
+		case "down": return [mouse("mousePressed", {
+			button: "left",
+			buttons: 1,
+			clickCount: 1
+		})];
+		case "up": return [mouse("mouseReleased", {
+			button: "left",
+			buttons: 0,
+			clickCount: 1
+		})];
+		case "click": return [
+			mouse("mouseMoved"),
+			mouse("mousePressed", {
+				button: "left",
+				buttons: 1,
+				clickCount: 1
+			}),
+			mouse("mouseReleased", {
+				button: "left",
+				buttons: 0,
+				clickCount: 1
+			})
+		];
+		case "tap": return [{
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchStart",
+				touchPoints: [{
+					x,
+					y,
+					id: 0
+				}]
+			}
+		}, {
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchEnd",
+				touchPoints: []
+			}
+		}];
+	}
+}
+/** This function reads the payload of the binding. It gives undefined for a payload that is not a pointer command. */
+function readCommand(payload) {
+	if (typeof payload !== "string") return void 0;
+	let value;
+	try {
+		value = JSON.parse(payload);
+	} catch {
+		return;
+	}
+	if (typeof value !== "object" || value === null) return void 0;
+	const { id, kind, x, y } = value;
+	if (typeof id !== "number" || typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return void 0;
+	if (kind !== "move" && kind !== "down" && kind !== "up" && kind !== "click" && kind !== "tap") return void 0;
+	return {
+		id,
+		kind,
+		x,
+		y
+	};
+}
+/**
+* This function adds the binding to the page, and sends each pointer command of a probe to the browser.
+* It also turns on the focus emulation. Thus the page acts as the page of a window with the focus.
+* A click moves the focus, and the events of the focus fire. Call it once for each page, after `Runtime.enable`.
+*/
+async function enablePointerInput(page) {
+	let touch = false;
+	await page.send("Runtime.addBinding", { name: INPUT_BINDING });
+	await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+	page.on("Runtime.bindingCalled", (params) => {
+		if (params["name"] !== "__siteCheckInput") return;
+		const command = readCommand(params["payload"]);
+		if (command === void 0) return;
+		const contextId = typeof params["executionContextId"] === "number" ? params["executionContextId"] : void 0;
+		(async () => {
+			let error = null;
+			try {
+				if (command.kind === "tap" && !touch) {
+					touch = true;
+					await page.send("Emulation.setTouchEmulationEnabled", {
+						enabled: true,
+						maxTouchPoints: 1
+					});
+				}
+				for (const call of inputCalls(command)) await page.send(call.method, call.params);
+			} catch (cause) {
+				error = cause instanceof Error ? cause.message : String(cause);
+			}
+			const expression = `globalThis.__siteCheckInputDone && globalThis.__siteCheckInputDone(${String(command.id)}, ${JSON.stringify(error)})`;
+			await page.send("Runtime.evaluate", {
+				expression,
+				...contextId === void 0 ? {} : { contextId }
+			}).catch(() => void 0);
+		})();
+	});
+	return { reset: async () => {
+		if (!touch) return;
+		touch = false;
+		await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+	} };
+}
+/**
+* The code of the probe wrapper for the pointer: the objects `mouse` and `touchscreen`.
+* A target is a selector, an element or a point `{ x, y }` in CSS pixels. The code scrolls an element to the middle of the screen.
+* It fails when another element covers the middle of the element, because then a person cannot press it.
+*/
+const POINTER_API = `
+  const __waits = new Map();
+  let __sequence = 0;
+  globalThis.__siteCheckInputDone = (id, error) => { const wait = __waits.get(id); __waits.delete(id); if (wait) { if (error) wait.reject(new Error(error)); else wait.resolve(); } };
+  const __send = (kind, x, y) => {
+    if (typeof globalThis.${INPUT_BINDING} !== "function") return Promise.reject(new Error("this page has no trusted pointer input"));
+    return new Promise((resolve, reject) => {
+      const id = ++__sequence;
+      __waits.set(id, { resolve, reject });
+      globalThis.${INPUT_BINDING}(JSON.stringify({ id, kind, x, y }));
+    });
+  };
+  const __deepHit = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit && hit.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; } return hit; };
+  const __name = (e) => e ? e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "") : "nothing";
+  const __point = (target) => {
+    if (target && typeof target === "object" && !(target instanceof Element)) {
+      if (typeof target.x !== "number" || typeof target.y !== "number") throw new Error("a point needs the numbers x and y");
+      return { x: target.x, y: target.y };
+    }
+    const el = __el(target);
+    el.scrollIntoView({ block: "center", inline: "center" });
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) throw new Error("the element has no size: " + __name(el));
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const hit = __deepHit(x, y);
+    if (hit !== el && !el.contains(hit)) throw new Error("a person cannot press " + __name(el) + ": " + __name(hit) + " covers its middle");
+    return { x, y };
+  };
+  const mouse = {
+    move: (target) => { const p = __point(target); return __send("move", p.x, p.y); },
+    down: (target) => { const p = __point(target); return __send("down", p.x, p.y); },
+    up: (target) => { const p = __point(target); return __send("up", p.x, p.y); },
+    click: (target) => { const p = __point(target); return __send("click", p.x, p.y); },
+  };
+  const touchscreen = {
+    tap: (target) => { const p = __point(target); return __send("tap", p.x, p.y); },
+  };`;
+
+/**
+* The measurements that the `check` command makes in the page. Each is a string of JavaScript that
+* the browser evaluates, so the code can use only the APIs of the page.
+*/
 /** The source of a page function that gives the name of an element for a problem: its tag, its id and at most 3 classes. */
 const ELEMENT_NAME = `(e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "")`;
 /**
@@ -4142,7 +4312,10 @@ const MEASURE = `(() => {
 * - `until(fn, ms)` waits until `fn()` gives a true value, at most `ms` (default 5000), and returns the value,
 * - `$(selector)` and `$$(selector)` find elements,
 * - `type(element, text)` writes the text into an input or a text area, with an `input` event,
-* - `click(element)` clicks an element, or the first element of a selector.
+* - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+* - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
+* - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
+*   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
 * An exception stops the probe, and it counts as a failed check.
 */
 function probeExpression(code) {
@@ -4157,6 +4330,7 @@ function probeExpression(code) {
   const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
   const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   const click = (e) => __el(e).click();
+${POINTER_API}
   try {
     await (async () => {
 ${code}
@@ -5665,6 +5839,7 @@ async function checkSite(options) {
 			});
 			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
 			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
+			pointers.set(page, await enablePointerInput(page));
 			return {
 				page,
 				events
@@ -5907,6 +6082,8 @@ function watch(page, origin) {
 		}
 	};
 }
+/** The pointer input of each started page. A probe of a view uses it, and the end of the view resets it. */
+const pointers = /* @__PURE__ */ new WeakMap();
 async function checkView(page, events, input) {
 	const { target, path, width, scheme, probe, options } = input;
 	const view = {
@@ -5999,7 +6176,12 @@ async function checkView(page, events, input) {
 			view.shot = file;
 		}
 		if (probe !== void 0) {
-			const checks = await page.evaluate(probeExpression(probe)) ?? [];
+			let checks;
+			try {
+				checks = await page.evaluate(probeExpression(probe)) ?? [];
+			} finally {
+				await pointers.get(page)?.reset().catch(() => void 0);
+			}
 			view.probe = checks;
 			if (checks.length === 0) view.problems.push("the probe made no check");
 			for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
@@ -6100,8 +6282,8 @@ Options:
   --widths <px>        The widths, separated by commas (default: 360,400,1280)
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
-                       wait, until, $, $$, type and click. It runs on the first page, in the first
-                       scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
+                       wait, until, $, $$, type and click, and with the trusted input mouse and
+                       touchscreen. It runs on the first page, in the first scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
                        removes its types and its line export {}.
   --page-probe <page>=<file>
                        The probe of one page of --pages, for example /structures/=probe.ts. Give
