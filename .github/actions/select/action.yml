@@ -37,6 +37,11 @@ inputs:
   routes:
     description: The address of each page in a site, one route on each line, as "<glob> <address>".
     default: ""
+  traced:
+    description: >-
+      The folder of the records test-inputs/1: the files that each test file reads at run time (CI.md, "The traced inputs
+      of a test"). They only add tests to the list. Empty, or a folder that does not exist: no trace.
+    default: ""
   cut-out:
     description: The file of the list of the selected test files. The action writes no list when each test runs.
     default: ${{ runner.temp }}/selection/cut.txt
@@ -52,6 +57,11 @@ outputs:
       A name for the artifact of the record: selection, or selection-<root> with "-" for each "/". Two calls of the CI
       in one run, each for a different root, then do not write over each other.
     value: ${{ steps.selection.outputs.name }}
+  skip:
+    description: >-
+      The jobs of reusable-ci.yml that the change cannot affect, as a JSON list. Empty with no read. Only a caller that
+      reads the list skips a job.
+    value: ${{ steps.selection.outputs.skip }}
 runs:
   using: composite
   steps:
@@ -69,6 +79,7 @@ runs:
         TESTS: ${{ inputs.tests }}
         INERT: ${{ inputs.inert }}
         ROUTES: ${{ inputs.routes }}
+        TRACED: ${{ inputs.traced }}
         CUT_OUT: ${{ inputs.cut-out }}
       run: |
         root=${ROOT#./}

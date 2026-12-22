@@ -26,6 +26,7 @@
     "src/schedule-dispatch.test.ts": 70,
     "src/security-gate.test.ts": 50,
     "src/security-one-job.test.ts": 20,
+    "src/select-lockfile.test.ts": 40,
     "src/select.test.ts": 20,
     "src/service-run-main.test.ts": 20,
     "src/setup-pnpm.test.ts": 20,

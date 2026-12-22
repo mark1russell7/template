@@ -155,7 +155,7 @@ describe("the bundle select.mjs", () => {
         { id: "packages/app", via: "packages/core" },
         { id: "packages/core", via: "changed" },
       ]);
-      assert.match(readFileSync(summary, "utf8"), /shadow mode/);
+      assert.match(readFileSync(summary, "utf8"), /### Selection/);
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }

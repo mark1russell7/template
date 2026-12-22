@@ -64,7 +64,7 @@ export function globToRegExp(glob: string): RegExp {
 const GLOB_CHARS = /[*?{]/;
 
 /** This function removes the `/` characters at the end of a path, with a loop in place of a regular expression. */
-function trimEndSlashes(path: string): string {
+export function trimEndSlashes(path: string): string {
   let end = path.length;
   while (end > 0 && path.charAt(end - 1) === "/") end -= 1;
   return path.slice(0, end);

@@ -556,12 +556,15 @@ A dispatcher of one-job runners, for example `runner-dispatch`, makes one new VM
 
 ### The selection
 
-The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. At this time it runs in shadow mode: it writes a record, and each job still runs. A later step skips a job only when the records show that the selector misses no failure.
+The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. The default is the shadow mode: it writes a record, and each job still runs. A caller skips a job only with the input `selection-skip`, after the records show that the selector misses no failure.
 
 - In the job `checks`, the first job of the matrix of a pull request starts the action `select`. The step comes after the deepen step and before the install.
 - The action runs the bundle `.github/actions/bundles/select.mjs`. The bundle has each dependency in it and imports only modules of Node.js. Thus the step needs no install and runs no code of the repository.
 - The change is the diff from the merge base to the head. A changed package selects itself and each package that depends on it, in each dependency field.
-- The rules fail open. A global file selects everything: the lockfile, the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow or a local action. A new or removed `package.json` also selects everything.
+- The rules fail open. A global file selects everything: the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow of the run or a local action that the run uses. A new or removed `package.json` also selects everything.
+- A change of the lockfile selects only the packages whose resolved dependencies changed, at each depth (`src/select-lockfile.ts`). A manifest that changes only in versions has its effect in the lockfile.
+- A root dependency selects everything, but a known tool of the checks (`TOOL_JOBS`, for example `oxlint`) selects only its jobs. A setting of the lockfile, or a new version of pnpm in it, also selects everything.
+- A workflow that this run does not load selects only the job `checks` and the jobs that read its path. The config of a root lint selects only the job `checks`.
 - A file outside the folder of the workspace selects everything. When the selector cannot read the change, the record is "no read", not a smaller selection.
 - For each job, the record gives the choice and its cause (`because`). The cause is a global file, a file that the selector cannot place, the packages, the paths or none.
 - The record has the format `selection/1`, the commit of the shared actions (`ref`) and the time of the step (`durationMs`). The artifact `selection` keeps it for 14 days.
@@ -579,6 +582,31 @@ The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pa
 
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
 
+### The shadow read
+
+The workflow `ci-minutes.yml` also compares each selection with the jobs that ran (`scripts/ci-minutes/selection.ts`). For each run of its sample, it reads the artifact `selection` and the jobs:
+
+- The saved minutes are the time of each job that the selection skips. For a job with a choice of the test files, the test time times the share of the skipped files is an estimate.
+- A miss is a job or a test file that failed and that the selection skips. The read gives a warning for each miss, with its run, its base and its head.
+- Make each miss a case of `select.test.ts` or `select-tests.test.ts`, and then correct the selector.
+- With 0 misses in n runs, the upper bound of the miss rate at 95 % is 3/n. With a miss, the read gives no bound.
+- A repository can turn a skip on after 300 runs of all repositories and 30 of its own, each with 0 misses. The summary names these repositories.
+- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector.
+
+The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
+
+### The skip of a job
+
+With the input `selection-skip: true`, a pull request does not start the jobs that its change cannot affect. The job `selection` reads the change first. Its output `skip` has the list of these jobs, and the jobs `changesets`, `release-check` and `coverage` read it.
+
+- Turn the input on only when the shadow read names the repository. The shadow read needs 300 runs of all repositories and 30 of its own, each with 0 misses.
+- The job `checks` always starts, because each change can break one of its scripts. The job `release-window` also starts: it takes only a few seconds.
+- A push, a schedule and a dispatched run start each job. Thus the default branch finds a failure that a pull request skipped.
+- The rules fail open. A selection with no read, a selection of everything and a failure of the job `selection` skip no job.
+- The repository variable `CI_SELECTION` with the value `shadow` or `off` turns the skip off, with no commit.
+- GitHub counts a skipped job of a call as a pass, so the job of the ruleset passes.
+- In a private repository, the job `selection` costs one paid minute. Turn the input on there only when the saved minutes of the shadow read are more than that.
+
 ### The cut of the tests
 
 With the input `selection-tests`, the selector also tells which test files the change can affect. The entry `src/select-tests.ts` of the package `conventions` makes this choice. The record gets the field `tests`.
@@ -587,6 +615,7 @@ With the input `selection-tests`, the selector also tells which test files the c
 - A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
+- A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
 - The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
 
@@ -596,7 +625,7 @@ With the input `selection-cut: true`, a `pull_request` run gives the list of the
 - The repository variable `CI_SELECTION` with the value `shadow` turns the cut off. The selection still writes its record.
 - The value `off` turns the selection off, and the cut with it.
 
-The cut skips the shadow period of the selection, because of the cost of private CI. Its end is the three steps `d41-shadow`, `d41-zero-miss-gate` and `d41-enforce`. Until then, each repository with a cut has a miss gate. The miss gate examines each red run of the default branch. When a merged pull request skipped a failed test file, the gate sets `CI_SELECTION` to `shadow`.
+The cut skips the shadow period of the selection, because of the cost of private CI. Its end is the bound of the shadow read. Until then, each repository with a cut has a miss gate. The miss gate examines each red run of the default branch. When a merged pull request skipped a failed test file, the gate sets `CI_SELECTION` to `shadow`.
 
 A caller with a cut:
 
@@ -611,6 +640,25 @@ with:
   selection-routes: |
     site/*/index.html /a/*/
 ```
+
+### The traced inputs of a test
+
+The import graph does not have each file that a test reads. For example, a test reads a fixture with a computed name, or it starts a script that reads a config. With the input `selection-traced: true`, the shared CI records these files:
+
+- A push to the default branch runs each test. The variable `CI_TEST_INPUTS` gives a folder to the test runner, and each process of a test writes one record to it.
+- The record has the format `test-inputs/1`: the test file (`test`), the files that the process reads (`files`) and the folders that it lists (`folders`). Each path starts at the root of the workspace.
+- A cache of the default branch keeps the folder. The selection of a pull request reads the newest one. A changed file that a test read selects the test, also when the file is inert.
+- A new or a removed file also selects each test that listed its folder.
+- The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
+- The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
+
+### The key of a test result
+
+The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a content hash for each test file. Two runs with the same key have the same inputs, on each branch. At this time no job reads the keys: a skip by a key comes only after the skip of the jobs has data.
+
+- The inputs are the files whose change selects the test, by the rules of the cut. Thus a change that selects a test also changes its key.
+- The lockfile is an input by the resolved dependencies of the packages that the test loads.
+- The caller declares the environment, for example the version of Node.js and the system. A fact that is not in the declaration is not in the key.
 
 ### The script selection
 

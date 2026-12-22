@@ -93,9 +93,9 @@ describe("the release check", () => {
     assert.ok(guard.includes("&& (!github.event.repository.private || inputs.release-check-private)"), `The guard "${guard}" has the private part.`);
     assert.equal(
       guard,
-      "${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (!github.event.repository.private || inputs.release-check-private) }}",
+      "${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (!github.event.repository.private || inputs.release-check-private) && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'release-check') }}",
     );
-    assert.match(job, /\n    needs: pull\n/u);
+    assert.match(job, /\n    needs: \[pull, selection\]\n/u);
     assert.match(ci, /\n      release-check-private:\n(?: {8}.*\n)+? {8}type: boolean\n {8}default: false\n/u);
     assert.match(job, /uses: \.\/\.release-template\/\.github\/actions\/release-check\n/u);
     assert.match(job, /working-directory: \$\{\{ \(inputs\.working-directory == '\.' .*&& 'repo' \|\| format\('repo\/\{0\}', inputs\.working-directory\) \}\}/u);

@@ -3,5 +3,8 @@
  * jobs, the tests and the scripts that a change can affect.
  */
 export * from "./select.ts";
+export * from "./select-keys.ts";
+export * from "./select-lockfile.ts";
 export * from "./select-scripts.ts";
 export * from "./select-tests.ts";
+export * from "./select-traced.ts";
