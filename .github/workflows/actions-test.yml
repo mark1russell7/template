@@ -730,6 +730,8 @@ jobs:
       site-check-pages: /,/releases/,/status/
       site-check-probe: test-site-probe.js, /releases/=test-releases-probe.js
       deploy: false
+      # A failure of this test is no failure of a site
+      failure-issue: false
       artifact-prefix: test-
 
   pages-check:

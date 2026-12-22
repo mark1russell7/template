@@ -26,6 +26,24 @@ test("lock file maintenance merges only from a branch that is up to date", () =>
   assert.equal(lfm.rebaseWhen, "behind-base-branch");
 });
 
+// Renovate merges only in the window, in a run after the run that updates the branch. The time from the last push to the merge
+// had a 90th percentile of 253 minutes (12-04 to 12-21), so the window must go on for that time after 06:00.
+const endMinute = (preset: Record<string, unknown>): number => {
+  const [entry = "", ...more] = (preset["lockFileMaintenance"] as { readonly schedule?: readonly string[] } | undefined)?.schedule ?? [];
+  assert.deepEqual(more, []);
+  const hour = /^before (\d+)am on monday$/.exec(entry)?.[1];
+  assert.ok(hour !== undefined, `the schedule "${entry}" is not a window that ends on Monday morning`);
+  return Number(hour) * 60;
+};
+
+test("the window of the lock file leaves time for the merge after an update at 06:00", () => {
+  assert.ok(endMinute(automerge) - endMinute(read("renovate/base.json")) >= 253);
+});
+
+test("the weekly preset keeps the short window of the lock file, as each push costs minutes", () => {
+  assert.equal(endMinute(read("renovate/weekly.json")), endMinute(read("renovate/base.json")));
+});
+
 test("each rule that turns automerge on brings the branch up to date first", () => {
   const on = rules.filter((rule) => rule.automerge === true);
   assert.ok(on.length > 0);

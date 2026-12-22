@@ -51,6 +51,7 @@ export {
   cuePreset,
   exportsRequire,
   gateTrigger,
+  generatedFiles,
   homeModule,
   homePackage,
   homeShape,
@@ -158,6 +159,9 @@ export {
   type TipsOfPush,
 } from "./pre-push.ts";
 export { steLint } from "./pre-push-ste.ts";
+export { isMarkedGenerated, parseRegistry, registryFaults, type GeneratedFacts, type GeneratedFault, type GeneratedFile, type RecordFile, type ViewFile } from "./generated-files.ts";
+export { mergeProblems, mergeViews, type MergeCase, type MergeResult, type Tree, type ViewRenderers } from "./generated-merge.ts";
+export { createWriteReader, type SourceWrite } from "./source-writes.ts";
 export { hasImportMetaMain, REAL_COMPARE } from "./rules/main-check.ts";
 export { followHashRule, hashReadBreaks } from "./rules/follow-hash.ts";
 export { CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, isConsoleSource, NOT_SOURCE, type ConsoleGate, type ConsoleKind } from "./rules/no-console.ts";
