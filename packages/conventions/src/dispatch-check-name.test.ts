@@ -1,0 +1,139 @@
+// The rule dispatch-check-name on fixture repositories: an input that leaves work out, the fix, and the copies with no fault.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { afterAll, describe, expect, it } from "vitest";
+import { RULES, runChecks, runFix, type RuleResult } from "./index.ts";
+import { dispatchCheckName, reducingInputs } from "./rules/dispatch-check-name.ts";
+import { summaryNameOf } from "./summary-checks.ts";
+import { evaluateExpression } from "./workflow-expression.ts";
+import { parseWorkflow, type ParsedInput } from "./workflow.ts";
+
+const repos = gitFixtures("conventions-dispatch-check-name-");
+afterAll(() => repos.remove());
+
+const ID = "dispatch-check-name";
+const FILE = ".github/workflows/cells.yml";
+
+/** This function gives a gate with the inputs of a run by hand, the condition of its job `cells` and the name of its summary job. */
+const gate = (inputs: readonly string[], condition: string, name = "Cells OK", on: readonly string[] = ["  pull_request:"]): string =>
+  [
+    "on:",
+    ...on,
+    "  workflow_dispatch:",
+    ...(inputs.length === 0 ? [] : ["    inputs:", ...inputs.map((line) => `      ${line}`)]),
+    "jobs:",
+    "  cells:",
+    `    if: \${{ ${condition} }}`,
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo",
+    "  cells-ok:",
+    `    name: ${name}`,
+    "    if: ${{ !cancelled() }}",
+    "    needs: [cells]",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo",
+    "",
+  ].join("\n");
+const ONLY = ["only:", "  type: string", '  default: ""'];
+
+function repository(files: Record<string, string>): string {
+  const root = repos.folder();
+  repos.write(root, { "package.json": `${JSON.stringify({ name: "one" }, null, 2)}\n`, ...files });
+  repos.stageAll(root);
+  return root;
+}
+
+function check(root: string, today = "2027-02-01"): RuleResult {
+  const result = runChecks({ root, only: [ID], today }).rules[0];
+  if (result === undefined) throw new Error("no result");
+  return result;
+}
+
+/** This function gives the name of the summary job of a run: GitHub gives the value of the expression as the name of the check. */
+function nameOn(event: string, name: string, inputs: Readonly<Record<string, string>>): string | undefined {
+  const body = name.replace(/^\$\{\{|\}\}$/g, "").replace(/inputs\.(\w+)/g, (_, key: string) => (/^(true|false)$/.test(inputs[key] ?? "") ? (inputs[key] ?? "") : `'${inputs[key] ?? ""}'`));
+  return evaluateExpression(body, event)?.text;
+}
+
+describe("dispatch-check-name", () => {
+  it("reports a gate that an input can make smaller, and the fix gives the small run another name (the flip)", () => {
+    const root = repository({ [FILE]: gate(ONLY, "inputs.only == ''") });
+    const found = check(root).breaks;
+    expect(found.map((item) => [item.file, item.line])).toEqual([[FILE, 15]]);
+    expect(found[0]?.message).toContain("with the inputs `only`, and it still gives the check Cells OK of a full run");
+    expect(runFix({ root, only: [ID] }).changed).toEqual([FILE]);
+    const text = readFileSync(join(root, FILE), "utf8");
+    const want = "${{ github.event_name == 'workflow_dispatch' && inputs.only != '' && 'Cells part' || 'Cells OK' }}";
+    expect(text).toBe(gate(ONLY, "inputs.only == ''", want));
+    expect(check(root).breaks).toEqual([]);
+    expect(runFix({ root, only: [ID] }).changed).toEqual([]);
+    // The name of each run: the ruleset sees Cells OK only for a full run
+    expect(nameOn("pull_request", want, {})).toBe("Cells OK");
+    expect(nameOn("workflow_dispatch", want, { only: "" })).toBe("Cells OK");
+    expect(nameOn("workflow_dispatch", want, { only: "^WS" })).toBe("Cells part");
+    expect(summaryNameOf(want)).toBe("Cells OK");
+  });
+
+  it("passes a gate whose runs by hand are full runs (the copies with no fault)", () => {
+    const passes: Record<string, string> = {
+      "no input": gate([], "github.event_name != 'push'"),
+      "an input that adds work": gate(["bars:", "  type: boolean"], "github.event_name == 'workflow_dispatch' && inputs.bars"),
+      "an input that turns a job on": gate(ONLY, "needs.changes.outputs.match == 'true' && inputs.only != ''"),
+      "a second way to start the job": gate(ONLY, "needs.changes.outputs.match == 'true' || inputs.only != ''"),
+      "no pull request": gate(ONLY, "inputs.only == ''", "Cells OK", ["  push:"]),
+      "no summary job": gate(ONLY, "inputs.only == ''", "Cells"),
+      "a name of the run": gate(ONLY, "inputs.only == ''", "${{ inputs.only != '' && 'Cells part' || 'Cells OK' }}"),
+    };
+    const files = Object.fromEntries(Object.values(passes).map((text, index) => [`.github/workflows/w${String(index)}.yml`, text]));
+    expect(check(repository(files)).breaks).toEqual([]);
+  });
+
+  it("reads the condition of a step, a boolean with a default and two inputs", () => {
+    const text = gate(["boot:", "  type: boolean", "  default: true", "case:", "  type: string"], "github.event_name != 'workflow_dispatch' || inputs.boot").replace("      - run: echo\n  cells-ok:", "      - if: ${{ !github.event.inputs.case }}\n        run: echo\n  cells-ok:");
+    const root = repository({ [FILE]: text });
+    expect(check(root).breaks).toHaveLength(1);
+    runFix({ root, only: [ID] });
+    const name = parseWorkflow(FILE, readFileSync(join(root, FILE), "utf8")).jobs[1]?.name ?? "";
+    expect(name).toBe("${{ github.event_name == 'workflow_dispatch' && (inputs.boot != true || inputs.case != '') && 'Cells part' || 'Cells OK' }}");
+    expect(nameOn("workflow_dispatch", name, { boot: "true", case: "" })).toBe("Cells OK");
+    expect(nameOn("workflow_dispatch", name, { boot: "false", case: "" })).toBe("Cells part");
+  });
+
+  it("gives each run by hand another name when the defaults also leave work out", () => {
+    const root = repository({ [FILE]: gate(["gates:", "  type: string", "  default: checks"], "github.event_name == 'pull_request' || contains(inputs.gates, 'e2e')") });
+    runFix({ root, only: [ID] });
+    expect(readFileSync(join(root, FILE), "utf8")).toContain("name: ${{ github.event_name == 'workflow_dispatch' && 'Cells part' || 'Cells OK' }}\n");
+  });
+
+  it("tells a person the name when the line of the name has a comment", () => {
+    const root = repository({ [FILE]: gate(ONLY, "inputs.only == ''", "Cells OK # the ruleset reads it") });
+    const found = check(root).breaks;
+    expect(found.map((item) => item.edits)).toEqual([undefined]);
+    expect(found[0]?.fix).toContain("A person writes the name: ${{ github.event_name");
+    expect(runFix({ root, only: [ID] }).changed).toEqual([]);
+  });
+
+  it("is a warning before its day and a failure from it", () => {
+    const root = repository({ [FILE]: gate(ONLY, "inputs.only == ''") });
+    expect(check(root, "2027-01-10").status).toBe("warn");
+    expect(check(root, "2027-01-11").status).toBe("break");
+    expect(RULES.map((rule) => rule.id)).toContain(ID);
+    expect(new Set(dispatchCheckName.sources.map((source) => source.repo)).size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("reducingInputs", () => {
+  const text = (value: string | null = null): ParsedInput => ({ type: "string", description: "", required: false, default: value });
+  it("compares the run by hand with the run of a pull request", () => {
+    const inputs = { a: text(), b: text() };
+    expect(reducingInputs("!inputs.a && !inputs.b", inputs)).toEqual(["a", "b"]);
+    expect(reducingInputs("inputs.a || inputs.b", inputs)).toEqual([]);
+    expect(reducingInputs("needs.x.outputs.y == 'true' && inputs.a == ''", inputs)).toEqual(["a"]);
+    expect(reducingInputs("inputs.unknown == ''", inputs)).toEqual([]);
+    expect(reducingInputs("steps.my-inputs.a == ''", inputs)).toEqual([]);
+    expect(reducingInputs("github.event_name == 'schedule' && inputs.a == ''", inputs)).toEqual([]);
+  });
+});

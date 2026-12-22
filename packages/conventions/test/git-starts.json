@@ -3,6 +3,7 @@
   "files": {
     "src/call-permissions.test.ts": 20,
     "src/change.test.ts": 40,
+    "src/dispatch-check-name.test.ts": 40,
     "src/filtered-install.test.ts": 20,
     "src/fix.test.ts": 60,
     "src/generated-files.test.ts": 50,
@@ -23,7 +24,7 @@
     "src/push-main-only.test.ts": 280,
     "src/release-mode.test.ts": 20,
     "src/renovate-schedule.test.ts": 20,
-    "src/rules.test.ts": 670,
+    "src/rules.test.ts": 680,
     "src/run.test.ts": 50,
     "src/runner-peak.test.ts": 30,
     "src/schedule-dispatch.test.ts": 70,

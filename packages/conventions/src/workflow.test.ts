@@ -465,7 +465,7 @@ describe("parseWorkflow", () => {
   });
 
   it("gives no fact and no fault for an empty file or a file that is not a map", () => {
-    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], inputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
+    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
     expect(parseWorkflow("demo.yml", "- push\n")).toMatchObject({ triggers: [], jobs: [], faults: [] });
   });
 

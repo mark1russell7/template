@@ -11,6 +11,18 @@ export const CHECK = "CI OK";
 export const SUMMARY: RegExp = /^[A-Z][A-Za-z0-9]*( [A-Za-z0-9]+)* OK$/;
 
 /**
+ * This function gives the summary check of a job name: the name itself, or the check that an expression gives. A job can
+ * have the name of the check only for a full run, for example `${{ inputs.only != '' && 'Cells part' || 'Cells OK' }}`.
+ * Then the check is the one text of the expression with the form `<Name> OK`. Another name gives undefined.
+ */
+export function summaryNameOf(name: string): string | undefined {
+  if (!name.includes("${{")) return SUMMARY.test(name) ? name : undefined;
+  if (!/^\$\{\{[^}]*\}\}$/.test(name)) return undefined;
+  const checks = new Set([...name.matchAll(/'([^']*)'/g)].map((match) => match[1] ?? "").filter((text) => SUMMARY.test(text)));
+  return checks.size === 1 ? [...checks][0] : undefined;
+}
+
+/**
  * The summary checks that no ruleset needs, for each repository, with the reason. A speed gate can read red from the
  * noise of a shared runner. A ruleset that names a speed gate can then block a pull request with no fault in its code.
  * The check names each one in its report, so a person sees it. A pull request adds a line here, with its reason.

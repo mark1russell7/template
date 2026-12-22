@@ -656,6 +656,8 @@ export interface ParsedWorkflow {
   readonly triggers: readonly string[];
   /** The inputs of `on.workflow_call`, by name, in the order of the file. A file with no `workflow_call` has none. */
   readonly inputs: Readonly<Record<string, ParsedInput>>;
+  /** The inputs of `on.workflow_dispatch`, by name, in the order of the file. A file with no `workflow_dispatch` has none. */
+  readonly dispatchInputs: Readonly<Record<string, ParsedInput>>;
   /**
    * The filters of each event that has one. The keys are `paths`, `paths-ignore`, `branches`, `branches-ignore`, `tags`
    * and `tags-ignore`, each with its patterns in the order of the file. An event with no filter is not a key.
@@ -792,10 +794,10 @@ function declaredInputs(value: unknown): Record<string, ParsedInput> {
   return inputs;
 }
 
-/** This function gives the inputs of `on.workflow_call` of a workflow. */
-function callInputsOf(on: unknown): Record<string, ParsedInput> {
-  const call = isObject(on) ? on["workflow_call"] : undefined;
-  return declaredInputs(isObject(call) ? call["inputs"] : undefined);
+/** This function gives the inputs of a trigger of a workflow: `workflow_call` or `workflow_dispatch`. */
+function triggerInputsOf(on: unknown, trigger: "workflow_call" | "workflow_dispatch"): Record<string, ParsedInput> {
+  const spec = isObject(on) ? on[trigger] : undefined;
+  return declaredInputs(isObject(spec) ? spec["inputs"] : undefined);
 }
 
 /** This function reads a step: the same label as the line reader gives, its condition, its action and its secrets. */
@@ -965,7 +967,7 @@ function itemLinesOf(node: unknown, lineOf: (offset: number) => number, fallback
  */
 export function parseWorkflow(file: string, text: string): ParsedWorkflow {
   const { document: first, faults, lineOf } = oneDocument(text, "a workflow");
-  const none: ParsedWorkflow = { file, name: file, triggers: [], inputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
+  const none: ParsedWorkflow = { file, name: file, triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
   if (first === undefined || faults.length > 0) return none;
   try {
     const top: unknown = first.toJS();
@@ -984,7 +986,7 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
     const secrets = secretsOf(top);
     if (jobs.some((job) => job.secrets.includes("inherit"))) secrets.add("inherit");
     const lines = keyLinesOf(first.contents, lineOf);
-    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), inputs: callInputsOf(top["on"]), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
+    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), inputs: triggerInputsOf(top["on"], "workflow_call"), dispatchInputs: triggerInputsOf(top["on"], "workflow_dispatch"), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
   } catch (error) {
     // The parser throws for too many aliases, and a deep value can stop the stack
     return { ...none, faults: [{ line: 1, column: 1, message: errorMessage(error) }] };
