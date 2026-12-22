@@ -31,6 +31,7 @@
     "./chrome": "./src/chrome.ts",
     "./demo": "./src/demo.ts",
     "./explorer": "./src/explorer/index.ts",
+    "./bench-chart": "./src/bench-chart/index.ts",
     "./config": "./src/config/site-config.ts",
     "./vite": "./src/vite.ts",
     "./offline": "./src/offline/index.ts",
@@ -39,6 +40,7 @@
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
     "./demo.css": "./styles/demo.css",
+    "./bench-chart.css": "./styles/bench-chart.css",
     "./react.css": "./styles/react.css",
     "./package.json": "./package.json"
   },
@@ -74,6 +76,11 @@
         "import": "./build/explorer/index.js",
         "default": "./build/explorer/index.js"
       },
+      "./bench-chart": {
+        "types": "./build/bench-chart/index.d.ts",
+        "import": "./build/bench-chart/index.js",
+        "default": "./build/bench-chart/index.js"
+      },
       "./config": {
         "types": "./build/config/site-config.d.ts",
         "import": "./build/config/site-config.js",
@@ -98,6 +105,7 @@
       "./shell.css": "./styles/shell.css",
       "./explorer.css": "./styles/explorer.css",
       "./demo.css": "./styles/demo.css",
+      "./bench-chart.css": "./styles/bench-chart.css",
       "./react.css": "./styles/react.css",
       "./package.json": "./package.json"
     },
