@@ -63,7 +63,7 @@ export const ATTACK_SHAPES: readonly AttackShape[] = Object.freeze([
   { id: "sql-drop", what: "a SQL DROP after a semicolon", pattern: /;\s*drop\s+(?:table|database)\b/i, seen: null },
 ]);
 
-/** A line of a text with the shape of an attack: the line (from 1), the shape and the matched text, with no part of a token. */
+/** A line of a text with the shape of an attack: the line (from 1), the shape and the matched text. The text has no part of a token. */
 export interface AttackLine {
   readonly line: number;
   readonly shape: AttackShape;
