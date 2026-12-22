@@ -8,7 +8,7 @@
  * fail it too. The command
  * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
  *
- * The text probe (`text-layout.ts`) reports text past the left edge of the screen and texts that overlap.
+ * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -88,7 +88,7 @@ export interface CheckOptions {
    */
   wideFont?: WideFontMode | undefined;
   /**
-   * What a text past the left edge of the screen, or a text on a text, does (`text-layout.ts`). `fail` fails the view.
+   * What a text past the left edge of the screen, a text on a text, or a cut placeholder does (`text-layout.ts`). `fail` fails the view.
    * `report`, the default, gives the problem in `textLayout` of the view, and the view does not fail. `off` skips the probe.
    */
   textLayout?: TextLayoutMode | undefined;
@@ -687,7 +687,7 @@ export function summary(result: CheckResult): string {
   const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
   if (texts.length > 0) {
     lines.push(
-      `${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`,
+      `${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`,
       "",
       ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
@@ -734,8 +734,8 @@ Opens the pages of the site in a headless Chromium at phone and desktop widths, 
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
 edge, a text area hides its text, a box cuts text, a table goes out of view on a phone, a page
 shows no text, or on a console error, an exception, a failed request of the site, a script that
-does not load or a failed check of the probe. It reports each text past the left edge of the screen
-and each text on a text (see --text-layout). Add data-overflow-ok to a box that is meant to
+does not load or a failed check of the probe. It reports each text past the left edge of the screen,
+each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
 
@@ -786,8 +786,8 @@ Options:
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
                        folder, else report.
-  --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
-                       fail the view. report: the check reports them only. off: no such probe. Add
+  --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
+                       placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
   --screen-budget <page>=<counts>
