@@ -1372,6 +1372,8 @@ The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the f
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
 
+The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. The option `--check` asks for a `LICENSE` only with `--public` too.
+
 ### The settings of a new repository
 
 Some settings of a repository are on GitHub, not in its files. The stamp cannot write them. After `gh repo create` with the push of the first commit, start:

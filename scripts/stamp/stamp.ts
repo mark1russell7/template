@@ -27,7 +27,6 @@ export const KEEP: readonly string[] = [
   ".github/workflows/security.yml",
   "CI.md",
   "CLAUDE.md",
-  "LICENSE",
   "RELEASING.md",
   "package.json",
   "pnpm-workspace.yaml",
@@ -35,6 +34,15 @@ export const KEEP: readonly string[] = [
   "ste.config.json",
   "tsconfig.scripts.json",
 ];
+
+/**
+ * The files that only a public repository gets. The license is MIT, and it gives rights to each reader. The owner of a
+ * private repository did not choose that.
+ */
+export const KEEP_PUBLIC: readonly string[] = ["LICENSE"];
+
+/** This function gives the files that a repository gets from the template. */
+export const keptFiles = (publicRepo = false): readonly string[] => (publicRepo ? [...KEEP, ...KEEP_PUBLIC] : KEEP);
 
 /** The form of the name of a new repository. */
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -88,6 +96,8 @@ export interface StampOptions {
    * `stamp` of `ci.yml` uses it with `--ref HEAD`. Thus the files of a commit run with the packages of the same commit.
    */
   readonly link?: boolean | undefined;
+  /** With `publicRepo`, the repository also gets the files of `KEEP_PUBLIC`: the MIT license. The default is a private repository. */
+  readonly publicRepo?: boolean | undefined;
 }
 
 const git = (cwd: string, ...args: string[]): Buffer => execFileSync("git", ["-C", cwd, ...args], { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] });
@@ -145,7 +155,7 @@ export function stampRoot(template: RootManifest, name: string, packages: Readon
   };
 }
 
-/** The state of one file of `KEEP` in a repository, as `checkStamp` gives it. */
+/** The state of one file of `keptFiles` in a repository, as `checkStamp` gives it. */
 export interface StampFileCheck {
   readonly path: string;
   /** `missing`: the repository has no such file. `differs`: the stamp at the commit would change it. */
@@ -188,15 +198,15 @@ export function rootFieldsBehind(expected: RootManifest, actual: Readonly<Record
 }
 
 /**
- * This function tells, for each file of `KEEP`, whether the stamp at a commit of the template would change it in an
+ * This function tells, for each file of `keptFiles`, whether the stamp at a commit of the template would change it in an
  * existing repository. It writes nothing and uses no network. The site and docs/ROADMAP.md are made only at the first
  * stamp, so it does not examine them.
  */
-export function checkStamp({ repo, template, ref }: { readonly repo: string; readonly template: string; readonly ref: string }): { sha: string; files: StampFileCheck[] } {
+export function checkStamp({ repo, template, ref, publicRepo }: { readonly repo: string; readonly template: string; readonly ref: string; readonly publicRepo?: boolean | undefined }): { sha: string; files: StampFileCheck[] } {
   const sha = git(template, "rev-parse", `${ref}^{commit}`).toString().trim();
   const tracked = git(template, "ls-tree", "-r", "--name-only", sha).toString().split("\n").filter(Boolean);
   const packages = new Set(templatePackages(template, sha, tracked).keys());
-  const files = KEEP.map((path): StampFileCheck => {
+  const files = keptFiles(publicRepo).map((path): StampFileCheck => {
     const file = join(repo, path);
     if (!existsSync(file)) return { path, state: "missing" };
     const blob = git(template, "show", `${sha}:${path}`);
@@ -230,14 +240,15 @@ function manifests(root: string, folder = ""): string[] {
  *
  * @throws Error when the name is not valid, the folder exists, or the result has a part that cannot work
  */
-export async function stamp({ name, description, npm, template, out, ref, latest, link }: StampOptions): Promise<string> {
+export async function stamp({ name, description, npm, template, out, ref, latest, link, publicRepo }: StampOptions): Promise<string> {
   if (!NAME.test(name)) throw new Error(`The repository name must match ${String(NAME)}.`);
   if (existsSync(out)) throw new Error(`The folder exists: ${out}`);
   const sha = git(template, "rev-parse", `${ref}^{commit}`).toString().trim();
 
   const tracked = git(template, "ls-tree", "-r", "--name-only", sha).toString().split("\n").filter(Boolean);
-  for (const path of KEEP) if (!tracked.includes(path)) throw new Error(`The template at ${sha} has no file ${path}.`);
-  for (const path of KEEP) {
+  const kept = keptFiles(publicRepo);
+  for (const path of kept) if (!tracked.includes(path)) throw new Error(`The template at ${sha} has no file ${path}.`);
+  for (const path of kept) {
     const target = join(out, path);
     mkdirSync(dirname(target), { recursive: true });
     const blob = git(template, "show", `${sha}:${path}`);
