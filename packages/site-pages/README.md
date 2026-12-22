@@ -1008,7 +1008,7 @@ mountExplorer(document.getElementById("chart")!, record, { initial: { x: "boxes"
 | --- | --- |
 | `host` | The element for the explorer |
 | `recordJson` | The record, as JSON text or as parsed data |
-| `options.initial` | The first measure, axes, panels and held values. The explorer corrects a value that does not apply. |
+| `options.initial` | The first measure, axes, panels, series and held values. For example, `{ x: "boxes", series: "strategy" }` compares the strategies in one chart. The explorer corrects a value that does not apply. |
 | `options.budgetMs` | The time limit of one surface, in milliseconds. The default is 50. |
 | `options.now` | The clock, for tests |
 
@@ -1018,6 +1018,7 @@ The explorer obeys these rules:
 
 - **A bad record.** The explorer reads a record only through `parseResponseRecord`. It shows each fault with its path, and it does not throw.
 - **Conditions.** A dimension with `when` has its parent at a level inside `when`. The controls disable a choice that a view refuses, and they tell why.
+- **Series.** The control "Compare" takes one categorical dimension with 8 levels or fewer, and one chart then has a line for each level. The legend names each series by its color, its dash and the form of its points, so a reader needs no color. A level keeps the three in each view. The cursor reads all the series at one place, and the table of numbers puts them together. On an axis of levels, the series stand side by side. A surface has no series.
 - **Held values that do not apply.** A held dimension whose parent is at an other level goes in one closed fold, after the held values that change the view. The fold tells their count, and it stays open or closed when the view changes.
 - **The band.** The band shows `low` to `high`. It fades with the distance from the nearest measured point.
 - **The time of a surface.** The field `nearest` reads each point at each place. So `planSteps` bounds the grid from the point count before the call. After a surface that passes the budget, `nextStepsCap` makes the next grid smaller.
@@ -1026,7 +1027,7 @@ The explorer obeys these rules:
 
 The view draws SVG, and it needs no framework, no font and no script from another server. It reads the tokens of a site when they exist, and it has its own colors for the light and the dark scheme. The keyboard reaches each control, and the arrow keys move a cursor on a chart. "Show the numbers" opens a table of the values.
 
-The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
+The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
 
 ## A GitHub Pages workflow
 
