@@ -80,8 +80,12 @@
         "reason": "The script build:actions of conventions makes these bundles from TypeScript source that the rules examine. The script check:actions examines that each bundle is current."
       },
       "no-console": {
-        "baseline": 2,
-        "reason": "The action scripts write to process.stdout and process.stderr: they run on a runner with no packages. The 2 calls left are in strings of browser page code (the load watch of the site check, and the offline shell), and they wait for a rule change."
+        "baseline": 0,
+        "page": [
+          "packages/site-pages/src/check/check.ts 1 The load watch runs in the page of the site check: it writes each failed load to the console, and the check reads the console.",
+          "packages/site-pages/src/offline/shell.ts 1 The offline shell runs in the page of a site: a browser that refuses the service worker shows the page as usual, with a warning."
+        ],
+        "reason": "The action scripts write to process.stdout and process.stderr: they run on a runner with no packages."
       }
     }
   },

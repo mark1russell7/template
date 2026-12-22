@@ -160,7 +160,7 @@ export {
 export { steLint } from "./pre-push-ste.ts";
 export { hasImportMetaMain, REAL_COMPARE } from "./rules/main-check.ts";
 export { followHashRule, hashReadBreaks } from "./rules/follow-hash.ts";
-export { CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, isConsoleSource, NOT_SOURCE, type ConsoleGate, type ConsoleKind } from "./rules/no-console.ts";
+export { applyPageCalls, CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, isConsoleSource, NOT_SOURCE, pageCallsOf, type ConsoleGate, type ConsoleKind, type PageCalls } from "./rules/no-console.ts";
 export { roadmapOfLine } from "./rules/roadmap-parses.ts";
 export { scheduleMinute } from "./rules/runner-budget.ts";
 export {

@@ -79,6 +79,7 @@ PRIVATE_NAME_LIST: .#PRIVATE_NAME_LIST
 PRIVATE_PATTERNS_VARIABLE: .#PRIVATE_PATTERNS_VARIABLE
 PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
 type PackageInfo: .#PackageInfo
+type PageCalls: .#PageCalls
 type PagesCall: .#PagesCall
 type ParsedConcurrency: .#ParsedConcurrency
 type ParsedJob: .#ParsedJob
@@ -146,6 +147,7 @@ addSummaryJob: .#addSummaryJob
 annotations: .#annotations
 apiReportScript: .#apiReportScript
 applyKnown: .#applyKnown
+applyPageCalls: .#applyPageCalls
 authorOf: .#authorOf
 blockHash: .#blockHash
 callPermissions: .#callPermissions
@@ -255,6 +257,7 @@ ownersOf: .#ownersOf
 packNoBuildinfo: .#packNoBuildinfo
 packageFolders: .#packageFolders
 packageKey: .#packageKey
+pageCallsOf: .#pageCallsOf
 pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
@@ -791,6 +794,13 @@ interface PackageInfo {
   readonly manifest: Manifest;
 }
 
+### .#PageCalls
+interface PageCalls {
+  readonly file: string;
+  readonly count: number;
+  readonly reason: string;
+}
+
 ### .#PagesCall
 interface PagesCall {
   readonly line: number;
@@ -1198,6 +1208,9 @@ export declare const apiReportScript: Rule;
 ### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
 
+### .#applyPageCalls
+export declare function applyPageCalls(entries: readonly string[], byFile: ReadonlyMap<string, readonly Break[]>, rootText?: string): Break[];
+
 ### .#authorOf
 export declare function authorOf(author: unknown): string | undefined;
 
@@ -1531,6 +1544,9 @@ declare function packageFolders(root: string, globs?: readonly string[] | undefi
 
 ### .#packageKey
 export declare function packageKey(info: PackageInfo): string;
+
+### .#pageCallsOf
+export declare function pageCallsOf(entry: string): PageCalls | undefined;
 
 ### .#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;

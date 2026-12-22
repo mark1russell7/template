@@ -8,7 +8,7 @@ import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { authorOf, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
 import { minuteField } from "./rules/runner-budget.ts";
 import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
@@ -755,6 +755,41 @@ describe("no-console", () => {
       "src/index.html:8 diagnostic",
       "src/index.html:9 diagnostic",
     ]);
+  });
+
+  // The site check writes the failed loads of a page to the console of the page, and it reads that console.
+  it("lets a file keep the console calls of a browser page, and fails when their count changes", () => {
+    const page = (entry: string): RuleResult => {
+      const root = fixture({
+        "package.json": { name: "one", conventions: { rules: { "no-console": { baseline: 0, page: [entry], reason: "the calls of the page" } } } },
+        "src/watch.ts": 'export const WATCH = `\n  console.error("failed to load");\n  console.warn("slow");\n`;\n',
+      });
+      stageAll(root);
+      return rule(root, "no-console", { today: "2027-02-01" });
+    };
+    expect(page("src/watch.ts 2 The page writes its failed loads.")).toMatchObject({ status: "pass", breaks: [] });
+    // The message of the changed count is the one break: the calls of the file do not go to the baseline too.
+    const more = page("src/watch.ts 1 The page writes its failed loads.");
+    expect(more.status).toBe("break");
+    expect(more.breaks).toEqual([
+      { file: "package.json", line: 8, message: "src/watch.ts has 2 console calls, and no-console.page gives it 1. Make sure that a browser page runs each call, then correct the count." },
+    ]);
+  });
+
+  it("refuses an entry of the option page with no reason, no count, no call or a second entry of its file", () => {
+    const watch = consoleBreaks("src/watch.ts", 'console.error("a");\nconsole.warn("b");\n');
+    const other = consoleBreaks("src/lib.ts", "console.log(1);\n");
+    const apply = (...entries: string[]): string[] => applyPageCalls(entries, new Map([["src/watch.ts", watch], ["src/lib.ts", other]])).map((item) => `${item.file} ${item.message}`);
+    const lib = `src/lib.ts ${String(other[0]?.message)}`;
+    expect(apply()).toHaveLength(3);
+    expect(apply("src/watch.ts 2 The page writes.")).toEqual([lib]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/gone.ts 1 An old page.")).toEqual([lib, "package.json src/gone.ts has no console call, and no-console.page gives it 1. Remove the entry."]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/watch.ts 2 Again.")).toEqual([lib, "package.json The option no-console.page has more than one entry for src/watch.ts. Write one entry with the full count."]);
+    for (const entry of ["src/watch.ts 2", "src/watch.ts The page writes.", "src/watch.ts 0 The page writes."]) {
+      const messages = apply(entry);
+      expect(messages, entry).toHaveLength(4);
+      expect(messages[3], entry).toContain('is not "<file> <count> <reason>"');
+    }
   });
 
   it("passes a repository with no call in its sources", () => {
