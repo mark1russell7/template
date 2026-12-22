@@ -1,52 +1,82 @@
-diff --git b/.changeset/clock-forward.md a/.changeset/clock-forward.md
+diff --git a/.changeset/clock-forward.md b/.changeset/clock-forward.md
 new file mode 100644
-index 0000000..cf643c0
+index 0000000000000000000000000000000000000000..cf643c0287e8eb5c85cc43dd7f854621be53cfbb
 --- /dev/null
-+++ a/.changeset/clock-forward.md
++++ b/.changeset/clock-forward.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The rules `shared-ci` and `runner-peak` know the shared workflow `reusable-clock-forward.yml` of the template. It starts the tests of a repository each day with the real clock and with the clock at 1, 30 and 365 days after today.
-diff --git b/.changeset/drop-ai-review-workflows.md a/.changeset/drop-ai-review-workflows.md
+diff --git a/.changeset/drop-ai-review-workflows.md b/.changeset/drop-ai-review-workflows.md
 new file mode 100644
-index 0000000..a414afb
+index 0000000000000000000000000000000000000000..a414afbc416d6a4ee89ffb1d511ebd27ba8556b6
 --- /dev/null
-+++ a/.changeset/drop-ai-review-workflows.md
++++ b/.changeset/drop-ai-review-workflows.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The template has no AI review workflows. The lists `SHARED_WORKFLOWS` and `TEMPLATE_CALLED` do not contain `reusable-ai-review.yml` and `reusable-codex-review.yml`. The default of the option `grouped` of the rule `runner-budget` is `[]`. On 2026-12-21, no repository called the two workflows. The rule `retired-files` still finds an old caller.
-diff --git b/.changeset/pages-failure-issue.md a/.changeset/pages-failure-issue.md
+diff --git a/.changeset/one-pull-check-job.md b/.changeset/one-pull-check-job.md
 new file mode 100644
-index 0000000..477b898
+index 0000000000000000000000000000000000000000..cf0add31cc776edb8b7dcd0d19b3071fd654b23b
 --- /dev/null
-+++ a/.changeset/pages-failure-issue.md
++++ b/.changeset/one-pull-check-job.md
+@@ -0,0 +1,5 @@
++---
++"@mark1russell7/conventions": patch
++---
++
++The selection of the jobs (`conventions select`) knows the job `release-check` of the shared CI as one job. That job has the changesets, the release window and the release check. The rows `changesets` and `release-window` are gone.
+diff --git a/.changeset/pages-failure-issue.md b/.changeset/pages-failure-issue.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..477b89834d577f7fa63d207bcaf4e3e6a82b14fb
+--- /dev/null
++++ b/.changeset/pages-failure-issue.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/template-cli": patch
 +---
 +
 +The Pages workflow of a new site repository gives `issues: write` to the shared workflow. A failed run on the default branch then opens an issue, or updates the open one.
-diff --git b/.changeset/shared-study-refresh.md a/.changeset/shared-study-refresh.md
+diff --git a/.changeset/shared-study-refresh.md b/.changeset/shared-study-refresh.md
 new file mode 100644
-index 0000000..84bf498
+index 0000000000000000000000000000000000000000..84bf4986536bc52af74e40773c86f64829556c0a
 --- /dev/null
-+++ a/.changeset/shared-study-refresh.md
++++ b/.changeset/shared-study-refresh.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The lists `SHARED_WORKFLOWS` and `TEMPLATE_CALLED` contain the new shared workflow `reusable-study-refresh.yml`, with one job at a time.
-diff --git b/.github/actions/README.md a/.github/actions/README.md
-index bd9fdaf..a236d88 100644
---- b/.github/actions/README.md
-+++ a/.github/actions/README.md
-@@ -34,6 +34,8 @@ These composite actions are shared by the repositories of mark1russell7. A repos
+diff --git a/.changeset/skip-list-of-the-selection.md b/.changeset/skip-list-of-the-selection.md
+index faca074dcc37891565e93cf9324d8ac7eb0c6a15..de048476edeb1a8bab20481cd774224d1a8f432a 100644
+--- a/.changeset/skip-list-of-the-selection.md
++++ b/.changeset/skip-list-of-the-selection.md
+@@ -2,4 +2,4 @@
+ "@mark1russell7/conventions": minor
+ ---
+ 
+-The action `select` gives the output `skip`: the jobs of the shared CI that the change cannot affect. The entry `/select` has the new function `skippedJobs`. No shared job reads the output yet.
++The action `select` gives the output `skip`: the jobs of the shared CI that the change cannot affect. The entry `/select` has the new function `skippedJobs`. The input `selection-skip` of the shared CI turns the skip on.
+diff --git a/.github/actions/README.md b/.github/actions/README.md
+index 5eacacc25294a230e6b75f896793b20d54dc6c89..aed4f74cbc6c0650b43c02424e21d422c3c9cafc 100644
+--- a/.github/actions/README.md
++++ b/.github/actions/README.md
+@@ -27,7 +27,7 @@ These composite actions are shared by the repositories of mark1russell7. A repos
+ | `data-stamps` | Checks the data stamps of the measured pages of a built site. `reusable-pages.yml` uses it. A site with its own Pages workflow uses it before the upload of the Pages artifact. A build of an older commit with no file of stamps warns and skips the gate. |
+ | `security-scan` | Runs the dependency review, osv-scanner and CodeQL in one job. The last step fails when a scan fails, and names that scan. It replaces the three jobs of `reusable-security.yml` (`CI.md`, "Security"). |
+ | `merge-parents` | Gives the two parents of the merge commit of a `pull_request` run: the base (the tip of the base branch when GitHub made the merge commit) and the head. Use the base in place of `github.event.pull_request.base.sha`: GitHub does not update that field when the base branch moves, so a compare from it counts the newer commits of the base branch as changes of the pull request. It reads the commit object, so a checkout of depth 1 is enough. A commit with no two parents stops the job. |
+-| `changeset-check` | Fails a pull request when a published package changes with no changeset, or when a changeset makes a `0.x` package into `1.0.0`. The job `changesets` of `reusable-ci.yml` uses it (`CI.md`). |
++| `changeset-check` | Fails a pull request when a published package changes with no changeset, or when a changeset makes a `0.x` package into `1.0.0`. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
+ | `coverage` | Starts the tests of each package with Vitest again, with coverage, and writes a table of each package to the summary. An optional floor fails the step. With `deadline`, the step stops the tests in time and names each package that it stopped. The script `deadline.ts` is the one home of the deadline. The job `coverage` of `reusable-ci.yml` uses it (`CI.md`). |
+ | `env-json` | Sets the environment variables of a JSON object for the next steps. The jobs `checks` and `coverage` of `reusable-ci.yml` use it with the input `env`. |
+ | `flip-tests` | Runs the flip tests of the gates of a repository, from a JSON file. The clean copy passes, and each fault turns the check red for its stated reason (`CI.md`, "The flip tests"). The bin `rigor-flip` of `@mark1russell7/rigor-testkit` runs them, at the exact version of the input `testkit-version`. |
+@@ -35,6 +35,8 @@ These composite actions are shared by the repositories of mark1russell7. A repos
  | `release-check` | Starts the release build on the commit of a pull request: the install, the build, `pack.ts` and `tags.ts` of `scripts/release`. It fails when the release build fails on the same commit, for example when a shipped file changes at a version that npm has. A repository with no published package passes at once. In a repository with Changesets, a package that a pending changeset raises passes. So does a drift: a package that the pull request (`pull-request`) changes only in its dependency files. With no changed paths, a difference is not a drift. Before the comparison with npm, it waits up to `wait-minutes` (10) while a release run of the repository is open. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
  | `pull-of-run` | Finds the open pull request of the branch of a run that `workflow_dispatch` starts, for example a run by hand. It gives the tip of the base branch, the head, the labels and the pull request as JSON. When the head of the pull request is not the commit of the run, it reads again 3 times, 10 s apart, and then fails. Two pull requests of one branch, or a refused read, also fail the step. A branch with no pull request gives `found=false`. The job `pull` of `reusable-ci.yml` uses it (`CI.md`, "The queue"). The job `changes` of a gate with paths uses it too, with `continue-on-error`, and gives its number to `changes`. |
  
@@ -55,7 +85,7 @@ index bd9fdaf..a236d88 100644
  A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
  
  ```yaml
-@@ -151,7 +153,8 @@ jobs:
+@@ -152,7 +154,8 @@ jobs:
        contents: read
        # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
        actions: read
@@ -65,11 +95,85 @@ index bd9fdaf..a236d88 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git b/.github/actions/clock-forward.test.ts a/.github/actions/clock-forward.test.ts
+diff --git a/.github/actions/bundles/select.mjs b/.github/actions/bundles/select.mjs
+index 7ae9550da19ec9b13da502ea931afbd4afab0eca..26a427e457fb0877bbfc80588db86d0c0078b9ca 100644
+--- a/.github/actions/bundles/select.mjs
++++ b/.github/actions/bundles/select.mjs
+@@ -6122,7 +6122,7 @@ function workflowPath(ref) {
+ * and no test of a package loads them. A change of another root dependency selects everything.
+ */
+ const TOOL_JOBS = /* @__PURE__ */ new Map([
+-	["@changesets/cli", ["checks", "changesets"]],
++	["@changesets/cli", ["checks", "release-check"]],
+ 	["@mark1russell7/api-report", ["checks"]],
+ 	["@mark1russell7/boundaries", ["checks"]],
+ 	["@mark1russell7/conventions", ["checks"]],
+@@ -7096,23 +7096,15 @@ const SHARED_JOBS = [
+ 		packages: "all",
+ 		paths: []
+ 	},
+-	{
+-		workflow: "reusable-ci.yml",
+-		job: "changesets",
+-		packages: "published",
+-		paths: [".changeset/**"]
+-	},
+ 	{
+ 		workflow: "reusable-ci.yml",
+ 		job: "release-check",
+ 		packages: "published",
+-		paths: ["scripts/release/**"]
+-	},
+-	{
+-		workflow: "reusable-ci.yml",
+-		job: "release-window",
+-		packages: "none",
+-		paths: [".github/workflows/**", "scripts/release/**"]
++		paths: [
++			".changeset/**",
++			".github/workflows/**",
++			"scripts/release/**"
++		]
+ 	}
+ ];
+ /** The values of the field `packages` of a job rule. */
+diff --git a/.github/actions/changeset-check/action.yml b/.github/actions/changeset-check/action.yml
+index 91f1a29a80ab1d3362831674fbcfa818491322df..f00e4bbcfda8021ebe858ae8746c1922f3e869f2 100644
+--- a/.github/actions/changeset-check/action.yml
++++ b/.github/actions/changeset-check/action.yml
+@@ -9,14 +9,17 @@ inputs:
+       More globs of files that need no changeset, separated by spaces (from the root or from the package folder).
+       Markdown, tests, fixtures, lockfiles, the files of .github and renovate.json are already ignored.
+     default: ""
++  working-directory:
++    description: The folder of the checkout of the repository, relative to the workspace.
++    default: .
+   changeset-dir:
+     description: The folder of the changesets.
+     default: .changeset
+   base-sha:
+     description: >-
+       The base commit of the change. The default is the field base.sha of the event, which GitHub does not update when
+-      the base branch moves, so pass the base of actions/merge-parents, as the job changesets does. On a run that
+-      workflow_dispatch starts, the job changesets gives the tip of the base branch (actions/pull-of-run).
++      the base branch moves, so pass the base of actions/merge-parents, as the job release-check does. On a run that
++      workflow_dispatch starts, the job release-check gives the tip of the base branch (actions/pull-of-run).
+     default: ${{ github.event.pull_request.base.sha }}
+   head-sha:
+     description: The head commit of the change. The default is the head of the pull request of the event.
+@@ -32,6 +35,7 @@ runs:
+   steps:
+     - name: Changesets
+       shell: bash
++      working-directory: ${{ inputs.working-directory }}
+       env:
+         BASE_SHA: ${{ inputs.base-sha }}
+         HEAD_SHA: ${{ inputs.head-sha }}
+diff --git a/.github/actions/clock-forward.test.ts b/.github/actions/clock-forward.test.ts
 new file mode 100644
-index 0000000..cf841b7
+index 0000000000000000000000000000000000000000..cf841b7b26ad5f324bb0c7ab0894fe2528af5033
 --- /dev/null
-+++ a/.github/actions/clock-forward.test.ts
++++ b/.github/actions/clock-forward.test.ts
 @@ -0,0 +1,139 @@
 +// Tests the clock of the workflow reusable-clock-forward.yml: the time in a process, a child process and a worker thread,
 +// and the step of the workflow on a fixture with a date bomb (a test that fails from the day 10 days after today).
@@ -210,11 +314,11 @@ index 0000000..cf841b7
 +    assert.match(caller, /- cron: "\d+ \d+ \* \* \*"/);
 +  });
 +});
-diff --git b/.github/actions/clock-forward/clock.ts a/.github/actions/clock-forward/clock.ts
+diff --git a/.github/actions/clock-forward/clock.ts b/.github/actions/clock-forward/clock.ts
 new file mode 100644
-index 0000000..34e5617
+index 0000000000000000000000000000000000000000..34e561703530e90e4a71cfd72d852b7778f1ccf0
 --- /dev/null
-+++ a/.github/actions/clock-forward/clock.ts
++++ b/.github/actions/clock-forward/clock.ts
 @@ -0,0 +1,62 @@
 +/**
 + * The clock of the workflow `reusable-clock-forward.yml` (CI.md, "The clock-forward run"). Node.js loads this file before
@@ -278,11 +382,76 @@ index 0000000..34e5617
 +}
 +
 +export {};
-diff --git b/.github/workflows/actions-test.yml a/.github/workflows/actions-test.yml
-index 7d5963e..f60455f 100644
---- b/.github/workflows/actions-test.yml
-+++ a/.github/workflows/actions-test.yml
-@@ -31,6 +31,8 @@
+diff --git a/.github/actions/pull-of-run.test.ts b/.github/actions/pull-of-run.test.ts
+index b3c1a58eea35132173ea36c3d66c164e28db9c01..bec51a7f469c3d3370960accc3038af0adaa9568 100644
+--- a/.github/actions/pull-of-run.test.ts
++++ b/.github/actions/pull-of-run.test.ts
+@@ -1,5 +1,5 @@
+ // Tests pull.ts of the action pull-of-run: the lookup of the pull request of a run that workflow_dispatch starts, with a
+-// fake fetch. Also tests the job pull of reusable-ci.yml, and how the jobs changesets, release-check and checks use it.
++// fake fetch. Also tests the job pull of reusable-ci.yml, and how the jobs release-check and checks use it.
+ import assert from "node:assert/strict";
+ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+@@ -456,19 +456,25 @@ describe("the action and its job in reusable-ci.yml", () => {
+     );
+   });
+ 
+-  it("starts the job changesets on a pull request, or on the pull request of the job pull, with its values", () => {
+-    const job = jobText("changesets");
+-    assert.match(job, /\n {4}needs: pull\n/u);
+-    assert.equal(condition(job, 4), "${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}");
++  it("starts the check of the changesets on a pull request, or on the pull request of the job pull, with its values", () => {
++    const job = jobText("release-check");
++    assert.match(job, /\n {4}needs: \[pull, selection\]\n/u);
++    assert.ok(condition(job, 4).includes("(github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (inputs.changesets || "));
++    // The selection can skip the job, and a selection that gives no list skips nothing
++    assert.ok(condition(job, 4).endsWith("&& !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'release-check') }}"));
++    assert.match(job, /\n {6}- name: Changesets\n {8}if: inputs\.changesets && \(github\.event_name == 'pull_request' \|\| needs\.pull\.outputs\.found == 'true'\)\n/u);
+     // On a pull request, the base and the head are the parents of the merge commit, not the old field base.sha
+-    assert.match(job, /\n {6}- id: merge\n {8}if: github\.event_name == 'pull_request'\n {8}uses: \.\/\.shared-actions\/\.github\/actions\/merge-parents\n/u);
++    assert.match(job, /\n {6}- id: merge\n {8}if: inputs\.changesets && github\.event_name == 'pull_request'\n {8}uses: \.\/\.release-template\/\.github\/actions\/merge-parents\n {8}with:\n {10}path: repo\n/u);
++    assert.match(job, /\n {8}uses: \.\/\.release-template\/\.github\/actions\/changeset-check\n {8}with:\n {10}working-directory: repo\n/u);
+     assert.match(job, /\n {10}base-sha: \$\{\{ needs\.pull\.outputs\.base-sha \|\| steps\.merge\.outputs\.base \}\}\n/u);
+     assert.match(job, /\n {10}head-sha: \$\{\{ needs\.pull\.outputs\.head-sha \|\| steps\.merge\.outputs\.head \}\}\n/u);
+     assert.match(job, /\n {10}head-ref: \$\{\{ needs\.pull\.outputs\.head-ref \|\| github\.event\.pull_request\.head\.ref \}\}\n/u);
+     assert.match(job, /\n {10}labels: \$\{\{ needs\.pull\.outputs\.labels \|\| toJSON\(github\.event\.pull_request\.labels\.\*\.name\) \}\}\n/u);
+-    // The action takes the values of the event by default, so a caller of the action with no inputs keeps working
++    // The action takes the workspace and the values of the event by default, so a caller of the action with no inputs keeps working
+     const check = read(".github/actions/changeset-check/action.yml");
+     assert.match(check, /\n  base-sha:\n(?: {4}.*\n)+? {4}default: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n/u);
++    assert.match(check, /\n  working-directory:\n(?: {4}.*\n)+? {4}default: \.\n/u);
++    assert.match(check, /\n {6}working-directory: \$\{\{ inputs\.working-directory \}\}\n/u);
+     assert.match(check, /\n  labels:\n(?: {4}.*\n)+? {4}default: \$\{\{ toJSON\(github\.event\.pull_request\.labels\.\*\.name\) \}\}\n/u);
+     const variables: readonly (readonly [string, string])[] = [["BASE_SHA", "base-sha"], ["HEAD_SHA", "head-sha"], ["HEAD_REF", "head-ref"], ["LABELS", "labels"]];
+     for (const [name, input] of variables) {
+diff --git a/.github/actions/pull-of-run/pull.ts b/.github/actions/pull-of-run/pull.ts
+index fbda4f947c2d8a979c37797bff1f039ad50ff0f7..29c4ba8224510467e4b756dddc7d948b73bdbf8c 100644
+--- a/.github/actions/pull-of-run/pull.ts
++++ b/.github/actions/pull-of-run/pull.ts
+@@ -1,7 +1,7 @@
+ // The step of the action pull-of-run (action.yml), in the job pull of reusable-ci.yml and in the job changes of a gate
+ // with paths (CI.md, "A dispatched run of a gate"). A run that workflow_dispatch starts has no pull request in its event
+ // file, for example a run by hand (CI.md, "A dispatched run of a pull request"). This step finds the open pull request of
+-// the branch of the run. It gives the base, the head, the labels and the text of the pull request to the jobs changesets,
++// the branch of the run. It gives the base, the head, the labels and the text of the pull request to the jobs
+ // release-check and checks:
+ //   1. It lists the open pull requests whose head is the branch of the run, and keeps those of the same repository.
+ //      No pull request gives found=false: a run by hand on a branch with no pull request examines no change.
+diff --git a/.github/workflows/actions-test.yml b/.github/workflows/actions-test.yml
+index 7d5963e9a9811514e64ec50c7b9187127aedb59c..df9736c786c91f416e1a99e7243c173e35198c40 100644
+--- a/.github/workflows/actions-test.yml
++++ b/.github/workflows/actions-test.yml
+@@ -9,6 +9,8 @@
+ #                   main checks that the commit is on main (the input require-main). The input
+ #                   after-pack tests the tarballs, writes an output, adds a title and the
+ #                   tarballs to each entry of the plan, and sets "latest" on one entry.
++#   release-build-publish-mode reusable-release-build.yml with the input mode "publish": it packs also when changesets
++#                   wait on main. release-publish-mode-check reads its outputs: the mode "publish" and the tarballs.
+ #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
+ #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
+ #                   the output of after-pack.
+@@ -31,6 +33,8 @@
  #   release-tag     reusable-release-tag.yml examines the plan, the tarballs and the tags with "dry-run".
  #                   Its log shows the flags of each release: --latest for the entry with "latest",
  #                   and --latest=false for the others.
@@ -291,31 +460,51 @@ index 7d5963e..f60455f 100644
  #   rigs            reusable-rigs.yml checks the rig records of wirelab, a source of the map of rigor, on its default
  #                   branch. The file is the same as the source, so the check holds with no change.
  #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
-@@ -53,9 +55,11 @@ on:
+@@ -53,9 +57,12 @@ on:
        - ".github/workflows/reusable-pages-check.yml"
        - ".github/workflows/reusable-release-*.yml"
        - ".github/workflows/reusable-ci.yml"
 +      - ".github/workflows/reusable-clock-forward.yml"
        - ".github/workflows/reusable-lockfile.yml"
++      - ".github/workflows/reusable-stamp.yml"
        - ".github/workflows/reusable-rigs.yml"
        - "scripts/release/**"
 +      - "scripts/workflows/rest.ts"
        - "scripts/workflows/verified-tree.ts"
        # The test site installs the workspace, so a change of a package file can break it
        - "package.json"
-@@ -127,9 +131,11 @@ jobs:
+@@ -127,9 +134,12 @@ jobs:
              .github/workflows/reusable-pages-check.yml
              .github/workflows/reusable-release-*.yml
              .github/workflows/reusable-ci.yml
 +            .github/workflows/reusable-clock-forward.yml
              .github/workflows/reusable-lockfile.yml
++            .github/workflows/reusable-stamp.yml
              .github/workflows/reusable-rigs.yml
              scripts/release/**
 +            scripts/workflows/rest.ts
              scripts/workflows/verified-tree.ts
              package.json
              pnpm-lock.yaml
-@@ -730,6 +736,8 @@ jobs:
+@@ -291,11 +301,13 @@ jobs:
+       - id: before
+         name: Remove one font, then read the missing packages
+         run: |
+-          # The fonts of the list of Playwright 1.64.1 for ubuntu24.04-x64. Chromium starts with no such font. dpkg
+-          # removes one that is installed and that no other installed package needs, with no network.
++          # The fonts of the list of Playwright for the image of the runner (FONTS_OF_HOST of install.ts). A new image
++          # has no list until a person adds it, and this step then fails with the name of the image. Chromium starts
++          # with no such font. dpkg removes one that is installed and that no other installed package needs, with no
++          # network.
+           removed=""
+-          for pkg in fonts-noto-color-emoji fonts-freefont-ttf fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
+-            fonts-unifont xfonts-scalable xfonts-cyrillic fonts-liberation; do
++          fonts=$(node .github/actions/setup-playwright/install.ts fonts) || { echo "$fonts"; exit 1; }
++          for pkg in $fonts; do
+             [ "$(dpkg-query -W -f='${db:Status-Abbrev}' "$pkg" 2>/dev/null)" = "ii " ] || continue
+             if sudo dpkg --dry-run --remove "$pkg" > /dev/null 2>&1; then
+               sudo dpkg --remove "$pkg"
+@@ -730,6 +742,8 @@ jobs:
        site-check-pages: /,/releases/,/status/
        site-check-probe: test-site-probe.js, /releases/=test-releases-probe.js
        deploy: false
@@ -324,7 +513,7 @@ index 7d5963e..f60455f 100644
        artifact-prefix: test-
  
    pages-check:
-@@ -774,6 +782,21 @@ jobs:
+@@ -774,6 +788,57 @@ jobs:
      permissions:
        contents: read
  
@@ -343,22 +532,93 @@ index 7d5963e..f60455f 100644
 +        echo "Node.js is $ahead days after the runner."
 +        [ "$ahead" -ge 30 ] && [ "$ahead" -le 31 ] && [ ! -e .shared-actions ]
 +
++  # The test of reusable-stamp.yml: the stamp of this commit on a runner, with another owner, and the artifact
++  stamp-runner:
++    needs: changes
++    if: needs.changes.outputs.match == 'true'
++    uses: ./.github/workflows/reusable-stamp.yml
++    permissions:
++      contents: read
++    with:
++      name: stamp-probe
++      description: A repository of the stamp test.
++      owner: acme-labs
++      ref: ${{ github.sha }}
++
++  stamp-runner-artifact:
++    needs: stamp-runner
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++        with:
++          name: stamp-stamp-probe
++          path: ${{ runner.temp }}/artifact
++      - name: The tree names the owner and has its git folder
++        run: |
++          cd "$RUNNER_TEMP/artifact"
++          tar -xzf stamp-probe.tgz
++          grep -q 'github.com/acme-labs/stamp-probe' stamp-probe/packages/site/index.html
++          if grep -rq 'github.com/mark1russell7/stamp-probe' stamp-probe --exclude-dir=.git; then
++            echo "::error::The tree names the owner of the template"
++            exit 1
++          fi
++          test -d stamp-probe/.git
++          test -z "$(grep -n 'packing' stamp-probe/package.json)"
++
    # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
    rigs:
      needs: changes
-@@ -1035,7 +1058,7 @@ jobs:
+@@ -858,6 +923,34 @@ jobs:
+           echo "after-pack: $AFTER_PACK"
+           [ "$AFTER_PACK" = "{}" ]
+ 
++  # The input mode "publish": the build packs also when changesets wait, for the version commit of a caller gate
++  # (RELEASING.md, "The input mode"). Without changesets, the mode is "publish" also with the input "auto".
++  release-build-publish-mode:
++    needs: changes
++    if: needs.changes.outputs.match == 'true'
++    uses: ./.github/workflows/reusable-release-build.yml
++    permissions:
++      contents: read
++    with:
++      require-main: ${{ github.ref == 'refs/heads/main' }}
++      mode: publish
++      after-pack: echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt" || true)" >> "$GITHUB_OUTPUT"
++
++  release-publish-mode-check:
++    needs: release-build-publish-mode
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: With the input mode "publish", the build packs and runs the after-pack command
++        env:
++          MODE: ${{ needs.release-build-publish-mode.outputs.mode }}
++          AFTER_PACK: ${{ needs.release-build-publish-mode.outputs.after-pack }}
++        run: |
++          echo "mode: $MODE, after-pack: $AFTER_PACK"
++          [ "$MODE" = publish ]
++          [ "$AFTER_PACK" != "{}" ]
++
+   release-tag:
+     needs: [release-build, release-publish]
+     uses: ./.github/workflows/reusable-release-tag.yml
+@@ -1035,7 +1128,7 @@ jobs:
    actions-ok:
      name: Actions OK
      if: ${{ !cancelled() }}
 -    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
-+    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
++    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
      runs-on: ubuntu-latest
      timeout-minutes: 10
      permissions: {}
-diff --git b/.github/workflows/ci.yml a/.github/workflows/ci.yml
-index e6898e2..f5585ee 100644
---- b/.github/workflows/ci.yml
-+++ a/.github/workflows/ci.yml
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index e6898e200fb1903959625af9e3acb9439a68b754..f5585ee3da096557eff0bd5c66d6bf391c303736 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
 @@ -134,7 +134,7 @@ jobs:
        - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
        # --link: the packages of the template come from this commit, not from npm. A change of a rule and of
@@ -384,10 +644,10 @@ index e6898e2..f5585ee 100644
              scripts/lib/gh.ts
              packages/boundaries/src/**
              !packages/boundaries/src/**/*.test.ts
-diff --git b/.github/workflows/clock-forward.yml a/.github/workflows/clock-forward.yml
-index 5530a2d..ae74ee1 100644
---- b/.github/workflows/clock-forward.yml
-+++ a/.github/workflows/clock-forward.yml
+diff --git a/.github/workflows/clock-forward.yml b/.github/workflows/clock-forward.yml
+index 5530a2d1ce9d3a073c47486f1f014bbb9c8cb834..ae74ee1b37149d93ce3729fd0ed0bc13d1e40c46 100644
+--- a/.github/workflows/clock-forward.yml
++++ b/.github/workflows/clock-forward.yml
 @@ -1,14 +1,13 @@
 -# The clock-forward probe of the conventions tests. It runs the tests with a later time in Date: a test that reads the
 -# real day fails here before its day (a date bomb). The setup file packages/conventions/test/clock-forward.setup.ts sets
@@ -448,10 +708,10 @@ index 5530a2d..ae74ee1 100644
 -          CONVENTIONS_FAKE_NOW="$AT" pnpm run test
 +    with:
 +      at: ${{ inputs.at || '' }}
-diff --git b/.github/workflows/pages.yml a/.github/workflows/pages.yml
-index d2ca13c..ac6f216 100644
---- b/.github/workflows/pages.yml
-+++ a/.github/workflows/pages.yml
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index d2ca13c1ef906815b3585ed3c1c773abb199d5ee..ac6f216a6e693953a1bab9f1e626946edd0193d7 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
 @@ -32,13 +32,14 @@ jobs:
    pages:
      # The template calls the shared workflow of its own commit, as ci.yml does
@@ -470,10 +730,10 @@ index d2ca13c..ac6f216 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git b/.github/workflows/reusable-ai-review.yml a/.github/workflows/reusable-ai-review.yml
+diff --git a/.github/workflows/reusable-ai-review.yml b/.github/workflows/reusable-ai-review.yml
 deleted file mode 100644
-index c30d6d9..0000000
---- b/.github/workflows/reusable-ai-review.yml
+index c30d6d9955ae089a9f631120564bb2f34beca44d..0000000000000000000000000000000000000000
+--- a/.github/workflows/reusable-ai-review.yml
 +++ /dev/null
 @@ -1,285 +0,0 @@
 -# An AI review of a pull request by Claude, on request: the ai-review label starts it. It only writes
@@ -761,10 +1021,29 @@ index c30d6d9..0000000
 -          PR: ${{ github.event.pull_request.number }}
 -          LABEL: ${{ inputs.label }}
 -        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/$(jq -rn --arg label "$LABEL" '$label | @uri')" --silent
-diff --git b/.github/workflows/reusable-ci.yml a/.github/workflows/reusable-ci.yml
-index 9903e4b..49c1948 100644
---- b/.github/workflows/reusable-ci.yml
-+++ a/.github/workflows/reusable-ci.yml
+diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
+index 9903e4b839a190adc6ba5ef89b4110c3f4c5d886..be9546752c6871b0d6533b7494f40ef5e209928c 100644
+--- a/.github/workflows/reusable-ci.yml
++++ b/.github/workflows/reusable-ci.yml
+@@ -16,13 +16,13 @@
+ #
+ # The template itself calls it by the local path, so each pull request of the template tests it.
+ #
+-# On a pull request, the job release-check starts the release build on the commit (actions/release-check, CI.md "The
+-# release check"). It fails when the release build fails on the same commit, for example when a shipped file changes and its
+-# version is already on npm.
++# On a pull request, the job release-check has the short checks in one job (CI.md "The job of the short checks"): the
++# changesets, the release window and the release build on the commit (actions/release-check, CI.md "The release check").
++# The release build fails, for example, when a shipped file changes and its version is already on npm.
+ #
+ # A run that workflow_dispatch starts on a branch has no pull request in its event, for example a run by hand. For
+-# such a run, the job pull finds the open pull request of the branch (actions/pull-of-run). The jobs changesets and
+-# release-check then examine its change, and the job checks gives its base and its text to check:conventions.
++# such a run, the job pull finds the open pull request of the branch (actions/pull-of-run). The job release-check
++# then examines its change, and the job checks gives its base and its text to check:conventions.
+ name: Reusable CI
+ 
+ on:
 @@ -127,6 +127,13 @@ on:
            of the input scripts before test whose name is build or starts with build:.
          type: string
@@ -779,7 +1058,37 @@ index 9903e4b..49c1948 100644
        release-check:
          description: >-
            On a pull request, start the release build on the commit (actions/release-check): the install, the build, pack.ts
-@@ -204,7 +211,8 @@ on:
+@@ -151,7 +158,7 @@ on:
+         default: "26"
+       release-window:
+         description: >-
+-          On a pull request that changes .github/workflows or scripts/release, the job release-window fails while a
++          On a pull request that changes .github/workflows or scripts/release, the job release-check fails while a
+           release.yml run of the base branch is open (RELEASING.md, "A tag that GitHub refuses"). false turns it off.
+         type: boolean
+         default: true
+@@ -192,6 +199,20 @@ on:
+           dispatched run always run each test.
+         type: boolean
+         default: false
++      selection-traced:
++        description: >-
++          true: a push to the default branch records the files that each test file reads, and the selection of a pull
++          request adds them to the inputs of the test (CI.md, "The traced inputs of a test"). The test runner of the
++          repository writes the records to the folder of the variable CI_TEST_INPUTS. It needs selection-tests.
++        type: boolean
++        default: false
++      selection-skip:
++        description: >-
++          true: on a pull_request run, the job selection reads the change first, and the jobs changesets, release-check
++          and coverage do not start when the change cannot affect them (CI.md, "The skip of a job"). The repository
++          variable CI_SELECTION with the value shadow or off turns the skip off. Each other event starts each job.
++        type: boolean
++        default: false
+     secrets:
+       CONVENTIONS_PRIVATE_PATTERNS:
+         description: >-
+@@ -204,7 +225,8 @@ on:
            The JSON text of a private name list (the schema private-names.schema.json of conventions). The job checks
            examines the added lines, the commit messages, the title and the body of a pull request with it, as the git
            hook pre-push does. The check shows no text of a match. With no value, the check shows "no read". A caller
@@ -789,9 +1098,192 @@ index 9903e4b..49c1948 100644
          required: false
  
  jobs:
-@@ -369,8 +377,8 @@ jobs:
+@@ -265,22 +287,23 @@ jobs:
+           retention-days: 1
+           overwrite: true
+ 
+-  changesets:
+-    needs: pull
+-    # On a run that workflow_dispatch starts, the job examines the pull request of the job pull. A failure of the job pull
+-    # fails the CI, so this job does not start then.
+-    if: ${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}
++  # The skip of precise CI (CI.md, "The skip of a job"). The job gives the list of the jobs that the change cannot affect.
++  # A selection with no read, and a failure of the step, give no list, so each job starts. A skipped job passes the job of
++  # the ruleset, because that job accepts the result "skipped" of a call.
++  selection:
++    if: github.event_name == 'pull_request' && inputs.selection-skip && vars.CI_SELECTION != 'shadow' && vars.CI_SELECTION != 'off'
+     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
+     timeout-minutes: 10
+     permissions:
+       contents: read
++    outputs:
++      skip: ${{ steps.selection.outputs.skip }}
+     steps:
+       # The whole history, so that git finds the merge base of the pull request
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
+           fetch-depth: 0
+-      # The action comes from the commit of this workflow, as in reusable-pages.yml
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           repository: ${{ job.workflow_repository }}
+@@ -288,42 +311,55 @@ jobs:
+           path: .shared-actions
+           sparse-checkout: .github/actions
+           persist-credentials: false
+-      # The check is TypeScript: Node runs it with its type stripping, not the Node of the runner image
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: "26"
+-      # On a pull request, the job pull does not start, so its outputs are empty. The base and the head are then the
+-      # parents of the merge commit: the field base.sha of the event is old when main moved (actions/merge-parents).
+-      - id: merge
+-        if: github.event_name == 'pull_request'
+-        uses: ./.shared-actions/.github/actions/merge-parents
+-      - uses: ./.shared-actions/.github/actions/changeset-check
++      # The record of the job checks is the one that the shadow read uses, so this job uploads no artifact
++      - id: selection
++        continue-on-error: true
++        uses: ./.shared-actions/.github/actions/select
+         with:
+-          ignore: ${{ inputs.changeset-ignore }}
+-          base-sha: ${{ needs.pull.outputs.base-sha || steps.merge.outputs.base }}
+-          head-sha: ${{ needs.pull.outputs.head-sha || steps.merge.outputs.head }}
+-          head-ref: ${{ needs.pull.outputs.head-ref || github.event.pull_request.head.ref }}
+-          labels: ${{ needs.pull.outputs.labels || toJSON(github.event.pull_request.labels.*.name) }}
++          root: ${{ inputs.working-directory }}
++          ref: ${{ job.workflow_sha }}
++          global: ${{ inputs.selection-global }}
+ 
+-  # The release predicate on the commit of a pull request (CI.md "The release check"). The repository goes to the folder
+-  # repo, and the template to .release-template next to it, so the pack of the repository does not see the template.
++  # The short checks of a pull request, in one job: the changesets, the release window and the release check. GitHub
++  # bills each job by the rounded-up minute, and each check alone takes some seconds. In three jobs, a run waited for
++  # three runners and used three minutes. A check runs also when a check before it failed, so the job shows each
++  # failure. Only an open release stops the release check, because that check waits for the release. The repository
++  # goes to the folder repo, and the template to .release-template next to it, so the pack of the repository does not
++  # see the template.
++  #
++  # The job has the name release-check only when the release check runs in it, because a reader of the checks (the
++  # release train) takes a passed release-check as a passed release build. Else its name is changesets.
+   release-check:
+-    needs: pull
+-    # github.event.repository.private is in each pull_request and workflow_dispatch payload. In a called workflow, github is
+-    # the context of the caller. On a run that workflow_dispatch starts, the checkout is the head of the pull request.
++    needs: [pull, selection]
++    name: >-
++      ${{ inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
++      && (!github.event.repository.private || inputs.release-check-private) && 'release-check' || 'changesets' }}
++    # A failure of the job pull fails the CI, so this job does not start then. A private repository pays for each job
++    # start. github.event.repository.private is in each pull_request and workflow_dispatch payload. In a called workflow,
++    # github is the context of the caller. The selection skips the job only when the change affects none of its checks.
+     if: >-
+-      ${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
+-      && (!github.event.repository.private || inputs.release-check-private) }}
++      ${{ !cancelled() && (github.event_name == 'pull_request' && inputs.release-window
++      || (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
++      && (inputs.changesets || inputs.release-check && (!github.event.repository.private || inputs.release-check-private)))
++      && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'release-check') }}
+     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
+     timeout-minutes: 20
+     # The job installs and runs the code of the repository, so it gets only read permissions.
+     permissions:
+       contents: read
+     steps:
++      # On a pull request, the checkout is the merge commit. On a run that workflow_dispatch starts, it is the head of the
++      # pull request. The check of the changesets needs the whole history, so that git finds the merge base. The release
++      # window needs the first parent of the merge commit.
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           persist-credentials: false
++          fetch-depth: ${{ inputs.changesets && '0' || '2' }}
+           path: repo
++      # The actions come from the commit of this workflow, as in reusable-pages.yml
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           repository: ${{ job.workflow_repository }}
+@@ -333,7 +369,72 @@ jobs:
+             .github/actions
+             scripts/release
+           persist-credentials: false
+-      - uses: ./.release-template/.github/actions/release-check
++      # The checks are TypeScript: Node runs them with its type stripping, not the Node of the runner image. The checks
++      # after this step read its outcome, so a failed checkout gives one failure and not four.
++      - id: ready
++        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: "26"
++          package-manager-cache: false
++
++      # On a pull request, the job pull does not start, so its outputs are empty. The base and the head are then the
++      # parents of the merge commit: the field base.sha of the event is old when main moved (actions/merge-parents).
++      - id: merge
++        if: inputs.changesets && github.event_name == 'pull_request'
++        uses: ./.release-template/.github/actions/merge-parents
++        with:
++          path: repo
++      - name: Changesets
++        if: inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
++        uses: ./.release-template/.github/actions/changeset-check
++        with:
++          working-directory: repo
++          ignore: ${{ inputs.changeset-ignore }}
++          base-sha: ${{ needs.pull.outputs.base-sha || steps.merge.outputs.base }}
++          head-sha: ${{ needs.pull.outputs.head-sha || steps.merge.outputs.head }}
++          head-ref: ${{ needs.pull.outputs.head-ref || github.event.pull_request.head.ref }}
++          labels: ${{ needs.pull.outputs.labels || toJSON(github.event.pull_request.labels.*.name) }}
++
++      # GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag
++      # job (RELEASING.md, "A tag that GitHub refuses"). Thus a pull request that changes .github/workflows or
++      # scripts/release fails at once while a release.yml run of its base branch is open. A red check stops each merge: a
++      # person, the release train and the automerge of Renovate. After the release, a new run of the check passes.
++      - id: window
++        name: No open release
++        if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'pull_request' && inputs.release-window }}
++        working-directory: repo
++        env:
++          GH_TOKEN: ${{ github.token }}
++          BASE: ${{ github.base_ref }}
++        run: |
++          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
++          if ! grep -qE '^(\.github/workflows/|scripts/release/)' <<< "$files"; then
++            echo "The change has no file of .github/workflows or scripts/release."
++            exit 0
++          fi
++          if [ ! -f .github/workflows/release.yml ]; then
++            echo "The repository has no release.yml."
++            exit 0
++          fi
++          if ! open=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --branch "$BASE" --limit 20 \
++            --json databaseId,status,url --jq '[.[] | select(.status != "completed")] | map(.url) | join(" ")'); then
++            echo "::warning::The job cannot read the runs of release.yml. A private repository gives the token actions: read."
++            exit 0
++          fi
++          if [ -n "$open" ]; then
++            echo "::error::A release.yml run of $BASE is open: $open. This change has a file of .github/workflows or scripts/release, so a merge now makes GitHub refuse the tag of that release (HTTP 403, RELEASING.md). Start this check again after the release."
++            exit 1
++          fi
++          echo "No release.yml run of $BASE is open."
++
++      # The release predicate on the commit of a pull request (CI.md "The release check"). This step is the last step: it
++      # runs the code of the repository, and that code must not change the checks above.
++      - name: Release check
++        if: >-
++          ${{ !cancelled() && steps.ready.outcome == 'success' && steps.window.outcome != 'failure' && inputs.release-check
++          && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
++          && (!github.event.repository.private || inputs.release-check-private) }}
++        uses: ./.release-template/.github/actions/release-check
+         with:
+           # actions/setup-node refuses a path with "." in it, such as repo/./pnpm-lock.yaml
+           working-directory: ${{ (inputs.working-directory == '.' || inputs.working-directory == './' || inputs.working-directory == '') && 'repo' || format('repo/{0}', inputs.working-directory) }}
+@@ -368,9 +469,12 @@ jobs:
+       # The value true tells that the steps of the selection run (CI.md, "The selection"): only in the first job of the
        # matrix, only for a pull request, and not when the repository variable CI_SELECTION has the value off.
        CI_SELECTION_ON: ${{ strategy.job-index == 0 && vars.CI_SELECTION != 'off' && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true') }}
++      # The value true tells that the scripts write the traced inputs of the tests: only in the first job of the matrix of a
++      # push to the default branch, because a pull request can run only a part of the tests.
++      CI_TEST_INPUTS_ON: ${{ strategy.job-index == 0 && inputs.selection-traced && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
        # The value true tells that the step "Private names of the change" runs: only in the first job of the matrix, and
 -      # only for a pull request.
 -      CI_PRIVATE_NAMES_ON: ${{ strategy.job-index == 0 && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true') }}
@@ -800,7 +1292,45 @@ index 9903e4b..49c1948 100644
      steps:
        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
          with:
-@@ -507,7 +515,9 @@ jobs:
+@@ -451,6 +555,29 @@ jobs:
+       # changes no job, and continue-on-error keeps a failure of it out of the result. It runs a bundle with no install
+       # before the install, so it runs no code of the repository or of its dependencies. The deepen step above fetched
+       # the merge base. The record goes to an artifact. A study of the records counts the misses and the time.
++      # The traced inputs of the last full run of the default branch (CI.md, "The traced inputs of a test"). The cache of
++      # the default branch needs no permission in a pull request. With no cache, the selection has no trace.
++      - name: Traced inputs of the tests
++        if: env.CI_SELECTION_ON == 'true' && inputs.selection-traced
++        continue-on-error: true
++        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++        with:
++          path: ~/.cache/test-inputs
++          key: test-inputs-${{ inputs.working-directory }}-${{ github.sha }}
++          restore-keys: test-inputs-${{ inputs.working-directory }}-
++      - name: Folder of the traced inputs
++        if: inputs.selection-traced && (env.CI_SELECTION_ON == 'true' || env.CI_TEST_INPUTS_ON == 'true')
++        working-directory: .
++        env:
++          WRITES: ${{ env.CI_TEST_INPUTS_ON }}
++        run: |
++          folder="$HOME/.cache/test-inputs"
++          echo "TRACED_INPUTS=$folder" >> "$GITHUB_ENV"
++          if [ "$WRITES" = true ]; then
++            rm -rf "$folder"
++            mkdir -p "$folder"
++            echo "CI_TEST_INPUTS=$folder" >> "$GITHUB_ENV"
++          fi
+       - name: Selection
+         id: selection
+         if: env.CI_SELECTION_ON == 'true'
+@@ -464,6 +591,7 @@ jobs:
+           tests: ${{ inputs.selection-tests }}
+           inert: ${{ inputs.selection-inert }}
+           routes: ${{ inputs.selection-routes }}
++          traced: ${{ env.TRACED_INPUTS }}
+       - name: Upload the selection
+         if: env.CI_SELECTION_ON == 'true' && steps.selection.outputs.name != ''
+         continue-on-error: true
+@@ -507,7 +635,9 @@ jobs:
        # from a fork, so it gets the secret. A break shows the commit, the path, the line and the number of the name, never
        # the text. With no secret, the step shows "no read" and does not fail. A pull request from a fork or from
        # Dependabot gets no secret. Only the first cell of the matrix of a pull request starts the check. A break does not
@@ -811,7 +1341,7 @@ index 9903e4b..49c1948 100644
        # scripts/workflows/private-names.test.ts starts this step.
        - name: Private names of the change
          id: private-names
-@@ -518,9 +528,11 @@ jobs:
+@@ -518,9 +648,11 @@ jobs:
            BUNDLE: ${{ github.workspace }}/.shared-actions/.github/actions/bundles/private-names.mjs
            PULL_NUMBER: ${{ github.event.pull_request.number }}
            PULL_BASE: ${{ needs.pull.outputs.base-sha }}
@@ -824,7 +1354,7 @@ index 9903e4b..49c1948 100644
            no_read() {
              echo "::warning title=Private names::No read: $1"
              summary "no read: $1"
-@@ -532,8 +544,12 @@ jobs:
+@@ -532,8 +664,12 @@ jobs:
              base=$PULL_BASE && head=$(git rev-parse HEAD) || no_read "git cannot find the head of the change."
            elif [ -n "$PULL_NUMBER" ]; then
              base=$(git rev-parse HEAD^1) && head=$(git rev-parse HEAD^2) || no_read "the checkout is not the merge commit of the pull request."
@@ -838,7 +1368,7 @@ index 9903e4b..49c1948 100644
              exit 0
            fi
            [ -n "$NAMES" ] || no_read "the secret CONVENTIONS_PRIVATE_NAMES has no value. A pull request from a fork or from Dependabot gets no secret. Else the caller must give the secret, by name or with secrets: inherit."
-@@ -552,17 +568,20 @@ jobs:
+@@ -552,17 +688,20 @@ jobs:
              }
              require("node:fs").writeFileSync(process.argv[1], process.env.NAMES, { mode: 0o600 });
            ' "$list"
@@ -862,7 +1392,32 @@ index 9903e4b..49c1948 100644
              echo "::error title=Private names::$(head -n 1 "$log")"
              exit 1
            fi
-@@ -764,7 +783,7 @@ jobs:
+@@ -725,12 +864,23 @@ jobs:
+         env:
+           COMMAND: ${{ inputs.run }}
+         run: eval "$COMMAND"
++      - name: Save the traced inputs of the tests
++        if: env.CI_TEST_INPUTS_ON == 'true'
++        continue-on-error: true
++        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++        with:
++          path: ~/.cache/test-inputs
++          key: test-inputs-${{ inputs.working-directory }}-${{ github.sha }}
+ 
+   # The tests with coverage, in parallel with the job checks and with a time limit of their own. Thus the coverage does
+   # not make the job checks slower, and a slow coverage does not stop it. Not strict (coverage on main), the job does not
+   # fail the CI. The gate of release.yml does not start it, so a release does not wait for it.
+   coverage:
+-    if: inputs.coverage || (inputs.coverage-on-main && github.event_name == 'push' && !github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(github.workflow_ref, '/.github/workflows/release.yml@'))
++    # The job also runs when the job selection is skipped or fails
++    needs: selection
++    if: >-
++      ${{ !cancelled() && (inputs.coverage || (inputs.coverage-on-main && github.event_name == 'push' && !github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(github.workflow_ref, '/.github/workflows/release.yml@')))
++      && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'coverage') }}
+     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run)) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]]) || fromJSON(inputs.os)[0] }}
+     timeout-minutes: ${{ inputs.coverage-timeout-minutes }}
+     continue-on-error: ${{ !inputs.coverage }}
+@@ -764,7 +914,7 @@ jobs:
            package-json-file: ${{ inputs.working-directory }}/package.json
        - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
          with:
@@ -871,11 +1426,57 @@ index 9903e4b..49c1948 100644
            cache: pnpm
            cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
        # As in the job checks: the scripts do not see the folder .shared-actions. The script deadline.ts goes to
-diff --git b/.github/workflows/reusable-clock-forward.yml a/.github/workflows/reusable-clock-forward.yml
+@@ -872,45 +1022,3 @@ jobs:
+           else
+             echo "$line"
+           fi
+-
+-  # GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag job
+-  # (RELEASING.md, "A tag that GitHub refuses"). Thus a pull request that changes .github/workflows or scripts/release
+-  # fails at once while a release.yml run of its base branch is open. A red check stops each merge: a person, the
+-  # release train and the automerge of Renovate. After the release, a new run of the check passes.
+-  release-window:
+-    if: github.event_name == 'pull_request' && inputs.release-window
+-    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
+-    timeout-minutes: 10
+-    permissions:
+-      contents: read
+-    steps:
+-      # The merge commit and its two parents: the files of the change are the difference to the first parent
+-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+-        with:
+-          persist-credentials: false
+-          fetch-depth: 2
+-          sparse-checkout: .github
+-      - name: No open release
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-          BASE: ${{ github.base_ref }}
+-        run: |
+-          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+-          if ! grep -qE '^(\.github/workflows/|scripts/release/)' <<< "$files"; then
+-            echo "The change has no file of .github/workflows or scripts/release."
+-            exit 0
+-          fi
+-          if [ ! -f .github/workflows/release.yml ]; then
+-            echo "The repository has no release.yml."
+-            exit 0
+-          fi
+-          if ! open=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --branch "$BASE" --limit 20 \
+-            --json databaseId,status,url --jq '[.[] | select(.status != "completed")] | map(.url) | join(" ")'); then
+-            echo "::warning::The job cannot read the runs of release.yml. A private repository gives the token actions: read."
+-            exit 0
+-          fi
+-          if [ -n "$open" ]; then
+-            echo "::error::A release.yml run of $BASE is open: $open. This change has a file of .github/workflows or scripts/release, so a merge now makes GitHub refuse the tag of that release (HTTP 403, RELEASING.md). Start this check again after the release."
+-            exit 1
+-          fi
+-          echo "No release.yml run of $BASE is open."
+diff --git a/.github/workflows/reusable-clock-forward.yml b/.github/workflows/reusable-clock-forward.yml
 new file mode 100644
-index 0000000..228b55e
+index 0000000000000000000000000000000000000000..228b55e6e51e4c43defad9159a1b92439893a898
 --- /dev/null
-+++ a/.github/workflows/reusable-clock-forward.yml
++++ b/.github/workflows/reusable-clock-forward.yml
 @@ -0,0 +1,142 @@
 +# The clock-forward run (CI.md, "The clock-forward run"). It starts the tests of a repository one time for each number of
 +# days, with the clock of Node.js moved forward by that number. A test that reads the real day passes today and fails from
@@ -1019,10 +1620,10 @@ index 0000000..228b55e
 +            fi
 +            exit "$status"
 +          fi
-diff --git b/.github/workflows/reusable-codex-review.yml a/.github/workflows/reusable-codex-review.yml
+diff --git a/.github/workflows/reusable-codex-review.yml b/.github/workflows/reusable-codex-review.yml
 deleted file mode 100644
-index 4a2317d..0000000
---- b/.github/workflows/reusable-codex-review.yml
+index 4a2317d41c5d024a2ee196c65d44ba94c868056a..0000000000000000000000000000000000000000
+--- a/.github/workflows/reusable-codex-review.yml
 +++ /dev/null
 @@ -1,247 +0,0 @@
 -# A second AI review of a pull request, by an OpenAI model. It only writes comments, and it never fails the pull request.
@@ -1272,10 +1873,10 @@ index 4a2317d..0000000
 -          # The Claude review can remove the same label first: then GitHub answers 404
 -          label=$(jq -rn --arg label "$LABEL" '$label | @uri')
 -          gh api -X DELETE "repos/$REPO/issues/$PR/labels/$label" --silent || echo "The label $LABEL is not on the pull request."
-diff --git b/.github/workflows/reusable-pages-check.yml a/.github/workflows/reusable-pages-check.yml
-index 8c81682..292c588 100644
---- b/.github/workflows/reusable-pages-check.yml
-+++ a/.github/workflows/reusable-pages-check.yml
+diff --git a/.github/workflows/reusable-pages-check.yml b/.github/workflows/reusable-pages-check.yml
+index 8c8168241dbd8b36e8534a4940f7e99eb551e70b..292c58825e1c1a302b2122e89e59a81546c1cd52 100644
+--- a/.github/workflows/reusable-pages-check.yml
++++ b/.github/workflows/reusable-pages-check.yml
 @@ -67,12 +67,7 @@ jobs:
            path: .shared-actions
            sparse-checkout: |
@@ -1289,14 +1890,18 @@ index 8c81682..292c588 100644
            persist-credentials: false
        # Only the file: a repository with no site config fails here, with the name of the file
        - id: config
-diff --git b/.github/workflows/reusable-pages.yml a/.github/workflows/reusable-pages.yml
-index 7c82bc4..6f23fb3 100644
---- b/.github/workflows/reusable-pages.yml
-+++ a/.github/workflows/reusable-pages.yml
-@@ -10,6 +10,10 @@
+diff --git a/.github/workflows/reusable-pages.yml b/.github/workflows/reusable-pages.yml
+index 7c82bc4096e377fd2e5f590f6eb3a9f07037a697..c14bcf7eccc14cfbfaf10fc214cb6eda7fc115f8 100644
+--- a/.github/workflows/reusable-pages.yml
++++ b/.github/workflows/reusable-pages.yml
+@@ -9,7 +9,13 @@
+ #           actions on a pull request. The job gets only read permissions. A failed check uploads nothing, so the job
  #           deploy does not start.
  #   deploy  Deploys the artifact to GitHub Pages. It runs no code of the repository. It has no
- #           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job.
+-#           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job.
++#           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job. The checkout of the
++#           shared action deploy-retry reads a public repository, so it needs no "contents: read". A server error
++#           (HTTP 5xx) of GitHub in the first try gives one more try after a wait.
 +#   failure-issue
 +#           Opens an issue when a run on the default branch fails, or updates the open one. It runs no code of the
 +#           repository. It has no "permissions" key: it needs "issues: write" from the caller job. The input
@@ -1304,7 +1909,7 @@ index 7c82bc4..6f23fb3 100644
  #
  # The rules of the job ref:
  #   - A push to the default branch deploys its commit. A pull request and a push to a different branch only build.
-@@ -134,7 +138,7 @@ on:
+@@ -134,7 +140,7 @@ on:
          default: ""
        site-check-wide-font:
          description: >-
@@ -1313,7 +1918,7 @@ index 7c82bc4..6f23fb3 100644
          type: string
          default: ""
        site-check-playwright:
-@@ -177,6 +181,10 @@ on:
+@@ -177,6 +183,10 @@ on:
          description: "false: build and upload the artifact, but do not deploy it."
          type: boolean
          default: true
@@ -1324,7 +1929,7 @@ index 7c82bc4..6f23fb3 100644
        indexnow-key:
          description: "A key of IndexNow. After each deploy that is not scheduled, the job indexnow sends the URLs of sitemap.xml to the engines. The site serves <key>.txt with the key."
          type: string
-@@ -277,12 +285,7 @@ jobs:
+@@ -277,12 +287,7 @@ jobs:
            path: .shared-actions
            sparse-checkout: |
              .github/actions
@@ -1337,7 +1942,46 @@ index 7c82bc4..6f23fb3 100644
            persist-credentials: false
        # The values of .github/site.json, or the inputs of this workflow when the repository has no such file
        - id: config
-@@ -341,3 +344,49 @@ jobs:
+@@ -299,20 +304,30 @@ jobs:
+     needs: [ref, build]
+     if: inputs.deploy && needs.ref.outputs.deploy == 'true'
+     runs-on: ubuntu-latest
+-    # The limit of the job is above the timeout of deploy-pages. Thus the action itself cancels a deployment that GitHub does
+-    # not finish, and the job does not stop during the poll. In 25 deploys of 2026-11-08 and 09 the slowest took 307 s.
+-    timeout-minutes: 12
++    # The limit of the job is above two tries of deploy-pages and the wait between them. Each try has its own timeout in
++    # the action, so the action itself cancels a deployment that GitHub does not finish, and the job does not stop during
++    # the poll. In 25 deploys of 2026-11-08 and 09 the slowest took 307 s. The second try runs only after a server error.
++    timeout-minutes: 26
+     environment:
+       name: github-pages
+-      url: ${{ steps.deployment.outputs.page_url }}
++      url: ${{ steps.deployment.outputs.page-url }}
+     outputs:
+-      page-url: ${{ steps.deployment.outputs.page_url }}
++      page-url: ${{ steps.deployment.outputs.page-url }}
+     steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: ${{ job.workflow_repository }}
++          ref: ${{ job.workflow_sha }}
++          path: .shared-actions
++          sparse-checkout: .github/actions/deploy-retry
++          persist-credentials: false
++      # A server error of GitHub (HTTP 5xx) in the first try gives one more try after a wait. Each other failure fails at
++      # once. The summary of the job tells that the second try ran.
+       - id: deployment
+-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
++        uses: ./.shared-actions/.github/actions/deploy-retry
+         with:
+-          artifact_name: ${{ inputs.artifact-prefix }}github-pages
+-          timeout: 606000
++          artifact-name: ${{ inputs.artifact-prefix }}github-pages
++          timeout: "606000"
+ 
+   # Tell the search engines of IndexNow (Bing and others) about the pages of the new deploy. A failed call to the engines
+   # does not fail the deploy. A scheduled deploy changes only the Status page, so it sends nothing.
+@@ -341,3 +356,49 @@ jobs:
            SITE: ${{ needs.deploy.outputs.page-url }}
            KEY: ${{ needs.build.outputs.indexnow-key }}
          run: node .shared-actions/packages/site-pages/src/indexnow/main.ts --site "${SITE%/}/" --key "$KEY"
@@ -1387,10 +2031,51 @@ index 7c82bc4..6f23fb3 100644
 +          else
 +            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The new issue failed."
 +          fi
-diff --git b/.github/workflows/reusable-release-tree.yml a/.github/workflows/reusable-release-tree.yml
-index f347293..e5dc8b3 100644
---- b/.github/workflows/reusable-release-tree.yml
-+++ a/.github/workflows/reusable-release-tree.yml
+diff --git a/.github/workflows/reusable-release-build.yml b/.github/workflows/reusable-release-build.yml
+index 33d471e5ca2b847e5801edfea6b10dc8d89a4416..a4be2915c8b01895110622677db394a58b963e16 100644
+--- a/.github/workflows/reusable-release-build.yml
++++ b/.github/workflows/reusable-release-build.yml
+@@ -22,6 +22,10 @@
+ # as before the mode. Thus a repository with no .changeset/config.json gets the same release
+ # (scripts/release/release-mode.test.ts).
+ #
++# The input mode is "auto" by default: mode.ts decides as above. "publish" gives the mode "publish" also when changesets
++# wait. A release.yml with its own gate of version commits uses it: the run of a version commit packs the versions of
++# that commit, also when a newer changeset waits at that commit (RELEASING.md, "The input mode").
++#
+ # The input after-pack is a command of the repository after the pack and the plan, for example a
+ # test of the tarballs. It runs in this job, with "contents: read" only. Its outputs go to the
+ # output after-pack, for a later job of release.yml, for example a publish to a second registry.
+@@ -46,6 +50,10 @@ on:
+         description: A bash command that builds the packages. Empty runs the build script of the root package.json, or else the build script of each published package and its dependencies.
+         type: string
+         default: ""
++      mode:
++        description: '"auto" (the default) lets mode.ts decide from the pending changesets. "publish" packs and publishes also when changesets wait, for the version commit of a caller gate.'
++        type: string
++        default: auto
+       after-pack:
+         description: A bash command after pack.ts and tags.ts, before the uploads. RELEASE_DIR is the folder of packages.txt and the tarballs. TAGS_FILE is the plan of the tags. Empty runs no command.
+         type: string
+@@ -116,11 +124,13 @@ jobs:
+         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: "26"
+-      # "publish" or "version" (scripts/release/mode.ts). Each later step starts only in the mode "publish".
++      # "publish" or "version" (scripts/release/mode.ts), from the input mode and the pending changesets. Each later step
++      # starts only in the mode "publish".
+       - name: Release mode
+         id: mode
+         env:
+           RELEASE_REPO: ${{ github.workspace }}
++          RELEASE_MODE: ${{ inputs.mode }}
+         run: node "$RUNNER_TEMP/release-template/scripts/release/mode.ts"
+       # The pnpm version comes from "packageManager" in package.json
+       - if: steps.mode.outputs.mode == 'publish'
+diff --git a/.github/workflows/reusable-release-tree.yml b/.github/workflows/reusable-release-tree.yml
+index f347293d43c3d9c95f5e59ebe2600bf1f7a56995..e5dc8b3c8a8da70e3e163a198b023ae763923b4b 100644
+--- a/.github/workflows/reusable-release-tree.yml
++++ b/.github/workflows/reusable-release-tree.yml
 @@ -53,7 +53,9 @@ jobs:
            repository: ${{ job.workflow_repository }}
            ref: ${{ job.workflow_sha }}
@@ -1402,11 +2087,117 @@ index f347293..e5dc8b3 100644
            sparse-checkout-cone-mode: false
            persist-credentials: false
        # The script is TypeScript with only the built-in modules of Node.js: no install, only type stripping
-diff --git b/.github/workflows/reusable-study-refresh.yml a/.github/workflows/reusable-study-refresh.yml
+diff --git a/.github/workflows/reusable-stamp.yml b/.github/workflows/reusable-stamp.yml
 new file mode 100644
-index 0000000..f68c827
+index 0000000000000000000000000000000000000000..ef39da8d3b6a79a74b0073ea99dbd569750d564b
 --- /dev/null
-+++ a/.github/workflows/reusable-study-refresh.yml
++++ b/.github/workflows/reusable-stamp.yml
+@@ -0,0 +1,100 @@
++# Makes a new repository from the template on a runner, with no local install, and gives the tree as an artifact. Use it
++# when the local computer has no memory for an install (CLAUDE.md: heavy work runs in CI). The stamp is
++# scripts/stamp/main.ts of the template (CI.md, "The stamp on a runner").
++#
++# The template starts it with its own stamp.yml:
++#
++#   gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
++#   gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
++#   tar -xzf <folder>/<name>.tgz -C <parent folder>
++#
++# The artifact has one file, <name>.tgz: the folder <name> with its .git folder, and its files staged. A tar file keeps the
++# hidden files that an artifact would drop. The job pushes nothing and makes no repository on GitHub: it has only
++# "contents: read". The session or the person then makes the repository (gh repo create <owner>/<name> --push) and
++# sets its settings (scripts/stamp/settings.ts).
++#
++# The job gives each input to the stamp by its variable, so no input can add a command. The stamp stops on a name that
++# is not a repository name and on an owner that is not a GitHub owner.
++name: Reusable stamp
++
++on:
++  workflow_call:
++    inputs:
++      name:
++        description: The name of the new repository, for example canon. The form is a-z, 0-9 and hyphens.
++        type: string
++        required: true
++      description:
++        description: One line that tells what the project does. The home page of its site shows it.
++        type: string
++        required: true
++      owner:
++        description: The GitHub owner of the new repository. The site, the links and the schedules name it.
++        type: string
++        default: mark1russell7
++      npm:
++        description: The npm name of the first package. Empty gives `git clone` on the home page.
++        type: string
++        default: ""
++      ref:
++        description: The commit or branch of the template to copy. Empty gives the default branch.
++        type: string
++        default: ""
++
++permissions: {}
++
++defaults:
++  run:
++    shell: bash
++
++jobs:
++  stamp:
++    name: Stamp ${{ inputs.name }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 15
++    permissions:
++      contents: read
++    steps:
++      # The stamp copies files from git objects of the template, so the job checks out the template, not the caller
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: mark1russell7/template
++          ref: ${{ inputs.ref }}
++          persist-credentials: false
++      # The pnpm version comes from "packageManager" in package.json
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: "26"
++      # The stamp imports the CLI and the conventions of the template, so it needs the install of the workspace
++      - name: Install the template
++        uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
++        with:
++          args: --frozen-lockfile --ignore-scripts
++      - name: Stamp
++        env:
++          NAME: ${{ inputs.name }}
++          DESCRIPTION: ${{ inputs.description }}
++          OWNER: ${{ inputs.owner }}
++          NPM: ${{ inputs.npm }}
++        run: |
++          args=("$NAME" --description "$DESCRIPTION" --owner "$OWNER" --ref HEAD --out "$RUNNER_TEMP/stamp/$NAME")
++          if [ -n "$NPM" ]; then args+=(--npm "$NPM"); fi
++          node scripts/stamp/main.ts "${args[@]}"
++      - name: Pack the tree
++        env:
++          NAME: ${{ inputs.name }}
++          OWNER: ${{ inputs.owner }}
++        run: |
++          tar -czf "$RUNNER_TEMP/$NAME.tgz" -C "$RUNNER_TEMP/stamp" "$NAME"
++          {
++            echo "Stamped \`$OWNER/$NAME\` from the template commit \`$(git rev-parse HEAD)\`."
++            echo
++            echo "    gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n stamp-$NAME -D <folder>"
++          } >> "$GITHUB_STEP_SUMMARY"
++      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        with:
++          name: stamp-${{ inputs.name }}
++          path: ${{ runner.temp }}/${{ inputs.name }}.tgz
++          retention-days: 7
++          if-no-files-found: error
+diff --git a/.github/workflows/reusable-study-refresh.yml b/.github/workflows/reusable-study-refresh.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f68c827486c27dbc2eeb6d7610a2b841c7d21ef9
+--- /dev/null
++++ b/.github/workflows/reusable-study-refresh.yml
 @@ -0,0 +1,403 @@
 +# The shared refresh of a measured page (CI.md, "The study refresh"). A page that states a measured number needs a new
 +# measurement each month. This workflow starts the command that writes the data of the page, checks the result, and
@@ -1811,10 +2602,10 @@ index 0000000..f68c827
 +          else
 +            gh issue create -R "$REPO" --label study-refresh-failed --title "The study refresh failed" --body-file "$RUNNER_TEMP/failed.md"
 +          fi
-diff --git b/.github/workflows/rulesets.yml a/.github/workflows/rulesets.yml
-index cf79357..25bdb2b 100644
---- b/.github/workflows/rulesets.yml
-+++ a/.github/workflows/rulesets.yml
+diff --git a/.github/workflows/rulesets.yml b/.github/workflows/rulesets.yml
+index cf79357bac5d8c69436251a99a6bf3b572717706..25bdb2bfe07d7233d9a54272bbe46896b880cad3 100644
+--- a/.github/workflows/rulesets.yml
++++ b/.github/workflows/rulesets.yml
 @@ -2,7 +2,8 @@
  # public repository that is not archived, the summary checks ("CI OK", "Security OK") that passed on its last merged
  # pull requests, and fails when no ruleset of its default branch names one of them. It also reads the settings that
@@ -1825,10 +2616,151 @@ index cf79357..25bdb2b 100644
  # between the first push and the first merge stays held. The red run goes to the owner of the template, who starts the
  # command in the summary (scripts/stamp/settings.ts sets the settings). A repository with no "CI OK" that passed and
  # no fault is a no read in the summary, never a pass. The run changes nothing, so its token only reads: the script
-diff --git b/.github/workflows/site-audit.yml a/.github/workflows/site-audit.yml
-index 2830da8..02b89ce 100644
---- b/.github/workflows/site-audit.yml
-+++ a/.github/workflows/site-audit.yml
+diff --git a/.github/workflows/runner-canary.yml b/.github/workflows/runner-canary.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..68cf5017a52b3d522c5ac7e4125f5412cd3577e2
+--- /dev/null
++++ b/.github/workflows/runner-canary.yml
+@@ -0,0 +1,88 @@
++# The canary of the runner image (CI.md, "The runner image"). GitHub moves the label ubuntu-latest to a new image of
++# Ubuntu from time to time. This workflow runs the CI matrix on the label of the next image each week, and it names each
++# job and step that ends in another way than the same one on ubuntu-latest. A break shows here before the label moves.
++#
++# The label comes from the repository variable RUNNER_CANARY_LABEL, or from the input of a run by hand. With no label,
++# no image is ahead of ubuntu-latest, and the run ends with a notice. Set the variable when the issue of the runner
++# images (github.com/actions/runner-images) announces the next image, for example to ubuntu-28.04. Clear it after the move.
++name: Runner canary
++
++on:
++  workflow_dispatch:
++    inputs:
++      label:
++        description: "The runner label of the canary. Empty: the variable RUNNER_CANARY_LABEL."
++        type: string
++        default: ""
++  # Each week, so a break shows before the label moves
++  schedule:
++    - cron: "10 5 * * 1"
++
++permissions:
++  contents: read
++
++# A newer run of the same ref cancels the older run.
++concurrency:
++  group: runner-canary-${{ github.ref }}
++  cancel-in-progress: true
++
++defaults:
++  run:
++    shell: bash
++
++jobs:
++  plan:
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    outputs:
++      label: ${{ steps.label.outputs.label }}
++    steps:
++      - id: label
++        env:
++          INPUT: ${{ inputs.label }}
++          VARIABLE: ${{ vars.RUNNER_CANARY_LABEL }}
++        run: |
++          label="${INPUT:-$VARIABLE}"
++          if [ -z "$label" ]; then
++            echo "::notice title=Runner canary::No label. Set the variable RUNNER_CANARY_LABEL when GitHub announces the next image of ubuntu-latest."
++          elif ! printf '%s' "$label" | grep -Eq '^[A-Za-z0-9._-]+$'; then
++            echo "::error::The label \"$label\" is not a runner label."
++            exit 1
++          fi
++          echo "label=$label" >> "$GITHUB_OUTPUT"
++
++  canary:
++    needs: plan
++    if: needs.plan.outputs.label != ''
++    uses: ./.github/workflows/reusable-ci.yml
++    with:
++      os: ${{ format('["{0}"]', needs.plan.outputs.label) }}
++      changesets: false
++      release-check: false
++      release-window: false
++      coverage-on-main: false
++
++  report:
++    needs: [plan, canary]
++    # The CI of the canary can fail: the report says where it differs from ubuntu-latest.
++    if: ${{ !cancelled() && needs.plan.outputs.label != '' }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      actions: read
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: 26
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
++      - name: The difference between the canary and ubuntu-latest
++        env:
++          GH_TOKEN: ${{ github.token }}
++          LABEL: ${{ needs.plan.outputs.label }}
++        run: node scripts/workflows/runner-canary.ts --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --canary "$LABEL" --prefix "canary /"
+diff --git a/.github/workflows/runner-tools.yml b/.github/workflows/runner-tools.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..064795b2ad9e50879ae42417ffab61a6147b86a8
+--- /dev/null
++++ b/.github/workflows/runner-tools.yml
+@@ -0,0 +1,41 @@
++# The list of the tools of each runner image (scripts/workflows/runner-tools.json) against the current readme of each
++# image in actions/runner-images. The check of the runner tools reads the list: each bash step of an action or a
++# workflow calls only tools that the image of each OS of the step promises. When an image drops a tool (windows-latest
++# dropped unzip on 2026-12-12), this job goes red each week, before a pull request goes red. The tests of the check
++# (scripts/workflows/runner-tools.test.ts) run in `pnpm test` of ci.yml, on each pull request.
++name: Runner tools
++
++on:
++  workflow_dispatch:
++  # Each week. An image changes each week or two.
++  schedule:
++    - cron: "53 6 * * 1"
++
++permissions: {}
++
++concurrency:
++  group: runner-tools
++  cancel-in-progress: false
++
++jobs:
++  compare:
++    name: The list of the runner tools against the readmes of the images
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: "26"
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
++      - name: Compare the list with the readme of each image
++        run: node scripts/workflows/runner-tools.ts compare
++      - name: Check each bash step against the list
++        if: ${{ !cancelled() }}
++        run: node scripts/workflows/runner-tools.ts check
+diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
+index 2830da85554a662b72070be1904b25f90fce1236..02b89ce6e344343e01423b83cc973cef900834f1 100644
+--- a/.github/workflows/site-audit.yml
++++ b/.github/workflows/site-audit.yml
 @@ -89,6 +89,7 @@ jobs:
            pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
            paths: |
@@ -1837,10 +2769,58 @@ index 2830da8..02b89ce 100644
              scripts/workflows/site-compare.ts
              packages/site-pages/src/check/**
              packages/site-pages/src/bar/**
-diff --git b/CI.md a/CI.md
-index 38385b9..febcb44 100644
---- b/CI.md
-+++ a/CI.md
+diff --git a/.github/workflows/stamp.yml b/.github/workflows/stamp.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9194e7360cc89c4a46bccc2c96810e0a4a8925f
+--- /dev/null
++++ b/.github/workflows/stamp.yml
+@@ -0,0 +1,42 @@
++# Makes a new repository on a runner (reusable-stamp.yml of the template), for a session with no local install:
++#
++#   gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
++#   gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
++#
++# The artifact is <name>.tgz with the new repository and its .git folder. Its CI.md ("The stamp on a runner") tells more.
++name: Stamp
++
++on:
++  workflow_dispatch:
++    inputs:
++      name:
++        description: The name of the new repository.
++        required: true
++      description:
++        description: One line that tells what the project does.
++        required: true
++      owner:
++        description: The GitHub owner of the new repository.
++        default: mark1russell7
++      npm:
++        description: The npm name of the first package. Empty gives git clone on the home page.
++        default: ""
++
++permissions: {}
++
++# Two runs for one name do not work at the same time. The newer run waits, because each run gives an artifact to a person.
++concurrency:
++  group: stamp-${{ inputs.name }}
++  cancel-in-progress: false
++
++jobs:
++  stamp:
++    uses: ./.github/workflows/reusable-stamp.yml
++    permissions:
++      contents: read
++    with:
++      name: ${{ inputs.name }}
++      description: ${{ inputs.description }}
++      owner: ${{ inputs.owner }}
++      npm: ${{ inputs.npm }}
++      ref: ${{ github.sha }}
+diff --git a/CI.md b/CI.md
+index 293b2c456d704e799ad8fd404f35d272abf6f352..7a09a6a5224ca5187880f0791e8ab599dd289d82 100644
+--- a/CI.md
++++ b/CI.md
 @@ -17,11 +17,11 @@ The template holds the CI, the release and the Pages workflows of the repositori
  | `.github/actions/security-scan` | Action | Scans the dependencies and the code with the dependency review, osv-scanner and CodeQL, in one job. |
  | `.github/workflows/reusable-security.yml` | Workflow | Deprecated. The same scans in three jobs ("Security", "The old workflow"). |
@@ -1855,9 +2835,126 @@ index 38385b9..febcb44 100644
  
  ## CI
  
-@@ -861,6 +861,55 @@ Each job of an update does these steps:
- - `base`: the merge base fails too. `head`: the head passes. `incomplete`: a job has no result.
- - The job `report` fails only for a job with no result. Each job has only `contents: read`, and the workflow pushes nothing.
+@@ -133,23 +133,33 @@ A caller gives the secret by name, or with `secrets: inherit`:
+       CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
+ ```
+ 
++### The job of the short checks
++
++The job `release-check` of `reusable-ci.yml` has the three short checks of a pull request: the changeset check, the release window and the release check. GitHub bills each job by the rounded-up minute, and each check alone takes some seconds. In three jobs, each run waited for three runners and used three minutes.
++
++- A check runs also when a check before it failed, so one run shows each failure. Only an open release stops the release check, because that check waits for the release.
++- The release check is the last step, because it runs the code of the repository.
++- The job starts when one of its checks applies. The inputs `changesets`, `release-window` and `release-check` turn each check on or off.
++- The check has the name `release-check` only when the release check runs in it. Else its name is `changesets`. Thus a passed `release-check` always tells that the release build passed.
++- A ruleset names only the summary jobs (refer to "The check of the ruleset"). A ruleset that names `ci / changesets` or `ci / release-window` blocks each merge after the move of the pin.
++
+ ### The release window
+ 
+ GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag job (`RELEASING.md`, "A tag that GitHub refuses").
+ 
+-Thus the job `release-window` examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the job fails at once. The message names the run.
++Thus the step "No open release" examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the step fails at once. The message names the run.
+ 
+-- The job does not wait, so it holds no runner. Start the check again after the tag job of the release.
+-- The job reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
+-- In a private repository, the token cannot read the runs with `contents: read`. Then the job gives a warning and passes.
++- The step does not wait, and the release check does not start after its failure. So the job holds no runner. Start the check again after the tag job of the release.
++- The step reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
++- In a private repository, the token cannot read the runs with `contents: read`. Then the step gives a warning and passes.
+ - A repository with no `release.yml` passes.
+-- `release-window: false` turns the job off.
++- `release-window: false` turns the step off.
+ 
+-The job stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
++The step stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
+ 
+ ### The changeset check
+ 
+-On a pull request, the job `changesets` examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The job fails in these cases:
++On a pull request, the step "Changesets" examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The step fails in these cases:
+ 
+ - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
+ - A changeset names a package that the repository does not have, or it does not parse.
+@@ -184,7 +194,7 @@ On a pull request, the job `release-check` starts the release build on the commi
+ - A release run that is still open at the limit fails the check: start the check again after the release ends. A token of a private repository cannot read the runs. There the job gives a notice and compares with npm as it is at that time. The release itself still refuses a version that npm has.
+ - The job does not compare with the base branch. When `main` already has such a change, each pull request fails until a pull request raises the version.
+ - A repository with no published package passes at once, with a notice. The job does no install.
+-- In a private repository, the job starts only with `release-check-private: true`. A private repository pays for each job start, also for a job with no published package.
++- In a private repository, the release check starts only with `release-check-private: true`. A private repository pays for the minutes of the job, also with no published package.
+ - In a repository with Changesets (`.changeset/config.json`), a pending changeset raises the version of a package later. Thus a change of that package passes, with a note. A changeset of one member of a `fixed` group raises each member. A shipped change of a different package at a version on npm fails. An empty changeset raises no version.
+ - In a repository with Changesets, a drift also passes, with a note (`scripts/release/drift.ts`). A drift is a shipped change of a package that the pull request changes only in its dependency files. These are `package.json`, `pnpm-lock.yaml`, `.npmrc`, `renovate.json` and the files of `.github` and `.changeset`. An example is a lock file update of Renovate that gives the bundler new chunk names. The release run of `main` writes a patch changeset for it (RELEASING.md, "Drift"). A change of a different file of the package, for example in `src/`, still needs a changeset. The job reads the changed paths from GitHub, and a failed read fails the job. On a dispatched run, the job reads the changed paths of the pull request that the job `pull` finds (input `pull-request` of the action). With no changed paths, a difference is not a drift, so a shipped change needs a changeset.
+ - The job uses the dependency cache of the job `checks`. The install still uses the lockfile only.
+@@ -263,7 +273,7 @@ The limit has these results:
+ A run from `workflow_dispatch` on the default branch is the same as a run from a push to `main`, with these points:
+ 
+ - The concurrency group of `ci.yml` is the group of the commit, and `cancel-in-progress` is `false`. A newer push does not cancel the run. A run of the same commit waits for the first run.
+-- The jobs `pull`, `changesets` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
++- The jobs `pull` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
+ - The steps "Deepen to the merge base" and "Fetch the commit before the push" skip.
+ - The action `changes` gives a match, because the run has no pull request.
+ - The rules of `conventions` that read a range of commits skip, because the run has no base.
+@@ -281,8 +291,8 @@ A run from `workflow_dispatch` on a branch has no pull request in its event. The
+ 
+ Then the run examines that change, as a `pull_request` run does:
+ 
+-- The job `changesets` examines the changesets of the change, with the labels of the pull request.
+-- The job `release-check` starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
++- The job `release-check` examines the changesets of the change, with the labels of the pull request.
++- The same job starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
+ - The job `checks` deepens the checkout to the merge base. It gives the tip of the base branch to `check:conventions` in the variable `CONVENTIONS_BASE`.
+ - The job `pull` saves the pull request as the artifact `pull-request-of-run`: its title, its body and its number of commits, in a JSON file. The job `checks` downloads it, and the variable `CONVENTIONS_PULL_REQUEST` gives its path. The job uses a file, not an output: a step gets an output of a job through an environment variable. On Windows, an environment variable takes at most 32,767 characters, and a body can be longer.
+ - Thus the rules `release-files`, `unreleased-change`, `home-package`, `home-shape`, `home-module`, `version-title` and `no-local-paths` examine the change. The README of `@mark1russell7/conventions` tells how.
+@@ -558,7 +568,7 @@ A dispatcher of one-job runners, for example `runner-dispatch`, makes one new VM
+ 
+ ### The selection
+ 
+-The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. At this time it runs in shadow mode: it writes a record, and each job still runs. A later step skips a job only when the records show that the selector misses no failure.
++The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. The default is the shadow mode: it writes a record, and each job still runs. A caller skips a job only with the input `selection-skip`, after the records show that the selector misses no failure.
+ 
+ - In the job `checks`, the first job of the matrix of a pull request starts the action `select`. The step comes after the deepen step and before the install.
+ - The action runs the bundle `.github/actions/bundles/select.mjs`. The bundle has each dependency in it and imports only modules of Node.js. Thus the step needs no install and runs no code of the repository.
+@@ -597,6 +607,19 @@ The workflow `ci-minutes.yml` also compares each selection with the jobs that ra
+ 
+ The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
+ 
++### The skip of a job
++
++With the input `selection-skip: true`, a pull request does not start the jobs that its change cannot affect. The job `selection` reads the change first. Its output `skip` has the list of these jobs, and the jobs `release-check` and `coverage` read it.
++
++- Turn the input on only when the shadow read names the repository. The shadow read needs 300 runs of all repositories and 30 of its own, each with 0 misses.
++- The job `checks` always starts, because each change can break one of its scripts.
++- The job `release-check` has the changesets, the release window and the release check. The selection skips it only when the change affects none of the three.
++- A push, a schedule and a dispatched run start each job. Thus the default branch finds a failure that a pull request skipped.
++- The rules fail open. A selection with no read, a selection of everything and a failure of the job `selection` skip no job.
++- The repository variable `CI_SELECTION` with the value `shadow` or `off` turns the skip off, with no commit.
++- GitHub counts a skipped job of a call as a pass, so the job of the ruleset passes.
++- In a private repository, the job `selection` costs one paid minute. Turn the input on there only when the saved minutes of the shadow read are more than that.
++
+ ### The rules of other jobs
+ 
+ With the input `jobs-file`, the action `select` also gives the choice of the jobs of your repository. The file is a JSON list. Each rule has these fields:
+@@ -658,6 +681,17 @@ with:
+     site/*/index.html /a/*/
+ ```
+ 
++### The traced inputs of a test
++
++The import graph does not have each file that a test reads. For example, a test reads a fixture with a computed name, or it starts a script that reads a config. With the input `selection-traced: true`, the shared CI records these files:
++
++- A push to the default branch runs each test. The variable `CI_TEST_INPUTS` gives a folder to the test runner, and each process of a test writes one record to it.
++- The record has the format `test-inputs/1`: the test file (`test`), the files that the process reads (`files`) and the folders that it lists (`folders`). Each path starts at the root of the workspace.
++- A cache of the default branch keeps the folder. The selection of a pull request reads the newest one. A changed file that a test read selects the test, also when the file is inert.
++- A new or a removed file also selects each test that listed its folder.
++- The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
++- The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
++
+ ### The key of a test result
+ 
+ The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a content hash for each test file. Two runs with the same key have the same inputs, on each branch. At this time no job reads the keys: a skip by a key comes only after the skip of the jobs has data.
+@@ -934,6 +968,55 @@ A repository keeps its flips in `flips.json`, and its workflow uses the action `
+ - The first version of the testkit with the bin `rigor-flip` is the version after 0.2.17.
+ - The README of `@mark1russell7/rigor-testkit` has the format of the file and each verdict ("Flip tests of a gate").
  
 +## The clock-forward run
 +
@@ -1911,7 +3008,7 @@ index 38385b9..febcb44 100644
  ## The rig records
  
  A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:
-@@ -898,6 +947,77 @@ The job "Rig records" does these steps:
+@@ -971,6 +1054,77 @@ The job "Rig records" does these steps:
  - The input `paths` adds the files that make the file of rig records, for example a generator.
  - The caller has no `paths` on its trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
  
@@ -1989,7 +3086,15 @@ index 38385b9..febcb44 100644
  ## Release
  
  The `release.yml` of a repository keeps four jobs:
-@@ -1079,10 +1199,12 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
+@@ -1026,6 +1180,7 @@ Most repositories need no inputs. A repository with more release steps uses thes
+ | `reusable-release-build.yml` | `node-version` | `26` | The Node.js version of the build. |
+ | `reusable-release-build.yml` | `node-version-file` | (empty) | A file with the Node.js version, for example `.nvmrc`. It replaces `node-version`. |
+ | `reusable-release-build.yml` | `build` | (empty) | The build command. Empty starts the root `build` script, or else the `build` script of each published package and its dependencies. |
++| `reusable-release-build.yml` | `mode` | `auto` | `auto`: the pending changesets give the mode. `publish`: the run packs also when changesets wait (RELEASING.md, "The input mode"). |
+ | `reusable-release-build.yml` | `after-pack` | (empty) | A command after `pack.ts` and `tags.ts`, before the upload of the artifacts. |
+ | `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. With each value, the step also skips the dependents of that package. |
+ | `npm-publish` | `node-version` | `26` | The Node.js version of npm. |
+@@ -1152,10 +1307,12 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
  
  ## Pages
  
@@ -2003,7 +3108,7 @@ index 38385b9..febcb44 100644
  The job `build` uses two actions. `site-config` reads the site config, and `pages-build` builds the site. The check of a pull request uses the same two actions ("The site config").
  
  The site values are in `.github/site.json`:
-@@ -1126,7 +1248,8 @@ jobs:
+@@ -1199,7 +1356,8 @@ jobs:
      permissions:
        contents: read
        actions: read
@@ -2013,7 +3118,7 @@ index 38385b9..febcb44 100644
        pull-requests: read
        checks: read
        statuses: read
-@@ -1273,6 +1396,19 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
+@@ -1346,6 +1504,19 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
  - Each check also counts the excluded files: the tracked source files of the clone that the option `exclude` of the JSON output removes. The summary has a table of the counts of the base and of the pull request. A pull request that excludes more files of a repository gives a warning. Before 0.4.0, the boundaries excluded each file of a package folder with the name `bench`, and no check told about it.
  - The artifact `rule-compare` has the folder `boundaries`. It has `rule-compare.json`, the install log of each clone, and the result and the log of each check.
  
@@ -2033,7 +3138,7 @@ index 38385b9..febcb44 100644
  ### The site config
  
  The file `.github/site.json` is the one home of the values of the site. The deploy of `main` and the check of each pull request read it. Thus a pull request checks the site that `main` deploys.
-@@ -1280,7 +1416,7 @@ The file `.github/site.json` is the one home of the values of the site. The depl
+@@ -1353,7 +1524,7 @@ The file `.github/site.json` is the one home of the values of the site. The depl
  - The keys of the file are the site inputs of `reusable-pages.yml`, with the same names and the same defaults. The file needs `build` and `out`.
  - Two keys are only in the file. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
  - With `artifacts`, the build gets the reports of earlier jobs of the same run. See "A site with reports of other jobs".
@@ -2042,7 +3147,7 @@ index 38385b9..febcb44 100644
  - In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. For example, `"SITE_BASE": "/{repo}"`.
  - A boolean key takes `true` or `false`. The key `env` is an object of strings.
  - An unknown key, a value of the wrong type or a file that is not JSON stops the build with a message.
-@@ -1424,7 +1560,6 @@ uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<full commit SHA>
+@@ -1497,7 +1668,6 @@ uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<full commit SHA>
  - The train keeps the pins of `release.yml` while a version is in flight. A workflow change during a release makes the tag job fail with HTTP 403 (`RELEASING.md`).
  - In the template repository, which the train does not sync, Renovate moves the pins: one group, "template workflows and actions", on Monday before 06:00 (New York time).
  - A change of the template that must not wait for the next sync of the train goes out with `bump-pins.ts --file <workflow>` (`RELEASING.md`).
@@ -2050,7 +3155,7 @@ index 38385b9..febcb44 100644
  
  ### The packages of the workflow scripts
  
-@@ -1454,9 +1589,10 @@ The workflows of the template call the shared workflows and actions by a local p
+@@ -1527,9 +1697,10 @@ The workflows of the template call the shared workflows and actions by a local p
  - "CI OK" needs the job `site`. Thus `gh pr merge --auto` waits for the probe of the site.
  - `release.yml` uses `ci.yml` with only `contents: read`. The job `site` needs no more permissions.
  - The job `pages` of `actions-test.yml` uses `reusable-pages.yml` with no site config. It tests the site inputs of a repository with no `.github/site.json`.
@@ -2063,10 +3168,48 @@ index 38385b9..febcb44 100644
  - The job `lockfile` of `actions-test.yml` tests `reusable-lockfile.yml`. It merges `main`, makes the file and uploads the artifact, with no dispatch.
  
  The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
-diff --git b/package.json a/package.json
-index 657ac31..1bf5ef4 100644
---- b/package.json
-+++ a/package.json
+diff --git a/RELEASING.md b/RELEASING.md
+index 76a386deeedc38153b6f7a962e41aab9f2dee8dc..b12e906eae494492cbaf0ecb10accbf6b2872d1b 100644
+--- a/RELEASING.md
++++ b/RELEASING.md
+@@ -172,6 +172,24 @@ The job `version` of `release.yml` uses `reusable-release-version.yml` of the te
+ 
+ A version commit can stay unpublished, for example after a failed run, while a newer changeset waits on `main`. A run on `main` then has the mode `version`. To publish that version, make a branch `release/<version>` at the version commit, and start `gh workflow run release.yml --ref release/<version>` ("Only a commit on main").
+ 
++### The input mode
++
++The input `mode` of `reusable-release-build.yml` sets how the build job gets its mode.
++
++| Input | The mode of the run |
++|---|---|
++| `auto` (the default) | `mode.ts` decides from the pending changesets, as in the table of "Changesets". |
++| `publish` | `publish`, also when changesets wait. The job packs each version that npm does not have. |
++
++The standard `release.yml` gives no input, so it gets `auto`. A `release.yml` with its own gate of version commits gives `publish` for a version commit. Then the run publishes the versions of that commit, also when a newer changeset waits at that commit. The next run in the mode `version` opens the version pull request for the newer changeset:
++
++```yaml
++    with:
++      mode: ${{ needs.gate.outputs.kind == 'version-commit' && 'publish' || 'auto' }}
++```
++
++The value `publish` does not skip a check of the release. The build, the pack, the drift check and the plan of the tags operate as in each run of the mode `publish`. The job `release-build-publish-mode` of `actions-test.yml` tests the input on this repository.
++
+ ### A repository that starts to use the mode
+ 
+ The mode needs three parts of the `release.yml` of the template. They are the caller job `version`, the entry `.changeset/*.md` in `paths`, and the mode conditions of `publish` and `tag`. `bump-pins.ts` moves only the pins. Thus in a repository with `.changeset/config.json`, copy the three parts with the pins of the mode. The caller job has approximately 10 lines:
+@@ -236,7 +254,7 @@ The token of a workflow cannot change workflow files. Thus GitHub refuses a tag
+ - An old commit gets no tag after a change to a workflow file. For example, the versions before a repository copies this `release.yml` get no tag from the workflow.
+ - For a version that the run published, the job fails. For a different version, the job gives a warning.
+ - For each refused tag, the summary of the run shows a `gh release create` command. Start it with your own GitHub token.
+-- The job `release-window` of the shared CI fails a pull request that changes a workflow file while a release is open (`CI.md`, "The release window").
++- The shared CI fails a pull request that changes a workflow file while a release is open (`CI.md`, "The release window").
+ 
+ ### A transient error of GitHub
+ 
+diff --git a/package.json b/package.json
+index 7ef3638e3f4132be623110dbe683eeb45ab55080..1da7de94f64a05bc44c4fde63b65ac8ddd4a1586 100644
+--- a/package.json
++++ b/package.json
 @@ -10,9 +10,8 @@
    "scripts": {
      "package": "tsx packages/cli/src/index.ts package",
@@ -2078,10 +3221,10 @@ index 657ac31..1bf5ef4 100644
      "test:homes": "node --test \"scripts/homes/*.test.ts\"",
      "homes:exports": "node scripts/homes/exports.ts",
      "homes:npm-drift": "node scripts/homes/npm-drift.ts --check",
-diff --git b/packages/cli/src/presets/site-repo/pages.yml a/packages/cli/src/presets/site-repo/pages.yml
-index 8f8c96a..ab63718 100644
---- b/packages/cli/src/presets/site-repo/pages.yml
-+++ a/packages/cli/src/presets/site-repo/pages.yml
+diff --git a/packages/cli/src/presets/site-repo/pages.yml b/packages/cli/src/presets/site-repo/pages.yml
+index 8f8c96a12e01f65f141340e392c2e7269d9ff38e..ab637188f4c24c3d84f081ed27437600562c6f25 100644
+--- a/packages/cli/src/presets/site-repo/pages.yml
++++ b/packages/cli/src/presets/site-repo/pages.yml
 @@ -24,13 +24,14 @@ concurrency:
  jobs:
    pages:
@@ -2100,11 +3243,11 @@ index 8f8c96a..ab63718 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git b/packages/conventions/README.md a/packages/conventions/README.md
-index af68522..36d28ea 100644
---- b/packages/conventions/README.md
-+++ a/packages/conventions/README.md
-@@ -224,7 +224,7 @@ An unknown rule, an unknown option, or an exception or a changed option without
+diff --git a/packages/conventions/README.md b/packages/conventions/README.md
+index f633cda440cd6cee694f780d65a7ef103e042b8a..5cb51f0f320a0f976694d55ba24df4daf8c24615 100644
+--- a/packages/conventions/README.md
++++ b/packages/conventions/README.md
+@@ -234,7 +234,7 @@ An unknown rule, an unknown option, or an exception or a changed option without
  | `runner-budget.maxParallel` | `0` | A fixed largest `max-parallel` of a matrix. `0` takes it from `matrixShare`. |
  | `runner-budget.matrixShare` | `0.15` | The part of the runners of the owner that one matrix can hold: 6 of 40, 9 of 60. The smallest limit is 3. |
  | `runner-budget.minute` | `true` | When `false`, the rule does not examine the minute of the schedules. |
@@ -2113,10 +3256,10 @@ index af68522..36d28ea 100644
  | `runner-peak.share` | `0` | The most jobs that the workflows of the repository hold at one time in a busy minute. `0` turns the rule off. |
  | `runner-peak.burst` | `5` | The runs of pull requests that start in a busy minute when each run has its own group. It is also the burst of `push` when `pushBurst` is `0`. |
  | `runner-peak.pushBurst` | `0` | The runs of `push` (a burst of merges) that start in a busy minute when each run has its own group. `0` uses `burst`. |
-diff --git b/packages/conventions/src/pnpm-install.test.ts a/packages/conventions/src/pnpm-install.test.ts
-index d5ff4f4..0cbf0f2 100644
---- b/packages/conventions/src/pnpm-install.test.ts
-+++ a/packages/conventions/src/pnpm-install.test.ts
+diff --git a/packages/conventions/src/pnpm-install.test.ts b/packages/conventions/src/pnpm-install.test.ts
+index d5ff4f4d017ecc0a2024171f9e523c0de568b221..0cbf0f24dd570c40b861eb6c60d5a1648e66ea83 100644
+--- a/packages/conventions/src/pnpm-install.test.ts
++++ b/packages/conventions/src/pnpm-install.test.ts
 @@ -201,7 +201,7 @@ describe("the fix of the rule pnpm-install", () => {
    it("pins a commit of the template that has the action", () => {
      expect(PNPM_INSTALL_COMMIT).toMatch(/^[0-9a-f]{40}$/);
@@ -2126,10 +3269,10 @@ index d5ff4f4..0cbf0f2 100644
      expect(clock).toMatch(/actions\/pnpm-install@[0-9a-f]{40} # main/);
    });
  });
-diff --git b/packages/conventions/src/rules/runner-budget.ts a/packages/conventions/src/rules/runner-budget.ts
-index 48c57b4..65b96b9 100644
---- b/packages/conventions/src/rules/runner-budget.ts
-+++ a/packages/conventions/src/rules/runner-budget.ts
+diff --git a/packages/conventions/src/rules/runner-budget.ts b/packages/conventions/src/rules/runner-budget.ts
+index 48c57b4951b0d20d372c79c3731c04d70ea217cc..65b96b91aae349b10104c23631cd22a2fa550ae8 100644
+--- a/packages/conventions/src/rules/runner-budget.ts
++++ b/packages/conventions/src/rules/runner-budget.ts
 @@ -158,7 +158,7 @@ export const runnerBudget: Rule = {
      minute: { type: "boolean", default: true, description: "When false, the rule does not examine the minute of the schedules." },
      grouped: {
@@ -2139,17 +3282,18 @@ index 48c57b4..65b96b9 100644
        description: "The shared workflows that give a concurrency group in each of their jobs. A job that calls one needs no group of its own.",
      },
    },
-diff --git b/packages/conventions/src/rules/runner-peak.ts a/packages/conventions/src/rules/runner-peak.ts
-index c23c574..763a3cf 100644
---- b/packages/conventions/src/rules/runner-peak.ts
-+++ a/packages/conventions/src/rules/runner-peak.ts
+diff --git a/packages/conventions/src/rules/runner-peak.ts b/packages/conventions/src/rules/runner-peak.ts
+index c23c574619beab86f5f654b841b63d8e63c48146..f7fbe7b3754777f6fe4752bf526a652f3213bacf 100644
+--- a/packages/conventions/src/rules/runner-peak.ts
++++ b/packages/conventions/src/rules/runner-peak.ts
 @@ -301,13 +301,12 @@ function peakText(item: WorkflowPeak): string {
   * computes them from its files, so a change of a shared workflow changes this list.
   */
  export const TEMPLATE_CALLED: readonly string[] = [
 -  "reusable-ai-review.yml=1",
-   "reusable-ci.yml=7",
+-  "reusable-ci.yml=7",
 -  "reusable-codex-review.yml=1",
++  "reusable-ci.yml=5",
 +  "reusable-clock-forward.yml=2",
    "reusable-lockfile.yml=1",
    "reusable-mutation.yml=3",
@@ -2159,18 +3303,19 @@ index c23c574..763a3cf 100644
    "reusable-queue.yml=1",
    "reusable-release-build.yml=1",
    "reusable-release-tag.yml=1",
-@@ -315,6 +314,7 @@ export const TEMPLATE_CALLED: readonly string[] = [
+@@ -315,6 +314,8 @@ export const TEMPLATE_CALLED: readonly string[] = [
    "reusable-release-version.yml=1",
    "reusable-rigs.yml=1",
    "reusable-security.yml=3",
++  "reusable-stamp.yml=1",
 +  "reusable-study-refresh.yml=1",
  ];
  
  export const runnerPeak: Rule = {
-diff --git b/packages/conventions/src/rules/shared-ci.ts a/packages/conventions/src/rules/shared-ci.ts
-index 39fa863..b03d05f 100644
---- b/packages/conventions/src/rules/shared-ci.ts
-+++ a/packages/conventions/src/rules/shared-ci.ts
+diff --git a/packages/conventions/src/rules/shared-ci.ts b/packages/conventions/src/rules/shared-ci.ts
+index 7a3ea191851b9f3a5ffb686c3c75cea3b0a5c45a..ef10c5a54f284e17bf64492dcf8d174472cb95af 100644
+--- a/packages/conventions/src/rules/shared-ci.ts
++++ b/packages/conventions/src/rules/shared-ci.ts
 @@ -12,9 +12,8 @@ import { WORKFLOW, readWorkflow } from "../workflow.ts";
  
  /** The shared workflows of the template, by file name. */
@@ -2182,24 +3327,155 @@ index 39fa863..b03d05f 100644
    "reusable-lockfile.yml",
    "reusable-mutation.yml",
    "reusable-pages-check.yml",
-@@ -26,10 +25,11 @@ export const SHARED_WORKFLOWS: readonly string[] = [
+@@ -26,10 +25,12 @@ export const SHARED_WORKFLOWS: readonly string[] = [
    "reusable-release-version.yml",
    "reusable-rigs.yml",
    "reusable-security.yml",
++  "reusable-stamp.yml",
 +  "reusable-study-refresh.yml",
  ];
  
 -/** The folders of `.github/actions` of the template: the shared actions and the folder `bundles` of their bundles. */
--export const SHARED_ACTIONS: readonly string[] = ["build-ref", "bundles", "changes", "changeset-check", "coverage", "data-stamps", "deploy-retry", "env-json", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
+-export const SHARED_ACTIONS: readonly string[] = ["build-ref", "bundles", "changes", "changeset-check", "coverage", "data-stamps", "deploy-retry", "env-json", "flip-tests", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
 +/** The folders of `.github/actions` of the template: the shared actions, the folder `bundles` of their bundles, and the folder `clock-forward` of a clock. */
-+export const SHARED_ACTIONS: readonly string[] = ["build-ref", "bundles", "changes", "changeset-check", "clock-forward", "coverage", "data-stamps", "deploy-retry", "env-json", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
++export const SHARED_ACTIONS: readonly string[] = ["build-ref", "bundles", "changes", "changeset-check", "clock-forward", "coverage", "data-stamps", "deploy-retry", "env-json", "flip-tests", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
  
  /** The `uses` value of a job that calls the shared CI, with no pin. */
  export const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
-diff --git b/packages/conventions/test/clock-forward.setup.ts a/packages/conventions/test/clock-forward.setup.ts
+diff --git a/packages/conventions/src/select-lockfile.test.ts b/packages/conventions/src/select-lockfile.test.ts
+index 7a44d14aae72fa2278e7d8ab4860643e636c3775..40dc6d33d92cbf61b9b0414bae15b747c2238b61 100644
+--- a/packages/conventions/src/select-lockfile.test.ts
++++ b/packages/conventions/src/select-lockfile.test.ts
+@@ -145,7 +145,7 @@ describe("workflowClosure and workflowPath", () => {
+ 
+ describe("toolJobs", () => {
+   it("gives the jobs of the known tools, and no read when one dependency is not a tool", () => {
+-    expect(toolJobs(["@changesets/cli", "oxlint"])).toEqual(["changesets", "checks"]);
++    expect(toolJobs(["@changesets/cli", "oxlint"])).toEqual(["checks", "release-check"]);
+     expect(toolJobs(["oxlint", "vitest"])).toBeUndefined();
+     expect(toolJobs([])).toEqual([]);
+   });
+@@ -197,7 +197,7 @@ describe("select with a precise lockfile and a precise run", () => {
+   });
+   it("selects only the check of the workflows for a workflow of another run", () => {
+     const closure = { workflows: [".github/workflows/ci.yml"], actions: false };
+-    expect(runs(run([".github/workflows/pages.yml"], { run: closure }))).toEqual(["checks", "release-window"]);
++    expect(runs(run([".github/workflows/pages.yml"], { run: closure }))).toEqual(["checks", "release-check"]);
+     expect(runs(run([".github/actions/x/action.yml"], { run: closure }))).toEqual(["checks"]);
+     expect(run([".github/workflows/ci.yml"], { run: closure }).everything).toBe(true);
+     expect(run([".github/actions/x/action.yml"], { run: { ...closure, actions: true } }).everything).toBe(true);
+diff --git a/packages/conventions/src/select-lockfile.ts b/packages/conventions/src/select-lockfile.ts
+index 6f25f27b10473349b36d0bccee1f920cb8d000f3..5dbc1e81870388c2326e691320f5852e69f150ab 100644
+--- a/packages/conventions/src/select-lockfile.ts
++++ b/packages/conventions/src/select-lockfile.ts
+@@ -230,7 +230,7 @@ export function workflowPath(ref: string | undefined): string | undefined {
+  * and no test of a package loads them. A change of another root dependency selects everything.
+  */
+ export const TOOL_JOBS: ReadonlyMap<string, readonly string[]> = new Map([
+-  ["@changesets/cli", ["checks", "changesets"]],
++  ["@changesets/cli", ["checks", "release-check"]],
+   ["@mark1russell7/api-report", ["checks"]],
+   ["@mark1russell7/boundaries", ["checks"]],
+   ["@mark1russell7/conventions", ["checks"]],
+diff --git a/packages/conventions/src/select.test.ts b/packages/conventions/src/select.test.ts
+index 1959333e8ebc5f46088f5d6475efe0c99a7129c2..df261c601305e74315e894c913692da31aba8bbb 100644
+--- a/packages/conventions/src/select.test.ts
++++ b/packages/conventions/src/select.test.ts
+@@ -15,6 +15,7 @@ import {
+   select,
+   selectFromGit,
+   selectionSummary,
++  skippedJobs,
+   type ChangedFile,
+   type Selection,
+   type SelectionRecord,
+@@ -108,20 +109,17 @@ describe("select", () => {
+       run: true,
+       because: { kind: "packages", packages: ["packages/app", "packages/cli", "packages/core"] },
+     });
+-    expect(job(selection, "changesets").run).toBe(true);
+-    expect(job(selection, "release-window")).toEqual({ workflow: "reusable-ci.yml", job: "release-window", packages: [], run: false, because: { kind: "none" } });
++    expect(job(selection, "release-check").run).toBe(true);
+   });
+   it("gives a change of a private package only to the jobs of each package", () => {
+     const selection = run(["site/src/page.ts"]);
+     expect(job(selection, "checks").packages).toEqual(["site"]);
+-    expect(job(selection, "changesets").run).toBe(false);
+-    expect(job(selection, "release-check").run).toBe(false);
++    expect(job(selection, "release-check")).toEqual({ workflow: "reusable-ci.yml", job: "release-check", packages: [], run: false, because: { kind: "none" } });
+   });
+   it("selects a job by its paths when it reads no affected package", () => {
+     const selection = run([".changeset/brave-fox.md"]);
+     expect(selection.packages.changed).toEqual(["."]);
+-    expect(job(selection, "changesets").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
+-    expect(job(selection, "release-check").run).toBe(false);
++    expect(job(selection, "release-check").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
+   });
+   it.each(["pnpm-lock.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", ".github/workflows/ci.yml", ".github/actions/x/action.yml"])(
+     "selects everything on the global file %s",
+@@ -159,11 +157,20 @@ describe("select", () => {
+   });
+ });
+ 
++describe("skippedJobs", () => {
++  it("gives the shared jobs that the change cannot affect, and none for a global change", () => {
++    expect(skippedJobs(run(["site/src/page.ts"]))).toEqual(["release-check"]);
++    expect(skippedJobs(run(["packages/core/src/index.ts"]))).toEqual([]);
++    expect(skippedJobs(run(["pnpm-lock.yaml"]))).toEqual([]);
++  });
++});
++
+ describe("selectionSummary", () => {
+   it("tells that each job still runs, and gives the choice of each job", () => {
+     const lines = selectionSummary(run(["packages/core/src/index.ts"]));
++    const site = selectionSummary(run(["site/src/page.ts"]));
+     expect(lines[0]).toMatch(/^### Selection/);
+-    expect(lines).toContain("| release-window | skips | no file that the job reads |");
++    expect(site).toContain("| release-check | skips | no file that the job reads |");
+     expect(lines.some((line) => line.includes("affects 3 of 5 packages"))).toBe(true);
+   });
+   it("gives the reason of a no read", () => {
+@@ -256,7 +263,7 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
+     const env = { BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc", TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md", JOBS_FILE: rules };
+     expect(runSelect(env, repo, () => 12.6)).toBe(0);
+     // The output has only the jobs of the shared workflow
+-    expect(readFileSync(output, "utf8")).toBe('skip=["release-window"]\n');
++    expect(readFileSync(output, "utf8")).toBe("skip=[]\n");
+     const record = JSON.parse(readFileSync(out, "utf8")) as Selection & SelectionRecord;
+     // The choice of each job of the repository comes after the shared jobs
+     expect(record.jobs.map((job) => job.job)).toEqual([...SHARED_JOBS.map((job) => job.job), "core", "other"]);
+diff --git a/packages/conventions/src/select.ts b/packages/conventions/src/select.ts
+index e8e9894bee27b41ac5ed92e5efdb39deed675f00..7f21b401869a8ef7aa925066dd1533bd0b405e19 100644
+--- a/packages/conventions/src/select.ts
++++ b/packages/conventions/src/select.ts
+@@ -163,9 +163,8 @@ export const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[] = [
+ export const SHARED_JOBS: readonly JobRule[] = [
+   { workflow: "reusable-ci.yml", job: "checks", packages: "all", paths: [] },
+   { workflow: "reusable-ci.yml", job: "coverage", packages: "all", paths: [] },
+-  { workflow: "reusable-ci.yml", job: "changesets", packages: "published", paths: [".changeset/**"] },
+-  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: ["scripts/release/**"] },
+-  { workflow: "reusable-ci.yml", job: "release-window", packages: "none", paths: [".github/workflows/**", "scripts/release/**"] },
++  // One job has the changesets, the release window and the release check, so it reads the paths of the three
++  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: [".changeset/**", ".github/workflows/**", "scripts/release/**"] },
+ ];
+ 
+ /** The values of the field `packages` of a job rule. */
+diff --git a/packages/conventions/src/template-files.ts b/packages/conventions/src/template-files.ts
+index 76adc118f9686f4ed9b8a908ddd6d582e66fc3d3..56d86db891c4226319eb334edc58551dba5f8769 100644
+--- a/packages/conventions/src/template-files.ts
++++ b/packages/conventions/src/template-files.ts
+@@ -19,6 +19,7 @@ export const TEMPLATE_FILES: readonly string[] = [
+   ".gitattributes",
+   ".gitignore",
+   ".github/workflows/ci.yml",
++  ".github/workflows/clock-forward.yml",
+   ".github/workflows/lockfile.yml",
+   ".github/workflows/queue.yml",
+   ".github/workflows/release.yml",
+diff --git a/packages/conventions/test/clock-forward.setup.ts b/packages/conventions/test/clock-forward.setup.ts
 deleted file mode 100644
-index b8d15e8..0000000
---- b/packages/conventions/test/clock-forward.setup.ts
+index b8d15e871521bc37c53740dea7e6880030d74949..0000000000000000000000000000000000000000
+--- a/packages/conventions/test/clock-forward.setup.ts
 +++ /dev/null
 @@ -1,13 +0,0 @@
 -/**
@@ -2215,10 +3491,10 @@ index b8d15e8..0000000
 -  if (Number.isNaN(time.getTime())) throw new Error(`CONVENTIONS_FAKE_NOW is not a time: "${at}"`);
 -  vi.setSystemTime(time);
 -}
-diff --git b/packages/conventions/tsconfig.test.json a/packages/conventions/tsconfig.test.json
-index 694a73f..d755952 100644
---- b/packages/conventions/tsconfig.test.json
-+++ a/packages/conventions/tsconfig.test.json
+diff --git a/packages/conventions/tsconfig.test.json b/packages/conventions/tsconfig.test.json
+index 694a73fe7c959b1fb05656b1a6e388a83b5343bc..d75595252b09f8340b03329377085141a178a420 100644
+--- a/packages/conventions/tsconfig.test.json
++++ b/packages/conventions/tsconfig.test.json
 @@ -15,7 +15,6 @@
    "include": [
      "src/**/*",
@@ -2227,10 +3503,10 @@ index 694a73f..d755952 100644
      "test/git-starts.setup.ts"
    ],
    "exclude": []
-diff --git b/packages/conventions/vitest.config.ts a/packages/conventions/vitest.config.ts
-index 362b21e..1aa75a5 100644
---- b/packages/conventions/vitest.config.ts
-+++ a/packages/conventions/vitest.config.ts
+diff --git a/packages/conventions/vitest.config.ts b/packages/conventions/vitest.config.ts
+index 362b21edaaaceef358e9e9b481411c8d9c4deb33..1aa75a5705415a8697c35d99eea6a7d4342019fe 100644
+--- a/packages/conventions/vitest.config.ts
++++ b/packages/conventions/vitest.config.ts
 @@ -3,8 +3,7 @@ import { defineConfig } from "vitest/config";
  export default defineConfig({
    test: {
@@ -2241,10 +3517,10 @@ index 362b21e..1aa75a5 100644
 +    setupFiles: ["./test/git-starts.setup.ts"],
    },
  });
-diff --git b/packages/site/src/workflow.test.ts a/packages/site/src/workflow.test.ts
-index 8fbed7a..7f9fb85 100644
---- b/packages/site/src/workflow.test.ts
-+++ a/packages/site/src/workflow.test.ts
+diff --git a/packages/site/src/workflow.test.ts b/packages/site/src/workflow.test.ts
+index 8fbed7a2f71add7bdd534cb152ba3917c4a0e3a5..7f9fb85b32e5f18a8493358f76c8d46ec1e880d9 100644
+--- a/packages/site/src/workflow.test.ts
++++ b/packages/site/src/workflow.test.ts
 @@ -16,7 +16,7 @@ describe("the reader of the shared workflows", () => {
      const pages = workflows.find((w) => w.file === "reusable-pages.yml");
      expect(pages?.inputs.find((i) => i.name === "site-check")).toMatchObject({ type: "boolean", default: "false" });
@@ -2254,10 +3530,10 @@ index 8fbed7a..7f9fb85 100644
      expect(pages?.jobs[1]).toMatchObject({ if: "needs.ref.outputs.build == 'true'", needs: ["ref"] });
      expect(pages?.jobs[2]).toMatchObject({ if: "inputs.deploy && needs.ref.outputs.deploy == 'true'", needs: ["ref", "build"] });
      expect(pages?.jobs[3]).toMatchObject({ if: "inputs.deploy && needs.build.outputs.indexnow-key != '' && github.event_name != 'schedule'", needs: ["build", "deploy"] });
-diff --git b/renovate/README.md a/renovate/README.md
-index 1347dcd..89c501d 100644
---- b/renovate/README.md
-+++ a/renovate/README.md
+diff --git a/renovate/README.md b/renovate/README.md
+index 1347dcd7c60da6de27b968ec789f87df27c0adc5..89c501d140dd9ba63e262db9bc741efdcb27c611 100644
+--- a/renovate/README.md
++++ b/renovate/README.md
 @@ -28,7 +28,6 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
    - The GitHub Actions (minor, patch, digest): one pull request. A major update gets a pull request of its own.
    - The Playwright packages and the Playwright image of a CI job (`mcr.microsoft.com/playwright`): one pull request. The two must have the same version, or the browser tests fail. Renovate pins the package to an exact version, so a lockfile refresh does not move it alone.
@@ -2295,10 +3571,10 @@ index 1347dcd..89c501d 100644
  
  The minor, patch and digest updates of the GitHub Actions, with the pins of the template, get the label `train-merge`. The release train merges them when CI passes and no release of the repository is open. A workflow change during a release makes GitHub refuse its tag (HTTP 403).
  
-diff --git b/renovate/automerge.json a/renovate/automerge.json
-index 665bf9e..f3ad6d4 100644
---- b/renovate/automerge.json
-+++ a/renovate/automerge.json
+diff --git a/renovate/automerge.json b/renovate/automerge.json
+index 665bf9e547ddb3c305b371cbf161c08007375ec7..f3ad6d4331161554498b59edb6337a54bc7d4ec2 100644
+--- a/renovate/automerge.json
++++ b/renovate/automerge.json
 @@ -46,12 +46,6 @@
        "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
        "automerge": false,
@@ -2312,10 +3588,10 @@ index 665bf9e..f3ad6d4 100644
      }
    ]
  }
-diff --git b/renovate/base.json a/renovate/base.json
-index 7413a96..6a874d2 100644
---- b/renovate/base.json
-+++ a/renovate/base.json
+diff --git a/renovate/base.json b/renovate/base.json
+index 7413a96fa0b2e090f0d98ab61283d7b8167b1853..6a874d2028920764e4aa766af0184b0985a34510 100644
+--- a/renovate/base.json
++++ b/renovate/base.json
 @@ -128,14 +128,6 @@
        "groupName": "Playwright",
        "groupSlug": "playwright"
@@ -2347,10 +3623,10 @@ index 7413a96..6a874d2 100644
      {
        "customType": "regex",
        "description": "The version of Renovate that a workflow runs from npm, for the validator of the presets: 'RENOVATE_VERSION: <x.y.z>' (ci.yml of the template).",
-diff --git b/scripts/ai-review/codex-review.test.ts a/scripts/ai-review/codex-review.test.ts
+diff --git a/scripts/ai-review/codex-review.test.ts b/scripts/ai-review/codex-review.test.ts
 deleted file mode 100644
-index 7c3cace..0000000
---- b/scripts/ai-review/codex-review.test.ts
+index 7c3cace7ca081d3779c3211470b65a21c25db8b1..0000000000000000000000000000000000000000
+--- a/scripts/ai-review/codex-review.test.ts
 +++ /dev/null
 @@ -1,357 +0,0 @@
 -// The tests of codex-review.ts: node --test scripts/ai-review/
@@ -2710,10 +3986,10 @@ index 7c3cace..0000000
 -  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 -  assert.doesNotMatch(code, /\bimport\s*\(|\brequire\s*\(/);
 -});
-diff --git b/scripts/ai-review/codex-review.ts a/scripts/ai-review/codex-review.ts
+diff --git a/scripts/ai-review/codex-review.ts b/scripts/ai-review/codex-review.ts
 deleted file mode 100644
-index cf06151..0000000
---- b/scripts/ai-review/codex-review.ts
+index cf06151cd4f84a00b972ef5b93c5004a4900327e..0000000000000000000000000000000000000000
+--- a/scripts/ai-review/codex-review.ts
 +++ /dev/null
 @@ -1,590 +0,0 @@
 -// The second AI review of a pull request, by an OpenAI model (retired on 2026-12-03, with reusable-codex-review.yml).
@@ -3306,10 +4582,59 @@ index cf06151..0000000
 -    process.exit(2);
 -  }
 -}
-diff --git b/scripts/stamp/main.ts a/scripts/stamp/main.ts
-index 720d209..deb23d3 100644
---- b/scripts/stamp/main.ts
-+++ a/scripts/stamp/main.ts
+diff --git a/scripts/ci-minutes/selection.ts b/scripts/ci-minutes/selection.ts
+index 51cbf264cef5632eaecc1eac1b44b44ab6a375ed..c35818109a0284a56efbd6132387a72704795bc1 100644
+--- a/scripts/ci-minutes/selection.ts
++++ b/scripts/ci-minutes/selection.ts
+@@ -73,11 +73,12 @@ export function failedTests(log: string): string[] {
+ 
+ /**
+  * This function tells if a job of the API is a job of a rule. A called workflow puts the name of its caller before the job, and
+- * the job `checks` has the names of its matrix after it: `ci / checks (ubuntu-latest, node 26)`.
++ * the job `checks` has the names of its matrix after it: `ci / checks (ubuntu-latest, node 26)`. The job `release-check`
++ * has the name `changesets` when its release check does not run.
+  */
+ export function isJob(name: string, rule: string): boolean {
+   const last = name.split(" / ").at(-1) ?? name;
+-  return last === rule || last.startsWith(`${rule} (`);
++  return last === rule || last.startsWith(`${rule} (`) || (rule === "release-check" && last === "changesets");
+ }
+ 
+ /** The time of the scripts of a job that start tests. The scripts of the job `checks` are parts of one step. */
+diff --git a/scripts/release/release-mode.test.ts b/scripts/release/release-mode.test.ts
+index 89c6d21bf909cf49b93bb53b6cfc48226afdde3b..397d619c0757588aad5a45a5cf08c580ecaf0f67 100644
+--- a/scripts/release/release-mode.test.ts
++++ b/scripts/release/release-mode.test.ts
+@@ -23,6 +23,7 @@ interface Item {
+   readonly permissions?: Readonly<Record<string, string>>;
+   readonly steps?: readonly Item[];
+   readonly with?: Readonly<Record<string, unknown>>;
++  readonly env?: Readonly<Record<string, string>>;
+ }
+ 
+ /** The parts of a workflow that the tests read. */
+@@ -127,6 +128,17 @@ describe("reusable-release-build.yml in the two modes", () => {
+     assert.deepEqual(version.map(keyOf), []);
+   });
+ 
++  it("takes the input mode, auto by default, and gives it to mode.ts", () => {
++    // The default auto keeps the release of each caller that gives no input mode (mode.test.ts holds the decision).
++    const input = workflow("reusable-release-build.yml").on.workflow_call?.inputs?.["mode"];
++    assert.equal(input?.default, "auto");
++    assert.notEqual(input?.required, true);
++    assert.equal(steps[modeIndex]?.env?.["RELEASE_MODE"], "${{ inputs.mode }}");
++    // No other step reads the input: the conditions read only the output of the step mode.
++    const others = steps.filter((_, index) => index !== modeIndex).map((step) => JSON.stringify(step));
++    assert.deepEqual(others.filter((text) => text.includes("inputs.mode")), []);
++  });
++
+   it("gives the mode as an output of the workflow", () => {
+     const outputs = parse(readFileSync(join(root, ".github", "workflows", "reusable-release-build.yml"), "utf8")) as {
+       on: { workflow_call: { outputs: Record<string, { value: string }> } };
+diff --git a/scripts/stamp/main.ts b/scripts/stamp/main.ts
+index 720d209afcd2329ab01b6d0dfac6c0b07672f9b3..deb23d335d164aba7f0dc9f05871e08f116dce91 100644
+--- a/scripts/stamp/main.ts
++++ b/scripts/stamp/main.ts
 @@ -43,11 +43,9 @@ const out = resolve(values.out ?? join(template, "..", name));
  // The default takes the newest main, whichever branch the clone has.
  // --link gives each package of the template from this clone, for the test of ci.yml with --ref HEAD.
@@ -3324,11 +4649,11 @@ index 720d209..deb23d3 100644
  console.log("Next: pnpm install, then commit. Then gh repo create with --push, and set the settings of the repository:");
  console.log(`  node ${join(template, "scripts", "stamp", "settings.ts")} ${values.owner}/${name} --from ${out} --apply`);
  console.log("It turns on the dependency graph, adds the ruleset of the summary checks, sets the Pages source and turns on auto-merge.");
-diff --git b/scripts/stamp/stamp.test.ts a/scripts/stamp/stamp.test.ts
-index 18a632e..edf588c 100644
---- b/scripts/stamp/stamp.test.ts
-+++ a/scripts/stamp/stamp.test.ts
-@@ -156,6 +156,13 @@ describe("the stamp", () => {
+diff --git a/scripts/stamp/stamp.test.ts b/scripts/stamp/stamp.test.ts
+index 8becf55fc2b9a5af736760b24533678a839c7cdb..25845308802e860994c7470d63af9691b6c4997c 100644
+--- a/scripts/stamp/stamp.test.ts
++++ b/scripts/stamp/stamp.test.ts
+@@ -158,6 +158,13 @@ describe("the stamp", () => {
      assert.match(lockfile, /\n {2}workflow_dispatch:\n/);
    });
  
@@ -3342,23 +4667,11 @@ index 18a632e..edf588c 100644
    it("gives the MIT license only to a public repository", async () => {
      assert.match(read((await stamped()).out, "LICENSE"), /MIT License/);
      const { out } = await stamped(undefined, { publicRepo: false });
-diff --git b/scripts/stamp/stamp.ts a/scripts/stamp/stamp.ts
-index 91bea84..8be6175 100644
---- b/scripts/stamp/stamp.ts
-+++ a/scripts/stamp/stamp.ts
-@@ -21,6 +21,7 @@ export const KEEP: readonly string[] = [
-   ".gitattributes",
-   ".gitignore",
-   ".github/workflows/ci.yml",
-+  ".github/workflows/clock-forward.yml",
-   ".github/workflows/lockfile.yml",
-   ".github/workflows/queue.yml",
-   ".github/workflows/release.yml",
-diff --git b/scripts/workflows/coverage-node.test.ts a/scripts/workflows/coverage-node.test.ts
+diff --git a/scripts/workflows/coverage-node.test.ts b/scripts/workflows/coverage-node.test.ts
 new file mode 100644
-index 0000000..57f3e5f
+index 0000000000000000000000000000000000000000..57f3e5f69042261ecfc2a20d8222d981cc42ae2c
 --- /dev/null
-+++ a/scripts/workflows/coverage-node.test.ts
++++ b/scripts/workflows/coverage-node.test.ts
 @@ -0,0 +1,59 @@
 +// The gate of the Node.js version of the job coverage of reusable-ci.yml (CI.md, "Coverage"). Start it with "pnpm test:workflows".
 +// The action coverage needs Node.js 22.18 or later, so the job coverage must not take the first version of the matrix.
@@ -3419,11 +4732,24 @@ index 0000000..57f3e5f
 +    assert.ok(Number(String(version).split(".")[0]) >= 23, `the coverage runs on ${String(version)}`);
 +  });
 +});
-diff --git b/scripts/workflows/pages-failure-issue.test.ts a/scripts/workflows/pages-failure-issue.test.ts
+diff --git a/scripts/workflows/own-runners.test.ts b/scripts/workflows/own-runners.test.ts
+index 0cce4aac818db6cf62f92710c1093931f78dba91..2ee1ad3f05053026be7bf13e838a172aa3ce47d4 100644
+--- a/scripts/workflows/own-runners.test.ts
++++ b/scripts/workflows/own-runners.test.ts
+@@ -13,7 +13,7 @@ import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
+ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+ /** Each workflow with the input runners, and the least count of its jobs. */
+ const WORKFLOWS: { file: string; least: number }[] = [
+-  { file: "reusable-ci.yml", least: 6 },
++  { file: "reusable-ci.yml", least: 4 },
+   { file: "reusable-mutation.yml", least: 3 },
+ ];
+ 
+diff --git a/scripts/workflows/pages-failure-issue.test.ts b/scripts/workflows/pages-failure-issue.test.ts
 new file mode 100644
-index 0000000..af27b97
+index 0000000000000000000000000000000000000000..af27b971600eeff837820c7c7a514a6e36333406
 --- /dev/null
-+++ a/scripts/workflows/pages-failure-issue.test.ts
++++ b/scripts/workflows/pages-failure-issue.test.ts
 @@ -0,0 +1,169 @@
 +// The tests of the job failure-issue of reusable-pages.yml: the runs that start it, its permissions, and its step with a
 +// fake gh. Start them with "pnpm test:workflows". The step needs bash and jq, so its tests do not start on Windows.
@@ -3594,10 +4920,45 @@ index 0000000..af27b97
 +    }
 +  });
 +});
-diff --git b/scripts/workflows/private-names.test.ts a/scripts/workflows/private-names.test.ts
-index b7d2577..4dc4c98 100644
---- b/scripts/workflows/private-names.test.ts
-+++ a/scripts/workflows/private-names.test.ts
+diff --git a/scripts/workflows/pages-guard.test.ts b/scripts/workflows/pages-guard.test.ts
+index 6ee6dc0980e5bbbfdb317361580e26eb708b6dbb..d46502abea6e2b5debd7c6e0ca802b90abb82720 100644
+--- a/scripts/workflows/pages-guard.test.ts
++++ b/scripts/workflows/pages-guard.test.ts
+@@ -144,3 +144,30 @@ describe("the step green of the job ref of reusable-pages.yml", () => {
+     assert.equal(asks({ event_name: "pull_request", event: {} }), false);
+   });
+ });
++
++describe("the job deploy of reusable-pages.yml", () => {
++  it("deploys through the action deploy-retry, so a server error of GitHub gives one more try", () => {
++    const text = jobText("deploy");
++    assert.ok(text.includes("uses: ./.shared-actions/.github/actions/deploy-retry\n"), "The job uses deploy-retry.");
++    assert.ok(!text.includes("uses: actions/deploy-pages"), "The job does not call deploy-pages itself.");
++  });
++
++  it("gets the action from the template commit of the workflow, with no checkout of the repository", () => {
++    const text = jobText("deploy");
++    assert.ok(text.includes("repository: ${{ job.workflow_repository }}\n          ref: ${{ job.workflow_sha }}\n"), "The checkout is the template commit.");
++    assert.ok(text.includes("sparse-checkout: .github/actions/deploy-retry\n"), "The checkout takes only the action.");
++    assert.deepEqual(repositoryCheckouts("deploy"), []);
++  });
++
++  it("has no permissions key and gives its limit above two tries", () => {
++    const text = jobText("deploy");
++    assert.ok(!/\n    permissions:/u.test(text), "The job gets pages write and id-token write from the caller, and a key would ask for more.");
++    const minutes = Number(/timeout-minutes: (\d+)/u.exec(text)?.[1]);
++    assert.ok(minutes >= 2 * 10 + 1 + 2, "Two tries of 606 s and the wait fit in the limit.");
++  });
++
++  it("reads the page URL from the output of the action", () => {
++    const text = jobText("deploy");
++    assert.equal(text.split("steps.deployment.outputs.page-url").length - 1, 2, "The environment url and the job output.");
++  });
++});
+diff --git a/scripts/workflows/private-names.test.ts b/scripts/workflows/private-names.test.ts
+index b7d2577c3bfb1c324cdfff8d8db8cabf7189edd9..4dc4c988f5495c31ba2eebb59ecee6796c20f67e 100644
+--- a/scripts/workflows/private-names.test.ts
++++ b/scripts/workflows/private-names.test.ts
 @@ -117,7 +117,7 @@ function step(cwd: string, vars: Record<string, string>): Run {
    writeFileSync(summary, "");
    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", STEP], {
@@ -3660,10 +5021,94 @@ index b7d2577..4dc4c98 100644
    });
  
    it("has the download of the pull request of the run before it", () => {
-diff --git b/scripts/workflows/rest.test.ts a/scripts/workflows/rest.test.ts
-index 27a5e6c..b96b52e 100644
---- b/scripts/workflows/rest.test.ts
-+++ a/scripts/workflows/rest.test.ts
+diff --git a/scripts/workflows/release-check.test.ts b/scripts/workflows/release-check.test.ts
+index 91e8c481e39b17fb04c18875054a2b022f711d24..bda041b4786a6d758338d51b24cc3302517e44d6 100644
+--- a/scripts/workflows/release-check.test.ts
++++ b/scripts/workflows/release-check.test.ts
+@@ -24,6 +24,23 @@ function jobText(workflow: string, name: string): string {
+   return workflow.slice(start, end);
+ }
+ 
++/** The text of a step of a job, from its name to the next step. */
++function stepText(job: string, name: string): string {
++  const start = job.indexOf(`name: ${name}\n`);
++  assert.ok(start >= 0, `The job has the step ${name}.`);
++  const end = job.indexOf("\n      - ", start);
++  return job.slice(start, end < 0 ? job.length : end);
++}
++
++/** The first value of a key at an indent, on one line or in a folded block, with each run of spaces as one space. */
++function folded(text: string, key: string, indent: number): string {
++  const pad = " ".repeat(indent);
++  const value = new RegExp(`\\n${pad}${key}: (>-\\n(?:${pad}  .*\\n)+|.+\\n)`, "u").exec(text)?.[1] ?? "";
++  return value.replace(/^>-\n/u, "").replace(/\s+/gu, " ").trim();
++}
++
++const condition = (text: string, indent: number): string => folded(text, "if", indent);
++
+ describe("the release check", () => {
+   const action = read(".github/actions/release-check/action.yml");
+   const build = read(".github/workflows/reusable-release-build.yml");
+@@ -82,9 +99,7 @@ describe("the release check", () => {
+ 
+   it("runs in reusable-ci.yml only on a pull request or on the pull request of a dispatched run, and in a private repository only with release-check-private", () => {
+     const job = jobText(ci, "release-check");
+-    // The guard is on one line, or in a folded block of more lines
+-    const block = /\n    if: >-\n((?: {6}.*\n)+)/u.exec(job)?.[1];
+-    const guard = (block ?? /\n    if: (.+)\n/u.exec(job)?.[1] ?? "").replace(/\s+/gu, " ").trim();
++    const guard = condition(stepText(job, "Release check"), 8);
+     // A release run (release.yml) starts no pull_request event and the job pull does not start on the default branch, so
+     // it does not start the job. A dispatched run starts it only for the pull request that the job pull found.
+     assert.ok(guard.includes("github.event_name == 'pull_request' || needs.pull.outputs.found == 'true'"), `The guard "${guard}" has the pull request part.`);
+@@ -93,15 +108,42 @@ describe("the release check", () => {
+     assert.ok(guard.includes("&& (!github.event.repository.private || inputs.release-check-private)"), `The guard "${guard}" has the private part.`);
+     assert.equal(
+       guard,
+-      "${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (!github.event.repository.private || inputs.release-check-private) }}",
++      "${{ !cancelled() && steps.ready.outcome == 'success' && steps.window.outcome != 'failure' && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (!github.event.repository.private || inputs.release-check-private) }}",
+     );
+-    assert.match(job, /\n    needs: pull\n/u);
++    // The release train takes a passed check of the name release-check as a passed release build. So the job has that name
++    // only when the step runs.
++    const runs = "inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (!github.event.repository.private || inputs.release-check-private)";
++    assert.ok(guard.includes(runs));
++    assert.equal(folded(job, "name", 4), `\${{ ${runs} && 'release-check' || 'changesets' }}`);
++    assert.match(job, /\n    needs: \[pull, selection\]\n/u);
+     assert.match(ci, /\n      release-check-private:\n(?: {8}.*\n)+? {8}type: boolean\n {8}default: false\n/u);
+     assert.match(job, /uses: \.\/\.release-template\/\.github\/actions\/release-check\n/u);
+     assert.match(job, /working-directory: \$\{\{ \(inputs\.working-directory == '\.' .*&& 'repo' \|\| format\('repo\/\{0\}', inputs\.working-directory\) \}\}/u);
+     assert.match(job, /build: \$\{\{ inputs\.release-build \}\}/u);
+   });
+ 
++  // GitHub bills each job by the rounded-up minute, so three jobs of some seconds use three minutes and three runners
++  it("is one job with the changesets and the release window, and the code of the repository runs last", () => {
++    const job = jobText(ci, "release-check");
++    for (const name of ["changesets", "release-window"]) assert.ok(!ci.includes(`\n  ${name}:\n`), `The workflow has no job ${name}.`);
++    assert.equal(
++      condition(job, 4),
++      "${{ !cancelled() && (github.event_name == 'pull_request' && inputs.release-window || (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (inputs.changesets || inputs.release-check && (!github.event.repository.private || inputs.release-check-private))) && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'release-check') }}",
++    );
++    const names = [...job.matchAll(/\n {6}(?:- | {2})name: (.+)\n/gu)].map((match) => match[1]);
++    assert.deepEqual(names, ["Changesets", "No open release", "Release check"]);
++    // A failure of a check does not hide the checks after it, but a failed setup stops them
++    const window = condition(stepText(job, "No open release"), 8);
++    assert.equal(window, "${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'pull_request' && inputs.release-window }}");
++    assert.match(job, /\n {6}- id: ready\n {8}uses: actions\/setup-node@/u);
++    assert.match(job, /\n {6}- id: window\n {8}name: No open release\n/u);
++    // The window reads the first parent of the merge commit, and the changesets read the merge base
++    assert.match(job, /\n {10}fetch-depth: \$\{\{ inputs\.changesets && '0' \|\| '2' \}\}\n/u);
++    // The job runs code of the repository, so it has only read permissions and no saved token
++    assert.match(job, /\n {4}permissions:\n {6}contents: read\n {4}steps:\n/u);
++    assert.equal([...job.matchAll(/uses: actions\/checkout@/gu)].length, [...job.matchAll(/\n {10}persist-credentials: false\n/gu)].length);
++  });
++
+   it("is a job of the matrix of actions-test.yml for each case of the fixture, and the check Actions OK needs it", () => {
+     const tests = read(".github/workflows/actions-test.yml");
+     const fixture = read(".github/actions/release-check/fixture.ts");
+diff --git a/scripts/workflows/rest.test.ts b/scripts/workflows/rest.test.ts
+index 27a5e6c335aebd0305885dd39f0b7c4395f0d6a2..b96b52ec8f05c88ce902f51f5e850752fa138a44 100644
+--- a/scripts/workflows/rest.test.ts
++++ b/scripts/workflows/rest.test.ts
 @@ -146,8 +146,8 @@ it("rest.ts imports nothing, because a job starts its users from a sparse checko
  });
  
@@ -3675,10 +5120,10 @@ index 27a5e6c..b96b52e 100644
    const scripts = join(import.meta.dirname, "..");
    const callers = readdirSync(scripts, { recursive: true, encoding: "utf8" })
      .map((file) => file.replaceAll("\\", "/"))
-diff --git b/scripts/workflows/runner-tools.json a/scripts/workflows/runner-tools.json
-index c3a4b62..034e1f0 100644
---- b/scripts/workflows/runner-tools.json
-+++ a/scripts/workflows/runner-tools.json
+diff --git a/scripts/workflows/runner-tools.json b/scripts/workflows/runner-tools.json
+index c3a4b62bf2e0792b820726418626fa7fa66777a2..034e1f047ca735be3af8e6bacd2ad6cd62bb06c9 100644
+--- a/scripts/workflows/runner-tools.json
++++ b/scripts/workflows/runner-tools.json
 @@ -148,20 +148,6 @@
        "tool": "shasum",
        "os": ["Windows"],
@@ -3700,11 +5145,104 @@ index c3a4b62..034e1f0 100644
      }
    ]
  }
-diff --git b/scripts/workflows/study-refresh.test.ts a/scripts/workflows/study-refresh.test.ts
+diff --git a/scripts/workflows/selection-shadow.test.ts b/scripts/workflows/selection-shadow.test.ts
+index 8af8078315181fe29404d6386b58e67f58722586..bada1f1d781bbfd5d91db42769f4a0dfec54e33d 100644
+--- a/scripts/workflows/selection-shadow.test.ts
++++ b/scripts/workflows/selection-shadow.test.ts
+@@ -42,6 +42,11 @@ test("isJob takes the name of a job of a called workflow, with its matrix", () =
+   assert.equal(isJob("ci / checks-of-more", "checks"), false);
+ });
+ 
++test("isJob takes the name changesets as the job release-check, which has that name when its release check does not run", () => {
++  assert.equal(isJob("ci / changesets", "release-check"), true);
++  assert.equal(isJob("ci / changesets", "checks"), false);
++});
++
+ test("shadowRecord gives the time of the skipped jobs, and no miss when they pass", () => {
+   const shadow = shadowRecord(ABOUT, SITE, [CHECKS, record({ id: 2, job: "ci / changesets", ms: 30_000 }), record({ id: 3, job: "deploy", ms: 9_000 })], new Map());
+   assert.deepEqual({ ms: shadow.ms, jobMs: shadow.jobMs, testMs: shadow.testMs, misses: shadow.misses }, { ms: 150_000, jobMs: 30_000, testMs: 0, misses: [] });
+diff --git a/scripts/workflows/selection-skip.test.ts b/scripts/workflows/selection-skip.test.ts
 new file mode 100644
-index 0000000..a41f48d
+index 0000000000000000000000000000000000000000..20bdcc1c7b365832d3beeb85f186a95dbbf62355
 --- /dev/null
-+++ a/scripts/workflows/study-refresh.test.ts
++++ b/scripts/workflows/selection-skip.test.ts
+@@ -0,0 +1,71 @@
++// The tests of the skip of a job (CI.md, "The skip of a job"). They evaluate the "if" of each job of reusable-ci.yml with
++// the expression library of GitHub, for the events and the results that the job selection can have.
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { test } from "node:test";
++import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
++import { type ParsedJob, parseWorkflow } from "../../packages/conventions/src/workflow.ts";
++
++const workflow = parseWorkflow("reusable-ci.yml", readFileSync(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url), "utf8"));
++
++function jobOf(name: string): ParsedJob {
++  const job = workflow.jobs.find((item) => item.id === name);
++  assert.ok(job !== undefined, `The workflow has the job ${name}.`);
++  return job;
++}
++
++/** This function gives the condition of a job, with no `${{ }}` around it. */
++const guardOf = (name: string): string => jobOf(name).if.trim().replace(/^\$\{\{(.*)\}\}$/su, "$1");
++
++interface State {
++  readonly event?: string;
++  readonly on?: boolean;
++  readonly variable?: string;
++  readonly skip?: string | undefined;
++}
++
++/** This function tells if a job starts. No job is cancelled, and each check of the inputs is on. */
++function starts(name: string, state: State): boolean {
++  const contexts = {
++    github: { event_name: state.event ?? "pull_request", ref: "refs/heads/main", workflow_ref: "o/r/.github/workflows/ci.yml@refs/heads/main", event: { repository: { private: false, default_branch: "main" } } },
++    inputs: { changesets: true, "release-window": true, "release-check": true, "release-check-private": false, coverage: true, "coverage-on-main": false, "selection-skip": state.on ?? true },
++    vars: state.variable === undefined ? {} : { CI_SELECTION: state.variable },
++    needs: { pull: { outputs: state.event === "workflow_dispatch" ? { found: "true" } : {} }, selection: { outputs: state.skip === undefined ? {} : { skip: state.skip } } },
++  };
++  const tokens = new Lexer(guardOf(name).replaceAll("cancelled()", "false")).lex().tokens;
++  const tree = new Parser(tokens, Object.keys(contexts), []).parse();
++  const result: unknown = JSON.parse(JSON.stringify(new Evaluator(tree, JSON.parse(JSON.stringify(contexts), data.reviver)).evaluate(), data.replacer));
++  return result === true;
++}
++
++const SKIPPABLE = ["release-check", "coverage"];
++
++test("the job selection starts only on a pull request of a caller with the input, and not with the variable", () => {
++  assert.equal(starts("selection", {}), true);
++  assert.equal(starts("selection", { on: false }), false);
++  for (const event of ["push", "schedule", "workflow_dispatch", "merge_group"]) assert.equal(starts("selection", { event }), false, event);
++  for (const variable of ["shadow", "off"]) assert.equal(starts("selection", { variable }), false, variable);
++});
++
++test("a job on the list does not start, and each other job starts", () => {
++  for (const skipped of SKIPPABLE)
++    for (const name of SKIPPABLE) assert.equal(starts(name, { skip: JSON.stringify([skipped]) }), name !== skipped, `${name} with the list ${skipped}`);
++});
++
++test("each job starts with no list: the selection is skipped, failed, or has no read", () => {
++  for (const skip of [undefined, "", "[]"]) for (const name of SKIPPABLE) assert.equal(starts(name, { skip }), true, `${name} with the list ${skip ?? "none"}`);
++});
++
++test("a push to main starts the coverage with no selection", () => {
++  assert.equal(starts("coverage", { event: "push" }), true);
++});
++
++test("each job with the list waits for the selection, and no other job reads the list", () => {
++  const readers = workflow.jobs.filter((job) => job.if.includes("needs.selection.outputs.skip"));
++  assert.deepEqual(readers.map((job) => job.id), SKIPPABLE);
++  for (const job of readers) assert.ok(job.needs.includes("selection"), job.id);
++});
++
++test("the job selection has only a read permission", () => {
++  assert.deepEqual(jobOf("selection").permissions, { contents: "read" });
++});
+diff --git a/scripts/workflows/study-refresh.test.ts b/scripts/workflows/study-refresh.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a41f48d7ecca5c0922aeb2e727de2857c3c0255b
+--- /dev/null
++++ b/scripts/workflows/study-refresh.test.ts
 @@ -0,0 +1,317 @@
 +// The tests of reusable-study-refresh.yml (CI.md, "The study refresh"). They read the workflow, and they start its run
 +// blocks with bash in a git repository of their own, with a fake gh that keeps its pull requests and issues in a folder.
@@ -4023,10 +5561,10 @@ index 0000000..a41f48d
 +    assert.match(readFileSync(join(made.fake, "issue-1", "title"), "utf8"), /^study: the data/u);
 +  });
 +});
-diff --git b/scripts/workflows/verified-tree.test.ts a/scripts/workflows/verified-tree.test.ts
-index 7c1ce57..efd6717 100644
---- b/scripts/workflows/verified-tree.test.ts
-+++ a/scripts/workflows/verified-tree.test.ts
+diff --git a/scripts/workflows/verified-tree.test.ts b/scripts/workflows/verified-tree.test.ts
+index 7c1ce578b4fd2e7d98ddf55bd9008a7ea303b50c..efd671783896fbea1f77ed27c3901e2bf3795985 100644
+--- a/scripts/workflows/verified-tree.test.ts
++++ b/scripts/workflows/verified-tree.test.ts
 @@ -8,9 +8,7 @@ import { describe, it } from "node:test";
  import { fileURLToPath } from "node:url";
  import {
@@ -4059,10 +5597,10 @@ index 7c1ce57..efd6717 100644
      assert.doesNotMatch(source, /\bimport\(/);
    });
  });
-diff --git b/scripts/workflows/verified-tree.ts a/scripts/workflows/verified-tree.ts
-index 7a3271e..f7bc633 100644
---- b/scripts/workflows/verified-tree.ts
-+++ a/scripts/workflows/verified-tree.ts
+diff --git a/scripts/workflows/verified-tree.ts b/scripts/workflows/verified-tree.ts
+index 7a3271ebb773a86cbda84971b142a0f4c3847c3e..f7bc6331026d2216ce097060df32cae7c974d9a3 100644
+--- a/scripts/workflows/verified-tree.ts
++++ b/scripts/workflows/verified-tree.ts
 @@ -70,6 +70,7 @@
  import { appendFileSync, realpathSync } from "node:fs";
  import { fileURLToPath } from "node:url";
