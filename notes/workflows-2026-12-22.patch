@@ -96,7 +96,7 @@ index 5eacacc25294a230e6b75f896793b20d54dc6c89..aed4f74cbc6c0650b43c02424e21d422
        checks: read
        statuses: read
 diff --git a/.github/actions/bundles/select.mjs b/.github/actions/bundles/select.mjs
-index 7ae9550da19ec9b13da502ea931afbd4afab0eca..26a427e457fb0877bbfc80588db86d0c0078b9ca 100644
+index edbdd04cb87b353900d649ee5710ed3f46530edd..aafabb9c80ac256429df92ff4a6182389c588a5f 100644
 --- a/.github/actions/bundles/select.mjs
 +++ b/.github/actions/bundles/select.mjs
 @@ -6122,7 +6122,7 @@ function workflowPath(ref) {
@@ -3445,7 +3445,7 @@ index 1959333e8ebc5f46088f5d6475efe0c99a7129c2..df261c601305e74315e894c913692da3
      // The choice of each job of the repository comes after the shared jobs
      expect(record.jobs.map((job) => job.job)).toEqual([...SHARED_JOBS.map((job) => job.job), "core", "other"]);
 diff --git a/packages/conventions/src/select.ts b/packages/conventions/src/select.ts
-index e8e9894bee27b41ac5ed92e5efdb39deed675f00..7f21b401869a8ef7aa925066dd1533bd0b405e19 100644
+index aef7213d725cd7e70cbd52862a832564d478ef83..9da385fe89702e127c84ae8ef0374c4d1e07cd77 100644
 --- a/packages/conventions/src/select.ts
 +++ b/packages/conventions/src/select.ts
 @@ -163,9 +163,8 @@ export const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[] = [
