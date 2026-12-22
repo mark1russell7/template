@@ -150,6 +150,18 @@ runs:
           # shellcheck disable=SC2086
           pnpm -r $filters --if-present run build
         fi
+    # The rule reads built files. The job checks start check:conventions before the build, so the rule is skipped there.
+    - name: Source maps of the packed files
+      if: steps.plan.outputs.run == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        rules=$(pnpm exec conventions check --list 2>/dev/null) || rules=
+        if [[ $'\n'"$rules" == *$'\npack-source-maps ('* ]]; then
+          pnpm exec conventions check --rule pack-source-maps --no-base
+        else
+          echo "The installed conventions package has no rule pack-source-maps. An update of the package adds it."
+        fi
     - if: steps.plan.outputs.run == 'true' && inputs.node-version != '26'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:

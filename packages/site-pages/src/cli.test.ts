@@ -35,29 +35,25 @@ function reachable(entry: string): { files: string[]; outside: string[] } {
   return { files: [...files].map((file) => relative(SRC, file).replaceAll("\\", "/")).sort(), outside };
 }
 
-/** This function gives the folders of `src` in the sparse checkout of the shared actions of reusable-pages.yml. */
-function sparseFolders(): string[] {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/reusable-pages.yml"), "utf8");
-  const start = workflow.indexOf("name: Shared actions (the site config, site-pages and the site check)");
-  const end = workflow.indexOf("persist-credentials", start);
-  expect(start).toBeGreaterThan(-1);
-  return workflow
-    .slice(start, end)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("packages/site-pages/src/"))
-    .map((line) => line.slice("packages/site-pages/src/".length));
-}
+/** This function gives the text of a shared action. */
+const action = (name: string): string => readFileSync(join(ROOT, ".github/actions", name, "action.yml"), "utf8");
 
 describe("cli.ts, the bin site-pages", () => {
-  it("imports only Node.js and files of the sparse checkout of reusable-pages, so the site-pages action starts it with no install", () => {
-    const folders = sparseFolders();
-    expect(folders).toEqual(expect.arrayContaining(["check", "data", "render"]));
+  it("starts in each shared action as the bundle, not from the source, so the source can import an npm package", () => {
+    const bundle = 'node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs"';
+    const args = '"${args[@]}"';
+    expect(action("site-pages")).toContain(`${bundle} ${args}`);
+    expect(action("site-check").split(`${bundle} ${args}`)).toHaveLength(3);
+    expect(action("data-stamps")).toContain(`${bundle} freshness --stamps "$STAMPS"`);
+    expect(action("pages-build")).toContain('node .shared-actions/.github/actions/bundles/site-pages.mjs "${args[@]}"');
+    expect(action("pages-build")).toContain('node .shared-actions/.github/actions/bundles/site-pages.mjs cue --out "$OUT"');
+    for (const name of ["site-pages", "site-check", "data-stamps", "pages-build"]) expect(action(name), name).not.toContain("packages/site-pages/src/");
+  });
+
+  it("reaches the text package, which a start from the source with no install cannot find", () => {
     const { files, outside } = reachable("cli.ts");
-    expect(outside).toEqual([]);
     expect(files).toEqual(expect.arrayContaining(["cli.ts", "build.ts", "render/releases.ts", "render/status.ts"]));
-    // The cone mode of the checkout also gives the files directly in src, the parent of each folder.
-    expect(files.filter((file) => file.includes("/") && !folders.some((folder) => file.startsWith(`${folder}/`)))).toEqual([]);
+    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english"]);
   });
 
   it("finds an npm import and a dynamic import, and keeps a type import out", () => {
@@ -65,11 +61,9 @@ describe("cli.ts, the bin site-pages", () => {
     expect(runtimeImports(source.join("\n"))).toEqual(["./a.ts", "@scope/c", "./d.ts", "e"]);
   });
 
-  it("is what the site-pages action starts when the input version is empty, with no default range of npm", () => {
-    const action = readFileSync(join(ROOT, ".github/actions/site-pages/action.yml"), "utf8");
-    expect(action).toContain('node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/cli.ts" "${args[@]}"');
-    expect(action).toContain('"@mark1russell7/site-pages@$SP_VERSION"');
-    expect(action).not.toMatch(/SP_VERSION:-/u);
+  it("has an input version with no default range of npm", () => {
+    expect(action("site-pages")).toContain('"@mark1russell7/site-pages@$SP_VERSION"');
+    expect(action("site-pages")).not.toMatch(/SP_VERSION:-/u);
   });
 });
 
@@ -99,10 +93,8 @@ function namedEntries(): string[] {
 }
 
 describe("each file of src that a shared action or a workflow names", () => {
-  it("finds the entries of the site-pages, site-check, site-config, data-stamps and pages-build actions", () => {
-    expect(namedEntries()).toEqual(
-      expect.arrayContaining(["cli.ts", "check/main.ts", "config/main.ts", "check/freshness-main.ts", "bar/main.ts", "bar/cue-main.ts", "indexnow/main.ts"]),
-    );
+  it("finds the entries of the action site-config, the site audit and the job indexnow", () => {
+    expect(namedEntries()).toEqual(expect.arrayContaining(["check/main.ts", "config/main.ts", "indexnow/main.ts"]));
   });
 
   // An npm import stops the action: Node.js cannot find the package in a checkout with no install.

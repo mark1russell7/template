@@ -49,6 +49,25 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+describe("the series of the explorer", () => {
+  const slots = Array.from({ length: 8 }, (_, i) => i);
+
+  it("have a color and a dash for each slot, in the light and in the dark scheme", () => {
+    for (const rule of [declarations(".response-explorer"), declarations(':root[data-theme="dark"] .response-explorer'), declarations(':root:not([data-theme="light"]) .response-explorer')]) {
+      expect(new Set(slots.map((i) => token(rule, `--rx-cat-${i}`))).size).toBe(slots.length);
+    }
+    const dashes = slots.map((i) => new RegExp(`\\.rx-k${i} \\{ --rx-key: var\\(--rx-cat-${i}\\); --rx-dash: ([^;]+); \\}`).exec(css)?.[1]);
+    expect(dashes).not.toContain(undefined);
+    expect(new Set(dashes).size).toBe(slots.length);
+  });
+
+  it("have the same dark colors for the scheme of the system and for the choice of the visitor", () => {
+    const system = declarations(':root:not([data-theme="light"]) .response-explorer');
+    const chosen = declarations(':root[data-theme="dark"] .response-explorer');
+    for (const i of slots) expect(token(system, `--rx-cat-${i}`)).toBe(token(chosen, `--rx-cat-${i}`));
+  });
+});
+
 describe("the colors of the explorer without the tokens of a site", () => {
   const light = declarations(".response-explorer");
   const dark = declarations(':root[data-theme="dark"] .response-explorer');

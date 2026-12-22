@@ -48,6 +48,30 @@ describe("the release check", () => {
     assert.doesNotMatch(build, /RELEASE_PENDING/u);
   });
 
+  it("examines the source maps after the build, and passes when the installed conventions package has no such rule", { skip: process.platform === "win32" }, () => {
+    const line = "    - name: Source maps of the packed files\n";
+    assert.ok(action.indexOf(line) > action.indexOf("    - name: Build\n"), "The check is after the build.");
+    const dir = mkdtempSync(join(tmpdir(), "release-check-maps-"));
+    try {
+      // A pnpm that lists the rules of the variable RULES, and fails the check of the rule
+      const pnpm = '#!/bin/sh\nif [ "$4" = --list ]; then printf "%b" "$RULES"; exit 0; fi\necho "started $*"\nexit 1\n';
+      writeFileSync(join(dir, "pnpm"), pnpm, { mode: 0o755 });
+      const start = (rules: string): { status: number | null; stdout: string } =>
+        spawnSync("bash", ["-e", "-o", "pipefail", "-c", runBlock(action, line)], {
+          encoding: "utf-8",
+          env: { ...process.env, PATH: `${dir}:${process.env["PATH"] ?? ""}`, RULES: rules },
+        });
+      const found = start("pack-no-buildinfo (on)\\n  title\\n\\npack-source-maps (on)\\n  title\\n");
+      assert.equal(found.status, 1);
+      assert.equal(found.stdout, "started exec conventions check --rule pack-source-maps --no-base\n");
+      const old = start("pack-no-buildinfo (on)\\n  fix: refer to pack-source-maps (a later rule)\\n");
+      assert.equal(old.status, 0);
+      assert.match(old.stdout, /has no rule pack-source-maps/u);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("waits for an open release run after the build and before pack.ts, and the fixture cases do not wait", () => {
     const wait = action.indexOf("    - name: Wait for an open release\n");
     assert.ok(wait > action.indexOf("    - name: Build\n"), "The wait is after the build.");

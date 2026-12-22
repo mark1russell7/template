@@ -134,7 +134,16 @@ type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
 
-For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. Declare the functions of the table with `declare const`, and add `export {};` at the end, so the file is a module. `probeScript` does the same operation for a script of your own.
+For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
+
+The entry `/probe` has the types of the functions of the table. The check removes these two lines with the types, and the import makes the file a module:
+
+```ts
+import type { ProbeHelpers } from "@mark1russell7/site-pages/probe";
+declare const { check, until, $ }: ProbeHelpers;
+```
+
+`$` and `$$` give HTML elements. For a different kind, name its type, for example `$<HTMLInputElement>("#name")` or `$<SVGElement>("svg")`.
 
 The probe runs in one call of the browser. Each call has a time limit of 60 s (`CALL_LIMIT_MS`). A probe that waits for a long job of the page needs a larger limit: give `--call-limit <ms>`, or the option `callMs`.
 
@@ -241,7 +250,7 @@ The option `--screen-budget <page>=<counts>` gives the budget of one page, for e
 
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
-The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
+The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The site audit of the template uses it this way. The workflow `reusable-pages.yml` starts a bundle of the bin, which has each npm package in it.
 
 The browser starts with no graphics card, and it draws WebGL in software (`--enable-unsafe-swiftshader`). Thus a page with a 3D picture shows the same picture on Windows, on macOS and on Linux.
 
@@ -1001,7 +1010,7 @@ mountExplorer(document.getElementById("chart")!, record, { initial: { x: "boxes"
 | --- | --- |
 | `host` | The element for the explorer |
 | `recordJson` | The record, as JSON text or as parsed data |
-| `options.initial` | The first measure, axes, panels and held values. The explorer corrects a value that does not apply. |
+| `options.initial` | The first measure, axes, panels, series and held values. For example, `{ x: "boxes", series: "strategy" }` compares the strategies in one chart. The explorer corrects a value that does not apply. |
 | `options.budgetMs` | The time limit of one surface, in milliseconds. The default is 50. |
 | `options.now` | The clock, for tests |
 
@@ -1011,6 +1020,7 @@ The explorer obeys these rules:
 
 - **A bad record.** The explorer reads a record only through `parseResponseRecord`. It shows each fault with its path, and it does not throw.
 - **Conditions.** A dimension with `when` has its parent at a level inside `when`. The controls disable a choice that a view refuses, and they tell why.
+- **Series.** The control "Compare" takes one categorical dimension with 8 levels or fewer, and one chart then has a line for each level. The legend names each series by its color, its dash and the form of its points, so a reader needs no color. A level keeps the three in each view. The cursor reads all the series at one place, and the table of numbers puts them together. On an axis of levels, the series stand side by side. A surface has no series.
 - **Held values that do not apply.** A held dimension whose parent is at an other level goes in one closed fold, after the held values that change the view. The fold tells their count, and it stays open or closed when the view changes.
 - **The band.** The band shows `low` to `high`. It fades with the distance from the nearest measured point.
 - **The time of a surface.** The field `nearest` reads each point at each place. So `planSteps` bounds the grid from the point count before the call. After a surface that passes the budget, `nextStepsCap` makes the next grid smaller.
@@ -1019,7 +1029,7 @@ The explorer obeys these rules:
 
 The view draws SVG, and it needs no framework, no font and no script from another server. It reads the tokens of a site when they exist, and it has its own colors for the light and the dark scheme. The keyboard reaches each control, and the arrow keys move a cursor on a chart. "Show the numbers" opens a table of the values.
 
-The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
+The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
 
 ## A GitHub Pages workflow
 

@@ -35,6 +35,7 @@
     "./vite": "./src/vite.ts",
     "./offline": "./src/offline/index.ts",
     "./react": "./src/react/index.ts",
+    "./probe": "./src/probe.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
@@ -93,6 +94,11 @@
         "types": "./build/react/index.d.ts",
         "import": "./build/react/index.js",
         "default": "./build/react/index.js"
+      },
+      "./probe": {
+        "types": "./build/probe.d.ts",
+        "import": "./build/probe.js",
+        "default": "./build/probe.js"
       },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",

@@ -72,14 +72,3 @@ export function inlineMarkdown(markdown: string): string {
   }
   return html + emphasis(escapeHtml(text.slice(last)));
 }
-
-/** This function gives "1 item" or "2 items". */
-export function plural(count: number, word: string, many = `${word}s`): string {
-  return `${count} ${count === 1 ? word : many}`;
-}
-
-/** This function gives "a", "a and b" or "a, b and c". */
-export function listText(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
