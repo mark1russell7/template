@@ -1,11 +1,12 @@
 // Tests coverage.ts of the action coverage: the list of the packages with Vitest, the table and the floor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
-import { coverageTable, declaresProjects, vitestDirs, type Totals } from "./coverage/coverage.ts";
+import { parse } from "yaml";
+import { coverageTable, declaresProjects, testCommand, vitestDirs, type Totals } from "./coverage/coverage.ts";
 
 const script = join(import.meta.dirname, "coverage", "coverage.ts");
 
@@ -151,5 +152,94 @@ describe("coverage: the script", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("coverage: the command of the tests", () => {
+  const alone = ["exec", "vitest", "run"];
+  const cases: [string | undefined, readonly string[]][] = [
+    ["vitest run", alone],
+    ["vitest", alone],
+    [undefined, alone],
+    ["pnpm run table && vitest run", ["run", "test"]],
+    ["pnpm run table && tsc -b && vitest run --project unit", ["run", "test"]],
+    // The arguments of the coverage go to the last command, so Vitest must be there, and one time only
+    ["vitest run && pnpm --filter site run test", alone],
+    ["vitest run && vitest run --config e2e.ts", alone],
+    ["pnpm run table && vitest run | tee log", alone],
+    ["pnpm run table || true && vitest run", alone],
+    ["pnpm run table; vitest run", alone],
+    ["pnpm run table && vitest runner", alone],
+  ];
+  for (const [script, expected] of cases) {
+    it(`gives "${expected.join(" ")}" for "${script ?? "no script"}"`, () => {
+      assert.deepEqual(testCommand(script), expected);
+    });
+  }
+});
+
+describe("coverage: the step", { skip: process.platform === "win32" }, () => {
+  const action = parse(readFileSync(join(import.meta.dirname, "coverage", "action.yml"), "utf8")) as { runs: { steps: { id?: string; run?: string }[] } };
+  const step = action.runs.steps.find((each) => each.id === "coverage")?.run ?? "";
+
+  /** This function starts the step with a false pnpm. The tests of each package fail, as at a time limit. */
+  const start = (strict: string): { status: number | null; calls: string[]; summary: string } => {
+    const root = mkdtempSync(join(tmpdir(), "coverage-step-"));
+    try {
+      const packages = { "packages/a": "vitest run", "packages/b": "pnpm run table && vitest run" };
+      for (const [dir, test] of Object.entries(packages)) {
+        mkdirSync(join(root, dir, "node_modules", "@vitest", "coverage-v8"), { recursive: true });
+        writeFileSync(join(root, dir, "package.json"), JSON.stringify({ scripts: { test } }));
+      }
+      writeFileSync(join(root, "list.json"), JSON.stringify(Object.keys(packages).map((dir) => ({ path: join(root, dir) }))));
+      const summary = JSON.stringify({ total: totals(50, 50, 50, 50) });
+      // Vitest writes no report after a failed test, except with the option reportOnFailure
+      writeFileSync(
+        join(root, "pnpm"),
+        `#!/bin/sh
+if [ "$1" = ls ]; then cat "${root}/list.json"; exit 0; fi
+echo "\$(basename "$PWD") $*" >> "${root}/calls.txt"
+case "$*" in *--coverage.reportOnFailure*) mkdir -p coverage && echo '${summary}' > coverage/coverage-summary.json ;; esac
+exit 1
+`,
+      );
+      chmodSync(join(root, "pnpm"), 0o755);
+      const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${root}${delimiter}${process.env["PATH"] ?? ""}`,
+          RUNNER_TEMP: root,
+          GITHUB_OUTPUT: join(root, "output"),
+          GITHUB_STEP_SUMMARY: join(root, "summary.md"),
+          FLOOR: "0",
+          STRICT: strict,
+          DEADLINE: "",
+          SCRIPT: script,
+          DEADLINE_TS: join(import.meta.dirname, "coverage", "deadline.ts"),
+        },
+      });
+      const read = (name: string): string => (existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8") : "");
+      return { status: run.status, calls: read("calls.txt").trim().split("\n"), summary: read("summary.md") };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it("starts the work before Vitest, and keeps the report of failed tests on main", () => {
+    const { status, calls, summary } = start("false");
+    assert.equal(status, 0);
+    assert.match(calls[0] ?? "", /^a exec vitest run --coverage\.enabled .*--coverage\.reportOnFailure$/);
+    assert.match(calls[1] ?? "", /^b run test --coverage\.enabled .*--coverage\.reportOnFailure$/);
+    assert.match(summary, /\| packages\/a \| 50\.00 %/);
+    assert.match(summary, /\| packages\/b \| 50\.00 %/);
+  });
+
+  it("fails for a failed test when it is strict, with no report of a part of the tests", () => {
+    const { status, calls, summary } = start("true");
+    assert.equal(status, 1);
+    assert.equal(calls.some((call) => call.includes("reportOnFailure")), false);
+    assert.match(summary, /\| packages\/a \| - \|/);
   });
 });
