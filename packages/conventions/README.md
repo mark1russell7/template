@@ -59,6 +59,7 @@ The rules come from the invariants audit of 2026-10-26 (strategy item s38). The 
 | `cue-preset` | The `tsconfig.json` of each package extends a preset of `@mark1russell7/cue`. No config of a package turns off a strict option that its preset turns on. `erasableSyntaxOnly` is one of these options, because `node` cannot strip the other syntax. | client `cue-config`, `no-manual-tsconfig`. private `cue-preset-strict`, `strict-preset`, `new-package-via-cli`. coeval, crawler, headroom, Vex `package-scaffold`. |
 | `required-scripts` | The root `package.json` has the script `typecheck`. It also has `lint:ste` when the repository uses `ste-lint`: a dependency on `@mark1russell7/ste-lint`, or a `ste.config.json` at the root. The shared CI skips a missing script, so a removed script turns its check off with no sign. | client, coeval, crawler, private, headroom, Vex `ste-prose`. systems `lint-ste-in-ci`. coeval, crawler, headroom, Vex `tsconfig-test`. |
 | `no-build-output` | Git keeps no file in a folder named `dist` or `build`, or in a `coverage` folder next to a `package.json`. | client `no-build-output`, `no-dist`, `no-dist-commit`. Only one repository of the audit tells this rule. The `.gitignore` of the template has it for each repository. |
+| `generated-files` | Each file that a script writes and that git keeps has an entry in the registry `generated-files.json`. The registry states the kind of each file. Git does not keep a view, and `.gitignore` ignores it. A record has a reason, and it is one file for each package. A record of the whole repository states its end. Refer to "The registry of the generated files". The rule fails from 2027-01-11. | client `scripts/generated-files.ts` (pull request 964). Scripts of highways, packing and template write files that git keeps. |
 | `no-local-paths` | No tracked file has the home folder of a user: `C:\Users\<name>`, `/Users/<name>` or `/home/<name>`. A CI user (`runner`), a name of one character and a placeholder (`<you>`) are not a break. The commit messages of the change (a pull request, or `--base`) and the title and the body of the pull request do not have one either. The same is true for each pattern of the option `patterns` and of the environment variable `CONVENTIONS_PRIVATE_PATTERNS`. A break of a private pattern shows only the line of the pattern in the variable, not the text. A line of the variable that is not a valid regular expression is a break of its own. | client `I12`. systems `no-identifying-names`, `no-private-identifiers`, `no-private-names`. coeval `no-private-names`. |
 | `no-console` | No source file calls `console`. Each break names the kind of the call. Output for a person (the text, the tables and the status lines of a CLI) goes to `createPrinter` of `@mark1russell7/text/print`. A diagnostic of a library or a service (a warning, a debug line, a caught error) goes to a log record of the logger of `diagnostics(name)` of `@mark1russell7/otel-ts/log`, with its trace context. A call in a CLI file is output, except `debug` and `trace`. A CLI file starts with `#!`, has `cli`, `main`, `bin` or `commands` in its path, or reads `process.argv`. Each other call is a diagnostic, except `console.table`. Tests, fixtures, scripts, benches and examples are not sources (the option `skip`). The rule is a ratchet. The check fails when the count is not the option `baseline`. The count has no call of a file that `ignore` or `generated` covers. Thus a new call fails, and a fix lowers the baseline. From the day `failFrom` each call fails. The default day is 2027-01-20, the last day, and a repository can set only an earlier day. | a decision of 2026-11-25: a census found 1549 console calls in the sources of 36 repositories. |
 | `no-raw-loop` | A server package starts no raw background loop. The rule finds three shapes in its source files: a call of `setInterval`, a `setTimeout` in a function whose callback starts that function again, and a `for`, `while` or `do` loop that awaits a timer (`sleep`, `delay`, `wait`, `setTimeout` of `node:timers/promises`, `scheduler.wait`, or a `new Promise` with a `setTimeout`). Each loop is a schedule of `loop()` of `@mark1russell7/service/loop`: from `start` for a fixed period, from `end` for a wait after each round. Then the laws of the loop core and the metrics `loop.rounds`, `loop.failures` and `loop.lateness` hold each loop. The rule removes comments and strings before it reads the text. A necessary raw loop gets the comment `no-raw-loop: <reason> (ends <end>)` on its line or on the line before it. The end is a day (`YYYY-MM-DD`) or a condition. After a day that is past, the loop is a break again. A server package is a package of the preset `service`. The option `packages` adds more packages. Tests, fixtures, scripts, benches and examples are not sources. The rule is a ratchet (the option `known`). It fails from 2027-01-11. | systems `docs/ROADMAP.md`: one loop core, with the poller and the worker loop as two settings of one schedule. |
@@ -337,6 +338,35 @@ When the root `package.json` has the script `lint:ste`, the command also lints t
 An error stops the push. A warning stops the push only when the warnings are more than the value of `--max-warnings`. Each finding shows the file, the line, the column, the severity, the message and the rule.
 
 When the command cannot lint, it writes one line that starts with `conventions pre-push: No STE read`, and the push continues. Examples are a script that is not one command `ste-lint`, a repository with no ste-lint in its `node_modules`, and a configuration that ste-lint cannot read. A repository with no script `lint:ste` gets no line.
+
+## The registry of the generated files
+
+The rule `generated-files` reads the file `generated-files.json` at the root. The schema [`schema/generated-files.schema.json`](schema/generated-files.schema.json) tells its fields.
+
+```json
+{
+  "$schema": "https://unpkg.com/@mark1russell7/conventions/schema/generated-files.schema.json",
+  "files": [
+    { "kind": "view", "path": "docs/CATALOG.md", "writer": "node scripts/catalog.ts", "readAt": "https://example.com/catalog/" },
+    { "kind": "record", "path": "packages/*/test/api/public-api.txt", "writer": "pnpm exec api-report update", "scope": "package", "reason": "A person reviews each change of a public API." },
+    { "kind": "record", "path": "floors.json", "writer": "node scripts/floors.ts", "scope": "repository", "reason": "The floors only go up.", "end": "One floor file in the folder of each package." }
+  ]
+}
+```
+
+- A `view` is a file that a person reads and does not review. Git does not keep it, so two pull requests cannot conflict on it.
+- A `record` is a file that a person reviews in the diff. Two branches that change two packages change two files.
+- A record of the scope `repository` is an exception. The field `end` states the change that ends it.
+
+The rule finds a file with no entry in two ways. A script writes a path that the rule can read in full, or the first lines of the file say that a tool made it. The rule cannot read a path with an unknown part, for example the folder of each package. Add an entry for such a file by hand.
+
+The library also has the merge check of the views (`mergeViews`). It merges pairs of branches in a fixture repository. It names each conflict, and each view that is stale after a merge with no conflict:
+
+```ts
+import { mergeProblems, mergeViews } from "@mark1russell7/conventions";
+
+const problems = mergeProblems(mergeViews([{ name: "two new packages", base, a, b }], { "docs/CATALOG.md": renderCatalog }));
+```
 
 ## The map of homes
 

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/@mark1russell7/conventions/schema/generated-files.schema.json",
+  "title": "The registry of the generated files of a repository",
+  "description": "Each file that a script of the repository writes. The rule generated-files of @mark1russell7/conventions reads it.",
+  "type": "object",
+  "required": ["files"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "files": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A view: a file that a script makes from other files. Git does not keep it, and .gitignore ignores it.",
+            "required": ["kind", "path", "writer", "readAt"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "view" },
+              "path": { "type": "string", "minLength": 1, "description": "The path from the root of the repository." },
+              "writer": { "type": "string", "minLength": 1, "description": "The command that writes the file." },
+              "readAt": { "type": "string", "minLength": 1, "description": "The place where a person reads the file without a build." }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A record: a file that a script writes and that a person reviews in the diff. Git keeps it.",
+            "required": ["kind", "path", "writer", "scope", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "record" },
+              "path": { "type": "string", "minLength": 1, "description": "The path from the root of the repository. It can be a glob." },
+              "writer": { "type": "string", "minLength": 1, "description": "The command that writes the file." },
+              "scope": { "enum": ["package", "repository"], "description": "package: one file for each package, in its folder. repository: one file for all packages." },
+              "reason": { "type": "string", "minLength": 1, "description": "The reason why git keeps the file." },
+              "end": { "type": "string", "minLength": 1, "description": "For a record of the repository: the change that moves it to one file for each package." }
+            },
+            "if": { "properties": { "scope": { "const": "repository" } } },
+            "then": { "required": ["end"] }
+          }
+        ]
+      }
+    }
+  }
+}

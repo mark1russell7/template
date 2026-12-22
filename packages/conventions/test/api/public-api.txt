@@ -26,6 +26,9 @@ type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
 type FixResult: .#FixResult
 GITHUB_YAML: .#GITHUB_YAML
+type GeneratedFacts: .#GeneratedFacts
+type GeneratedFault: .#GeneratedFault
+type GeneratedFile: .#GeneratedFile
 HOMES: .#HOMES
 HOME_EXPORTS: .#HOME_EXPORTS
 HOME_PATTERNS: .#HOME_PATTERNS
@@ -52,6 +55,8 @@ MAP_RULE: .#MAP_RULE
 MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
 MAX_NOTES: .#MAX_NOTES
 type Manifest: .#Manifest
+type MergeCase: .#MergeCase
+type MergeResult: .#MergeResult
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
@@ -101,6 +106,7 @@ RULES: .#RULES
 RULE_WARN_DAYS: .#RULE_WARN_DAYS
 type RawLoop: .#RawLoop
 type RawLoopKind: .#RawLoopKind
+type RecordFile: .#RecordFile
 type RegistryAnswer: .#RegistryAnswer
 type RegistryLookup: .#RegistryLookup
 type RepoRef: .#RepoRef
@@ -124,16 +130,20 @@ SHIPPED_FIELDS: .#SHIPPED_FIELDS
 STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
+type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
 TRAIN_SCOPES: .#TRAIN_SCOPES
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
+type Tree: .#Tree
 type TriggerFilters: .#TriggerFilters
 UNKNOWN_MATRIX_JOBS: .#UNKNOWN_MATRIX_JOBS
 UNSHIPPED_FILES: .#UNSHIPPED_FILES
 USAGE: .#USAGE
+type ViewFile: .#ViewFile
+type ViewRenderers: .#ViewRenderers
 type Workflow: .#Workflow
 type WorkflowInput: .#WorkflowInput
 type WorkflowJob: .#WorkflowJob
@@ -165,6 +175,7 @@ contextGated: .#contextGated
 convertGate: .#convertGate
 coverageProvider: .#coverageProvider
 createContext: .#createContext
+createWriteReader: .#createWriteReader
 cuePreset: .#cuePreset
 declaredName: .#declaredName
 declaresProcedures: .#declaresProcedures
@@ -180,6 +191,7 @@ followHashRule: .#followHashRule
 formatResult: .#formatResult
 gateAfterCancel: .#gateAfterCancel
 gateTrigger: .#gateTrigger
+generatedFiles: .#generatedFiles
 gitPinOnNpm: .#gitPinOnNpm
 githubFetch: .#githubFetch
 giveWaySlots: .#giveWaySlots
@@ -207,6 +219,7 @@ isCliFile: .#isCliFile
 isCommonUse: .#isCommonUse
 isConsoleSource: .#isConsoleSource
 isGitSpecifier: .#isGitSpecifier
+isMarkedGenerated: .#isMarkedGenerated
 isPinned: .#isPinned
 isSecurityGate: .#isSecurityGate
 isServerPackage: .#isServerPackage
@@ -231,6 +244,8 @@ matrixPeak: .#matrixPeak
 mayRun: .#mayRun
 mergeHomes: .#mergeHomes
 mergePrivateNames: .#mergePrivateNames
+mergeProblems: .#mergeProblems
+mergeViews: .#mergeViews
 messageOf: .#messageOf
 minorOf: .#minorOf
 mitText: .#mitText
@@ -265,6 +280,7 @@ parseJsonc: .#parseJsonc
 parseKnown: .#parseKnown
 parsePrePushArgs: .#parsePrePushArgs
 parsePrivateNames: .#parsePrivateNames
+parseRegistry: .#parseRegistry
 parseRuleConfig: .#parseRuleConfig
 parseWorkflow: .#parseWorkflow
 parseWorkspaceGlobs: .#parseWorkspaceGlobs
@@ -295,6 +311,7 @@ readConfig: .#readConfig
 readJsonc: .#readJsonc
 readOverlay: .#readOverlay
 readWorkflow: .#readWorkflow
+registryFaults: .#registryFaults
 releaseFiles: .#releaseFiles
 releaseModeRule: .#releaseModeRule
 releaseNotes: .#releaseNotes
@@ -533,6 +550,22 @@ interface FixResult {
 ### .#GITHUB_YAML
 export declare const GITHUB_YAML: RegExp;
 
+### .#GeneratedFacts
+interface GeneratedFacts {
+  readonly tracked: readonly string[];
+  readonly ignored: (path: string) => boolean;
+  readonly packages: readonly string[];
+}
+
+### .#GeneratedFault
+interface GeneratedFault {
+  readonly path: string;
+  readonly message: string;
+}
+
+### .#GeneratedFile
+type GeneratedFile = ViewFile | RecordFile;
+
 ### .#HOMES
 export declare const HOMES: readonly Home[];
 
@@ -667,6 +700,21 @@ export declare const MAX_NOTES: number;
 
 ### .#Manifest
 type Manifest = Readonly<Record<string, unknown>>;
+
+### .#MergeCase
+interface MergeCase {
+  readonly name: string;
+  readonly base: Tree;
+  readonly a: Tree;
+  readonly b: Tree;
+}
+
+### .#MergeResult
+interface MergeResult {
+  readonly name: string;
+  readonly conflicts: readonly string[];
+  readonly stale: readonly string[];
+}
 
 ### .#Minor
 type Minor = readonly [major: number, minor: number];
@@ -943,6 +991,16 @@ interface RawLoop {
 ### .#RawLoopKind
 type RawLoopKind = "interval" | "timeout-again" | "await-timer";
 
+### .#RecordFile
+interface RecordFile {
+  readonly kind: "record";
+  readonly path: string;
+  readonly writer: string;
+  readonly scope: "package" | "repository";
+  readonly reason: string;
+  readonly end?: string;
+}
+
 ### .#RegistryAnswer
 type RegistryAnswer = {
   readonly versions: readonly string[];
@@ -1072,6 +1130,12 @@ interface SecurityCaller {
   readonly id: string;
 }
 
+### .#SourceWrite
+interface SourceWrite {
+  readonly path: string;
+  readonly line: number;
+}
+
 ### .#SummaryJob
 interface SummaryJob {
   readonly jobIndent: string;
@@ -1108,6 +1172,9 @@ interface TextBreakOptions {
 ### .#TipsOfPush
 type TipsOfPush = () => ReadonlyMap<string, readonly string[]> | undefined;
 
+### .#Tree
+type Tree = ReadonlyMap<string, string>;
+
 ### .#TriggerFilters
 type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
 
@@ -1119,6 +1186,17 @@ export declare const UNSHIPPED_FILES: readonly string[];
 
 ### .#USAGE
 export declare const USAGE: string;
+
+### .#ViewFile
+interface ViewFile {
+  readonly kind: "view";
+  readonly path: string;
+  readonly writer: string;
+  readonly readAt: string;
+}
+
+### .#ViewRenderers
+type ViewRenderers = Readonly<Record<string, (sources: Tree) => string>>;
 
 ### .#Workflow
 interface Workflow {
@@ -1259,6 +1337,9 @@ export declare const coverageProvider: Rule;
 ### .#createContext
 export declare function createContext(root: string, config: ConventionsConfig, options?: Pick<CheckOptions, "base" | "env" | "today">): RuleContext;
 
+### .#createWriteReader
+export declare function createWriteReader(read: (path: string) => string | undefined): (path: string) => readonly SourceWrite[] | undefined;
+
 ### .#cuePreset
 export declare const cuePreset: Rule;
 
@@ -1303,6 +1384,9 @@ export declare const gateAfterCancel: Rule;
 
 ### .#gateTrigger
 export declare const gateTrigger: Rule;
+
+### .#generatedFiles
+export declare const generatedFiles: Rule;
 
 ### .#gitPinOnNpm
 export declare const gitPinOnNpm: Rule;
@@ -1385,6 +1469,9 @@ export declare function isConsoleSource(path: string, skip?: readonly string[]):
 ### .#isGitSpecifier
 export declare function isGitSpecifier(spec: string): boolean;
 
+### .#isMarkedGenerated
+export declare function isMarkedGenerated(text: string): boolean;
+
 ### .#isPinned
 export declare function isPinned(spec: string, fullSha: boolean): boolean;
 
@@ -1456,6 +1543,12 @@ export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]
 
 ### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
+
+### .#mergeProblems
+export declare function mergeProblems(results: readonly MergeResult[]): string[];
+
+### .#mergeViews
+export declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
 
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
@@ -1565,6 +1658,12 @@ export declare function parsePrePushArgs(args: readonly string[]): PrePushArgs |
 ### .#parsePrivateNames
 export declare function parsePrivateNames(text: string): PrivateNameList;
 
+### .#parseRegistry
+export declare function parseRegistry(text: string): {
+  readonly files: readonly GeneratedFile[];
+  readonly problems: readonly string[];
+};
+
 ### .#parseRuleConfig
 export declare function parseRuleConfig(value: unknown, rule: Rule): RuleConfig;
 
@@ -1654,6 +1753,9 @@ export declare function readOverlay(file: string): readonly Home[];
 
 ### .#readWorkflow
 export declare function readWorkflow(file: string, text: string): Workflow;
+
+### .#registryFaults
+export declare function registryFaults(files: readonly GeneratedFile[], facts: GeneratedFacts): GeneratedFault[];
 
 ### .#releaseFiles
 export declare const releaseFiles: Rule;
