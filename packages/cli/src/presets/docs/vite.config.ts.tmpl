@@ -1,0 +1,44 @@
+import { normalizeBase, staticSitePlugin } from "@mark1russell7/site-pages";
+import { CODE_LANGUAGES, CODE_THEMES, mdxFrontmatterPlugin, mdxPagePlugin, rehypeExportToc } from "@mark1russell7/site-pages/mdx";
+import mdx from "@mdx-js/rollup";
+import rehypeShiki from "@shikijs/rehype";
+import react from "@vitejs/plugin-react";
+import { chromium } from "playwright-core";
+import rehypeAutolinkHeadings from "rehype-autolink-headings";
+import rehypeSlug from "rehype-slug";
+import remarkFrontmatter from "remark-frontmatter";
+import remarkGfm from "remark-gfm";
+import { defineConfig } from "vite";
+import { sitePages } from "./content.config.ts";
+
+/** The MDX compiler of the site. Shiki colors the code in the build, so the browser gets no highlighter. */
+const compiler = mdx({
+  remarkPlugins: [remarkFrontmatter, remarkGfm],
+  rehypePlugins: [
+    [rehypeShiki, { themes: CODE_THEMES, defaultColor: false, langs: [...CODE_LANGUAGES], fallbackLanguage: "text" }],
+    rehypeSlug,
+    // The table of contents needs the ids of rehype-slug, and the text of a heading with no link
+    rehypeExportToc,
+    [rehypeAutolinkHeadings, { behavior: "wrap", properties: { className: ["heading-anchor"] } }],
+  ],
+});
+
+export default defineConfig({
+  // The Pages workflow sets SITE_BASE to "/{{scope}}". A local build uses the root.
+  base: normalizeBase(process.env["SITE_BASE"]),
+  plugins: [
+    mdxFrontmatterPlugin(),
+    mdxPagePlugin(compiler),
+    react({ include: /\.(mdx|tsx)$/ }),
+    staticSitePlugin({
+      pages: sitePages,
+      // The build renders each page in the Chrome of the computer. SITE_PRERENDER is 1 in .github/site.json,
+      // so a build for Pages fails with no browser. A local build with no Chrome gives pages with no HTML of their own.
+      launch: () => chromium.launch({ channel: "chrome" }),
+      prerenderFallback: "auto",
+      redirects: true,
+      robots: true,
+    }),
+  ],
+  build: { target: "es2022" },
+});

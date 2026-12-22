@@ -1,0 +1,26 @@
+---
+title: Documentation
+nav: Overview
+description: What {{scope}} does, and where to start.
+order: 1
+---
+
+## The pages
+
+Each MDX file in `content/docs/` is one page. The folder `guide` is a group of the sidebar.
+
+- [Get started](/docs/guide/start) shows the first command.
+
+## A new page
+
+Add a file with this frontmatter. The field `order` gives the position in the sidebar.
+
+```yaml
+title: The title of the page
+description: One sentence about the page.
+order: 3
+```
+
+<Callout type="note" title="Links">
+  Write a link to a page as a path of the site, for example `/docs/guide/start`. The site adds its base path.
+</Callout>

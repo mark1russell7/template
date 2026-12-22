@@ -36,6 +36,7 @@
     "./offline": "./src/offline/index.ts",
     "./react": "./src/react/index.ts",
     "./probe": "./src/probe.ts",
+    "./mdx": "./src/mdx/index.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
@@ -100,6 +101,11 @@
         "import": "./build/probe.js",
         "default": "./build/probe.js"
       },
+      "./mdx": {
+        "types": "./build/mdx/index.d.ts",
+        "import": "./build/mdx/index.js",
+        "default": "./build/mdx/index.js"
+      },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",
       "./explorer.css": "./styles/explorer.css",
@@ -124,7 +130,8 @@
     "@mark1russell7/files": "^0.0.13",
     "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/rigor-statistics": "^0.2.4",
-    "@mark1russell7/text": "^0.0.40"
+    "@mark1russell7/text": "^0.0.40",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "@types/react": "^19.0.0",

@@ -482,6 +482,9 @@ importers:
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0

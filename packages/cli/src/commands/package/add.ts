@@ -232,7 +232,7 @@ export async function devDependencyVersions(root: string = repoRoot(), cli: Mani
 type CueConfig = "node" | "node-cjs" | "ts" | "vite" | "react";
 
 /** The name of a preset: the value of `--preset`. */
-export type PresetName = "node" | "node-cjs" | "ts" | "vite" | "react" | "service" | "site" | "electron";
+export type PresetName = "node" | "node-cjs" | "ts" | "vite" | "react" | "service" | "site" | "docs" | "electron";
 
 /** A preset of a new package, as data. */
 export interface Preset {
@@ -312,7 +312,7 @@ export function withAllowBuilds(text: string, allow: Readonly<Record<string, str
   return { text: `${body}\n# Packages allowed to run install scripts.\nallowBuilds:\n${entries.join("\n")}\n`, added };
 }
 
-/** The text of a new site (the preset `site`). */
+/** The text of a new site (the presets `site` and `docs`). */
 export interface SiteText {
   /** This one line tells what the project does. */
   readonly description?: string | undefined;
@@ -322,10 +322,12 @@ export interface SiteText {
 
 const escapeHtml = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-/** This function gives the words of the files of the preset `site`. A command must work today, so a repository with no package name gets `git clone`. */
+/** This function gives the words of the files of the presets `site` and `docs`. A command must work today, so a repository with no package name gets `git clone`. */
 function siteWords(scope: string, { description, npm }: SiteText): Record<string, string> {
   return {
     description: escapeHtml(description ?? `The project ${scope}.`),
+    // The same text as a string of TypeScript
+    descriptionText: JSON.stringify(description ?? `The project ${scope}.`),
     installTitle: npm ? "Install" : "Get the code",
     install: npm ? `pnpm add ${npm}` : `git clone https://github.com/mark1russell7/${scope}.git`,
     note: npm ? "This package has no release on npm yet. " : "",
@@ -382,6 +384,25 @@ const LIBRARY = {
   mutation: LIBRARY_LANE,
 } satisfies Partial<Preset>;
 
+/**
+ * The build tools of a docs site: Vite, the MDX compiler with its plugins, and the browser that renders each page.
+ * The entry `/mdx` of site-pages imports none of them, so the site owns their versions.
+ */
+const DOCS_TOOLS: readonly string[] = [
+  "vite",
+  "@vitejs/plugin-react",
+  "@types/react",
+  "@types/react-dom",
+  "@mdx-js/rollup",
+  "@shikijs/rehype",
+  "shiki",
+  "rehype-autolink-headings",
+  "rehype-slug",
+  "remark-frontmatter",
+  "remark-gfm",
+  "playwright-core",
+];
+
 /** These are the presets of `pnpm package add`, by name. */
 export const PRESETS: Readonly<Record<PresetName, Preset>> = {
   // Each preset starts with the face of `withFace`: a first function, its procedure, their tests and the wraps gate.
@@ -426,6 +447,17 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     scripts: { dev: "vite", build: "vite build" },
     files: ["site"],
     repoFiles: { ".github/workflows/pages.yml": "site-repo/pages.yml", ".github/site.json": "site-repo/site.json" },
+  },
+  // A docs site: MDX pages, a sidebar and a table of contents. The parts, the build tools and the styles come from the
+  // React kit of site-pages, so the package has only its pages, its layout and its colors.
+  docs: {
+    label: "docs — a React docs site with MDX pages (Vite)",
+    tsconfig: "react",
+    dependencies: BROWSER_TELEMETRY,
+    install: { dependencies: ["react", "react-dom", "@mark1russell7/site-pages"], devDependencies: DOCS_TOOLS },
+    scripts: { dev: "vite", build: "vite build" },
+    files: ["browser", "docs"],
+    repoFiles: { ".github/workflows/pages.yml": "site-repo/pages.yml", ".github/site.json": "docs-repo/site.json" },
   },
   // A desktop app: a main process with safe defaults, a preload script that gives the page only a message port, and a page.
   electron: {

@@ -4,11 +4,12 @@ import { defineConfig } from "tsdown";
 // browser entry with no Node.js import, demo.js has the parts of a live demo for the browser,
 // explorer/index.js is the response explorer for the browser, config/site-config.js is the site config of a
 // repository (for the rules of @mark1russell7/conventions), vite.js is the entry for vite.config.ts, offline/index.js is the offline shell for vite.config.ts,
-// react/index.js is the React kit of a docs site (React is an optional peer), probe.js has only the types of the helpers of a probe, and cli.js
+// react/index.js is the React kit of a docs site (React is an optional peer), probe.js has only the types of the helpers of a probe,
+// mdx/index.js has the build tools of MDX pages for vite.config.ts, and cli.js
 // is the bin with the shebang of the source. The workspace imports the source (main is src/index.ts). A shared
 // chunk has no hash in its name, so the API report does not change when only the text of a chunk changes.
 export default defineConfig({
-  entry: ["src/index.ts", "src/chrome.ts", "src/demo.ts", "src/explorer/index.ts", "src/config/site-config.ts", "src/vite.ts", "src/offline/index.ts", "src/react/index.ts", "src/probe.ts", "src/cli.ts"],
+  entry: ["src/index.ts", "src/chrome.ts", "src/demo.ts", "src/explorer/index.ts", "src/config/site-config.ts", "src/vite.ts", "src/offline/index.ts", "src/react/index.ts", "src/probe.ts", "src/mdx/index.ts", "src/cli.ts"],
   outDir: "build",
   format: "esm",
   platform: "node",

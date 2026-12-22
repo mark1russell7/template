@@ -1,0 +1,33 @@
+/** The facts of the site. The build and the browser read them. */
+export const SITE_NAME = "{{scope}}";
+/** What the project does. The home page shows it. The description in `index.html` has the same text. */
+export const SITE_DESCRIPTION = {{descriptionText}};
+export const REPOSITORY_URL = "https://github.com/mark1russell7/{{scope}}";
+/** The address of the site on GitHub Pages. */
+export const SITE_URL = "https://mark1russell7.github.io/{{scope}}/";
+/** The folder of the MDX pages, from the root of the repository. */
+export const CONTENT_ROOT = "packages/{{name}}/content";
+/** The key of the theme in `localStorage`. The script in the head of `index.html` reads it too. */
+export const THEME_KEY = "theme";
+
+/** This function gives the document title of a page. */
+export function pageTitle(title: string): string {
+  return `${title} – ${SITE_NAME}`;
+}
+
+/** This function gives the address that edits a file of the repository. */
+export function editUrl(sourcePath: string): string {
+  return `${REPOSITORY_URL}/edit/main/${sourcePath}`;
+}
+
+/** This function gives the link of a path of the site below `base`: `/docs/start` gives `/{{scope}}/docs/start`. Each other link stays. */
+export function siteHref(href: string, base: string): string {
+  return href.startsWith("/") && !href.startsWith("//") ? `${base.replace(/\/$/, "")}${href}` : href;
+}
+
+/** This function gives the path of the site for a path of the browser: `/{{scope}}/docs/start/` gives `/docs/start`. */
+export function sitePath(pathname: string, base: string): string {
+  const root = base.replace(/\/$/, "");
+  const rest = pathname === root || pathname.startsWith(`${root}/`) ? pathname.slice(root.length) : pathname;
+  return `/${rest.split("/").filter((part) => part !== "").join("/")}`;
+}

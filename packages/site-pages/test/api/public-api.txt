@@ -79,6 +79,8 @@ MAX_STUDY_LIMIT_DAYS: .#MAX_STUDY_LIMIT_DAYS
 type MarkdownTable: .#MarkdownTable
 NPM_REGISTRY: .#NPM_REGISTRY
 type NoAgeLimit: .#NoAgeLimit
+type NotFoundMode: .#NotFoundMode
+type NotFoundResult: .#NotFoundResult
 type NpmOptions: .#NpmOptions
 type NpmPublishTimes: .#NpmPublishTimes
 type NpmVersionTime: .#NpmVersionTime
@@ -112,6 +114,7 @@ RELEASES_SCRIPT: .#RELEASES_SCRIPT
 REPLACE_TOKEN_COLORS_SOURCE: .#REPLACE_TOKEN_COLORS_SOURCE
 type ReadReleasesOptions: .#ReadReleasesOptions
 type ReadStatusBoardOptions: .#ReadStatusBoardOptions
+type RedirectAddresses: .#RedirectAddresses
 type Release: .#Release
 type ReleaseChange: .#ReleaseChange
 ReleaseDataError: .#ReleaseDataError
@@ -124,6 +127,7 @@ type ReleaseSources: .#ReleaseSources
 type ReleaseSummary: .#ReleaseSummary
 RoadmapParseError: .#RoadmapParseError
 type RouteKind: .#RouteKind
+type RouteRedirect: .#RouteRedirect
 type RouteUrlOptions: .#RouteUrlOptions
 SITE_ICON_HREF: .#SITE_ICON_HREF
 SITE_ICON_SVG: .#SITE_ICON_SVG
@@ -185,6 +189,7 @@ fileUrl: .#fileUrl
 firstSentence: .#firstSentence
 fitTitleFunction: .#fitTitleFunction
 fitTitleScript: .#fitTitleScript
+folderRedirects: .#folderRedirects
 fontFaces: .#fontFaces
 fontPreloadPlugin: .#fontPreloadPlugin
 gitTagDates: .#gitTagDates
@@ -195,6 +200,7 @@ githubReleases: .#githubReleases
 globFiles: .#globFiles
 greenRunOf: .#greenRunOf
 hasIconLink: .#hasIconLink
+hasNoindex: .#hasNoindex
 headCommit: .#headCommit
 headTags: .#headTags
 headingAnchor: .#headingAnchor
@@ -217,6 +223,7 @@ mergeReleases: .#mergeReleases
 minorsBehind: .#minorsBehind
 normalizeBase: .#normalizeBase
 notFoundHtml: .#notFoundHtml
+notFoundProblems: .#notFoundProblems
 npmPublishTimes: .#npmPublishTimes
 ogFontFaces: .#ogFontFaces
 ogImageFile: .#ogImageFile
@@ -240,6 +247,7 @@ readChangelogs: .#readChangelogs
 readKpi: .#readKpi
 readReleases: .#readReleases
 readStatusBoard: .#readStatusBoard
+redirectHtml: .#redirectHtml
 releaseBodyEntries: .#releaseBodyEntries
 releaseLagOf: .#releaseLagOf
 releaseReading: .#releaseReading
@@ -475,6 +483,7 @@ type SiteLinks: ./react#SiteLinks
 Tab: ./react#Tab
 type TabProps: ./react#TabProps
 TableOfContents: ./react#TableOfContents
+type TableOfContentsForm: ./react#TableOfContentsForm
 type TableOfContentsProps: ./react#TableOfContentsProps
 Tabs: ./react#Tabs
 type TabsProps: ./react#TabsProps
@@ -487,6 +496,7 @@ type TocEntry: ./react#TocEntry
 createBrowserPreferenceStore: ./react#createBrowserPreferenceStore
 createContentRegistry: ./react#createContentRegistry
 createMemoryPreferenceStore: ./react#createMemoryPreferenceStore
+fallbackTitle: ./react#fallbackTitle
 folderLabel: ./react#folderLabel
 parseContentKey: ./react#parseContentKey
 parsePageMeta: ./react#parsePageMeta
@@ -501,6 +511,46 @@ useSiteLinks: ./react#useSiteLinks
 useStoredFlag: ./react#useStoredFlag
 useTheme: ./react#useTheme
 useThemeColors: ./react#useThemeColors
+
+## ./mdx (build/mdx/index.d.ts): names
+
+CODE_LANGUAGES: ./mdx#CODE_LANGUAGES
+CODE_THEMES: ./mdx#CODE_THEMES
+FRONTMATTER_QUERY: ./mdx#FRONTMATTER_QUERY
+type MdxCompilerPlugin: ./mdx#MdxCompilerPlugin
+type MdxFrontmatterPlugin: ./mdx#MdxFrontmatterPlugin
+type MdxPagePlugin: ./mdx#MdxPagePlugin
+type MdxProcessor: ./mdx#MdxProcessor
+type ModuleCode: ./mdx#ModuleCode
+type PageText: ./mdx#PageText
+SEARCH_INDEX_ID: ./mdx#SEARCH_INDEX_ID
+type SearchEntry: ./mdx#SearchEntry
+type SearchHeading: ./mdx#SearchHeading
+type SearchIndex: ./mdx#SearchIndex
+type SearchIndexPlugin: ./mdx#SearchIndexPlugin
+type SearchLimits: ./mdx#SearchLimits
+type SearchPage: ./mdx#SearchPage
+type TocEntry: ./react#TocEntry
+type TreeNode: ./mdx#TreeNode
+type WatchContext: ./mdx#WatchContext
+collectToc: ./mdx#collectToc
+expressionText: ./mdx#expressionText
+extractFrontmatter: ./mdx#extractFrontmatter
+isFrontmatterRequest: ./mdx#isFrontmatterRequest
+isRawRequest: ./mdx#isRawRequest
+mdxFrontmatterPlugin: ./mdx#mdxFrontmatterPlugin
+mdxPagePlugin: ./mdx#mdxPagePlugin
+nodeText: ./mdx#nodeText
+pageText: ./mdx#pageText
+parseFenceMeta: ./mdx#parseFenceMeta
+readPageTrees: ./mdx#readPageTrees
+rehypeExportToc: ./mdx#rehypeExportToc
+remarkMermaid: ./mdx#remarkMermaid
+replaceMermaidFences: ./mdx#replaceMermaidFences
+searchEntry: ./mdx#searchEntry
+searchIndexPlugin: ./mdx#searchIndexPlugin
+searchText: ./mdx#searchText
+tocExportNode: ./mdx#tocExportNode
 
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
@@ -1021,6 +1071,15 @@ interface NoAgeLimit {
   readonly today: string;
 }
 
+### .#NotFoundMode
+type NotFoundMode = "fail" | "report" | "off";
+
+### .#NotFoundResult
+interface NotFoundResult {
+  mode: "fail" | "report";
+  problems: string[];
+}
+
 ### .#NpmOptions
 interface NpmOptions {
   packages: readonly string[];
@@ -1276,6 +1335,12 @@ interface ReadStatusBoardOptions {
   generatedAt?: string | undefined;
 }
 
+### .#RedirectAddresses
+interface RedirectAddresses {
+  readonly href: string;
+  readonly canonical: string;
+}
+
 ### .#Release
 interface Release {
   version: string;
@@ -1355,6 +1420,12 @@ export declare class RoadmapParseError extends Error {}
 
 ### .#RouteKind
 type RouteKind = "home" | "article" | "page";
+
+### .#RouteRedirect
+interface RouteRedirect {
+  readonly path: string;
+  readonly target: Pick<StaticRoute, "path" | "title" | "heading">;
+}
 
 ### .#RouteUrlOptions
 interface RouteUrlOptions {
@@ -1462,7 +1533,9 @@ interface StaticSiteOptions {
   readonly prerenderFallback?: PrerenderMode | undefined;
   readonly prerender?: StaticPrerenderOptions | undefined;
   readonly trailingSlash?: boolean | undefined;
+  readonly notFoundTitle?: string | undefined;
   notFound?(template: string): string;
+  readonly redirects?: boolean | ((result: StaticSiteResult) => readonly RouteRedirect[] | Promise<readonly RouteRedirect[]>) | undefined;
   readonly page?: PageHtmlOptions | undefined;
   readonly sitemap?: (SitemapOptions & {
     entries?(result: StaticSiteResult): readonly (string | SitemapEntry)[] | Promise<readonly (string | SitemapEntry)[]>;
@@ -1709,6 +1782,9 @@ export declare function fitTitleFunction(fit: TitleFit): string;
 ### .#fitTitleScript
 export declare function fitTitleScript(fit: TitleFit): string;
 
+### .#folderRedirects
+export declare function folderRedirects(routes: readonly StaticRoute[]): RouteRedirect[];
+
 ### .#fontFaces
 export declare function fontFaces(family: string, sources: readonly string[]): string;
 
@@ -1758,6 +1834,9 @@ export declare function greenRunOf(runs: readonly WorkflowRunEnd[]): {
 
 ### .#hasIconLink
 export declare function hasIconLink(html: string): boolean;
+
+### .#hasNoindex
+export declare function hasNoindex(html: string): boolean;
 
 ### .#headCommit
 export declare function headCommit(repoDir: string): string | null;
@@ -1828,6 +1907,9 @@ export declare function normalizeBase(value: string | undefined): string;
 ### .#notFoundHtml
 export declare function notFoundHtml(template: string, title: string): string;
 
+### .#notFoundProblems
+export declare function notFoundProblems(html: string, home: string | undefined): string[];
+
 ### .#npmPublishTimes
 export declare function npmPublishTimes(options: NpmOptions): Promise<NpmPublishTimes>;
 
@@ -1896,6 +1978,9 @@ export declare function readReleases(options: ReadReleasesOptions): Promise<Rele
 
 ### .#readStatusBoard
 export declare function readStatusBoard(options: ReadStatusBoardOptions): Promise<StatusBoardData>;
+
+### .#redirectHtml
+export declare function redirectHtml(target: RouteRedirect["target"], addresses: RedirectAddresses): string;
 
 ### .#releaseBodyEntries
 export declare function releaseBodyEntries(body: string): ChangelogEntry[];
@@ -2404,6 +2489,190 @@ export declare function settle(record: ResponseRecord, wanted?: Partial<Explorer
 ### ./explorer#viewOf
 export declare function viewOf(record: ResponseRecord, state: ExplorerState, options?: ViewOptions): ExplorerView;
 
+### ./mdx#CODE_LANGUAGES
+export declare const CODE_LANGUAGES: readonly ["javascript", "typescript", "jsx", "tsx", "json", "bash", "shellscript", "html", "css", "yaml", "diff"];
+
+### ./mdx#CODE_THEMES
+export declare const CODE_THEMES: {
+  readonly light: "github-light-default";
+  readonly dark: "github-dark-default";
+};
+
+### ./mdx#FRONTMATTER_QUERY
+export declare const FRONTMATTER_QUERY = "frontmatter";
+
+### ./mdx#MdxCompilerPlugin
+interface MdxCompilerPlugin {
+  config?: ((config: never, env: never) => unknown) | undefined;
+  transform(code: string, id: string): Promise<{
+    readonly code: string;
+    readonly map?: unknown;
+  } | null | undefined>;
+}
+
+### ./mdx#MdxFrontmatterPlugin
+interface MdxFrontmatterPlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### ./mdx#MdxPagePlugin
+interface MdxPagePlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  config(config: unknown, env: unknown): void;
+  transform(code: string, id: string): Promise<{
+    code: string;
+    map?: string;
+  } | undefined>;
+}
+
+### ./mdx#MdxProcessor
+interface MdxProcessor {
+  process(file: {
+    value: string;
+    path: string;
+  }): PromiseLike<unknown>;
+}
+
+### ./mdx#ModuleCode
+interface ModuleCode {
+  readonly code: string;
+  readonly map: null;
+}
+
+### ./mdx#PageText
+interface PageText {
+  readonly prose: string;
+  readonly code: string;
+}
+
+### ./mdx#SEARCH_INDEX_ID
+export declare const SEARCH_INDEX_ID = "virtual:search-index";
+
+### ./mdx#SearchEntry
+interface SearchEntry extends SearchPage {
+  readonly headings: readonly SearchHeading[];
+  readonly text: string;
+}
+
+### ./mdx#SearchHeading
+interface SearchHeading {
+  readonly text: string;
+  readonly id: string;
+}
+
+### ./mdx#SearchIndex
+interface SearchIndex {
+  readonly entries: readonly SearchEntry[];
+  readonly files: readonly string[];
+}
+
+### ./mdx#SearchIndexPlugin
+interface SearchIndexPlugin {
+  readonly name: string;
+  configResolved(config: {
+    readonly root: string;
+  }): void;
+  resolveId(id: string): string | null;
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### ./mdx#SearchLimits
+interface SearchLimits {
+  readonly prose?: number | undefined;
+  readonly code?: number | undefined;
+}
+
+### ./mdx#SearchPage
+interface SearchPage {
+  readonly path: string;
+  readonly section: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+### ./mdx#TreeNode
+interface TreeNode {
+  type: string;
+  tagName?: string | undefined;
+  name?: string | null | undefined;
+  value?: unknown;
+  lang?: string | null | undefined;
+  meta?: string | null | undefined;
+  properties?: Record<string, unknown> | undefined;
+  attributes?: {
+    type: string;
+    name?: string | undefined;
+    value?: unknown;
+  }[] | undefined;
+  children?: TreeNode[] | undefined;
+  data?: unknown;
+}
+
+### ./mdx#WatchContext
+interface WatchContext {
+  addWatchFile(file: string): void;
+}
+
+### ./mdx#collectToc
+declare function collectToc(tree: TreeNode): TocEntry[];
+
+### ./mdx#expressionText
+declare function expressionText(node: TreeNode): string;
+
+### ./mdx#extractFrontmatter
+export declare function extractFrontmatter(source: string): Record<string, unknown>;
+
+### ./mdx#isFrontmatterRequest
+export declare function isFrontmatterRequest(id: string): boolean;
+
+### ./mdx#isRawRequest
+export declare function isRawRequest(id: string): boolean;
+
+### ./mdx#mdxFrontmatterPlugin
+export declare function mdxFrontmatterPlugin(): MdxFrontmatterPlugin;
+
+### ./mdx#mdxPagePlugin
+export declare function mdxPagePlugin(compiler: MdxCompilerPlugin): MdxPagePlugin;
+
+### ./mdx#nodeText
+declare function nodeText(node: TreeNode): string;
+
+### ./mdx#pageText
+export declare function pageText(tree: TreeNode): PageText;
+
+### ./mdx#parseFenceMeta
+export declare function parseFenceMeta(meta: string | null | undefined): Record<string, string>;
+
+### ./mdx#readPageTrees
+export declare function readPageTrees<T>(createProcessor: (lastRehypePlugin: () => (tree: TreeNode) => void) => MdxProcessor, sources: readonly {
+  readonly source: string;
+  readonly path: string;
+}[], read: (tree: TreeNode, index: number) => T): Promise<T[]>;
+
+### ./mdx#rehypeExportToc
+declare function rehypeExportToc(): (tree: TreeNode) => void;
+
+### ./mdx#remarkMermaid
+export declare function remarkMermaid(): (tree: TreeNode) => void;
+
+### ./mdx#replaceMermaidFences
+export declare function replaceMermaidFences(tree: TreeNode): void;
+
+### ./mdx#searchEntry
+export declare function searchEntry(page: SearchPage, tree: TreeNode, limits?: SearchLimits): SearchEntry;
+
+### ./mdx#searchIndexPlugin
+export declare function searchIndexPlugin(build: (root: string) => Promise<SearchIndex>): SearchIndexPlugin;
+
+### ./mdx#searchText
+export declare function searchText({ prose, code }: PageText, limits?: SearchLimits): string;
+
+### ./mdx#tocExportNode
+declare function tocExportNode(name: string, entries: readonly TocEntry[]): TreeNode;
+
 ### ./offline#CONTENT_HASH_HEADER
 export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";
 
@@ -2761,11 +3030,15 @@ interface TabProps {
 }
 
 ### ./react#TableOfContents
-export declare function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement;
+export declare function TableOfContents({ entries, form, className }: TableOfContentsProps): ReactElement;
+
+### ./react#TableOfContentsForm
+type TableOfContentsForm = "auto" | "column" | "box";
 
 ### ./react#TableOfContentsProps
 interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
+  readonly form?: TableOfContentsForm | undefined;
   readonly className?: string | undefined;
 }
 
@@ -2841,6 +3114,9 @@ export declare function createContentRegistry<M>(entries: readonly ContentEntry<
 
 ### ./react#createMemoryPreferenceStore
 export declare function createMemoryPreferenceStore(initial?: Readonly<Record<string, string>>): PreferenceStore;
+
+### ./react#fallbackTitle
+export declare function fallbackTitle(file: string): string;
 
 ### ./react#folderLabel
 export declare function folderLabel(folder: string): string;

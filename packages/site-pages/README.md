@@ -215,6 +215,17 @@ By default, the check only reports each problem, and the view does not fail. The
 
 The value `"off"` skips the probe. The option `--text-layout fail`, `--text-layout report` or `--text-layout off` overrides the field.
 
+### The page of an unknown path
+
+GitHub Pages serves `404.html` for each unknown path. With `--out`, the check reads this file and reports two problems:
+
+- The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
+- The page has no title, or it has the title of the home page.
+
+By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+
+### The text probe in another gate
+
 A screenshot gate that does not use `site-pages check` can use the same probe. The root of the package gives the page expression `TEXT_LAYOUT` and the function `textLayoutProblems`:
 
 ```ts
@@ -933,8 +944,9 @@ export default defineConfig({
 
 The plugin `staticSitePlugin` operates after the Vite build. It writes these files into the output folder:
 
-- `404.html`. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
+- `404.html`, with the title of `notFoundTitle` and a `noindex` rule. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
 - An HTML file for each route, with its title, its description and its head tags. The browser gives the HTML of the app in the root element.
+- With `redirects: true`, a redirect page for each folder with no page of its own, for example `docs/concepts`. The page goes to the first route below the folder, so give the routes in reading order.
 - An Open Graph image for each route, when the function `images` of the site gives them.
 - `sitemap.xml` with each route that has no `noindex`, and `robots.txt` when `robots` is true.
 
@@ -959,6 +971,7 @@ Each prerendered page keeps the colors of the dark theme. The capture changes ea
 | `headTags(route, routes, site, options)` | Gives the canonical link, the Open Graph tags, the Twitter card, the sitemap link and the JSON-LD data. |
 | `structuredData(route, routes, site, options)`, `breadcrumbs(route, routes, site, form)` | Give the schema.org data and the breadcrumb trail of a route. |
 | `routeHtml(template, route)`, `notFoundHtml(template, title)` | Give the template with the title and the description of a route, or of the page of an unknown path. |
+| `folderRedirects(routes)`, `redirectHtml(target, addresses)` | Give the redirect of each folder with no page of its own, and the HTML of a redirect page. |
 | `homeRoute(template, options)`, `routeFiles(route)`, `routeKind(route)`, `sectionLabel(segment)` | Give the home route, the files of a route, the kind of a route and the label of a segment. |
 | `resolveSiteUrl(value, fallback)`, `routeUrl(siteUrl, path, options)`, `fileUrl(siteUrl, file)`, `routeHref(base, path, options)`, `normalizeBase(value)` | Give the URLs of the site, of a route and of a file, and the Vite base. |
 | `sitemapXml(pages, options)`, `robotsTxt(sitemapUrl)` | Give `sitemap.xml` and `robots.txt`. |
@@ -997,6 +1010,10 @@ const store = createBrowserPreferenceStore();
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
 
+`TableOfContents` has the property `form`. The form `auto` is a box on a narrow screen and a column on a wide screen. The form `column` or `box` is the same at each width.
+
+A build that reads the content files with no registry uses `fallbackTitle` for a page with no title.
+
 Each class of `react.css` starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
 
 The rules of `react.css` have no cascade layer. Each selector starts with the class of its part, so the global rules of a site do not change the parts:
@@ -1016,6 +1033,42 @@ The sidebar marks the page of the path with or without a `/` at the end. Thus th
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 
 The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
+
+## The MDX pages of a docs site
+
+The entry `@mark1russell7/site-pages/mdx` has the build tools of MDX pages for `vite.config.ts`. It imports no Vite, no MDX and no unified. The site gives its own compiler, so the site owns the versions.
+
+```ts
+import { createProcessor } from "@mdx-js/mdx";
+import mdx from "@mdx-js/rollup";
+import rehypeSlug from "rehype-slug";
+import remarkFrontmatter from "remark-frontmatter";
+import { mdxFrontmatterPlugin, mdxPagePlugin, readPageTrees, rehypeExportToc, remarkMermaid, searchEntry, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
+
+const remarkPlugins = [remarkFrontmatter, remarkMermaid];
+
+export const plugins = [
+  mdxFrontmatterPlugin(),
+  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins: [rehypeSlug, rehypeExportToc] })),
+  searchIndexPlugin(async (root) => {
+    const pages = await readContent(root); // The content files of the site.
+    const createTreeReader = (last) => createProcessor({ remarkPlugins, rehypePlugins: [rehypeSlug, last] });
+    const entries = await readPageTrees(createTreeReader, pages, (tree, index) => searchEntry(pages[index], tree));
+    return { entries, files: pages.map((page) => page.path) };
+  }),
+];
+```
+
+| Export | What it does |
+| --- | --- |
+| `mdxFrontmatterPlugin()` | Serves `page.mdx?frontmatter`: a small module with only the frontmatter. A registry imports it, so each page stays in its own chunk. |
+| `mdxPagePlugin(compiler)` | Gives each `.mdx` file to the compiler of the site. It leaves out `?frontmatter` and `?raw`. |
+| `extractFrontmatter(source)`, `isFrontmatterRequest(id)`, `isRawRequest(id)` | Read the YAML block of a source, and know the two requests. |
+| `rehypeExportToc()`, `collectToc(tree)`, `tocExportNode(name, entries)` | Export the `h2` and `h3` headings of a page as `toc`. `TableOfContents` of the React kit shows them. |
+| `remarkMermaid()`, `replaceMermaidFences(tree)`, `parseFenceMeta(meta)` | Change a `mermaid` code fence into the component `Mermaid` of the site. |
+| `searchIndexPlugin(build)` | Serves `virtual:search-index`: the title, the headings and the text of each page. |
+| `searchEntry(page, tree, limits)`, `pageText(tree)`, `searchText(text, limits)`, `readPageTrees(createProcessor, sources, read)` | Make the entry of a page from its HTML tree, so the headings have the `id` values of the page. |
+| `CODE_THEMES`, `CODE_LANGUAGES` | Give the light and dark themes and the languages of the code blocks to Shiki. |
 
 ## The response explorer
 

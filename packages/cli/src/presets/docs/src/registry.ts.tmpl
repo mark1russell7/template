@@ -1,0 +1,25 @@
+import type { ComponentType } from "react";
+import { createContentRegistry, type ContentPage, type ContentRegistry, type TocEntry } from "@mark1russell7/site-pages/react";
+import { CONTENT_ROOT } from "./site.ts";
+
+/** The compiled module of an MDX page. The build adds `toc`: the headings of levels 2 and 3. */
+export interface PageModule {
+  readonly default: ComponentType<{ readonly components?: Readonly<Record<string, unknown>> }>;
+  readonly toc: readonly TocEntry[];
+}
+
+// The start of the site loads only the frontmatter of the pages. Each page is a chunk of its own.
+const frontmatter = import.meta.glob<Record<string, unknown>>("../content/**/*.mdx", { query: "?frontmatter", import: "default", eager: true });
+const modules = import.meta.glob<PageModule>("../content/**/*.mdx");
+
+/** The pages of the site. A new MDX file in `content/<section>/` is a new page. */
+export const registry: ContentRegistry<PageModule> = createContentRegistry(
+  Object.entries(modules).map(([key, load]) => ({ key, load, frontmatter: frontmatter[key] })),
+  { sourceRoot: CONTENT_ROOT },
+);
+
+/** This function gives the page of a path of the site, for example `/docs/guide/start`. */
+export function pageAt(path: string): ContentPage<PageModule> | undefined {
+  const [section = "", ...slug] = path.split("/").filter((part) => part !== "");
+  return registry.page(section, slug.join("/"));
+}
