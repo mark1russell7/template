@@ -188,6 +188,22 @@ describe("the style of the parts", () => {
     expect(declarations(".sp-field").get("align-content")).toBe("start");
   });
 
+  it("does not change the width of a button when it is chosen, so the buttons after it do not move", () => {
+    const chosen = declarations('.sp-choices > [aria-checked="true"]');
+    expect(chosen.size).toBeGreaterThan(0);
+    for (const name of ["font-weight", "padding", "border-width", "letter-spacing"]) expect(chosen.has(name), name).toBe(false);
+  });
+
+  it("puts the results side by side, and in one column where 18rem do not fit two times", () => {
+    expect(declarations(".sp-cards").get("grid-template-columns")).toBe("repeat(auto-fit, minmax(min(18rem, 100%), 1fr))");
+  });
+
+  it("gives a finger targets of 44 px, and an input of 16 px so a phone does not zoom in", () => {
+    const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
+    expect(touch).toMatch(/\.sp-choices > button \{\s*min-height: 2\.75rem;/);
+    expect(touch).toMatch(/textarea, select\) \{\s*font-size: 1rem;/);
+  });
+
   it("is in the exports of the source and of the package", () => {
     const pkg = JSON.parse(readFileSync(new URL("package.json", root), "utf8")) as {
       exports: Record<string, unknown>;

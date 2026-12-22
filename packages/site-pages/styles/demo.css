@@ -75,14 +75,26 @@
 /* A demo: one section of a page with its controls and its result. */
 .sp-demo {
   margin: 2rem 0;
-  padding: 1rem;
+  padding: 1.25rem;
   border: 1px solid var(--sp-demo-rule);
   border-radius: 0.75rem;
+  background: var(--sp-demo-surface);
   min-width: 0;
 }
 
 .sp-demo > :first-child {
   margin-top: 0;
+}
+
+.sp-demo > :last-child {
+  margin-bottom: 0;
+}
+
+/* The title of a demo is one step below the titles of its page. A heading rule of the site wins. */
+:where(.sp-demo > :is(h2, h3)) {
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+  line-height: 1.25;
 }
 
 /* A field: a label above its input, its text box or its range. A taller field next to it does not move its input down. */
@@ -120,8 +132,11 @@
   resize: vertical;
 }
 
+/* A range has the height of an input, so the two stay on one line in a pair. */
 .sp-field input[type="range"] {
   width: 100%;
+  height: 2.5rem;
+  margin: 0;
   accent-color: var(--sp-demo-accent);
 }
 
@@ -165,11 +180,12 @@
   outline-offset: 2px;
 }
 
+/* The chosen button has the same text weight as the others. A bold text is wider, so it moves the buttons after it. */
 .sp-examples > [aria-pressed="true"],
 .sp-choices > [aria-checked="true"] {
   border-color: var(--sp-demo-accent);
+  background: color-mix(in srgb, var(--sp-demo-accent) 12%, var(--sp-demo-surface));
   box-shadow: inset 0 0 0 1px var(--sp-demo-accent);
-  font-weight: 600;
 }
 
 /* The line of a verdict (verdict): a mark, a title and a reason. */
@@ -215,10 +231,12 @@
   color: var(--sp-fail-bg);
 }
 
-/* Results side by side: one card for each version of a result. */
+/* Results side by side: one card for each version of a result, and one column on a phone. */
 .sp-cards {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 0.75rem;
+  margin-top: 0.75rem;
 }
 
 .sp-card {
@@ -226,6 +244,13 @@
   padding: 0.75rem;
   border: 1px solid var(--sp-demo-rule);
   border-radius: 0.5rem;
+}
+
+/* In a demo, the frame of the demo is there already: a card is a column with a rule above it, not a box in a box. */
+.sp-demo .sp-card {
+  padding: 0.75rem 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
 }
 
 /* A text in a box, with marks (markedText). */
@@ -253,5 +278,23 @@
 @media (max-width: 30rem) {
   .sp-demo {
     padding: 0.75rem;
+  }
+}
+
+/* A finger needs a larger target than a pointer. An input below 16 px makes the browser of a phone zoom in. */
+@media (pointer: coarse) {
+  .sp-examples > button,
+  .sp-choices > button {
+    min-height: 2.75rem;
+    border-radius: 1.375rem;
+  }
+
+  .sp-field :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, select) {
+    font-size: 1rem;
+    min-height: 2.75rem;
+  }
+
+  .sp-field input[type="range"] {
+    height: 2.75rem;
   }
 }
