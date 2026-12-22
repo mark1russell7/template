@@ -140,13 +140,17 @@ interface Section {
   readonly lines: readonly string[];
 }
 
-/** This function gives the `##` sections of a Markdown text. A line of a code fence is not a heading. */
+/**
+ * This function gives the `##` sections of a Markdown text. A line of a code fence is not a heading.
+ * A fence closes at a mark of the same character that is as long or longer and has no text after it, as CommonMark says.
+ */
 function sectionsOf(text: string): Section[] {
   const sections: { title: string; lines: string[] }[] = [{ title: "", lines: [] }];
   let fence: string | undefined;
   for (const line of text.split("\n")) {
-    const mark = /^\s*(```+|~~~+)/.exec(line)?.[1]?.slice(0, 3);
-    if (mark !== undefined) fence = fence === undefined ? mark : fence === mark ? undefined : fence;
+    const [, mark, after = ""] = /^\s*(```+|~~~+)(.*)$/.exec(line) ?? [];
+    if (mark !== undefined && fence === undefined) fence = mark;
+    else if (mark !== undefined && fence !== undefined && mark.startsWith(fence) && after.trim() === "") fence = undefined;
     if (fence === undefined && line.startsWith("## ")) sections.push({ title: line.slice(3).trim(), lines: [line] });
     else sections.at(-1)?.lines.push(line);
   }

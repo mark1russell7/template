@@ -119,6 +119,12 @@ describe("templateGaps", () => {
     expect(places("CLAUDE.md", template, "# Own\n\n## One\n\n- a\n")).toEqual(["## One differs", "## Two missing"]);
   });
 
+  it("closes a code fence only at a mark with no text after it, so a lone mark does not turn each later block over", () => {
+    const template = "## One\n\n- a\n\n## Two\n\n- b\n";
+    expect(places("CLAUDE.md", template, "```\n\n```sh\n## not a heading\n```\n\n## One\n\n- a\n\n## Two\n\n- b\n")).toEqual([]);
+    expect(places("CLAUDE.md", template, "````md\n```\n## not a heading\n```\n````\n\n## One\n\n- a\n\n## Two\n\n- b\n")).toEqual([]);
+  });
+
   it("compares a pattern file by line and each other file by its text", () => {
     expect(places(".gitignore", "# note\ndist/\nbuild/\n", "own/\nbuild/\n")).toEqual(["dist/ missing"]);
     expect(places("LICENSE", "MIT\n", "MIT")).toEqual([]);
