@@ -596,6 +596,30 @@ searchIndexPlugin: ./mdx#searchIndexPlugin
 searchText: ./mdx#searchText
 tocExportNode: ./mdx#tocExportNode
 
+## ./served-data (build/served-data/index.d.ts): names
+
+DataFault: ./served-data#DataFault
+DataReader: ./served-data#DataReader
+FileFault: ./served-data#FileFault
+NEW_FIELD_ORDER: ./served-data#NEW_FIELD_ORDER
+Overlay: ./served-data#Overlay
+RecordTime: ./served-data#RecordTime
+SERVED_DATA_METRIC: ./served-data#SERVED_DATA_METRIC
+ServedDataLogger: ./served-data#ServedDataLogger
+ServedDataMeter: ./served-data#ServedDataMeter
+ServedSet: ./served-data#ServedSet
+ServedSetLinesOptions: ./served-data#ServedSetLinesOptions
+isLater: ./served-data#isLater
+jsonReader: ./served-data#jsonReader
+originTime: ./served-data#originTime
+overlayFolder: ./served-data#overlayFolder
+overlayOf: ./served-data#overlayOf
+readDataFolder: ./served-data#readDataFolder
+readServedSet: ./served-data#readServedSet
+servedSetLines: ./served-data#servedSetLines
+servedSetTelemetry: ./served-data#servedSetTelemetry
+throwingReader: ./served-data#throwingReader
+
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
 file ./scroll-cue.css: styles/scroll-cue.css
@@ -3415,6 +3439,103 @@ export declare function useThemeColors(): ThemeColors;
 
 ### ./react#whenReady
 export declare function whenReady(root: HTMLElement, done: (cause: HandoffCause) => void, options?: HandoffTimes & Pick<MountAppOptions, "loadingSelector">): void;
+
+### ./served-data#DataFault
+export interface DataFault {
+  readonly field: string;
+  readonly reason: string;
+}
+
+### ./served-data#DataReader
+export type DataReader = (text: string) => readonly DataFault[];
+
+### ./served-data#FileFault
+export interface FileFault extends DataFault {
+  readonly file: string;
+}
+
+### ./served-data#NEW_FIELD_ORDER
+export declare const NEW_FIELD_ORDER: string;
+
+### ./served-data#Overlay
+export interface Overlay {
+  readonly take: readonly string[];
+  readonly lines: readonly string[];
+  readonly faults: readonly string[];
+}
+
+### ./served-data#RecordTime
+export interface RecordTime {
+  readonly date: string;
+  readonly run: number;
+}
+
+### ./served-data#SERVED_DATA_METRIC
+export declare const SERVED_DATA_METRIC = "site.served_data.files";
+
+### ./served-data#ServedDataLogger
+export interface ServedDataLogger {
+  emit(record: {
+    severityNumber?: number;
+    severityText?: string;
+    body?: string;
+    attributes?: SignalAttributes;
+  }): void;
+}
+
+### ./served-data#ServedDataMeter
+export interface ServedDataMeter {
+  createCounter(name: string, options?: {
+    description?: string;
+    unit?: string;
+  }): {
+    add(value: number, attributes?: SignalAttributes): void;
+  };
+}
+
+### ./served-data#ServedSet
+export interface ServedSet {
+  readonly files: number;
+  readonly faults: readonly FileFault[];
+}
+
+### ./served-data#ServedSetLinesOptions
+export interface ServedSetLinesOptions {
+  readonly replace?: (file: string) => string | undefined;
+}
+
+### ./served-data#isLater
+export declare function isLater(a: RecordTime, b: RecordTime): boolean;
+
+### ./served-data#jsonReader
+export declare function jsonReader(decoder: (value: unknown) => Result<unknown, DecodeError | readonly DecodeError[]>): DataReader;
+
+### ./served-data#originTime
+export declare function originTime(text: string): RecordTime | undefined;
+
+### ./served-data#overlayFolder
+export declare function overlayFolder(branchFolder: string, dataFolder: string, timeOf?: (text: string, file: string) => RecordTime | undefined): Overlay;
+
+### ./served-data#overlayOf
+export declare function overlayOf(branch: ReadonlyMap<string, string>, main: ReadonlyMap<string, string>, timeOf?: (text: string, file: string) => RecordTime | undefined): Overlay;
+
+### ./served-data#readDataFolder
+export declare function readDataFolder(folder: string): Map<string, string>;
+
+### ./served-data#readServedSet
+export declare function readServedSet(files: ReadonlyMap<string, string>, readers: Readonly<Record<string, DataReader>>): ServedSet;
+
+### ./served-data#servedSetLines
+export declare function servedSetLines(set: ServedSet, options?: ServedSetLinesOptions): string[];
+
+### ./served-data#servedSetTelemetry
+export declare function servedSetTelemetry(telemetry: {
+  readonly logger: ServedDataLogger;
+  readonly meter: ServedDataMeter;
+}): (set: ServedSet) => void;
+
+### ./served-data#throwingReader
+export declare function throwingReader(parse: (text: string) => unknown): DataReader;
 
 ### ./vite#RehypeNode
 export interface RehypeNode {

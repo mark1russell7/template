@@ -983,6 +983,26 @@ The command `site-pages check --out <dir> --offline` is the gate of the offline 
 
 The option `--offline` needs `--out`, because the check stops the server of the folder to cut the network.
 
+## The served data of a site
+
+Some sites keep measured data on a data branch. The Pages build puts those files on the committed files. A test reads only the committed copy, so a page can get a file that its reader does not accept. The entry `@mark1russell7/site-pages/served-data` finds that in the build, before the deploy.
+
+```ts
+import { overlayFolder, readDataFolder, readServedSet, servedSetLines, throwingReader } from "@mark1russell7/site-pages/served-data";
+
+// parseTimes is the parser that the page uses.
+const overlay = overlayFolder("data-branch/data", "public/data");
+const served = readServedSet(readDataFolder("public/data"), { "times.json": throwingReader(parseTimes) });
+process.stdout.write([...overlay.lines, ...overlay.faults, ...servedSetLines(served), ""].join("\n"));
+if (overlay.faults.length + served.faults.length > 0) process.exitCode = 1;
+```
+
+- `overlayFolder` copies a file of the data branch only when its record is later than the committed record. A tie keeps the committed file. The time comes from the list `origin` of the file: `[{ "date": "2026-11-05", "run": 123 }]`. For another form, give a function `timeOf`. When a file has no time that reads, the function copies nothing and gives a fault.
+- `readServedSet` reads each file through its reader. A file that is missing and a file with no reader are faults too. Use the same parser as the page, because a second parser can accept a file that the page does not.
+- `jsonReader` makes a reader from a decoder or a schema check of `@mark1russell7/optional`. `throwingReader` makes a reader from a parser that throws. When the error has a list `faults` of fields and reasons, each one is a fault.
+- `servedSetLines` gives one line for the faults of one form, with their count. After a fault, the last line tells the order of the steps for a new field.
+- `servedSetTelemetry` writes one error record for each fault, and the metric `site.served_data.files` with the result `read` or `fault`. Give it the logger and the meter of `@mark1russell7/otel-ts`.
+
 ## The static files of a docs site
 
 The root entry also has the build tools of a docs site with a React app. They make a static HTML file for each route at build time. Search engines and link previews then read each page with no JavaScript.

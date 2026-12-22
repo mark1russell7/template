@@ -37,6 +37,7 @@
     "./react": "./src/react/index.ts",
     "./probe": "./src/probe.ts",
     "./mdx": "./src/mdx/index.ts",
+    "./served-data": "./src/served-data/index.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
@@ -105,6 +106,11 @@
         "types": "./build/mdx/index.d.ts",
         "import": "./build/mdx/index.js",
         "default": "./build/mdx/index.js"
+      },
+      "./served-data": {
+        "types": "./build/served-data/index.d.ts",
+        "import": "./build/served-data/index.js",
+        "default": "./build/served-data/index.js"
       },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",
