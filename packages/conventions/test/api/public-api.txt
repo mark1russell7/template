@@ -500,6 +500,7 @@ GlobalRule: ./select#GlobalRule
 INPUTS_MARK: ./select#INPUTS_MARK
 JobChoice: ./select#JobChoice
 JobRule: ./select#JobRule
+KnownPass: ./select#KnownPass
 LockfileChange: ./select#LockfileChange
 LockfileImporter: ./select#LockfileImporter
 PACKAGE_ENTRY_FIELDS: ./select#PACKAGE_ENTRY_FIELDS
@@ -510,6 +511,8 @@ PageRoute: ./select#PageRoute
 REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
 Readers: ./select#Readers
 References: ./select#References
+ResultLimits: ./select#ResultLimits
+ResultShadow: ./select#ResultShadow
 SCANS_MARK: ./select#SCANS_MARK
 SELECTION_FORMAT: ./select#SELECTION_FORMAT
 SHARED_JOBS: ./select#SHARED_JOBS
@@ -527,13 +530,18 @@ SelectionNoRead: ./select#SelectionNoRead
 SelectionRecord: ./select#SelectionRecord
 TEST_GLOBAL_FILES: ./select#TEST_GLOBAL_FILES
 TEST_INPUTS_FORMAT: ./select#TEST_INPUTS_FORMAT
+TEST_RESULTS_FORMAT: ./select#TEST_RESULTS_FORMAT
 TOOL_JOBS: ./select#TOOL_JOBS
 TestCause: ./select#TestCause
 TestChange: ./select#TestChange
 TestChoice: ./select#TestChoice
+TestEvent: ./select#TestEvent
 TestKey: ./select#TestKey
 TestKeyInput: ./select#TestKeyInput
+TestOutcome: ./select#TestOutcome
 TestPackage: ./select#TestPackage
+TestResult: ./select#TestResult
+TestResults: ./select#TestResults
 TestRules: ./select#TestRules
 TestSelectInput: ./select#TestSelectInput
 ToolFile: ./select#ToolFile
@@ -548,6 +556,8 @@ buildReferences: ./select#buildReferences
 changedLists: ./select#changedLists
 dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
+joinResults: ./select#joinResults
+knownPasses: ./select#knownPasses
 listsOf: ./select#listsOf
 literalsIn: ./select#literalsIn
 lockfileChange: ./select#lockfileChange
@@ -563,11 +573,17 @@ pageAddress: ./select#pageAddress
 pageLoads: ./select#pageLoads
 parseRoutes: ./select#parseRoutes
 parseTraced: ./select#parseTraced
+pruneResults: ./select#pruneResults
 readJobRules: ./select#readJobRules
+readResults: ./select#readResults
 readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
 readersOf: ./select#readersOf
 referencesOf: ./select#referencesOf
+resultShadow: ./select#resultShadow
+resultShadowSummary: ./select#resultShadowSummary
+resultsOfRun: ./select#resultsOfRun
+resultsText: ./select#resultsText
 runSelect: ./select#runSelect
 scanGlobs: ./select#scanGlobs
 scanPicks: ./select#scanPicks
@@ -2550,6 +2566,13 @@ export interface JobRule {
   readonly paths: readonly string[];
 }
 
+### ./select#KnownPass
+export interface KnownPass {
+  readonly path: string;
+  readonly key: string;
+  readonly pass: TestEvent;
+}
+
 ### ./select#LockfileChange
 export interface LockfileChange {
   readonly everything: string | null;
@@ -2602,6 +2625,21 @@ export interface References {
   readonly folders: ReadonlyMap<string, ReadonlySet<string>>;
   readonly addresses: ReadonlyMap<string, ReadonlySet<string>>;
   readonly through: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+### ./select#ResultLimits
+export interface ResultLimits {
+  readonly now: number;
+  readonly maxAgeMs: number;
+}
+
+### ./select#ResultShadow
+export interface ResultShadow {
+  readonly tests: number;
+  readonly known: number;
+  readonly ms: number;
+  readonly savedMs: number;
+  readonly misses: readonly KnownPass[];
 }
 
 ### ./select#SCANS_MARK
@@ -2736,6 +2774,9 @@ export declare const TEST_GLOBAL_FILES: readonly string[];
 ### ./select#TEST_INPUTS_FORMAT
 export declare const TEST_INPUTS_FORMAT = "test-inputs/1";
 
+### ./select#TEST_RESULTS_FORMAT
+export declare const TEST_RESULTS_FORMAT = "test-results/1";
+
 ### ./select#TOOL_JOBS
 export declare const TOOL_JOBS: ReadonlyMap<string, readonly string[]>;
 
@@ -2774,6 +2815,13 @@ export interface TestChoice {
   readonly scans: readonly ScanPick[];
 }
 
+### ./select#TestEvent
+export interface TestEvent {
+  readonly run: string;
+  readonly at: number;
+  readonly ms: number;
+}
+
 ### ./select#TestKey
 export interface TestKey {
   readonly path: string;
@@ -2791,11 +2839,29 @@ export interface TestKeyInput extends Pick<TestSelectInput, "paths" | "texts" | 
   readonly env: Readonly<Record<string, string>>;
 }
 
+### ./select#TestOutcome
+export interface TestOutcome {
+  readonly path: string;
+  readonly passed: boolean;
+  readonly ms: number;
+}
+
 ### ./select#TestPackage
 export interface TestPackage {
   readonly folder: string;
   readonly name: string;
 }
+
+### ./select#TestResult
+export interface TestResult {
+  readonly key: string;
+  readonly path: string;
+  readonly pass?: TestEvent;
+  readonly fail?: TestEvent;
+}
+
+### ./select#TestResults
+export type TestResults = ReadonlyMap<string, TestResult>;
 
 ### ./select#TestRules
 export interface TestRules {
@@ -2870,6 +2936,12 @@ export declare function dependencyOnly(path: string, base: string | undefined, h
 ### ./select#globTest
 export declare function globTest(globs: readonly string[]): (path: string) => boolean;
 
+### ./select#joinResults
+export declare function joinResults(stores: Iterable<TestResults>): TestResults;
+
+### ./select#knownPasses
+export declare function knownPasses(keys: readonly TestKey[], store: TestResults, limits: ResultLimits): KnownPass[];
+
 ### ./select#listsOf
 export declare function listsOf(folders: Iterable<string>, paths: readonly string[]): [folder: string, names: string[]][];
 
@@ -2918,8 +2990,16 @@ export declare function parseRoutes(lines: readonly string[]): PageRoute[];
 ### ./select#parseTraced
 export declare function parseTraced(records: Iterable<string>): Map<string, TracedInputs>;
 
+### ./select#pruneResults
+export declare function pruneResults(store: TestResults, limits: ResultLimits & {
+  readonly maxCount: number;
+}): TestResults;
+
 ### ./select#readJobRules
 export declare function readJobRules(text: string): JobRule[];
+
+### ./select#readResults
+export declare function readResults(text: string): TestResults;
 
 ### ./select#readTraced
 export declare function readTraced(folder: string): Map<string, TracedInputs>;
@@ -2932,6 +3012,21 @@ export declare function readersOf(path: string, refs: References): Readers;
 
 ### ./select#referencesOf
 export declare function referencesOf(input: Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules">): References;
+
+### ./select#resultShadow
+export declare function resultShadow(keys: readonly TestKey[], store: TestResults, outcomes: Iterable<TestOutcome>, limits: ResultLimits): ResultShadow;
+
+### ./select#resultShadowSummary
+export declare function resultShadowSummary(shadow: ResultShadow): string[];
+
+### ./select#resultsOfRun
+export declare function resultsOfRun(run: {
+  readonly run: string;
+  readonly at: number;
+}, keys: readonly TestKey[], outcomes: Iterable<TestOutcome>): TestResults;
+
+### ./select#resultsText
+export declare function resultsText(store: TestResults): string;
 
 ### ./select#runSelect
 export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
