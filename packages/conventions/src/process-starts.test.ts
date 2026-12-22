@@ -2,10 +2,7 @@
 // one, and each process start leaks kernel memory on Windows. The rules version-title and unreleased-change read all the
 // commits and all the packages of a change with a fixed count of git starts: the count for 20 commits and for 10
 // packages is the count for 1.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { countProcessStarts, startsIn } from "@mark1russell7/rigor-testkit/process-starts";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseCatFileBatch, runChecks, type RegistryAnswer } from "./index.ts";
@@ -13,25 +10,13 @@ import { unreleasedChangeRule } from "./rules/unreleased-change.ts";
 import { versionTitle } from "./rules/version-title.ts";
 
 const counts = countProcessStarts();
-const temp = mkdtempSync(join(tmpdir(), "conventions-starts-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
-
-/** This function starts git in `root`, and gives its output. */
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout.trim();
-}
+const repos = gitFixtures("conventions-starts-");
+afterAll(() => repos.remove());
 
 /** This function writes each file and commits the change with the title. */
 function commit(root: string, title: string, files: Record<string, unknown>): void {
-  for (const [file, value] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), `${JSON.stringify(value, null, 2)}\n`);
-  }
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", title);
+  repos.write(root, files);
+  repos.commitAll(root, title);
 }
 
 /** The manifests of `packages` packages, each at `version`. */
@@ -48,12 +33,9 @@ const lookup = (names: readonly string[]): ReadonlyMap<string, RegistryAnswer> =
  * change by the two rules.
  */
 function startsOfCheck(commits: number, packages: number): number {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  git(root, "init", "-q", "-b", "main");
-  writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
-  commit(root, "first", { "package.json": { name: "root", private: true }, ...manifests(packages, "0.1.0") });
-  const base = git(root, "rev-parse", "HEAD");
+  const root = repos.folder();
+  commit(root, "first", { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "package.json": { name: "root", private: true }, ...manifests(packages, "0.1.0") });
+  const base = repos.commitOf(root);
   for (let index = 1; index <= commits; index++) commit(root, `feat: change ${String(index)} (0.1.${String(index)}) (#${String(index)})`, manifests(packages, `0.1.${String(index)}`));
   counts.clear();
   const result = runChecks({ root, base, env: {}, only: ["version-title", "unreleased-change"], rules: [versionTitle, unreleasedChangeRule(lookup)] });

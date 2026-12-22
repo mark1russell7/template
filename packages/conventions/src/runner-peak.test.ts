@@ -1,30 +1,21 @@
 // The rule runner-peak, its query of the peak jobs, and the reader of expressions that it uses.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { calledJobs, giveWaySlots, layeredPeak, matrixPeak, needsPeak, repositoryPeak, runnerPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
 import { evaluateExpression, groupParts, mayRun } from "./workflow-expression.ts";
 import { parseWorkflow } from "./workflow.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-peak-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-peak-");
+afterAll(() => repos.remove());
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 
@@ -490,7 +481,7 @@ describe("runner-peak", () => {
     expect(breaks({})).toBe(1);
     expect(breaks({ GITHUB_REPOSITORY: "o/other" })).toBe(0);
     expect(breaks({ GITHUB_REPOSITORY: "o/template" })).toBe(1);
-    expect(spawnSync("git", ["remote", "add", "origin", "git@github.com:o/other.git"], { cwd: root }).status).toBe(0);
+    repos.git(root, "remote", "add", "origin", "git@github.com:o/other.git");
     expect(breaks({})).toBe(0);
     expect(breaks({ GITHUB_REPOSITORY: "o/template" })).toBe(1);
   });

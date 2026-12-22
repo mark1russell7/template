@@ -6,410 +6,414 @@
 
 ## . (build/index.d.ts): names
 
-ACTIONS_COMMIT: build/index.d.ts#ACTIONS_COMMIT
-type Advisory: build/index.d.ts#Advisory
-type AllowedHit: build/index.d.ts#AllowedHit
-type AuditSource: build/index.d.ts#AuditSource
-type Break: build/index.d.ts#Break
-CONSOLE_LAST_DAY: build/index.d.ts#CONSOLE_LAST_DAY
-type CheckOptions: build/index.d.ts#CheckOptions
-type CheckResult: build/index.d.ts#CheckResult
-type CliIo: build/index.d.ts#CliIo
-type ConsoleGate: build/index.d.ts#ConsoleGate
-type ConsoleKind: build/index.d.ts#ConsoleKind
-type ConventionsConfig: build/index.d.ts#ConventionsConfig
-DEFAULT_ALLOWED: build/index.d.ts#DEFAULT_ALLOWED
-DEPENDENCY_FIELDS: build/index.d.ts#DEPENDENCY_FIELDS
-type Edit: build/index.d.ts#Edit
-type EventClass: build/index.d.ts#EventClass
-type ExpressionValue: build/index.d.ts#ExpressionValue
-FILTER_KEYS: build/index.d.ts#FILTER_KEYS
-type FixResult: build/index.d.ts#FixResult
-GITHUB_YAML: build/index.d.ts#GITHUB_YAML
-HOMES: build/index.d.ts#HOMES
-HOME_EXPORTS: build/index.d.ts#HOME_EXPORTS
-HOME_PATTERNS: build/index.d.ts#HOME_PATTERNS
-HOME_SHAPES: build/index.d.ts#HOME_SHAPES
-HOME_TIMEOUT_MS: build/index.d.ts#HOME_TIMEOUT_MS
-HOOK_MARKER: build/index.d.ts#HOOK_MARKER
-type HiddenFailure: build/index.d.ts#HiddenFailure
-type Home: build/index.d.ts#Home
-type HomeAnswer: build/index.d.ts#HomeAnswer
-type HomeFetch: build/index.d.ts#HomeFetch
-type HomeModule: build/index.d.ts#HomeModule
-type HomeShape: build/index.d.ts#HomeShape
-type HomeState: build/index.d.ts#HomeState
-type HookOptions: build/index.d.ts#HookOptions
-IGNORE_AFTER: build/index.d.ts#IGNORE_AFTER
-JOB_LIMIT_FLOOR_MINUTES: build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
-type JobPeak: build/index.d.ts#JobPeak
-KNOWN_OPTION: build/index.d.ts#KNOWN_OPTION
-type KeyLines: build/index.d.ts#KeyLines
-type KnownPackage: build/index.d.ts#KnownPackage
-LICENSE_TEXTS: build/index.d.ts#LICENSE_TEXTS
-type LinePlace: build/index.d.ts#LinePlace
-MAP_RULE: build/index.d.ts#MAP_RULE
-MATRIX_EXPAND_MAX: build/index.d.ts#MATRIX_EXPAND_MAX
-MAX_NOTES: build/index.d.ts#MAX_NOTES
-type Manifest: build/index.d.ts#Manifest
-type Minor: build/index.d.ts#Minor
-type ModuleUse: build/index.d.ts#ModuleUse
-NOT_SOURCE: build/index.d.ts#NOT_SOURCE
-NO_READ_LINE: build/index.d.ts#NO_READ_LINE
-NPM_REGISTRY: build/index.d.ts#NPM_REGISTRY
-type NameHit: build/index.d.ts#NameHit
-type NameRule: build/index.d.ts#NameRule
-type NpmDrift: build/index.d.ts#NpmDrift
-type NpmDriftKind: build/index.d.ts#NpmDriftKind
-type NpmPresence: build/index.d.ts#NpmPresence
-OTEL_HOME: build/index.d.ts#OTEL_HOME
-OTEL_REGISTRARS: build/index.d.ts#OTEL_REGISTRARS
-OWNERS: build/owners.d.ts#OWNERS
-type OptionSpec: build/index.d.ts#OptionSpec
-type OptionValue: build/index.d.ts#OptionValue
-type Options: build/index.d.ts#Options
-type Owner: build/owners.d.ts#Owner
-PAGES_WORKFLOWS: build/index.d.ts#PAGES_WORKFLOWS
-PNPM_YAML: build/index.d.ts#PNPM_YAML
-PORT_SHAPES: build/index.d.ts#PORT_SHAPES
-PRE_PUSH_HOOK: build/index.d.ts#PRE_PUSH_HOOK
-PRIVATE_NAMES_FILE_CONFIG: build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
-PRIVATE_NAMES_FILE_VARIABLE: build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
-PRIVATE_NAME_LIST: build/index.d.ts#PRIVATE_NAME_LIST
-PRIVATE_PATTERNS_VARIABLE: build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
-PROPAGATION_ENTRY: build/index.d.ts#PROPAGATION_ENTRY
-type PackageInfo: build/index.d.ts#PackageInfo
-type PagesCall: build/index.d.ts#PagesCall
-type ParsedConcurrency: build/index.d.ts#ParsedConcurrency
-type ParsedJob: build/index.d.ts#ParsedJob
-type ParsedStep: build/index.d.ts#ParsedStep
-type ParsedWorkflow: build/index.d.ts#ParsedWorkflow
-type PathFilter: build/index.d.ts#PathFilter
-type PeakOptions: build/index.d.ts#PeakOptions
-type PortHit: build/index.d.ts#PortHit
-type PrePushArgs: build/index.d.ts#PrePushArgs
-type PrePushOptions: build/index.d.ts#PrePushOptions
-type PrivateNameList: build/index.d.ts#PrivateNameList
-PrivateNameListError: build/index.d.ts#PrivateNameListError
-type PrivatePattern: build/index.d.ts#PrivatePattern
-type PrivateSources: build/index.d.ts#PrivateSources
-REAL_COMPARE: build/index.d.ts#REAL_COMPARE
-RETIRED_FILES: build/index.d.ts#RETIRED_FILES
-RULES: build/index.d.ts#RULES
-RULE_WARN_DAYS: build/index.d.ts#RULE_WARN_DAYS
-type RawLoop: build/index.d.ts#RawLoop
-type RawLoopKind: build/index.d.ts#RawLoopKind
-type RegistryAnswer: build/index.d.ts#RegistryAnswer
-type RegistryLookup: build/index.d.ts#RegistryLookup
-type RepoRef: build/owners.d.ts#RepoRef
-type RetiredFile: build/index.d.ts#RetiredFile
-type Rule: build/index.d.ts#Rule
-type RuleConfig: build/index.d.ts#RuleConfig
-type RuleContext: build/index.d.ts#RuleContext
-type RuleOutcome: build/index.d.ts#RuleOutcome
-type RuleResult: build/index.d.ts#RuleResult
-type RuleState: build/index.d.ts#RuleState
-type RunPart: build/index.d.ts#RunPart
-SECURITY_FILE: build/index.d.ts#SECURITY_FILE
-SECURITY_SCAN_COMMIT: build/index.d.ts#SECURITY_SCAN_COMMIT
-SECURITY_SCAN_INPUTS: build/index.d.ts#SECURITY_SCAN_INPUTS
-SECURITY_TIMEOUT_MINUTES: build/index.d.ts#SECURITY_TIMEOUT_MINUTES
-SERVICE_PACKAGE: build/index.d.ts#SERVICE_PACKAGE
-SHARED_ACTIONS: build/index.d.ts#SHARED_ACTIONS
-SHARED_CI: build/index.d.ts#SHARED_CI
-SHARED_WORKFLOWS: build/index.d.ts#SHARED_WORKFLOWS
-SHIPPED_FIELDS: build/index.d.ts#SHIPPED_FIELDS
-STRICT_OPTIONS: build/index.d.ts#STRICT_OPTIONS
-SUMMARY_GATES: build/index.d.ts#SUMMARY_GATES
-type SecurityCaller: build/index.d.ts#SecurityCaller
-type SummaryJob: build/index.d.ts#SummaryJob
-TELEMETRY_ENTRY: build/index.d.ts#TELEMETRY_ENTRY
-TEMPLATE_CALLED: build/index.d.ts#TEMPLATE_CALLED
-TRAIN_SCOPES: build/index.d.ts#TRAIN_SCOPES
-type TextBreakOptions: build/index.d.ts#TextBreakOptions
-type TriggerFilters: build/index.d.ts#TriggerFilters
-UNKNOWN_MATRIX_JOBS: build/index.d.ts#UNKNOWN_MATRIX_JOBS
-UNSHIPPED_FILES: build/index.d.ts#UNSHIPPED_FILES
-USAGE: build/index.d.ts#USAGE
-type Workflow: build/index.d.ts#Workflow
-type WorkflowInput: build/index.d.ts#WorkflowInput
-type WorkflowJob: build/index.d.ts#WorkflowJob
-type WorkflowPeak: build/index.d.ts#WorkflowPeak
-type WorkflowPermissions: build/index.d.ts#WorkflowPermissions
-type WorkflowStep: build/index.d.ts#WorkflowStep
-type YamlFault: build/index.d.ts#YamlFault
-addReleaseMode: build/index.d.ts#addReleaseMode
-addSummaryJob: build/index.d.ts#addSummaryJob
-annotations: build/index.d.ts#annotations
-apiReportScript: build/index.d.ts#apiReportScript
-appE2e: build/index.d.ts#appE2e
-applyKnown: build/index.d.ts#applyKnown
-authorOf: build/index.d.ts#authorOf
-blockHash: build/index.d.ts#blockHash
-callPermissions: build/index.d.ts#callPermissions
-callPermissionsRule: build/index.d.ts#callPermissionsRule
-calledJobs: build/index.d.ts#calledJobs
-callsReleaseBuild: build/index.d.ts#callsReleaseBuild
-callsSharedCi: build/index.d.ts#callsSharedCi
-changelogSection: build/index.d.ts#changelogSection
-cleanPath: build/index.d.ts#cleanPath
-codePackages: build/index.d.ts#codePackages
-configsOfScript: build/index.d.ts#configsOfScript
-consoleBreaks: build/index.d.ts#consoleBreaks
-consoleGate: build/index.d.ts#consoleGate
-consoleKind: build/index.d.ts#consoleKind
-containedHome: build/index.d.ts#containedHome
-contextGated: build/index.d.ts#contextGated
-convertGate: build/index.d.ts#convertGate
-coverageProvider: build/index.d.ts#coverageProvider
-createContext: build/index.d.ts#createContext
-cuePreset: build/index.d.ts#cuePreset
-declaredName: build/index.d.ts#declaredName
-declaresProcedures: build/index.d.ts#declaresProcedures
-defaultOptions: build/index.d.ts#defaultOptions
-dependencySpecifiers: build/index.d.ts#dependencySpecifiers
-evaluateExpression: build/index.d.ts#evaluateExpression
-eventClass: build/index.d.ts#eventClass
-exportsRequire: build/index.d.ts#exportsRequire
-filteredInstall: build/index.d.ts#filteredInstall
-findHomes: build/index.d.ts#findHomes
-firstNameMatch: build/index.d.ts#firstNameMatch
-followHashRule: build/index.d.ts#followHashRule
-formatResult: build/index.d.ts#formatResult
-gateAfterCancel: build/index.d.ts#gateAfterCancel
-gateTrigger: build/index.d.ts#gateTrigger
-gitPinOnNpm: build/index.d.ts#gitPinOnNpm
-githubFetch: build/index.d.ts#githubFetch
-giveWaySlots: build/index.d.ts#giveWaySlots
-globFolders: build/workspace.chunk.d.ts#globFolders
-globToRegExp: build/workspace.chunk.d.ts#globToRegExp
-groupParts: build/index.d.ts#groupParts
-hasFile: build/index.d.ts#hasFile
-hasImportMetaMain: build/index.d.ts#hasImportMetaMain
-hasReleaseMode: build/index.d.ts#hasReleaseMode
-hasSummaryJob: build/index.d.ts#hasSummaryJob
-hasTests: build/index.d.ts#hasTests
-hashReadBreaks: build/index.d.ts#hashReadBreaks
-hiddenFailures: build/index.d.ts#hiddenFailures
-homeModule: build/index.d.ts#homeModule
-homePackage: build/index.d.ts#homePackage
-homeShape: build/index.d.ts#homeShape
-homeShapesOf: build/index.d.ts#homeShapesOf
-importsPropagationEntry: build/index.d.ts#importsPropagationEntry
-importsTelemetryEntry: build/index.d.ts#importsTelemetryEntry
-inFolder: build/index.d.ts#inFolder
-installHook: build/index.d.ts#installHook
-invalidPatternBreaks: build/index.d.ts#invalidPatternBreaks
-isAllowedHit: build/index.d.ts#isAllowedHit
-isCliFile: build/index.d.ts#isCliFile
-isCommonUse: build/index.d.ts#isCommonUse
-isConsoleSource: build/index.d.ts#isConsoleSource
-isGitSpecifier: build/index.d.ts#isGitSpecifier
-isPinned: build/index.d.ts#isPinned
-isSecurityGate: build/index.d.ts#isSecurityGate
-isServerPackage: build/index.d.ts#isServerPackage
-isSourcePath: build/index.d.ts#isSourcePath
-isWorkspaceFolder: build/workspace.chunk.d.ts#isWorkspaceFolder
-jobFails: build/index.d.ts#jobFails
-jobLimitFloor: build/index.d.ts#jobLimitFloor
-keyLine: build/index.d.ts#keyLine
-libraryMutated: build/index.d.ts#libraryMutated
-licenseFile: build/index.d.ts#licenseFile
-licenseFileOf: build/index.d.ts#licenseFileOf
-lineNameHit: build/index.d.ts#lineNameHit
-lineNameHits: build/index.d.ts#lineNameHits
-lineOf: build/index.d.ts#lineOf
-listRules: build/index.d.ts#listRules
-lockedVersions: build/index.d.ts#lockedVersions
-mainCheck: build/index.d.ts#mainCheck
-mapMarkdown: build/index.d.ts#mapMarkdown
-mapText: build/index.d.ts#mapText
-maskText: build/index.d.ts#maskText
-matchesAny: build/index.d.ts#matchesAny
-matrixPeak: build/index.d.ts#matrixPeak
-mayRun: build/index.d.ts#mayRun
-mergeHomes: build/index.d.ts#mergeHomes
-mergePrivateNames: build/index.d.ts#mergePrivateNames
-messageOf: build/index.d.ts#messageOf
-minorOf: build/index.d.ts#minorOf
-mitText: build/index.d.ts#mitText
-moduleMessage: build/index.d.ts#moduleMessage
-moduleUses: build/index.d.ts#moduleUses
-modulesOf: build/index.d.ts#modulesOf
-nameMatches: build/index.d.ts#nameMatches
-namedVersions: build/index.d.ts#namedVersions
-noBuildOutput: build/index.d.ts#noBuildOutput
-noConsole: build/index.d.ts#noConsole
-noLocalPaths: build/index.d.ts#noLocalPaths
-noRawLoop: build/index.d.ts#noRawLoop
-npmDrift: build/index.d.ts#npmDrift
-npmLookup: build/index.d.ts#npmLookup
-npmNames: build/index.d.ts#npmNames
-npmPackagesOf: build/index.d.ts#npmPackagesOf
-npmUrl: build/index.d.ts#npmUrl
-otelOneContext: build/index.d.ts#otelOneContext
-otelRegistrations: build/index.d.ts#otelRegistrations
-ownerOf: build/owners.d.ts#ownerOf
-ownersOf: build/owners.d.ts#ownersOf
-packNoBuildinfo: build/index.d.ts#packNoBuildinfo
-packageFolders: build/workspace.chunk.d.ts#packageFolders
-packageKey: build/index.d.ts#packageKey
-packageTested: build/index.d.ts#packageTested
-pagesAfterRelease: build/index.d.ts#pagesAfterRelease
-pagesCalls: build/index.d.ts#pagesCalls
-pagesSite: build/index.d.ts#pagesSite
-parseAdvisory: build/index.d.ts#parseAdvisory
-parseCatFileBatch: build/index.d.ts#parseCatFileBatch
-parseConfig: build/index.d.ts#parseConfig
-parseJsonc: build/index.d.ts#parseJsonc
-parseKnown: build/index.d.ts#parseKnown
-parsePrePushArgs: build/index.d.ts#parsePrePushArgs
-parsePrivateNames: build/index.d.ts#parsePrivateNames
-parseRuleConfig: build/index.d.ts#parseRuleConfig
-parseWorkflow: build/index.d.ts#parseWorkflow
-parseWorkspaceGlobs: build/workspace.chunk.d.ts#parseWorkspaceGlobs
-pathNameHit: build/index.d.ts#pathNameHit
-pathsOf: build/index.d.ts#pathsOf
-pinWorkflow: build/index.d.ts#pinWorkflow
-pinnedGitDeps: build/index.d.ts#pinnedGitDeps
-pipeFails: build/index.d.ts#pipeFails
-playwrightInstall: build/index.d.ts#playwrightInstall
-pnpmInstall: build/index.d.ts#pnpmInstall
-pnpmYamlParses: build/index.d.ts#pnpmYamlParses
-portHits: build/index.d.ts#portHits
-prPathFilters: build/index.d.ts#prPathFilters
-prePush: build/index.d.ts#prePush
-privateNamesFile: build/index.d.ts#privateNamesFile
-privateNamesFiles: build/index.d.ts#privateNamesFiles
-privatePatterns: build/index.d.ts#privatePatterns
-privateTextBreaks: build/index.d.ts#privateTextBreaks
-publishTextSafe: build/index.d.ts#publishTextSafe
-publishedMinor: build/index.d.ts#publishedMinor
-publishedMinorRule: build/index.d.ts#publishedMinorRule
-pushMainOnly: build/index.d.ts#pushMainOnly
-rawLoopBreaks: build/index.d.ts#rawLoopBreaks
-rawLoops: build/index.d.ts#rawLoops
-reachOf: build/index.d.ts#reachOf
-readAction: build/index.d.ts#readAction
-readConfig: build/index.d.ts#readConfig
-readJsonc: build/index.d.ts#readJsonc
-readOverlay: build/index.d.ts#readOverlay
-readWorkflow: build/index.d.ts#readWorkflow
-releaseFiles: build/index.d.ts#releaseFiles
-releaseModeRule: build/index.d.ts#releaseModeRule
-releaseNotes: build/index.d.ts#releaseNotes
-replaceLine: build/index.d.ts#replaceLine
-repoKeyer: build/owners.d.ts#repoKeyer
-repoOf: build/index.d.ts#repoOf
-reposOf: build/index.d.ts#reposOf
-repositoryIsPublic: build/index.d.ts#repositoryIsPublic
-repositoryOfRemote: build/index.d.ts#repositoryOfRemote
-repositoryPeak: build/index.d.ts#repositoryPeak
-requiredScripts: build/index.d.ts#requiredScripts
-retiredFile: build/index.d.ts#retiredFile
-retiredFiles: build/index.d.ts#retiredFiles
-roadmapOfLine: build/index.d.ts#roadmapOfLine
-roadmapParses: build/index.d.ts#roadmapParses
-runCalls: build/index.d.ts#runCalls
-runChecks: build/index.d.ts#runChecks
-runCli: build/index.d.ts#runCli
-runFix: build/index.d.ts#runFix
-runGit: build/index.d.ts#runGit
-runGitShow: build/index.d.ts#runGitShow
-runPrePushArgs: build/index.d.ts#runPrePushArgs
-runnerBudget: build/index.d.ts#runnerBudget
-runnerPeak: build/index.d.ts#runnerPeak
-runsAtOnce: build/index.d.ts#runsAtOnce
-scheduleMinute: build/index.d.ts#scheduleMinute
-scriptsOf: build/index.d.ts#scriptsOf
-securityCallers: build/index.d.ts#securityCallers
-securityGate: build/index.d.ts#securityGate
-securityOneJob: build/index.d.ts#securityOneJob
-securityWorkflow: build/index.d.ts#securityWorkflow
-serviceOtel: build/index.d.ts#serviceOtel
-serviceRunMain: build/index.d.ts#serviceRunMain
-setVersions: build/index.d.ts#setVersions
-setupCue: build/index.d.ts#setupCue
-setupPnpm: build/index.d.ts#setupPnpm
-shapeMessage: build/index.d.ts#shapeMessage
-shapesOfSource: build/index.d.ts#shapesOfSource
-sharedCi: build/index.d.ts#sharedCi
-sharedDocsRule: build/index.d.ts#sharedDocsRule
-sharedNames: build/owners.d.ts#sharedNames
-showFiles: build/index.d.ts#showFiles
-signaturesOf: build/index.d.ts#signaturesOf
-siteCheckInCi: build/index.d.ts#siteCheckInCi
-skippableJobs: build/index.d.ts#skippableJobs
-sourceMain: build/index.d.ts#sourceMain
-spansOf: build/index.d.ts#spansOf
-specifiersOf: build/index.d.ts#specifiersOf
-startsOnPullRequest: build/index.d.ts#startsOnPullRequest
-startsTests: build/index.d.ts#startsTests
-summaryJob: build/index.d.ts#summaryJob
-summaryJobRule: build/index.d.ts#summaryJobRule
-summaryMarkdown: build/index.d.ts#summaryMarkdown
-summaryName: build/index.d.ts#summaryName
-swallowsTests: build/index.d.ts#swallowsTests
-tagName: build/index.d.ts#tagName
-telemetryTested: build/index.d.ts#telemetryTested
-testPortBreaks: build/index.d.ts#testPortBreaks
-testPorts: build/index.d.ts#testPorts
-testsRequired: build/index.d.ts#testsRequired
-trustPolicy: build/index.d.ts#trustPolicy
-tsconfigTest: build/index.d.ts#tsconfigTest
-typedFiles: build/index.d.ts#typedFiles
-typedScripts: build/index.d.ts#typedScripts
-unreleasedChange: build/index.d.ts#unreleasedChange
-unreleasedChangeRule: build/index.d.ts#unreleasedChangeRule
-versionTitle: build/index.d.ts#versionTitle
-withOneJob: build/index.d.ts#withOneJob
-workflowParses: build/index.d.ts#workflowParses
-workflowPeaks: build/index.d.ts#workflowPeaks
-workspaceGlobs: build/workspace.chunk.d.ts#workspaceGlobs
-workspaceProtocol: build/index.d.ts#workspaceProtocol
-yamlFaults: build/index.d.ts#yamlFaults
+ACTIONS_COMMIT: .#ACTIONS_COMMIT
+type Advisory: .#Advisory
+type AllowedHit: .#AllowedHit
+type AuditSource: .#AuditSource
+type Break: .#Break
+CONSOLE_LAST_DAY: .#CONSOLE_LAST_DAY
+type CheckOptions: .#CheckOptions
+type CheckResult: .#CheckResult
+type CliIo: .#CliIo
+type ConsoleGate: .#ConsoleGate
+type ConsoleKind: .#ConsoleKind
+type ConventionsConfig: .#ConventionsConfig
+DEFAULT_ALLOWED: .#DEFAULT_ALLOWED
+DEPENDENCY_FIELDS: .#DEPENDENCY_FIELDS
+type Edit: .#Edit
+type EventClass: .#EventClass
+type ExpressionValue: .#ExpressionValue
+FILTER_KEYS: .#FILTER_KEYS
+type FixResult: .#FixResult
+GITHUB_YAML: .#GITHUB_YAML
+HOMES: .#HOMES
+HOME_EXPORTS: .#HOME_EXPORTS
+HOME_PATTERNS: .#HOME_PATTERNS
+HOME_SHAPES: .#HOME_SHAPES
+HOME_TIMEOUT_MS: .#HOME_TIMEOUT_MS
+HOOK_MARKER: .#HOOK_MARKER
+type HiddenFailure: .#HiddenFailure
+type Home: .#Home
+type HomeAnswer: .#HomeAnswer
+type HomeFetch: .#HomeFetch
+type HomeModule: .#HomeModule
+type HomeShape: .#HomeShape
+type HomeState: .#HomeState
+type HookOptions: .#HookOptions
+IGNORE_AFTER: .#IGNORE_AFTER
+JOB_LIMIT_FLOOR_MINUTES: .#JOB_LIMIT_FLOOR_MINUTES
+type JobPeak: .#JobPeak
+KNOWN_OPTION: .#KNOWN_OPTION
+type KeyLines: .#KeyLines
+type KnownPackage: .#KnownPackage
+LICENSE_TEXTS: .#LICENSE_TEXTS
+type LinePlace: .#LinePlace
+MAP_RULE: .#MAP_RULE
+MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
+MAX_NOTES: .#MAX_NOTES
+type Manifest: .#Manifest
+type Minor: .#Minor
+type ModuleUse: .#ModuleUse
+NOT_SOURCE: .#NOT_SOURCE
+NO_READ_LINE: .#NO_READ_LINE
+NPM_REGISTRY: .#NPM_REGISTRY
+type NameHit: .#NameHit
+type NameRule: .#NameRule
+type NpmDrift: .#NpmDrift
+type NpmDriftKind: .#NpmDriftKind
+type NpmPresence: .#NpmPresence
+OTEL_HOME: .#OTEL_HOME
+OTEL_REGISTRARS: .#OTEL_REGISTRARS
+OWNERS: .#OWNERS
+type OptionSpec: .#OptionSpec
+type OptionValue: .#OptionValue
+type Options: .#Options
+type Owner: .#Owner
+PAGES_WORKFLOWS: .#PAGES_WORKFLOWS
+PNPM_YAML: .#PNPM_YAML
+PORT_SHAPES: .#PORT_SHAPES
+PRE_PUSH_HOOK: .#PRE_PUSH_HOOK
+PRIVATE_NAMES_FILE_CONFIG: .#PRIVATE_NAMES_FILE_CONFIG
+PRIVATE_NAMES_FILE_VARIABLE: .#PRIVATE_NAMES_FILE_VARIABLE
+PRIVATE_NAME_LIST: .#PRIVATE_NAME_LIST
+PRIVATE_PATTERNS_VARIABLE: .#PRIVATE_PATTERNS_VARIABLE
+PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
+type PackageInfo: .#PackageInfo
+type PagesCall: .#PagesCall
+type ParsedConcurrency: .#ParsedConcurrency
+type ParsedJob: .#ParsedJob
+type ParsedStep: .#ParsedStep
+type ParsedWorkflow: .#ParsedWorkflow
+type PathFilter: .#PathFilter
+type PathsOfCommit: .#PathsOfCommit
+type PeakOptions: .#PeakOptions
+type PortHit: .#PortHit
+type PrePushArgs: .#PrePushArgs
+type PrePushOptions: .#PrePushOptions
+type PrivateNameList: .#PrivateNameList
+PrivateNameListError: .#PrivateNameListError
+type PrivatePattern: .#PrivatePattern
+type PrivateSources: .#PrivateSources
+type ProseStep: .#ProseStep
+REAL_COMPARE: .#REAL_COMPARE
+RETIRED_FILES: .#RETIRED_FILES
+RULES: .#RULES
+RULE_WARN_DAYS: .#RULE_WARN_DAYS
+type RawLoop: .#RawLoop
+type RawLoopKind: .#RawLoopKind
+type RegistryAnswer: .#RegistryAnswer
+type RegistryLookup: .#RegistryLookup
+type RepoRef: .#RepoRef
+type RetiredFile: .#RetiredFile
+type Rule: .#Rule
+type RuleConfig: .#RuleConfig
+type RuleContext: .#RuleContext
+type RuleOutcome: .#RuleOutcome
+type RuleResult: .#RuleResult
+type RuleState: .#RuleState
+type RunPart: .#RunPart
+SECURITY_FILE: .#SECURITY_FILE
+SECURITY_SCAN_COMMIT: .#SECURITY_SCAN_COMMIT
+SECURITY_SCAN_INPUTS: .#SECURITY_SCAN_INPUTS
+SECURITY_TIMEOUT_MINUTES: .#SECURITY_TIMEOUT_MINUTES
+SERVICE_PACKAGE: .#SERVICE_PACKAGE
+SHARED_ACTIONS: .#SHARED_ACTIONS
+SHARED_CI: .#SHARED_CI
+SHARED_WORKFLOWS: .#SHARED_WORKFLOWS
+SHIPPED_FIELDS: .#SHIPPED_FIELDS
+STRICT_OPTIONS: .#STRICT_OPTIONS
+SUMMARY_GATES: .#SUMMARY_GATES
+type SecurityCaller: .#SecurityCaller
+type SummaryJob: .#SummaryJob
+TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
+TEMPLATE_CALLED: .#TEMPLATE_CALLED
+TRAIN_SCOPES: .#TRAIN_SCOPES
+type TextBreakOptions: .#TextBreakOptions
+type TipsOfPush: .#TipsOfPush
+type TriggerFilters: .#TriggerFilters
+UNKNOWN_MATRIX_JOBS: .#UNKNOWN_MATRIX_JOBS
+UNSHIPPED_FILES: .#UNSHIPPED_FILES
+USAGE: .#USAGE
+type Workflow: .#Workflow
+type WorkflowInput: .#WorkflowInput
+type WorkflowJob: .#WorkflowJob
+type WorkflowPeak: .#WorkflowPeak
+type WorkflowPermissions: .#WorkflowPermissions
+type WorkflowStep: .#WorkflowStep
+type YamlFault: .#YamlFault
+addReleaseMode: .#addReleaseMode
+addSummaryJob: .#addSummaryJob
+annotations: .#annotations
+apiReportScript: .#apiReportScript
+appE2e: .#appE2e
+applyKnown: .#applyKnown
+authorOf: .#authorOf
+blockHash: .#blockHash
+callPermissions: .#callPermissions
+callPermissionsRule: .#callPermissionsRule
+calledJobs: .#calledJobs
+callsReleaseBuild: .#callsReleaseBuild
+callsSharedCi: .#callsSharedCi
+changelogSection: .#changelogSection
+cleanPath: .#cleanPath
+codePackages: .#codePackages
+configsOfScript: .#configsOfScript
+consoleBreaks: .#consoleBreaks
+consoleGate: .#consoleGate
+consoleKind: .#consoleKind
+containedHome: .#containedHome
+contextGated: .#contextGated
+convertGate: .#convertGate
+coverageProvider: .#coverageProvider
+createContext: .#createContext
+cuePreset: .#cuePreset
+declaredName: .#declaredName
+declaresProcedures: .#declaresProcedures
+defaultOptions: .#defaultOptions
+dependencySpecifiers: .#dependencySpecifiers
+evaluateExpression: .#evaluateExpression
+eventClass: .#eventClass
+exportsRequire: .#exportsRequire
+filteredInstall: .#filteredInstall
+findHomes: .#findHomes
+firstNameMatch: .#firstNameMatch
+followHashRule: .#followHashRule
+formatResult: .#formatResult
+gateAfterCancel: .#gateAfterCancel
+gateTrigger: .#gateTrigger
+gitPinOnNpm: .#gitPinOnNpm
+githubFetch: .#githubFetch
+giveWaySlots: .#giveWaySlots
+globFolders: .#globFolders
+globToRegExp: .#globToRegExp
+groupParts: .#groupParts
+hasFile: .#hasFile
+hasImportMetaMain: .#hasImportMetaMain
+hasReleaseMode: .#hasReleaseMode
+hasSummaryJob: .#hasSummaryJob
+hasTests: .#hasTests
+hashReadBreaks: .#hashReadBreaks
+hiddenFailures: .#hiddenFailures
+homeModule: .#homeModule
+homePackage: .#homePackage
+homeShape: .#homeShape
+homeShapesOf: .#homeShapesOf
+importsPropagationEntry: .#importsPropagationEntry
+importsTelemetryEntry: .#importsTelemetryEntry
+inFolder: .#inFolder
+installHook: .#installHook
+invalidPatternBreaks: .#invalidPatternBreaks
+isAllowedHit: .#isAllowedHit
+isCliFile: .#isCliFile
+isCommonUse: .#isCommonUse
+isConsoleSource: .#isConsoleSource
+isGitSpecifier: .#isGitSpecifier
+isPinned: .#isPinned
+isSecurityGate: .#isSecurityGate
+isServerPackage: .#isServerPackage
+isSourcePath: .#isSourcePath
+isWorkspaceFolder: .#isWorkspaceFolder
+jobFails: .#jobFails
+jobLimitFloor: .#jobLimitFloor
+keyLine: .#keyLine
+libraryMutated: .#libraryMutated
+licenseFile: .#licenseFile
+licenseFileOf: .#licenseFileOf
+lineNameHit: .#lineNameHit
+lineNameHits: .#lineNameHits
+lineOf: .#lineOf
+listRules: .#listRules
+lockedVersions: .#lockedVersions
+mainCheck: .#mainCheck
+mapMarkdown: .#mapMarkdown
+mapText: .#mapText
+maskText: .#maskText
+matchesAny: .#matchesAny
+matrixPeak: .#matrixPeak
+mayRun: .#mayRun
+mergeHomes: .#mergeHomes
+mergePrivateNames: .#mergePrivateNames
+messageOf: .#messageOf
+minorOf: .#minorOf
+mitText: .#mitText
+moduleMessage: .#moduleMessage
+moduleUses: .#moduleUses
+modulesOf: .#modulesOf
+nameMatches: .#nameMatches
+namedVersions: .#namedVersions
+noBuildOutput: .#noBuildOutput
+noConsole: .#noConsole
+noLocalPaths: .#noLocalPaths
+noRawLoop: .#noRawLoop
+npmDrift: .#npmDrift
+npmLookup: .#npmLookup
+npmNames: .#npmNames
+npmPackagesOf: .#npmPackagesOf
+npmUrl: .#npmUrl
+otelOneContext: .#otelOneContext
+otelRegistrations: .#otelRegistrations
+ownerOf: .#ownerOf
+ownersOf: .#ownersOf
+packNoBuildinfo: .#packNoBuildinfo
+packageFolders: .#packageFolders
+packageKey: .#packageKey
+packageTested: .#packageTested
+pagesAfterRelease: .#pagesAfterRelease
+pagesCalls: .#pagesCalls
+pagesSite: .#pagesSite
+parseAdvisory: .#parseAdvisory
+parseCatFileBatch: .#parseCatFileBatch
+parseConfig: .#parseConfig
+parseJsonc: .#parseJsonc
+parseKnown: .#parseKnown
+parsePrePushArgs: .#parsePrePushArgs
+parsePrivateNames: .#parsePrivateNames
+parseRuleConfig: .#parseRuleConfig
+parseWorkflow: .#parseWorkflow
+parseWorkspaceGlobs: .#parseWorkspaceGlobs
+pathNameHit: .#pathNameHit
+pathsOf: .#pathsOf
+pinWorkflow: .#pinWorkflow
+pinnedGitDeps: .#pinnedGitDeps
+pipeFails: .#pipeFails
+playwrightInstall: .#playwrightInstall
+pnpmInstall: .#pnpmInstall
+pnpmYamlParses: .#pnpmYamlParses
+portHits: .#portHits
+prPathFilters: .#prPathFilters
+prePush: .#prePush
+privateNamesFile: .#privateNamesFile
+privateNamesFiles: .#privateNamesFiles
+privatePatterns: .#privatePatterns
+privateTextBreaks: .#privateTextBreaks
+publishTextSafe: .#publishTextSafe
+publishedMinor: .#publishedMinor
+publishedMinorRule: .#publishedMinorRule
+pushMainOnly: .#pushMainOnly
+rawLoopBreaks: .#rawLoopBreaks
+rawLoops: .#rawLoops
+reachOf: .#reachOf
+readAction: .#readAction
+readConfig: .#readConfig
+readJsonc: .#readJsonc
+readOverlay: .#readOverlay
+readWorkflow: .#readWorkflow
+releaseFiles: .#releaseFiles
+releaseModeRule: .#releaseModeRule
+releaseNotes: .#releaseNotes
+replaceLine: .#replaceLine
+repoKeyer: .#repoKeyer
+repoOf: .#repoOf
+reposOf: .#reposOf
+repositoryIsPublic: .#repositoryIsPublic
+repositoryOfRemote: .#repositoryOfRemote
+repositoryPeak: .#repositoryPeak
+requiredScripts: .#requiredScripts
+retiredFile: .#retiredFile
+retiredFiles: .#retiredFiles
+roadmapOfLine: .#roadmapOfLine
+roadmapParses: .#roadmapParses
+runCalls: .#runCalls
+runChecks: .#runChecks
+runCli: .#runCli
+runFix: .#runFix
+runGit: .#runGit
+runGitShow: .#runGitShow
+runPrePushArgs: .#runPrePushArgs
+runnerBudget: .#runnerBudget
+runnerPeak: .#runnerPeak
+runsAtOnce: .#runsAtOnce
+scheduleMinute: .#scheduleMinute
+scriptsOf: .#scriptsOf
+securityCallers: .#securityCallers
+securityGate: .#securityGate
+securityOneJob: .#securityOneJob
+securityWorkflow: .#securityWorkflow
+serviceOtel: .#serviceOtel
+serviceRunMain: .#serviceRunMain
+setVersions: .#setVersions
+setupCue: .#setupCue
+setupPnpm: .#setupPnpm
+shapeMessage: .#shapeMessage
+shapesOfSource: .#shapesOfSource
+sharedCi: .#sharedCi
+sharedDocsRule: .#sharedDocsRule
+sharedNames: .#sharedNames
+showFiles: .#showFiles
+signaturesOf: .#signaturesOf
+siteCheckInCi: .#siteCheckInCi
+skippableJobs: .#skippableJobs
+sourceMain: .#sourceMain
+spansOf: .#spansOf
+specifiersOf: .#specifiersOf
+startsOnPullRequest: .#startsOnPullRequest
+startsTests: .#startsTests
+steLint: .#steLint
+summaryJob: .#summaryJob
+summaryJobRule: .#summaryJobRule
+summaryMarkdown: .#summaryMarkdown
+summaryName: .#summaryName
+swallowsTests: .#swallowsTests
+tagName: .#tagName
+telemetryTested: .#telemetryTested
+testPortBreaks: .#testPortBreaks
+testPorts: .#testPorts
+testsRequired: .#testsRequired
+trustPolicy: .#trustPolicy
+tsconfigTest: .#tsconfigTest
+typedFiles: .#typedFiles
+typedScripts: .#typedScripts
+unreleasedChange: .#unreleasedChange
+unreleasedChangeRule: .#unreleasedChangeRule
+versionTitle: .#versionTitle
+withOneJob: .#withOneJob
+workflowParses: .#workflowParses
+workflowPeaks: .#workflowPeaks
+workspaceGlobs: .#workspaceGlobs
+workspaceProtocol: .#workspaceProtocol
+yamlFaults: .#yamlFaults
 
 ## ./workspace (build/workspace.d.ts): names
 
-globFolders: build/workspace.chunk.d.ts#globFolders
-globToRegExp: build/workspace.chunk.d.ts#globToRegExp
-isWorkspaceFolder: build/workspace.chunk.d.ts#isWorkspaceFolder
-packageFolders: build/workspace.chunk.d.ts#packageFolders
-parseWorkspaceGlobs: build/workspace.chunk.d.ts#parseWorkspaceGlobs
-reportFolders: build/workspace.chunk.d.ts#reportFolders
-workspaceGlobs: build/workspace.chunk.d.ts#workspaceGlobs
+globFolders: .#globFolders
+globToRegExp: .#globToRegExp
+isWorkspaceFolder: .#isWorkspaceFolder
+packageFolders: .#packageFolders
+parseWorkspaceGlobs: .#parseWorkspaceGlobs
+reportFolders: ./workspace#reportFolders
+workspaceGlobs: .#workspaceGlobs
 
 ## ./owners (build/owners.d.ts): names
 
-OWNERS: build/owners.d.ts#OWNERS
-Owner: build/owners.d.ts#Owner
-RepoRef: build/owners.d.ts#RepoRef
-ownerOf: build/owners.d.ts#ownerOf
-ownersOf: build/owners.d.ts#ownersOf
-repoKeyer: build/owners.d.ts#repoKeyer
-sharedNames: build/owners.d.ts#sharedNames
+OWNERS: .#OWNERS
+Owner: .#Owner
+RepoRef: .#RepoRef
+ownerOf: .#ownerOf
+ownersOf: .#ownersOf
+repoKeyer: .#repoKeyer
+sharedNames: .#sharedNames
 
 ## ./permissions (build/permissions.d.ts): names
 
-Access: build/permissions.d.ts#Access
-GapWalk: build/permissions.d.ts#GapWalk
-Grant: build/permissions.d.ts#Grant
-KnownFiles: build/permissions.d.ts#KnownFiles
-MissingPermission: build/permissions.d.ts#MissingPermission
-PERMISSION_SCOPES: build/permissions.d.ts#PERMISSION_SCOPES
-PermissionGap: build/permissions.d.ts#PermissionGap
-ReadAt: build/permissions.d.ts#ReadAt
-TemplateCall: build/permissions.d.ts#TemplateCall
-TemplateFile: build/permissions.d.ts#TemplateFile
-callGaps: build/permissions.d.ts#callGaps
-checkedCalls: build/permissions.d.ts#checkedCalls
-fileKey: build/permissions.d.ts#fileKey
-gapLine: build/permissions.d.ts#gapLine
-grantOf: build/permissions.d.ts#grantOf
-missingPermissions: build/permissions.d.ts#missingPermissions
-templateCalls: build/permissions.d.ts#templateCalls
-walkGaps: build/permissions.d.ts#walkGaps
-workflowGaps: build/permissions.d.ts#workflowGaps
+Access: ./permissions#Access
+GapWalk: ./permissions#GapWalk
+Grant: ./permissions#Grant
+KnownFiles: ./permissions#KnownFiles
+MissingPermission: ./permissions#MissingPermission
+PERMISSION_SCOPES: ./permissions#PERMISSION_SCOPES
+PermissionGap: ./permissions#PermissionGap
+ReadAt: ./permissions#ReadAt
+TemplateCall: ./permissions#TemplateCall
+TemplateFile: ./permissions#TemplateFile
+callGaps: ./permissions#callGaps
+checkedCalls: ./permissions#checkedCalls
+fileKey: ./permissions#fileKey
+gapLine: ./permissions#gapLine
+grantOf: ./permissions#grantOf
+missingPermissions: ./permissions#missingPermissions
+templateCalls: ./permissions#templateCalls
+walkGaps: ./permissions#walkGaps
+workflowGaps: ./permissions#workflowGaps
 
 ## bin: 1 commands
 
@@ -417,10 +421,10 @@ conventions: ./build/cli.js
 
 ## Declarations
 
-### build/index.d.ts#ACTIONS_COMMIT
+### .#ACTIONS_COMMIT
 export declare const ACTIONS_COMMIT: string;
 
-### build/index.d.ts#Advisory
+### .#Advisory
 interface Advisory {
   readonly file: string;
   readonly job: string;
@@ -428,7 +432,7 @@ interface Advisory {
   readonly reason: string;
 }
 
-### build/index.d.ts#AllowedHit
+### .#AllowedHit
 interface AllowedHit {
   readonly repo: string;
   readonly path: string;
@@ -436,14 +440,14 @@ interface AllowedHit {
   readonly why: string;
 }
 
-### build/index.d.ts#AuditSource
+### .#AuditSource
 interface AuditSource {
   readonly repo: string;
   readonly rule: string;
   readonly doc: string;
 }
 
-### build/index.d.ts#Break
+### .#Break
 interface Break {
   readonly file: string;
   readonly line?: number;
@@ -452,10 +456,10 @@ interface Break {
   readonly edits?: readonly Edit[];
 }
 
-### build/index.d.ts#CONSOLE_LAST_DAY
+### .#CONSOLE_LAST_DAY
 export declare const CONSOLE_LAST_DAY = "2027-01-20";
 
-### build/index.d.ts#CheckOptions
+### .#CheckOptions
 interface CheckOptions {
   readonly root: string;
   readonly only?: readonly string[];
@@ -465,13 +469,13 @@ interface CheckOptions {
   readonly today?: string;
 }
 
-### build/index.d.ts#CheckResult
+### .#CheckResult
 interface CheckResult {
   readonly rules: readonly RuleResult[];
   readonly failed: boolean;
 }
 
-### build/index.d.ts#CliIo
+### .#CliIo
 interface CliIo {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -480,71 +484,71 @@ interface CliIo {
   readonly stdin?: string;
 }
 
-### build/index.d.ts#ConsoleGate
+### .#ConsoleGate
 interface ConsoleGate {
   readonly fails: boolean;
   readonly why: string;
   readonly summary: boolean;
 }
 
-### build/index.d.ts#ConsoleKind
+### .#ConsoleKind
 type ConsoleKind = "output" | "diagnostic";
 
-### build/index.d.ts#ConventionsConfig
+### .#ConventionsConfig
 interface ConventionsConfig {
   readonly packages?: readonly string[];
   readonly rules: Readonly<Record<string, RuleConfig>>;
 }
 
-### build/index.d.ts#DEFAULT_ALLOWED
+### .#DEFAULT_ALLOWED
 export declare const DEFAULT_ALLOWED: readonly string[];
 
-### build/index.d.ts#DEPENDENCY_FIELDS
+### .#DEPENDENCY_FIELDS
 export declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 
-### build/index.d.ts#Edit
+### .#Edit
 interface Edit {
   readonly file: string;
   readonly before: string;
   readonly after: string;
 }
 
-### build/index.d.ts#EventClass
+### .#EventClass
 type EventClass = "push" | "pull" | "other";
 
-### build/index.d.ts#ExpressionValue
+### .#ExpressionValue
 interface ExpressionValue {
   readonly parts: ReadonlySet<RunPart>;
   readonly truthy: boolean | undefined;
   readonly text?: string;
 }
 
-### build/index.d.ts#FILTER_KEYS
+### .#FILTER_KEYS
 export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"];
 
-### build/index.d.ts#FixResult
+### .#FixResult
 interface FixResult {
   readonly changed: readonly string[];
   readonly passes: number;
   readonly result: CheckResult;
 }
 
-### build/index.d.ts#GITHUB_YAML
+### .#GITHUB_YAML
 export declare const GITHUB_YAML: RegExp;
 
-### build/index.d.ts#HOMES
+### .#HOMES
 export declare const HOMES: readonly Home[];
 
-### build/index.d.ts#HOME_EXPORTS
+### .#HOME_EXPORTS
 export declare const HOME_EXPORTS: Readonly<Record<string, {
   readonly version: string;
   readonly names: readonly string[];
 }>>;
 
-### build/index.d.ts#HOME_PATTERNS
+### .#HOME_PATTERNS
 export declare const HOME_PATTERNS: readonly RegExp[];
 
-### build/index.d.ts#HOME_SHAPES
+### .#HOME_SHAPES
 export declare const HOME_SHAPES: Readonly<Record<string, {
   readonly version: string;
   readonly functions: readonly {
@@ -554,13 +558,13 @@ export declare const HOME_SHAPES: Readonly<Record<string, {
   }[];
 }>>;
 
-### build/index.d.ts#HOME_TIMEOUT_MS
+### .#HOME_TIMEOUT_MS
 export declare const HOME_TIMEOUT_MS = 3e4;
 
-### build/index.d.ts#HOOK_MARKER
+### .#HOOK_MARKER
 export declare const HOOK_MARKER = "# conventions hook: pre-push";
 
-### build/index.d.ts#HiddenFailure
+### .#HiddenFailure
 interface HiddenFailure {
   readonly job: string;
   readonly line: number;
@@ -568,7 +572,7 @@ interface HiddenFailure {
   readonly value: string;
 }
 
-### build/index.d.ts#Home
+### .#Home
 interface Home {
   readonly area: string;
   readonly title: string;
@@ -584,23 +588,23 @@ interface Home {
   readonly note?: string;
 }
 
-### build/index.d.ts#HomeAnswer
+### .#HomeAnswer
 type HomeAnswer = {
   readonly text: string;
 } | {
   readonly error: string;
 };
 
-### build/index.d.ts#HomeFetch
+### .#HomeFetch
 type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAnswer>;
 
-### build/index.d.ts#HomeModule
+### .#HomeModule
 interface HomeModule {
   readonly home: Home;
   readonly specifier: string;
 }
 
-### build/index.d.ts#HomeShape
+### .#HomeShape
 interface HomeShape {
   readonly name: string;
   readonly pkg: string;
@@ -608,23 +612,23 @@ interface HomeShape {
   readonly tokens: readonly string[];
 }
 
-### build/index.d.ts#HomeState
+### .#HomeState
 type HomeState = "published" | "unpublished" | "planned" | "none";
 
-### build/index.d.ts#HookOptions
+### .#HookOptions
 interface HookOptions {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly git: (args: readonly string[]) => string | undefined;
 }
 
-### build/index.d.ts#IGNORE_AFTER
+### .#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
 
-### build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
+### .#JOB_LIMIT_FLOOR_MINUTES
 export declare const JOB_LIMIT_FLOOR_MINUTES = 10;
 
-### build/index.d.ts#JobPeak
+### .#JobPeak
 interface JobPeak {
   readonly id: string;
   readonly line: number;
@@ -634,65 +638,65 @@ interface JobPeak {
   readonly known: boolean;
 }
 
-### build/index.d.ts#KNOWN_OPTION
+### .#KNOWN_OPTION
 export declare const KNOWN_OPTION: OptionSpec;
 
-### build/index.d.ts#KeyLines
+### .#KeyLines
 type KeyLines = Readonly<Record<string, number>>;
 
-### build/index.d.ts#KnownPackage
+### .#KnownPackage
 interface KnownPackage {
   readonly key: string;
   readonly item: string;
 }
 
-### build/index.d.ts#LICENSE_TEXTS
+### .#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
 
-### build/index.d.ts#LinePlace
+### .#LinePlace
 interface LinePlace {
   readonly repo?: string;
   readonly path?: string;
 }
 
-### build/index.d.ts#MAP_RULE
+### .#MAP_RULE
 export declare const MAP_RULE: string;
 
-### build/index.d.ts#MATRIX_EXPAND_MAX
+### .#MATRIX_EXPAND_MAX
 export declare const MATRIX_EXPAND_MAX: number;
 
-### build/index.d.ts#MAX_NOTES
+### .#MAX_NOTES
 export declare const MAX_NOTES: number;
 
-### build/index.d.ts#Manifest
+### .#Manifest
 type Manifest = Readonly<Record<string, unknown>>;
 
-### build/index.d.ts#Minor
+### .#Minor
 type Minor = readonly [major: number, minor: number];
 
-### build/index.d.ts#ModuleUse
+### .#ModuleUse
 interface ModuleUse {
   readonly specifier: string;
   readonly line: number;
 }
 
-### build/index.d.ts#NOT_SOURCE
+### .#NOT_SOURCE
 export declare const NOT_SOURCE: readonly string[];
 
-### build/index.d.ts#NO_READ_LINE
+### .#NO_READ_LINE
 export declare const NO_READ_LINE: string;
 
-### build/index.d.ts#NPM_REGISTRY
+### .#NPM_REGISTRY
 export declare const NPM_REGISTRY = "https://registry.npmjs.org";
 
-### build/index.d.ts#NameHit
+### .#NameHit
 interface NameHit {
   readonly name: number;
   readonly rule: NameRule;
   readonly index: number;
 }
 
-### build/index.d.ts#NameRule
+### .#NameRule
 interface NameRule {
   readonly id: string;
   readonly project: string;
@@ -702,7 +706,7 @@ interface NameRule {
   readonly commonAfter?: readonly string[];
 }
 
-### build/index.d.ts#NpmDrift
+### .#NpmDrift
 interface NpmDrift {
   readonly area: string;
   readonly kind: NpmDriftKind;
@@ -710,66 +714,78 @@ interface NpmDrift {
   readonly text: string;
 }
 
-### build/index.d.ts#NpmDriftKind
+### .#NpmDriftKind
 type NpmDriftKind = "missing" | "stale-pending" | "stale-state" | "no-read" | "unnamed";
 
-### build/index.d.ts#NpmPresence
+### .#NpmPresence
 type NpmPresence = {
   readonly onNpm: boolean;
 } | {
   readonly error: string;
 };
 
-### build/index.d.ts#OTEL_HOME
+### .#OTEL_HOME
 export declare const OTEL_HOME = "@mark1russell7/otel-ts";
 
-### build/index.d.ts#OTEL_REGISTRARS
+### .#OTEL_REGISTRARS
 export declare const OTEL_REGISTRARS: readonly string[];
 
-### build/index.d.ts#OptionSpec
+### .#OWNERS
+export declare const OWNERS: readonly Owner[];
+
+### .#OptionSpec
 interface OptionSpec {
   readonly type: "string" | "number" | "boolean" | "strings";
   readonly default: OptionValue;
   readonly description: string;
 }
 
-### build/index.d.ts#OptionValue
+### .#OptionValue
 type OptionValue = string | number | boolean | readonly string[];
 
-### build/index.d.ts#Options
+### .#Options
 type Options = Readonly<Record<string, OptionValue>>;
 
-### build/index.d.ts#PAGES_WORKFLOWS
+### .#Owner
+export interface Owner {
+  readonly login: string;
+  readonly kind: "user" | "organization";
+  readonly plan: "pro" | "team";
+  readonly jobs: number;
+  readonly macos: number;
+}
+
+### .#PAGES_WORKFLOWS
 export declare const PAGES_WORKFLOWS: readonly string[];
 
-### build/index.d.ts#PNPM_YAML
+### .#PNPM_YAML
 export declare const PNPM_YAML: RegExp;
 
-### build/index.d.ts#PORT_SHAPES
+### .#PORT_SHAPES
 export declare const PORT_SHAPES: readonly {
   readonly name: string;
   readonly test: (line: string) => boolean;
 }[];
 
-### build/index.d.ts#PRE_PUSH_HOOK
+### .#PRE_PUSH_HOOK
 export declare const PRE_PUSH_HOOK: string;
 
-### build/index.d.ts#PRIVATE_NAMES_FILE_CONFIG
+### .#PRIVATE_NAMES_FILE_CONFIG
 export declare const PRIVATE_NAMES_FILE_CONFIG = "conventions.privateNamesFile";
 
-### build/index.d.ts#PRIVATE_NAMES_FILE_VARIABLE
+### .#PRIVATE_NAMES_FILE_VARIABLE
 export declare const PRIVATE_NAMES_FILE_VARIABLE = "CONVENTIONS_PRIVATE_NAMES_FILE";
 
-### build/index.d.ts#PRIVATE_NAME_LIST
+### .#PRIVATE_NAME_LIST
 export declare const PRIVATE_NAME_LIST = "the private name list";
 
-### build/index.d.ts#PRIVATE_PATTERNS_VARIABLE
+### .#PRIVATE_PATTERNS_VARIABLE
 export declare const PRIVATE_PATTERNS_VARIABLE = "CONVENTIONS_PRIVATE_PATTERNS";
 
-### build/index.d.ts#PROPAGATION_ENTRY
+### .#PROPAGATION_ENTRY
 export declare const PROPAGATION_ENTRY = "@mark1russell7/rigor-testkit/propagation";
 
-### build/index.d.ts#PackageInfo
+### .#PackageInfo
 interface PackageInfo {
   readonly folder: string;
   readonly dir: string;
@@ -778,19 +794,19 @@ interface PackageInfo {
   readonly manifest: Manifest;
 }
 
-### build/index.d.ts#PagesCall
+### .#PagesCall
 interface PagesCall {
   readonly line: number;
   readonly deploys: boolean;
 }
 
-### build/index.d.ts#ParsedConcurrency
+### .#ParsedConcurrency
 interface ParsedConcurrency {
   readonly group: string;
   readonly cancelInProgress: boolean | string;
 }
 
-### build/index.d.ts#ParsedJob
+### .#ParsedJob
 interface ParsedJob {
   readonly id: string;
   readonly line: number;
@@ -809,7 +825,7 @@ interface ParsedJob {
   readonly defaultDirectory: string;
 }
 
-### build/index.d.ts#ParsedStep
+### .#ParsedStep
 interface ParsedStep {
   readonly label: string;
   readonly if: string;
@@ -820,7 +836,7 @@ interface ParsedStep {
   readonly line: number;
 }
 
-### build/index.d.ts#ParsedWorkflow
+### .#ParsedWorkflow
 interface ParsedWorkflow {
   readonly file: string;
   readonly name: string;
@@ -834,14 +850,17 @@ interface ParsedWorkflow {
   readonly faults: readonly YamlFault[];
 }
 
-### build/index.d.ts#PathFilter
+### .#PathFilter
 interface PathFilter {
   readonly line: number;
   readonly trigger: string;
   readonly key: string;
 }
 
-### build/index.d.ts#PeakOptions
+### .#PathsOfCommit
+type PathsOfCommit = (sha: string) => readonly string[] | undefined;
+
+### .#PeakOptions
 interface PeakOptions {
   readonly burst: number;
   readonly pushBurst?: number;
@@ -850,13 +869,13 @@ interface PeakOptions {
   readonly repository?: string;
 }
 
-### build/index.d.ts#PortHit
+### .#PortHit
 interface PortHit {
   readonly line: number;
   readonly shape: string;
 }
 
-### build/index.d.ts#PrePushArgs
+### .#PrePushArgs
 interface PrePushArgs {
   readonly remote: string;
   readonly url?: string;
@@ -864,7 +883,7 @@ interface PrePushArgs {
   readonly head?: string;
 }
 
-### build/index.d.ts#PrePushOptions
+### .#PrePushOptions
 interface PrePushOptions {
   readonly remote: string;
   readonly url?: string;
@@ -875,55 +894,59 @@ interface PrePushOptions {
   readonly root: string;
   readonly git: (args: readonly string[]) => string | undefined;
   readonly readFile?: (path: string) => string;
+  readonly proseStep?: ProseStep;
 }
 
-### build/index.d.ts#PrivateNameList
+### .#PrivateNameList
 interface PrivateNameList {
   readonly names: readonly NameRule[];
   readonly allow: readonly AllowedHit[];
 }
 
-### build/index.d.ts#PrivateNameListError
+### .#PrivateNameListError
 export declare class PrivateNameListError extends Error {
   readonly reason: string;
   constructor(reason: string);
 }
 
-### build/index.d.ts#PrivatePattern
+### .#PrivatePattern
 interface PrivatePattern {
   readonly source: string;
   readonly line: number;
   readonly label: string;
 }
 
-### build/index.d.ts#PrivateSources
+### .#PrivateSources
 interface PrivateSources {
   readonly names?: PrivateNameList;
   readonly patterns?: readonly PrivatePattern[];
 }
 
-### build/index.d.ts#REAL_COMPARE
+### .#ProseStep
+type ProseStep = (options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit) => number;
+
+### .#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
 
-### build/index.d.ts#RETIRED_FILES
+### .#RETIRED_FILES
 export declare const RETIRED_FILES: readonly RetiredFile[];
 
-### build/index.d.ts#RULES
+### .#RULES
 export declare const RULES: readonly Rule[];
 
-### build/index.d.ts#RULE_WARN_DAYS
+### .#RULE_WARN_DAYS
 export declare const RULE_WARN_DAYS = 14;
 
-### build/index.d.ts#RawLoop
+### .#RawLoop
 interface RawLoop {
   readonly line: number;
   readonly kind: RawLoopKind;
 }
 
-### build/index.d.ts#RawLoopKind
+### .#RawLoopKind
 type RawLoopKind = "interval" | "timeout-again" | "await-timer";
 
-### build/index.d.ts#RegistryAnswer
+### .#RegistryAnswer
 type RegistryAnswer = {
   readonly versions: readonly string[];
   readonly times?: Readonly<Record<string, string>>;
@@ -932,17 +955,23 @@ type RegistryAnswer = {
   readonly error: string;
 };
 
-### build/index.d.ts#RegistryLookup
+### .#RegistryLookup
 type RegistryLookup = (names: readonly string[], registry: string) => ReadonlyMap<string, RegistryAnswer>;
 
-### build/index.d.ts#RetiredFile
+### .#RepoRef
+export interface RepoRef {
+  readonly owner: string;
+  readonly name: string;
+}
+
+### .#RetiredFile
 interface RetiredFile {
   readonly path: string;
   readonly since: string;
   readonly reason: string;
 }
 
-### build/index.d.ts#Rule
+### .#Rule
 interface Rule {
   readonly id: string;
   readonly title: string;
@@ -955,10 +984,11 @@ interface Rule {
   check(context: RuleContext, options: Options): RuleOutcome;
   warnOnly?(options: Options): string | undefined;
   decide?(options: Options, state: RuleState): string | undefined;
+  summary?(options: Options, state: RuleState): readonly Break[];
   noRead?(context: RuleContext, options: Options): string | undefined;
 }
 
-### build/index.d.ts#RuleConfig
+### .#RuleConfig
 interface RuleConfig {
   readonly off?: string;
   readonly ignore: readonly string[];
@@ -967,7 +997,7 @@ interface RuleConfig {
   readonly options: Options;
 }
 
-### build/index.d.ts#RuleContext
+### .#RuleContext
 interface RuleContext {
   readonly root: string;
   readonly rootPackage: PackageInfo;
@@ -980,12 +1010,12 @@ interface RuleContext {
   gitShow?(specs: readonly string[]): readonly (string | undefined)[];
 }
 
-### build/index.d.ts#RuleOutcome
+### .#RuleOutcome
 type RuleOutcome = readonly Break[] | {
   readonly skipped: string;
 };
 
-### build/index.d.ts#RuleResult
+### .#RuleResult
 interface RuleResult {
   readonly id: string;
   readonly title: string;
@@ -997,55 +1027,55 @@ interface RuleResult {
   readonly noRead?: string;
 }
 
-### build/index.d.ts#RuleState
+### .#RuleState
 interface RuleState {
   readonly breaks: readonly Break[];
   readonly today: string;
 }
 
-### build/index.d.ts#RunPart
+### .#RunPart
 type RunPart = "ref" | "commit" | "run" | "input" | "other";
 
-### build/index.d.ts#SECURITY_FILE
+### .#SECURITY_FILE
 export declare const SECURITY_FILE: string;
 
-### build/index.d.ts#SECURITY_SCAN_COMMIT
+### .#SECURITY_SCAN_COMMIT
 export declare const SECURITY_SCAN_COMMIT: string;
 
-### build/index.d.ts#SECURITY_SCAN_INPUTS
+### .#SECURITY_SCAN_INPUTS
 export declare const SECURITY_SCAN_INPUTS: readonly string[];
 
-### build/index.d.ts#SECURITY_TIMEOUT_MINUTES
+### .#SECURITY_TIMEOUT_MINUTES
 export declare const SECURITY_TIMEOUT_MINUTES = 30;
 
-### build/index.d.ts#SERVICE_PACKAGE
+### .#SERVICE_PACKAGE
 export declare const SERVICE_PACKAGE = "@mark1russell7/service";
 
-### build/index.d.ts#SHARED_ACTIONS
+### .#SHARED_ACTIONS
 export declare const SHARED_ACTIONS: readonly string[];
 
-### build/index.d.ts#SHARED_CI
+### .#SHARED_CI
 export declare const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
 
-### build/index.d.ts#SHARED_WORKFLOWS
+### .#SHARED_WORKFLOWS
 export declare const SHARED_WORKFLOWS: readonly string[];
 
-### build/index.d.ts#SHIPPED_FIELDS
+### .#SHIPPED_FIELDS
 export declare const SHIPPED_FIELDS: readonly string[];
 
-### build/index.d.ts#STRICT_OPTIONS
+### .#STRICT_OPTIONS
 export declare const STRICT_OPTIONS: readonly ["strict", "noImplicitAny", "strictNullChecks", "strictFunctionTypes", "strictBindCallApply", "strictPropertyInitialization", "strictBuiltinIteratorReturn", "noImplicitThis", "useUnknownInCatchVariables", "alwaysStrict", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes", "noImplicitOverride", "noImplicitReturns", "noFallthroughCasesInSwitch", "noPropertyAccessFromIndexSignature", "erasableSyntaxOnly"];
 
-### build/index.d.ts#SUMMARY_GATES
+### .#SUMMARY_GATES
 export declare const SUMMARY_GATES: readonly string[];
 
-### build/index.d.ts#SecurityCaller
+### .#SecurityCaller
 interface SecurityCaller {
   readonly line: number;
   readonly id: string;
 }
 
-### build/index.d.ts#SummaryJob
+### .#SummaryJob
 interface SummaryJob {
   readonly jobIndent: string;
   readonly unit: string;
@@ -1057,16 +1087,16 @@ interface SummaryJob {
   readonly commit: string;
 }
 
-### build/index.d.ts#TELEMETRY_ENTRY
+### .#TELEMETRY_ENTRY
 export declare const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
 
-### build/index.d.ts#TEMPLATE_CALLED
+### .#TEMPLATE_CALLED
 export declare const TEMPLATE_CALLED: readonly string[];
 
-### build/index.d.ts#TRAIN_SCOPES
+### .#TRAIN_SCOPES
 export declare const TRAIN_SCOPES: readonly ["@mark1russell7/*", "@procedures/*"];
 
-### build/index.d.ts#TextBreakOptions
+### .#TextBreakOptions
 interface TextBreakOptions {
   readonly allow?: readonly string[];
   readonly patterns?: readonly string[];
@@ -1078,19 +1108,22 @@ interface TextBreakOptions {
   readonly isPath?: boolean;
 }
 
-### build/index.d.ts#TriggerFilters
+### .#TipsOfPush
+type TipsOfPush = () => ReadonlyMap<string, readonly string[]> | undefined;
+
+### .#TriggerFilters
 type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
 
-### build/index.d.ts#UNKNOWN_MATRIX_JOBS
+### .#UNKNOWN_MATRIX_JOBS
 export declare const UNKNOWN_MATRIX_JOBS = 3;
 
-### build/index.d.ts#UNSHIPPED_FILES
+### .#UNSHIPPED_FILES
 export declare const UNSHIPPED_FILES: readonly string[];
 
-### build/index.d.ts#USAGE
+### .#USAGE
 export declare const USAGE: string;
 
-### build/index.d.ts#Workflow
+### .#Workflow
 interface Workflow {
   readonly file: string;
   readonly kind?: "action";
@@ -1100,7 +1133,7 @@ interface Workflow {
   readonly jobs: readonly WorkflowJob[];
 }
 
-### build/index.d.ts#WorkflowInput
+### .#WorkflowInput
 interface WorkflowInput {
   readonly name: string;
   readonly type: string;
@@ -1109,7 +1142,7 @@ interface WorkflowInput {
   readonly required: boolean;
 }
 
-### build/index.d.ts#WorkflowJob
+### .#WorkflowJob
 interface WorkflowJob {
   readonly id: string;
   readonly if: string;
@@ -1117,7 +1150,7 @@ interface WorkflowJob {
   readonly steps: readonly WorkflowStep[];
 }
 
-### build/index.d.ts#WorkflowPeak
+### .#WorkflowPeak
 interface WorkflowPeak {
   readonly file: string;
   readonly peak: number;
@@ -1129,763 +1162,766 @@ interface WorkflowPeak {
   }>>>;
 }
 
-### build/index.d.ts#WorkflowPermissions
+### .#WorkflowPermissions
 type WorkflowPermissions = string | Readonly<Record<string, string>> | null;
 
-### build/index.d.ts#WorkflowStep
+### .#WorkflowStep
 interface WorkflowStep {
   readonly label: string;
   readonly if: string;
   readonly uses: string;
 }
 
-### build/index.d.ts#YamlFault
+### .#YamlFault
 interface YamlFault {
   readonly line: number;
   readonly column: number;
   readonly message: string;
 }
 
-### build/index.d.ts#addReleaseMode
+### .#addReleaseMode
 export declare function addReleaseMode(text: string): {
   text: string;
   reason?: string;
 };
 
-### build/index.d.ts#addSummaryJob
+### .#addSummaryJob
 export declare function addSummaryJob(text: string, file: string, commit?: string): {
   text: string;
 } | {
   reason: string;
 };
 
-### build/index.d.ts#annotations
+### .#annotations
 export declare function annotations(result: CheckResult): string;
 
-### build/index.d.ts#apiReportScript
+### .#apiReportScript
 export declare const apiReportScript: Rule;
 
-### build/index.d.ts#appE2e
+### .#appE2e
 export declare const appE2e: Rule;
 
-### build/index.d.ts#applyKnown
+### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
 
-### build/index.d.ts#authorOf
+### .#authorOf
 export declare function authorOf(author: unknown): string | undefined;
 
-### build/index.d.ts#blockHash
+### .#blockHash
 export declare const blockHash: (body: readonly string[]) => string;
 
-### build/index.d.ts#callPermissions
+### .#callPermissions
 export declare const callPermissions: Rule;
 
-### build/index.d.ts#callPermissionsRule
+### .#callPermissionsRule
 export declare function callPermissionsRule(fetchFiles?: HomeFetch): Rule;
 
-### build/index.d.ts#calledJobs
+### .#calledJobs
 export declare function calledJobs(values: readonly string[]): Record<string, number>;
 
-### build/index.d.ts#callsReleaseBuild
+### .#callsReleaseBuild
 export declare function callsReleaseBuild(text: string): boolean;
 
-### build/index.d.ts#callsSharedCi
+### .#callsSharedCi
 export declare function callsSharedCi(file: string, text: string): boolean;
 
-### build/index.d.ts#changelogSection
+### .#changelogSection
 export declare function changelogSection(markdown: string, version: string, name: string): string | undefined;
 
-### build/index.d.ts#cleanPath
+### .#cleanPath
 export declare const cleanPath: (path: string) => string;
 
-### build/index.d.ts#codePackages
+### .#codePackages
 export declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
 
-### build/index.d.ts#configsOfScript
+### .#configsOfScript
 export declare function configsOfScript(script: string): string[];
 
-### build/index.d.ts#consoleBreaks
+### .#consoleBreaks
 export declare function consoleBreaks(file: string, text: string): Break[];
 
-### build/index.d.ts#consoleGate
+### .#consoleGate
 export declare function consoleGate(options: Options, count: number, today: string): ConsoleGate;
 
-### build/index.d.ts#consoleKind
+### .#consoleKind
 export declare function consoleKind(cli: boolean, method: string): ConsoleKind;
 
-### build/index.d.ts#containedHome
+### .#containedHome
 export declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
 
-### build/index.d.ts#contextGated
+### .#contextGated
 export declare const contextGated: Rule;
 
-### build/index.d.ts#convertGate
+### .#convertGate
 export declare function convertGate(text: string, file: string, commit?: string): {
   text: string;
 } | {
   reason: string;
 };
 
-### build/index.d.ts#coverageProvider
+### .#coverageProvider
 export declare const coverageProvider: Rule;
 
-### build/index.d.ts#createContext
+### .#createContext
 export declare function createContext(root: string, config: ConventionsConfig, options?: Pick<CheckOptions, "base" | "env" | "today">): RuleContext;
 
-### build/index.d.ts#cuePreset
+### .#cuePreset
 export declare const cuePreset: Rule;
 
-### build/index.d.ts#declaredName
+### .#declaredName
 export declare function declaredName(line: string): string | undefined;
 
-### build/index.d.ts#declaresProcedures
+### .#declaresProcedures
 export declare function declaresProcedures(info: Pick<PackageInfo, "manifest">): boolean;
 
-### build/index.d.ts#defaultOptions
+### .#defaultOptions
 export declare function defaultOptions(rule: Rule): Options;
 
-### build/index.d.ts#dependencySpecifiers
+### .#dependencySpecifiers
 export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
 
-### build/index.d.ts#evaluateExpression
+### .#evaluateExpression
 export declare function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined;
 
-### build/index.d.ts#eventClass
+### .#eventClass
 export declare function eventClass(event: string): EventClass | undefined;
 
-### build/index.d.ts#exportsRequire
+### .#exportsRequire
 export declare const exportsRequire: Rule;
 
-### build/index.d.ts#filteredInstall
+### .#filteredInstall
 export declare const filteredInstall: Rule;
 
-### build/index.d.ts#findHomes
+### .#findHomes
 export declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
 
-### build/index.d.ts#firstNameMatch
+### .#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
 
-### build/index.d.ts#followHashRule
+### .#followHashRule
 export declare const followHashRule: Rule;
 
-### build/index.d.ts#formatResult
+### .#formatResult
 export declare function formatResult(result: CheckResult): string;
 
-### build/index.d.ts#gateAfterCancel
+### .#gateAfterCancel
 export declare const gateAfterCancel: Rule;
 
-### build/index.d.ts#gateTrigger
+### .#gateTrigger
 export declare const gateTrigger: Rule;
 
-### build/index.d.ts#gitPinOnNpm
+### .#gitPinOnNpm
 export declare const gitPinOnNpm: Rule;
 
-### build/index.d.ts#githubFetch
+### .#githubFetch
 export declare const githubFetch: HomeFetch;
 
-### build/index.d.ts#giveWaySlots
+### .#giveWaySlots
 export declare function giveWaySlots(job: ParsedJob, event: string, repository?: string): number | undefined;
 
-### build/index.d.ts#groupParts
+### .#globFolders
+declare function globFolders(root: string, glob: string): string[];
+
+### .#globToRegExp
+declare function globToRegExp(glob: string): RegExp;
+
+### .#groupParts
 export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
 
-### build/index.d.ts#hasFile
+### .#hasFile
 export declare const hasFile: (dir: string, file: string) => boolean;
 
-### build/index.d.ts#hasImportMetaMain
+### .#hasImportMetaMain
 export declare function hasImportMetaMain(range: unknown): boolean;
 
-### build/index.d.ts#hasReleaseMode
+### .#hasReleaseMode
 export declare function hasReleaseMode(text: string): boolean;
 
-### build/index.d.ts#hasSummaryJob
+### .#hasSummaryJob
 export declare function hasSummaryJob(text: string): boolean;
 
-### build/index.d.ts#hasTests
+### .#hasTests
 export declare function hasTests(files: readonly string[], folder: string): boolean;
 
-### build/index.d.ts#hashReadBreaks
+### .#hashReadBreaks
 export declare function hashReadBreaks(file: string, text: string): Break[];
 
-### build/index.d.ts#hiddenFailures
+### .#hiddenFailures
 export declare function hiddenFailures(text: string): HiddenFailure[];
 
-### build/index.d.ts#homeModule
+### .#homeModule
 export declare const homeModule: Rule;
 
-### build/index.d.ts#homePackage
+### .#homePackage
 export declare const homePackage: Rule;
 
-### build/index.d.ts#homeShape
+### .#homeShape
 export declare const homeShape: Rule;
 
-### build/index.d.ts#homeShapesOf
+### .#homeShapesOf
 export declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
 
-### build/index.d.ts#importsPropagationEntry
+### .#importsPropagationEntry
 export declare const importsPropagationEntry: (text: string) => boolean;
 
-### build/index.d.ts#importsTelemetryEntry
+### .#importsTelemetryEntry
 export declare const importsTelemetryEntry: (text: string) => boolean;
 
-### build/index.d.ts#inFolder
+### .#inFolder
 export declare const inFolder: (folder: string, file: string) => string;
 
-### build/index.d.ts#installHook
+### .#installHook
 export declare function installHook(options: HookOptions, io: Pick<CliIo, "stdout" | "stderr">): number;
 
-### build/index.d.ts#invalidPatternBreaks
+### .#invalidPatternBreaks
 export declare function invalidPatternBreaks(patterns: readonly PrivatePattern[]): Break[];
 
-### build/index.d.ts#isAllowedHit
+### .#isAllowedHit
 export declare function isAllowedHit(allow: readonly AllowedHit[], repo: string, path: string, id: string): boolean;
 
-### build/index.d.ts#isCliFile
+### .#isCliFile
 export declare function isCliFile(file: string, text: string): boolean;
 
-### build/index.d.ts#isCommonUse
+### .#isCommonUse
 export declare function isCommonUse(line: string, index: number, rule: NameRule): boolean;
 
-### build/index.d.ts#isConsoleSource
+### .#isConsoleSource
 export declare function isConsoleSource(path: string, skip?: readonly string[]): boolean;
 
-### build/index.d.ts#isGitSpecifier
+### .#isGitSpecifier
 export declare function isGitSpecifier(spec: string): boolean;
 
-### build/index.d.ts#isPinned
+### .#isPinned
 export declare function isPinned(spec: string, fullSha: boolean): boolean;
 
-### build/index.d.ts#isSecurityGate
+### .#isSecurityGate
 export declare function isSecurityGate(text: string): boolean;
 
-### build/index.d.ts#isServerPackage
+### .#isServerPackage
 export declare const isServerPackage: (info: Pick<PackageInfo, "manifest" | "dir">, main?: string) => boolean;
 
-### build/index.d.ts#isSourcePath
+### .#isSourcePath
 export declare function isSourcePath(path: string): boolean;
 
-### build/index.d.ts#jobFails
+### .#isWorkspaceFolder
+declare function isWorkspaceFolder(folder: string, globs: readonly string[]): boolean;
+
+### .#jobFails
 export declare const jobFails: Rule;
 
-### build/index.d.ts#jobLimitFloor
+### .#jobLimitFloor
 export declare const jobLimitFloor: Rule;
 
-### build/index.d.ts#keyLine
+### .#keyLine
 export declare function keyLine(text: string, field: string, name: string): number | undefined;
 
-### build/index.d.ts#libraryMutated
+### .#libraryMutated
 export declare const libraryMutated: Rule;
 
-### build/index.d.ts#licenseFile
+### .#licenseFile
 export declare const licenseFile: Rule;
 
-### build/index.d.ts#licenseFileOf
+### .#licenseFileOf
 export declare function licenseFileOf(dir: string): string | undefined;
 
-### build/index.d.ts#lineNameHit
+### .#lineNameHit
 export declare function lineNameHit(list: PrivateNameList, line: string, place?: LinePlace): NameHit | undefined;
 
-### build/index.d.ts#lineNameHits
+### .#lineNameHits
 export declare function lineNameHits(list: PrivateNameList, line: string, place?: LinePlace): NameHit[];
 
-### build/index.d.ts#lineOf
+### .#lineOf
 export declare function lineOf(text: string, needle: string, from?: number): number | undefined;
 
-### build/index.d.ts#listRules
+### .#listRules
 export declare function listRules(config: ConventionsConfig | undefined, rules?: readonly Rule[]): string;
 
-### build/index.d.ts#lockedVersions
+### .#lockedVersions
 export declare function lockedVersions(text: string): ReadonlyMap<string, ReadonlyMap<string, string>>;
 
-### build/index.d.ts#mainCheck
+### .#mainCheck
 export declare const mainCheck: Rule;
 
-### build/index.d.ts#mapMarkdown
+### .#mapMarkdown
 export declare function mapMarkdown(homes?: readonly Home[]): string;
 
-### build/index.d.ts#mapText
+### .#mapText
 export declare function mapText(homes: readonly Home[]): string;
 
-### build/index.d.ts#maskText
+### .#maskText
 export declare function maskText(text: string): string;
 
-### build/index.d.ts#matchesAny
+### .#matchesAny
 export declare function matchesAny(path: string, globs: readonly string[]): boolean;
 
-### build/index.d.ts#matrixPeak
+### .#matrixPeak
 export declare function matrixPeak(job: ParsedJob): number;
 
-### build/index.d.ts#mayRun
+### .#mayRun
 export declare function mayRun(condition: string, event: string, repository?: string): boolean;
 
-### build/index.d.ts#mergeHomes
+### .#mergeHomes
 export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
 
-### build/index.d.ts#mergePrivateNames
+### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
 
-### build/index.d.ts#messageOf
+### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
 
-### build/index.d.ts#minorOf
+### .#minorOf
 export declare function minorOf(version: string): Minor | undefined;
 
-### build/index.d.ts#mitText
+### .#mitText
 export declare function mitText(year: number, holder: string): string;
 
-### build/index.d.ts#moduleMessage
+### .#moduleMessage
 export declare function moduleMessage(file: string, specifier: string, home: Home): string;
 
-### build/index.d.ts#moduleUses
+### .#moduleUses
 export declare function moduleUses(text: string): ModuleUse[];
 
-### build/index.d.ts#modulesOf
+### .#modulesOf
 export declare function modulesOf(homes: readonly Home[]): HomeModule[];
 
-### build/index.d.ts#nameMatches
+### .#nameMatches
 export declare function nameMatches(line: string, names: readonly NameRule[]): NameHit[];
 
-### build/index.d.ts#namedVersions
+### .#namedVersions
 export declare function namedVersions(title: string): string[];
 
-### build/index.d.ts#noBuildOutput
+### .#noBuildOutput
 export declare const noBuildOutput: Rule;
 
-### build/index.d.ts#noConsole
+### .#noConsole
 export declare const noConsole: Rule;
 
-### build/index.d.ts#noLocalPaths
+### .#noLocalPaths
 export declare const noLocalPaths: Rule;
 
-### build/index.d.ts#noRawLoop
+### .#noRawLoop
 export declare const noRawLoop: Rule;
 
-### build/index.d.ts#npmDrift
+### .#npmDrift
 export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
 
-### build/index.d.ts#npmLookup
+### .#npmLookup
 export declare const npmLookup: RegistryLookup;
 
-### build/index.d.ts#npmNames
+### .#npmNames
 export declare function npmNames(homes?: readonly Home[]): readonly string[];
 
-### build/index.d.ts#npmPackagesOf
+### .#npmPackagesOf
 export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
 
-### build/index.d.ts#npmUrl
+### .#npmUrl
 export declare function npmUrl(name: string, version: string): string;
 
-### build/index.d.ts#otelOneContext
+### .#otelOneContext
 export declare const otelOneContext: Rule;
 
-### build/index.d.ts#otelRegistrations
+### .#otelRegistrations
 export declare function otelRegistrations(text: string): {
   readonly line: number;
   readonly what: string;
 }[];
 
-### build/index.d.ts#packNoBuildinfo
+### .#ownerOf
+export declare function ownerOf(login: string): Owner | undefined;
+
+### .#ownersOf
+export declare function ownersOf(value: string | undefined): string[];
+
+### .#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
 
-### build/index.d.ts#packageKey
+### .#packageFolders
+declare function packageFolders(root: string, globs?: readonly string[] | undefined): string[];
+
+### .#packageKey
 export declare function packageKey(info: PackageInfo): string;
 
-### build/index.d.ts#packageTested
+### .#packageTested
 export declare const packageTested: Rule;
 
-### build/index.d.ts#pagesAfterRelease
+### .#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;
 
-### build/index.d.ts#pagesCalls
+### .#pagesCalls
 export declare function pagesCalls(text: string, workflows?: readonly string[]): PagesCall[];
 
-### build/index.d.ts#pagesSite
+### .#pagesSite
 export declare const pagesSite: Rule;
 
-### build/index.d.ts#parseAdvisory
+### .#parseAdvisory
 export declare function parseAdvisory(entry: string): Advisory | undefined;
 
-### build/index.d.ts#parseCatFileBatch
+### .#parseCatFileBatch
 export declare function parseCatFileBatch(out: Uint8Array, count: number): (string | undefined)[];
 
-### build/index.d.ts#parseConfig
+### .#parseConfig
 export declare function parseConfig(value: unknown, rules: readonly Rule[]): ConventionsConfig;
 
-### build/index.d.ts#parseJsonc
+### .#parseJsonc
 export declare function parseJsonc(text: string): unknown;
 
-### build/index.d.ts#parseKnown
+### .#parseKnown
 export declare function parseKnown(ruleId: string, options: Options, rootText: string): {
   readonly known: readonly KnownPackage[];
   readonly breaks: readonly Break[];
 };
 
-### build/index.d.ts#parsePrePushArgs
+### .#parsePrePushArgs
 export declare function parsePrePushArgs(args: readonly string[]): PrePushArgs | undefined;
 
-### build/index.d.ts#parsePrivateNames
+### .#parsePrivateNames
 export declare function parsePrivateNames(text: string): PrivateNameList;
 
-### build/index.d.ts#parseRuleConfig
+### .#parseRuleConfig
 export declare function parseRuleConfig(value: unknown, rule: Rule): RuleConfig;
 
-### build/index.d.ts#parseWorkflow
+### .#parseWorkflow
 export declare function parseWorkflow(file: string, text: string): ParsedWorkflow;
 
-### build/index.d.ts#pathNameHit
+### .#parseWorkspaceGlobs
+declare function parseWorkspaceGlobs(text: string): string[] | undefined;
+
+### .#pathNameHit
 export declare function pathNameHit(list: PrivateNameList, path: string): NameHit | undefined;
 
-### build/index.d.ts#pathsOf
+### .#pathsOf
 export declare function pathsOf(value: unknown): string[];
 
-### build/index.d.ts#pinWorkflow
+### .#pinWorkflow
 export declare function pinWorkflow(text: string, sha: string, owner?: string): string;
 
-### build/index.d.ts#pinnedGitDeps
+### .#pinnedGitDeps
 export declare const pinnedGitDeps: Rule;
 
-### build/index.d.ts#pipeFails
+### .#pipeFails
 export declare const pipeFails: Rule;
 
-### build/index.d.ts#playwrightInstall
+### .#playwrightInstall
 export declare const playwrightInstall: Rule;
 
-### build/index.d.ts#pnpmInstall
+### .#pnpmInstall
 export declare const pnpmInstall: Rule;
 
-### build/index.d.ts#pnpmYamlParses
+### .#pnpmYamlParses
 export declare const pnpmYamlParses: Rule;
 
-### build/index.d.ts#portHits
+### .#portHits
 export declare function portHits(text: string): PortHit[];
 
-### build/index.d.ts#prPathFilters
+### .#prPathFilters
 export declare function prPathFilters(text: string): PathFilter[];
 
-### build/index.d.ts#prePush
+### .#prePush
 export declare function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): number;
 
-### build/index.d.ts#privateNamesFile
+### .#privateNamesFile
 export declare function privateNamesFile(env: Readonly<Record<string, string | undefined>>, git: (args: readonly string[]) => string | undefined): string | undefined;
 
-### build/index.d.ts#privateNamesFiles
+### .#privateNamesFiles
 export declare function privateNamesFiles(env: Readonly<Record<string, string | undefined>>, git: (args: readonly string[]) => string | undefined, separator?: string): string[];
 
-### build/index.d.ts#privatePatterns
+### .#privatePatterns
 export declare function privatePatterns(env: Readonly<Record<string, string | undefined>>): PrivatePattern[];
 
-### build/index.d.ts#privateTextBreaks
+### .#privateTextBreaks
 export declare function privateTextBreaks(name: string, text: string, privates: PrivateSources, options?: TextBreakOptions): Break[];
 
-### build/index.d.ts#publishTextSafe
+### .#publishTextSafe
 export declare const publishTextSafe: Rule;
 
-### build/index.d.ts#publishedMinor
+### .#publishedMinor
 export declare const publishedMinor: Rule;
 
-### build/index.d.ts#publishedMinorRule
+### .#publishedMinorRule
 export declare function publishedMinorRule(lookup?: RegistryLookup, now?: () => number): Rule;
 
-### build/index.d.ts#pushMainOnly
+### .#pushMainOnly
 export declare const pushMainOnly: Rule;
 
-### build/index.d.ts#rawLoopBreaks
+### .#rawLoopBreaks
 export declare function rawLoopBreaks(file: string, text: string, today: string): Break[];
 
-### build/index.d.ts#rawLoops
+### .#rawLoops
 export declare function rawLoops(text: string): RawLoop[];
 
-### build/index.d.ts#reachOf
+### .#reachOf
 export declare function reachOf(specifier: string): Minor | undefined;
 
-### build/index.d.ts#readAction
+### .#readAction
 export declare function readAction(file: string, text: string): Workflow;
 
-### build/index.d.ts#readConfig
+### .#readConfig
 export declare function readConfig(root: string, rules?: readonly Rule[]): ConventionsConfig;
 
-### build/index.d.ts#readJsonc
+### .#readJsonc
 export declare function readJsonc(file: string): unknown;
 
-### build/index.d.ts#readOverlay
+### .#readOverlay
 export declare function readOverlay(file: string): readonly Home[];
 
-### build/index.d.ts#readWorkflow
+### .#readWorkflow
 export declare function readWorkflow(file: string, text: string): Workflow;
 
-### build/index.d.ts#releaseFiles
+### .#releaseFiles
 export declare const releaseFiles: Rule;
 
-### build/index.d.ts#releaseModeRule
+### .#releaseModeRule
 export declare const releaseModeRule: Rule;
 
-### build/index.d.ts#releaseNotes
+### .#releaseNotes
 export declare function releaseNotes(name: string, version: string, changelog: string | undefined): string;
 
-### build/index.d.ts#replaceLine
+### .#replaceLine
 export declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
 
-### build/index.d.ts#repoOf
+### .#repoKeyer
+export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
+
+### .#repoOf
 export declare function repoOf(context: RuleContext): string | undefined;
 
-### build/index.d.ts#reposOf
+### .#reposOf
 export declare function reposOf(home: Home): readonly string[];
 
-### build/index.d.ts#repositoryIsPublic
+### .#repositoryIsPublic
 export declare function repositoryIsPublic(context: RuleContext): boolean | undefined;
 
-### build/index.d.ts#repositoryOfRemote
+### .#repositoryOfRemote
 export declare function repositoryOfRemote(url: string): string | undefined;
 
-### build/index.d.ts#repositoryPeak
+### .#repositoryPeak
 export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
 
-### build/index.d.ts#requiredScripts
+### .#requiredScripts
 export declare const requiredScripts: Rule;
 
-### build/index.d.ts#retiredFile
+### .#retiredFile
 export declare function retiredFile(path: string): RetiredFile | undefined;
 
-### build/index.d.ts#retiredFiles
+### .#retiredFiles
 export declare const retiredFiles: Rule;
 
-### build/index.d.ts#roadmapOfLine
+### .#roadmapOfLine
 export declare function roadmapOfLine(line: string): string | undefined;
 
-### build/index.d.ts#roadmapParses
+### .#roadmapParses
 export declare const roadmapParses: Rule;
 
-### build/index.d.ts#runCalls
+### .#runCalls
 export declare function runCalls(text: string): number[];
 
-### build/index.d.ts#runChecks
+### .#runChecks
 export declare function runChecks(options: CheckOptions): CheckResult;
 
-### build/index.d.ts#runCli
+### .#runCli
 export declare function runCli(args: readonly string[], io: CliIo): number;
 
-### build/index.d.ts#runFix
+### .#runFix
 export declare function runFix(options: CheckOptions): FixResult;
 
-### build/index.d.ts#runGit
+### .#runGit
 export declare function runGit(root: string, args: readonly string[]): string | undefined;
 
-### build/index.d.ts#runGitShow
+### .#runGitShow
 export declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
 
-### build/index.d.ts#runPrePushArgs
-export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">): number;
+### .#runPrePushArgs
+export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">, proseStep?: ProseStep): number;
 
-### build/index.d.ts#runnerBudget
+### .#runnerBudget
 export declare const runnerBudget: Rule;
 
-### build/index.d.ts#runnerPeak
+### .#runnerPeak
 export declare const runnerPeak: Rule;
 
-### build/index.d.ts#runsAtOnce
+### .#runsAtOnce
 export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string): number;
 
-### build/index.d.ts#scheduleMinute
+### .#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;
 
-### build/index.d.ts#scriptsOf
+### .#scriptsOf
 export declare function scriptsOf(scripts: Readonly<Record<string, unknown>>, name: string, seen?: Set<string>): string[];
 
-### build/index.d.ts#securityCallers
+### .#securityCallers
 export declare function securityCallers(text: string): SecurityCaller[];
 
-### build/index.d.ts#securityGate
+### .#securityGate
 export declare const securityGate: Rule;
 
-### build/index.d.ts#securityOneJob
+### .#securityOneJob
 export declare const securityOneJob: Rule;
 
-### build/index.d.ts#securityWorkflow
+### .#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
 
-### build/index.d.ts#serviceOtel
+### .#serviceOtel
 export declare const serviceOtel: Rule;
 
-### build/index.d.ts#serviceRunMain
+### .#serviceRunMain
 export declare const serviceRunMain: Rule;
 
-### build/index.d.ts#setVersions
+### .#setVersions
 export declare function setVersions(context: RuleContext, from: string, to: string): string[] | undefined;
 
-### build/index.d.ts#setupCue
+### .#setupCue
 export declare const setupCue: Rule;
 
-### build/index.d.ts#setupPnpm
+### .#setupPnpm
 export declare const setupPnpm: Rule;
 
-### build/index.d.ts#shapeMessage
+### .#shapeMessage
 export declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
 
-### build/index.d.ts#shapesOfSource
+### .#shapesOfSource
 export declare function shapesOfSource(file: string, text: string): FunctionShape[];
 
-### build/index.d.ts#sharedCi
+### .#sharedCi
 export declare const sharedCi: Rule;
 
-### build/index.d.ts#sharedDocsRule
+### .#sharedDocsRule
 export declare function sharedDocsRule(fetchHomes?: HomeFetch): Rule;
 
-### build/index.d.ts#showFiles
+### .#sharedNames
+export declare function sharedNames(repos: readonly RepoRef[]): string[];
+
+### .#showFiles
 export declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
 
-### build/index.d.ts#signaturesOf
+### .#signaturesOf
 export declare function signaturesOf(homes: readonly Home[]): Signature[];
 
-### build/index.d.ts#siteCheckInCi
+### .#siteCheckInCi
 export declare const siteCheckInCi: Rule;
 
-### build/index.d.ts#skippableJobs
+### .#skippableJobs
 export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly string[]>, own: ReadonlySet<string>): Set<string>;
 
-### build/index.d.ts#sourceMain
+### .#sourceMain
 export declare const sourceMain: Rule;
 
-### build/index.d.ts#spansOf
+### .#spansOf
 export declare function spansOf(functions: readonly FunctionShape[], lineCount: number): (readonly [number, number])[];
 
-### build/index.d.ts#specifiersOf
+### .#specifiersOf
 export declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
 
-### build/index.d.ts#startsOnPullRequest
+### .#startsOnPullRequest
 export declare function startsOnPullRequest(text: string): boolean;
 
-### build/index.d.ts#startsTests
+### .#startsTests
 export declare function startsTests(line: string): boolean;
 
-### build/index.d.ts#summaryJob
+### .#steLint
+export declare function steLint(options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit, loadSteLint?: (root: string) => unknown): number;
+
+### .#summaryJob
 export declare function summaryJob(s: SummaryJob): string[];
 
-### build/index.d.ts#summaryJobRule
+### .#summaryJobRule
 export declare const summaryJobRule: Rule;
 
-### build/index.d.ts#summaryMarkdown
+### .#summaryMarkdown
 export declare function summaryMarkdown(result: CheckResult): string;
 
-### build/index.d.ts#summaryName
+### .#summaryName
 export declare function summaryName(workflowName: string): string;
 
-### build/index.d.ts#swallowsTests
+### .#swallowsTests
 export declare function swallowsTests(line: string): boolean;
 
-### build/index.d.ts#tagName
+### .#tagName
 export declare function tagName(name: string, version: string, packageCount: number): string;
 
-### build/index.d.ts#telemetryTested
+### .#telemetryTested
 export declare const telemetryTested: Rule;
 
-### build/index.d.ts#testPortBreaks
+### .#testPortBreaks
 export declare function testPortBreaks(file: string, text: string): Break[];
 
-### build/index.d.ts#testPorts
+### .#testPorts
 export declare const testPorts: Rule;
 
-### build/index.d.ts#testsRequired
+### .#testsRequired
 export declare const testsRequired: Rule;
 
-### build/index.d.ts#trustPolicy
+### .#trustPolicy
 export declare const trustPolicy: Rule;
 
-### build/index.d.ts#tsconfigTest
+### .#tsconfigTest
 export declare const tsconfigTest: Rule;
 
-### build/index.d.ts#typedFiles
+### .#typedFiles
 export declare const typedFiles: Rule;
 
-### build/index.d.ts#typedScripts
+### .#typedScripts
 export declare const typedScripts: Rule;
 
-### build/index.d.ts#unreleasedChange
+### .#unreleasedChange
 export declare const unreleasedChange: Rule;
 
-### build/index.d.ts#unreleasedChangeRule
+### .#unreleasedChangeRule
 export declare function unreleasedChangeRule(lookup?: RegistryLookup): Rule;
 
-### build/index.d.ts#versionTitle
+### .#versionTitle
 export declare const versionTitle: Rule;
 
-### build/index.d.ts#withOneJob
+### .#withOneJob
 export declare function withOneJob(text: string, commit?: string): {
   text: string;
 } | {
   reason: string;
 };
 
-### build/index.d.ts#workflowParses
+### .#workflowParses
 export declare const workflowParses: Rule;
 
-### build/index.d.ts#workflowPeaks
+### .#workflowPeaks
 export declare function workflowPeaks(workflows: readonly ParsedWorkflow[], options: PeakOptions): WorkflowPeak[];
 
-### build/index.d.ts#workspaceProtocol
+### .#workspaceGlobs
+declare function workspaceGlobs(root: string): string[] | undefined;
+
+### .#workspaceProtocol
 export declare const workspaceProtocol: Rule;
 
-### build/index.d.ts#yamlFaults
+### .#yamlFaults
 export declare function yamlFaults(text: string): YamlFault[];
 
-### build/owners.d.ts#OWNERS
-export declare const OWNERS: readonly Owner[];
-
-### build/owners.d.ts#Owner
-export interface Owner {
-  readonly login: string;
-  readonly kind: "user" | "organization";
-  readonly plan: "pro" | "team";
-  readonly jobs: number;
-  readonly macos: number;
-}
-
-### build/owners.d.ts#RepoRef
-export interface RepoRef {
-  readonly owner: string;
-  readonly name: string;
-}
-
-### build/owners.d.ts#ownerOf
-export declare function ownerOf(login: string): Owner | undefined;
-
-### build/owners.d.ts#ownersOf
-export declare function ownersOf(value: string | undefined): string[];
-
-### build/owners.d.ts#repoKeyer
-export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
-
-### build/owners.d.ts#sharedNames
-export declare function sharedNames(repos: readonly RepoRef[]): string[];
-
-### build/permissions.d.ts#Access
+### ./permissions#Access
 export type Access = "none" | "read" | "write";
 
-### build/permissions.d.ts#GapWalk
+### ./permissions#GapWalk
 export interface GapWalk {
   readonly gaps: readonly PermissionGap[];
   readonly needs: readonly TemplateFile[];
 }
 
-### build/permissions.d.ts#Grant
+### ./permissions#Grant
 export interface Grant {
   readonly base: Access;
   readonly scopes: Readonly<Record<string, Access>>;
 }
 
-### build/permissions.d.ts#KnownFiles
+### ./permissions#KnownFiles
 export type KnownFiles = ReadonlyMap<string, string | null>;
 
-### build/permissions.d.ts#MissingPermission
+### ./permissions#MissingPermission
 export interface MissingPermission {
   readonly scope: string;
   readonly asked: Access;
   readonly granted: Access;
 }
 
-### build/permissions.d.ts#PERMISSION_SCOPES
+### ./permissions#PERMISSION_SCOPES
 export declare const PERMISSION_SCOPES: readonly string[];
 
-### build/permissions.d.ts#PermissionGap
+### ./permissions#PermissionGap
 export interface PermissionGap {
   readonly job: string;
   readonly workflow: string;
@@ -1895,10 +1931,10 @@ export interface PermissionGap {
   readonly unread: boolean;
 }
 
-### build/permissions.d.ts#ReadAt
+### ./permissions#ReadAt
 export type ReadAt = (path: string, sha: string) => Promise<string | null>;
 
-### build/permissions.d.ts#TemplateCall
+### ./permissions#TemplateCall
 export interface TemplateCall {
   readonly job: string;
   readonly path: string;
@@ -1906,62 +1942,44 @@ export interface TemplateCall {
   readonly grant: Grant | null;
 }
 
-### build/permissions.d.ts#TemplateFile
+### ./permissions#TemplateFile
 export interface TemplateFile {
   readonly path: string;
   readonly sha: string;
 }
 
-### build/permissions.d.ts#callGaps
+### ./permissions#callGaps
 export declare function callGaps(call: TemplateCall & {
   readonly grant: Grant;
 }, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
 
-### build/permissions.d.ts#checkedCalls
+### ./permissions#checkedCalls
 export declare function checkedCalls(text: string, owner: string, template?: string): (TemplateCall & {
   readonly grant: Grant;
 })[];
 
-### build/permissions.d.ts#fileKey
+### ./permissions#fileKey
 export declare const fileKey: (file: TemplateFile) => string;
 
-### build/permissions.d.ts#gapLine
+### ./permissions#gapLine
 export declare function gapLine(path: string, g: PermissionGap): string;
 
-### build/permissions.d.ts#grantOf
+### ./permissions#grantOf
 export declare function grantOf(value: unknown): Grant | null;
 
-### build/permissions.d.ts#missingPermissions
+### ./permissions#missingPermissions
 export declare function missingPermissions(granted: Grant, asked: Grant): MissingPermission[];
 
-### build/permissions.d.ts#templateCalls
+### ./permissions#templateCalls
 export declare function templateCalls(text: string, owner: string, template?: string): TemplateCall[];
 
-### build/permissions.d.ts#walkGaps
+### ./permissions#walkGaps
 export declare function walkGaps(calls: readonly (TemplateCall & {
   readonly grant: Grant;
 })[], owner: string, known: KnownFiles, template?: string): GapWalk;
 
-### build/permissions.d.ts#workflowGaps
+### ./permissions#workflowGaps
 export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
 
-### build/workspace.chunk.d.ts#globFolders
-declare function globFolders(root: string, glob: string): string[];
-
-### build/workspace.chunk.d.ts#globToRegExp
-declare function globToRegExp(glob: string): RegExp;
-
-### build/workspace.chunk.d.ts#isWorkspaceFolder
-declare function isWorkspaceFolder(folder: string, globs: readonly string[]): boolean;
-
-### build/workspace.chunk.d.ts#packageFolders
-declare function packageFolders(root: string, globs?: readonly string[] | undefined): string[];
-
-### build/workspace.chunk.d.ts#parseWorkspaceGlobs
-declare function parseWorkspaceGlobs(text: string): string[] | undefined;
-
-### build/workspace.chunk.d.ts#reportFolders
+### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];
-
-### build/workspace.chunk.d.ts#workspaceGlobs
-declare function workspaceGlobs(root: string): string[] | undefined;

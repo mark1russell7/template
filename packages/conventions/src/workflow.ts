@@ -453,6 +453,86 @@ export function yamlFaults(text: string): YamlFault[] {
   return faultsOf(parseAllDocuments(text, PARSE));
 }
 
+/** A step value of an action: `owner/repo@ref` or `owner/repo/path@ref`. A ref has no character that git refuses. */
+const ACTION_USES = /^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[^\s\\`~^:?*[\]{}"'$]+$/;
+
+/** A path in the same repository, for example `./.github/actions/setup-cue`. */
+const LOCAL_USES = /^\.\/[^\s\\`"'$@]*$/;
+
+/** An image, for example `docker://alpine:3.22` or an image with a digest. */
+const IMAGE_USES = /^docker:\/\/[\w.-]+(?:[/:@][\w.-]+)*$/;
+
+/** The file of a reusable workflow, before the ref. */
+const REUSABLE_FILE = /\/\.github\/workflows\/[^/@]+\.ya?ml(?:@|$)/;
+
+/** A subscript of a shell array that is one backquote, for example `${args[\`]}`. The shell gives "bad substitution". */
+const BROKEN_SUBSCRIPT = /\$\{[#!]?[A-Za-z_]\w*\[\\?`\]/;
+
+/** This function gives the form that a `uses` value breaks, or undefined for a good value. */
+export function usesFault(uses: unknown, of: "job" | "step"): string | undefined {
+  if (typeof uses !== "string" || uses === "") return "the value is not a text";
+  if (of === "job") {
+    if ((LOCAL_USES.test(uses) || ACTION_USES.test(uses)) && REUSABLE_FILE.test(uses)) return undefined;
+    return "a job uses owner/repo/.github/workflows/file.yml@ref or ./.github/workflows/file.yml";
+  }
+  if (REUSABLE_FILE.test(uses)) return "a step cannot start a reusable workflow, only a job can";
+  if (ACTION_USES.test(uses) || LOCAL_USES.test(uses) || IMAGE_USES.test(uses)) return undefined;
+  return "a step uses owner/repo@ref, owner/repo/path@ref, ./path or docker://image";
+}
+
+/**
+ * This function gives the faults of the `uses` values and the `run` blocks of a workflow file or an action file. The
+ * file parses as YAML, but GitHub refuses the value, or the shell refuses the block. A text that does not parse gives
+ * an empty list: {@link yamlFaults} gives its faults.
+ */
+export function stepFaults(text: string): YamlFault[] {
+  const lineCounter = new LineCounter();
+  const document = parseAllDocuments(text, { ...PARSE, lineCounter })[0];
+  if (document === undefined || document.errors.length > 0) return [];
+  const faults: YamlFault[] = [];
+  const place = (node: unknown): { line: number; column: number } => {
+    const at = isScalar(node) ? node.range?.[0] : undefined;
+    const { line, col } = lineCounter.linePos(at ?? 0);
+    return { line, column: col };
+  };
+  const usesOf = (map: unknown, of: "job" | "step"): void => {
+    if (!isMap(map) || !map.has("uses")) return;
+    const node = map.get("uses", true);
+    const value = isScalar(node) ? node.value : undefined;
+    const why = usesFault(value, of);
+    if (why !== undefined) faults.push({ ...place(node), message: `the value ${JSON.stringify(value ?? null)} of \`uses\` is not valid: ${why}` });
+  };
+  const runOf = (step: unknown): void => {
+    const node = isMap(step) ? step.get("run", true) : undefined;
+    if (!isScalar(node) || !node.range) return;
+    const [start, end] = node.range;
+    const first = lineCounter.linePos(start).line;
+    text.slice(start, end).split("\n").forEach((line, index) => {
+      const match = BROKEN_SUBSCRIPT.exec(line);
+      if (match !== null) faults.push({ line: first + index, column: match.index + 1, message: `the shell refuses \`${match[0]}\` in a \`run\` block: a subscript is an index, a name, \`@\` or \`*\`` });
+    });
+  };
+  const stepsOfNode = (parent: unknown): void => {
+    const steps = isMap(parent) ? parent.get("steps") : undefined;
+    if (!isSeq(steps)) return;
+    for (const step of steps.items) {
+      usesOf(step, "step");
+      runOf(step);
+    }
+  };
+  const root = document.contents;
+  if (!isMap(root)) return [];
+  const jobs = root.get("jobs");
+  if (isMap(jobs)) {
+    for (const { value } of jobs.items) {
+      usesOf(value, "job");
+      stepsOfNode(value);
+    }
+  }
+  stepsOfNode(root.get("runs"));
+  return faults;
+}
+
 /**
  * The permissions of a workflow or a job (`permissions`).
  *
