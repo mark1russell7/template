@@ -97,6 +97,8 @@ interface Outcome {
   readonly status: number | null;
   /** Each value of match in GITHUB_OUTPUT. */
   readonly match: readonly string[];
+  /** The text of the step summary. */
+  readonly summary: string;
   readonly log: string;
   /** The arguments of each call of gh. */
   readonly calls: readonly string[];
@@ -126,6 +128,8 @@ function runStep(test: Case): Outcome {
   writeFileSync(script, stepScript());
   const output = join(temp, "output");
   writeFileSync(output, "");
+  const summary = join(temp, "summary");
+  writeFileSync(summary, "");
   // On Windows, the name of the variable is "Path". A second variable "PATH" would make two.
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name.toUpperCase() !== "PATH") env[name] = value;
@@ -133,6 +137,8 @@ function runStep(test: Case): Outcome {
     PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`,
     FAKE_GH: posix(fake),
     GITHUB_OUTPUT: posix(output),
+    GITHUB_STEP_SUMMARY: posix(summary),
+    GITHUB_JOB: "changes",
     GITHUB_REPOSITORY: REPO,
     GITHUB_SHA: HEAD,
     GITHUB_ACTION_PATH: posix(join(here, "changes")),
@@ -150,7 +156,7 @@ function runStep(test: Case): Outcome {
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", posix(script)], { cwd: temp, env, encoding: "utf8" });
   const calls = readdirSync(fake).includes("calls") ? readFileSync(join(fake, "calls"), "utf8").split("\n").filter((line) => line !== "") : [];
   const match = [...readFileSync(output, "utf8").matchAll(/^match=(.*)$/gmu)].map((line) => line[1] ?? "");
-  return { status: result.status, match, log: `${result.stdout}${result.stderr}`, calls };
+  return { status: result.status, match, summary: readFileSync(summary, "utf8"), log: `${result.stdout}${result.stderr}`, calls };
 }
 
 const HEAD_CALL = (number: number): string => `api repos/${REPO}/pulls/${String(number)} --jq .head.sha`;
@@ -233,6 +239,18 @@ describe("changes: the files of the pull request of the input", { skip: skipJq }
     assert.deepEqual(out.calls, [HEAD_CALL(7), FILES_CALL(7), HEAD_CALL(7)]);
     assert.match(out.log, /The event is workflow_dispatch, and the run is on the head of #7\. The action reads the files of #7\./u);
     assert.match(out.log, /2 files\. Match: false\./u);
+  });
+
+  it("writes the reason of a skip to the step summary, and writes nothing for a match", () => {
+    const skipped = runStep({ event: "pull_request", number: "7", files: ["docs/a.md", "README.md"], paths: "packages/core/src/**\n  !packages/core/src/x.ts\n" });
+    assert.deepEqual(skipped.match, ["false"], skipped.log);
+    assert.equal(
+      skipped.summary,
+      "### Skipped jobs\n\nThe jobs that need a match of the job `changes` did not run. Reason: the change has 2 files, and no file matches the paths:\n\n    packages/core/src/**\n    !packages/core/src/x.ts\n",
+    );
+    const matched = runStep({ event: "pull_request", number: "7", files: ["packages/core/src/a.ts"] });
+    assert.deepEqual(matched.match, ["true"], matched.log);
+    assert.equal(matched.summary, "");
   });
 
   it("runs the gate when the pull request changes a file of the gate", () => {

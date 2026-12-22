@@ -4,6 +4,7 @@
     "src/call-permissions.test.ts": 20,
     "src/change.test.ts": 40,
     "src/dispatch-check-name.test.ts": 40,
+    "src/skip-says-why.test.ts": 20,
     "src/filtered-install.test.ts": 20,
     "src/fix.test.ts": 60,
     "src/generated-files.test.ts": 50,

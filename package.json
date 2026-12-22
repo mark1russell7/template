@@ -66,6 +66,13 @@
         ],
         "reason": "The job rules of ci.yml compares the rules of two commits over each public repository, with a limit of 60 minutes. Its result comes from the source of the rules, and a new version of a dependency does not change that source."
       },
+      "skip-says-why": {
+        "ignore": [
+          ".github/workflows/reusable-clock-forward.yml",
+          ".github/workflows/reusable-queue.yml"
+        ],
+        "reason": "Each file has one job, and the input that skips it is in the caller. A second job that only writes the reason costs one minute of a private repository for each run."
+      },
       "job-fails": {
         "advisory": [
           "reusable-ci.yml#coverage until 2027-02-16: A caller with no strict coverage gets coverage on main as advice. The job checks runs the same tests strictly, and a called workflow has no other way to keep a job out of the result of its caller. On 2027-02-16 ci reads the callers again: the mode ends when no caller reads its advice."

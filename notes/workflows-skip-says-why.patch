@@ -1,0 +1,305 @@
+diff --git a/.github/workflows/adopt-changesets.yml b/.github/workflows/adopt-changesets.yml
+index 60d2d86..b70f032 100644
+--- a/.github/workflows/adopt-changesets.yml
++++ b/.github/workflows/adopt-changesets.yml
+@@ -85,6 +85,7 @@ jobs:
+           fi
+           echo "Targets: $(wc -l < targets.txt)" >> "$GITHUB_STEP_SUMMARY"
+           sed 's/^/- /' targets.txt >> "$GITHUB_STEP_SUMMARY"
++          [ -s targets.txt ] || echo "The job \`adopt\` does not run, because each repository has Changesets." >> "$GITHUB_STEP_SUMMARY"
+           echo "repositories=$(jq -R -s -c 'split("\n") | map(select(. != ""))' targets.txt)" >> "$GITHUB_OUTPUT"
+ 
+   adopt:
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index f5585ee..10f719e 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,6 +2,8 @@
+ # with its default inputs: it runs each standard script that package.json has (format:check,
+ # typecheck, lint, check:conventions, test, build in each package that has it, check:boundaries, check:api and lint:ste).
+ name: CI
++# The API gives no action of a run (opened, edited, synchronize), so the title gives it. Another event keeps its own title.
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   push:
+diff --git a/.github/workflows/clock-forward.yml b/.github/workflows/clock-forward.yml
+index ae74ee1..010fe5a 100644
+--- a/.github/workflows/clock-forward.yml
++++ b/.github/workflows/clock-forward.yml
+@@ -16,10 +16,10 @@ on:
+ 
+ permissions: {}
+ 
+-# A newer run of the same ref cancels the older run.
++# A run of the default branch ends with a result (main-runs-finish). A newer push cancels only the run of a pull request.
+ concurrency:
+   group: clock-forward-${{ github.ref }}
+-  cancel-in-progress: true
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ jobs:
+   tests:
+diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
+index be95467..e9af4e9 100644
+--- a/.github/workflows/reusable-ci.yml
++++ b/.github/workflows/reusable-ci.yml
+@@ -790,6 +790,28 @@ jobs:
+           fi
+       # The step "Private names of the change" has continue-on-error, so that a break does not stop the install and the
+       # scripts. This step fails the job when that step fails. The log of that step shows each place.
++      - name: Jobs that this run skips
++        if: ${{ !cancelled() && strategy.job-index == 0 }}
++        working-directory: ${{ github.workspace }}
++        shell: bash
++        env:
++          PULL: ${{ github.event_name == 'pull_request' || needs.pull.outputs.found == 'true' }}
++          WINDOW: ${{ github.event_name == 'pull_request' && inputs.release-window }}
++          CHANGE: ${{ inputs.changesets || inputs.release-check && (!github.event.repository.private || inputs.release-check-private) }}
++          COVERAGE: ${{ inputs.coverage }}
++          COVERAGE_ON_MAIN: ${{ inputs.coverage-on-main }}
++          SELECTION: ${{ github.event_name == 'pull_request' && inputs.selection-skip && vars.CI_SELECTION != 'shadow' && vars.CI_SELECTION != 'off' }}
++        run: |
++          # A green run looks the same with and without these jobs (skip-says-why)
++          skipped=()
++          [ "$PULL" = true ] || skipped+=("- \`release-check\`: the run has no pull request.")
++          if [ "$PULL" = true ] && [ "$WINDOW" != true ] && [ "$CHANGE" != true ]; then skipped+=("- \`release-check\`: the inputs changesets, release-check and release-window turn it off, or the repository is private."); fi
++          if [ "$COVERAGE" != true ]; then
++            if [ "$COVERAGE_ON_MAIN" = true ]; then skipped+=("- \`coverage\`: it runs only for a push to the default branch of a public repository (the input coverage-on-main).")
++            else skipped+=("- \`coverage\`: the inputs coverage and coverage-on-main turn it off."); fi
++          fi
++          [ "$SELECTION" = true ] || skipped+=("- \`selection\`: it runs only for a pull request with the input selection-skip.")
++          if [ "${#skipped[@]}" -gt 0 ]; then { echo "### Skipped jobs"; echo; printf '%s\n' "${skipped[@]}"; } >> "$GITHUB_STEP_SUMMARY"; fi
+       - name: Private names result
+         if: ${{ !cancelled() && steps.private-names.outcome == 'failure' }}
+         run: |
+diff --git a/.github/workflows/reusable-pages.yml b/.github/workflows/reusable-pages.yml
+index a78d521..0a8ac95 100644
+--- a/.github/workflows/reusable-pages.yml
++++ b/.github/workflows/reusable-pages.yml
+@@ -251,6 +251,20 @@ jobs:
+         with:
+           state: ${{ steps.green.outputs.state }}
+           pending: ${{ inputs.pending }}
++      - name: Jobs that this run skips
++        if: steps.ref.outputs.build != 'true' || steps.ref.outputs.deploy != 'true' || !inputs.deploy
++        shell: bash
++        env:
++          BUILD: ${{ steps.ref.outputs.build }}
++          DEPLOY: ${{ inputs.deploy }}
++        run: |
++          # The section above has the reason of the decision
++          {
++            echo "### Skipped jobs"; echo
++            if [ "$BUILD" != true ]; then echo "- \`build\`, \`deploy\` and \`indexnow\`: the commit does not build. The reason is above."
++            elif [ "$DEPLOY" != true ]; then echo "- \`deploy\` and \`indexnow\`: the input deploy is false."
++            else echo "- \`deploy\`: the commit does not deploy. The reason is above."; fi
++          } >> "$GITHUB_STEP_SUMMARY"
+ 
+   build:
+     needs: ref
+@@ -299,6 +313,14 @@ jobs:
+         with:
+           config: ${{ steps.config.outputs.config }}
+           artifact-prefix: ${{ inputs.artifact-prefix }}
++      - name: The job indexnow does not run
++        if: inputs.deploy && (fromJSON(steps.config.outputs.config)['indexnow-key'] == '' || github.event_name == 'schedule')
++        shell: bash
++        env:
++          EVENT: ${{ github.event_name }}
++        run: |
++          if [ "$EVENT" = schedule ]; then why="a scheduled run sends no address"; else why="the site config has no key indexnow-key"; fi
++          printf '### Skipped jobs\n\n- `indexnow`: %s.\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+ 
+   deploy:
+     needs: [ref, build]
+diff --git a/.github/workflows/reusable-release-build.yml b/.github/workflows/reusable-release-build.yml
+index a4be291..cd1fe73 100644
+--- a/.github/workflows/reusable-release-build.yml
++++ b/.github/workflows/reusable-release-build.yml
+@@ -132,6 +132,16 @@ jobs:
+           RELEASE_REPO: ${{ github.workspace }}
+           RELEASE_MODE: ${{ inputs.mode }}
+         run: node "$RUNNER_TEMP/release-template/scripts/release/mode.ts"
++      - name: Jobs that this mode skips
++        if: ${{ !cancelled() && steps.mode.outputs.mode != '' }}
++        shell: bash
++        env:
++          MODE: ${{ steps.mode.outputs.mode }}
++        run: |
++          # The jobs are in the release.yml of the caller, and a skip there gives a green run
++          if [ "$MODE" = version ]; then why="- \`publish\` and \`tag\`: changesets wait, so the job version opens the version pull request first."
++          else why="- \`version\`: no changeset waits. The job runs only for a drift (RELEASING.md, Drift)."; fi
++          printf '### Skipped jobs\n\nThe release mode is `%s`.\n\n%s\n' "$MODE" "$why" >> "$GITHUB_STEP_SUMMARY"
+       # The pnpm version comes from "packageManager" in package.json
+       - if: steps.mode.outputs.mode == 'publish'
+         uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+diff --git a/.github/workflows/reusable-security.yml b/.github/workflows/reusable-security.yml
+index 4440b69..51c8a84 100644
+--- a/.github/workflows/reusable-security.yml
++++ b/.github/workflows/reusable-security.yml
+@@ -277,6 +277,20 @@ jobs:
+         with:
+           sarif_file: osv.sarif
+           category: osv-scanner
++      - name: Jobs that this run skips
++        if: ${{ !cancelled() }}
++        shell: bash
++        env:
++          CODEQL: ${{ inputs.codeql }}
++          REVIEW: ${{ inputs.dependency-review }}
++          EVENT: ${{ github.event_name }}
++        run: |
++          # A green run looks the same with and without these jobs (skip-says-why)
++          skipped=()
++          [ "$CODEQL" = true ] || skipped+=("- \`codeql\`: the input codeql is false.")
++          if [ "$REVIEW" != true ]; then skipped+=("- \`dependency-review\`: the input dependency-review is false.")
++          elif [ "$EVENT" != pull_request ]; then skipped+=("- \`dependency-review\`: the event is $EVENT, not pull_request."); fi
++          if [ "${#skipped[@]}" -gt 0 ]; then { echo "### Skipped jobs"; echo; printf '%s\n' "${skipped[@]}"; } >> "$GITHUB_STEP_SUMMARY"; fi
+ 
+   codeql:
+     if: inputs.codeql
+@@ -303,6 +317,14 @@ jobs:
+           # On a pull request, the checkout is the merge commit. Its first parent is the base.
+           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+ 
++      - name: The job osv-scanner does not run
++        if: ${{ !inputs.osv }}
++        shell: bash
++        env:
++          JOB: osv-scanner
++        run: |
++          printf '### Skipped jobs\n\n- `%s`: the input osv is false.\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
++
+       # CodeQL fails for a language with no source files, so the job skips such a language
+       - name: Languages
+         id: languages
+diff --git a/.github/workflows/reusable-study-refresh.yml b/.github/workflows/reusable-study-refresh.yml
+index f68c827..36d6a94 100644
+--- a/.github/workflows/reusable-study-refresh.yml
++++ b/.github/workflows/reusable-study-refresh.yml
+@@ -351,6 +351,13 @@ jobs:
+             url=$(gh issue create -R "$REPO" --label study-refresh --title "$title is on $HEAD" --body-file "$RUNNER_TEMP/issue.md")
+             echo "The run opened the issue $url: $compare" >> "$GITHUB_STEP_SUMMARY"
+           fi
++      - name: The job ci does not run
++        if: ${{ inputs.ci-workflow == '' }}
++        shell: bash
++        env:
++          JOB: ci
++        run: |
++          printf '### Skipped jobs\n\n- `%s`: the input ci-workflow is empty, so this run starts no CI on the branch.\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
+ 
+   ci:
+     name: Start CI on the branch
+diff --git a/.github/workflows/runner-canary.yml b/.github/workflows/runner-canary.yml
+index 68cf501..f0b455b 100644
+--- a/.github/workflows/runner-canary.yml
++++ b/.github/workflows/runner-canary.yml
+@@ -21,10 +21,10 @@ on:
+ permissions:
+   contents: read
+ 
+-# A newer run of the same ref cancels the older run.
++# A run of the default branch ends with a result (main-runs-finish). A newer push cancels only the run of a pull request.
+ concurrency:
+   group: runner-canary-${{ github.ref }}
+-  cancel-in-progress: true
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ defaults:
+   run:
+@@ -45,6 +45,7 @@ jobs:
+           label="${INPUT:-$VARIABLE}"
+           if [ -z "$label" ]; then
+             echo "::notice title=Runner canary::No label. Set the variable RUNNER_CANARY_LABEL when GitHub announces the next image of ubuntu-latest."
++            printf '### Skipped jobs\n\n- `canary` and `report`: the variable RUNNER_CANARY_LABEL and the input label are empty.\n' >> "$GITHUB_STEP_SUMMARY"
+           elif ! printf '%s' "$label" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+             echo "::error::The label \"$label\" is not a runner label."
+             exit 1
+diff --git a/.github/workflows/security.yml b/.github/workflows/security.yml
+index 6753505..6d48ab5 100644
+--- a/.github/workflows/security.yml
++++ b/.github/workflows/security.yml
+@@ -2,6 +2,8 @@
+ # CodeQL, in one job. A pull request fails only for a new finding at or above high.
+ # Other repositories use mark1russell7/template/.github/actions/security-scan@<commit> # main
+ name: Security
++# The API gives no action of a run (opened, edited, synchronize), so the title gives it. Another event keeps its own title.
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   pull_request:
+diff --git a/scripts/workflows/skipped-jobs.test.ts b/scripts/workflows/skipped-jobs.test.ts
+new file mode 100644
+index 0000000..061cdbf
+--- /dev/null
++++ b/scripts/workflows/skipped-jobs.test.ts
+@@ -0,0 +1,67 @@
++// Tests of the steps that write the skipped jobs of a run to its step summary (the rule skip-says-why). Each test starts
++// the run block of the step with bash. A computer with no bash skips the tests, and CI skips none.
++import assert from "node:assert/strict";
++import { spawnSync } from "node:child_process";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { after, describe, it } from "node:test";
++import { runBlock } from "./run-block.ts";
++
++const hasBash = spawnSync("bash", ["-c", "true"]).status === 0;
++const temp = mkdtempSync(join(tmpdir(), "skipped-jobs-"));
++after(() => {
++  rmSync(temp, { recursive: true, force: true });
++});
++
++/** This function gives the step summary of a step with the values of its `env`. */
++function summaryOf(file: string, name: string, values: Readonly<Record<string, string>>): string {
++  const script = runBlock(readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8"), `      - name: ${name}\n`);
++  const summary = join(temp, "summary.md");
++  writeFileSync(summary, "");
++  const result = spawnSync("bash", ["--noprofile", "--norc", "-euo", "pipefail", "-c", script], { env: { PATH: process.env["PATH"] ?? "", ...values, GITHUB_STEP_SUMMARY: summary }, encoding: "utf8" });
++  assert.equal(result.status, 0, result.stderr);
++  return readFileSync(summary, "utf8");
++}
++
++const NAME = "Jobs that this run skips";
++
++describe("the step summary names each skipped job", { skip: !hasBash && process.env["CI"] === undefined ? "bash is not installed" : false }, () => {
++  it("reusable-ci.yml: names release-check, coverage and selection with the reason, and writes nothing when each job runs", () => {
++    const all = { PULL: "true", WINDOW: "true", CHANGE: "true", COVERAGE: "true", COVERAGE_ON_MAIN: "false", SELECTION: "true" };
++    assert.equal(summaryOf("reusable-ci.yml", NAME, all), "");
++    const push = summaryOf("reusable-ci.yml", NAME, { ...all, PULL: "false", WINDOW: "false", COVERAGE: "false", SELECTION: "false" });
++    assert.equal(
++      push,
++      "### Skipped jobs\n\n- `release-check`: the run has no pull request.\n- `coverage`: the inputs coverage and coverage-on-main turn it off.\n- `selection`: it runs only for a pull request with the input selection-skip.\n",
++    );
++    assert.match(summaryOf("reusable-ci.yml", NAME, { ...all, WINDOW: "false", CHANGE: "false" }), /`release-check`: the inputs changesets, release-check and release-window turn it off/u);
++    assert.match(summaryOf("reusable-ci.yml", NAME, { ...all, COVERAGE: "false", COVERAGE_ON_MAIN: "true" }), /`coverage`: it runs only for a push to the default branch/u);
++  });
++
++  it("reusable-pages.yml: names build, deploy and indexnow", () => {
++    assert.match(summaryOf("reusable-pages.yml", NAME, { BUILD: "false", DEPLOY: "true" }), /- `build`, `deploy` and `indexnow`: the commit does not build\./u);
++    assert.match(summaryOf("reusable-pages.yml", NAME, { BUILD: "true", DEPLOY: "false" }), /- `deploy` and `indexnow`: the input deploy is false\./u);
++    assert.match(summaryOf("reusable-pages.yml", NAME, { BUILD: "true", DEPLOY: "true" }), /- `deploy`: the commit does not deploy\./u);
++    assert.equal(summaryOf("reusable-pages.yml", "The job indexnow does not run", { EVENT: "push" }), "### Skipped jobs\n\n- `indexnow`: the site config has no key indexnow-key.\n");
++    assert.match(summaryOf("reusable-pages.yml", "The job indexnow does not run", { EVENT: "schedule" }), /a scheduled run sends no address/u);
++  });
++
++  it("reusable-security.yml: names codeql, dependency-review and osv-scanner", () => {
++    assert.equal(summaryOf("reusable-security.yml", NAME, { CODEQL: "true", REVIEW: "true", EVENT: "pull_request" }), "");
++    assert.equal(
++      summaryOf("reusable-security.yml", NAME, { CODEQL: "false", REVIEW: "true", EVENT: "push" }),
++      "### Skipped jobs\n\n- `codeql`: the input codeql is false.\n- `dependency-review`: the event is push, not pull_request.\n",
++    );
++    assert.match(summaryOf("reusable-security.yml", "The job osv-scanner does not run", { JOB: "osv-scanner" }), /- `osv-scanner`: the input osv is false\./u);
++  });
++
++  it("reusable-release-build.yml: names the jobs that the release mode skips", () => {
++    assert.match(summaryOf("reusable-release-build.yml", "Jobs that this mode skips", { MODE: "version" }), /The release mode is `version`\.\n\n- `publish` and `tag`: changesets wait/u);
++    assert.match(summaryOf("reusable-release-build.yml", "Jobs that this mode skips", { MODE: "publish" }), /- `version`: no changeset waits\./u);
++  });
++
++  it("reusable-study-refresh.yml: names ci", () => {
++    assert.match(summaryOf("reusable-study-refresh.yml", "The job ci does not run", { JOB: "ci" }), /- `ci`: the input ci-workflow is empty/u);
++  });
++});
