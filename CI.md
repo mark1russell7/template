@@ -800,11 +800,11 @@ Each job of an update does these steps:
 
 A gate that cannot fail holds nothing, and a green run does not show that it can fail. A flip test starts the check of a gate on the clean copy, which must pass. Then it starts the check with each fault of a stated size, in the same job. Each fault must turn the check red.
 
-A repository keeps its flips in `flips.json`, and its workflow uses the action `flip` after the install:
+A repository keeps its flips in `flips.json`, and its workflow uses the action `flip-tests` after the install:
 
 ```yaml
       - run: pnpm install --frozen-lockfile
-      - uses: mark1russell7/template/.github/actions/flip@<commit> # main
+      - uses: mark1russell7/template/.github/actions/flip-tests@<commit> # main
         with:
           testkit-version: <the exact version of @mark1russell7/rigor-testkit>
 ```

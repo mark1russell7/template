@@ -1,4 +1,4 @@
-// The step of the action flip, with a fake npx that keeps its arguments: the version, the arguments and the exit code.
+// The step of the action flip-tests, with a fake npx that keeps its arguments: the version, the arguments and the exit code.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ interface Action {
   readonly runs: { readonly steps: readonly { readonly run: string; readonly env: Readonly<Record<string, string>> }[] };
 }
 
-const action = parse(readFileSync(join(import.meta.dirname, "flip", "action.yml"), "utf8")) as Action;
+const action = parse(readFileSync(join(import.meta.dirname, "flip-tests", "action.yml"), "utf8")) as Action;
 const step = action.runs.steps[0]!;
 const temp = mkdtempSync(join(tmpdir(), "flip-action-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
@@ -36,7 +36,7 @@ function run(inputs: Readonly<Record<string, string>>, code = 0): { readonly sta
   return { status: child.status, output: child.stdout, ...(existsSync(log) ? { args: readFileSync(log, "utf8").trimEnd().split("\n") } : {}) };
 }
 
-describe("the action flip", { skip: process.platform === "win32" ? "the fake npx is a shell script" : false }, () => {
+describe("the action flip-tests", { skip: process.platform === "win32" ? "the fake npx is a shell script" : false }, () => {
   it("starts the bin of the exact version with the defaults", () => {
     const { status, args } = run({ "testkit-version": "0.2.18" });
     assert.equal(status, 0);

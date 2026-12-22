@@ -1,4 +1,4 @@
-name: flip
+name: flip-tests
 description: >-
   Runs the flip tests of the gates of a repository. The check of each gate must pass on the clean copy, and each fault of
   a stated size must turn it red. The red run must state the reason of the fault, so a crash does not count as a red. The

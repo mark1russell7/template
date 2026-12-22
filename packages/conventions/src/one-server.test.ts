@@ -77,6 +77,7 @@ describe("the rule one-server", () => {
   });
 
   it("breaks an app on a framework one time, also with no service, and not a dev or peer dependency", () => {
+    // test-ports: the port is text in a fixture that no process starts.
     const result = check(repository({ name: "web", dependencies: { express: "^5.0.0" } }, { "src/index.ts": 'import express from "express";\nexpress().listen(80);\n' }));
     expect(result.breaks.map((each) => each.message)).toEqual(["web depends on the server `express`. An app runs on the one server: @procedures/peer on @mark1russell7/service."]);
     expect(result.breaks[0]).toMatchObject({ file: "package.json", line: 4 });
