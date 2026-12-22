@@ -23,8 +23,8 @@ const STACKED_CSS = `<style>.table-scroll{overflow-x:auto}table{min-width:0}@med
 /** A script that gives the box #box the width of its text #text, plus the given number of pixels. */
 const fit = (pixels: number) => `<div id="box" style="overflow: hidden; width: max-content; ${NOWRAP}"><span id="text">A short text</span></div><script>document.getElementById("box").style.width = document.getElementById("text").getBoundingClientRect().width + (${pixels}) + "px";</script>`;
 
-/** A paragraph that starts past the left edge, one in a shadow root, and a badge that goes out of its column, for the text probe. */
-const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
+/** A paragraph past the left edge, one in a shadow root, a badge that goes out of its column and a field that cuts its placeholder, for the text probe. */
+const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><input id="find" type="search" style="width: 60px" placeholder="Find a target by its name"><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
 /** The usual ways to hide, to cover and to crowd a text on purpose. The text probe finds none of them. */
 const TEXT_TRAPS = [
   `<a href="#main" style="position: absolute; left: -9999px">Skip to the text</a>`,
@@ -36,6 +36,7 @@ const TEXT_TRAPS = [
   `<div style="overflow: hidden"><div style="display: flex; transform: translateX(-100%)"><div style="flex: 0 0 100%">Slide one</div><div style="flex: 0 0 100%">Slide two</div></div></div>`,
   `<div style="display: flex"><div style="width: 60px; overflow: hidden; text-overflow: ellipsis; ${NOWRAP}">a long name that the column cuts</div><div>the next column</div></div>`,
   `<div style="position: relative; height: 40px" data-overlap-ok><span style="position: absolute; left: 0">On purpose</span><span style="position: absolute; left: 10px">On purpose</span></div>`,
+  `<input style="width: 300px" placeholder="A short hint"><input style="width: 60px; text-overflow: ellipsis" placeholder="A long hint with an ellipsis"><input style="width: 60px" data-overflow-ok placeholder="A long hint on purpose">`,
   `<details><summary>More</summary><p>A closed part</p></details></main>`,
 ].join("");
 
@@ -670,7 +671,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
   }, 120_000);
 
-  it("finds a text past the left edge and two texts that overlap, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
+  it("finds a text past the left edge, two texts that overlap and a cut placeholder, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
     const pages = ["/text-faults/", "/text-traps/"];
     const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "fail" }));
     const [faults, traps] = failing.views;
@@ -678,6 +679,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
       expect.stringMatching(/^text starts past the left edge of the screen: p "Text that starts left" from -\d+\./),
       expect.stringMatching(/^text starts past the left edge of the screen: p "In a shadow root" from -\d+\./),
       expect.stringMatching(/^two texts overlap: span "a badge that spills out" on div "the next column" at \d+,\d+\./),
+      expect.stringMatching(/^a field cuts its placeholder: input#find "Find a target by its name": \d+ px of text in \d+ px\./),
     ]);
     expect(faults?.problems).toEqual(faults?.textLayout);
     expect(faults?.ok).toBe(false);
@@ -686,10 +688,10 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
     const reporting = await checkSite(options(pages, { widths: [360] }));
     expect(reporting.ok).toBe(true);
-    expect(reporting.views[0]?.textLayout).toHaveLength(3);
+    expect(reporting.views[0]?.textLayout).toHaveLength(4);
     // The places of texts do not depend on the scheme: the probe runs in the first scheme only.
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.textLayout === undefined)).toBe(true);
-    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, or a text on a text. The check does not fail");
+    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail");
     expect(summary(failing)).not.toContain("views have a text past the left edge");
 
     const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "off" }));
