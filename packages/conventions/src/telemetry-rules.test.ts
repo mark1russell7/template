@@ -1,15 +1,13 @@
 // The rules of direction 112 on fixture repositories: telemetry-tested, context-gated, service-otel and otel-one-context, and their
 // ratchet (the option known). Each rule has a fixture that fails, a fixture that passes, and a known break.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { otelRegistrations, parseKnown, runChecks, type RuleResult } from "./index.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-telemetry-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-telemetry-");
+afterAll(() => repos.remove());
 
 /** The day of each check: after the day failsFrom of the three rules, so a break fails. */
 const TODAY = "2027-01-05";
@@ -26,17 +24,10 @@ const GATE_DAY = "2027-01-12";
 
 /** This function makes a git repository of one package with the manifest and the files, and gives its root. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
+  const root = repos.folder();
   writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 

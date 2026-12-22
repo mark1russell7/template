@@ -209,8 +209,11 @@ export const noConsole: Rule = {
       }
       if (text.includes("console")) breaks.push(...consoleBreaks(file, text));
     }
-    const gate = consoleGate(options, breaks.length, context.today ?? new Date().toISOString().slice(0, 10));
-    return gate.summary ? [{ file: CONFIG_FILE, message: gate.why }, ...breaks] : breaks;
+    return breaks;
+  },
+  summary(options, state) {
+    const gate = consoleGate(options, state.breaks.length, state.today);
+    return gate.summary ? [{ file: CONFIG_FILE, message: gate.why }] : [];
   },
   decide(options, state) {
     // A summary break and a break of the runner (an unused exception) are in package.json: they are not calls.

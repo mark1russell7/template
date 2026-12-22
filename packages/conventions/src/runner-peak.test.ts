@@ -1,30 +1,21 @@
 // The rule runner-peak, its query of the peak jobs, and the reader of expressions that it uses.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { calledJobs, giveWaySlots, layeredPeak, matrixPeak, needsPeak, repositoryPeak, runnerPeak, runsAtOnce, TEMPLATE_CALLED, workflowPeaks, type PeakOptions } from "./rules/runner-peak.ts";
 import { evaluateExpression, groupParts, mayRun } from "./workflow-expression.ts";
 import { parseWorkflow } from "./workflow.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-peak-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-peak-");
+afterAll(() => repos.remove());
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 
@@ -90,6 +81,24 @@ describe("the reader of expressions", () => {
     expect(mayRun("${{ github.event_name == 'pull_request' }}", "pull_request")).toBe(true);
     expect(mayRun("always()", "push")).toBe(true);
     expect(mayRun("github.event_name == 'push' && failure()", "pull_request")).toBe(false);
+  });
+
+  it("tells if a job can run in the repository, and keeps the job when it does not know the repository", () => {
+    const only = "github.repository == 'o/template' && github.event_name == 'pull_request'";
+    expect(mayRun(only, "pull_request", "o/template")).toBe(true);
+    expect(mayRun(only, "pull_request", "O/Template")).toBe(true);
+    expect(mayRun(only, "pull_request", "o/other")).toBe(false);
+    expect(mayRun(only, "push", "o/template")).toBe(false);
+    expect(mayRun(only, "pull_request")).toBe(true);
+    expect(mayRun("github.repository != 'o/template'", "push", "o/template")).toBe(false);
+    expect(mayRun("github.repository_owner == 'o'", "push", "o/other")).toBe(true);
+    expect(mayRun("github.repository_owner == 'o'", "push", "p/other")).toBe(false);
+    // The repository is the same for each run, so it splits no group. A condition on it selects one side of a group.
+    expect([...groupParts("x-${{ github.repository }}", "push", "o/r")]).toEqual([]);
+    const group = "${{ github.repository == 'o/template' && github.sha || 'one' }}";
+    expect([...groupParts(group, "push", "o/template")]).toEqual(["commit"]);
+    expect([...groupParts(group, "push", "o/r")]).toEqual([]);
+    expect([...groupParts(group, "push")]).toEqual(["commit"]);
   });
 });
 
@@ -158,6 +167,16 @@ describe("the peak jobs of a workflow", () => {
       ["remote", 7, true],
       ["other", 1, false],
     ]);
+  });
+
+  it("counts no runner for a job of the ci.yml of the template that runs only in the template", () => {
+    const template = parse(readFileSync(join(import.meta.dirname, "../../../.github/workflows/ci.yml"), "utf8"));
+    const only = template.jobs.filter((job) => job.if.includes("github.repository == 'mark1russell7/template'")).map((job) => job.id);
+    expect(only.length).toBeGreaterThan(0);
+    const jobs = (repository?: string) => workflowPeaks([template], { ...OPTIONS, ...(repository === undefined ? {} : { repository }) })[0]?.classes.pull?.jobs.map((job) => job.id) ?? [];
+    expect(jobs("mark1russell7/template")).toEqual(jobs());
+    expect(jobs()).toEqual(expect.arrayContaining(only));
+    expect(jobs("o/other")).toEqual(jobs().filter((id) => !only.includes(id)));
   });
 
   it("gives the jobs of each run of the shared workflows of the template, as the list TEMPLATE_CALLED", () => {
@@ -451,6 +470,20 @@ describe("runner-peak", () => {
     // A burst of push of 1: push 2, pull 10, pages 1.
     expect(check(root, { share: 13, pushBurst: 1 }).breaks).toEqual([]);
     expect(check(root, { share: 12, pushBurst: 1 }).breaks).toHaveLength(1);
+  });
+
+  it("reads the repository from GITHUB_REPOSITORY, else from the remote origin, and leaves out the jobs of a different one", () => {
+    const text = ["on: [push]", "concurrency: c", "jobs:", "  a:", "    runs-on: x", "  presets:", "    if: github.repository == 'o/template'", "    runs-on: x", ""].join("\n");
+    const root = repository({ ".github/workflows/ci.yml": text });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "runner-peak": { share: 1, reason: "the share of the test" } } } }));
+    const breaks = (env: Record<string, string>) => runChecks({ root, only: ["runner-peak"], today: runnerPeak.failsFrom ?? "", env }).rules[0]?.breaks.length;
+    // With no repository, the job counts: the rule reports the larger peak.
+    expect(breaks({})).toBe(1);
+    expect(breaks({ GITHUB_REPOSITORY: "o/other" })).toBe(0);
+    expect(breaks({ GITHUB_REPOSITORY: "o/template" })).toBe(1);
+    repos.git(root, "remote", "add", "origin", "git@github.com:o/other.git");
+    expect(breaks({})).toBe(0);
+    expect(breaks({ GITHUB_REPOSITORY: "o/template" })).toBe(1);
   });
 
   it("names the jobs that a step give-way holds", () => {

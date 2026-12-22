@@ -44,7 +44,7 @@ describe("the chunks of a bundler", () => {
 
   it("gives the same report under a new hash, and no hash shows", () => {
     const first = body(built("o5bDHjNi"));
-    expect(first).toContain("html: build/html.chunk.d.mts#html\n");
+    expect(first).toContain("html: .#html\n");
     expect(first).not.toContain("o5bDHjNi");
     expect(body(built("P63jvk_V"))).toBe(first);
   });
@@ -61,8 +61,62 @@ describe("the chunks of a bundler", () => {
       "build/entry-A1b2C3d4.d.mts": "export declare const b: 2;\n",
     });
     expect(report).toContain("## . (build/html.d.mts)");
-    expect(report).toContain("a: build/html.chunk.d.mts#a\n");
+    expect(report).toContain("a: .#a\n");
     expect(report).toContain("## ./hashed (build/entry-A1b2C3d4.d.mts)");
+  });
+
+  it("gives the same report when a new module renames a chunk, splits it or takes the declarations of an entry", () => {
+    const text = (files: Record<string, unknown>): string =>
+      body({ "package.json": { name: "p", exports: { ".": { types: "./build/index.d.mts" }, "./address": { types: "./build/address.d.mts" } } }, ...files });
+    const own = "declare function parse(text: string): Address;\ninterface Address {\n    ip: string;\n}\n";
+    const ambient = "declare global {\n    var seen: 1;\n}\n";
+    const inEntry = text({
+      "build/index.d.mts": 'export { parse, type Address } from "./address.mjs";\nexport * as address from "./address.mjs";\n',
+      "build/address.d.mts": `${own}${ambient}export { parse, type Address };\n`,
+    });
+    const inChunk = text({
+      "build/index.d.mts": 'import { n as parse, t as Address } from "./index-Aaaaaaa1.mjs";\nexport { type Address, parse };\nexport * as address from "./address.mjs";\n',
+      "build/address.d.mts": 'import { n as parse, t as Address } from "./index-Aaaaaaa1.mjs";\nexport { type Address, parse };\n',
+      "build/index-Aaaaaaa1.d.mts": `${own}${ambient}export { Address as t, parse as n };\n`,
+    });
+    const inTwo = text({
+      "build/index.d.mts": 'import { n as parse } from "./parse-Bbbbbbb2.mjs";\nimport { t as Address } from "./types-Ccccccc3.mjs";\nexport { type Address, parse };\nexport * as address from "./address.mjs";\n',
+      "build/address.d.mts": 'import { n as parse } from "./parse-Bbbbbbb2.mjs";\nimport { t as Address } from "./types-Ccccccc3.mjs";\nexport { type Address, parse };\n',
+      "build/parse-Bbbbbbb2.d.mts": 'import { t as Address } from "./types-Ccccccc3.mjs";\ndeclare function parse(text: string): Address;\nexport { parse as n };\n',
+      "build/types-Ccccccc3.d.mts": `interface Address {\n    ip: string;\n}\n${ambient}export { Address as t };\n`,
+    });
+    expect(inEntry).toContain("parse: .#parse\n");
+    expect(inEntry).toContain("address.parse: .#parse\n");
+    expect(inEntry).toContain("### .#declare global\n");
+    expect(inChunk).toBe(inEntry);
+    expect(inTwo).toBe(inEntry);
+  });
+
+  it("keeps two declarations of one name apart", () => {
+    const report = body({
+      "package.json": { name: "p", exports: { ".": { types: "./index.d.mts" }, "./b": { types: "./b.d.mts" } } },
+      "index.d.mts": 'export { t as one } from "./one-Aaaaaaa1.mjs";\nexport { t as two } from "./two-Bbbbbbb2.mjs";\n',
+      "b.d.mts": 'export { t as make } from "./two-Bbbbbbb2.mjs";\nexport declare const one: 3;\n',
+      "one-Aaaaaaa1.d.mts": "declare const make: 1;\nexport { make as t };\n",
+      "two-Bbbbbbb2.d.mts": "declare const make: 2;\nexport { make as t };\n",
+    });
+    expect(report).toContain("one: .:one#make\ntwo: .:two#make\n");
+    expect(report).toContain("make: .:two#make\none: ./b#one\n");
+    expect(report).toContain("### .:one#make\ndeclare const make: 1;\n");
+    expect(report).toContain("### .:two#make\ndeclare const make: 2;\n");
+  });
+
+  it("gives one key to the ambient declarations that two entries share, and a different text a key of its own", () => {
+    const report = body({
+      "package.json": { name: "p", exports: { ".": { types: "./index.d.mts" }, "./b": { types: "./b.d.mts" }, "./c": { types: "./c.d.mts" } } },
+      "index.d.mts": 'import "./global-Aaaaaaa1.mjs";\nexport declare const a: 1;\n',
+      "b.d.mts": 'import "./global-Aaaaaaa1.mjs";\nexport declare const b: 1;\n',
+      "c.d.mts": 'import "./global-Aaaaaaa1.mjs";\ndeclare global {\n    var h: 2;\n}\nexport declare const c: 1;\n',
+      "global-Aaaaaaa1.d.mts": "export {};\ndeclare global {\n    var g: 1;\n}\n",
+    });
+    expect(report).toContain("b: ./b#b\nambient: .#declare global\n");
+    expect(report).toContain("c: ./c#c\nambient: ./c#declare global\n");
+    expect(report).toContain("### ./c#declare global\ndeclare global {\n    var g: 1;\n}\ndeclare global {\n    var h: 2;\n}\n");
   });
 
   it("keeps two chunks of one stem apart, in an order that no hash decides", () => {
@@ -74,8 +128,8 @@ describe("the chunks of a bundler", () => {
         [`part-${second}.d.mts`]: "export declare const b: 2;\n",
       });
     const report = two("Aaaaaaa1", "Bbbbbbb2");
-    expect(report).toContain("a: part.chunk.d.mts#a\n");
-    expect(report).toContain("b: part.chunk2.d.mts#b\n");
+    expect(report).toContain("a: .#a\n");
+    expect(report).toContain("b: .#b\n");
     expect(two("Zzzzzzz9", "Bbbbbbb2")).toBe(report);
   });
 
@@ -86,7 +140,7 @@ describe("the chunks of a bundler", () => {
       "one-A1b2C3d4.d.mts": 'export declare const a: typeof import("./two-E5f6G7h8.mjs");\n',
       "two-E5f6G7h8.d.mts": "export declare const c: 3;\n",
     });
-    expect(report).toContain("./two.chunk.mjs");
+    expect(report).toContain('typeof import("./chunk.mjs")');
     expect(report).not.toContain("E5f6G7h8");
   });
 
@@ -107,14 +161,14 @@ describe("the chunks of a bundler", () => {
       };
       const dir = fixture(files);
       const report = packageReport(dir, { entriesOnly: true });
-      expect(report).toContain("html: build/html.d.mts#html\n");
+      expect(report).toContain("html: .#html\n");
       expect(report).toBe(packageReport(dir));
     });
 
     it("leaves the report of a chunk as it was when the option is off", () => {
       const dir = fixture(built("o5bDHjNi"));
       const report = packageReport(dir);
-      expect(report).toContain("html: build/html.chunk.d.mts#html\n");
+      expect(report).toContain("html: .#html\n");
       expect(packageReport(dir, { entriesOnly: false })).toBe(report);
     });
 
@@ -135,7 +189,7 @@ describe("the chunks of a bundler", () => {
       "index.d.ts": 'export { a } from "./route-resolver.js";\n',
       "route-resolver.d.ts": "export declare const a: 1;\n",
     });
-    expect(report).toContain("a: route-resolver.d.ts#a\n");
+    expect(report).toContain("a: .#a\n");
   });
 });
 
@@ -308,7 +362,7 @@ describe("the kinds of a declaration", () => {
     });
     const model = packageModel(root);
     const kinds = Object.fromEntries(Object.entries(model.declarations).map(([key, declaration]) => [key, declarationKinds(declaration.text)]));
-    expect(kinds).toEqual({ "dist/index.d.ts#f": ["function"], "dist/index.d.ts#g": ["function"], "dist/index.d.ts#h": ["variable"], "dist/index.d.ts#I": ["interface"] });
+    expect(kinds).toEqual({ ".#f": ["function"], ".#g": ["function"], ".#h": ["variable"], ".#I": ["interface"] });
   });
 });
 
@@ -402,33 +456,33 @@ describe("the report of a package", () => {
         "",
         "## . (dist/index.d.ts): names",
         "",
-        "type B: dist/b.d.ts#B",
-        "C: dist/c.d.ts#C",
-        "Zeta: dist/index.d.ts#Zeta",
-        "alpha: dist/index.d.ts#alpha",
-        "renamed: dist/b.d.ts#b",
+        "type B: .#B",
+        "C: .#C",
+        "Zeta: .#Zeta",
+        "alpha: .#alpha",
+        "renamed: .:renamed#b",
         "",
         "## ./b (dist/b.d.ts): names",
         "",
-        "B: dist/b.d.ts#B",
-        "b: dist/b.d.ts#b",
+        "B: .#B",
+        "b: .:renamed#b",
         "",
         "## Declarations",
         "",
-        "### dist/b.d.ts#B",
+        "### .#B",
         "export interface B {\n    x: 1;\n}",
         "",
-        "### dist/b.d.ts#b",
-        "export declare const b: 1;",
-        "",
-        "### dist/c.d.ts#C",
+        "### .#C",
         "export type C = 2;",
         "",
-        "### dist/index.d.ts#Zeta",
+        "### .#Zeta",
         "export declare function Zeta(): void;",
         "",
-        "### dist/index.d.ts#alpha",
+        "### .#alpha",
         "export declare function alpha(): void;",
+        "",
+        "### .:renamed#b",
+        "export declare const b: 1;",
         "",
       ].join("\n"),
     );
@@ -449,8 +503,8 @@ describe("the report of a package", () => {
         "}",
       ].join("\n"),
     });
-    expect(report).toMatch(/### index\.d\.ts#f\nexport declare function f\(a: string\): string;\nexport declare function f\(a: number\): number;\n/);
-    expect(report).toMatch(/### index\.d\.ts#K\nexport declare class K \{\n {4}protected kept: 1;\n {4}get value\(\): 1;\n\}\n/);
+    expect(report).toMatch(/### \.#f\nexport declare function f\(a: string\): string;\nexport declare function f\(a: number\): number;\n/);
+    expect(report).toMatch(/### \.#K\nexport declare class K \{\n {4}protected kept: 1;\n {4}get value\(\): 1;\n\}\n/);
   });
 
   it("knows enums, namespaces, export = and export default", () => {
@@ -460,10 +514,10 @@ describe("the report of a package", () => {
       "cjs.d.ts": "declare function run(): void;\ndeclare namespace run {\n    const version: string;\n}\nexport = run;\n",
       "def.d.ts": "declare const _default: { a: 1 };\nexport default _default;\n",
     });
-    expect(report).toMatch(/## \. \(index\.d\.ts\): names\n\nE: index\.d\.ts#E\nF: index\.d\.ts#F\nN: index\.d\.ts#N\n/);
-    expect(report).toMatch(/## \.\/cjs \(cjs\.d\.ts\): names\n\nexport=: cjs\.d\.ts#run\n/);
-    expect(report).toMatch(/### cjs\.d\.ts#run\ndeclare function run\(\): void;\ndeclare namespace run \{\n {4}const version: string;\n\}\n/);
-    expect(report).toMatch(/default: def\.d\.ts#_default\n/);
+    expect(report).toMatch(/## \. \(index\.d\.ts\): names\n\nE: \.#E\nF: \.#F\nN: \.#N\n/);
+    expect(report).toMatch(/## \.\/cjs \(cjs\.d\.ts\): names\n\nexport=: \.\/cjs:export=#run\n/);
+    expect(report).toMatch(/### \.\/cjs:export=#run\ndeclare function run\(\): void;\ndeclare namespace run \{\n {4}const version: string;\n\}\n/);
+    expect(report).toMatch(/default: \.\/def:default#_default\n/);
   });
 
   it("lists the names of a namespace export and the names of other packages", () => {
@@ -476,12 +530,12 @@ describe("the report of a package", () => {
       [
         '* from "other-package": other-package#* (external)',
         "type Ext: @scope/pkg/sub#Ext (external)",
-        "all: ns.d.ts#* (namespace)",
-        "all.Two: ns.d.ts#Two",
-        "all.one: ns.d.ts#one",
-        "ns: ns.d.ts#* (namespace)",
-        "ns.Two: ns.d.ts#Two",
-        "ns.one: ns.d.ts#one",
+        "all: .:all#* (namespace)",
+        "all.Two: .:all.Two#Two",
+        "all.one: .:all.one#one",
+        "ns: .:all#* (namespace)",
+        "ns.Two: .:all.Two#Two",
+        "ns.one: .:all.one#one",
       ].join("\n"),
     );
   });
@@ -493,9 +547,9 @@ describe("the report of a package", () => {
       "b.d.ts": "export declare const café: 1;\nexport interface 日本 {\n    x‍: 1;\n}\n",
       "c.d.ts": "export declare function λ(): void;\nexport type Δt = number;\n",
     });
-    expect(report).toContain(["$π: index.d.ts#π2", "naïve: b.d.ts#café", "Δt: c.d.ts#Δt", "λ: c.d.ts#λ", "type 日本: b.d.ts#日本"].join("\n"));
-    expect(report).toContain("### b.d.ts#日本\nexport interface 日本 {\n    x‍: 1;\n}\n");
-    expect(report).toContain("### c.d.ts#λ\nexport declare function λ(): void;\n");
+    expect(report).toContain(["$π: .:$π#π2", "naïve: .:naïve#café", "Δt: .#Δt", "λ: .#λ", "type 日本: .#日本"].join("\n"));
+    expect(report).toContain("### .#日本\nexport interface 日本 {\n    x‍: 1;\n}\n");
+    expect(report).toContain("### .#λ\nexport declare function λ(): void;\n");
   });
 
   it("gives each name of export type * and export type * as as a type", () => {
@@ -504,7 +558,7 @@ describe("the report of a package", () => {
       "index.d.ts": ['export type * from "./ir.js";', 'export type * as shapes from "./ir.js";', 'export type * from "other-package";'].join("\n"),
       "ir.d.ts": "export declare const node: 1;\nexport type Edge = 2;\n",
     });
-    expect(report).toContain('type * from "other-package": other-package#* (external)\ntype Edge: ir.d.ts#Edge\ntype node: ir.d.ts#node\ntype shapes: ir.d.ts#* (namespace)');
+    expect(report).toContain('type * from "other-package": other-package#* (external)\ntype Edge: .#Edge\ntype node: .#node\ntype shapes: .:shapes#* (namespace)');
   });
 
   it("lists the ambient declarations of each file that an entry reaches", () => {
@@ -514,8 +568,8 @@ describe("the report of a package", () => {
       "a.d.ts": 'export interface A {\n}\ndeclare module "./a.js" {\n    interface A {\n        added: 1;\n    }\n}\n',
       "b.d.ts": "export type B = 1;\ndeclare global {\n    var g: 1;\n}\n",
     });
-    expect(report).toContain('ambient: a.d.ts#declare module "./a.js"\nambient: b.d.ts#declare global\n');
-    expect(report).toContain("### b.d.ts#declare global\ndeclare global {\n    var g: 1;\n}");
+    expect(report).toContain('ambient: .#declare global\nambient: .#declare module "./a.js"\n');
+    expect(report).toContain("### .#declare global\ndeclare global {\n    var g: 1;\n}");
   });
 
   it("resolves a # name of the imports field", () => {
@@ -524,7 +578,7 @@ describe("the report of a package", () => {
       "index.d.ts": 'export { x } from "#lib/x";\n',
       "lib/x.d.ts": "export declare const x: 1;\n",
     });
-    expect(report).toContain("x: lib/x.d.ts#x\n");
+    expect(report).toContain("x: .#x\n");
   });
 
   it("reads the built entries and the bins of a source package of the template", () => {
@@ -537,7 +591,7 @@ describe("the report of a package", () => {
       },
       "build/index.d.ts": "declare function run(): void;\nexport { run };\n",
     });
-    expect(report).toContain("## . (build/index.d.ts): names\n\nrun: build/index.d.ts#run\n\n## bin: 1 commands\n\ntool: ./build/cli.js\n");
+    expect(report).toContain("## . (build/index.d.ts): names\n\nrun: .#run\n\n## bin: 1 commands\n\ntool: ./build/cli.js\n");
   });
 
   it("says when a package has no type declarations, and names the entries without one", () => {
@@ -642,12 +696,12 @@ describe("the doc comments", () => {
     expect(model.packageName).toBe("p");
     expect(model.entries.map((entry) => entry.subpath)).toEqual([".", "./more"]);
     expect(model.entries[0]?.names).toEqual([
-      { name: "B", key: "more.d.ts#B", isType: true, kind: "declaration" },
-      { name: "a", key: "index.d.ts#a", isType: false, kind: "declaration" },
+      { name: "B", key: ".#B", isType: true, kind: "declaration" },
+      { name: "a", key: ".#a", isType: false, kind: "declaration" },
     ]);
-    expect(model.declarations["index.d.ts#a"]).toEqual({ text: "export declare const a: 1;", doc: "The value a." });
-    expect(model.declarations["more.d.ts#B"]?.doc).toBe("The type B.");
-    expect(model.declarations["more.d.ts#d"]).toEqual({ text: "export declare const d: 2;" });
+    expect(model.declarations[".#a"]).toEqual({ text: "export declare const a: 1;", doc: "The value a." });
+    expect(model.declarations[".#B"]?.doc).toBe("The type B.");
+    expect(model.declarations["./more#d"]).toEqual({ text: "export declare const d: 2;" });
   });
 });
 
@@ -669,7 +723,7 @@ describe("the option uniqueNames", () => {
   it("keeps the report as it was when the option is off", () => {
     const dir = fixture(renamed);
     const report = packageReport(dir);
-    expect(report).toContain("type Pick: index.d.ts#Pick$1\n");
+    expect(report).toContain("type Pick: .:Pick#Pick$1\n");
     expect(packageReport(dir, { uniqueNames: false })).toBe(report);
   });
 

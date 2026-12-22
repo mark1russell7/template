@@ -8,11 +8,12 @@ inputs:
     required: true
   sha256:
     description: >-
-      The sha256 of the archive for this runner. Without it, the action reads the digest of the asset from the API of the
-      release. The check finds a broken download or a damaged cache entry.
+      The sha256 of the archive for this runner. Without it, the action reads the table sums.txt of its folder. For a
+      version that is not in the table, it reads the digest of the asset from the API of the release, with a warning.
+      The check finds a broken download, a damaged cache entry or a release asset that changed.
     default: ""
   token:
-    description: The token for the API of the release.
+    description: The token for the API of the release, for a version that is not in the table.
     default: ${{ github.token }}
 outputs:
   version:
@@ -72,9 +73,12 @@ runs:
         # A 504 of github.com comes and goes (2026-11-08), so each request has 8 more tries, 15 s apart.
         # A 504 can come after approximately 3.5 minutes, so each try stops after 60 s: at most 11 minutes in all.
         retry=(--retry 8 --retry-all-errors --retry-delay 15 --connect-timeout 20 --max-time 60)
-        # The expected sha256 comes from outside the cache: the input, or the API of the release
+        # The expected sha256 comes from outside the cache: the input, the table of the action, or the API of the release
         expected=$(printf %s "$SHA256" | tr "[:upper:]" "[:lower:]")  # bash 3.2 of macOS has no ${var,,}
+        # A checkout on Windows can write CRLF, so the read removes each CR
+        [ -n "$expected" ] || expected=$(tr -d '\r' < "$GITHUB_ACTION_PATH/sums.txt" | awk -v asset="$ASSET" '$2 == asset { print $1 }')
         if [ -z "$expected" ]; then
+          echo "::warning::setup-cue has no sha256 for $ASSET, so it reads the digest of the release. Add it to the table: node scripts/actions/cue-sums.ts $VERSION, in the template."
           release=$(curl -fsSL "${retry[@]}" -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/cue-lang/cue/releases/tags/v$VERSION") || { echo "::error::The API of the release v$VERSION of cue did not answer."; exit 1; }
           digest=$(jq -r --arg name "$ASSET" '.assets[] | select(.name == $name) | .digest // ""' <<< "$release")

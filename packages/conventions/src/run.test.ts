@@ -1,22 +1,17 @@
 // The configuration, the output and the bin on fixture repositories.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseConfig, RULES, runChecks, runCli, summaryMarkdown, type CliIo } from "./index.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-run-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const repos = gitFixtures("conventions-run-");
+afterAll(() => repos.remove());
 let fixtures = 0;
 
 function fixture(files: Record<string, unknown>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
-  }
+  const root = repos.folder();
+  repos.write(root, files);
   return root;
 }
 
@@ -96,17 +91,13 @@ describe("the configuration", () => {
   it("does not ignore a file that the change adds, and ignores the files that exist and a renamed file", () => {
     const conventions = { rules: { "typed-scripts": { ignore: ["scripts/*.mjs"], reason: "old scripts" } } };
     const root = fixture({ "package.json": { name: "root", private: true, conventions }, "scripts/old.mjs": "export {};\n", "scripts/moved.mjs": "export const moved = \"a script that moves\";\n" });
-    const git = (...args: string[]): string =>
-      spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" }).stdout.trim();
-    git("init", "-q");
-    git("add", ".");
-    git("commit", "-q", "-m", "base");
-    const base = git("rev-parse", "HEAD");
+    repos.commitAll(root, "base");
+    const base = repos.commitOf(root);
     // Each file has its own text, so git does not pair two files of the same text as a rename
     writeFileSync(join(root, "scripts/new.mjs"), "export const added = 1;\n");
-    git("mv", "scripts/moved.mjs", "scripts/renamed.mjs");
-    git("add", ".");
-    git("commit", "-q", "-m", "change");
+    repos.git(root, "mv", "scripts/moved.mjs", "scripts/renamed.mjs");
+    repos.git(root, "add", ".");
+    repos.git(root, "commit", "-q", "-m", "change");
     const rule = runChecks({ root, only: ["typed-scripts"], base }).rules[0];
     expect(rule?.breaks.map((item) => item.file)).toEqual(["scripts/new.mjs"]);
     expect(rule?.breaks[0]?.message).toMatch(/The change adds this file, so `ignore` does not cover it\.$/);
@@ -118,16 +109,12 @@ describe("the configuration", () => {
   it("ignores build output in `generated`, also a file that the change adds", () => {
     const conventions = { rules: { "typed-scripts": { generated: ["dist/**"], reason: "tsc -b writes dist/ from src/" } } };
     const root = fixture({ "package.json": { name: "root", private: true, conventions }, "dist/old.js": "export {};\n" });
-    const git = (...args: string[]): string =>
-      spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" }).stdout.trim();
-    git("init", "-q");
-    git("add", ".");
-    git("commit", "-q", "-m", "base");
-    const base = git("rev-parse", "HEAD");
+    repos.commitAll(root, "base");
+    const base = repos.commitOf(root);
     writeFileSync(join(root, "dist/new.js"), "export const added = 1;\n");
     writeFileSync(join(root, "new.mjs"), "export const script = 1;\n");
-    git("add", ".");
-    git("commit", "-q", "-m", "change");
+    repos.git(root, "add", ".");
+    repos.git(root, "commit", "-q", "-m", "change");
     const rule = runChecks({ root, only: ["typed-scripts"], base }).rules[0];
     expect(rule?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
     expect(rule).toMatchObject({ status: "break", ignored: 2 });
@@ -204,10 +191,7 @@ describe("the bin", () => {
 
   it("shows no read in the text, the summary and an annotation in CI, and nothing more in a local run", () => {
     const root = fixture({ "package.json": { name: "one" }, "notes.md": "clean\n" });
-    const git = (...args: string[]): void => void spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("commit", "-q", "-m", "first");
+    repos.stageAll(root);
     const reason = "CI gives no CONVENTIONS_PRIVATE_PATTERNS, so the rule did not look for private names. It looked only for home folders and the patterns of its options.";
     const summary = join(root, "..", `summary-${String(fixtures++)}.md`);
     const { code, stdout } = cli(root, ["check", "--rule", "no-local-paths"], { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summary });

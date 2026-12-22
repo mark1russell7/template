@@ -1,36 +1,28 @@
 // The floor of the rule home-shape on fixture repositories: four false matches of short shapes give no break, a real copy of a
 // home function above the floor still breaks, and the source of a home package in its own repository is not a copy.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { containsShape, functionsOf } from "@mark1russell7/code-shape";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type RuleResult } from "./index.ts";
 import { homeShape, homeShapesOf } from "./rules/home-shape.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-shape-floor-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-shape-floor-");
+afterAll(() => repos.remove());
 
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout;
-}
+const { git } = repos;
 
 /** A repository of `repo` with a first commit of src/a.ts, and a second commit that adds `added` to it. */
 function changed(added: string, manifest: Record<string, unknown> = { name: "one" }, repo = "mark1russell7/other"): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": `${JSON.stringify(manifest)}\n`, "src/a.ts": "export const one = 1;\n" })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
-  git(root, "remote", "add", "origin", `https://github.com/${repo}.git`);
-  git(root, "tag", "base");
+  // The cases with the same first commit share it: each case gets a copy
+  const root = repos.shared(JSON.stringify([repo, manifest]), () => {
+    const built = repos.fixture({ "package.json": `${JSON.stringify(manifest)}\n`, "src/a.ts": "export const one = 1;\n" });
+    repos.commitAll(built);
+    git(built, "remote", "add", "origin", `https://github.com/${repo}.git`);
+    git(built, "tag", "base");
+    return built;
+  });
   writeFileSync(join(root, "src/a.ts"), `export const one = 1;\n${added}`);
   git(root, "commit", "-q", "-am", "change");
   return root;
