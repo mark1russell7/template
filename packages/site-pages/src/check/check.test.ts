@@ -642,9 +642,9 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(failing)).not.toContain("views show an error text");
   }, 120_000);
 
-  it("finds a page that fits only in its own font, fails it only in the mode fail, and passes a word with a place to break", async () => {
+  it("finds a page that fits only in its own font, fails it by default and not in the mode report, and passes a word with a place to break", async () => {
     const pages = ["/fonts-only/", "/fonts-any/"];
-    const reporting = await checkSite(options(pages, { widths: [360] }));
+    const reporting = await checkSite(options(pages, { widths: [360], wideFont: "report" }));
     expect(reporting.ok).toBe(true);
     const [only, any] = reporting.views;
     expect(only).toMatchObject({ page: "/fonts-only/", scheme: "light", ok: true, problems: [] });
@@ -655,7 +655,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(reporting)).toContain("1 of 4 views fit only by the width of their fonts: in a wide font, they do not fit.");
     expect(summary(reporting)).toMatch(/- `\/fonts-only\/` at 360 px: the page is wider than the screen: \d+ &gt; 360/);
 
-    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "fail" }));
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"] }));
     expect(failing.ok).toBe(false);
     expect(failing.views[0]?.problems.join(" ")).toMatch(/in a wide font: the page is wider than the screen: \d+ > 360/);
     expect(failing.views[1]).toMatchObject({ ok: true, problems: [] });

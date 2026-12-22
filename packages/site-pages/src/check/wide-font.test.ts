@@ -41,11 +41,11 @@ describe("readWideFontMode", () => {
     return folder;
   };
 
-  it("gives report with no file, no JSON, no field sitePages or no field wideFont", () => {
-    expect(readWideFontMode(folder)).toBe("report");
-    expect(readWideFontMode(manifest("{"))).toBe("report");
-    expect(readWideFontMode(manifest(JSON.stringify({ name: "x" })))).toBe("report");
-    expect(readWideFontMode(manifest(JSON.stringify({ sitePages: { bareErrors: "fail" } })))).toBe("report");
+  it("gives fail with no file, no JSON, no field sitePages or no field wideFont", () => {
+    expect(readWideFontMode(folder)).toBe("fail");
+    expect(readWideFontMode(manifest("{"))).toBe("fail");
+    expect(readWideFontMode(manifest(JSON.stringify({ name: "x" })))).toBe("fail");
+    expect(readWideFontMode(manifest(JSON.stringify({ sitePages: { bareErrors: "report" } })))).toBe("fail");
   });
 
   it("gives each mode of the field, and an Error for another value", () => {
