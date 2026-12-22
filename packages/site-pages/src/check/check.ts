@@ -16,6 +16,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
+import { enablePointerInput, type PointerInput } from "./input.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
@@ -304,6 +305,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       await page.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
+      pointers.set(page, await enablePointerInput(page));
       return { page, events };
     };
     let { page, events } = await start();
@@ -543,6 +545,9 @@ interface ViewInput {
   offline?: boolean | undefined;
 }
 
+/** The pointer input of each started page. A probe of a view uses it, and the end of the view resets it. */
+const pointers = new WeakMap<Page, PointerInput>();
+
 async function checkView(page: Page, events: Events, input: ViewInput): Promise<{ view: ViewResult; hung: boolean }> {
   const { target, path, width, scheme, probe, options } = input;
   const view: ViewResult = { page: path, width, scheme, ok: false, problems: [], ...(input.offline === true ? { offline: true } : {}) };
@@ -603,7 +608,13 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       view.shot = file;
     }
     if (probe !== undefined) {
-      const checks = (await page.evaluate<ProbeCheck[] | undefined>(probeExpression(probe))) ?? [];
+      let checks: ProbeCheck[];
+      try {
+        checks = (await page.evaluate<ProbeCheck[] | undefined>(probeExpression(probe))) ?? [];
+      } finally {
+        // A tap turns on the touch emulation. The next view must not keep it.
+        await pointers.get(page)?.reset().catch(() => undefined);
+      }
       view.probe = checks;
       if (checks.length === 0) view.problems.push("the probe made no check");
       for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
@@ -748,8 +759,8 @@ Options:
   --widths <px>        The widths, separated by commas (default: 360,400,1280)
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
-                       wait, until, $, $$, type and click. It runs on the first page, in the first
-                       scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
+                       wait, until, $, $$, type and click, and with the trusted input mouse and
+                       touchscreen. It runs on the first page, in the first scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
                        removes its types and its line export {}.
   --page-probe <page>=<file>
                        The probe of one page of --pages, for example /structures/=probe.ts. Give
