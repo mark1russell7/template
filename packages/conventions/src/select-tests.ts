@@ -18,6 +18,8 @@
  * - The output of a walker changes when a file of its folder changes, but its code does not. A change selects each test
  *   that walks, and each test that loads a walker. The closure does not go further from a walker. Code that names a file
  *   that is not code reads it as data in the same way.
+ * - A scan gate is a test that reads files as text and gives their globs in a mark (`SCANS_MARK`). The graph cannot see
+ *   such a read when the test makes the paths. A changed file that a glob matches selects the test, also an inert file.
  *
  * Tenet 3: the first pilot cuts the tests with this selection before the shadow period. The reason is the cost of
  * private CI (item Q15). The shortcut ends with the items d41-shadow, d41-zero-miss-gate and d41-enforce. Until then,
@@ -127,6 +129,18 @@ export interface SelectedTest {
   readonly via: string;
 }
 
+/** The globs of the marks of one test file, from the repository root. */
+export interface ScanGlobs {
+  readonly globs: readonly string[];
+  /** The globs of the files that the test does not read. In the mark, each one starts with `!`. */
+  readonly excludes: readonly string[];
+}
+
+/** A scan gate that a change selects: the test file, the first changed file that it reads, and the glob that matches it. */
+export interface ScanPick extends SelectedTest {
+  readonly glob: string;
+}
+
 /** The test choice of a change. With `everything`, each test file runs, and `selected` is empty. */
 export interface TestChoice {
   readonly everything: boolean;
@@ -134,6 +148,8 @@ export interface TestChoice {
   /** The count of the test files of the tree. */
   readonly count: number;
   readonly selected: readonly SelectedTest[];
+  /** Each scan gate of the change with its reason, also with `everything`. Each of them is also in `selected`, but not with `everything`. */
+  readonly scans: readonly ScanPick[];
 }
 
 /** A changed file: its path from the repository root, and its letter of `git diff --name-status`. */
@@ -166,6 +182,56 @@ export function namesOf(path: string): string[] {
   const ext = posix.extname(base);
   const stem = base.slice(0, base.length - ext.length);
   return [base, ...(swap[ext] ?? []).map((other) => stem + other)];
+}
+
+/**
+ * The mark of a scan gate: a line `// @scans <glob> ... !<glob>`. The mark can have the name of a project before `scans`, as in
+ * `// @site-scans`. The mark `// @scans none: <reason>` tells that the test reads no file of the repository.
+ */
+export const SCANS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?scans[ \t]+(.+)$/gm;
+
+/**
+ * The mark of the inputs of a test: a line `// @inputs <glob> @<set>`, also with the name of a project. Its globs are scan
+ * globs too. A token `@<set>` stands for code that the graph follows, so it is not a glob.
+ */
+export const INPUTS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?inputs[ \t]+(.+)$/gm;
+
+/** This function gives the globs of the marks in the text of a test file, or `undefined` for a test with no glob. */
+export function scanGlobs(text: string): ScanGlobs | undefined {
+  const globs: string[] = [];
+  const excludes: string[] = [];
+  const tokens = (mark: RegExp): string[][] => [...text.matchAll(mark)].map((match) => (match[1] ?? "").trim().split(/\s+/));
+  for (const line of tokens(SCANS_MARK)) {
+    if (/^none(?::|$)/.test(line[0] ?? "")) continue;
+    for (const token of line) (token.startsWith("!") ? excludes : globs).push(token.replace(/^!/, ""));
+  }
+  for (const line of tokens(INPUTS_MARK)) globs.push(...line.filter((token) => !token.startsWith("@")));
+  return globs.length === 0 ? undefined : { globs, excludes };
+}
+
+/**
+ * This function gives the scan gates of the changed files, in the order of their paths. The texts are the texts of the test
+ * files by path. A change to the test itself is no reason, because the selection has each changed test file.
+ *
+ * The match is the one of Node.js (`posix.matchesGlob`), because a mark can have an extended glob, as in `src/!(data)/**`. The
+ * function `globToRegExp` reads such a glob as literal text, so it misses the file.
+ */
+export function scanPicks(changed: readonly string[], texts: ReadonlyMap<string, string>, isTest: (path: string) => boolean): ScanPick[] {
+  const picks: ScanPick[] = [];
+  const paths = [...changed].sort(byCode);
+  for (const [path, text] of texts) {
+    if (!isTest(path)) continue;
+    const mark = scanGlobs(text);
+    if (mark === undefined) continue;
+    for (const via of paths) {
+      if (via === path || mark.excludes.some((glob) => posix.matchesGlob(via, glob))) continue;
+      const glob = mark.globs.find((item) => posix.matchesGlob(via, item));
+      if (glob === undefined) continue;
+      picks.push({ path, via, glob });
+      break;
+    }
+  }
+  return picks.sort((a, b) => byCode(a.path, b.path));
 }
 
 /** A name token in a text: one segment of a path, with an extension. */
@@ -604,7 +670,8 @@ export function selectTests(input: TestSelectInput): TestChoice {
   const isGlobal = globTest([...TEST_GLOBAL_FILES, ...input.rules.global]);
   const isConfig = globTest(TEST_GLOBAL_FILES);
   const count = input.paths.filter(isTest).length;
-  const everything = (because: TestCause): TestChoice => ({ everything: true, because, count, selected: [] });
+  const scans = scanPicks(input.changes.map((change) => change.path), input.texts, isTest);
+  const everything = (because: TestCause): TestChoice => ({ everything: true, because, count, selected: [], scans });
   const global = input.changes.filter((change) => isGlobal(change.path)).map((change) => change.path);
   if (global.length > 0) return everything({ kind: "global", files: global });
   const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path)).map((change) => change.path);
@@ -691,13 +758,20 @@ export function selectTests(input: TestSelectInput): TestChoice {
       }
     }
   }
+  for (const scan of scans) select(scan.path, scan.via);
   const list = [...selected].map(([path, via]) => ({ path, via })).sort((a, b) => byCode(a.path, b.path));
-  return { everything: false, because: { kind: "files" }, count, selected: list };
+  return { everything: false, because: { kind: "files" }, count, selected: list, scans };
 }
 
-/** This function gives the lines of the summary of a test choice, in Markdown. */
+/** This function gives the lines of the summary of a test choice, in Markdown: the test files, then the scan gates. */
 export function testSummary(choice: TestChoice): string[] {
   const code = (text: string): string => `\`${text}\``;
+  const scans = choice.scans.map((scan) => `- ${code(scan.path)} reads ${code(scan.via)} (glob ${code(scan.glob)})`);
+  return [...causeLines(choice, code), ...(scans.length === 0 ? [] : ["", `Scan gates: ${String(scans.length)}. Each one reads a changed file as text.`, ...scans])];
+}
+
+/** This function gives the lines of the test files of a choice, with the cause. */
+function causeLines(choice: TestChoice, code: (text: string) => string): string[] {
   const cause = choice.because;
   const all = `Tests: each of the ${String(choice.count)} test files`;
   if (cause.kind === "global") return [`${all}, because a global file changed: ${cause.files.map(code).join(", ")}.`];

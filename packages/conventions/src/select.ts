@@ -16,7 +16,7 @@ import { dirname, posix } from "node:path";
 import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
-import { globTest, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
+import { globTest, scanPicks, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
 import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
 
 /** The name of the format of the selection. */
@@ -365,8 +365,9 @@ export function selectFromGit(input: GitSelectInput): Selection {
 }
 
 /**
- * This function gives the test choice of a selection. A selection of everything selects each test. Else it reads the text
- * of each file of the tree that is not inert, with one git process, and gives them to `selectTests`.
+ * This function gives the test choice of a selection. A selection of everything selects each test, and it reads only the text
+ * of the test files, for the scan gates. Else the function reads the text of each file of the tree that is not inert, with
+ * one git process, and gives them to `selectTests`.
  */
 function testsAt(
   cwd: string,
@@ -378,18 +379,25 @@ function testsAt(
   rules: TestRules,
 ): TestChoice {
   const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
-  const count = paths.filter(globTest(rules.tests)).length;
-  const all = (because: TestChoice["because"]): TestChoice => ({ everything: true, because, count, selected: [] });
+  const isTest = globTest(rules.tests);
+  const testFiles = paths.filter(isTest);
+  const isInert = globTest(rules.inert);
+  const textsOf = (list: readonly string[]): Map<string, string> => {
+    const texts = new Map<string, string>();
+    for (const [path, text] of readAt(cwd, head, list.filter((path) => !isInert(path)).map((path) => prefix + path))) {
+      if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
+    }
+    return texts;
+  };
+  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
+  const all = (because: TestChoice["because"]): TestChoice => {
+    const scans = scanPicks(changes.map((change) => change.path), textsOf(testFiles), isTest);
+    return { everything: true, because, count: testFiles.length, selected: [], scans };
+  };
   if (selection.global.length > 0) return all({ kind: "global", files: selection.global.map((item) => item.path) });
   if (selection.everything) return all({ kind: "unplaced", files: selection.unplaced.map((item) => item.path) });
-  const isInert = globTest(rules.inert);
-  const texts = new Map<string, string>();
-  for (const [path, text] of readAt(cwd, head, paths.filter((path) => !isInert(path)).map((path) => prefix + path))) {
-    if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
-  }
-  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
   const folders = packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name }));
-  return selectTests({ changes, paths, texts, packages: folders, rules });
+  return selectTests({ changes, paths, texts: textsOf(paths), packages: folders, rules });
 }
 
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
