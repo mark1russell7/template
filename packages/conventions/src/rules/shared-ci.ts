@@ -26,6 +26,7 @@ export const SHARED_WORKFLOWS: readonly string[] = [
   "reusable-release-version.yml",
   "reusable-rigs.yml",
   "reusable-security.yml",
+  "reusable-study-refresh.yml",
 ];
 
 /** The shared actions of the template, by folder name under `.github/actions`, and the folder `bundles` of their bundles. */

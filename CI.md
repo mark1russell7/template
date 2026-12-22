@@ -21,6 +21,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/workflows/reusable-codex-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a second review by an OpenAI model, comment only. Do not add a caller. |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
 | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
+| `.github/workflows/reusable-study-refresh.yml` | Workflow | Measures the data of a page again, and gives the change to a person in a pull request or in one issue ("The study refresh"). |
 
 ## CI
 
@@ -832,6 +833,77 @@ The job "Rig records" does these steps:
 - The token of the run reads the map and the sources, so each source is a public repository.
 - The input `paths` adds the files that make the file of rig records, for example a generator.
 - The caller has no `paths` on its trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
+
+## The study refresh
+
+A page that states a measured number needs a new measurement at regular times. `reusable-study-refresh.yml` measures again, checks the result and gives the change to a person. It does not push to the base branch. A repository calls it from its own scheduled workflow, and states the size of the run:
+
+```yaml
+on:
+  schedule:
+    - cron: "<minute> 6 2 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: study-monthly
+  cancel-in-progress: false
+
+env:
+  STATED_JOBS: 3
+  STATED_JOB_MINUTES: 30
+  STATED_REASON: one measurement of the page and the checks of the site
+
+jobs:
+  study:
+    uses: mark1russell7/template/.github/workflows/reusable-study-refresh.yml@<commit> # main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    with:
+      refresh: pnpm --filter ./packages/site run study
+      check: pnpm --filter ./packages/site run test && pnpm --filter ./packages/site run build
+      paths: |
+        packages/site/data/
+```
+
+The run has these jobs:
+
+1. `refresh` starts the command `refresh`, then the command `check`. It runs the code of the repository, so it has only read permissions.
+2. `branch` commits the data on the branch `study/<YYYY-MM>` and pushes it. A second run in the same month replaces the branch.
+3. `deliver` opens the pull request, or updates the open one. The setting "Allow GitHub Actions to create and approve pull requests" can refuse it. Then the job opens one issue with the label `study-refresh` and the compare link. A later run edits that issue, and opens no second one.
+4. `ci` starts the workflow of the input `ci-workflow` on the branch. A push with the token of GitHub Actions starts no workflow, but a `workflow_dispatch` does.
+5. `report` opens or updates one issue with the label `study-refresh-failed` when a job fails.
+
+The run refuses a refresh, and gives no change, in these cases:
+
+- The tree has a change before the command. The data is then not of the commit.
+- The command changes a file outside `paths`.
+- A changed JSON file has the field `dirty`, and its value is not `false`. The report is then of a tree with changes, or of a tree with no git status.
+- The command changes no file.
+
+The command `refresh` gets these variables:
+
+- `STUDY_COMMIT` is the commit of the run. `STUDY_STARTED` is the start time in UTC, and `STUDY_DAY` is its day.
+- `STUDY_BODY` is a file. The Markdown that the command writes there goes into the text of the pull request or the issue.
+- `STUDY_ARTIFACTS` is a folder. It has the artifacts of the input `artifacts`, for a study that measures in jobs of its own before this workflow.
+
+| Input | Default | What it sets |
+|---|---|---|
+| `refresh` | (none) | The command that measures again and writes the data files. |
+| `paths` | (none) | The files that the refresh can change, one on each line. A folder has a slash at its end. |
+| `check` | (empty) | The checks of the new data, for example the tests and the build of the site. |
+| `artifacts` | (empty) | A name pattern of the artifacts of earlier jobs of the same run. |
+| `branch` | `study` | The first part of the name of the branch. Two studies of one repository have two names. |
+| `deliver` | `auto` | `auto`, `pull-request` or `issue`. |
+| `ci-workflow` | (empty) | The workflow that the run starts on the branch, for example `ci.yml`. It needs `workflow_dispatch`. |
+| `timeout-minutes` | `45` | The time limit of the job `refresh`. |
+| `node-version` | `26` | The Node.js version. |
+
+`STATED_JOBS` counts the jobs `refresh`, `branch`, `deliver` and, with `ci-workflow`, `ci`. The inputs `refresh` and `paths` have no default, so give each of them.
 
 ## Release
 
