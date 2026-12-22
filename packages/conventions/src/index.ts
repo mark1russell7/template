@@ -86,7 +86,7 @@ export {
   serviceOtel,
   otelOneContext,
   telemetryTested,
-  appE2e,
+  appBrowserTest,
   libraryMutated,
   packageTested,
   contextGated,

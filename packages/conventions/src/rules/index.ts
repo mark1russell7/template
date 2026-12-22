@@ -24,7 +24,7 @@ import { homeShape } from "./home-shape.ts";
 import { licenseFile } from "./license-file.ts";
 import { coverageProvider } from "./coverage-provider.ts";
 import { mainCheck } from "./main-check.ts";
-import { appE2e, libraryMutated, packageTested } from "./minimum-checks.ts";
+import { appBrowserTest, libraryMutated, packageTested } from "./minimum-checks.ts";
 import { mainRunsFinish } from "./main-runs-finish.ts";
 import { movedRepoCalls } from "./moved-repo-calls.ts";
 import { movedRepoNames } from "./moved-repo-names.ts";
@@ -106,7 +106,7 @@ export const RULES: readonly Rule[] = [
   testsRequired,
   packageTested,
   libraryMutated,
-  appE2e,
+  appBrowserTest,
   testPorts,
   roadmapParses,
   workflowParses,
@@ -150,6 +150,6 @@ export const RULES: readonly Rule[] = [
 ];
 
 export { publishedMinor };
-export { appE2e, libraryMutated, packageTested };
+export { appBrowserTest, libraryMutated, packageTested };
 export { contextGated, otelOneContext, serviceOtel, telemetryTested };
 export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

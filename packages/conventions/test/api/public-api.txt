@@ -145,7 +145,7 @@ addReleaseMode: .#addReleaseMode
 addSummaryJob: .#addSummaryJob
 annotations: .#annotations
 apiReportScript: .#apiReportScript
-appE2e: .#appE2e
+appBrowserTest: .#appBrowserTest
 applyKnown: .#applyKnown
 authorOf: .#authorOf
 blockHash: .#blockHash
@@ -1198,8 +1198,8 @@ export declare function annotations(result: CheckResult): string;
 ### .#apiReportScript
 export declare const apiReportScript: Rule;
 
-### .#appE2e
-export declare const appE2e: Rule;
+### .#appBrowserTest
+export declare const appBrowserTest: Rule;
 
 ### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];

@@ -5,7 +5,7 @@
  *
  * - `package-tested`: a package with source files has a test file, and a test script starts a test runner on it.
  * - `library-mutated`: a repository with a public library has mutation tests: a lane, and a workflow that starts it.
- * - `app-e2e`: an app with a page has a test in a browser: Playwright, or the site check of the template.
+ * - `app-browser-test`: an app with a page has a test in a browser: Playwright, or the site check of the template.
  *
  * The coverage has its own rule (`coverage-provider`), and so has a runner that passes with no test (`tests-required`).
  * The three rules are ratchets (the option `known`): each package that breaks them today names the item that fixes it.
@@ -75,7 +75,7 @@ function ownFiles(info: PackageInfo, all: readonly PackageInfo[], files: readonl
 export const isBehaviorFile = (path: string): boolean => CODE.test(path) && !NO_BEHAVIOR.test(path) && !isTestFile(path) && !SIDE_FOLDER.test(path);
 
 /** This function gives the text of a file of the repository, or an empty text when the disk does not have it. */
-function textOf(context: RuleContext, path: string): string {
+function diskText(context: RuleContext, path: string): string {
   try {
     return readFileSync(join(context.root, path), "utf8");
   } catch {
@@ -87,7 +87,7 @@ function textOf(context: RuleContext, path: string): string {
 function workflowCode(context: RuleContext, files: readonly string[]): string[] {
   return files
     .filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))
-    .flatMap((path) => textOf(context, path).split(/\r?\n/))
+    .flatMap((path) => diskText(context, path).split(/\r?\n/))
     .filter((line) => !line.trimStart().startsWith("#"));
 }
 
@@ -187,7 +187,7 @@ export const libraryMutated: Rule = {
     });
     const root = packageKey(context.rootPackage);
     if (libraries.length === 0) return applyKnown("library-mutated", options, context.rootPackage.text, new Map());
-    const lane = files.some((path) => STRYKER_CONFIG.test(path) || (LANE_FILE.test(path) && namesLanes(textOf(context, path))));
+    const lane = files.some((path) => STRYKER_CONFIG.test(path) || (LANE_FILE.test(path) && namesLanes(diskText(context, path))));
     const started = workflowCode(context, files).some((line) => STARTS_MUTATION.test(line));
     const names = `${libraries.slice(0, 3).map(packageKey).join(", ")}${libraries.length > 3 ? ` and ${String(libraries.length - 3)} more` : ""}`;
     const message = !lane ? `The public libraries of the repository have no mutation tests: ${names}.` : !started ? `The repository has a mutation lane for its public libraries (${names}), and no workflow starts it.` : undefined;
@@ -195,8 +195,8 @@ export const libraryMutated: Rule = {
   },
 };
 
-export const appE2e: Rule = {
-  id: "app-e2e",
+export const appBrowserTest: Rule = {
+  id: "app-browser-test",
   title: "Each app with a page has a test in a browser: a config of Playwright, or the site check of the template.",
   reason:
     "A unit test does not load the page. A page that does not start, a missing file of the build or an error of the browser passes each unit test, and the first user finds it.",
@@ -205,7 +205,7 @@ export const appE2e: Rule = {
   options: { known: KNOWN_OPTION },
   failsFrom: "2027-02-09",
   check(context, options) {
-    return eachPackage("app-e2e", context, options, (files) => {
+    return eachPackage("app-browser-test", context, options, (files) => {
       const configs = files.filter((path) => PLAYWRIGHT_CONFIG.test(path));
       const siteChecked = workflowCode(context, files).some((line) => STARTS_SITE_CHECK.test(line));
       return (info, own) => {

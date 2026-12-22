@@ -1,16 +1,12 @@
-// The minimum checks of each kind of package on fixture repositories: package-tested, library-mutated and app-e2e. Each
+// The minimum checks of each kind of package on fixture repositories: package-tested, library-mutated and app-browser-test. Each
 // rule has a fixture that fails, a fixture that passes, a known break, and a check before the day of the rule.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { isBehaviorFile, namesLanes } from "./rules/minimum-checks.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-minimum-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-minimum-");
+afterAll(() => repos.remove());
 
 /** A day after the day failsFrom of the three rules, so a break fails. */
 const TODAY = "2027-03-01";
@@ -22,18 +18,13 @@ const SITE = { name: "site", private: true, scripts: { test: "vitest run" } };
 const LANE = JSON.stringify({ packages: { lib: { dir: ".", mutate: ["src/**/*.ts"] } } });
 const NIGHTLY = "jobs:\n  mutation:\n    uses: mark1russell7/template/.github/workflows/reusable-mutation.yml@0123456 # main\n";
 
-/** This function makes a git repository with the files, and gives its root. An object is a file of JSON. */
+/** This function makes a git repository with the files, and gives its root. An object is a file of JSON. Cases with the same files share one. */
 function repository(files: Readonly<Record<string, unknown>>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
-  return root;
+  return repos.shared(JSON.stringify(files), () => {
+    const root = repos.fixture(files);
+    repos.stageAll(root);
+    return root;
+  });
 }
 
 function check(files: Readonly<Record<string, unknown>>, id: string, today = TODAY): RuleResult {
@@ -142,26 +133,26 @@ describe("the rule library-mutated", () => {
   });
 });
 
-describe("the rule app-e2e", () => {
+describe("the rule app-browser-test", () => {
   const app = { "package.json": SITE, "index.html": "<!doctype html>\n", "src/main.ts": SOURCE };
 
   it("breaks an app with a page and no test in a browser", () => {
-    const result = check(app, "app-e2e");
+    const result = check(app, "app-browser-test");
     expect(result.status).toBe("break");
     expect(messages(result)).toEqual(["site is an app with a page, and no test opens it in a browser."]);
   });
 
   it("passes with a config of Playwright, or with the site check, also by a path in the repository", () => {
-    expect(check({ ...app, "playwright.config.ts": SOURCE }, "app-e2e").status).toBe("pass");
+    expect(check({ ...app, "playwright.config.ts": SOURCE }, "app-browser-test").status).toBe("pass");
     for (const uses of ["mark1russell7/template/.github/workflows/reusable-pages-check.yml@0123456", "./.github/workflows/reusable-pages.yml", "./.github/actions/site-check"]) {
-      expect(check({ ...app, ".github/workflows/ci.yml": `jobs:\n  site:\n    uses: ${uses}\n` }, "app-e2e").status, uses).toBe("pass");
+      expect(check({ ...app, ".github/workflows/ci.yml": `jobs:\n  site:\n    uses: ${uses}\n` }, "app-browser-test").status, uses).toBe("pass");
     }
   });
 
   it("breaks an app on Electron with only the site check, because that check opens no desktop app", () => {
     const desktop = { "package.json": { ...SITE, devDependencies: { electron: "^40.0.0" } }, "src/main.ts": SOURCE, ".github/workflows/ci.yml": "jobs:\n  site:\n    uses: ./.github/workflows/reusable-pages.yml\n" };
-    expect(check(desktop, "app-e2e").status).toBe("break");
-    expect(check({ ...desktop, "playwright.electron.config.ts": SOURCE }, "app-e2e").status).toBe("pass");
+    expect(check(desktop, "app-browser-test").status).toBe("break");
+    expect(check({ ...desktop, "playwright.electron.config.ts": SOURCE }, "app-browser-test").status).toBe("pass");
   });
 
   it("does not take the config of another package as the test of the app", () => {
@@ -174,11 +165,11 @@ describe("the rule app-e2e", () => {
       "packages/two/index.html": "<!doctype html>\n",
       "packages/two/playwright.config.ts": SOURCE,
     };
-    expect(messages(check(files, "app-e2e"))).toEqual(["one is an app with a page, and no test opens it in a browser."]);
+    expect(messages(check(files, "app-browser-test"))).toEqual(["one is an app with a page, and no test opens it in a browser."]);
   });
 
   it("does not examine a library with no page", () => {
-    expect(check({ "package.json": LIBRARY, "src/index.ts": SOURCE }, "app-e2e").status).toBe("pass");
+    expect(check({ "package.json": LIBRARY, "src/index.ts": SOURCE }, "app-browser-test").status).toBe("pass");
   });
 });
 
