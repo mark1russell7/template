@@ -50,10 +50,10 @@ describe("cli.ts, the bin site-pages", () => {
     for (const name of ["site-pages", "site-check", "data-stamps", "pages-build"]) expect(action(name), name).not.toContain("packages/site-pages/src/");
   });
 
-  it("reaches the text package, which a start from the source with no install cannot find", () => {
+  it("reaches the text package and the glob entry of the files package, which a start from the source with no install cannot find", () => {
     const { files, outside } = reachable("cli.ts");
     expect(files).toEqual(expect.arrayContaining(["cli.ts", "build.ts", "render/releases.ts", "render/status.ts"]));
-    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english"]);
+    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english", "@mark1russell7/files/glob"]);
   });
 
   it("finds an npm import and a dynamic import, and keeps a type import out", () => {
