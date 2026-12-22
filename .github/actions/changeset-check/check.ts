@@ -324,6 +324,30 @@ export function evaluate({
   return { errors, rows, notes, publishedCount: published.length };
 }
 
+/** A package whose version the pull request sets by hand. */
+export interface HandVersion {
+  readonly name: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+/**
+ * The errors of a version that a pull request sets by hand while changesets of the package wait. The number of a hand
+ * knows nothing of those changesets, so a patch can carry their breaking change to each caret range. pending is the
+ * changesets after the merge: also those that main holds. A changeset of a fixed group counts for each member.
+ */
+export function handVersionErrors(versions: readonly HandVersion[], pending: readonly ChangesetEntry[], fixed: readonly (readonly string[])[] = []): string[] {
+  return versions.flatMap(({ name, before, after }) => {
+    const group = fixed.find((members) => members.includes(name)) ?? [name];
+    const waiting = pending.filter((cs) => cs.releases !== undefined && group.some((member) => cs.releases[member] !== undefined)).map((cs) => cs.file);
+    if (waiting.length === 0) return [];
+    return [
+      `${name}: the pull request sets the version ${before} to ${after} by hand, and changesets of the package wait (${waiting.join(", ")}). ` +
+        'The release would leave their changes out of the number and the CHANGELOG. Take the version back: the pull request "Version the packages" raises it.',
+    ];
+  });
+}
+
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 function readJsonAt(ref: string, path: string): Record<string, unknown> | undefined {
@@ -332,6 +356,43 @@ function readJsonAt(ref: string, path: string): Record<string, unknown> | undefi
   } catch {
     return undefined;
   }
+}
+
+function readChangeset(ref: string, file: string): ChangesetEntry {
+  try {
+    return { file, releases: parseChangeset(git("show", `${ref}:${file}`)) };
+  } catch (error) {
+    return { file, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The published packages whose version the pull request changes. The merge base is the version before: main can be newer. */
+function handVersions(base: string, head: string, changedFiles: readonly string[], packages: readonly PackageEntry[]): HandVersion[] {
+  const changed = packages.filter((pkg) => pkg.private !== true && changedFiles.includes(posix.join(pkg.dir, "package.json")));
+  if (changed.length === 0) return [];
+  const from = git("merge-base", base, head).trim();
+  return changed.flatMap(({ name, dir, version }) => {
+    const before = readJsonAt(from, posix.join(dir, "package.json"))?.["version"];
+    return typeof before === "string" && version !== undefined && before !== version ? [{ name, before, after: version }] : [];
+  });
+}
+
+/** The changesets that wait after the merge: those of the base and of the head, without those that the pull request consumes. */
+function pendingChangesets(base: string, head: string, dir: string, consumed: readonly string[]): ChangesetEntry[] {
+  const filesAt = (ref: string): string[] =>
+    git("ls-tree", "--name-only", ref, `${dir}/`)
+      .split("\n")
+      .filter((f) => f.endsWith(".md") && posix.basename(f).toLowerCase() !== "readme.md");
+  const atBase = new Set(filesAt(base));
+  const from = new Set(filesAt(git("merge-base", base, head).trim()));
+  // A file of the merge base that the base no longer has: a release consumed it after the branch started.
+  const atHead = filesAt(head).filter((file) => atBase.has(file) || !from.has(file));
+  const own = new Set(atHead);
+  // The mode "pre" keeps each consumed changeset, and pre.json names it.
+  const pre = readJsonAt(head, `${dir}/pre.json`)?.["changesets"];
+  const done = new Set([...consumed, ...(Array.isArray(pre) ? pre.map((id) => `${dir}/${String(id)}.md`) : [])]);
+  const waiting = [...atHead.map((file) => [head, file] as const), ...[...atBase].filter((file) => !own.has(file)).map((file) => [base, file] as const)];
+  return waiting.filter(([, file]) => !done.has(file)).map(([ref, file]) => readChangeset(ref, file));
 }
 
 export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
@@ -374,13 +435,9 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     packageJsonChanges[file] = packageJsonChanged(before, after);
     releaseOnly[file] = packageJsonReleaseOnly(before, after, internal);
   }
-  const changesets = csFiles.map((file): ChangesetEntry => {
-    try {
-      return { file, releases: parseChangeset(git("show", `${head}:${file}`)) };
-    } catch (error) {
-      return { file, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
+  const changesets = csFiles.map((file) => readChangeset(head, file));
+  const fixed = (config["fixed"] as string[][] | undefined) ?? [];
+  const headRef = env["HEAD_REF"] ?? "";
   const extra = (env["IGNORE"] ?? "").split(/\s+/).filter(Boolean);
   const result = evaluate({
     packages,
@@ -389,14 +446,18 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     releaseOnly,
     consumedChangesets,
     changesets,
-    headRef: env["HEAD_REF"] ?? "",
+    headRef,
     labels: JSON.parse(env["LABELS"] || "[]") as string[],
     ignore: [...DEFAULT_IGNORE, ...extra],
-    fixed: (config["fixed"] as string[][] | undefined) ?? [],
+    fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
     // "privatePackages": false is the short form of { version: false, tag: false }.
     versionPrivate: config["privatePackages"] !== false && (config["privatePackages"] as { version?: unknown } | undefined)?.version !== false,
   });
+
+  // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull
+  // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
+  const handErrors = headRef.startsWith("changeset-release/") ? [] : handVersionErrors(handVersions(base, head, changedFiles, packages), pendingChangesets(base, head, dir, consumedChangesets), fixed);
 
   const summary: string[] = [];
   if (result.skipped) {
@@ -412,9 +473,13 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     }
     for (const error of result.errors) process.stdout.write(`::error::${error}\n`);
   }
+  for (const error of handErrors) {
+    summary.push("", error);
+    process.stdout.write(`::error::${error}\n`);
+  }
   const stepSummary = env["GITHUB_STEP_SUMMARY"];
   if (stepSummary) appendFileSync(stepSummary, `${summary.join("\n")}\n`);
-  return result.errors.length > 0 ? 1 : 0;
+  return result.errors.length + handErrors.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main();
