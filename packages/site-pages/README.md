@@ -205,6 +205,17 @@ By default, the check only reports each problem, and the view does not fail. The
 
 The value `"off"` skips the probe. The option `--text-layout fail`, `--text-layout report` or `--text-layout off` overrides the field.
 
+### The page of an unknown path
+
+GitHub Pages serves `404.html` for each unknown path. With `--out`, the check reads this file and reports two problems:
+
+- The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
+- The page has no title, or it has the title of the home page.
+
+By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+
+### The text probe in another gate
+
 A screenshot gate that does not use `site-pages check` can use the same probe. The root of the package gives the page expression `TEXT_LAYOUT` and the function `textLayoutProblems`:
 
 ```ts
@@ -899,8 +910,9 @@ export default defineConfig({
 
 The plugin `staticSitePlugin` operates after the Vite build. It writes these files into the output folder:
 
-- `404.html`. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
+- `404.html`, with the title of `notFoundTitle` and a `noindex` rule. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
 - An HTML file for each route, with its title, its description and its head tags. The browser gives the HTML of the app in the root element.
+- With `redirects: true`, a redirect page for each folder with no page of its own, for example `docs/concepts`. The page goes to the first route below the folder, so give the routes in reading order.
 - An Open Graph image for each route, when the function `images` of the site gives them.
 - `sitemap.xml` with each route that has no `noindex`, and `robots.txt` when `robots` is true.
 
@@ -925,6 +937,7 @@ Each prerendered page keeps the colors of the dark theme. The capture changes ea
 | `headTags(route, routes, site, options)` | Gives the canonical link, the Open Graph tags, the Twitter card, the sitemap link and the JSON-LD data. |
 | `structuredData(route, routes, site, options)`, `breadcrumbs(route, routes, site, form)` | Give the schema.org data and the breadcrumb trail of a route. |
 | `routeHtml(template, route)`, `notFoundHtml(template, title)` | Give the template with the title and the description of a route, or of the page of an unknown path. |
+| `folderRedirects(routes)`, `redirectHtml(target, addresses)` | Give the redirect of each folder with no page of its own, and the HTML of a redirect page. |
 | `homeRoute(template, options)`, `routeFiles(route)`, `routeKind(route)`, `sectionLabel(segment)` | Give the home route, the files of a route, the kind of a route and the label of a segment. |
 | `resolveSiteUrl(value, fallback)`, `routeUrl(siteUrl, path, options)`, `fileUrl(siteUrl, file)`, `routeHref(base, path, options)`, `normalizeBase(value)` | Give the URLs of the site, of a route and of a file, and the Vite base. |
 | `sitemapXml(pages, options)`, `robotsTxt(sitemapUrl)` | Give `sitemap.xml` and `robots.txt`. |

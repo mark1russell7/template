@@ -23,6 +23,7 @@ import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
+import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -92,6 +93,11 @@ export interface CheckOptions {
    * `report`, the default, gives the problem in `textLayout` of the view, and the view does not fail. `off` skips the probe.
    */
   textLayout?: TextLayoutMode | undefined;
+  /**
+   * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
+   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
+   */
+  notFound?: NotFoundMode | undefined;
   /**
    * The budgets of the first screens (`screen.ts`). The check counts the words, controls, links and label words of the first
    * screen of each page, in the first scheme, at each width. A count over its limit fails the check. Each page of a budget must
@@ -179,6 +185,8 @@ export interface CheckResult {
   budgets?: BudgetResult[] | undefined;
   /** The result of each budget of a first screen, when the options give budgets. */
   screens?: ScreenResult[] | undefined;
+  /** The result of the read of `404.html`, when `out` has the file. */
+  notFound?: NotFoundResult | undefined;
 }
 
 /**
@@ -285,6 +293,8 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   const unknownPage = screenBudgets.find((budget) => !options.pages.includes(budget.page));
   if (unknownPage !== undefined) throw new Error(`the first-screen budget of ${unknownPage.page} names a page that the check does not open: give it in pages`);
   for (const budget of budgets ?? []) log(budgetLine(budget));
+  const notFound = options.out === undefined ? undefined : checkNotFound(options.out, options.notFound ?? "report");
+  for (const problem of notFound?.problems ?? []) log(notFound?.mode === "fail" ? `FAIL ${problem}` : `~ report only: ${problem}`);
   if (options.headers !== undefined && Object.keys(options.headers).length > 0 && options.out === undefined) throw new Error("headers need out: only the server of the folder sends them");
   const server = options.out !== undefined ? await serve(options.out, options.base ?? "/", options.headers) : undefined;
   const views: ViewResult[] = [];
@@ -364,12 +374,13 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   const screens = screenBudgets.length === 0 ? undefined : screenResults(screenBudgets, views);
   for (const screen of screens ?? []) log(screenLine(screen));
   const result: CheckResult = {
-    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok),
+    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
     url: homeUrl.href,
     browser: executable,
     views,
     ...(budgets === undefined ? {} : { budgets }),
     ...(screens === undefined ? {} : { screens }),
+    ...(notFound === undefined ? {} : { notFound }),
   };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -693,6 +704,10 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  if (result.notFound !== undefined && result.notFound.problems.length > 0) {
+    const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+    lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
+  }
   if (result.screens !== undefined && result.screens.length > 0) {
     lines.push(
       "| First screen | Words | Controls | Links | Labels | Result |",
@@ -790,6 +805,10 @@ Options:
                        fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
+                       fails the check. report: the check reports it only. off: no such read.
+                       Default: the field sitePages.notFound of the package.json in the working
+                       folder, else report.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -833,6 +852,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "bare-errors": { type: "string" },
         "wide-font": { type: "string" },
         "text-layout": { type: "string" },
+        "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         help: { type: "boolean" },
       },
@@ -942,6 +962,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
   if (textLayout instanceof Error) return usage(textLayout.message);
   if (!TEXT_LAYOUT_MODES.includes(textLayout as TextLayoutMode)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+  const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
+  if (notFound instanceof Error) return usage(notFound.message);
+  if (!NOT_FOUND_MODES.includes(notFound as NotFoundMode)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
   const configuredScreens = readScreenBudgets(io.cwd);
   if (configuredScreens instanceof Error) return usage(configuredScreens.message);
   const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
@@ -976,13 +999,14 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     bareErrors: bareErrors as BareErrorMode,
     wideFont: wideFont as WideFontMode,
     textLayout: textLayout as TextLayoutMode,
+    notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;
   const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
   const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "");
+  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
   io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];
   if (step) appendFileSync(step, summary(result));

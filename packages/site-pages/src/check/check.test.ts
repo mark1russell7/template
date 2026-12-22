@@ -518,6 +518,25 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(problems("/live-cue/")).toEqual([]);
   }, 60_000);
 
+  it("fails a site whose 404.html is the home page in the mode fail, and only reports it by default", async () => {
+    const file = join(root, "404.html");
+    writeFileSync(file, readFileSync(join(root, "index.html"), "utf8"));
+    try {
+      const lines: string[] = [];
+      const one = { widths: [360], schemes: ["light"] as const, log: (line: string) => void lines.push(line) };
+      const strict = await checkSite(options(["/"], { ...one, notFound: "fail" }));
+      expect(strict.views.every((view) => view.ok)).toBe(true);
+      expect(strict.ok).toBe(false);
+      expect(lines.join("\n")).toContain("FAIL 404.html has no <meta");
+      const open = await checkSite(options(["/"], one));
+      expect(open.ok).toBe(true);
+      expect(open.notFound?.problems.join(" ")).toContain("404.html has no <meta");
+      expect(lines.join("\n")).toContain("~ report only: 404.html has no <meta");
+    } finally {
+      rmSync(file);
+    }
+  }, 60_000);
+
   it("fails a page that the content security policy of the headers breaks, and passes it with no policy", async () => {
     const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
     const strict = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"], headers: policy }));
