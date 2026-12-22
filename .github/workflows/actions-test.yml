@@ -203,7 +203,7 @@ jobs:
         with:
           sparse-checkout: .github/actions
           persist-credentials: false
-      # The sha256 comes from the digest of the asset in the API of the release
+      # The sha256 comes from the table of the action (sums.txt)
       - id: cue
         uses: ./.github/actions/setup-cue
         with:

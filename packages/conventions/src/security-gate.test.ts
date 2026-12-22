@@ -1,18 +1,17 @@
 // The rule security-gate on fixture repositories: a gate ci.yml with no security gate, the file that the fix writes, the
 // cases that need a person, the cases that the rule skips, and the second run of the fix.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { scheduleMinute } from "./rules/runner-budget.ts";
 import { SECURITY_FILE, isSecurityGate, securityGate, securityWorkflow } from "./rules/security-gate.ts";
 import { SECURITY_SCAN_COMMIT } from "./rules/security-one-job.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-security-gate-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-security-gate-");
+const { temp } = repos;
+afterAll(() => repos.remove());
 
 const ID = "security-gate";
 const CI = ".github/workflows/ci.yml";
@@ -29,18 +28,11 @@ const ciGate = (trigger = "  pull_request:"): string =>
 
 /** This function makes a git repository with the files, and gives its root. `remote` is the URL of the remote origin, or null for none. */
 function repository(files: Readonly<Record<string, string>>, remote: string | null = "https://github.com/o/one.git"): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
+  const root = repos.folder();
   writeFileSync(join(root, "package.json"), '{ "name": "one" }\n');
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  const steps = [["init", "-q", "-b", "main"], ...(remote === null ? [] : [["remote", "add", "origin", remote]]), ["add", "-A"], ["commit", "-q", "-m", "first"]];
-  for (const args of steps) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
+  if (remote !== null) repos.git(root, "remote", "add", "origin", remote);
   return root;
 }
 

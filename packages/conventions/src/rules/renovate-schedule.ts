@@ -46,7 +46,11 @@ export const renovateSchedule: Rule = {
   reason:
     "The shared preset has a daily schedule. The repositories with no day of their own open their updates at the same hour of each day, and their CI runs wait for the same runners. One day for each repository spreads the load over the week.",
   fix: 'Add "schedule": ["before 6am on <day>"] to the Renovate config, with one day of the week. The template sync of the release train gives each repository its day, and it can move the day later.',
-  sources: [{ repo: "template", rule: "renovate-schedule", doc: "renovate/README.md, \"The window of updates\": the runs of each repository in one window of one day" }],
+  sources: [
+    { repo: "template", rule: "renovate-schedule", doc: "renovate/README.md, \"The window of updates\": the runs of each repository in one window of one day" },
+    { repo: "release-train", rule: "renovate-day", doc: "packages/release-train/src/sync.ts: the template sync gives each repository its day" },
+    { repo: "collections", rule: "renovate-schedule", doc: "renovate.json: one schedule of one morning of the week" },
+  ],
   options: {},
   failsFrom: "2027-01-11",
   check(context) {

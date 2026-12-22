@@ -11,6 +11,7 @@ import { MOVES, parseMove, type RepoMove } from "./moves.ts";
 import { findHomes, HOMES, mapMarkdown, mapText, mergeHomes, readOverlay, type Home } from "./map.ts";
 import { parseConfig, type ConventionsConfig } from "./config.ts";
 import type { CliIo } from "./io.ts";
+import { steLint } from "./pre-push-ste.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
 import { RULES } from "./rules/index.ts";
@@ -157,6 +158,7 @@ export function runChecks(options: CheckOptions): CheckResult {
       else if (added?.has(item.file) === true) breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.` });
     }
     const ignored = outcome.length - breaks.length;
+    breaks.unshift(...(rule.summary?.(ruleConfig.options, { breaks, today }) ?? []));
     // An entry of `ignore` that matches no break is stale. A converted file stays on the list, and a new file with
     // the same name later passes with no check (found on 11-03).
     if (rule.changeScoped !== true) {
@@ -355,6 +357,8 @@ export const USAGE: string = `Usage: conventions check [options]
                         lines. Exit code 1 on a break. The list is the JSON file of CONVENTIONS_PRIVATE_NAMES_FILE, else
                         of the git config conventions.privateNamesFile. CONVENTIONS_PRIVATE_PATTERNS adds one regular
                         expression on each line. With neither, it writes a "No read" line and gives 0.
+                        When the root package.json has the script lint:ste, it also lints the prose files of the new
+                        commits, at the tip of the push, with the ste-lint of the repository.
                         With --base, it is the check of a change in CI. It examines each commit of <base>..<head>
                         (the default head is HEAD) with the same rules, and the title and the body of the pull
                         request of the run. It reads no standard input.
@@ -598,7 +602,7 @@ function runPrePush(args: readonly string[], io: CliIo): number {
     io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL. In CI, it takes --base <ref> and, as an option, --head <ref>. For a check of all files, it takes --tree <ref>.\n\n${USAGE}`);
     return 2;
   }
-  return runPrePushArgs(parsed, io);
+  return runPrePushArgs(parsed, io, steLint);
 }
 
 /** The command `hook install`: it writes the git hook pre-push. */

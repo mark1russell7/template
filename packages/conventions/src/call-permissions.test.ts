@@ -1,31 +1,21 @@
 // The rule call-permissions on fixture repositories, with a fake download: the gap of 2026-11-26 (a called job that asks
 // for actions: write), a pass, a nested call that needs a second download, a missing commit, a failed download and the
 // warning before the day failsFrom. Also walkGaps, the walk that the rule and the release train share.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { checkedCalls, walkGaps } from "./permissions.ts";
 import { callPermissionsRule } from "./rules/call-permissions.ts";
 import type { HomeAnswer, HomeFetch } from "./rules/shared-docs.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-call-permissions-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-call-permissions-");
+afterAll(() => repos.remove());
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

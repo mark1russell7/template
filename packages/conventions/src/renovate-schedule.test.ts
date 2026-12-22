@@ -1,31 +1,22 @@
 // The rule renovate-schedule on configs and on fixture repositories: no schedule, one day, other schedules, the preset
 // weekly, the places of the config, and the config of the template itself.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { renovateScheduleFault, type RenovateKeys } from "./rules/renovate-schedule.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-renovate-schedule-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-renovate-schedule-");
+afterAll(() => repos.remove());
 
 const ID = "renovate-schedule";
 const preset = (name: string): string => `github>owner/template//renovate/${name}`;
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.fixture({ "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

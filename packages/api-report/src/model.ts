@@ -42,7 +42,7 @@ export interface ApiModel {
   readonly packageName: string;
   /** The entry points of the package, in the order of the report. */
   readonly entries: readonly ApiEntry[];
-  /** The declaration of each key of the names. Each key has the form `file#name`. */
+  /** The declaration of each key of the names. Each key has the form `entry#name`, for example `./svg#render`. When an export has a different name, the form is `entry:export#name`. */
   readonly declarations: Readonly<Record<string, ApiDeclaration>>;
 }
 

@@ -1,9 +1,8 @@
 // Each rule on fixture repositories: a case that passes and a case that breaks.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
@@ -16,36 +15,21 @@ import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-fin
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-rules-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const repos = gitFixtures("conventions-rules-");
+const { temp } = repos;
+afterAll(() => repos.remove());
 let fixtures = 0;
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 /** This function writes the files of a fixture repository, and gives its root. */
 function fixture(files: Record<string, unknown>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
-  }
+  const root = repos.folder();
+  repos.write(root, files);
   return root;
 }
 
-/** This function starts git in `root`, and gives its output. */
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout;
-}
-
-/** This function makes `root` a git repository with one commit of each file. */
-function commitAll(root: string, message = "first"): void {
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", message);
-}
+const { commitAll, git, stageAll } = repos;
 
 /** This function starts one rule on `root`, and gives its result. */
 function rule(root: string, id: string, options: Omit<CheckOptions, "root" | "only"> = {}): RuleResult {
@@ -119,6 +103,45 @@ describe("workspace-protocol", () => {
     const strict = workspace({ conventions: { rules: { "workspace-protocol": { prefix: "workspace:*", reason: "each dependency is exact" } } } }, packages("workspace:^"));
     expect(rule(strict, "workspace-protocol").status).toBe("break");
   });
+
+  // pnpm publishes workspace:* as an exact version, so two packages of npm that need one package get two copies of it
+  describe("a runtime dependency of a public package", () => {
+    const b = (more: Record<string, unknown>, conventions: Record<string, unknown> = {}): string =>
+      workspace(conventions, { "packages/a/package.json": { name: "a" }, "packages/c/package.json": { name: "c" }, "packages/b/package.json": { name: "b", ...more } });
+
+    it("uses workspace:^, and warns before the day and fails from it", () => {
+      const root = b({ dependencies: { a: "workspace:*", c: "workspace:1.2.3" }, peerDependencies: { a: "workspace:*" }, devDependencies: { a: "workspace:*" } });
+      const before = rule(root, "workspace-protocol", { today: "2027-01-14" });
+      expect(before.breaks.map((item) => item.line)).toEqual([4, 5, 8]);
+      expect(before.breaks[0]?.message).toContain('dependencies "a" is "workspace:*"');
+      expect(before.status).toBe("warn");
+      expect(before.note).toContain("2027-01-15");
+      expect(rule(root, "workspace-protocol", { today: "2027-01-15" }).status).toBe("break");
+    });
+
+    it("passes with workspace:^, a range of a peer, a private package and a dev dependency", () => {
+      expect(rule(b({ dependencies: { a: "workspace:^" }, peerDependencies: { a: ">=1.0.0", c: "workspace:^1.0.0" } }), "workspace-protocol").breaks).toEqual([]);
+      expect(rule(b({ private: true, dependencies: { a: "workspace:*" } }), "workspace-protocol").breaks).toEqual([]);
+      expect(rule(b({ devDependencies: { a: "workspace:*" } }), "workspace-protocol").breaks).toEqual([]);
+    });
+
+    it("does not read the form when the option prefix asks for a different form", () => {
+      const prefix = { conventions: { rules: { "workspace-protocol": { prefix: "workspace:*", reason: "each dependency is exact" } } } };
+      expect(rule(b({ dependencies: { a: "workspace:*" } }, prefix), "workspace-protocol").status).toBe("pass");
+    });
+
+    it("fails before the day when a different break is there", () => {
+      expect(rule(b({ dependencies: { a: "workspace:*", c: "^1.0.0" } }), "workspace-protocol", { today: "2026-12-22" }).status).toBe("break");
+    });
+
+    it("gives an edit that corrects each runtime dependency of the file, and keeps the dev dependencies", () => {
+      const root = b({ dependencies: { a: "workspace:*", c: "workspace:*" }, devDependencies: { a: "workspace:*" } });
+      const fixed = runFix({ root, only: ["workspace-protocol"], today: "2026-12-22" });
+      expect(fixed.changed).toEqual(["packages/b/package.json"]);
+      expect(fixed.passes).toBe(2);
+      expect(JSON.parse(readFileSync(join(root, "packages/b/package.json"), "utf8"))).toEqual({ name: "b", dependencies: { a: "workspace:^", c: "workspace:^" }, devDependencies: { a: "workspace:*" } });
+    });
+  });
 });
 
 describe("source-main", () => {
@@ -188,7 +211,7 @@ describe("tsconfig-test", () => {
 
   it("skips a package with no test file in git, and knows the forms of a test file", () => {
     const root = fixture({ "package.json": { name: "one" }, "tsconfig.json": {}, "src/index.ts": "export {};\n" });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "tsconfig-test").status).toBe("pass");
     expect(hasTests(["packages/a/src/x.test.ts"], "packages/a")).toBe(true);
     expect(hasTests(["src/__tests__/x.ts", "README.md"], "")).toBe(true);
@@ -310,7 +333,7 @@ describe("no-build-output", () => {
     };
     expect(rule(fixture(files), "no-build-output").status).toBe("skipped");
     const root = fixture(files);
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "no-build-output").breaks.map((item) => item.message)).toEqual([
       "Git keeps 1 file(s) in build/.",
       "Git keeps 1 file(s) in packages/a/coverage/.",
@@ -320,7 +343,7 @@ describe("no-build-output", () => {
 
   it("is off with a reason in the configuration", () => {
     const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-build-output": { off: "git installs need dist" } } } }, "dist/x.js": "" });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "no-build-output")).toMatchObject({ status: "off", note: "git installs need dist" });
   });
 });
@@ -336,7 +359,7 @@ describe("no-local-paths", () => {
       "data.json": JSON.stringify({ path: windows }),
       "image.png": windows,
     });
-    commitAll(root);
+    stageAll(root);
     const result = rule(root, "no-local-paths");
     expect(result.breaks.map((item) => `${item.file}:${item.line ?? 0}`)).toEqual(["data.json:1", "notes.md:1", "notes.md:2"]);
   });
@@ -347,7 +370,7 @@ describe("no-local-paths", () => {
       "notes.md": `${["c:", "users", "alice", "repo"].join("/")}\n`,
       "fixtures/a.txt": linux,
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "no-local-paths").breaks.map((item) => `${item.file}:${item.line ?? 0}`)).toEqual(["notes.md:1"]);
   });
 
@@ -356,7 +379,7 @@ describe("no-local-paths", () => {
       "package.json": { name: "one", conventions: { rules: { "no-local-paths": { allow: ["bob"], patterns: ["secret-project"], reason: "bob is a test user" } } } },
       "notes.md": `${linux}\nthe secret-project\n`,
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "no-local-paths").breaks.map((item) => `${item.file}: ${item.message}`)).toEqual(['notes.md: The text "secret-project" matches the pattern secret-project.']);
     const env = { CONVENTIONS_PRIVATE_PATTERNS: "\nthe secret\n" };
     const messages = rule(root, "no-local-paths", { env }).breaks.map((item) => item.message);
@@ -375,7 +398,7 @@ describe("no-local-paths", () => {
     writeFileSync(event, JSON.stringify({ pull_request: { title: "a hidden-name title", body: `line one\n${linux}\n` } }));
     const env = { CONVENTIONS_PRIVATE_PATTERNS: "hidden-name", GITHUB_EVENT_PATH: event };
     const breaks = rule(root, "no-local-paths", { env, base: "base" }).breaks;
-    const sha = git(root, "rev-parse", "HEAD").trim().slice(0, 12);
+    const sha = repos.commitOf(root).slice(0, 12);
     expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([`commit ${sha}:3`, "pull request title:1", "pull request body:2"]);
     expect(breaks.map((item) => item.message).join("\n")).not.toContain("hidden-name");
     // With no base and no pull request, the rule reads only the files: the first commit message is not a break
@@ -495,7 +518,7 @@ describe("release-files", () => {
       }
       git(root, "switch", "-q", "-c", "checkout");
       git(root, "merge", "-q", "--no-ff", "-m", "merge pr", "pr");
-      const clone = join(temp, String(fixtures++));
+      const clone = join(temp, `clone-${String(fixtures++)}`);
       git(temp, "clone", "-q", "--depth", "2", "--branch", "checkout", pathToFileURL(root).href, clone);
       return clone;
     }
@@ -535,7 +558,7 @@ describe("typed-scripts", () => {
       "tools/x.ps1": "$a = 1\n$b = 2\n",
     });
     expect(rule(root, "typed-scripts").status).toBe("skipped");
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "typed-scripts").breaks.map((item) => item.file)).toEqual(["bin/run", "build.sh", "scripts/a.mjs", "scripts/b.cjs", "src/c.js", "tools/x.ps1"]);
   });
 
@@ -548,7 +571,7 @@ describe("typed-scripts", () => {
       ".dependency-cruiser.mjs": "export default {};\n",
       "build.sh": "set -e\npnpm build\n",
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "typed-scripts").breaks).toEqual([]);
   });
 
@@ -569,7 +592,7 @@ describe("typed-files", () => {
       "types/c.d.ts": "export declare const c: number;\n",
     });
     expect(rule(root, "typed-files").status).toBe("skipped");
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "typed-files").breaks.map((item) => item.file)).toEqual(["scripts/b.ts", "vitest.config.ts"]);
   });
 
@@ -582,18 +605,18 @@ describe("typed-files", () => {
       "lib/b.ts": "export const b = 1;\n",
       "vitest.config.ts": "export default {};\n",
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "typed-files").breaks).toEqual([]);
   });
 
   it("fails closed: a typecheck that names a missing config, and a repository with no typecheck", () => {
     const missing = fixture({ "package.json": { name: "one", scripts: { typecheck: "tsc -p tsconfig.test.json" } }, "src/a.ts": "export {};\n" });
-    commitAll(missing);
+    stageAll(missing);
     const breaks = rule(missing, "typed-files").breaks;
     expect(breaks[0]?.message).toMatch(/names tsconfig\.test\.json, and that file does not exist/);
     expect(breaks.map((item) => item.file)).toContain("src/a.ts");
     const none = fixture({ "package.json": { name: "one" }, "src/a.ts": "export {};\n" });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "typed-files").breaks.map((item) => item.message)).toEqual([expect.stringMatching(/No typecheck script names a tsconfig/), "src/a.ts is in no tsconfig that a typecheck script examines."]);
   });
 
@@ -626,7 +649,7 @@ describe("tests-required", () => {
       "notes.md": "passWithNoTests: true\n",
     });
     expect(rule(root, "tests-required").status).toBe("skipped");
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "tests-required").breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual(["package.json:4", "packages/a/vitest.config.ts:1"]);
   });
 });
@@ -643,14 +666,14 @@ describe("no-console", () => {
 
   const withOptions = (options: Record<string, unknown>): string => {
     const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-console": { ...options, reason: "the census of the repository" } } } }, ...files });
-    commitAll(root);
+    stageAll(root);
     return root;
   };
 
   it("names the kind of each call in a source file, and warns until the last day with no options", () => {
     const root = fixture({ "package.json": { name: "one" }, ...files });
     expect(rule(root, "no-console").status).toBe("skipped");
-    commitAll(root);
+    stageAll(root);
     const result = rule(root, "no-console", { today: "2027-01-01" });
     expect(found(result)).toEqual(["src/cli.ts:2 output", "src/cli.ts:3 diagnostic", "src/lib.ts:2 diagnostic", "src/lib.ts:2 output"]);
     expect(result.status).toBe("warn");
@@ -679,6 +702,30 @@ describe("no-console", () => {
     expect(rule(withOptions({ fail: true }), "no-console", { today: "2026-11-25" }).status).toBe("break");
   });
 
+  // A repository with its build output in git: 45 calls in dist/ and 8 in the sources.
+  it("counts only the calls left after ignore and generated", () => {
+    const calls = (count: number): string => "console.log(1);\n".repeat(count);
+    const build = (options: Record<string, unknown>, sources = 8): RuleResult => {
+      const root = fixture({
+        "package.json": { name: "one", conventions: { rules: { "no-console": { baseline: 8, ...options, reason: "dist is build output" } } } },
+        "dist/index.js": calls(45),
+        "src/lib.ts": calls(sources),
+      });
+      stageAll(root);
+      return rule(root, "no-console", { today: "2026-11-25" });
+    };
+    for (const options of [{ ignore: ["dist/**"] }, { generated: ["dist/**"] }]) {
+      const result = build(options);
+      expect(result.breaks.map((item) => item.file), JSON.stringify(options)).toEqual(Array.from({ length: 8 }, () => "src/lib.ts"));
+      expect(result.status).toBe("warn");
+      expect(result.ignored).toBe(45);
+    }
+    const above = build({ ignore: ["dist/**"] }, 9);
+    expect(above.status).toBe("break");
+    expect(above.breaks[0]?.message).toContain("The sources have 9 console calls, more than the baseline 8");
+    expect(build({}).breaks[0]?.message).toContain("The sources have 53 console calls");
+  });
+
   it("decides from the options, the count and the day", () => {
     expect(consoleGate({}, 0, "2027-02-01")).toEqual({ fails: false, summary: false, why: "" });
     expect(consoleGate({ baseline: 2 }, 0, "2026-11-25")).toMatchObject({ fails: true, summary: true });
@@ -701,7 +748,7 @@ describe("no-console", () => {
     ].join("\r\n");
     const component = '<template><p>console.log(1)</p></template>\n<script setup lang="ts">\nconsole.error("x");\n</script>\n';
     const root = fixture({ "package.json": { name: "one" }, "src/index.html": page, "src/App.vue": component });
-    commitAll(root);
+    stageAll(root);
     expect(found(rule(root, "no-console", { today: "2027-01-01" }))).toEqual([
       "src/App.vue:3 diagnostic",
       "src/index.html:4 diagnostic",
@@ -712,7 +759,7 @@ describe("no-console", () => {
 
   it("passes a repository with no call in its sources", () => {
     const root = fixture({ "package.json": { name: "one", conventions: { rules: { "no-console": { fail: true, reason: "the count is 0" } } } }, "src/lib.ts": "export const f = 1;\n", "test/a.test.ts": "console.log(1);\n" });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "no-console", { today: "2027-01-01" }).status).toBe("pass");
   });
 
@@ -738,10 +785,10 @@ describe("roadmap-parses", () => {
 
   it("passes a roadmap that a workflow names and that parses, and skips with no named roadmap", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": pages, "docs/ROADMAP.md": roadmap });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "roadmap-parses").breaks).toEqual([]);
     const none = fixture({ "package.json": { name: "one" }, ".github/workflows/ci.yml": "jobs:\n  a:\n    with:\n      roadmap: ${{ inputs.roadmap }}\n", "docs/ROADMAP.md": roadmap });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "roadmap-parses").status).toBe("skipped");
   });
 
@@ -752,7 +799,7 @@ describe("roadmap-parses", () => {
       "docs/ROADMAP.md": `${roadmap}| a2 | Second |\n`,
       "docs/EMPTY.md": "# Nothing\n",
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "roadmap-parses").breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
       "docs/ROADMAP.md:6: docs/ROADMAP.md: the row has 2 cells, and the header has 3",
       ".github/workflows/pages.yml:9: .github/workflows/pages.yml names the roadmap docs/GONE.md, and the file does not exist.",
@@ -767,15 +814,15 @@ describe("roadmap-parses", () => {
       ".github/workflows/other.yml": "jobs:\n  a:\n    with:\n      roadmap: ${{ inputs.roadmap }}\n    uses: o/template/.github/workflows/reusable-pages.yml@0123abc # main\n",
       "docs/ROADMAP.md": roadmap,
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "roadmap-parses").breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
       ".github/workflows/pages.yml:5: .github/workflows/pages.yml builds the site with the Pages workflow and gives no roadmap, so the Status page shows no roadmap item.",
     ]);
     const plain = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": "jobs:\n  site:\n    uses: o/t/.github/workflows/reusable-pages.yml@0123abc\n    with:\n      site-pages: false # no Status page\n" });
-    commitAll(plain);
+    stageAll(plain);
     expect(rule(plain, "roadmap-parses").status).toBe("skipped");
     const only = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": "jobs:\n  site:\n    uses: o/t/.github/workflows/reusable-pages.yml@0123abc\n" });
-    commitAll(only);
+    stageAll(only);
     expect(rule(only, "roadmap-parses").status).not.toBe("skipped");
     expect(rule(only, "roadmap-parses").breaks).toHaveLength(1);
   });
@@ -784,23 +831,23 @@ describe("roadmap-parses", () => {
     const call = "jobs:\n  pages:\n    uses: o/t/.github/workflows/reusable-pages.yml@0123abc\n";
     const site = (config: Record<string, unknown>): string => `{\n  "build": "b",\n  "out": "o",\n${Object.entries(config).map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(",\n")}\n}\n`;
     const good = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": call, ".github/site.json": site({ roadmap: "./docs/ROADMAP.md" }), "docs/ROADMAP.md": roadmap });
-    commitAll(good);
+    stageAll(good);
     expect(rule(good, "roadmap-parses").breaks).toEqual([]);
     // The rule parses the roadmap of the file, with the line of its key
     const bad = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": call, ".github/site.json": site({ roadmap: "docs/GONE.md" }) });
-    commitAll(bad);
+    stageAll(bad);
     expect(rule(bad, "roadmap-parses").breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
       ".github/site.json:4: .github/site.json names the roadmap docs/GONE.md, and the file does not exist.",
     ]);
     const none = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": call, ".github/site.json": site({ "site-name": "x" }) });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "roadmap-parses").breaks.map((item) => item.message)).toEqual([".github/site.json gives no roadmap, so the Status page shows no roadmap item."]);
     const noPages = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": call, ".github/site.json": site({ "site-pages": false }) });
-    commitAll(noPages);
+    stageAll(noPages);
     expect(rule(noPages, "roadmap-parses").status).toBe("skipped");
     // A file that is not a site config fails on the pull request, before the Pages run reads it
     const typo = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": call, ".github/site.json": site({ roadmap: "docs/ROADMAP.md", "site-chek": true }), "docs/ROADMAP.md": roadmap });
-    commitAll(typo);
+    stageAll(typo);
     expect(rule(typo, "roadmap-parses").breaks.map((item) => item.message)).toEqual([expect.stringMatching(/"site-chek" is not a key of the site config/)]);
   });
 
@@ -832,7 +879,7 @@ describe("runner-budget", () => {
       ".github/workflows/shared.yml": "on:\n  workflow_call:\njobs:\n  a:\n    runs-on: ubuntu-latest\n",
       ".github/workflows/each.yml": each.join("\n"),
     });
-    commitAll(root);
+    stageAll(root);
     expect(show(root)).toEqual([]);
   });
 
@@ -856,7 +903,7 @@ describe("runner-budget", () => {
       "",
     ];
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": scan.join("\n") });
-    commitAll(root);
+    stageAll(root);
     expect(show(root)).toEqual([
       ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel.",
       ".github/workflows/scan.yml:12: .github/workflows/scan.yml: a matrix has max-parallel 8, and the most is 3.",
@@ -873,7 +920,7 @@ describe("runner-budget", () => {
     expect(minuteField(50, 4)).toBe("5,20,35,50");
     const cron = (field: string): string => {
       const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": `on:\n  schedule:\n    - cron: "${field} * * * *"\nconcurrency: scan\njobs: {}\n` });
-      commitAll(root);
+      stageAll(root);
       return root;
     };
     expect(show(cron(minuteField(minute, 2)))).toEqual([]);
@@ -886,10 +933,10 @@ describe("runner-budget", () => {
 
   it("reports a schedule when the repository is not known, and skips with no workflow", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": 'on:\n  schedule:\n    - cron: "1 5 * * 1"\nconcurrency: scan\njobs: {}\n' });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "runner-budget").breaks.map((item) => item.message)).toEqual([expect.stringContaining("cannot find the repository")]);
     const none = fixture({ "package.json": { name: "one" } });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "runner-budget").status).toBe("skipped");
   });
 
@@ -897,7 +944,7 @@ describe("runner-budget", () => {
     const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-ai-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
     const shared = "on:\n  workflow_call:\njobs:\n  review:\n    concurrency:\n      group: r\n    runs-on: ubuntu-latest\n  post:\n    runs-on: ubuntu-latest\n";
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/ai.yml": caller, ".github/workflows/reusable-ai-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
-    commitAll(root);
+    stageAll(root);
     expect(show(root)).toEqual([
       ".github/workflows/ai.yml:5: .github/workflows/ai.yml: the job other has no concurrency group, and the workflow has none.",
       ".github/workflows/reusable-ai-review.yml:8: .github/workflows/reusable-ai-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
@@ -1060,7 +1107,7 @@ describe("gate-trigger", () => {
       ".github/workflows/odd.yml": "on:\n  pull_request: { paths: [a] }\njobs:\n  a:\n    runs-on: ubuntu-latest\n",
       ".github/workflows/ci.yml": "on:\n  pull_request:\n  push:\n    paths: [src/**]\njobs:\n  a:\n    runs-on: ubuntu-latest\n",
     });
-    commitAll(root);
+    stageAll(root);
     expect(show(root)).toEqual([
       ".github/workflows/bench.yml:8: fix .github/workflows/bench.yml: on.pull_request.paths, so the workflow does not start on each pull request, and the ruleset cannot ask for its summary check.",
       ".github/workflows/odd.yml:2: .github/workflows/odd.yml: on.pull_request.paths, so the workflow does not start on each pull request, and the ruleset cannot ask for its summary check.",
@@ -1077,7 +1124,7 @@ describe("gate-trigger", () => {
 
   it("skips a repository with no workflow", () => {
     const root = fixture({ "package.json": { name: "one" } });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "gate-trigger")).toMatchObject({ status: "skipped", note: "the repository has no workflow" });
   });
 });
@@ -1404,16 +1451,16 @@ describe("pages-site", () => {
 
   it("passes a public repository that deploys a site, and a private repository with no site", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/pages.yml": pages });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "pages-site", { env: event({ private: false }) }).status).toBe("pass");
     const none = fixture({ "package.json": { name: "one" }, ".github/workflows/ci.yml": "jobs:\n  a:\n    runs-on: ubuntu-latest\n" });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "pages-site", { env: event({ private: true }) }).status).toBe("pass");
   });
 
   it("skips outside a run, and breaks on a public repository with no site or with a test site only", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/actions-test.yml": test });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "pages-site", { env: {} }).status).toBe("skipped");
     expect(rule(root, "pages-site", { env: event({}) }).status).toBe("skipped");
     const result = rule(root, "pages-site", { env: event({ private: false }) });
@@ -1421,7 +1468,7 @@ describe("pages-site", () => {
       ".github/workflows/pages.yml: The repository is public, and no workflow deploys its site with the Pages workflow of the template. The calls in .github/workflows/actions-test.yml have deploy: false.",
     ]);
     const none = fixture({ "package.json": { name: "one" } });
-    commitAll(none);
+    stageAll(none);
     expect(rule(none, "pages-site", { env: event({ private: false }) }).breaks.map((item) => item.message)).toEqual(["The repository is public, and no workflow deploys its site with the Pages workflow of the template."]);
   });
 });
@@ -1433,7 +1480,7 @@ describe("site-check-in-ci", () => {
   /** This function gives the breaks of the rule on the files `files`, each as `file:line: message`. */
   const breaksOf = (files: Record<string, unknown>): string[] => {
     const root = fixture({ "package.json": { name: "one" }, ...files });
-    commitAll(root);
+    stageAll(root);
     return rule(root, "site-check-in-ci").breaks.map((item) => `${item.file}${item.line === undefined ? "" : `:${item.line}`}: ${item.message}`);
   };
 
@@ -1447,10 +1494,10 @@ describe("site-check-in-ci", () => {
 
   it("passes a site with its config and a check that CI OK needs, and skips a repository with no deploy", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/site.json": site, ".github/workflows/pages.yml": deploy, ".github/workflows/ci.yml": ci });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "site-check-in-ci").status).toBe("pass");
     const test = fixture({ "package.json": { name: "one" }, ".github/workflows/actions-test.yml": "on: pull_request\njobs:\n  pages:\n    uses: ./.github/workflows/reusable-pages.yml\n    with:\n      out: test-site\n      deploy: false\n" });
-    commitAll(test);
+    stageAll(test);
     expect(rule(test, "site-check-in-ci").status).toBe("skipped");
   });
 
@@ -1658,7 +1705,7 @@ describe("unreleased-change", () => {
       git(root, "switch", "-q", "main");
 
       // The first merge, and its release: on its push, npm can have 0.1.4 already, from the release of the same push
-      const start = git(root, "rev-parse", "HEAD").trim();
+      const start = repos.commitOf(root);
       git(root, "merge", "-q", "--no-ff", "-m", "merge first", "first");
       expect(check(root, published, { env: pushed(start) }).status).toBe("pass");
       // A version that npm had before the push breaks
@@ -1667,7 +1714,7 @@ describe("unreleased-change", () => {
       ]);
 
       // The second merge: the version stays 0.1.4, which npm has, so the second change is not released
-      const middle = git(root, "rev-parse", "HEAD").trim();
+      const middle = repos.commitOf(root);
       git(root, "merge", "-q", "--no-ff", "-m", "merge second", "second");
       expect(check(root, published, { env: pushed(middle) }).breaks.map((item) => item.message)).toEqual([
         "@x/a: the change is not released, because 0.1.4 is on npm already. Raise the version (SemVer) in a pull request. The change ships packages/a/src/second.ts.",
@@ -1718,9 +1765,9 @@ describe("unreleased-change", () => {
 
     it("passes the pushes of a repository that collects changes, and breaks a push that sets a version that npm had", () => {
       const root = repo("1.0.0", {}, {}, false);
-      const first = git(root, "rev-parse", "HEAD").trim();
+      const first = repos.commitOf(root);
       change(root, { "packages/a/src/index.ts": "export const a = 2;\n" });
-      const second = git(root, "rev-parse", "HEAD").trim();
+      const second = repos.commitOf(root);
       // A feature merge: no version change, and npm has 1.0.0
       expect(check(root, { "@x/a": { "1.0.0": after(-86_400) } }, { env: pushed(first) }).status).toBe("pass");
       // The version merge: its own release publishes 1.1.0 after the push
@@ -1744,7 +1791,7 @@ describe("shared-docs", () => {
   const linkedBlock = (id: string, url = link): string => [`<!-- linked:${id} -->`, `The home of this block is [docs/HOME.md](${url}).`, `<!-- /linked:${id} -->`].join("\n");
   const repo = (text: string, lock: unknown): string => {
     const root = fixture({ "package.json": { name: "one" }, "docs/PROMOTION.md": text, "docs/shared.lock.json": lock });
-    commitAll(root);
+    stageAll(root);
     return root;
   };
   /** A fake download that gives `text` for each URL, or the error `error`, and counts the URLs. */
@@ -1759,7 +1806,7 @@ describe("shared-docs", () => {
 
   it("skips a repository with no lock, and passes blocks that agree with the lock", () => {
     const empty = fixture({ "package.json": { name: "one" } });
-    commitAll(empty);
+    stageAll(empty);
     expect(check(empty, none).status).toBe("skipped");
     const root = repo(doc(sharedBlock("a"), sharedBlock("b", ["Other text."])), { file: "docs/PROMOTION.md", blocks: { a: blockHash(body), b: blockHash(["Other text."]) } });
     expect(check(root, none).breaks).toEqual([]);
@@ -1891,7 +1938,7 @@ describe("main-runs-finish", () => {
       ".github/workflows/probe.yml": flow(after, "false", "${{ github.event_name }}-${{ github.ref }}"),
       ".github/workflows/mixed.yml": flow(["on:", "  push:", "  workflow_run:", "    workflows: [CI]"], PR, shared),
     });
-    commitAll(root);
+    stageAll(root);
     const breaks = rule(root, "main-runs-finish").breaks;
     expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/mixed.yml:6", ".github/workflows/pages.yml:9"]);
     expect(breaks.map((item) => item.message)).toEqual([
@@ -1914,7 +1961,7 @@ describe("main-runs-finish", () => {
       ".github/workflows/pr.yml": flow(["on: pull_request"], "true"),
       ".github/workflows/time-gate.yml": flow(["on:", "  workflow_call:", "  workflow_dispatch:"], "true"),
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "main-runs-finish").breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/ci.yml:6", ".github/workflows/time-gate.yml:6"]);
     const fixed = runFix({ root, only: ["main-runs-finish"] });
     expect(fixed.changed).toEqual([".github/workflows/ci.yml", ".github/workflows/time-gate.yml"]);
@@ -1934,7 +1981,7 @@ describe("main-runs-finish", () => {
       ".github/workflows/pr.yml": flow(["on: pull_request"], "true", shared),
       ".github/workflows/fixed-name.yml": flow(["on: push"], "false", "pages"),
     });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "main-runs-finish").breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/both.yml:3", ".github/workflows/both.yml:4", ".github/workflows/ci.yml:3"]);
     const fixed = runFix({ root, only: ["main-runs-finish"] });
     expect(fixed.changed).toEqual([".github/workflows/both.yml", ".github/workflows/ci.yml"]);
@@ -1945,7 +1992,7 @@ describe("main-runs-finish", () => {
 
   it("skips a repository with no push, called or workflow_run workflow", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/pr.yml": flow(["on: pull_request"], "true") });
-    commitAll(root);
+    stageAll(root);
     expect(rule(root, "main-runs-finish")).toMatchObject({ status: "skipped", note: "no workflow starts on push, workflow_call or workflow_run" });
   });
 });
