@@ -148,6 +148,20 @@
       "tool": "shasum",
       "os": ["Windows"],
       "note": "The step calls shasum only when `command -v sha256sum` finds no sha256sum. Git for Windows has sha256sum."
+    },
+    {
+      "file": ".github/workflows/reusable-ai-review.yml",
+      "step": "install",
+      "tool": "claude",
+      "os": ["Linux"],
+      "note": "The step installs claude from npm in its first line, and then calls it. The workflow is retired."
+    },
+    {
+      "file": ".github/workflows/reusable-ai-review.yml",
+      "step": "review",
+      "tool": "claude",
+      "os": ["Linux"],
+      "note": "The step install puts claude on the PATH before this step. The workflow is retired."
     }
   ]
 }
