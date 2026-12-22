@@ -6,6 +6,7 @@ import { changelogVersion } from "./changelog-version.ts";
 import { cuePreset } from "./cue-preset.ts";
 import { gateAfterCancel } from "./gate-after-cancel.ts";
 import { gateTrigger } from "./gate-trigger.ts";
+import { generatedFiles } from "./generated-files.ts";
 import { securityGate } from "./security-gate.ts";
 import { securityOneJob } from "./security-one-job.ts";
 import { summaryJobRule } from "./summary-job.ts";
@@ -28,6 +29,7 @@ import { appBrowserTest, libraryMutated, packageTested } from "./minimum-checks.
 import { mainRunsFinish } from "./main-runs-finish.ts";
 import { movedRepoCalls } from "./moved-repo-calls.ts";
 import { movedRepoNames } from "./moved-repo-names.ts";
+import { mutationPlan } from "./mutation-plan.ts";
 import { noBuildOutput } from "./no-build-output.ts";
 import { noConsole } from "./no-console.ts";
 import { noRawLoop } from "./no-raw-loop.ts";
@@ -93,6 +95,7 @@ export const RULES: readonly Rule[] = [
   cuePreset,
   requiredScripts,
   noBuildOutput,
+  generatedFiles,
   noLocalPaths,
   noConsole,
   noRawLoop,
@@ -124,6 +127,7 @@ export const RULES: readonly Rule[] = [
   jobLimitFloor,
   gateAfterCancel,
   gateTrigger,
+  mutationPlan,
   securityOneJob,
   securityGate,
   summaryJobRule,
@@ -158,4 +162,4 @@ export const RULES: readonly Rule[] = [
 export { publishedMinor };
 export { appBrowserTest, libraryMutated, packageTested };
 export { contextGated, otelOneContext, serviceOtel, telemetryTested };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };

@@ -1104,7 +1104,7 @@ jobs:
       plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}
 ```
 
-The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green.
+The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green. The conventions rule `mutation-plan` finds such an `if` in each caller.
 
 A mutation run is long. Thus a repository starts it from a scheduled workflow, not from each pull request. The workflow states its size in its `env`. A check compares the real run with these values:
 
@@ -1151,9 +1151,11 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
 
 ## Pages
 
-`reusable-pages.yml` has three jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
+`reusable-pages.yml` has five jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
 
-The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 12 minutes.
+The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 12 minutes. The job `indexnow` calls the search engines.
+
+The job `failure-issue` opens an issue when a run on the default branch fails ("The issue of a failed run").
 
 The job `build` uses two actions. `site-config` reads the site config, and `pages-build` builds the site. The check of a pull request uses the same two actions ("The site config").
 
@@ -1198,7 +1200,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      issues: read
+      # The job failure-issue opens an issue when a run on main fails
+      issues: write
       pull-requests: read
       checks: read
       statuses: read
@@ -1345,6 +1348,19 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
 - Each check also counts the excluded files: the tracked source files of the clone that the option `exclude` of the JSON output removes. The summary has a table of the counts of the base and of the pull request. A pull request that excludes more files of a repository gives a warning. Before 0.4.0, the boundaries excluded each file of a package folder with the name `bench`, and no check told about it.
 - The artifact `rule-compare` has the folder `boundaries`. It has `rule-compare.json`, the install log of each clone, and the result and the log of each check.
 
+### The issue of a failed run
+
+A failed run of a push or of a schedule has no reader, and the site keeps its old deploy. The job `failure-issue` thus opens the issue "The Pages build of main fails".
+
+- The issue has the link of the run, the commit, the event, the time and the result of each job.
+- One fault has one issue. The next failed run writes its values into the open issue. Close the issue when a run passes again.
+- A pull request, a push to a different branch and a cancelled run open no issue.
+- The caller job gives `issues: write`. Without it, the job fails and its error names the permission. A run that passes needs no change.
+- The job asks for no permission itself. GitHub stops a caller at its start when a called job asks for more than the caller gives.
+- The job starts no code of the repository.
+- `failure-issue: false` turns the job off.
+- A repository with its own alert job deletes that job when its pin has this workflow. Else one fault opens two issues.
+
 ### The site config
 
 The file `.github/site.json` is the one home of the values of the site. The deploy of `main` and the check of each pull request read it. Thus a pull request checks the site that `main` deploys.
@@ -1352,7 +1368,7 @@ The file `.github/site.json` is the one home of the values of the site. The depl
 - The keys of the file are the site inputs of `reusable-pages.yml`, with the same names and the same defaults. The file needs `build` and `out`.
 - Two keys are only in the file. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
 - With `artifacts`, the build gets the reports of earlier jobs of the same run. See "A site with reports of other jobs".
-- The inputs `pending`, `deploy`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
+- The inputs `pending`, `deploy`, `failure-issue`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
 - In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. For example, `"SITE_BASE": "/{repo}"`.
 - A boolean key takes `true` or `false`. The key `env` is an object of strings.
 - An unknown key, a value of the wrong type or a file that is not JSON stops the build with a message.

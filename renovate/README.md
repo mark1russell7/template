@@ -90,7 +90,7 @@ If up-to-date branches are necessary in a repository, that repository changes th
 
 ## Lock file maintenance
 
-Each Monday before 06:00 (New York time), Renovate deletes the lockfile and makes it again with the package manager: one pull request, "Lock file maintenance". With `default`, Renovate merges it when CI passes.
+Each Monday before 06:00 (New York time), Renovate deletes the lockfile and makes it again with the package manager: one pull request, "Lock file maintenance". With `default`, Renovate merges it when CI passes, and the window ends at 11:00 ("The end of the window"). With `weekly`, the window ends at 06:00.
 
 - Most security advisories are for an indirect dependency, for example a dependency of a development tool. Renovate does not update an indirect dependency of a pnpm lockfile alone. A new lockfile takes the newest version in each range, and thus the fixed version.
 - The ranges in `package.json` stay the same. Only the lockfile changes.
@@ -110,6 +110,30 @@ The cost:
 
 - An open pull request that is behind `main` waits for the next window. The automerge rules merge only a branch that is up to date, so an update can wait up to one week.
 - A fix on `main` gets into a red pull request only in the next window.
+
+### The end of the window
+
+Renovate also merges only in the window. Outside it, Renovate stops at the branch before it tries the merge. An automerge thus needs two runs of Renovate in one window:
+
+1. The first run brings the branch up to date with `main`, and CI starts.
+2. A later run merges the branch, if CI passed and `main` did not move.
+
+When the window ends between the two runs, the branch waits for the next window. Then it is behind `main` again, and the two steps start again.
+
+The numbers of 2026-12-22, over the repositories that use these presets:
+
+- Renovate merged 22.6 pull requests each day before the window, and 5.1 each day in the second week with it. For the lockfile, the numbers are 7.3 and 0.4.
+- Renovate made 91 of its 93 merges after 12-03 before 06:00.
+- 69 pull requests with automerge had a green CI and no conflict, and stayed open. 67 of them were behind `main`.
+- Renovate pushed 33 of the 69 branches after 04:00. The time from the last push to the merge has a median of 85 minutes and a 90th percentile of 253 minutes.
+
+Thus the window of the lockfile ends at 11:00 with `automerge`. A branch that Renovate updates at 06:00 then has more than 253 minutes for its merge. The rule for an up-to-date branch stays, because a text merge of a lockfile can break `main`.
+
+A repository that sets its own `schedule` replaces the window of the npm groups. For that window, 11:00 is also the better end:
+
+```json
+{ "schedule": ["before 11am on wednesday"] }
+```
 
 ### The release check of a lockfile
 
