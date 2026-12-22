@@ -27,6 +27,7 @@ describe("the output of the CLI for each preset", () => {
       "src/wraps.test.ts",
       "tsconfig.json",
       "tsconfig.test.json",
+      "tsdown.config.ts",
       "vitest.config.ts",
       "vitest.mutation.config.ts",
       "wrap.json",
