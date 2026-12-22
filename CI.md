@@ -652,6 +652,14 @@ The import graph does not have each file that a test reads. For example, a test 
 - The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
 - The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
 
+### The key of a test result
+
+The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a content hash for each test file. Two runs with the same key have the same inputs, on each branch. At this time no job reads the keys: a skip by a key comes only after the skip of the jobs has data.
+
+- The inputs are the files whose change selects the test, by the rules of the cut. Thus a change that selects a test also changes its key.
+- The lockfile is an input by the resolved dependencies of the packages that the test loads.
+- The caller declares the environment, for example the version of Node.js and the system. A fact that is not in the declaration is not in the key.
+
 ### The script selection
 
 A git hook can start the checks of CI before a push, and only the checks that the push can break. The function `selectScripts` of the entry `@mark1russell7/conventions/select` gives them. The scripts are data of the caller:

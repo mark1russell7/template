@@ -178,6 +178,8 @@ export interface TestSelectInput {
   readonly bumped?: readonly BumpedPackage[];
   /** The files that each test file reads at run time, from a full run. They only add tests to the selection. */
   readonly traced?: ReadonlyMap<string, TracedInputs>;
+  /** The references of `referencesOf`, for a caller that asks for more than one change of the same tree. */
+  readonly refs?: References;
 }
 
 /** The names of a file in the text of a reader. A file `a.ts` is also `a.js`: the import of TypeScript source names it so. */
@@ -392,7 +394,7 @@ export interface References {
 }
 
 /** This function gives the folder of a package that holds a path, or "" for no package. */
-function packageFolderOf(path: string, folders: readonly string[]): string {
+export function packageFolderOf(path: string, folders: readonly string[]): string {
   let best = "";
   for (const folder of folders) if (folder !== "" && path.startsWith(`${folder}/`) && folder.length > best.length) best = folder;
   return best;
@@ -638,7 +640,7 @@ export function selectTests(input: TestSelectInput): TestChoice {
   if (global.length > 0) return everything({ kind: "global", files: global });
   const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path)).map((change) => change.path);
   if (notCode.length > 0) return everything({ kind: "not-code", files: notCode });
-  const refs = buildReferences(input, isInert, isConfig);
+  const refs = input.refs ?? buildReferences(input, isInert, isConfig);
   const routes = parseRoutes(input.rules.routes ?? []);
   const selected = new Map<string, string>();
   const select = (path: string, via: string): void => {
@@ -744,6 +746,11 @@ export function selectTests(input: TestSelectInput): TestChoice {
   }
   const list = [...selected].map(([path, via]) => ({ path, via })).sort((a, b) => byCode(a.path, b.path));
   return { everything: false, because: { kind: "files" }, count, ...(traced.length === 0 ? {} : { traced: traced.length }), selected: list };
+}
+
+/** This function gives the references between the files of a tree, for the input `refs` of `selectTests`. */
+export function referencesOf(input: Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules">): References {
+  return buildReferences(input, globTest(input.rules.inert), globTest(TEST_GLOBAL_FILES));
 }
 
 /** This function gives the lines of the summary of a test choice, in Markdown. */

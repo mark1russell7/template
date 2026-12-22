@@ -134,6 +134,40 @@ export function lockfileChange(base: string | undefined, head: string | undefine
   return { everything: null, importers: importers.sort((a, b) => byCode(a.id, b.id)) };
 }
 
+/**
+ * This function gives the resolved dependencies of each package of a workspace, at each depth. A dependency is an entry of
+ * the lockfile, as JSON text by its key. A setting of the lockfile is an entry of each package. A text that is not a
+ * lockfile gives an error.
+ */
+export function lockfileClosures(text: string): Map<string, Record<string, string>> {
+  const { manager, project } = documentsOf(text);
+  const snapshots = fields(project["snapshots"]);
+  const packages = fields(project["packages"]);
+  const settings: Record<string, string> = { "": manager };
+  for (const [key, value] of Object.entries(project)) if (!RESOLVED_KEYS.has(key)) settings[`#${key}`] = canonical(value);
+  const closures = new Map<string, Record<string, string>>();
+  for (const [id, importer] of Object.entries(fields(project["importers"]))) {
+    const closure = { ...settings };
+    const queue: [string, string][] = [];
+    for (const field of Object.values(fields(importer))) {
+      for (const [name, dep] of Object.entries(fields(field))) {
+        const version = fields(dep)["version"];
+        if (typeof version !== "string") continue;
+        closure[`=${name}`] = version;
+        queue.push([name, version]);
+      }
+    }
+    for (const [name, version] of queue) {
+      const key = snapshotKey(name, version, snapshots);
+      if (key === undefined || key in closure) continue;
+      closure[key] = canonical([snapshots[key], packages[packageKey(key)]]);
+      queue.push(...snapshotDeps(snapshots[key]));
+    }
+    closures.set(id, closure);
+  }
+  return closures;
+}
+
 /** The keys of `pnpm-workspace.yaml` that only give versions. The lockfile has the result of each. */
 const VERSION_KEYS: readonly string[] = ["catalog", "catalogs", "overrides"];
 

@@ -6742,7 +6742,7 @@ function selectTests(input) {
 		kind: "not-code",
 		files: notCode
 	});
-	const refs = buildReferences(input, isInert, isConfig);
+	const refs = input.refs ?? buildReferences(input, isInert, isConfig);
 	const routes = parseRoutes(input.rules.routes ?? []);
 	const selected = /* @__PURE__ */ new Map();
 	const select = (path, via) => {

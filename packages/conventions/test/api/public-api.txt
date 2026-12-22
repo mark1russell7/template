@@ -505,6 +505,8 @@ TOOL_JOBS: ./select#TOOL_JOBS
 TestCause: ./select#TestCause
 TestChange: ./select#TestChange
 TestChoice: ./select#TestChoice
+TestKey: ./select#TestKey
+TestKeyInput: ./select#TestKeyInput
 TestPackage: ./select#TestPackage
 TestRules: ./select#TestRules
 TestSelectInput: ./select#TestSelectInput
@@ -521,10 +523,12 @@ dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
 literalsIn: ./select#literalsIn
 lockfileChange: ./select#lockfileChange
+lockfileClosures: ./select#lockfileClosures
 namedImports: ./select#namedImports
 namesIn: ./select#namesIn
 namesOf: ./select#namesOf
 packageEntries: ./select#packageEntries
+packageFolderOf: ./select#packageFolderOf
 packageLoads: ./select#packageLoads
 packageOf: ./select#packageOf
 pageAddress: ./select#pageAddress
@@ -535,6 +539,7 @@ readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
 readersOf: ./select#readersOf
 readsChange: ./select#readsChange
+referencesOf: ./select#referencesOf
 runSelect: ./select#runSelect
 select: ./select#select
 selectFromGit: ./select#selectFromGit
@@ -542,6 +547,7 @@ selectScripts: ./select#selectScripts
 selectTests: ./select#selectTests
 selectionSummary: ./select#selectionSummary
 skippedJobs: ./select#skippedJobs
+testKeys: ./select#testKeys
 testSummary: ./select#testSummary
 toolJobs: ./select#toolJobs
 workflowClosure: ./select#workflowClosure
@@ -2636,6 +2642,23 @@ export interface TestChoice {
   readonly selected: readonly SelectedTest[];
 }
 
+### ./select#TestKey
+export interface TestKey {
+  readonly path: string;
+  readonly key: string;
+  readonly files: readonly string[];
+}
+
+### ./select#TestKeyInput
+export interface TestKeyInput extends Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules" | "traced"> {
+  readonly ids: ReadonlyMap<string, string>;
+  readonly lockfile?: {
+    readonly path: string;
+    readonly text: string;
+  };
+  readonly env: Readonly<Record<string, string>>;
+}
+
 ### ./select#TestPackage
 export interface TestPackage {
   readonly folder: string;
@@ -2660,6 +2683,7 @@ export interface TestSelectInput {
   readonly data?: readonly string[];
   readonly bumped?: readonly BumpedPackage[];
   readonly traced?: ReadonlyMap<string, TracedInputs>;
+  readonly refs?: References;
 }
 
 ### ./select#ToolFile
@@ -2714,6 +2738,9 @@ export declare function literalsIn(text: string): string[];
 ### ./select#lockfileChange
 export declare function lockfileChange(base: string | undefined, head: string | undefined): LockfileChange;
 
+### ./select#lockfileClosures
+export declare function lockfileClosures(text: string): Map<string, Record<string, string>>;
+
 ### ./select#namedImports
 export declare function namedImports(text: string): {
   spec: string;
@@ -2728,6 +2755,9 @@ export declare function namesOf(path: string): string[];
 
 ### ./select#packageEntries
 export declare function packageEntries(text: string | undefined, folder: string, files: ReadonlySet<string>): string[] | undefined;
+
+### ./select#packageFolderOf
+export declare function packageFolderOf(path: string, folders: readonly string[]): string;
 
 ### ./select#packageLoads
 export declare function packageLoads(text: string, path: string): boolean;
@@ -2762,6 +2792,9 @@ export declare function readsChange(inputs: TracedInputs, change: {
   readonly status: string;
 }): boolean;
 
+### ./select#referencesOf
+export declare function referencesOf(input: Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules">): References;
+
 ### ./select#runSelect
 export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
 
@@ -2782,6 +2815,9 @@ export declare function selectionSummary(record: Selection | SelectionNoRead): s
 
 ### ./select#skippedJobs
 export declare function skippedJobs(record: Selection | SelectionNoRead, workflow?: string): string[];
+
+### ./select#testKeys
+export declare function testKeys(input: TestKeyInput): TestKey[];
 
 ### ./select#testSummary
 export declare function testSummary(choice: TestChoice): string[];
