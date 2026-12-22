@@ -158,6 +158,13 @@ describe("the stamp", () => {
     assert.match(lockfile, /\n {2}workflow_dispatch:\n/);
   });
 
+  it("gives the clock-forward run, pinned to the shared workflow, with a daily schedule (CI.md, \"The clock-forward run\")", async () => {
+    const { out, sha } = await stamped();
+    const clock = read(out, ".github/workflows/clock-forward.yml");
+    assert.ok(clock.includes(`uses: mark1russell7/template/.github/workflows/reusable-clock-forward.yml@${sha} # main`));
+    assert.match(clock, /- cron: "\d+ \d+ \* \* \*"/);
+  });
+
   it("gives the MIT license only to a public repository", async () => {
     assert.match(read((await stamped()).out, "LICENSE"), /MIT License/);
     const { out } = await stamped(undefined, { publicRepo: false });

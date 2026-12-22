@@ -146,8 +146,8 @@ it("rest.ts imports nothing, because a job starts its users from a sparse checko
 });
 
 it("no other script calls the REST API with headers of its own", () => {
-  // Each entry of this list starts from a checkout that does not have rest.ts. The list only gets shorter.
-  const own = ["ai-review/codex-review.ts", "workflows/verified-tree.ts"];
+  // An entry of this list starts from a checkout that does not have rest.ts. The list stays empty.
+  const own: readonly string[] = [];
   const scripts = join(import.meta.dirname, "..");
   const callers = readdirSync(scripts, { recursive: true, encoding: "utf8" })
     .map((file) => file.replaceAll("\\", "/"))

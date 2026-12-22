@@ -6122,7 +6122,7 @@ function workflowPath(ref) {
 * and no test of a package loads them. A change of another root dependency selects everything.
 */
 const TOOL_JOBS = /* @__PURE__ */ new Map([
-	["@changesets/cli", ["checks", "changesets"]],
+	["@changesets/cli", ["checks", "release-check"]],
 	["@mark1russell7/api-report", ["checks"]],
 	["@mark1russell7/boundaries", ["checks"]],
 	["@mark1russell7/conventions", ["checks"]],
@@ -7098,21 +7098,13 @@ const SHARED_JOBS = [
 	},
 	{
 		workflow: "reusable-ci.yml",
-		job: "changesets",
-		packages: "published",
-		paths: [".changeset/**"]
-	},
-	{
-		workflow: "reusable-ci.yml",
 		job: "release-check",
 		packages: "published",
-		paths: ["scripts/release/**"]
-	},
-	{
-		workflow: "reusable-ci.yml",
-		job: "release-window",
-		packages: "none",
-		paths: [".github/workflows/**", "scripts/release/**"]
+		paths: [
+			".changeset/**",
+			".github/workflows/**",
+			"scripts/release/**"
+		]
 	}
 ];
 /** The values of the field `packages` of a job rule. */

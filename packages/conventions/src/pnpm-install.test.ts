@@ -201,7 +201,7 @@ describe("the fix of the rule pnpm-install", () => {
   it("pins a commit of the template that has the action", () => {
     expect(PNPM_INSTALL_COMMIT).toMatch(/^[0-9a-f]{40}$/);
     expect(SHARED_ACTIONS).toContain("pnpm-install");
-    const clock = readFileSync(new URL("../../../.github/workflows/clock-forward.yml", import.meta.url), "utf8");
+    const clock = readFileSync(new URL("../../../.github/workflows/reusable-clock-forward.yml", import.meta.url), "utf8");
     expect(clock).toMatch(/actions\/pnpm-install@[0-9a-f]{40} # main/);
   });
 });

@@ -73,11 +73,12 @@ export function failedTests(log: string): string[] {
 
 /**
  * This function tells if a job of the API is a job of a rule. A called workflow puts the name of its caller before the job, and
- * the job `checks` has the names of its matrix after it: `ci / checks (ubuntu-latest, node 26)`.
+ * the job `checks` has the names of its matrix after it: `ci / checks (ubuntu-latest, node 26)`. The job `release-check`
+ * has the name `changesets` when its release check does not run.
  */
 export function isJob(name: string, rule: string): boolean {
   const last = name.split(" / ").at(-1) ?? name;
-  return last === rule || last.startsWith(`${rule} (`);
+  return last === rule || last.startsWith(`${rule} (`) || (rule === "release-check" && last === "changesets");
 }
 
 /** The time of the scripts of a job that start tests. The scripts of the job `checks` are parts of one step. */

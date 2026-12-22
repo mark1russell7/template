@@ -163,9 +163,8 @@ export const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[] = [
 export const SHARED_JOBS: readonly JobRule[] = [
   { workflow: "reusable-ci.yml", job: "checks", packages: "all", paths: [] },
   { workflow: "reusable-ci.yml", job: "coverage", packages: "all", paths: [] },
-  { workflow: "reusable-ci.yml", job: "changesets", packages: "published", paths: [".changeset/**"] },
-  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: ["scripts/release/**"] },
-  { workflow: "reusable-ci.yml", job: "release-window", packages: "none", paths: [".github/workflows/**", "scripts/release/**"] },
+  // One job has the changesets, the release window and the release check, so it reads the paths of the three
+  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: [".changeset/**", ".github/workflows/**", "scripts/release/**"] },
 ];
 
 /** The values of the field `packages` of a job rule. */

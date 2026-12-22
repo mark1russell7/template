@@ -89,6 +89,7 @@ jobs:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
             .github/workflows/site-audit.yml
+            scripts/workflows/rest.ts
             scripts/workflows/site-compare.ts
             packages/site-pages/src/check/**
             packages/site-pages/src/bar/**

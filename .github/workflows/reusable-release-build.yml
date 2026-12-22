@@ -22,6 +22,10 @@
 # as before the mode. Thus a repository with no .changeset/config.json gets the same release
 # (scripts/release/release-mode.test.ts).
 #
+# The input mode is "auto" by default: mode.ts decides as above. "publish" gives the mode "publish" also when changesets
+# wait. A release.yml with its own gate of version commits uses it: the run of a version commit packs the versions of
+# that commit, also when a newer changeset waits at that commit (RELEASING.md, "The input mode").
+#
 # The input after-pack is a command of the repository after the pack and the plan, for example a
 # test of the tarballs. It runs in this job, with "contents: read" only. Its outputs go to the
 # output after-pack, for a later job of release.yml, for example a publish to a second registry.
@@ -46,6 +50,10 @@ on:
         description: A bash command that builds the packages. Empty runs the build script of the root package.json, or else the build script of each published package and its dependencies.
         type: string
         default: ""
+      mode:
+        description: '"auto" (the default) lets mode.ts decide from the pending changesets. "publish" packs and publishes also when changesets wait, for the version commit of a caller gate.'
+        type: string
+        default: auto
       after-pack:
         description: A bash command after pack.ts and tags.ts, before the uploads. RELEASE_DIR is the folder of packages.txt and the tarballs. TAGS_FILE is the plan of the tags. Empty runs no command.
         type: string
@@ -116,11 +124,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-      # "publish" or "version" (scripts/release/mode.ts). Each later step starts only in the mode "publish".
+      # "publish" or "version" (scripts/release/mode.ts), from the input mode and the pending changesets. Each later step
+      # starts only in the mode "publish".
       - name: Release mode
         id: mode
         env:
           RELEASE_REPO: ${{ github.workspace }}
+          RELEASE_MODE: ${{ inputs.mode }}
         run: node "$RUNNER_TEMP/release-template/scripts/release/mode.ts"
       # The pnpm version comes from "packageManager" in package.json
       - if: steps.mode.outputs.mode == 'publish'

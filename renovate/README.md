@@ -28,7 +28,6 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
   - The GitHub Actions (minor, patch, digest): one pull request. A major update gets a pull request of its own.
   - The Playwright packages and the Playwright image of a CI job (`mcr.microsoft.com/playwright`): one pull request. The two must have the same version, or the browser tests fail. Renovate pins the package to an exact version, so a lockfile refresh does not move it alone.
   - The shared workflows and actions of the template: no pull request. The release train moves these pins ("The pins of the template").
-  - The Claude Code CLI of a workflow (`CLAUDE_CODE_VERSION`): one pull request, "Claude Code CLI", for a review.
 - Renovate opens no pull request for a range in `peerDependencies`. It lists each new version on the Dependency Dashboard, and a person ticks it there or changes the range by hand. A range is a promise to the users.
 - Renovate does not change `.github/workflows/release.yml` or `scripts/release/`. These files change only from `~/git/template` (`RELEASING.md`).
 
@@ -51,19 +50,6 @@ uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<full commit SHA>
   - All the pins come in one pull request, "template workflows and actions" (branch `renovate/template-workflows`), on Monday before 06:00 (New York time).
   - A commit of a branch has no release date. Thus the rule sets no release-age wait. Without it, Renovate holds these updates with no end (`minimumReleaseAgeBehaviour` is `timestamp-required`).
 
-## The Claude Code CLI
-
-`reusable-ai-review.yml` installs the Claude Code CLI from npm at a fixed version:
-
-```yaml
-env:
-  CLAUDE_CODE_VERSION: 2.1.307
-```
-
-- A regex manager of `base` reads each line `CLAUDE_CODE_VERSION: <x.y.z>` in `.github/workflows/`. It gets the versions of `@anthropic-ai/claude-code` from npm.
-- The update comes in a pull request of its own, "Claude Code CLI", after the release-age wait of 3 days.
-- Renovate does not merge it, also with `default`. The CLI operates with the API key, so a person reviews each new version.
-
 ## Automerge
 
 With `default`, Renovate merges these updates when CI passes:
@@ -72,7 +58,7 @@ With `default`, Renovate merges these updates when CI passes:
 - the minor updates of the runtime and the development dependencies,
 - the minor and patch updates of pnpm, also in the field `packageManager`. The release check of a package ignores this field.
 
-It does not merge a major update, a minor update before 1.0.0, or an update of the Claude Code CLI. With `rangeStrategy` `update-lockfile`, a range that holds the new version stays the same, and only the lockfile changes.
+It does not merge a major update, or a minor update before 1.0.0. With `rangeStrategy` `update-lockfile`, a range that holds the new version stays the same, and only the lockfile changes.
 
 The minor, patch and digest updates of the GitHub Actions, with the pins of the template, get the label `train-merge`. The release train merges them when CI passes and no release of the repository is open. A workflow change during a release makes GitHub refuse its tag (HTTP 403).
 

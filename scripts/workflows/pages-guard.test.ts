@@ -144,3 +144,30 @@ describe("the step green of the job ref of reusable-pages.yml", () => {
     assert.equal(asks({ event_name: "pull_request", event: {} }), false);
   });
 });
+
+describe("the job deploy of reusable-pages.yml", () => {
+  it("deploys through the action deploy-retry, so a server error of GitHub gives one more try", () => {
+    const text = jobText("deploy");
+    assert.ok(text.includes("uses: ./.shared-actions/.github/actions/deploy-retry\n"), "The job uses deploy-retry.");
+    assert.ok(!text.includes("uses: actions/deploy-pages"), "The job does not call deploy-pages itself.");
+  });
+
+  it("gets the action from the template commit of the workflow, with no checkout of the repository", () => {
+    const text = jobText("deploy");
+    assert.ok(text.includes("repository: ${{ job.workflow_repository }}\n          ref: ${{ job.workflow_sha }}\n"), "The checkout is the template commit.");
+    assert.ok(text.includes("sparse-checkout: .github/actions/deploy-retry\n"), "The checkout takes only the action.");
+    assert.deepEqual(repositoryCheckouts("deploy"), []);
+  });
+
+  it("has no permissions key and gives its limit above two tries", () => {
+    const text = jobText("deploy");
+    assert.ok(!/\n    permissions:/u.test(text), "The job gets pages write and id-token write from the caller, and a key would ask for more.");
+    const minutes = Number(/timeout-minutes: (\d+)/u.exec(text)?.[1]);
+    assert.ok(minutes >= 2 * 10 + 1 + 2, "Two tries of 606 s and the wait fit in the limit.");
+  });
+
+  it("reads the page URL from the output of the action", () => {
+    const text = jobText("deploy");
+    assert.equal(text.split("steps.deployment.outputs.page-url").length - 1, 2, "The environment url and the job output.");
+  });
+});

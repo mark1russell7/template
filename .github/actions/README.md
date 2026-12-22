@@ -27,13 +27,15 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | `data-stamps` | Checks the data stamps of the measured pages of a built site. `reusable-pages.yml` uses it. A site with its own Pages workflow uses it before the upload of the Pages artifact. A build of an older commit with no file of stamps warns and skips the gate. |
 | `security-scan` | Runs the dependency review, osv-scanner and CodeQL in one job. The last step fails when a scan fails, and names that scan. It replaces the three jobs of `reusable-security.yml` (`CI.md`, "Security"). |
 | `merge-parents` | Gives the two parents of the merge commit of a `pull_request` run: the base (the tip of the base branch when GitHub made the merge commit) and the head. Use the base in place of `github.event.pull_request.base.sha`: GitHub does not update that field when the base branch moves, so a compare from it counts the newer commits of the base branch as changes of the pull request. It reads the commit object, so a checkout of depth 1 is enough. A commit with no two parents stops the job. |
-| `changeset-check` | Fails a pull request when a published package changes with no changeset, or when a changeset makes a `0.x` package into `1.0.0`. The job `changesets` of `reusable-ci.yml` uses it (`CI.md`). |
+| `changeset-check` | Fails a pull request when a published package changes with no changeset, or when a changeset makes a `0.x` package into `1.0.0`. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
 | `coverage` | Starts the tests of each package with Vitest again, with coverage, and writes a table of each package to the summary. An optional floor fails the step. With `deadline`, the step stops the tests in time and names each package that it stopped. The script `deadline.ts` is the one home of the deadline. The job `coverage` of `reusable-ci.yml` uses it (`CI.md`). |
 | `env-json` | Sets the environment variables of a JSON object for the next steps. The jobs `checks` and `coverage` of `reusable-ci.yml` use it with the input `env`. |
 | `flip-tests` | Runs the flip tests of the gates of a repository, from a JSON file. The clean copy passes, and each fault turns the check red for its stated reason (`CI.md`, "The flip tests"). The bin `rigor-flip` of `@mark1russell7/rigor-testkit` runs them, at the exact version of the input `testkit-version`. |
 | `repeat-tests` | Starts each test file that a pull request adds or changes 5 times, each time in a new process. It fails when one run fails. It finds the command of each file (Vitest or `node --test`) in the scripts that the CI starts. |
 | `release-check` | Starts the release build on the commit of a pull request: the install, the build, `pack.ts` and `tags.ts` of `scripts/release`. It fails when the release build fails on the same commit, for example when a shipped file changes at a version that npm has. A repository with no published package passes at once. In a repository with Changesets, a package that a pending changeset raises passes. So does a drift: a package that the pull request (`pull-request`) changes only in its dependency files. With no changed paths, a difference is not a drift. Before the comparison with npm, it waits up to `wait-minutes` (10) while a release run of the repository is open. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
 | `pull-of-run` | Finds the open pull request of the branch of a run that `workflow_dispatch` starts, for example a run by hand. It gives the tip of the base branch, the head, the labels and the pull request as JSON. When the head of the pull request is not the commit of the run, it reads again 3 times, 10 s apart, and then fails. Two pull requests of one branch, or a refused read, also fail the step. A branch with no pull request gives `found=false`. The job `pull` of `reusable-ci.yml` uses it (`CI.md`, "The queue"). The job `changes` of a gate with paths uses it too, with `continue-on-error`, and gives its number to `changes`. |
+
+The folder `clock-forward` holds no action. Its file `clock.ts` is the clock of `reusable-clock-forward.yml` (`CI.md`, "The clock-forward run").
 
 A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
 
@@ -152,7 +154,8 @@ jobs:
       contents: read
       # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
       actions: read
-      issues: read
+      # The job failure-issue opens an issue when a run on main fails
+      issues: write
       pull-requests: read
       checks: read
       statuses: read

@@ -230,7 +230,7 @@ export function workflowPath(ref: string | undefined): string | undefined {
  * and no test of a package loads them. A change of another root dependency selects everything.
  */
 export const TOOL_JOBS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["@changesets/cli", ["checks", "changesets"]],
+  ["@changesets/cli", ["checks", "release-check"]],
   ["@mark1russell7/api-report", ["checks"]],
   ["@mark1russell7/boundaries", ["checks"]],
   ["@mark1russell7/conventions", ["checks"]],

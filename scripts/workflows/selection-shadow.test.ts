@@ -42,6 +42,11 @@ test("isJob takes the name of a job of a called workflow, with its matrix", () =
   assert.equal(isJob("ci / checks-of-more", "checks"), false);
 });
 
+test("isJob takes the name changesets as the job release-check, which has that name when its release check does not run", () => {
+  assert.equal(isJob("ci / changesets", "release-check"), true);
+  assert.equal(isJob("ci / changesets", "checks"), false);
+});
+
 test("shadowRecord gives the time of the skipped jobs, and no miss when they pass", () => {
   const shadow = shadowRecord(ABOUT, SITE, [CHECKS, record({ id: 2, job: "ci / changesets", ms: 30_000 }), record({ id: 3, job: "deploy", ms: 9_000 })], new Map());
   assert.deepEqual({ ms: shadow.ms, jobMs: shadow.jobMs, testMs: shadow.testMs, misses: shadow.misses }, { ms: 150_000, jobMs: 30_000, testMs: 0, misses: [] });

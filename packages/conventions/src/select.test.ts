@@ -15,6 +15,7 @@ import {
   select,
   selectFromGit,
   selectionSummary,
+  skippedJobs,
   type ChangedFile,
   type Selection,
   type SelectionRecord,
@@ -108,20 +109,17 @@ describe("select", () => {
       run: true,
       because: { kind: "packages", packages: ["packages/app", "packages/cli", "packages/core"] },
     });
-    expect(job(selection, "changesets").run).toBe(true);
-    expect(job(selection, "release-window")).toEqual({ workflow: "reusable-ci.yml", job: "release-window", packages: [], run: false, because: { kind: "none" } });
+    expect(job(selection, "release-check").run).toBe(true);
   });
   it("gives a change of a private package only to the jobs of each package", () => {
     const selection = run(["site/src/page.ts"]);
     expect(job(selection, "checks").packages).toEqual(["site"]);
-    expect(job(selection, "changesets").run).toBe(false);
-    expect(job(selection, "release-check").run).toBe(false);
+    expect(job(selection, "release-check")).toEqual({ workflow: "reusable-ci.yml", job: "release-check", packages: [], run: false, because: { kind: "none" } });
   });
   it("selects a job by its paths when it reads no affected package", () => {
     const selection = run([".changeset/brave-fox.md"]);
     expect(selection.packages.changed).toEqual(["."]);
-    expect(job(selection, "changesets").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
-    expect(job(selection, "release-check").run).toBe(false);
+    expect(job(selection, "release-check").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
   });
   it.each(["pnpm-lock.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", ".github/workflows/ci.yml", ".github/actions/x/action.yml"])(
     "selects everything on the global file %s",
@@ -159,11 +157,20 @@ describe("select", () => {
   });
 });
 
+describe("skippedJobs", () => {
+  it("gives the shared jobs that the change cannot affect, and none for a global change", () => {
+    expect(skippedJobs(run(["site/src/page.ts"]))).toEqual(["release-check"]);
+    expect(skippedJobs(run(["packages/core/src/index.ts"]))).toEqual([]);
+    expect(skippedJobs(run(["pnpm-lock.yaml"]))).toEqual([]);
+  });
+});
+
 describe("selectionSummary", () => {
   it("tells that each job still runs, and gives the choice of each job", () => {
     const lines = selectionSummary(run(["packages/core/src/index.ts"]));
+    const site = selectionSummary(run(["site/src/page.ts"]));
     expect(lines[0]).toMatch(/^### Selection/);
-    expect(lines).toContain("| release-window | skips | no file that the job reads |");
+    expect(site).toContain("| release-check | skips | no file that the job reads |");
     expect(lines.some((line) => line.includes("affects 3 of 5 packages"))).toBe(true);
   });
   it("gives the reason of a no read", () => {
@@ -256,7 +263,7 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     const env = { BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc", TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md", JOBS_FILE: rules };
     expect(runSelect(env, repo, () => 12.6)).toBe(0);
     // The output has only the jobs of the shared workflow
-    expect(readFileSync(output, "utf8")).toBe('skip=["release-window"]\n');
+    expect(readFileSync(output, "utf8")).toBe("skip=[]\n");
     const record = JSON.parse(readFileSync(out, "utf8")) as Selection & SelectionRecord;
     // The choice of each job of the repository comes after the shared jobs
     expect(record.jobs.map((job) => job.job)).toEqual([...SHARED_JOBS.map((job) => job.job), "core", "other"]);

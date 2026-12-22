@@ -9,7 +9,13 @@
 #           actions on a pull request. The job gets only read permissions. A failed check uploads nothing, so the job
 #           deploy does not start.
 #   deploy  Deploys the artifact to GitHub Pages. It runs no code of the repository. It has no
-#           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job.
+#           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job. The checkout of the
+#           shared action deploy-retry reads a public repository, so it needs no "contents: read". A server error
+#           (HTTP 5xx) of GitHub in the first try gives one more try after a wait.
+#   failure-issue
+#           Opens an issue when a run on the default branch fails, or updates the open one. It runs no code of the
+#           repository. It has no "permissions" key: it needs "issues: write" from the caller job. The input
+#           failure-issue: false turns it off.
 #
 # The rules of the job ref:
 #   - A push to the default branch deploys its commit. A pull request and a push to a different branch only build.
@@ -134,7 +140,7 @@ on:
         default: ""
       site-check-wide-font:
         description: >-
-          What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
+          What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives fail.
         type: string
         default: ""
       site-check-playwright:
@@ -175,6 +181,10 @@ on:
         default: true
       deploy:
         description: "false: build and upload the artifact, but do not deploy it."
+        type: boolean
+        default: true
+      failure-issue:
+        description: "true: a failed run on the default branch opens an issue, or updates the open one. The caller job must give issues: write. false: no issue."
         type: boolean
         default: true
       indexnow-key:
@@ -277,12 +287,7 @@ jobs:
           path: .shared-actions
           sparse-checkout: |
             .github/actions
-            packages/site-pages/src/bar
-            packages/site-pages/src/check
             packages/site-pages/src/config
-            packages/site-pages/src/data
-            packages/site-pages/src/render
-            packages/site-pages/styles
           persist-credentials: false
       # The values of .github/site.json, or the inputs of this workflow when the repository has no such file
       - id: config
@@ -299,20 +304,30 @@ jobs:
     needs: [ref, build]
     if: inputs.deploy && needs.ref.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    # The limit of the job is above the timeout of deploy-pages. Thus the action itself cancels a deployment that GitHub does
-    # not finish, and the job does not stop during the poll. In 25 deploys of 2026-11-08 and 09 the slowest took 307 s.
-    timeout-minutes: 12
+    # The limit of the job is above two tries of deploy-pages and the wait between them. Each try has its own timeout in
+    # the action, so the action itself cancels a deployment that GitHub does not finish, and the job does not stop during
+    # the poll. In 25 deploys of 2026-11-08 and 09 the slowest took 307 s. The second try runs only after a server error.
+    timeout-minutes: 26
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page-url }}
     outputs:
-      page-url: ${{ steps.deployment.outputs.page_url }}
+      page-url: ${{ steps.deployment.outputs.page-url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          artifact_name: ${{ inputs.artifact-prefix }}github-pages
-          timeout: 606000
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-actions
+          sparse-checkout: .github/actions/deploy-retry
+          persist-credentials: false
+      # A server error of GitHub (HTTP 5xx) in the first try gives one more try after a wait. Each other failure fails at
+      # once. The summary of the job tells that the second try ran.
+      - id: deployment
+        uses: ./.shared-actions/.github/actions/deploy-retry
+        with:
+          artifact-name: ${{ inputs.artifact-prefix }}github-pages
+          timeout: "606000"
 
   # Tell the search engines of IndexNow (Bing and others) about the pages of the new deploy. A failed call to the engines
   # does not fail the deploy. A scheduled deploy changes only the Status page, so it sends nothing.
@@ -341,3 +356,49 @@ jobs:
           SITE: ${{ needs.deploy.outputs.page-url }}
           KEY: ${{ needs.build.outputs.indexnow-key }}
         run: node .shared-actions/packages/site-pages/src/indexnow/main.ts --site "${SITE%/}/" --key "$KEY"
+
+  # A failed build of a push or of a schedule has no reader, and the site keeps its old deploy. Thus the job opens an issue.
+  # One fault has one issue: the job writes the newest failed run into the open issue. A skipped job or a cancelled run is
+  # not a failure. A run on a different branch or on a pull request opens no issue.
+  #
+  # The job has no "permissions" key, as the job deploy. With "issues: write" here, GitHub stops each run of a caller that
+  # grants less at its start (scripts/workflows/call-permissions.test.ts). Without the grant, the step fails and tells it.
+  failure-issue:
+    needs: [ref, build, deploy]
+    if: failure() && inputs.failure-issue && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REF_RESULT: ${{ needs.ref.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          title="The Pages build of $BRANCH fails"
+          stop() {
+            echo "::error title=The issue of the failed Pages build::$1 The caller job of reusable-pages.yml must give issues: write, or set failure-issue: false."
+            exit 1
+          }
+          {
+            echo "The last failed run: $RUN_URL"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Event: $GITHUB_EVENT_NAME"
+            echo "- Time: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Jobs: ref $REF_RESULT, build $BUILD_RESULT, deploy $DEPLOY_RESULT"
+            echo
+            echo "The site keeps its last deploy. Close this issue when a run passes again. The next failed run updates this text."
+          } > "$RUNNER_TEMP/failure-issue.md"
+          # Only an issue of this job counts: a person can open an issue with the same title.
+          mine='map(select(.title == env.TITLE and (.author.login | test("(^|/)github-actions$")))) | .[0].number // empty'
+          number=$(TITLE="$title" gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,title,author --jq "$mine") || stop "The list of the issues failed."
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The update of issue $number failed."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The new issue failed."
+          fi

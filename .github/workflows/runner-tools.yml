@@ -1,0 +1,41 @@
+# The list of the tools of each runner image (scripts/workflows/runner-tools.json) against the current readme of each
+# image in actions/runner-images. The check of the runner tools reads the list: each bash step of an action or a
+# workflow calls only tools that the image of each OS of the step promises. When an image drops a tool (windows-latest
+# dropped unzip on 2026-12-12), this job goes red each week, before a pull request goes red. The tests of the check
+# (scripts/workflows/runner-tools.test.ts) run in `pnpm test` of ci.yml, on each pull request.
+name: Runner tools
+
+on:
+  workflow_dispatch:
+  # Each week. An image changes each week or two.
+  schedule:
+    - cron: "53 6 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: runner-tools
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    name: The list of the runner tools against the readmes of the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - name: Compare the list with the readme of each image
+        run: node scripts/workflows/runner-tools.ts compare
+      - name: Check each bash step against the list
+        if: ${{ !cancelled() }}
+        run: node scripts/workflows/runner-tools.ts check

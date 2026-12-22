@@ -1,0 +1,42 @@
+# Makes a new repository on a runner (reusable-stamp.yml of the template), for a session with no local install:
+#
+#   gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
+#   gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
+#
+# The artifact is <name>.tgz with the new repository and its .git folder. Its CI.md ("The stamp on a runner") tells more.
+name: Stamp
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: The name of the new repository.
+        required: true
+      description:
+        description: One line that tells what the project does.
+        required: true
+      owner:
+        description: The GitHub owner of the new repository.
+        default: mark1russell7
+      npm:
+        description: The npm name of the first package. Empty gives git clone on the home page.
+        default: ""
+
+permissions: {}
+
+# Two runs for one name do not work at the same time. The newer run waits, because each run gives an artifact to a person.
+concurrency:
+  group: stamp-${{ inputs.name }}
+  cancel-in-progress: false
+
+jobs:
+  stamp:
+    uses: ./.github/workflows/reusable-stamp.yml
+    permissions:
+      contents: read
+    with:
+      name: ${{ inputs.name }}
+      description: ${{ inputs.description }}
+      owner: ${{ inputs.owner }}
+      npm: ${{ inputs.npm }}
+      ref: ${{ github.sha }}

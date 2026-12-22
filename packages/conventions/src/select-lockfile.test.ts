@@ -145,7 +145,7 @@ describe("workflowClosure and workflowPath", () => {
 
 describe("toolJobs", () => {
   it("gives the jobs of the known tools, and no read when one dependency is not a tool", () => {
-    expect(toolJobs(["@changesets/cli", "oxlint"])).toEqual(["changesets", "checks"]);
+    expect(toolJobs(["@changesets/cli", "oxlint"])).toEqual(["checks", "release-check"]);
     expect(toolJobs(["oxlint", "vitest"])).toBeUndefined();
     expect(toolJobs([])).toEqual([]);
   });
@@ -197,7 +197,7 @@ describe("select with a precise lockfile and a precise run", () => {
   });
   it("selects only the check of the workflows for a workflow of another run", () => {
     const closure = { workflows: [".github/workflows/ci.yml"], actions: false };
-    expect(runs(run([".github/workflows/pages.yml"], { run: closure }))).toEqual(["checks", "release-window"]);
+    expect(runs(run([".github/workflows/pages.yml"], { run: closure }))).toEqual(["checks", "release-check"]);
     expect(runs(run([".github/actions/x/action.yml"], { run: closure }))).toEqual(["checks"]);
     expect(run([".github/workflows/ci.yml"], { run: closure }).everything).toBe(true);
     expect(run([".github/actions/x/action.yml"], { run: { ...closure, actions: true } }).everything).toBe(true);
