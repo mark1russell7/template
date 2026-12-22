@@ -1,5 +1,6 @@
 // Tests that the site config and the Pages workflows agree: each key of the site config is an input of
-// reusable-pages.yml with the same default, so a caller with no .github/site.json keeps its site. The deploy
+// reusable-pages.yml with the same default, so a caller with no .github/site.json keeps its site. A key with
+// fileOnly has no such input. The deploy
 // (reusable-pages.yml) and the check of a pull request (reusable-pages-check.yml) build the site with the same two
 // actions, so a pull request checks the site that main deploys. Start the tests with "pnpm test:workflows".
 import assert from "node:assert/strict";
@@ -51,6 +52,10 @@ describe("the site config and reusable-pages.yml", () => {
   it("gives each key of the site config the default of the input of the same name", () => {
     for (const [key, spec] of Object.entries(SITE_CONFIG_KEYS)) {
       const value = defaultOf(pages, key);
+      if (spec.fileOnly) {
+        assert.equal(value, undefined, `only the file gives ${key}, so reusable-pages.yml has no such input`);
+        continue;
+      }
       assert.notEqual(value, undefined, `reusable-pages.yml has the input ${key} with a default`);
       assert.deepEqual(key === "env" ? (JSON.parse(value as string) as unknown) : value, spec.default, `the default of ${key}`);
     }
@@ -79,6 +84,17 @@ describe("the action pages-build", () => {
       const read = build.includes(`fromJSON(inputs.config).${key} `) || build.includes(`fromJSON(inputs.config).${key})`) || build.includes(`fromJSON(inputs.config)['${key}']`);
       assert.ok(read, `pages-build reads the key ${key}`);
     }
+  });
+
+  it("downloads the artifacts of earlier jobs before the build, and only when the site config names them", () => {
+    const start = build.indexOf("    - name: Artifacts of earlier jobs\n      if: fromJSON(inputs.config).artifacts != ''\n");
+    assert.ok(start >= 0, "pages-build has the step with its condition");
+    const end = build.indexOf("    - name: Build\n");
+    assert.ok(start < end, "the step is before the build");
+    // No name: an exact name with no such artifact fails, and the check of a pull request has no artifact
+    const step = build.slice(start, end);
+    assert.match(step, /\n        pattern: /);
+    assert.doesNotMatch(step, /\n        name: /);
   });
 });
 

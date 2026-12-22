@@ -38,8 +38,8 @@ export function cspHash(text: string): string {
 }
 
 /**
- * This function tells if a list of sources permits each inline text. That is true with `'unsafe-inline'`, but only when
- * the list has no nonce, no hash and no `'strict-dynamic'`: with one of these, a browser ignores `'unsafe-inline'`.
+ * This function tells if a list of sources permits each inline text. The list must have `'unsafe-inline'`. It must have
+ * no nonce, no hash and no `'strict-dynamic'`, because with one of these a browser ignores `'unsafe-inline'`.
  */
 function permitsEachInline(sources: readonly string[]): boolean {
   const lower = sources.map((source) => source.toLowerCase());

@@ -36,6 +36,14 @@ describe("the site config of a repository", () => {
     expect(Object.keys(got).sort()).toEqual(Object.keys(SITE_CONFIG_KEYS).sort());
   });
 
+  it("takes the artifacts of earlier jobs only from the file, with a default folder", () => {
+    const base = { build: "b", out: "o" };
+    expect(config(resolve({ file: JSON.stringify(base) }))).toMatchObject({ artifacts: "", "artifacts-path": "artifacts" });
+    expect(config(resolve({ file: JSON.stringify({ ...base, artifacts: "reports-*" }) })).artifacts).toBe("reports-*");
+    const fileOnly = Object.entries(SITE_CONFIG_KEYS).filter(([, spec]) => "fileOnly" in spec);
+    expect(fileOnly.map(([key]) => key)).toEqual(["artifacts", "artifacts-path"]);
+  });
+
   it("puts the owner and the name of the repository in for {owner} and {repo}", () => {
     expect(fillRepository("https://{owner}.github.io/{repo}/", "mark/vex")).toBe("https://mark.github.io/vex/");
     const got = config(resolve({ file: JSON.stringify({ build: "b", out: "o", env: { SITE_BASE: "/{repo}" }, base: "/{repo}/" }), repository: "mark/vex" }));

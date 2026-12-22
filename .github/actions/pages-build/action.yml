@@ -49,6 +49,15 @@ runs:
       with:
         browsers: ${{ fromJSON(inputs.config)['playwright-browsers'] }}
         command: ${{ fromJSON(inputs.config)['playwright-command'] }}
+    # The reports of the jobs that the caller starts before this one, for example the browser tests of each engine. The
+    # artifacts of a run need no token. A run with no artifact of this pattern passes: the check of a pull request starts
+    # the build with no earlier job. A failed download stops the build.
+    - name: Artifacts of earlier jobs
+      if: fromJSON(inputs.config).artifacts != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ fromJSON(inputs.config).artifacts }}
+        path: ${{ fromJSON(inputs.config)['artifacts-path'] }}
     - name: Build
       shell: bash
       env:
