@@ -10,6 +10,10 @@
 #           deploy does not start.
 #   deploy  Deploys the artifact to GitHub Pages. It runs no code of the repository. It has no
 #           "permissions" key: it gets "pages: write" and "id-token: write" from the caller job.
+#   failure-issue
+#           Opens an issue when a run on the default branch fails, or updates the open one. It runs no code of the
+#           repository. It has no "permissions" key: it needs "issues: write" from the caller job. The input
+#           failure-issue: false turns it off.
 #
 # The rules of the job ref:
 #   - A push to the default branch deploys its commit. A pull request and a push to a different branch only build.
@@ -177,6 +181,10 @@ on:
         description: "false: build and upload the artifact, but do not deploy it."
         type: boolean
         default: true
+      failure-issue:
+        description: "true: a failed run on the default branch opens an issue, or updates the open one. The caller job must give issues: write. false: no issue."
+        type: boolean
+        default: true
       indexnow-key:
         description: "A key of IndexNow. After each deploy that is not scheduled, the job indexnow sends the URLs of sitemap.xml to the engines. The site serves <key>.txt with the key."
         type: string
@@ -341,3 +349,49 @@ jobs:
           SITE: ${{ needs.deploy.outputs.page-url }}
           KEY: ${{ needs.build.outputs.indexnow-key }}
         run: node .shared-actions/packages/site-pages/src/indexnow/main.ts --site "${SITE%/}/" --key "$KEY"
+
+  # A failed build of a push or of a schedule has no reader, and the site keeps its old deploy. Thus the job opens an issue.
+  # One fault has one issue: the job writes the newest failed run into the open issue. A skipped job or a cancelled run is
+  # not a failure. A run on a different branch or on a pull request opens no issue.
+  #
+  # The job has no "permissions" key, as the job deploy. With "issues: write" here, GitHub stops each run of a caller that
+  # grants less at its start (scripts/workflows/call-permissions.test.ts). Without the grant, the step fails and tells it.
+  failure-issue:
+    needs: [ref, build, deploy]
+    if: failure() && inputs.failure-issue && github.event_name != 'pull_request' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REF_RESULT: ${{ needs.ref.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          title="The Pages build of $BRANCH fails"
+          stop() {
+            echo "::error title=The issue of the failed Pages build::$1 The caller job of reusable-pages.yml must give issues: write, or set failure-issue: false."
+            exit 1
+          }
+          {
+            echo "The last failed run: $RUN_URL"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Event: $GITHUB_EVENT_NAME"
+            echo "- Time: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Jobs: ref $REF_RESULT, build $BUILD_RESULT, deploy $DEPLOY_RESULT"
+            echo
+            echo "The site keeps its last deploy. Close this issue when a run passes again. The next failed run updates this text."
+          } > "$RUNNER_TEMP/failure-issue.md"
+          # Only an issue of this job counts: a person can open an issue with the same title.
+          mine='map(select(.title == env.TITLE and (.author.login | test("(^|/)github-actions$")))) | .[0].number // empty'
+          number=$(TITLE="$title" gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,title,author --jq "$mine") || stop "The list of the issues failed."
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The update of issue $number failed."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The new issue failed."
+          fi

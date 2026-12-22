@@ -136,7 +136,8 @@ jobs:
       contents: read
       # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
       actions: read
-      issues: read
+      # The job failure-issue opens an issue when a run on main fails
+      issues: write
       pull-requests: read
       checks: read
       statuses: read
