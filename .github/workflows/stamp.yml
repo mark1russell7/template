@@ -39,4 +39,3 @@ jobs:
       description: ${{ inputs.description }}
       owner: ${{ inputs.owner }}
       npm: ${{ inputs.npm }}
-      ref: ${{ github.sha }}

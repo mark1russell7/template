@@ -814,7 +814,6 @@ jobs:
       name: stamp-probe
       description: A repository of the stamp test.
       owner: acme-labs
-      ref: ${{ github.sha }}
 
   stamp-runner-artifact:
     needs: stamp-runner

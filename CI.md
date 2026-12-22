@@ -904,7 +904,7 @@ tar -xzf <folder>/<name>.tgz -C <parent folder>
 ```
 
 - `owner` is the GitHub owner of the new repository. The default is `mark1russell7`. The site, its links and the minute of each schedule name that owner. The script `main.ts` has the same option, `--owner`.
-- `npm` and `ref` are optional. `ref` is the commit of the template to copy. The default is the commit of the workflow.
+- `npm` is optional. The stamp copies the template at the commit of the workflow.
 - The artifact `stamp-<name>` has one file, `<name>.tgz`. It holds the folder `<name>` with its `.git` folder and the staged files. A tar file keeps the hidden files that an artifact drops.
 - The job has only `contents: read`. It pushes nothing and makes no repository on GitHub. After the download, start `gh repo create <owner>/<name> --push`. Then set the settings ("The settings of a new repository").
 - The job gives each input to the stamp in an environment variable, so an input cannot add a command.

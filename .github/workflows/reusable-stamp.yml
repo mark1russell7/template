@@ -36,10 +36,6 @@ on:
         description: The npm name of the first package. Empty gives `git clone` on the home page.
         type: string
         default: ""
-      ref:
-        description: The commit or branch of the template to copy. Empty gives the default branch.
-        type: string
-        default: ""
 
 permissions: {}
 
@@ -59,7 +55,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: mark1russell7/template
-          ref: ${{ inputs.ref }}
+          # The commit of this workflow. A caller cannot give a ref, so it cannot put its code into the shared cache
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
       # The pnpm version comes from "packageManager" in package.json
       - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
