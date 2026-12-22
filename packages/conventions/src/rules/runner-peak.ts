@@ -316,6 +316,7 @@ export const TEMPLATE_CALLED: readonly string[] = [
   "reusable-release-version.yml=1",
   "reusable-rigs.yml=1",
   "reusable-security.yml=3",
+  "reusable-study-refresh.yml=1",
 ];
 
 export const runnerPeak: Rule = {

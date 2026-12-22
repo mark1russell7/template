@@ -12,9 +12,9 @@ import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, r
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** This function makes a repository in a new folder, with made-up versions from npm. */
-async function stamped(npm?: string): Promise<{ out: string; sha: string }> {
+async function stamped(npm?: string, publicRepo = true): Promise<{ out: string; sha: string }> {
   const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
-  const sha = await stamp({ name: "demo-repo", description: "One <line> of text.", npm, template, out, ref: "HEAD", latest: () => "9.8.7" });
+  const sha = await stamp({ name: "demo-repo", description: "One <line> of text.", npm, template, out, ref: "HEAD", latest: () => "9.8.7", publicRepo });
   return { out, sha };
 }
 
@@ -143,6 +143,19 @@ describe("the stamp", () => {
     assert.match(clock, /- cron: "\d+ \d+ \* \* \*"/);
   });
 
+  it("gives the MIT license only to a public repository", async () => {
+    assert.match(read((await stamped()).out, "LICENSE"), /MIT License/);
+    const { out } = await stamped(undefined, false);
+    assert.equal(existsSync(join(out, "LICENSE")), false);
+    for (const path of KEEP) assert.ok(existsSync(join(out, path)), path);
+  });
+
+  it("gives no license when nobody tells that the repository is public", async () => {
+    const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
+    await stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "9.8.7" });
+    assert.equal(existsSync(join(out, "LICENSE")), false);
+  });
+
   it("stops when the folder exists", async () => {
     const { out } = await stamped();
     await assert.rejects(stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "1.0.0" }), /The folder exists/);
@@ -192,11 +205,17 @@ describe("stampRoot", () => {
 
 describe("checkStamp", () => {
   const states = (out: string): Record<string, string> =>
-    Object.fromEntries(checkStamp({ repo: out, template, ref: "HEAD" }).files.filter((file) => file.state !== "same").map((file) => [file.path, file.state]));
+    Object.fromEntries(checkStamp({ repo: out, template, ref: "HEAD", publicRepo: true }).files.filter((file) => file.state !== "same").map((file) => [file.path, file.state]));
 
   it("finds no change in a repository that the stamp made at the same commit", async () => {
     const { out } = await stamped();
     assert.deepEqual(states(out), {});
+  });
+
+  it("asks for the license only in a public repository", async () => {
+    const { out } = await stamped(undefined, false);
+    assert.deepEqual(states(out), { LICENSE: "missing" });
+    assert.deepEqual(checkStamp({ repo: out, template, ref: "HEAD" }).files.filter((file) => file.state !== "same"), []);
   });
 
   it("does not count the parts that the stamp sets for each repository, or what the repository adds", async () => {
@@ -223,7 +242,7 @@ describe("checkStamp", () => {
     root.devDependencies["@mark1russell7/conventions"] = "workspace:*";
     writeFileSync(join(out, "package.json"), `${JSON.stringify(root, null, 2)}\n`);
     assert.deepEqual(states(out), { "CLAUDE.md": "differs", LICENSE: "missing", "package.json": "differs" });
-    const manifest = checkStamp({ repo: out, template, ref: "HEAD" }).files.find((file) => file.path === "package.json");
+    const manifest = checkStamp({ repo: out, template, ref: "HEAD", publicRepo: true }).files.find((file) => file.path === "package.json");
     assert.deepEqual(manifest?.fields, ["scripts.typecheck", "devDependencies.@mark1russell7/conventions"]);
   });
 });

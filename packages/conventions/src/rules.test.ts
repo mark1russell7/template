@@ -216,13 +216,21 @@ describe("tsconfig-test", () => {
     expect(hasTests(["packages/a/src/x.test.ts"], "packages/a")).toBe(true);
     expect(hasTests(["src/__tests__/x.ts", "README.md"], "")).toBe(true);
     expect(hasTests(["test/x.spec.mjs"], "")).toBe(true);
+    expect(hasTests(["src/x.unit.ts"], "")).toBe(true);
+    expect(hasTests(["src/unit.ts", "src/x.units.ts"], "")).toBe(false);
     expect(hasTests(["packages/b/src/x.test.ts", "packages/a/src/x.ts"], "packages/a")).toBe(false);
     expect(hasTests(["test/api/public-api.txt"], "")).toBe(false);
   });
 
+  it("reports a package whose only test files are `*.unit.ts`", () => {
+    const root = fixture({ "package.json": { name: "one" }, "tsconfig.json": {}, "src/index.ts": "export {};\n", "src/index.unit.ts": "export {};\n" });
+    stageAll(root);
+    expect(rule(root, "tsconfig-test").breaks.map((item) => item.file)).toEqual(["tsconfig.test.json"]);
+  });
+
   it("finds a test file as the old regular expression did, in linear time", () => {
-    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|__tests__\/.+)$/;
-    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
+    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec|unit)\.[cm]?[jt]sx?|__tests__\/.+)$/;
+    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "x.unit.ts", "a/b.unit.mts", ".unit.ts", "unit.ts", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
     for (const path of paths) expect(hasTests([path], ""), path).toBe(old.test(path));
     const start = performance.now();
     expect(hasTests([`${"/".repeat(100_000)}x.test.tss`, `${"a.".repeat(100_000)}`], "")).toBe(false);
