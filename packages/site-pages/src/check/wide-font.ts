@@ -5,8 +5,9 @@
  * problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
  * finds it: the page fails before a computer with wider fonts shows it.
  *
- * The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
- * failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
+ * The mode `fail`, the default, makes each such problem a problem of the view. The mode `report` gives the problems in `wideFont`
+ * of the view, and the view does not fail. A site sets the mode with the field `sitePages.wideFont` of its package.json, or with
+ * `--wide-font`. The mode `off` skips the pass.
  */
 import { readModeField } from "./mode-field.ts";
 
@@ -15,6 +16,9 @@ export type WideFontMode = "fail" | "report" | "off";
 
 /** The modes, for the CLI and package.json. */
 export const WIDE_FONT_MODES: readonly WideFontMode[] = ["fail", "report", "off"];
+
+/** The mode of a check with no mode of its own: a page that fits only by the width of its font fails. */
+export const WIDE_FONT_DEFAULT: WideFontMode = "fail";
 
 /**
  * The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
@@ -51,8 +55,8 @@ export function wideFontProblem(problem: string): string {
 
 /**
  * This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
- * `report`. A field with another value gives an Error.
+ * `WIDE_FONT_DEFAULT`. A field with another value gives an Error.
  */
 export function readWideFontMode(cwd: string): WideFontMode | Error {
-  return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+  return readModeField(cwd, "wideFont", WIDE_FONT_MODES, WIDE_FONT_DEFAULT);
 }
