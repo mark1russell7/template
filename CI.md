@@ -796,6 +796,24 @@ Each job of an update does these steps:
 - `base`: the merge base fails too. `head`: the head passes. `incomplete`: a job has no result.
 - The job `report` fails only for a job with no result. Each job has only `contents: read`, and the workflow pushes nothing.
 
+## The flip tests
+
+A gate that cannot fail holds nothing, and a green run does not show that it can fail. A flip test starts the check of a gate on the clean copy, which must pass. Then it starts the check with each fault of a stated size, in the same job. Each fault must turn the check red.
+
+A repository keeps its flips in `flips.json`, and its workflow uses the action `flip` after the install:
+
+```yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/flip@<commit> # main
+        with:
+          testkit-version: <the exact version of @mark1russell7/rigor-testkit>
+```
+
+- Each fault states the reason that its red run must print. A crash, a failed build and a wrong filter are also red, and they do not hold the flip.
+- The input `only` selects one gate, for a job of a matrix.
+- The first version of the testkit with the bin `rigor-flip` is the version after 0.2.17.
+- The README of `@mark1russell7/rigor-testkit` has the format of the file and each verdict ("Flip tests of a gate").
+
 ## The rig records
 
 A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:
