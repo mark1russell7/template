@@ -3,6 +3,7 @@
  * the two pages.
  */
 
+import { escapeAttribute } from "@mark1russell7/text";
 import { describe, expect, it } from "vitest";
 import { buildStatusBoard, roadmapItems } from "../data/status.ts";
 import type { BoardPullRequest, Release, StatusBoardData } from "../data/types.ts";
@@ -426,5 +427,13 @@ describe("the status page", () => {
     expect(relativeTime(Date.parse("2026-10-19T13:00:00Z"), now)).toBe("1 hour ago");
     expect(relativeTime(Date.parse("2026-10-16T13:00:00Z"), now)).toBe("3 days ago");
     expect(relativeTime(Number.NaN, now)).toBe("at an unknown time");
+  });
+});
+
+describe("escapeHtml", () => {
+  // `html.ts` keeps a copy, because the shared actions start it with no install (`cli.test.ts`).
+  it("gives the result of escapeAttribute of the text package for each character of Latin-1 and for a mixed text", () => {
+    const characters = Array.from({ length: 256 }, (_, code) => String.fromCharCode(code));
+    for (const text of [...characters, characters.join(""), "", "&amp; <b title=\"x\">it's</b> \u{1f600}"]) expect(escapeHtml(text)).toBe(escapeAttribute(text));
   });
 });

@@ -32,7 +32,7 @@ export function reachOf(specifier: string): Minor | undefined {
 }
 
 /** This function tells if the minor `have` is before the minor `other`. */
-const behind = (have: Minor, other: Minor): boolean => have[0] < other[0] || (have[0] === other[0] && have[1] < other[1]);
+export const behind = (have: Minor, other: Minor): boolean => have[0] < other[0] || (have[0] === other[0] && have[1] < other[1]);
 
 /** This function gives the indent, the key and the value of one line of YAML. It cuts the line by position, with no pattern. */
 export function yamlEntry(line: string): { readonly indent: number; readonly key: string; readonly value: string } | undefined {

@@ -188,7 +188,8 @@ async function examineFiles(full: string, ref: string, packageJson: string): Pro
         return null;
       }
     };
-    const counted = { count: consoleCount(paths, read, consoleOptionsOf(packageJson)?.skip ?? null), previous: previous.get(full.toLowerCase()) ?? null };
+    const options = consoleOptionsOf(packageJson);
+    const counted = { count: consoleCount(paths, read, options?.skip ?? null, options?.page ?? null), previous: previous.get(full.toLowerCase()) ?? null };
     return { counted, upcoming: upcomingOf(full, folder) };
   } finally {
     rmSync(folder, { recursive: true, force: true });

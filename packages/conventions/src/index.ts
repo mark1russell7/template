@@ -96,6 +96,7 @@ export {
   packageTested,
   templateCurrent,
   contextGated,
+  contextRange,
   summaryJobRule,
   releaseModeRule,
   callPermissions,
@@ -173,7 +174,7 @@ export { mergeProblems, mergeViews, type MergeCase, type MergeResult, type Tree,
 export { createWriteReader, type SourceWrite } from "./source-writes.ts";
 export { hasImportMetaMain, REAL_COMPARE } from "./rules/main-check.ts";
 export { followHashRule, hashReadBreaks } from "./rules/follow-hash.ts";
-export { CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, isConsoleSource, NOT_SOURCE, type ConsoleGate, type ConsoleKind } from "./rules/no-console.ts";
+export { applyPageCalls, CONSOLE_LAST_DAY, consoleBreaks, consoleGate, consoleKind, isCliFile, isConsoleSource, NOT_SOURCE, pageCallsOf, type ConsoleGate, type ConsoleKind, type PageCalls } from "./rules/no-console.ts";
 export { roadmapOfLine } from "./rules/roadmap-parses.ts";
 export { scheduleMinute } from "./rules/runner-budget.ts";
 export {
@@ -228,6 +229,7 @@ export { IGNORE_AFTER, TRAIN_SCOPES } from "./rules/trust-policy.ts";
 export { configsOfScript, scriptsOf } from "./rules/typed-files.ts";
 export { npmManifests, SHARED_BUMPS, securityBumpsRule, type ManifestAnswer, type ManifestLookup } from "./rules/security-bumps.ts";
 export { isBadVersion, parentsToRead, planNpmLock, planPnpmLock, type BumpTarget, type LockPlan, type ManifestOf, type ParentManifest, type SharedBump } from "./lock-bump.ts";
+export { FIRST_CONTEXT_MINORS } from "./rules/context-range.ts";
 export { lockedVersions, minorOf, publishedMinorRule, reachOf, type Minor } from "./rules/published-minor.ts";
 export { NPM_REGISTRY, npmLookup, SHIPPED_FIELDS, UNSHIPPED_FILES, unreleasedChangeRule, type RegistryAnswer, type RegistryLookup } from "./rules/unreleased-change.ts";
 export { namedVersions, setVersions } from "./rules/version-title.ts";

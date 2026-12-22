@@ -6,6 +6,7 @@
 
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { DEFAULT_LOADING_SELECTOR } from "./handoff-names.ts";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "./head-tags.ts";
 import type { StaticRoute } from "./routes.ts";
 import { routeUrl } from "./site-url.ts";
@@ -130,8 +131,7 @@ export async function answerRequest(route: PrerenderRoute, outDir: string, baseU
   }
 }
 
-/** The selector of an element that still loads, when the site gives no other: `[data-loading]`. */
-export const DEFAULT_LOADING_SELECTOR = "[data-loading]";
+export { DEFAULT_LOADING_SELECTOR };
 
 // The scripts below run in the page. They are text, so a bundler cannot change them.
 
