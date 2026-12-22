@@ -3,9 +3,10 @@
   "description": "The automerge rules of mark1russell7: Renovate merges the low-risk groups when CI passes.",
   "platformAutomerge": false,
   "lockFileMaintenance": {
-    "description": "Renovate merges each PR of this preset, so the branch is brought up to date with main first (rebaseWhen behind-base-branch on each automerge rule). The base sets rebaseWhen conflicted, and a text merge of a stale lockfile can leave a duplicate key with no conflict: backup#13 on 11-30, ERR_PNPM_BROKEN_LOCKFILE on main.",
+    "description": "Renovate merges each PR of this preset, so the branch is brought up to date with main first (rebaseWhen behind-base-branch on each automerge rule). The base sets rebaseWhen conflicted, and a text merge of a stale lockfile can leave a duplicate key with no conflict: backup#13 on 11-30, ERR_PNPM_BROKEN_LOCKFILE on main. Renovate merges only in the window (updateNotScheduled false), in a run after the run that updates the branch. A window that ends at 06:00 gave no second run to many branches, so the window ends at 11:00 here (renovate/README.md, The end of the window).",
     "automerge": true,
-    "rebaseWhen": "behind-base-branch"
+    "rebaseWhen": "behind-base-branch",
+    "schedule": ["before 11am on monday"]
   },
   "packageRules": [
     {

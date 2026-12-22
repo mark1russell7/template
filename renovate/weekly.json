@@ -4,5 +4,9 @@
   "schedule": [
     "before 6am on monday"
   ],
-  "updateNotScheduled": false
+  "updateNotScheduled": false,
+  "lockFileMaintenance": {
+    "description": "The automerge preset has a longer window for the lock file. Each push in it starts CI, so a repository that pays for its minutes keeps the short window.",
+    "schedule": ["before 6am on monday"]
+  }
 }
