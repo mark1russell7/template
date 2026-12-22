@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { pipeline } from "node:stream";
 
 /**
-* The HTML helpers of the pages: the escape functions and a small inline Markdown renderer.
+* The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
 */
 const ESCAPES = {
 	"&": "&amp;",
@@ -21,7 +21,12 @@ const ESCAPES = {
 	"\"": "&quot;",
 	"'": "&#39;"
 };
-/** This function escapes a text for HTML content and for an attribute value in double quotes. */
+/**
+* This function escapes a text for HTML content and for an attribute value in double quotes.
+*
+* The home of this function is `escapeAttribute` of `@mark1russell7/text`. This file keeps a copy: the shared actions
+* start it from a checkout with no install, so it cannot import a package. A test keeps the two results equal.
+*/
 function escapeHtml(text) {
 	return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
 }
@@ -267,7 +272,7 @@ function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
 	let out = html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
-	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
+	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
 	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
@@ -438,7 +443,7 @@ function cueAttributes(attributes) {
 	const classes = match === null ? "" : match[1] ?? match[2] ?? match[3] ?? "";
 	if (classes.split(/\s+/).includes("scroll-cue")) return void 0;
 	const named = `class="${`${classes.trim()} scroll-cue`.trim()}"`;
-	let next = match === null ? `${attributes} ${named}` : attributes.replace(CLASS_PATTERN, ` ${named}`);
+	let next = match === null ? `${attributes} ${named}` : attributes.replace(CLASS_PATTERN, () => ` ${named}`);
 	if (!/\stabindex\s*=/i.test(next)) next += " tabindex=\"0\"";
 	return `${next} ${CUE_ATTRIBUTE}`;
 }
@@ -475,8 +480,8 @@ function injectCue(html, css) {
 	};
 	const style = `<style id="${STYLE_ID}">${css}</style>`;
 	const script = `<script id="${SCRIPT_ID}">${CUE_SCRIPT}<\/script>`;
-	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : `${style}${out}`;
-	out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${script}</body>`) : `${out}${script}`;
+	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : `${style}${out}`;
+	out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => `${script}</body>`) : `${out}${script}`;
 	return {
 		html: permitInlineInPage(out, {
 			styles: [css],
@@ -2663,8 +2668,9 @@ a{color:var(--sp-accent);text-underline-offset:2px}
 a:hover{color:var(--sp-accent-strong)}
 :focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
 code{font-family:var(--sp-mono);font-size:.9em;background:var(--sp-sunken);border-radius:3px;padding:0 .25em;overflow-wrap:anywhere}
-h1{font-size:2rem;line-height:1.2;margin:.5rem 0 .75rem}
-h2{font-size:1.35rem;line-height:1.3;margin:0 0 .5rem}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:2rem;line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .75rem}
+h2{font-size:1.35rem;line-height:1.3;letter-spacing:-.01em;margin:0 0 .5rem}
 h3{font-size:1.1rem;line-height:1.3}
 p{margin:0 0 .75rem}
 button{font:inherit;color:inherit}
@@ -2675,8 +2681,9 @@ button{font:inherit;color:inherit}
 .sp-home{margin-right:auto;font-weight:700;color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
 .sp-header a[aria-current="page"]{color:var(--sp-fg);font-weight:600;text-decoration:none}
 .sp-main{max-width:var(--sp-width);margin:0 auto;padding:16px;min-width:0;overflow-wrap:break-word}
-.sp-footer{max-width:var(--sp-width);margin:2rem auto 0;padding:16px;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
-.sp-lead{font-size:1.2rem;max-width:70ch}
+.sp-footer{width:calc(100% - 32px);max-width:calc(var(--sp-width) - 32px);margin:2rem auto 0;padding:16px 0;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
+.sp-lead{font-size:1.2rem;max-width:60ch;text-wrap:pretty}
+.sp-main>p,.sp-section>p{max-width:75ch}
 .sp-small{font-size:.875rem}
 .sp-muted{color:var(--sp-muted)}
 .sp-panel{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:16px;min-width:0}
@@ -2752,8 +2759,16 @@ button{font:inherit;color:inherit}
 .sp-table-box{max-width:100%;overflow-x:auto}
 table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-table th,.sp-table td{text-align:left;vertical-align:top;padding:.5rem;border-bottom:1px solid var(--sp-rule)}
-.sp-table thead th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--sp-muted)}
+.sp-table thead th{font-size:.8125rem;font-weight:600;color:var(--sp-muted)}
 .sp-table th[scope="row"]{font-family:var(--sp-mono);font-weight:600;white-space:nowrap;border-left:3px solid var(--sp-tone)}
+/* Each group of items has a table of its own. Fixed widths put the columns of all the groups on the same lines */
+@media (min-width:761px){
+.sp-group .sp-table{table-layout:fixed}
+.sp-group .sp-table thead th:first-child{width:8rem}
+.sp-group .sp-table thead th:nth-child(n+3){width:21%}
+.sp-group .sp-table thead th:nth-child(3):last-child{width:36%}
+.sp-group .sp-table th[scope="row"]{white-space:normal;overflow-wrap:anywhere}
+}
 .sp-item{min-width:16rem;overflow-wrap:anywhere}
 .sp-item-meta{display:block;margin-top:2px}
 .sp-status{color:var(--sp-ink);overflow-wrap:anywhere}
@@ -2784,6 +2799,8 @@ table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-check-pending .sp-dot-state{background:var(--sp-warn)}
 .sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
 .sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
+/* A finger needs a larger target than a pointer */
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 `;
 const NO_SCRIPT_CSS = `.sp-release[hidden],.sp-extra[hidden]{display:block!important}li.sp-extra[hidden]{display:list-item!important}
@@ -2852,6 +2869,30 @@ function oldestFirst(releases) {
 const PLOT_TOP = 6;
 /** The height of the axis labels under the plot. */
 const AXIS_HEIGHT = 46;
+/** The width of one character of a day label (12 px semibold), and the least space between two labels. */
+const DAY_CHAR = 7;
+const DAY_GAP = 6;
+/**
+* This function gives the bands whose day label shows. A label can be wider than its band, and then
+* it goes over the bands next to it. The function starts at the newest day, because the page shows
+* that end first. It keeps a label when the label touches no label that shows already. The label of
+* a run of days with no release shows only when it fits in its band.
+*/
+function labelledBands(bands) {
+	const shown = /* @__PURE__ */ new Set();
+	const taken = [];
+	const place = (band) => {
+		const middle = (band.x0 + band.x1) / 2;
+		const half = (band.label.length * DAY_CHAR + DAY_GAP) / 2;
+		if (taken.some(([from, to]) => middle - half < to && middle + half > from)) return;
+		taken.push([middle - half, middle + half]);
+		shown.add(band);
+	};
+	const newestFirst = [...bands].reverse();
+	for (const band of newestFirst) if (!band.empty) place(band);
+	for (const band of newestFirst) if (band.empty && band.x1 - band.x0 >= band.label.length * DAY_CHAR + DAY_GAP) place(band);
+	return shown;
+}
 /** This function gives the y of the center line of a lane. */
 function laneCenter(layout, lane) {
 	return layout.plotBottom - (lane + .5) * layout.laneHeight;
@@ -3023,6 +3064,7 @@ function timelineSvg(releases, width, selected) {
 	const layout = timelineLayout(releases, { width });
 	const { plotTop, plotBottom } = layout;
 	const parts = [];
+	const labelled = labelledBands(layout.bands);
 	for (const band of layout.bands) {
 		const middle = (band.x0 + band.x1) / 2;
 		const room = band.x1 - band.x0;
@@ -3030,7 +3072,7 @@ function timelineSvg(releases, width, selected) {
 		parts.push(`<g${band.empty ? " class=\"sp-empty-band\"" : ""}>`);
 		if (band.empty) parts.push(`<rect class="sp-gap" x="${fixed(band.x0)}" y="${plotTop}" width="${fixed(room)}" height="${plotBottom - plotTop}"/>`);
 		parts.push(`<line class="sp-grid" x1="${fixed(band.x0)}" x2="${fixed(band.x0)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
-		if (room >= band.label.length * 7 + 6) parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeHtml(band.label)}</text>`);
+		if (labelled.has(band)) parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeHtml(band.label)}</text>`);
 		if (room >= count.length * 6 + 6) parts.push(`<text class="sp-day-count" x="${fixed(middle)}" y="${plotBottom + 38}" text-anchor="middle">${escapeHtml(count)}</text>`);
 		parts.push("</g>");
 	}
@@ -4927,11 +4969,12 @@ const PAGE_CLIPS = `
   };`;
 
 /**
-* The text probe of the site check. It finds two faults that the width of a page does not show, because the page does not
+* The text probe of the site check. It finds three faults that the width of a page does not show, because the page does not
 * scroll for them:
 *
 * - a text that starts past the left edge of the screen: a page does not scroll to the left,
-* - two texts that overlap: for example a badge that goes out of its column onto the text of the next column.
+* - two texts that overlap: for example a badge that goes out of its column onto the text of the next column,
+* - a placeholder that its field cuts: the visitor sees only the start of the hint.
 *
 * The mode `report`, the default, gives the problems in `textLayout` of the view, and the view does not fail. A site turns the
 * failure on with the field `sitePages.textLayout` of its package.json, or with `--text-layout fail`. The mode `off` skips the
@@ -4960,11 +5003,17 @@ const TEXT_LAYOUT_LIMIT = 5;
 * - two texts of different layers. A fixed or sticky box, a dialog and a popover are layers that cover the page on purpose,
 * - a text in an element with `data-overlap-ok`,
 * - a box fully left of the page or above it.
+*
+* A placeholder of an `input` counts when its text is more than 1 px wider than the field without its padding. A canvas gives
+* the width of the text in the font of the placeholder. The field also counts when it has a value, because the visitor can
+* delete the value. These fields do not count:
+* - a hidden field, and a type with no placeholder, for example a checkbox,
+* - a field with `text-overflow` other than `clip`, or in an element with `data-overflow-ok`.
 */
 const TEXT_LAYOUT = `(() => {
   const root = document.documentElement;
   const body = document.body;
-  if (!body) return { under: [], overlap: [] };
+  if (!body) return { under: [], overlap: [], placeholder: [] };
   const name = ${ELEMENT_NAME};
   ${PAGE_CLIPS}
   const some = (element, test) => {
@@ -4985,7 +5034,22 @@ const TEXT_LAYOUT = `(() => {
     return null;
   };
   const under = new Map();
+  const cutHints = [];
   const boxes = [];
+  let ruler;
+  const hint = (field) => {
+    const words = (field.placeholder || "").trim();
+    if (words === "" || !/^(text|search|url|tel|email|password|number)$/.test(field.type) || cutHints.length >= ${String(5)}) return;
+    const style = getComputedStyle(field);
+    if (!visible(field) || field.clientWidth === 0 || style.textOverflow !== "clip" || some(field, (e) => forReader(e) || e.hasAttribute("data-overflow-ok"))) return;
+    ruler ??= document.createElement("canvas").getContext("2d");
+    if (!ruler) return;
+    const font = getComputedStyle(field, "::placeholder");
+    ruler.font = [font.fontStyle, font.fontWeight, font.fontSize, font.fontFamily].join(" ");
+    const width = ruler.measureText(words).width + (parseFloat(font.letterSpacing) || 0) * words.length;
+    const room = field.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    if (width > room + 1) cutHints.push(name(field) + " " + JSON.stringify(words.slice(0, 30)) + ": " + Math.round(width) + " px of text in " + Math.round(room) + " px");
+  };
   const range = document.createRange();
   const text = (node) => {
     const parent = parentOf(node);
@@ -5016,6 +5080,7 @@ const TEXT_LAYOUT = `(() => {
     const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === Node.TEXT_NODE) text(node);
+      else if (node.localName === "input") hint(node);
       else if (node.shadowRoot) walk(node.shadowRoot);
     }
   };
@@ -5031,11 +5096,15 @@ const TEXT_LAYOUT = `(() => {
       overlap.push(a.label + " on " + b.label + " at " + Math.round(Math.max(a.left, b.left)) + "," + Math.round(b.top));
     }
   }
-  return { under: [...under.values()].slice(0, ${String(5)}), overlap };
+  return { under: [...under.values()].slice(0, ${String(5)}), overlap, placeholder: cutHints };
 })()`;
 /** This function gives the problems of a `TextLayout`, each with the way to correct it. */
 function textLayoutProblems(layout) {
-	return [...layout.under.map((entry) => `text starts past the left edge of the screen: ${entry}. Move the text into the screen, or add data-overflow-ok to its box.`), ...layout.overlap.map((entry) => `two texts overlap: ${entry}. Give each text its own space, or add data-overlap-ok to its box.`)];
+	return [
+		...layout.under.map((entry) => `text starts past the left edge of the screen: ${entry}. Move the text into the screen, or add data-overflow-ok to its box.`),
+		...layout.overlap.map((entry) => `two texts overlap: ${entry}. Give each text its own space, or add data-overlap-ok to its box.`),
+		...(layout.placeholder ?? []).map((entry) => `a field cuts its placeholder: ${entry}. Make the field wider or the words shorter, or add data-overflow-ok to the field.`)
+	];
 }
 /**
 * This function reads the mode from the field `sitePages.textLayout` of the package.json in `cwd`. No file or no field gives
@@ -5701,7 +5770,7 @@ function screenLine(result) {
 * fail it too. The command
 * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
 *
-* The text probe (`text-layout.ts`) reports text past the left edge of the screen and texts that overlap.
+* The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
 */
 /** A view narrower than this width in CSS pixels is a phone. */
 const PHONE_WIDTH = 768;
@@ -6242,7 +6311,7 @@ function summary(result) {
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because its mode is report (the field sitePages.wideFont of package.json, or --wide-font).`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
-	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
@@ -6268,8 +6337,8 @@ Opens the pages of the site in a headless Chromium at phone and desktop widths, 
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
 edge, a text area hides its text, a box cuts text, a table goes out of view on a phone, a page
 shows no text, or on a console error, an exception, a failed request of the site, a script that
-does not load or a failed check of the probe. It reports each text past the left edge of the screen
-and each text on a text (see --text-layout). Add data-overflow-ok to a box that is meant to
+does not load or a failed check of the probe. It reports each text past the left edge of the screen,
+each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
 
@@ -6320,8 +6389,8 @@ Options:
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
                        folder, else fail.
-  --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
-                       fail the view. report: the check reports them only. off: no such probe. Add
+  --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
+                       placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the

@@ -25,6 +25,7 @@ type Edit: .#Edit
 type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
+FIRST_CONTEXT_MINORS: .#FIRST_CONTEXT_MINORS
 type FixResult: .#FixResult
 GITHUB_YAML: .#GITHUB_YAML
 type GeneratedFacts: .#GeneratedFacts
@@ -36,6 +37,7 @@ HOME_PATTERNS: .#HOME_PATTERNS
 HOME_SHAPES: .#HOME_SHAPES
 HOME_TIMEOUT_MS: .#HOME_TIMEOUT_MS
 HOOK_MARKER: .#HOOK_MARKER
+type HasFile: .#HasFile
 type HiddenFailure: .#HiddenFailure
 type Home: .#Home
 type HomeAnswer: .#HomeAnswer
@@ -92,6 +94,7 @@ PRIVATE_NAME_LIST: .#PRIVATE_NAME_LIST
 PRIVATE_PATTERNS_VARIABLE: .#PRIVATE_PATTERNS_VARIABLE
 PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
 type PackageInfo: .#PackageInfo
+type PageCalls: .#PageCalls
 type PagesCall: .#PagesCall
 type ParentManifest: .#ParentManifest
 type ParsedAction: .#ParsedAction
@@ -135,6 +138,7 @@ SECURITY_FILE: .#SECURITY_FILE
 SECURITY_SCAN_COMMIT: .#SECURITY_SCAN_COMMIT
 SECURITY_SCAN_INPUTS: .#SECURITY_SCAN_INPUTS
 SECURITY_TIMEOUT_MINUTES: .#SECURITY_TIMEOUT_MINUTES
+SERVER_FRAMEWORKS: .#SERVER_FRAMEWORKS
 SERVICE_PACKAGE: .#SERVICE_PACKAGE
 SHARED_ACTIONS: .#SHARED_ACTIONS
 SHARED_BUMPS: .#SHARED_BUMPS
@@ -144,12 +148,16 @@ SHIPPED_FIELDS: .#SHIPPED_FIELDS
 STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
+type ServerPart: .#ServerPart
 type SharedBump: .#SharedBump
 type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
+TEMPLATE_FILES: .#TEMPLATE_FILES
 TRAIN_SCOPES: .#TRAIN_SCOPES
+type TemplateGap: .#TemplateGap
+type TemplateMerge: .#TemplateMerge
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
 type Tree: .#Tree
@@ -172,6 +180,7 @@ annotations: .#annotations
 apiReportScript: .#apiReportScript
 appBrowserTest: .#appBrowserTest
 applyKnown: .#applyKnown
+applyPageCalls: .#applyPageCalls
 authorOf: .#authorOf
 blockHash: .#blockHash
 callPermissions: .#callPermissions
@@ -188,6 +197,7 @@ consoleGate: .#consoleGate
 consoleKind: .#consoleKind
 containedHome: .#containedHome
 contextGated: .#contextGated
+contextRange: .#contextRange
 convertGate: .#convertGate
 coverageProvider: .#coverageProvider
 createContext: .#createContext
@@ -212,7 +222,7 @@ gitPinOnNpm: .#gitPinOnNpm
 githubFetch: .#githubFetch
 giveWaySlots: .#giveWaySlots
 globFolders: .#globFolders
-globToRegExp: .#globToRegExp
+globToRegExp: @mark1russell7/files/glob#globToRegExp (external)
 groupParts: .#groupParts
 hasFile: .#hasFile
 hasImportMetaMain: .#hasImportMetaMain
@@ -265,6 +275,7 @@ mayRun: .#mayRun
 mergeHomes: .#mergeHomes
 mergePrivateNames: .#mergePrivateNames
 mergeProblems: .#mergeProblems
+mergeTemplate: .#mergeTemplate
 mergeViews: .#mergeViews
 messageOf: .#messageOf
 minorOf: .#minorOf
@@ -284,6 +295,7 @@ npmManifests: .#npmManifests
 npmNames: .#npmNames
 npmPackagesOf: .#npmPackagesOf
 npmUrl: .#npmUrl
+oneServer: .#oneServer
 otelOneContext: .#otelOneContext
 otelRegistrations: .#otelRegistrations
 ownerOf: .#ownerOf
@@ -293,6 +305,7 @@ packSourceMaps: .#packSourceMaps
 packageFolders: .#packageFolders
 packageKey: .#packageKey
 packageTested: .#packageTested
+pageCallsOf: .#pageCallsOf
 pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
@@ -356,6 +369,7 @@ retiredFile: .#retiredFile
 retiredFiles: .#retiredFiles
 roadmapOfLine: .#roadmapOfLine
 roadmapParses: .#roadmapParses
+rootScripts: .#rootScripts
 runCalls: .#runCalls
 runChecks: .#runChecks
 runCli: .#runCli
@@ -373,6 +387,7 @@ securityCallers: .#securityCallers
 securityGate: .#securityGate
 securityOneJob: .#securityOneJob
 securityWorkflow: .#securityWorkflow
+serverParts: .#serverParts
 serviceOtel: .#serviceOtel
 serviceRunMain: .#serviceRunMain
 setVersions: .#setVersions
@@ -400,6 +415,9 @@ summaryName: .#summaryName
 swallowsTests: .#swallowsTests
 tagName: .#tagName
 telemetryTested: .#telemetryTested
+templateCurrent: .#templateCurrent
+templateGaps: .#templateGaps
+templateTexts: .#templateTexts
 testFilesRun: .#testFilesRun
 testPortBreaks: .#testPortBreaks
 testPorts: .#testPorts
@@ -415,6 +433,7 @@ versionTitle: .#versionTitle
 withOneJob: .#withOneJob
 workflowParses: .#workflowParses
 workflowPeaks: .#workflowPeaks
+workflowShape: .#workflowShape
 workspaceGlobs: .#workspaceGlobs
 workspaceProtocol: .#workspaceProtocol
 yamlFaults: .#yamlFaults
@@ -422,7 +441,7 @@ yamlFaults: .#yamlFaults
 ## ./workspace (build/workspace.d.ts): names
 
 globFolders: .#globFolders
-globToRegExp: .#globToRegExp
+globToRegExp: @mark1russell7/files/glob#globToRegExp (external)
 isWorkspaceFolder: .#isWorkspaceFolder
 packageFolders: .#packageFolders
 parseWorkspaceGlobs: .#parseWorkspaceGlobs
@@ -478,6 +497,7 @@ FileReason: ./select#FileReason
 GLOBAL_FILES: ./select#GLOBAL_FILES
 GitSelectInput: ./select#GitSelectInput
 GlobalRule: ./select#GlobalRule
+INPUTS_MARK: ./select#INPUTS_MARK
 JobChoice: ./select#JobChoice
 JobRule: ./select#JobRule
 LockfileChange: ./select#LockfileChange
@@ -490,9 +510,12 @@ PageRoute: ./select#PageRoute
 REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
 Readers: ./select#Readers
 References: ./select#References
+SCANS_MARK: ./select#SCANS_MARK
 SELECTION_FORMAT: ./select#SELECTION_FORMAT
 SHARED_JOBS: ./select#SHARED_JOBS
 SPAWNS: ./select#SPAWNS
+ScanGlobs: ./select#ScanGlobs
+ScanPick: ./select#ScanPick
 ScriptChoice: ./select#ScriptChoice
 ScriptRule: ./select#ScriptRule
 SelectInput: ./select#SelectInput
@@ -540,11 +563,14 @@ pageAddress: ./select#pageAddress
 pageLoads: ./select#pageLoads
 parseRoutes: ./select#parseRoutes
 parseTraced: ./select#parseTraced
+readJobRules: ./select#readJobRules
 readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
 readersOf: ./select#readersOf
 referencesOf: ./select#referencesOf
 runSelect: ./select#runSelect
+scanGlobs: ./select#scanGlobs
+scanPicks: ./select#scanPicks
 select: ./select#select
 selectFromGit: ./select#selectFromGit
 selectScripts: ./select#selectScripts
@@ -676,6 +702,9 @@ interface ExpressionValue {
 ### .#FILTER_KEYS
 export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"];
 
+### .#FIRST_CONTEXT_MINORS
+export declare const FIRST_CONTEXT_MINORS: ReadonlyMap<string, Minor>;
+
 ### .#FixResult
 interface FixResult {
   readonly changed: readonly string[];
@@ -729,6 +758,9 @@ export declare const HOME_TIMEOUT_MS = 3e4;
 
 ### .#HOOK_MARKER
 export declare const HOOK_MARKER = "# conventions hook: pre-push";
+
+### .#HasFile
+type HasFile = (path: string) => boolean;
 
 ### .#HiddenFailure
 interface HiddenFailure {
@@ -1014,6 +1046,13 @@ interface PackageInfo {
   readonly file: string;
   readonly text: string;
   readonly manifest: Manifest;
+}
+
+### .#PageCalls
+interface PageCalls {
+  readonly file: string;
+  readonly count: number;
+  readonly reason: string;
 }
 
 ### .#PagesCall
@@ -1323,6 +1362,9 @@ export declare const SECURITY_SCAN_INPUTS: readonly string[];
 ### .#SECURITY_TIMEOUT_MINUTES
 export declare const SECURITY_TIMEOUT_MINUTES = 30;
 
+### .#SERVER_FRAMEWORKS
+export declare const SERVER_FRAMEWORKS: ReadonlySet<string>;
+
 ### .#SERVICE_PACKAGE
 export declare const SERVICE_PACKAGE = "@mark1russell7/service";
 
@@ -1351,6 +1393,12 @@ export declare const SUMMARY_GATES: readonly string[];
 interface SecurityCaller {
   readonly line: number;
   readonly id: string;
+}
+
+### .#ServerPart
+interface ServerPart {
+  readonly line: number;
+  readonly what: string;
 }
 
 ### .#SharedBump
@@ -1386,8 +1434,23 @@ export declare const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
 ### .#TEMPLATE_CALLED
 export declare const TEMPLATE_CALLED: readonly string[];
 
+### .#TEMPLATE_FILES
+export declare const TEMPLATE_FILES: readonly string[];
+
 ### .#TRAIN_SCOPES
 export declare const TRAIN_SCOPES: readonly ["@mark1russell7/*", "@procedures/*"];
+
+### .#TemplateGap
+interface TemplateGap {
+  readonly place: string;
+  readonly state: "missing" | "differs";
+}
+
+### .#TemplateMerge
+interface TemplateMerge {
+  readonly text: string;
+  readonly left: readonly TemplateGap[];
+}
 
 ### .#TextBreakOptions
 interface TextBreakOptions {
@@ -1511,6 +1574,9 @@ export declare const appBrowserTest: Rule;
 ### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
 
+### .#applyPageCalls
+export declare function applyPageCalls(entries: readonly string[], byFile: ReadonlyMap<string, readonly Break[]>, rootText?: string): Break[];
+
 ### .#authorOf
 export declare function authorOf(author: unknown): string | undefined;
 
@@ -1558,6 +1624,9 @@ export declare function containedHome(tokens: readonly string[], shapes: readonl
 
 ### .#contextGated
 export declare const contextGated: Rule;
+
+### .#contextRange
+export declare const contextRange: Rule;
 
 ### .#convertGate
 export declare function convertGate(text: string, file: string, commit?: string): {
@@ -1634,9 +1703,6 @@ export declare function giveWaySlots(job: ParsedJob, event: string, repository?:
 
 ### .#globFolders
 declare function globFolders(root: string, glob: string): string[];
-
-### .#globToRegExp
-declare function globToRegExp(glob: string, options?: GlobOptions): RegExp;
 
 ### .#groupParts
 export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
@@ -1796,6 +1862,9 @@ export declare function mergePrivateNames(lists: readonly PrivateNameList[]): Pr
 ### .#mergeProblems
 export declare function mergeProblems(results: readonly MergeResult[]): string[];
 
+### .#mergeTemplate
+export declare function mergeTemplate(path: string, template: string, own: string, has?: HasFile): TemplateMerge;
+
 ### .#mergeViews
 export declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
 
@@ -1853,6 +1922,9 @@ export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<stri
 ### .#npmUrl
 export declare function npmUrl(name: string, version: string): string;
 
+### .#oneServer
+export declare const oneServer: Rule;
+
 ### .#otelOneContext
 export declare const otelOneContext: Rule;
 
@@ -1882,6 +1954,9 @@ export declare function packageKey(info: PackageInfo): string;
 
 ### .#packageTested
 export declare const packageTested: Rule;
+
+### .#pageCallsOf
+export declare function pageCallsOf(entry: string): PageCalls | undefined;
 
 ### .#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;
@@ -2081,6 +2156,9 @@ export declare function roadmapOfLine(line: string): string | undefined;
 ### .#roadmapParses
 export declare const roadmapParses: Rule;
 
+### .#rootScripts
+export declare function rootScripts(scripts: Readonly<Record<string, string>>): Record<string, string>;
+
 ### .#runCalls
 export declare function runCalls(text: string): number[];
 
@@ -2131,6 +2209,9 @@ export declare const securityOneJob: Rule;
 
 ### .#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
+
+### .#serverParts
+export declare function serverParts(text: string): ServerPart[];
 
 ### .#serviceOtel
 export declare const serviceOtel: Rule;
@@ -2213,6 +2294,15 @@ export declare function tagName(name: string, version: string, packageCount: num
 ### .#telemetryTested
 export declare const telemetryTested: Rule;
 
+### .#templateCurrent
+export declare const templateCurrent: Rule;
+
+### .#templateGaps
+export declare function templateGaps(path: string, template: string, own: string, has?: HasFile): TemplateGap[];
+
+### .#templateTexts
+export declare function templateTexts(folder?: string): Readonly<Record<string, string>>;
+
 ### .#testFilesRun
 export declare const testFilesRun: Rule;
 
@@ -2261,6 +2351,9 @@ export declare const workflowParses: Rule;
 
 ### .#workflowPeaks
 export declare function workflowPeaks(workflows: readonly ParsedWorkflow[], options: PeakOptions): WorkflowPeak[];
+
+### .#workflowShape
+export declare function workflowShape(text: string): string;
 
 ### .#workspaceGlobs
 declare function workspaceGlobs(root: string): string[] | undefined;
@@ -2424,6 +2517,7 @@ export interface GitSelectInput {
   readonly head: string;
   readonly root: string;
   readonly global?: readonly string[];
+  readonly jobs?: readonly JobRule[];
   readonly tests?: TestRules;
   readonly traced?: ReadonlyMap<string, TracedInputs>;
   readonly workflow?: string;
@@ -2435,6 +2529,9 @@ export interface GlobalRule {
   readonly reason: string;
   readonly jobs?: readonly string[];
 }
+
+### ./select#INPUTS_MARK
+export declare const INPUTS_MARK: RegExp;
 
 ### ./select#JobChoice
 export interface JobChoice {
@@ -2507,6 +2604,9 @@ export interface References {
   readonly through: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+### ./select#SCANS_MARK
+export declare const SCANS_MARK: RegExp;
+
 ### ./select#SELECTION_FORMAT
 export declare const SELECTION_FORMAT = "selection/1";
 
@@ -2515,6 +2615,17 @@ export declare const SHARED_JOBS: readonly JobRule[];
 
 ### ./select#SPAWNS
 export declare const SPAWNS: RegExp;
+
+### ./select#ScanGlobs
+export interface ScanGlobs {
+  readonly globs: readonly string[];
+  readonly excludes: readonly string[];
+}
+
+### ./select#ScanPick
+export interface ScanPick extends SelectedTest {
+  readonly glob: string;
+}
 
 ### ./select#ScriptChoice
 export interface ScriptChoice {
@@ -2660,6 +2771,7 @@ export interface TestChoice {
   readonly count: number;
   readonly traced?: number;
   readonly selected: readonly SelectedTest[];
+  readonly scans: readonly ScanPick[];
 }
 
 ### ./select#TestKey
@@ -2806,6 +2918,9 @@ export declare function parseRoutes(lines: readonly string[]): PageRoute[];
 ### ./select#parseTraced
 export declare function parseTraced(records: Iterable<string>): Map<string, TracedInputs>;
 
+### ./select#readJobRules
+export declare function readJobRules(text: string): JobRule[];
+
 ### ./select#readTraced
 export declare function readTraced(folder: string): Map<string, TracedInputs>;
 
@@ -2820,6 +2935,12 @@ export declare function referencesOf(input: Pick<TestSelectInput, "paths" | "tex
 
 ### ./select#runSelect
 export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
+
+### ./select#scanGlobs
+export declare function scanGlobs(text: string): ScanGlobs | undefined;
+
+### ./select#scanPicks
+export declare function scanPicks(changed: readonly string[], texts: ReadonlyMap<string, string>, isTest: (path: string) => boolean): ScanPick[];
 
 ### ./select#select
 export declare function select(input: SelectInput): Selection;

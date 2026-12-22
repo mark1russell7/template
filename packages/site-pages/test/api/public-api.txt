@@ -477,6 +477,7 @@ webManifest: ./offline#webManifest
 
 ## ./react (build/react/index.d.ts): names
 
+type AppMount: ./react#AppMount
 Callout: ./react#Callout
 type CalloutProps: ./react#CalloutProps
 type CalloutType: ./react#CalloutType
@@ -486,7 +487,13 @@ type ContentProblem: ./react#ContentProblem
 type ContentRegistry: ./react#ContentRegistry
 ContentRegistryProvider: ./react#ContentRegistryProvider
 type FrontmatterResult: ./react#FrontmatterResult
+HANDOFF_ID_PREFIX: ./react#HANDOFF_ID_PREFIX
+HANDOFF_MEASURE: ./react#HANDOFF_MEASURE
+type HandoffCause: ./react#HandoffCause
+type HandoffState: ./react#HandoffState
+type HandoffTimes: ./react#HandoffTimes
 LIGHT_THEME_COLORS: ./react#LIGHT_THEME_COLORS
+type MountAppOptions: ./react#MountAppOptions
 PageFooter: ./react#PageFooter
 type PageFooterProps: ./react#PageFooterProps
 type PageMeta: ./react#PageMeta
@@ -523,13 +530,18 @@ createBrowserPreferenceStore: ./react#createBrowserPreferenceStore
 createContentRegistry: ./react#createContentRegistry
 createMemoryPreferenceStore: ./react#createMemoryPreferenceStore
 fallbackTitle: ./react#fallbackTitle
+findCounterpart: ./react#findCounterpart
 folderLabel: ./react#folderLabel
+getHandoffState: ./react#getHandoffState
+mountApp: ./react#mountApp
 parseContentKey: ./react#parseContentKey
 parsePageMeta: ./react#parsePageMeta
 readThemeColors: ./react#readThemeColors
 resolveTheme: ./react#resolveTheme
+routePathOf: ./react#routePathOf
 seriesColor: ./react#seriesColor
 slugOf: ./react#slugOf
+subscribeHandoff: ./react#subscribeHandoff
 themeLabel: ./react#themeLabel
 useContentRegistry: ./react#useContentRegistry
 usePreferenceStore: ./react#usePreferenceStore
@@ -537,6 +549,7 @@ useSiteLinks: ./react#useSiteLinks
 useStoredFlag: ./react#useStoredFlag
 useTheme: ./react#useTheme
 useThemeColors: ./react#useThemeColors
+whenReady: ./react#whenReady
 
 ## ./probe (build/probe.d.ts): names
 
@@ -3043,6 +3056,14 @@ export interface ProbeHelpers {
   };
 }
 
+### ./react#AppMount
+interface AppMount {
+  readonly element: HTMLElement;
+  readonly options: {
+    readonly identifierPrefix?: string;
+  };
+}
+
 ### ./react#Callout
 export declare function Callout({ type, title, children }: CalloutProps): ReactElement;
 
@@ -3102,8 +3123,33 @@ interface FrontmatterResult {
   readonly errors: readonly string[];
 }
 
+### ./react#HANDOFF_ID_PREFIX
+export declare const HANDOFF_ID_PREFIX = "app-";
+
+### ./react#HANDOFF_MEASURE
+export declare const HANDOFF_MEASURE = "site-pages:handoff";
+
+### ./react#HandoffCause
+type HandoffCause = "quiet" | "settled" | "timeout";
+
+### ./react#HandoffState
+type HandoffState = "none" | "pending" | "done";
+
+### ./react#HandoffTimes
+interface HandoffTimes {
+  readonly quietMs?: number;
+  readonly settleMs?: number;
+  readonly timeoutMs?: number;
+}
+
 ### ./react#LIGHT_THEME_COLORS
 export declare const LIGHT_THEME_COLORS: ThemeColors;
+
+### ./react#MountAppOptions
+interface MountAppOptions extends HandoffTimes {
+  readonly query?: string;
+  readonly loadingSelector?: string;
+}
 
 ### ./react#PageFooter
 export declare function PageFooter<M>({ page, editUrl }: PageFooterProps<M>): ReactElement;
@@ -3307,8 +3353,17 @@ export declare function createMemoryPreferenceStore(initial?: Readonly<Record<st
 ### ./react#fallbackTitle
 export declare function fallbackTitle(file: string): string;
 
+### ./react#findCounterpart
+export declare function findCounterpart(from: Element, to: Element, element: Element): HTMLElement | undefined;
+
 ### ./react#folderLabel
 export declare function folderLabel(folder: string): string;
+
+### ./react#getHandoffState
+export declare function getHandoffState(): HandoffState;
+
+### ./react#mountApp
+export declare function mountApp(container: HTMLElement, routePath: string, options?: MountAppOptions): AppMount;
 
 ### ./react#parseContentKey
 export declare function parseContentKey(key: string): {
@@ -3325,11 +3380,17 @@ export declare function readThemeColors(root?: Element): ThemeColors;
 ### ./react#resolveTheme
 export declare function resolveTheme(theme: Theme, systemPrefersDark: boolean): ResolvedTheme;
 
+### ./react#routePathOf
+export declare function routePathOf(pathname: string, baseUrl: string): string;
+
 ### ./react#seriesColor
 export declare function seriesColor(colors: ThemeColors, index: number): string;
 
 ### ./react#slugOf
 export declare function slugOf(file: string): string;
+
+### ./react#subscribeHandoff
+export declare function subscribeHandoff(listener: () => void): () => void;
 
 ### ./react#themeLabel
 export declare function themeLabel(theme: Theme): string;
@@ -3351,6 +3412,9 @@ export declare function useTheme(): ThemeValue;
 
 ### ./react#useThemeColors
 export declare function useThemeColors(): ThemeColors;
+
+### ./react#whenReady
+export declare function whenReady(root: HTMLElement, done: (cause: HandoffCause) => void, options?: HandoffTimes & Pick<MountAppOptions, "loadingSelector">): void;
 
 ### ./vite#RehypeNode
 export interface RehypeNode {
