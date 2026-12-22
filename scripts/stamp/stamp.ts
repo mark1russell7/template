@@ -21,7 +21,6 @@ export const KEEP: readonly string[] = [
   ".gitattributes",
   ".gitignore",
   ".github/workflows/ci.yml",
-  ".github/workflows/clock-forward.yml",
   ".github/workflows/lockfile.yml",
   ".github/workflows/queue.yml",
   ".github/workflows/release.yml",

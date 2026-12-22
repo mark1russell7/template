@@ -34,8 +34,6 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | `release-check` | Starts the release build on the commit of a pull request: the install, the build, `pack.ts` and `tags.ts` of `scripts/release`. It fails when the release build fails on the same commit, for example when a shipped file changes at a version that npm has. A repository with no published package passes at once. In a repository with Changesets, a package that a pending changeset raises passes. So does a drift: a package that the pull request (`pull-request`) changes only in its dependency files. With no changed paths, a difference is not a drift. Before the comparison with npm, it waits up to `wait-minutes` (10) while a release run of the repository is open. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
 | `pull-of-run` | Finds the open pull request of the branch of a run that `workflow_dispatch` starts, for example a run by hand. It gives the tip of the base branch, the head, the labels and the pull request as JSON. When the head of the pull request is not the commit of the run, it reads again 3 times, 10 s apart, and then fails. Two pull requests of one branch, or a refused read, also fail the step. A branch with no pull request gives `found=false`. The job `pull` of `reusable-ci.yml` uses it (`CI.md`, "The queue"). The job `changes` of a gate with paths uses it too, with `continue-on-error`, and gives its number to `changes`. |
 
-The folder `clock-forward` holds no action. Its file `clock.ts` is the clock of `reusable-clock-forward.yml` (`CI.md`, "The clock-forward run").
-
 A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
 
 ```yaml
@@ -153,8 +151,7 @@ jobs:
       contents: read
       # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
       actions: read
-      # The job failure-issue opens an issue when a run on main fails
-      issues: write
+      issues: read
       pull-requests: read
       checks: read
       statuses: read

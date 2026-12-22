@@ -24,14 +24,13 @@ concurrency:
 jobs:
   pages:
     uses: mark1russell7/template/.github/workflows/reusable-pages.yml@{{pin}} # main
-    # The build job of the shared workflow gets only the read permissions. Only its deploy job
-    # writes to Pages, and only its job failure-issue writes an issue. These two run no code of the repository.
+    # The build job of the shared workflow gets only the read permissions. Only its deploy job,
+    # which runs no code of the repository, writes to Pages.
     permissions:
       contents: read
       # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
       actions: read
-      # The job failure-issue opens an issue when a run on the default branch fails.
-      issues: write
+      issues: read
       pull-requests: read
       checks: read
       statuses: read

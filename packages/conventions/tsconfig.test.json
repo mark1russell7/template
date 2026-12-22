@@ -15,6 +15,7 @@
   "include": [
     "src/**/*",
     "*.config.ts",
+    "test/clock-forward.setup.ts",
     "test/git-starts.setup.ts"
   ],
   "exclude": []

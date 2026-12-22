@@ -158,7 +158,7 @@ export const runnerBudget: Rule = {
     minute: { type: "boolean", default: true, description: "When false, the rule does not examine the minute of the schedules." },
     grouped: {
       type: "strings",
-      default: [],
+      default: ["reusable-ai-review.yml", "reusable-codex-review.yml"],
       description: "The shared workflows that give a concurrency group in each of their jobs. A job that calls one needs no group of its own.",
     },
   },

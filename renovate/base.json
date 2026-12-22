@@ -129,12 +129,29 @@
       "groupSlug": "playwright"
     },
     {
+      "description": "The Claude Code CLI of a workflow (CLAUDE_CODE_VERSION, reusable-ai-review.yml): a PR of its own. It changes the program that runs with the API key, so a person reviews it, and Renovate never merges it (renovate/automerge).",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["@anthropic-ai/claude-code"],
+      "groupName": "Claude Code CLI",
+      "groupSlug": "claude-code-cli",
+      "automerge": false
+    },
+    {
       "description": "The release session owns the release workflow and its scripts. They change only from ~/git/template (RELEASING.md).",
       "matchFileNames": [".github/workflows/release.yml", "scripts/release/**"],
       "enabled": false
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The version of the Claude Code CLI that a workflow installs from npm: 'CLAUDE_CODE_VERSION: <x.y.z>' (reusable-ai-review.yml).",
+      "managerFilePatterns": ["/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["CLAUDE_CODE_VERSION:\\s*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"],
+      "depNameTemplate": "@anthropic-ai/claude-code",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
+    },
     {
       "customType": "regex",
       "description": "The version of Renovate that a workflow runs from npm, for the validator of the presets: 'RENOVATE_VERSION: <x.y.z>' (ci.yml of the template).",
