@@ -22,6 +22,7 @@
     "src/security-gate.test.ts": 50,
     "src/security-one-job.test.ts": 20,
     "src/select.test.ts": 20,
+    "src/one-server.test.ts": 20,
     "src/service-run-main.test.ts": 20,
     "src/setup-pnpm.test.ts": 20,
     "src/summary-job.test.ts": 20,

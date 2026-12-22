@@ -116,6 +116,7 @@ SECURITY_FILE: .#SECURITY_FILE
 SECURITY_SCAN_COMMIT: .#SECURITY_SCAN_COMMIT
 SECURITY_SCAN_INPUTS: .#SECURITY_SCAN_INPUTS
 SECURITY_TIMEOUT_MINUTES: .#SECURITY_TIMEOUT_MINUTES
+SERVER_FRAMEWORKS: .#SERVER_FRAMEWORKS
 SERVICE_PACKAGE: .#SERVICE_PACKAGE
 SHARED_ACTIONS: .#SHARED_ACTIONS
 SHARED_CI: .#SHARED_CI
@@ -124,6 +125,7 @@ SHIPPED_FIELDS: .#SHIPPED_FIELDS
 STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
+type ServerPart: .#ServerPart
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
@@ -248,6 +250,7 @@ npmLookup: .#npmLookup
 npmNames: .#npmNames
 npmPackagesOf: .#npmPackagesOf
 npmUrl: .#npmUrl
+oneServer: .#oneServer
 otelOneContext: .#otelOneContext
 otelRegistrations: .#otelRegistrations
 ownerOf: .#ownerOf
@@ -326,6 +329,7 @@ securityCallers: .#securityCallers
 securityGate: .#securityGate
 securityOneJob: .#securityOneJob
 securityWorkflow: .#securityWorkflow
+serverParts: .#serverParts
 serviceOtel: .#serviceOtel
 serviceRunMain: .#serviceRunMain
 setVersions: .#setVersions
@@ -1045,6 +1049,9 @@ export declare const SECURITY_SCAN_INPUTS: readonly string[];
 ### .#SECURITY_TIMEOUT_MINUTES
 export declare const SECURITY_TIMEOUT_MINUTES = 30;
 
+### .#SERVER_FRAMEWORKS
+export declare const SERVER_FRAMEWORKS: ReadonlySet<string>;
+
 ### .#SERVICE_PACKAGE
 export declare const SERVICE_PACKAGE = "@mark1russell7/service";
 
@@ -1070,6 +1077,12 @@ export declare const SUMMARY_GATES: readonly string[];
 interface SecurityCaller {
   readonly line: number;
   readonly id: string;
+}
+
+### .#ServerPart
+interface ServerPart {
+  readonly line: number;
+  readonly what: string;
 }
 
 ### .#SummaryJob
@@ -1508,6 +1521,9 @@ export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<stri
 ### .#npmUrl
 export declare function npmUrl(name: string, version: string): string;
 
+### .#oneServer
+export declare const oneServer: Rule;
+
 ### .#otelOneContext
 export declare const otelOneContext: Rule;
 
@@ -1747,6 +1763,9 @@ export declare const securityOneJob: Rule;
 
 ### .#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
+
+### .#serverParts
+export declare function serverParts(text: string): ServerPart[];
 
 ### .#serviceOtel
 export declare const serviceOtel: Rule;
