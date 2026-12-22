@@ -458,12 +458,8 @@ describe("the action and its job in reusable-ci.yml", () => {
 
   it("starts the job changesets on a pull request, or on the pull request of the job pull, with its values", () => {
     const job = jobText("changesets");
-    assert.match(job, /\n {4}needs: \[pull, selection\]\n/u);
-    // The selection can skip the job, and a selection that gives no list skips nothing
-    assert.equal(
-      condition(job, 4),
-      "${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'changesets') }}",
-    );
+    assert.match(job, /\n {4}needs: pull\n/u);
+    assert.equal(condition(job, 4), "${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}");
     // On a pull request, the base and the head are the parents of the merge commit, not the old field base.sha
     assert.match(job, /\n {6}- id: merge\n {8}if: github\.event_name == 'pull_request'\n {8}uses: \.\/\.shared-actions\/\.github\/actions\/merge-parents\n/u);
     assert.match(job, /\n {10}base-sha: \$\{\{ needs\.pull\.outputs\.base-sha \|\| steps\.merge\.outputs\.base \}\}\n/u);

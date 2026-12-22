@@ -558,7 +558,7 @@ A dispatcher of one-job runners, for example `runner-dispatch`, makes one new VM
 
 ### The selection
 
-The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. The default is the shadow mode: it writes a record, and each job still runs. A caller skips a job only with the input `selection-skip`, after the records show that the selector misses no failure.
+The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. At this time it runs in shadow mode: it writes a record, and each job still runs. A later step skips a job only when the records show that the selector misses no failure.
 
 - In the job `checks`, the first job of the matrix of a pull request starts the action `select`. The step comes after the deepen step and before the install.
 - The action runs the bundle `.github/actions/bundles/select.mjs`. The bundle has each dependency in it and imports only modules of Node.js. Thus the step needs no install and runs no code of the repository.
@@ -596,18 +596,6 @@ The workflow `ci-minutes.yml` also compares each selection with the jobs that ra
 - A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector.
 
 The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
-
-### The skip of a job
-
-With the input `selection-skip: true`, a pull request does not start the jobs that its change cannot affect. The job `selection` reads the change first. Its output `skip` has the list of these jobs, and the jobs `changesets`, `release-check` and `coverage` read it.
-
-- Turn the input on only when the shadow read names the repository. The shadow read needs 300 runs of all repositories and 30 of its own, each with 0 misses.
-- The job `checks` always starts, because each change can break one of its scripts. The job `release-window` also starts: it takes only a few seconds.
-- A push, a schedule and a dispatched run start each job. Thus the default branch finds a failure that a pull request skipped.
-- The rules fail open. A selection with no read, a selection of everything and a failure of the job `selection` skip no job.
-- The repository variable `CI_SELECTION` with the value `shadow` or `off` turns the skip off, with no commit.
-- GitHub counts a skipped job of a call as a pass, so the job of the ruleset passes.
-- In a private repository, the job `selection` costs one paid minute. Turn the input on there only when the saved minutes of the shadow read are more than that.
 
 ### The rules of other jobs
 
@@ -669,17 +657,6 @@ with:
   selection-routes: |
     site/*/index.html /a/*/
 ```
-
-### The traced inputs of a test
-
-The import graph does not have each file that a test reads. For example, a test reads a fixture with a computed name, or it starts a script that reads a config. With the input `selection-traced: true`, the shared CI records these files:
-
-- A push to the default branch runs each test. The variable `CI_TEST_INPUTS` gives a folder to the test runner, and each process of a test writes one record to it.
-- The record has the format `test-inputs/1`: the test file (`test`), the files that the process reads (`files`) and the folders that it lists (`folders`). Each path starts at the root of the workspace.
-- A cache of the default branch keeps the folder. The selection of a pull request reads the newest one. A changed file that a test read selects the test, also when the file is inert.
-- A new or a removed file also selects each test that listed its folder.
-- The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
-- The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
 
 ### The key of a test result
 
@@ -1049,7 +1026,6 @@ Most repositories need no inputs. A repository with more release steps uses thes
 | `reusable-release-build.yml` | `node-version` | `26` | The Node.js version of the build. |
 | `reusable-release-build.yml` | `node-version-file` | (empty) | A file with the Node.js version, for example `.nvmrc`. It replaces `node-version`. |
 | `reusable-release-build.yml` | `build` | (empty) | The build command. Empty starts the root `build` script, or else the `build` script of each published package and its dependencies. |
-| `reusable-release-build.yml` | `mode` | `auto` | `auto`: the pending changesets give the mode. `publish`: the run packs also when changesets wait (RELEASING.md, "The input mode"). |
 | `reusable-release-build.yml` | `after-pack` | (empty) | A command after `pack.ts` and `tags.ts`, before the upload of the artifacts. |
 | `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. With each value, the step also skips the dependents of that package. |
 | `npm-publish` | `node-version` | `26` | The Node.js version of npm. |

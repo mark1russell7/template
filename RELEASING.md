@@ -172,24 +172,6 @@ The job `version` of `release.yml` uses `reusable-release-version.yml` of the te
 
 A version commit can stay unpublished, for example after a failed run, while a newer changeset waits on `main`. A run on `main` then has the mode `version`. To publish that version, make a branch `release/<version>` at the version commit, and start `gh workflow run release.yml --ref release/<version>` ("Only a commit on main").
 
-### The input mode
-
-The input `mode` of `reusable-release-build.yml` sets how the build job gets its mode.
-
-| Input | The mode of the run |
-|---|---|
-| `auto` (the default) | `mode.ts` decides from the pending changesets, as in the table of "Changesets". |
-| `publish` | `publish`, also when changesets wait. The job packs each version that npm does not have. |
-
-The standard `release.yml` gives no input, so it gets `auto`. A `release.yml` with its own gate of version commits gives `publish` for a version commit. Then the run publishes the versions of that commit, also when a newer changeset waits at that commit. The next run in the mode `version` opens the version pull request for the newer changeset:
-
-```yaml
-    with:
-      mode: ${{ needs.gate.outputs.kind == 'version-commit' && 'publish' || 'auto' }}
-```
-
-The value `publish` does not skip a check of the release. The build, the pack, the drift check and the plan of the tags operate as in each run of the mode `publish`. The job `release-build-publish-mode` of `actions-test.yml` tests the input on this repository.
-
 ### A repository that starts to use the mode
 
 The mode needs three parts of the `release.yml` of the template. They are the caller job `version`, the entry `.changeset/*.md` in `paths`, and the mode conditions of `publish` and `tag`. `bump-pins.ts` moves only the pins. Thus in a repository with `.changeset/config.json`, copy the three parts with the pins of the mode. The caller job has approximately 10 lines:
