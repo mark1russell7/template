@@ -844,6 +844,7 @@ interface PeakOptions {
   readonly pushBurst?: number;
   readonly called: Readonly<Record<string, number>>;
   readonly runs?: Readonly<Record<string, number>>;
+  readonly repository?: string;
 }
 
 ### build/index.d.ts#PortHit
@@ -1241,7 +1242,7 @@ export declare function defaultOptions(rule: Rule): Options;
 export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
 
 ### build/index.d.ts#evaluateExpression
-export declare function evaluateExpression(body: string, event: string): ExpressionValue | undefined;
+export declare function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined;
 
 ### build/index.d.ts#eventClass
 export declare function eventClass(event: string): EventClass | undefined;
@@ -1277,10 +1278,10 @@ export declare const gitPinOnNpm: Rule;
 export declare const githubFetch: HomeFetch;
 
 ### build/index.d.ts#giveWaySlots
-export declare function giveWaySlots(job: ParsedJob, event: string): number | undefined;
+export declare function giveWaySlots(job: ParsedJob, event: string, repository?: string): number | undefined;
 
 ### build/index.d.ts#groupParts
-export declare function groupParts(group: string, event: string): ReadonlySet<RunPart>;
+export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
 
 ### build/index.d.ts#hasFile
 export declare const hasFile: (dir: string, file: string) => boolean;
@@ -1406,7 +1407,7 @@ export declare function matchesAny(path: string, globs: readonly string[]): bool
 export declare function matrixPeak(job: ParsedJob): number;
 
 ### build/index.d.ts#mayRun
-export declare function mayRun(condition: string, event: string): boolean;
+export declare function mayRun(condition: string, event: string, repository?: string): boolean;
 
 ### build/index.d.ts#mergeHomes
 export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
@@ -1670,7 +1671,7 @@ export declare const runnerBudget: Rule;
 export declare const runnerPeak: Rule;
 
 ### build/index.d.ts#runsAtOnce
-export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number): number;
+export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string): number;
 
 ### build/index.d.ts#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;

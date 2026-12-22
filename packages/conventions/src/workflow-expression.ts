@@ -4,7 +4,7 @@
  * The second question: can a job run on an event (its `if`)? The reader knows the literals, the contexts, the operators
  * (`!`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`), the brackets and the calls of the functions of GitHub. It also knows
  * the steps after a value (`.name`, `.*`, `[index]`). It does not know the value of a context, except `github.event_name`, and if
- * `github.head_ref` is empty.
+ * `github.head_ref` is empty. With the repository `owner/name`, it also knows `github.repository` and `github.repository_owner`.
  *
  * The add-on `@mark1russell7/workflow-github` of the coeval repository has the full parser of this grammar. This reader
  * stays here until the grammar is a light profile of the syntax kit of coeval (its roadmap row W8). Until then, a parity test
@@ -44,10 +44,12 @@ function partOf(path: string): RunPart {
   return "other";
 }
 
-/** This function gives the value of a context path on the event. */
-function contextValue(path: string, event: string): ExpressionValue {
+/** This function gives the value of a context path on the event, in the repository `owner/name` when the caller knows it. */
+function contextValue(path: string, event: string, repository: string | undefined): ExpressionValue {
   const name = path.toLowerCase();
   if (name === "github.event_name") return literal(event, event !== "");
+  if (repository !== undefined && name === "github.repository") return literal(repository, repository !== "");
+  if (repository !== undefined && name === "github.repository_owner") return literal(repository.split("/")[0] ?? "", repository !== "");
   // The workflow, the repository and the actor are the same for each run of a burst: they split no group.
   if (/^github\.(workflow|repository|repository_owner|event\.repository\.\w+)$/.test(name)) return { parts: new Set(), truthy: true };
   if (name === "github.head_ref") return { parts: new Set(["ref"]), truthy: PULL_REQUEST_EVENTS.has(event) };
@@ -90,8 +92,11 @@ const pathOf = (name: string): string =>
     .replace(/\['((?:[^']|'')*)'\]/g, (_, key: string) => `.${key.replaceAll("''", "'")}`)
     .toLowerCase();
 
-/** This function reads an expression on the event. It gives undefined when the expression does not parse. */
-export function evaluateExpression(body: string, event: string): ExpressionValue | undefined {
+/**
+ * This function reads an expression on the event. It gives undefined when the expression does not parse. With `repository`
+ * (`owner/name`), a comparison with `github.repository` or `github.repository_owner` has a known value.
+ */
+export function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined {
   const tokens = tokensOf(body);
   if (tokens === undefined || tokens.length === 0) return undefined;
   let at = 0;
@@ -133,7 +138,7 @@ export function evaluateExpression(body: string, event: string): ExpressionValue
     const name = token.text.toLowerCase();
     if (name === "true" || name === "false") return literal(name, name === "true");
     if (name === "null") return literal("", false);
-    if (!take("(")) return contextValue(pathOf(token.text), event);
+    if (!take("(")) return contextValue(pathOf(token.text), event, repository);
     if (!GITHUB_FUNCTIONS.has(name)) return undefined;
     const args: ExpressionValue[] = [];
     if (!take(")")) {
@@ -208,11 +213,12 @@ function bodiesOf(text: string): string[] {
 /**
  * This function gives the parts of a run that a concurrency group depends on, on the event. A group with no expression
  * depends on no part: all runs share it. An expression that does not parse depends on the run, so each run has its own group.
+ * With `repository` (`owner/name`), a condition on the repository selects its one side.
  */
-export function groupParts(group: string, event: string): ReadonlySet<RunPart> {
+export function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart> {
   const parts = new Set<RunPart>();
   for (const body of bodiesOf(group)) {
-    const value = evaluateExpression(body, event);
+    const value = evaluateExpression(body, event, repository);
     if (value === undefined) parts.add("run");
     else for (const part of value.parts) parts.add(part);
   }
@@ -221,12 +227,13 @@ export function groupParts(group: string, event: string): ReadonlySet<RunPart> {
 
 /**
  * This function tells if a job with the condition `condition` (an `if`, with or with no `${{ }}`) can run on the event.
- * It is false only when the condition is false on each run of the event.
+ * It is false only when the condition is false on each run of the event. With `repository` (`owner/name`), a job that runs
+ * only in a different repository cannot run.
  */
-export function mayRun(condition: string, event: string): boolean {
+export function mayRun(condition: string, event: string, repository?: string): boolean {
   const text = condition.trim();
   if (text === "") return true;
   const whole = /^\$\{\{([\s\S]*)\}\}$/.exec(text);
-  const value = evaluateExpression(whole ? (whole[1] ?? "") : text, event);
+  const value = evaluateExpression(whole ? (whole[1] ?? "") : text, event, repository);
   return value?.truthy !== false;
 }

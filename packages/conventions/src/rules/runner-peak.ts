@@ -18,7 +18,7 @@ import { maxWeightAntichain } from "@mark1russell7/collections/graph";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byCode } from "../workspace.ts";
-import type { Rule } from "../rule.ts";
+import { repositoryOfRemote, type Rule } from "../rule.ts";
 import { WORKFLOW, parseWorkflow, type ParsedConcurrency, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
 import { evaluateExpression, groupParts, mayRun } from "../workflow-expression.ts";
 
@@ -47,6 +47,8 @@ export interface PeakOptions {
   readonly called: Readonly<Record<string, number>>;
   /** The measured runs at one time of a workflow and a class, by `<file>@<class>` (`lab.yml@pull`). They replace the burst. */
   readonly runs?: Readonly<Record<string, number>>;
+  /** The repository `owner/name`. With it, a job with an `if` on a different `github.repository` counts no runner. */
+  readonly repository?: string;
 }
 
 /** The peak of one job: the jobs of one run, and the runs at one time. */
@@ -75,14 +77,14 @@ export interface WorkflowPeak {
  * default branch) and a burst of pull requests. Each other event gives one run. The burst of `push` is `pushBurst`, and its default is `burst`.
  *
  * The measured runs replace the burst. On an other event, they hold when the group depends on the commit, the run, the
- * branch or an input. A group that all runs share gives one run.
+ * branch or an input. A group that all runs share gives one run. The reader of the group uses `repository` (`owner/name`).
  */
-export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst, measured?: number): number {
+export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst, measured?: number, repository?: string): number {
   const kind = eventClass(event);
   if (kind === undefined || (kind === "other" && measured === undefined)) return 1;
   const many = measured ?? (kind === "push" ? pushBurst : burst);
   if (concurrency === null) return many;
-  const parts = groupParts(concurrency.group, event);
+  const parts = groupParts(concurrency.group, event, repository);
   if (parts.has("commit") || parts.has("run")) return many;
   if (kind === "other") return parts.has("ref") || parts.has("input") ? many : 1;
   return parts.has("ref") && kind === "pull" ? many : 1;
@@ -92,24 +94,24 @@ export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string,
 const GIVE_WAY = ".github/actions/give-way";
 
 /** This function gives the text of an input on the event: the text, or the value of an expression `${{ ... }}`. It gives undefined when the reader cannot read it. */
-function inputOn(value: string, event: string): string | undefined {
+function inputOn(value: string, event: string, repository: string | undefined): string | undefined {
   const text = value.trim();
   if (!text.startsWith("${{") || !text.endsWith("}}")) return text;
-  return evaluateExpression(text.slice(3, -2), event)?.text;
+  return evaluateExpression(text.slice(3, -2), event, repository)?.text;
 }
 
 /**
  * This function gives the runs at one time that a step `give-way` of the job lets past on the event: its input `slots`.
  * The default of `slots` is 1. The cap holds when the step can run on the event, and the event is in its input `events`.
  * The default of `events` is `pull_request`. The step passes after its `wait-minutes`. Thus the cap holds in a busy
- * minute, not in a long queue. A value that the reader cannot read gives no cap.
+ * minute, not in a long queue. A value that the reader cannot read gives no cap. The reader uses `repository` (`owner/name`).
  */
-export function giveWaySlots(job: ParsedJob, event: string): number | undefined {
+export function giveWaySlots(job: ParsedJob, event: string, repository?: string): number | undefined {
   let slots: number | undefined;
   for (const step of job.steps) {
-    if (!step.uses.endsWith(GIVE_WAY) || !mayRun(step.if, event)) continue;
-    const events = inputOn(step.with["events"] ?? "pull_request", event)?.split(",").map((each) => each.trim());
-    const count = Number(inputOn(step.with["slots"] ?? "1", event));
+    if (!step.uses.endsWith(GIVE_WAY) || !mayRun(step.if, event, repository)) continue;
+    const events = inputOn(step.with["events"] ?? "pull_request", event, repository)?.split(",").map((each) => each.trim());
+    const count = Number(inputOn(step.with["slots"] ?? "1", event, repository));
     if (events === undefined || !events.includes(event) || !Number.isSafeInteger(count) || count < 1) continue;
     slots = Math.min(slots ?? count, count);
   }
@@ -117,7 +119,7 @@ export function giveWaySlots(job: ParsedJob, event: string): number | undefined 
 }
 
 /** This function gives the cap of the runs of each job on the event. The cap is the least `slots` of a step `give-way` in a job that it needs. */
-function slotsOfJobs(jobs: readonly ParsedJob[], event: string): ReadonlyMap<string, number> {
+function slotsOfJobs(jobs: readonly ParsedJob[], event: string, repository: string | undefined): ReadonlyMap<string, number> {
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const caps = new Map<string, number | undefined>();
   const visit = (id: string, path: ReadonlySet<string>): number | undefined => {
@@ -129,7 +131,7 @@ function slotsOfJobs(jobs: readonly ParsedJob[], event: string): ReadonlyMap<str
     for (const need of job.needs) {
       const above = byId.get(need);
       if (above === undefined) continue;
-      for (const each of [giveWaySlots(above, event), visit(need, new Set([...path, id]))]) if (each !== undefined) cap = Math.min(cap ?? each, each);
+      for (const each of [giveWaySlots(above, event, repository), visit(need, new Set([...path, id]))]) if (each !== undefined) cap = Math.min(cap ?? each, each);
     }
     caps.set(id, cap);
     return cap;
@@ -208,7 +210,7 @@ function jobsOfRun(workflow: ParsedWorkflow, event: string, local: ReadonlyMap<s
   const nodes: NeedsNode[] = [];
   let known = true;
   for (const job of workflow.jobs) {
-    if (!mayRun(job.if, event)) continue;
+    if (!mayRun(job.if, event, options.repository)) continue;
     const one = jobOfRun(job, event, local, options, seen);
     nodes.push({ id: job.id, needs: job.needs, jobs: one.jobs });
     known &&= one.known;
@@ -241,12 +243,12 @@ export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: Pea
     for (const event of workflow.triggers) {
       const kind = eventClass(event);
       if (kind === undefined) continue;
-      const running = workflow.jobs.filter((job) => mayRun(job.if, event));
-      const slots = slotsOfJobs(running, event);
+      const running = workflow.jobs.filter((job) => mayRun(job.if, event, options.repository));
+      const slots = slotsOfJobs(running, event, options.repository);
       const measured = options.runs?.[`${workflow.file}@${kind}`];
       const jobs = running.map((job): JobPeak => {
         const one = jobOfRun(job, event, local, options, new Set([workflow.file]));
-        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst, measured);
+        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst, measured, options.repository);
         const cap = slots.get(job.id);
         const held = cap !== undefined && cap < runs;
         return { id: job.id, line: job.line, jobs: one.jobs, runs: held ? cap : runs, ...(held ? { slots: cap } : {}), known: one.known };
@@ -363,7 +365,9 @@ export const runnerPeak: Rule = {
     const burst = Math.max(1, Number(options["burst"]));
     const push = Number(options["pushBurst"]);
     const runs = calledJobs(Array.isArray(options["runs"]) ? (options["runs"] as readonly string[]) : []);
-    const peaks = workflowPeaks(workflows, { burst, pushBurst: push >= 1 ? push : burst, called, runs }).sort((a, b) => b.peak - a.peak);
+    const remote = context.git(["remote", "get-url", "origin"]);
+    const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
+    const peaks = workflowPeaks(workflows, { burst, pushBurst: push >= 1 ? push : burst, called, runs, ...(repository === undefined ? {} : { repository }) }).sort((a, b) => b.peak - a.peak);
     const total = repositoryPeak(peaks);
     if (total <= share) return [];
     const top = peaks[0];
