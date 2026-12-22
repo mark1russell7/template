@@ -312,6 +312,7 @@ Without the input, a dispatched run in a private repository examines no change, 
 A gate that is only about some files (a bench of the core, a corpus) starts on each pull request too. Two shared actions do the rest:
 
 - `changes` reads the files of the pull request and gives `match`. It has the patterns of `on.pull_request.paths`: `*` does not match `/`, `**` matches each part of a path, and `!` takes files out. A different event is a match, but a run of `workflow_dispatch` can give its pull request (refer to "A dispatched run of a gate").
+- A run of the merge queue (`merge_group`) reads the files that its group adds, from `github.event.merge_group.base_sha` to the commit of the run. The groups before it have their own runs. 300 files or more, or a failed read, gives a match.
 - Two inputs of `changes` take out more runs. Their defaults keep the behavior above:
   - With `push-files: "true"`, a push run reads the files of its push, from `github.event.before` to the commit of the run. A new branch, a forced push, 300 files or more, or a failed read gives a match.
   - With `version-bumps: skip`, a `package.json` whose only change is its line `"version"` is not a file of the gate. The release of that version builds and packs the package.
