@@ -20,6 +20,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/workflows/reusable-ai-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a review by Claude on request, comment only. Do not add a caller. |
 | `.github/workflows/reusable-codex-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a second review by an OpenAI model, comment only. Do not add a caller. |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
+| `.github/workflows/reusable-clock-forward.yml` | Workflow | Starts the tests of `main` each day, with the real clock and with a later clock ("The clock-forward run"). |
 | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
 
 ## CI
@@ -786,6 +787,55 @@ Each job of an update does these steps:
 - `base`: the merge base fails too. `head`: the head passes. `incomplete`: a job has no result.
 - The job `report` fails only for a job with no result. Each job has only `contents: read`, and the workflow pushes nothing.
 
+## The clock-forward run
+
+A test that reads the real day can pass today and fail from a later day. An example is a test of a rule that fails from a date. Such a test is a date bomb: it stops each pull request on that day. `reusable-clock-forward.yml` finds it before its day. A new repository gets the caller `clock-forward.yml` from the stamp:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      at:
+        type: string
+        default: ""
+  schedule:
+    - cron: "20 7 * * *"
+
+permissions: {}
+
+jobs:
+  tests:
+    uses: mark1russell7/template/.github/workflows/reusable-clock-forward.yml@<commit> # main
+    permissions:
+      contents: read
+    with:
+      at: ${{ inputs.at || '' }}
+```
+
+Each leg installs the repository and starts its tests one time, with the clock moved forward by the days of the leg:
+
+- The leg of 0 days has the real clock. The CI of `main` starts only on a push, so this leg finds a `main` that broke with no push.
+- The legs of 1, 30 and 365 days find the date bombs. The error names the time of the clock.
+- The run is not a gate of pull requests. To examine one time, start the workflow by hand with the input `at`.
+
+| Input | Default | What it sets |
+|---|---|---|
+| `days` | `[0, 1, 30, 365]` | The days of the legs, as a JSON array. |
+| `at` | (empty) | One time in ISO 8601. With a value, the run has one leg, and its clock starts at this time. |
+| `setup` | (empty) | A command after the install and before the tests, with the real clock. |
+| `command` | `pnpm run test` | The command that starts the tests. |
+| `working-directory` | `.` | The folder of `package.json`. |
+| `node-version` | `26` | The version of Node.js, 22.18 or later. |
+| `timeout-minutes` | `30` | The time limit of each leg. |
+| `in-private` | `false` | The run also starts in a private repository. A private repository pays for each minute, so the default skips the run there. |
+
+The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads it first in each process and in each worker thread of the tests (`NODE_OPTIONS`). These parts have the later time:
+
+- `Date.now()`, `new Date()` and `Date()`
+- the functions of `Temporal.Now`
+
+These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+
 ## The rig records
 
 A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:
@@ -1354,6 +1404,8 @@ The workflows of the template call the shared workflows and actions by a local p
 - The AI review workflows are retired (the rule `retired-files` of conventions). The template has no caller of them. It deletes them when no repository calls them.
 - The tests of `scripts/ai-review/` examine the request, the redaction and the post of the second review, with no network.
 - `queue.yml` uses `reusable-queue.yml`, so each push to `main` of the template starts the queue. The tests of `scripts/workflows/queue.test.ts` examine the plan, the calls of the API, the summary and the two workflow files, with a fake API.
+- `clock-forward.yml` uses `reusable-clock-forward.yml` each day. The tests of `.github/actions/clock-forward.test.ts` start its step on a test that fails from the day 10 days later. That test passes at 0 days and at 1 day, and fails at 30 days.
+- The job `clock-forward` of `actions-test.yml` starts the workflow with one leg of 30 days and examines the clock of Node.js.
 - The job `lockfile` of `actions-test.yml` tests `reusable-lockfile.yml`. It merges `main`, makes the file and uploads the artifact, with no dispatch.
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.

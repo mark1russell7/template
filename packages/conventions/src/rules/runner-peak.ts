@@ -303,6 +303,7 @@ function peakText(item: WorkflowPeak): string {
 export const TEMPLATE_CALLED: readonly string[] = [
   "reusable-ai-review.yml=1",
   "reusable-ci.yml=7",
+  "reusable-clock-forward.yml=2",
   "reusable-codex-review.yml=1",
   "reusable-lockfile.yml=1",
   "reusable-mutation.yml=3",

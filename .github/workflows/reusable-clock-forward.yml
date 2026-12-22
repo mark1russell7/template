@@ -1,0 +1,142 @@
+# The clock-forward run (CI.md, "The clock-forward run"). It starts the tests of a repository one time for each number of
+# days, with the clock of Node.js moved forward by that number. A test that reads the real day passes today and fails from
+# a later day, for example the first day of a rule. That test is a date bomb. It fails here before its day.
+#
+# The leg of 0 days has the real clock. It is the daily run of the tests of main, because the CI of main starts only on a
+# push: a main that broke with no push shows in one day.
+#
+# It is not a gate of pull requests. A repository calls it from its clock-forward.yml, on a schedule:
+#
+#   jobs:
+#     tests:
+#       uses: mark1russell7/template/.github/workflows/reusable-clock-forward.yml@<commit> # main
+#       permissions:
+#         contents: read
+#
+# Only Date and Temporal.Now of Node.js move (.github/actions/clock-forward/clock.ts). A browser, git and the times of
+# files keep the real time.
+name: Reusable clock forward
+
+on:
+  workflow_call:
+    inputs:
+      days:
+        description: The numbers of days of the legs, as a JSON array. 0 is the real clock.
+        type: string
+        default: "[0, 1, 30, 365]"
+      at:
+        description: One time in ISO 8601, for example 2027-01-15T12:00:00Z. With a value, one leg starts its clock at this time, and days has no effect.
+        type: string
+        default: ""
+      setup:
+        description: A bash command after the install and before the tests, with the real clock, for example a build or the install of a browser.
+        type: string
+        default: ""
+      command:
+        description: The bash command that starts the tests.
+        type: string
+        default: pnpm run test
+      working-directory:
+        description: The folder of the package.json, relative to the root of the repository.
+        type: string
+        default: "."
+      node-version:
+        description: The Node.js version. The clock file is TypeScript, so the version is 22.18 or later.
+        type: string
+        default: "26"
+      timeout-minutes:
+        description: The time limit of each leg.
+        type: number
+        default: 30
+      in-private:
+        description: The run also starts in a private repository. A private repository pays for each minute, so the default skips the run there.
+        type: boolean
+        default: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: Tests at ${{ inputs.at != '' && inputs.at || format('+{0} days', matrix.days) }}
+    if: inputs.in-private || github.event.repository.private != true
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    strategy:
+      # Each leg tells a different day, so a failure does not stop the others
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        days: ${{ fromJSON(inputs.at != '' && '[0]' || inputs.days) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The clock comes from the commit of this workflow. The next step moves it out of the checkout, so the tests do not
+      # see the folder .shared-actions.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-actions
+          sparse-checkout: .github/actions/clock-forward
+          persist-credentials: false
+      - name: Take the clock out of the checkout
+        run: |
+          cp .shared-actions/.github/actions/clock-forward/clock.ts "$RUNNER_TEMP/clock-forward.ts"
+          rm -rf .shared-actions
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+        with:
+          package-json-file: ${{ inputs.working-directory }}/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+        with:
+          working-directory: ${{ inputs.working-directory }}
+      - name: Setup command
+        if: inputs.setup != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.setup }}
+        run: eval "$COMMAND"
+      - name: Tests with the clock moved forward
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          AT: ${{ inputs.at }}
+          DAYS: ${{ matrix.days }}
+          COMMAND: ${{ inputs.command }}
+          CLOCK: ${{ runner.temp }}/clock-forward.ts
+          TZ: UTC
+        run: |
+          # The offset is one number for the whole leg, so each process of the tests has the same clock
+          offset=$(node -e '
+            const { AT, DAYS } = process.env;
+            const ms = AT ? Date.parse(AT) - Date.now() : Number(DAYS) * 86_400_000;
+            if (!Number.isFinite(ms)) { console.error(`The time "${AT || DAYS}" is not a time or a number of days.`); process.exit(1); }
+            console.log(Math.round(ms));
+          ')
+          time=$(CLOCK_FORWARD_MS="$offset" node --require "$CLOCK" -p 'new Date().toISOString()')
+          echo "The clock of the tests starts at $time."
+          status=0
+          (
+            export CLOCK_FORWARD_MS="$offset" NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require=$CLOCK"
+            eval "$COMMAND"
+          ) || status=$?
+          if [ "$status" -eq 0 ]; then result=passed; else result=failed; fi
+          echo "The tests at $time: $result." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            if [ "$offset" -eq 0 ]; then
+              echo "::error title=Daily run of the tests::The tests fail today, with the real clock."
+            else
+              echo "::error title=Clock forward::The tests fail with the clock at $time. When they pass with the real clock, a test reads the real day and fails from a later day. Give that test an explicit day."
+            fi
+            exit "$status"
+          fi

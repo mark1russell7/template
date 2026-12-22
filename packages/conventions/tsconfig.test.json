@@ -14,8 +14,7 @@
   },
   "include": [
     "src/**/*",
-    "*.config.ts",
-    "test/clock-forward.setup.ts"
+    "*.config.ts"
   ],
   "exclude": []
 }
