@@ -128,23 +128,33 @@ A caller gives the secret by name, or with `secrets: inherit`:
       CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
 ```
 
+### The job of the short checks
+
+The job `release-check` of `reusable-ci.yml` has the three short checks of a pull request: the changeset check, the release window and the release check. GitHub bills each job by the rounded-up minute, and each check alone takes some seconds. In three jobs, each run waited for three runners and used three minutes.
+
+- A check runs also when a check before it failed, so one run shows each failure. Only an open release stops the release check, because that check waits for the release.
+- The release check is the last step, because it runs the code of the repository.
+- The job starts when one of its checks applies. The inputs `changesets`, `release-window` and `release-check` turn each check on or off.
+- The check has the name `release-check` only when the release check runs in it. Else its name is `changesets`. Thus a passed `release-check` always tells that the release build passed.
+- A ruleset names only the summary jobs (refer to "The check of the ruleset"). A ruleset that names `ci / changesets` or `ci / release-window` blocks each merge after the move of the pin.
+
 ### The release window
 
 GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag job (`RELEASING.md`, "A tag that GitHub refuses").
 
-Thus the job `release-window` examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the job fails at once. The message names the run.
+Thus the step "No open release" examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the step fails at once. The message names the run.
 
-- The job does not wait, so it holds no runner. Start the check again after the tag job of the release.
-- The job reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
-- In a private repository, the token cannot read the runs with `contents: read`. Then the job gives a warning and passes.
+- The step does not wait, and the release check does not start after its failure. So the job holds no runner. Start the check again after the tag job of the release.
+- The step reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
+- In a private repository, the token cannot read the runs with `contents: read`. Then the step gives a warning and passes.
 - A repository with no `release.yml` passes.
-- `release-window: false` turns the job off.
+- `release-window: false` turns the step off.
 
-The job stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
+The step stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
 
 ### The changeset check
 
-On a pull request, the job `changesets` examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The job fails in these cases:
+On a pull request, the step "Changesets" examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The step fails in these cases:
 
 - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
 - A changeset names a package that the repository does not have, or it does not parse.
@@ -177,7 +187,7 @@ On a pull request, the job `release-check` starts the release build on the commi
 - A release run that is still open at the limit fails the check: start the check again after the release ends. A token of a private repository cannot read the runs. There the job gives a notice and compares with npm as it is at that time. The release itself still refuses a version that npm has.
 - The job does not compare with the base branch. When `main` already has such a change, each pull request fails until a pull request raises the version.
 - A repository with no published package passes at once, with a notice. The job does no install.
-- In a private repository, the job starts only with `release-check-private: true`. A private repository pays for each job start, also for a job with no published package.
+- In a private repository, the release check starts only with `release-check-private: true`. A private repository pays for the minutes of the job, also with no published package.
 - In a repository with Changesets (`.changeset/config.json`), a pending changeset raises the version of a package later. Thus a change of that package passes, with a note. A changeset of one member of a `fixed` group raises each member. A shipped change of a different package at a version on npm fails. An empty changeset raises no version.
 - In a repository with Changesets, a drift also passes, with a note (`scripts/release/drift.ts`). A drift is a shipped change of a package that the pull request changes only in its dependency files. These are `package.json`, `pnpm-lock.yaml`, `.npmrc`, `renovate.json` and the files of `.github` and `.changeset`. An example is a lock file update of Renovate that gives the bundler new chunk names. The release run of `main` writes a patch changeset for it (RELEASING.md, "Drift"). A change of a different file of the package, for example in `src/`, still needs a changeset. The job reads the changed paths from GitHub, and a failed read fails the job. On a dispatched run, the job reads the changed paths of the pull request that the job `pull` finds (input `pull-request` of the action). With no changed paths, a difference is not a drift, so a shipped change needs a changeset.
 - The job uses the dependency cache of the job `checks`. The install still uses the lockfile only.
@@ -255,7 +265,7 @@ The limit has these results:
 A run from `workflow_dispatch` on the default branch is the same as a run from a push to `main`, with these points:
 
 - The concurrency group of `ci.yml` is the group of the commit, and `cancel-in-progress` is `false`. A newer push does not cancel the run. A run of the same commit waits for the first run.
-- The jobs `pull`, `changesets` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
+- The jobs `pull` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
 - The steps "Deepen to the merge base" and "Fetch the commit before the push" skip.
 - The action `changes` gives a match, because the run has no pull request.
 - The rules of `conventions` that read a range of commits skip, because the run has no base.
@@ -273,8 +283,8 @@ A run from `workflow_dispatch` on a branch has no pull request in its event. The
 
 Then the run examines that change, as a `pull_request` run does:
 
-- The job `changesets` examines the changesets of the change, with the labels of the pull request.
-- The job `release-check` starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
+- The job `release-check` examines the changesets of the change, with the labels of the pull request.
+- The same job starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
 - The job `checks` deepens the checkout to the merge base. It gives the tip of the base branch to `check:conventions` in the variable `CONVENTIONS_BASE`.
 - The job `pull` saves the pull request as the artifact `pull-request-of-run`: its title, its body and its number of commits, in a JSON file. The job `checks` downloads it, and the variable `CONVENTIONS_PULL_REQUEST` gives its path. The job uses a file, not an output: a step gets an output of a job through an environment variable. On Windows, an environment variable takes at most 32,767 characters, and a body can be longer.
 - Thus the rules `release-files`, `unreleased-change`, `home-package`, `home-shape`, `home-module`, `version-title` and `no-local-paths` examine the change. The README of `@mark1russell7/conventions` tells how.

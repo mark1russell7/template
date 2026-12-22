@@ -1,5 +1,5 @@
 // Tests pull.ts of the action pull-of-run: the lookup of the pull request of a run that workflow_dispatch starts, with a
-// fake fetch. Also tests the job pull of reusable-ci.yml, and how the jobs changesets, release-check and checks use it.
+// fake fetch. Also tests the job pull of reusable-ci.yml, and how the jobs release-check and checks use it.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -456,19 +456,23 @@ describe("the action and its job in reusable-ci.yml", () => {
     );
   });
 
-  it("starts the job changesets on a pull request, or on the pull request of the job pull, with its values", () => {
-    const job = jobText("changesets");
+  it("starts the check of the changesets on a pull request, or on the pull request of the job pull, with its values", () => {
+    const job = jobText("release-check");
     assert.match(job, /\n {4}needs: pull\n/u);
-    assert.equal(condition(job, 4), "${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}");
+    assert.ok(condition(job, 4).includes("(github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') && (inputs.changesets || "));
+    assert.match(job, /\n {6}- name: Changesets\n {8}if: inputs\.changesets && \(github\.event_name == 'pull_request' \|\| needs\.pull\.outputs\.found == 'true'\)\n/u);
     // On a pull request, the base and the head are the parents of the merge commit, not the old field base.sha
-    assert.match(job, /\n {6}- id: merge\n {8}if: github\.event_name == 'pull_request'\n {8}uses: \.\/\.shared-actions\/\.github\/actions\/merge-parents\n/u);
+    assert.match(job, /\n {6}- id: merge\n {8}if: inputs\.changesets && github\.event_name == 'pull_request'\n {8}uses: \.\/\.release-template\/\.github\/actions\/merge-parents\n {8}with:\n {10}path: repo\n/u);
+    assert.match(job, /\n {8}uses: \.\/\.release-template\/\.github\/actions\/changeset-check\n {8}with:\n {10}working-directory: repo\n/u);
     assert.match(job, /\n {10}base-sha: \$\{\{ needs\.pull\.outputs\.base-sha \|\| steps\.merge\.outputs\.base \}\}\n/u);
     assert.match(job, /\n {10}head-sha: \$\{\{ needs\.pull\.outputs\.head-sha \|\| steps\.merge\.outputs\.head \}\}\n/u);
     assert.match(job, /\n {10}head-ref: \$\{\{ needs\.pull\.outputs\.head-ref \|\| github\.event\.pull_request\.head\.ref \}\}\n/u);
     assert.match(job, /\n {10}labels: \$\{\{ needs\.pull\.outputs\.labels \|\| toJSON\(github\.event\.pull_request\.labels\.\*\.name\) \}\}\n/u);
-    // The action takes the values of the event by default, so a caller of the action with no inputs keeps working
+    // The action takes the workspace and the values of the event by default, so a caller of the action with no inputs keeps working
     const check = read(".github/actions/changeset-check/action.yml");
     assert.match(check, /\n  base-sha:\n(?: {4}.*\n)+? {4}default: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n/u);
+    assert.match(check, /\n  working-directory:\n(?: {4}.*\n)+? {4}default: \.\n/u);
+    assert.match(check, /\n {6}working-directory: \$\{\{ inputs\.working-directory \}\}\n/u);
     assert.match(check, /\n  labels:\n(?: {4}.*\n)+? {4}default: \$\{\{ toJSON\(github\.event\.pull_request\.labels\.\*\.name\) \}\}\n/u);
     const variables: readonly (readonly [string, string])[] = [["BASE_SHA", "base-sha"], ["HEAD_SHA", "head-sha"], ["HEAD_REF", "head-ref"], ["LABELS", "labels"]];
     for (const [name, input] of variables) {

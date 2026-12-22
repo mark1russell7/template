@@ -970,21 +970,13 @@ const SHARED_JOBS = [
 	},
 	{
 		workflow: "reusable-ci.yml",
-		job: "changesets",
-		packages: "published",
-		paths: [".changeset/**"]
-	},
-	{
-		workflow: "reusable-ci.yml",
 		job: "release-check",
 		packages: "published",
-		paths: ["scripts/release/**"]
-	},
-	{
-		workflow: "reusable-ci.yml",
-		job: "release-window",
-		packages: "none",
-		paths: [".github/workflows/**", "scripts/release/**"]
+		paths: [
+			".changeset/**",
+			".github/workflows/**",
+			"scripts/release/**"
+		]
 	}
 ];
 /**

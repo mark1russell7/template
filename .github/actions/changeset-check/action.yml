@@ -8,14 +8,17 @@ inputs:
       More globs of files that need no changeset, separated by spaces (from the root or from the package folder).
       Markdown, tests, fixtures, lockfiles, the files of .github and renovate.json are already ignored.
     default: ""
+  working-directory:
+    description: The folder of the checkout of the repository, relative to the workspace.
+    default: .
   changeset-dir:
     description: The folder of the changesets.
     default: .changeset
   base-sha:
     description: >-
       The base commit of the change. The default is the field base.sha of the event, which GitHub does not update when
-      the base branch moves, so pass the base of actions/merge-parents, as the job changesets does. On a run that
-      workflow_dispatch starts, the job changesets gives the tip of the base branch (actions/pull-of-run).
+      the base branch moves, so pass the base of actions/merge-parents, as the job release-check does. On a run that
+      workflow_dispatch starts, the job release-check gives the tip of the base branch (actions/pull-of-run).
     default: ${{ github.event.pull_request.base.sha }}
   head-sha:
     description: The head commit of the change. The default is the head of the pull request of the event.
@@ -31,6 +34,7 @@ runs:
   steps:
     - name: Changesets
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         BASE_SHA: ${{ inputs.base-sha }}
         HEAD_SHA: ${{ inputs.head-sha }}
