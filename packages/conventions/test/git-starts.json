@@ -10,6 +10,7 @@
     "src/home-shape-floor.test.ts": 50,
     "src/home-shape.test.ts": 80,
     "src/job-install.test.ts": 40,
+    "src/lock-in-gate-paths.test.ts": 50,
     "src/minimum-checks.test.ts": 60,
     "src/moved-repo-calls.test.ts": 30,
     "src/no-raw-loop.test.ts": 20,
