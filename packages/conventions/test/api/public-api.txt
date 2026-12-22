@@ -41,6 +41,7 @@ type HomeShape: build/index.d.ts#HomeShape
 type HomeState: build/index.d.ts#HomeState
 type HookOptions: build/index.d.ts#HookOptions
 IGNORE_AFTER: build/index.d.ts#IGNORE_AFTER
+type InstallFix: build/index.d.ts#InstallFix
 JOB_LIMIT_FLOOR_MINUTES: build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: build/index.d.ts#JobPeak
 KNOWN_OPTION: build/index.d.ts#KNOWN_OPTION
@@ -70,6 +71,7 @@ type OptionValue: build/index.d.ts#OptionValue
 type Options: build/index.d.ts#Options
 type Owner: build/owners.d.ts#Owner
 PAGES_WORKFLOWS: build/index.d.ts#PAGES_WORKFLOWS
+PNPM_INSTALL_COMMIT: build/index.d.ts#PNPM_INSTALL_COMMIT
 PNPM_YAML: build/index.d.ts#PNPM_YAML
 PORT_SHAPES: build/index.d.ts#PORT_SHAPES
 PRE_PUSH_HOOK: build/index.d.ts#PRE_PUSH_HOOK
@@ -358,6 +360,7 @@ typedFiles: build/index.d.ts#typedFiles
 typedScripts: build/index.d.ts#typedScripts
 unreleasedChange: build/index.d.ts#unreleasedChange
 unreleasedChangeRule: build/index.d.ts#unreleasedChangeRule
+useInstallAction: build/index.d.ts#useInstallAction
 versionTitle: build/index.d.ts#versionTitle
 withOneJob: build/index.d.ts#withOneJob
 workflowParses: build/index.d.ts#workflowParses
@@ -618,6 +621,12 @@ interface HookOptions {
 ### build/index.d.ts#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
 
+### build/index.d.ts#InstallFix
+interface InstallFix {
+  readonly text: string;
+  readonly lines: ReadonlySet<number>;
+}
+
 ### build/index.d.ts#JOB_LIMIT_FLOOR_MINUTES
 export declare const JOB_LIMIT_FLOOR_MINUTES = 10;
 
@@ -738,6 +747,9 @@ type Options = Readonly<Record<string, OptionValue>>;
 
 ### build/index.d.ts#PAGES_WORKFLOWS
 export declare const PAGES_WORKFLOWS: readonly string[];
+
+### build/index.d.ts#PNPM_INSTALL_COMMIT
+export declare const PNPM_INSTALL_COMMIT: string;
 
 ### build/index.d.ts#PNPM_YAML
 export declare const PNPM_YAML: RegExp;
@@ -1792,6 +1804,9 @@ export declare const unreleasedChange: Rule;
 
 ### build/index.d.ts#unreleasedChangeRule
 export declare function unreleasedChangeRule(lookup?: RegistryLookup): Rule;
+
+### build/index.d.ts#useInstallAction
+export declare function useInstallAction(file: string, text: string, commit?: string): InstallFix;
 
 ### build/index.d.ts#versionTitle
 export declare const versionTitle: Rule;

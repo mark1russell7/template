@@ -1,12 +1,13 @@
 // The rule pnpm-install on fixture repositories: the forms of a bare pnpm install, comments, quotes, names, the shared
 // action and its input args.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { runChecks, type RuleResult } from "./index.ts";
+import { PNPM_INSTALL_COMMIT, runChecks, runFix, useInstallAction, type RuleResult } from "./index.ts";
 import { filteredInstalls } from "./rules/filtered-install.ts";
+import { SHARED_ACTIONS } from "./rules/shared-ci.ts";
 import { bareInstalls, lostFolders } from "./rules/pnpm-install.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-pnpm-install-"));
@@ -31,7 +32,7 @@ function repository(files: Record<string, string>): string {
 }
 
 function check(root: string): RuleResult {
-  const result = runChecks({ root, only: [ID], today: "2026-12-28" }).rules[0];
+  const result = runChecks({ root, only: [ID], today: "2027-01-11" }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }
@@ -98,7 +99,7 @@ describe("the rule pnpm-install", () => {
 
   it("is a warning before its day", () => {
     const root = repository({ ".github/workflows/ci.yml": workflow("- run: pnpm install") });
-    const result = runChecks({ root, only: [ID], today: "2026-12-27" });
+    const result = runChecks({ root, only: [ID], today: "2027-01-10" });
     expect(result.failed).toBe(false);
     expect(result.rules[0]?.status).toBe("warn");
     expect(result.rules[0]?.breaks).toHaveLength(1);
@@ -144,6 +145,72 @@ describe("the rule pnpm-install", () => {
     expect(result.status).toBe("break");
     expect(result.breaks.map((each) => [each.file, each.line])).toEqual([[".github/workflows/ci.yml", 9]]);
     expect(result.breaks[0]?.message).toContain("does not take the default folder site of the job");
+  });
+});
+
+describe("the fix of the rule pnpm-install", () => {
+  const USES = `uses: mark1russell7/template/.github/actions/pnpm-install@${PNPM_INSTALL_COMMIT} # main`;
+  const fix = (...steps: string[]): string => useInstallAction("ci.yml", workflow(...steps)).text;
+
+  it("writes the action for a step with one install, and gives its words to args", () => {
+    expect(fix("- run: pnpm install --frozen-lockfile", "- run: pnpm test")).toBe(workflow(`- ${USES}`, "- run: pnpm test"));
+    expect(fix("- run: pnpm install --no-frozen-lockfile")).toBe(workflow(`- ${USES}`, "  with:", "    args: --no-frozen-lockfile"));
+    expect(fix('- run: pnpm install --frozen-lockfile --filter one --filter "@x/app..."')).toBe(
+      workflow(`- ${USES}`, "  with:", '    args: --frozen-lockfile --filter one --filter "@x/app..."'),
+    );
+  });
+
+  it("keeps the name, the condition and the limit of the step, and moves its folder to the input", () => {
+    expect(fix("- name: Install", "  if: ${{ inputs.full }}", "  working-directory: site", "  run: pnpm install --frozen-lockfile", "  timeout-minutes: 5", "- run: pnpm test")).toBe(
+      workflow("- name: Install", "  if: ${{ inputs.full }}", `  ${USES}`, "  with:", "    working-directory: site", "  timeout-minutes: 5", "- run: pnpm test"),
+    );
+    expect(fix("- run: pnpm install --frozen-lockfile", "  working-directory: site")).toBe(workflow(`- ${USES}`, "  with:", "    working-directory: site"));
+  });
+
+  it("gives the default folder of the job to the input, so the rule finds no lost folder after the fix", () => {
+    const text = ["on: push", "jobs:", "  a:", "    runs-on: ubuntu-latest", "    defaults:", "      run:", "        working-directory: app", "    steps:", "      - run: pnpm install --frozen-lockfile", ""].join("\n");
+    const after = useInstallAction("ci.yml", text).text;
+    expect(after).toContain("          working-directory: app\n");
+    expect(lostFolders("ci.yml", after)).toEqual([]);
+    expect(bareInstalls(after)).toEqual([]);
+  });
+
+  it("does not change a step that needs the shell, a person or its environment", () => {
+    for (const steps of [
+      ["- run: pnpm install"],
+      ["- run: pnpm install --frozen-lockfile && pnpm build"],
+      ['- run: pnpm install --frozen-lockfile --dir "$RUNNER_TEMP/tree"'],
+      ["- run: pnpm install --frozen-lockfile --filter ${{ matrix.package }}"],
+      ["- run: pnpm install --frozen-lockfile # the root"],
+      ["- run: pnpm install --frozen-lockfile --filter ./packages/*"],
+      ["- run: |", "    pnpm install --frozen-lockfile"],
+      ["- run: pnpm install --frozen-lockfile", "  env:", "    CI: 1"],
+      ["- run: pnpm install --frozen-lockfile", "  shell: pwsh"],
+      ["- working-directory: site", "  run: pnpm install --frozen-lockfile"],
+    ]) {
+      expect(fix(...steps), steps.join("; ")).toBe(workflow(...steps));
+    }
+  });
+
+  it("keeps the line ends of the file", () => {
+    const text = workflow("- run: pnpm install --frozen-lockfile").replaceAll("\n", "\r\n");
+    expect(useInstallAction("ci.yml", text).text).toBe(workflow(`- ${USES}`).replaceAll("\n", "\r\n"));
+  });
+
+  it("conventions fix writes the action, and leaves the install that a person must change", () => {
+    const mixed = workflow("- run: pnpm install --frozen-lockfile", "- run: cd site && pnpm install --frozen-lockfile", "- run: pnpm install --frozen-lockfile");
+    const root = repository({ ".github/workflows/ci.yml": mixed });
+    expect(check(root).breaks.map((each) => each.edits !== undefined)).toEqual([true, false, true]);
+    runFix({ root, only: [ID], today: "2027-01-11" });
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toBe(workflow(`- ${USES}`, "- run: cd site && pnpm install --frozen-lockfile", `- ${USES}`));
+    expect(check(root).breaks.map((each) => each.line)).toEqual([7]);
+  });
+
+  it("pins a commit of the template that has the action", () => {
+    expect(PNPM_INSTALL_COMMIT).toMatch(/^[0-9a-f]{40}$/);
+    expect(SHARED_ACTIONS).toContain("pnpm-install");
+    const clock = readFileSync(new URL("../../../.github/workflows/clock-forward.yml", import.meta.url), "utf8");
+    expect(clock).toMatch(/actions\/pnpm-install@[0-9a-f]{40} # main/);
   });
 });
 

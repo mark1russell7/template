@@ -186,6 +186,7 @@ export { PNPM_YAML } from "./rules/pnpm-yaml-parses.ts";
 export { PAGES_WORKFLOWS, pagesCalls, type PagesCall } from "./rules/pages-site.ts";
 export { ACTIONS_COMMIT, convertGate, prPathFilters, skippableJobs, summaryJob, summaryName, type SummaryJob, type PathFilter } from "./rules/gate-trigger.ts";
 export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from "./rules/summary-job.ts";
+export { PNPM_INSTALL_COMMIT, useInstallAction, type InstallFix } from "./rules/pnpm-install.ts";
 export { JOB_LIMIT_FLOOR_MINUTES } from "./rules/job-limit-floor.ts";
 export { PORT_SHAPES, portHits, testPortBreaks, type PortHit } from "./rules/test-ports.ts";
 export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
