@@ -69,6 +69,7 @@ export {
   pinnedGitDeps,
   pipeFails,
   jobFails,
+  jobInstall,
   jobLimitFloor,
   gateAfterCancel,
   playwrightInstall,

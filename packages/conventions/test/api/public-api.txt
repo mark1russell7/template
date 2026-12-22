@@ -225,6 +225,7 @@ isServerPackage: .#isServerPackage
 isSourcePath: .#isSourcePath
 isWorkspaceFolder: .#isWorkspaceFolder
 jobFails: .#jobFails
+jobInstall: .#jobInstall
 jobLimitFloor: .#jobLimitFloor
 keyLine: .#keyLine
 libraryMutated: .#libraryMutated
@@ -1562,6 +1563,9 @@ declare function isWorkspaceFolder(folder: string, globs: readonly string[]): bo
 
 ### .#jobFails
 export declare const jobFails: Rule;
+
+### .#jobInstall
+export declare const jobInstall: Rule;
 
 ### .#jobLimitFloor
 export declare const jobLimitFloor: Rule;

@@ -7,6 +7,7 @@
     "src/generated-files.test.ts": 50,
     "src/home-shape-floor.test.ts": 60,
     "src/home-shape.test.ts": 110,
+    "src/job-install.test.ts": 40,
     "src/minimum-checks.test.ts": 60,
     "src/moved-repo-calls.test.ts": 30,
     "src/no-raw-loop.test.ts": 20,
