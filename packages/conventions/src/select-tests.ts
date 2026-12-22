@@ -140,6 +140,15 @@ export interface TestChoice {
 export interface TestChange {
   readonly path: string;
   readonly status: string;
+  /** The changed file that the record names for the tests of this change. The default is `path`. */
+  readonly via?: string;
+}
+
+/** A package whose resolved dependencies changed, and the changed file that shows it. */
+export interface BumpedPackage {
+  readonly folder: string;
+  readonly deps: readonly string[];
+  readonly via: string;
 }
 
 /** A package of the workspace: its folder from the repository root, and its name. */
@@ -157,6 +166,13 @@ export interface TestSelectInput {
   readonly texts: ReadonlyMap<string, string>;
   readonly packages: readonly TestPackage[];
   readonly rules: TestRules;
+  /**
+   * The changed files whose effect the caller knows: the lockfile, a manifest with new versions, and a workflow of another
+   * run. Such a file selects only the tests that read it.
+   */
+  readonly data?: readonly string[];
+  /** The packages whose resolved dependencies changed. Each test of such a package runs, and each test that loads a file with a changed dependency. */
+  readonly bumped?: readonly BumpedPackage[];
 }
 
 /** The names of a file in the text of a reader. A file `a.ts` is also `a.js`: the import of TypeScript source names it so. */
@@ -588,6 +604,12 @@ export function addressReaders(address: string, refs: References): Set<string> {
   return out;
 }
 
+/** This function tells if a code text names a dependency: `dep` or `dep/entry` as a literal. */
+function namesDependency(text: string, deps: readonly string[]): boolean {
+  if (!deps.some((dep) => text.includes(dep))) return false;
+  return literalsIn(text).some((literal) => deps.some((dep) => literal === dep || literal.startsWith(`${dep}/`)));
+}
+
 /** This function gives a test of a path from globs. */
 export function globTest(globs: readonly string[]): (path: string) => boolean {
   const patterns = globs.map((glob) => globToRegExp(glob));
@@ -605,9 +627,10 @@ export function selectTests(input: TestSelectInput): TestChoice {
   const isConfig = globTest(TEST_GLOBAL_FILES);
   const count = input.paths.filter(isTest).length;
   const everything = (because: TestCause): TestChoice => ({ everything: true, because, count, selected: [] });
-  const global = input.changes.filter((change) => isGlobal(change.path)).map((change) => change.path);
+  const data = new Set(input.data ?? []);
+  const global = input.changes.filter((change) => isGlobal(change.path) && !data.has(change.path)).map((change) => change.path);
   if (global.length > 0) return everything({ kind: "global", files: global });
-  const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path)).map((change) => change.path);
+  const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path)).map((change) => change.path);
   if (notCode.length > 0) return everything({ kind: "not-code", files: notCode });
   const refs = buildReferences(input, isInert, isConfig);
   const routes = parseRoutes(input.rules.routes ?? []);
@@ -615,8 +638,19 @@ export function selectTests(input: TestSelectInput): TestChoice {
   const select = (path: string, via: string): void => {
     if (!selected.has(path)) selected.set(path, via);
   };
-  for (const change of [...input.changes].sort((a, b) => byCode(a.path, b.path))) {
-    if (isTest(change.path) && change.status !== "D") select(change.path, change.path);
+  // A new version of a dependency changes each file that loads it, as a change of the file does.
+  const bumps: TestChange[] = [];
+  const packageFolders = input.packages.map((pkg) => pkg.folder);
+  for (const { folder, deps, via } of input.bumped ?? []) {
+    for (const path of input.paths) {
+      if (packageFolderOf(path, packageFolders) !== folder) continue;
+      if (isTest(path)) select(path, via);
+      else if (CODE_FILE.test(path) && !isConfig(path) && namesDependency(input.texts.get(path) ?? "", deps)) bumps.push({ path, status: "M", via });
+    }
+  }
+  for (const change of [...input.changes, ...bumps].sort((a, b) => byCode(a.path, b.path))) {
+    const via = change.via ?? change.path;
+    if (isTest(change.path) && change.status !== "D") select(change.path, via);
     // A node that the change reaches: as code (its code changes) or as data (its output on the tree changes).
     const reached = new Map<string, "code" | "data">([[change.path, "code"]]);
     const queue: { readonly path: string; readonly data: boolean }[] = [{ path: change.path, data: !CODE_FILE.test(change.path) }];
@@ -643,23 +677,23 @@ export function selectTests(input: TestSelectInput): TestChoice {
         // A page with a route loads the changed code in a browser. Its text does not change. A test that names its address
         // or its path, or walks its folder, loads it. Other code that names it is a data node.
         for (const reader of [...loaders, ...walkers, ...addressReaders(address, refs)].sort(byCode)) {
-          if (isTest(reader)) select(reader, change.path);
+          if (isTest(reader)) select(reader, via);
           else if (CODE_FILE.test(reader) && !isConfig(reader)) reach(reader, true, node.path);
         }
         continue;
       }
       if (node.data && node.path !== change.path) {
         // The output of a data node changes, not its code. Only a test that loads it runs it on the tree.
-        for (const reader of loaders) if (isTest(reader)) select(reader, change.path);
+        for (const reader of loaders) if (isTest(reader)) select(reader, via);
         continue;
       }
       for (const reader of [...walkers].sort(byCode)) {
-        if (isTest(reader)) select(reader, change.path);
+        if (isTest(reader)) select(reader, via);
         else if (CODE_FILE.test(reader)) reach(reader, true, node.path);
       }
       for (const reader of [...loaders].sort(byCode)) {
         if (isTest(reader)) {
-          select(reader, change.path);
+          select(reader, via);
           reach(reader, false, node.path);
           continue;
         }
@@ -669,6 +703,11 @@ export function selectTests(input: TestSelectInput): TestChoice {
           // the folder of the test still selects its own tests.
           if (isTest(node.path)) continue;
           reach(reader, node.data, node.path);
+          continue;
+        }
+        // A script of an unknown kind reads the lockfile or a manifest: a test that runs the script reads it too.
+        if (data.has(node.path) && !code && !DATA_FILE.test(reader) && !PAGE_FILE.test(reader)) {
+          reach(reader, true, node.path);
           continue;
         }
         // A test file is a leaf: the runner finds it by a glob. A config that names it does not load it for another test.

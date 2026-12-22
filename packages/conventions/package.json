@@ -89,6 +89,7 @@
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/rigor-generators": "^0.2.0",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@mark1russell7/site-pages": "workspace:*",
     "@types/node": "^26.6.4",

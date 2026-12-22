@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsdown";
 
 // The bundles of the shared actions in .github/actions/bundles: one file for each entry, with each dependency in it, so that
@@ -26,11 +27,14 @@ const bundle = (name: string, entry: string, packages: string[], from = "convent
     deps: { alwaysBundle: packages.map((name) => new RegExp(`^${name}(?:/|$)`)), onlyBundle: packages },
     // No comment with the path of each module: the path names the store folder of pnpm, which a bump of a peer changes
     inputOptions: { experimental: { attachDebugInfo: "none" } },
+    // The ES modules of yaml, which its exports give to a browser only. The CommonJS build for Node.js brings a require function.
+    alias: { yaml: fileURLToPath(new URL("node_modules/yaml/browser/index.js", import.meta.url)) },
     banner: { js: `// The bundle of ${entry} of @mark1russell7/${from}. Do not edit: pnpm build:actions writes it.` },
   });
 
 export default [
-  bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files"]),
+  // A warning of the library yaml goes to the warnings of Node.js, not to the console
+  bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files", "yaml"], "conventions", { "console.warn": "process.emitWarning" }),
   bundle("private-names", "src/private-names-main.ts", []),
   // The bin site-pages. The bundle has the text of scroll-cue.css, because its folder has no styles.
   bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/text"], "site-pages", {

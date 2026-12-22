@@ -561,7 +561,10 @@ The selector reads the change of a pull request and the workspace. It tells whic
 - In the job `checks`, the first job of the matrix of a pull request starts the action `select`. The step comes after the deepen step and before the install.
 - The action runs the bundle `.github/actions/bundles/select.mjs`. The bundle has each dependency in it and imports only modules of Node.js. Thus the step needs no install and runs no code of the repository.
 - The change is the diff from the merge base to the head. A changed package selects itself and each package that depends on it, in each dependency field.
-- The rules fail open. A global file selects everything: the lockfile, the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow or a local action. A new or removed `package.json` also selects everything.
+- The rules fail open. A global file selects everything: the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow of the run or a local action that the run uses. A new or removed `package.json` also selects everything.
+- A change of the lockfile selects only the packages whose resolved dependencies changed, at each depth (`src/select-lockfile.ts`). A manifest that changes only in versions has its effect in the lockfile.
+- A root dependency selects everything, but a known tool of the checks (`TOOL_JOBS`, for example `oxlint`) selects only its jobs. A setting of the lockfile, or a new version of pnpm in it, also selects everything.
+- A workflow that this run does not load selects only the job `checks` and the jobs that read its path. The config of a root lint selects only the job `checks`.
 - A file outside the folder of the workspace selects everything. When the selector cannot read the change, the record is "no read", not a smaller selection.
 - For each job, the record gives the choice and its cause (`because`). The cause is a global file, a file that the selector cannot place, the packages, the paths or none.
 - The record has the format `selection/1`, the commit of the shared actions (`ref`) and the time of the step (`durationMs`). The artifact `selection` keeps it for 14 days.
@@ -587,6 +590,7 @@ With the input `selection-tests`, the selector also tells which test files the c
 - A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
+- A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
 - The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
 
