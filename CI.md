@@ -183,7 +183,7 @@ On a pull request, the job `release-check` starts the release build on the commi
 - The job uses the dependency cache of the job `checks`. The install still uses the lockfile only.
 - A repository with its own `build` or `node-version` in its `release.yml` gives the same values in `release-build` and `release-node-version`.
 
-The job is in `reusable-ci.yml`, so `CI OK` covers it. A repository needs no change other than the usual move of its pin.
+The job is in `reusable-ci.yml`, so `CI OK` covers it. A repository needs no change other than the usual move of its pin. The rule `release-check-in-ci` of `@mark1russell7/conventions` finds a public repository that publishes a package with no such check.
 
 ### The check of the ruleset
 
