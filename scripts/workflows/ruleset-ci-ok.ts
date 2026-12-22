@@ -67,12 +67,12 @@ export const SUMMARY: RegExp = /^[A-Z][A-Za-z0-9]*( [A-Za-z0-9]+)* OK$/;
 export const ACTIONS_APP = 15368;
 // The summary checks that a ruleset does not require, for each repository, with the reason. A speed gate can read red
 // from the noise of a shared runner. Thus a required speed gate can block a pull request with no fault in its code.
+// A bench that fails only when it cannot end is not a speed gate, so the ruleset can require it.
 // The check names each one in its report, so a person sees it. A pull request adds a line here, with its reason.
 export const OPTIONAL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "mark1russell7/algebra": { "Bench integer OK": "a speed gate" },
   "mark1russell7/client": { "MongoDB speed OK": "a speed gate" },
   "mark1russell7/otel-ts": { "Measure CPU OK": "a speed gate", "Measure profiles OK": "a size reading, not a gate" },
-  "mark1russell7/sqlite": { "Compare OK": "a timed comparison of stores" },
 };
 // The workflows of the template that need a setting of the repository: CI needs a ruleset, Pages needs a Pages source.
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
