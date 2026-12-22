@@ -10,7 +10,7 @@ import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/pu
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
 import { authorOf, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
-import { minuteField } from "./rules/runner-budget.ts";
+import { matrixLimit, minuteField } from "./rules/runner-budget.ts";
 import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
@@ -904,14 +904,32 @@ describe("runner-budget", () => {
     ];
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": scan.join("\n") });
     stageAll(root);
-    expect(show(root)).toEqual([
-      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel.",
+    const { breaks } = rule(root, "runner-budget", { env });
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
+      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel, and the most is 3.",
       ".github/workflows/scan.yml:12: .github/workflows/scan.yml: a matrix has max-parallel 8, and the most is 3.",
       ".github/workflows/scan.yml:6: .github/workflows/scan.yml: the job a has no concurrency group, and the workflow has none.",
       ".github/workflows/scan.yml:11: .github/workflows/scan.yml: the job b has no concurrency group, and the workflow has none.",
       `.github/workflows/scan.yml:3: .github/workflows/scan.yml: the schedule "${String(other)} 5 * * 1" starts at minute ${String(other)}, and the minute of this repository and file is ${String(minute)}.`,
     ]);
-    expect(rule(root, "runner-budget", { env }).breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+    expect(breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+  });
+
+  it("gives each owner a limit from its runners, and at least 3", () => {
+    expect([matrixLimit("mark1russell7/a", 0.15), matrixLimit("Metrograph-Labs/a", 0.15)]).toEqual([6, 9]);
+    expect([matrixLimit("mark1russell7/a", 0.01), matrixLimit("o/a", 0.15), matrixLimit(undefined, 0.15)]).toEqual([3, 3, 3]);
+  });
+
+  it("takes the limit of a matrix from the owner of the repository, and a fixed maxParallel goes first", () => {
+    const matrix = (most: number): string => `on: push\nconcurrency: a\njobs:\n  a:\n    strategy:\n      max-parallel: ${String(most)}\n      matrix:\n        node: [24, 26]\n    runs-on: ubuntu-latest\n`;
+    const files = Object.fromEntries([6, 7, 9, 10].map((most) => [`.github/workflows/m${String(most)}.yml`, matrix(most)]));
+    const breaks = (root: string, owner: string): string[] => rule(root, "runner-budget", { env: { GITHUB_REPOSITORY: `${owner}/one` } }).breaks.map((item) => item.message.replace(/^.*a matrix has /, "")).sort();
+    const root = fixture({ "package.json": { name: "one" }, ...files });
+    stageAll(root);
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 6.", "max-parallel 7, and the most is 6.", "max-parallel 9, and the most is 6."]);
+    expect(breaks(root, "metrograph-labs")).toEqual(["max-parallel 10, and the most is 9."]);
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "runner-budget": { maxParallel: 9, reason: "a test" } } } }));
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 9."]);
   });
 
   it("lets a schedule start more than once in each hour, at equal steps from the minute", () => {
