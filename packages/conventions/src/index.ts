@@ -61,6 +61,7 @@ export {
   noLocalPaths,
   noRawLoop,
   packNoBuildinfo,
+  packSourceMaps,
   pagesAfterRelease,
   pagesSite,
   gitPinOnNpm,

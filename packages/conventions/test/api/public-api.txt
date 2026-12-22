@@ -250,6 +250,7 @@ otelRegistrations: build/index.d.ts#otelRegistrations
 ownerOf: build/owners.d.ts#ownerOf
 ownersOf: build/owners.d.ts#ownersOf
 packNoBuildinfo: build/index.d.ts#packNoBuildinfo
+packSourceMaps: build/index.d.ts#packSourceMaps
 packageFolders: build/workspace.chunk.d.ts#packageFolders
 packageKey: build/index.d.ts#packageKey
 pagesAfterRelease: build/index.d.ts#pagesAfterRelease
@@ -1477,6 +1478,9 @@ export declare function otelRegistrations(text: string): {
 
 ### build/index.d.ts#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
+
+### build/index.d.ts#packSourceMaps
+export declare const packSourceMaps: Rule;
 
 ### build/index.d.ts#packageKey
 export declare function packageKey(info: PackageInfo): string;
