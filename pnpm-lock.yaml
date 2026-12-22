@@ -400,6 +400,9 @@ importers:
       acorn:
         specifier: ^8.19.0
         version: 8.19.2
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
       yaml:
         specifier: ^2.9.1
         version: 2.9.1

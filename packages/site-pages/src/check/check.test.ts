@@ -806,7 +806,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   }, 120_000);
 
   it("uses a tolerance of 1 px", async () => {
-    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"] }));
+    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"], wideFont: "off" }));
     expect(result.views[0]?.problems.join("\n")).toContain("a box cuts text at 360 px: span#text in div#box");
     expect(result.views[1]?.problems).toEqual([]);
   }, 120_000);

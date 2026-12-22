@@ -149,6 +149,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     packages: readonly string[],
     fakeNpm: readonly string[] = [],
     needs?: readonly string[],
+    newPackages: "error" | "warning" = "error",
   ): { status: number | null; log: string; npm: string[]; output: string; summary: string; looks: number } => {
     const folder = mkdtempSync(join(tmpdir(), "npm-publish-step-"));
     try {
@@ -156,6 +157,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
       const store = join(folder, "registry");
       const work = join(folder, "work");
       for (const path of [bin, store, join(work, "release")]) mkdirSync(path, { recursive: true });
+      // A null packument is a package that npm does not have: its look gives 404.
       for (const [name, packument] of Object.entries(registry)) writeFileSync(join(store, `${name.replace("/", "__")}.json`), JSON.stringify(packument));
       writeFileSync(join(work, "release", "packages.txt"), `${packages.join("\n")}\n`);
       if (needs !== undefined) writeFileSync(join(work, "release", "needs.txt"), `${needs.join("\n")}\n`);
@@ -167,7 +169,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
           'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'name="${url#https://registry.npmjs.org/}"; name="${name%%[?]*}"; name="${name//%2f/__}"',
           'echo "$name" >> "$CURL_LOG"',
-          'if [ -f "$FAKE_REGISTRY/$name.json" ]; then cp "$FAKE_REGISTRY/$name.json" "$out"; printf 200; else printf 500; fi',
+          'if grep -qsx null "$FAKE_REGISTRY/$name.json"; then printf 404; elif [ -f "$FAKE_REGISTRY/$name.json" ]; then cp "$FAKE_REGISTRY/$name.json" "$out"; printf 200; else printf 500; fi',
           "",
         ].join("\n"),
       );
@@ -183,7 +185,7 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
         env: {
           PATH: [bin, dirname(process.execPath), process.env["PATH"] ?? ""].join(delimiter),
           DRY_RUN: "false",
-          NEW_PACKAGES: "error",
+          NEW_PACKAGES: newPackages,
           ACTION_PATH: join(import.meta.dirname, "npm-publish"),
           FAKE_REGISTRY: store,
           NPM_LOG: files.npm,
@@ -319,5 +321,32 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     const none = publish(before, ["a 0.1.1 a-0.1.1.tgz", "b 0.2.0 b-0.2.0.tgz"]);
     assert.equal(none.status, 0, none.log);
     assert.equal(none.looks, 2, none.log);
+  });
+
+  // a is new. b needs a, c needs only b, and d needs nothing. e needs a too, but its version is on npm already.
+  const withNew = { ...before, a: null, c: before.b, d: before.b, e: { "dist-tags": { latest: "0.2.0" }, versions: { "0.2.0": {} } } };
+  const tarballs = ["a 0.1.0 a.tgz", "b 0.2.0 b.tgz", "c 0.2.0 c.tgz", "d 0.2.0 d.tgz", "e 0.2.0 e.tgz"];
+  const needs = ["b a", "c b", "e a"];
+
+  it("skips each dependent of a new package, also through another package, and publishes the rest", () => {
+    for (const mode of ["warning", "error"] as const) {
+      const result = publish(withNew, tarballs, [], needs, mode);
+      assert.equal(result.status, mode === "warning" ? 0 : 1, result.log);
+      assert.deepEqual(result.npm.map((line) => line.split(" ")[1]), ["./release/d.tgz"], mode);
+      assert.equal(result.output, "published=d@0.2.0\n");
+      assert.match(result.log, new RegExp(`::${mode}::These packages are not on npm.*: a\\. `, "u"));
+      assert.match(result.log, /::warning::This run does not publish b 0\.2\.0, because npm cannot install it: a is not on npm\./u);
+      assert.match(result.log, /::warning::This run does not publish c 0\.2\.0, because npm cannot install it: b is not on npm\./u);
+      assert.equal(result.summary, "### Versions that wait for a new package\n\n- `b@0.2.0`: needs a\n- `c@0.2.0`: needs b\n");
+      // 6 looks for the new package, then one look for each other package.
+      assert.equal(result.looks, 10, result.log);
+    }
+  });
+
+  it("publishes the packages beside a new package when no package needs it, with no summary", () => {
+    const result = publish(withNew, tarballs, [], ["c b"], "warning");
+    assert.equal(result.status, 0, result.log);
+    assert.equal(result.output, "published=b@0.2.0 c@0.2.0 d@0.2.0\n");
+    assert.equal(result.summary, "");
   });
 });

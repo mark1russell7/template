@@ -8,8 +8,6 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   type Api,
-  type ApiResponse,
-  type Fetch,
   type Outcome,
   type PullRun,
   type PullState,
@@ -30,6 +28,7 @@ import {
   requiredChecks,
   summaryText,
 } from "./queue.ts";
+import type { ApiResponse, Fetch } from "./rest.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repo = "owner/repo";

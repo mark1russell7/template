@@ -22,6 +22,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { escapeMarkdown, escapeWorkflowData } from "@mark1russell7/text";
+import { type ApiResponse, type Fetch, githubCall, messageOf, readPages } from "./rest.ts";
 
 /** The merge state of a pull request whose branch does not have the newest commit of the base branch. */
 export const BEHIND = "BEHIND";
@@ -132,13 +133,6 @@ export function plan(pulls: readonly PullState[]): Action[] {
     });
 }
 
-/** An answer of the REST API. */
-export interface ApiResponse {
-  readonly status: number;
-  /** The parsed JSON body, or null when the body is empty or not JSON. */
-  readonly body: unknown;
-}
-
 /** The calls of the GitHub API that the queue makes. The tests give a fake. */
 export interface Api {
   rest(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<ApiResponse>;
@@ -146,33 +140,13 @@ export interface Api {
   graphql(query: string, variables: Readonly<Record<string, unknown>>): Promise<unknown>;
 }
 
-/** A function with the shape of `fetch`, for the tests. */
-export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text(): Promise<string> }>;
-
-/** This function gives the message of an answer of the API, for the summary. */
-export function messageOf(response: ApiResponse): string {
-  const message = (response.body as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? `HTTP ${String(response.status)}: ${message}` : `HTTP ${String(response.status)}`;
-}
-
 /** This function gives the API of GitHub with a token, on a fetch. */
 export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly graphql: string; readonly token: string }): Api {
-  const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${input.token}`, "x-github-api-version": "2022-11-28", "content-type": "application/json" };
-  const call = async (method: string, url: string, body?: unknown): Promise<ApiResponse> => {
-    const response = await fetcher(url, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
-    const text = await response.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text === "" ? null : (JSON.parse(text) as unknown);
-    } catch {
-      parsed = null;
-    }
-    return { status: response.status, body: parsed };
-  };
+  const call = githubCall(fetcher, input.token);
   return {
-    rest: (method, path, body) => call(method, `${input.api}/${path}`, body),
+    rest: (method, path, body) => call(method, `${input.api}/${path}`, { body }),
     async graphql(query, variables) {
-      const response = await call("POST", input.graphql, { query, variables });
+      const response = await call("POST", input.graphql, { body: { query, variables } });
       const answer = response.body as { data?: unknown; errors?: readonly { message?: unknown }[] } | null;
       if (response.status !== 200) throw new Error(`the GraphQL API gave ${messageOf(response)}`);
       if (answer?.errors !== undefined && answer.errors.length > 0) throw new Error(`the GraphQL API gave errors: ${answer.errors.map((error) => String(error.message)).join("; ")}`);
@@ -262,14 +236,14 @@ export async function readSettledPulls(api: Api, repository: string, base: strin
 
 /** This function reads the rules that apply to a branch, page by page. */
 export async function readRules(api: Api, repository: string, branch: string): Promise<unknown[]> {
-  const rules: unknown[] = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const items = await read(api, `repos/${repository}/rules/branches/${encodeURIComponent(branch)}?per_page=100&page=${String(page)}`);
-    if (!Array.isArray(items)) throw new Error(`the rules of ${branch} are not a list`);
-    rules.push(...(items as unknown[]));
-    if (items.length < 100) return rules;
-  }
-  throw new Error(`the branch ${branch} has more than 2000 rules`);
+  return readPages((path) => read(api, path), `repos/${repository}/rules/branches/${encodeURIComponent(branch)}`, {
+    items: (body) => {
+      if (!Array.isArray(body)) throw new Error(`the rules of ${branch} are not a list`);
+      return body as unknown[];
+    },
+    pages: 20,
+    tooLong: `the branch ${branch} has more than 2000 rules`,
+  });
 }
 
 interface RunNode {
@@ -287,30 +261,28 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 /** This function reads the workflow runs of the event pull_request on a commit, page by page. A failed read throws. */
 export async function readPullRuns(api: Api, repository: string, sha: string): Promise<PullRun[]> {
-  const runs: PullRun[] = [];
-  for (let pageNumber = 1; pageNumber <= 10; pageNumber += 1) {
-    const body = (await read(api, `repos/${repository}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100&page=${String(pageNumber)}`)) as {
-      total_count?: number;
-      workflow_runs?: readonly RunNode[];
-    };
-    const list = body.workflow_runs ?? [];
-    for (const run of list) {
-      if (typeof run.id !== "number") continue;
-      runs.push({
-        id: run.id,
-        // A path can end with the ref of a called file, for example ".github/workflows/ci.yml@refs/heads/main"
-        path: text(run.path).replace(/@.*$/, ""),
-        headSha: text(run.head_sha),
-        headRepository: text(run.head_repository?.full_name),
-        event: text(run.event),
-        status: text(run.status),
-        conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
-        actor: text(run.actor?.login),
-      });
-    }
-    if (list.length < 100 || pageNumber * 100 >= (body.total_count ?? 0)) return runs;
-  }
-  throw new Error(`the commit ${short(sha)} has more than 1000 workflow runs`);
+  const nodes = await readPages((path) => read(api, path), `repos/${repository}/actions/runs?head_sha=${sha}&event=pull_request`, {
+    items: (body) => (body as { workflow_runs?: readonly RunNode[] } | null)?.workflow_runs ?? [],
+    pages: 10,
+    tooLong: `the commit ${short(sha)} has more than 1000 workflow runs`,
+  });
+  return nodes.flatMap((run) =>
+    typeof run.id !== "number"
+      ? []
+      : [
+          {
+            id: run.id,
+            // A path can end with the ref of a called file, for example ".github/workflows/ci.yml@refs/heads/main"
+            path: text(run.path).replace(/@.*$/, ""),
+            headSha: text(run.head_sha),
+            headRepository: text(run.head_repository?.full_name),
+            event: text(run.event),
+            status: text(run.status),
+            conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+            actor: text(run.actor?.login),
+          },
+        ],
+  );
 }
 
 /** The result of the queue for one queued pull request. */

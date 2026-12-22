@@ -954,7 +954,7 @@ Most repositories need no inputs. A repository with more release steps uses thes
 | `reusable-release-build.yml` | `node-version-file` | (empty) | A file with the Node.js version, for example `.nvmrc`. It replaces `node-version`. |
 | `reusable-release-build.yml` | `build` | (empty) | The build command. Empty starts the root `build` script, or else the `build` script of each published package and its dependencies. |
 | `reusable-release-build.yml` | `after-pack` | (empty) | A command after `pack.ts` and `tags.ts`, before the upload of the artifacts. |
-| `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. |
+| `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. With each value, the step also skips the dependents of that package. |
 | `npm-publish` | `node-version` | `26` | The Node.js version of npm. |
 | `reusable-release-tag.yml` | `published` | (empty) | The versions that the job `publish` published. |
 
@@ -1439,6 +1439,8 @@ Some workflow scripts import a package of the template, for example `@mark1russe
 - Thus the job puts the two packages in a temporary folder, and `next/node_modules` is a link to it. The script and `packages/conventions` both find them there.
 - A test of `scripts/workflows/locked-version.test.ts` fails when a workflow or an action installs a package of the lockfile at a version in its text.
 - The script imports only Node.js modules, because it starts before the install.
+
+The scripts read the GitHub REST API through one reader, `scripts/workflows/rest.ts`. It imports nothing, so it also starts from a sparse checkout with no install. It gives a 404 as no value, a time limit for each call, and the pages of a list. A script with an install uses `restReader` of `scripts/lib/gh.ts`, which adds the token and the retry.
 
 ## The template and new repositories
 
