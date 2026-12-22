@@ -41,6 +41,7 @@ type HomeShape: .#HomeShape
 type HomeState: .#HomeState
 type HookOptions: .#HookOptions
 IGNORE_AFTER: .#IGNORE_AFTER
+type InstallFix: .#InstallFix
 JOB_LIMIT_FLOOR_MINUTES: .#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: .#JobPeak
 KNOWN_OPTION: .#KNOWN_OPTION
@@ -70,6 +71,7 @@ type OptionValue: .#OptionValue
 type Options: .#Options
 type Owner: .#Owner
 PAGES_WORKFLOWS: .#PAGES_WORKFLOWS
+PNPM_INSTALL_COMMIT: .#PNPM_INSTALL_COMMIT
 PNPM_YAML: .#PNPM_YAML
 PORT_SHAPES: .#PORT_SHAPES
 PRE_PUSH_HOOK: .#PRE_PUSH_HOOK
@@ -365,6 +367,7 @@ typedFiles: .#typedFiles
 typedScripts: .#typedScripts
 unreleasedChange: .#unreleasedChange
 unreleasedChangeRule: .#unreleasedChangeRule
+useInstallAction: .#useInstallAction
 versionTitle: .#versionTitle
 withOneJob: .#withOneJob
 workflowParses: .#workflowParses
@@ -414,6 +417,75 @@ missingPermissions: ./permissions#missingPermissions
 templateCalls: ./permissions#templateCalls
 walkGaps: ./permissions#walkGaps
 workflowGaps: ./permissions#workflowGaps
+
+## ./select (build/select.d.ts): names
+
+AffectedPackage: ./select#AffectedPackage
+Barrel: ./select#Barrel
+CODE_FILE: ./select#CODE_FILE
+ChangedFile: ./select#ChangedFile
+DATA_FILE: ./select#DATA_FILE
+DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
+DEFAULT_TEST_GLOBS: ./select#DEFAULT_TEST_GLOBS
+FileReason: ./select#FileReason
+GLOBAL_FILES: ./select#GLOBAL_FILES
+GitSelectInput: ./select#GitSelectInput
+GlobalRule: ./select#GlobalRule
+JobChoice: ./select#JobChoice
+JobRule: ./select#JobRule
+PACKAGE_ENTRY_FIELDS: ./select#PACKAGE_ENTRY_FIELDS
+PACKAGE_LOAD_FIELDS: ./select#PACKAGE_LOAD_FIELDS
+PAGE_FILE: ./select#PAGE_FILE
+PackageScriptRule: ./select#PackageScriptRule
+PageRoute: ./select#PageRoute
+REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
+Readers: ./select#Readers
+References: ./select#References
+SELECTION_FORMAT: ./select#SELECTION_FORMAT
+SHARED_JOBS: ./select#SHARED_JOBS
+SPAWNS: ./select#SPAWNS
+ScriptChoice: ./select#ScriptChoice
+ScriptRule: ./select#ScriptRule
+SelectInput: ./select#SelectInput
+SelectScriptsInput: ./select#SelectScriptsInput
+SelectedTest: ./select#SelectedTest
+Selection: ./select#Selection
+SelectionCause: ./select#SelectionCause
+SelectionNoRead: ./select#SelectionNoRead
+SelectionRecord: ./select#SelectionRecord
+TEST_GLOBAL_FILES: ./select#TEST_GLOBAL_FILES
+TestCause: ./select#TestCause
+TestChange: ./select#TestChange
+TestChoice: ./select#TestChoice
+TestPackage: ./select#TestPackage
+TestRules: ./select#TestRules
+TestSelectInput: ./select#TestSelectInput
+WALKS: ./select#WALKS
+WorkspacePackage: ./select#WorkspacePackage
+addressReaders: ./select#addressReaders
+affectedPackages: ./select#affectedPackages
+barrelOf: ./select#barrelOf
+buildReferences: ./select#buildReferences
+globTest: ./select#globTest
+literalsIn: ./select#literalsIn
+namedImports: ./select#namedImports
+namesIn: ./select#namesIn
+namesOf: ./select#namesOf
+packageEntries: ./select#packageEntries
+packageLoads: ./select#packageLoads
+packageOf: ./select#packageOf
+pageAddress: ./select#pageAddress
+pageLoads: ./select#pageLoads
+parseRoutes: ./select#parseRoutes
+readWorkspace: ./select#readWorkspace
+readersOf: ./select#readersOf
+runSelect: ./select#runSelect
+select: ./select#select
+selectFromGit: ./select#selectFromGit
+selectScripts: ./select#selectScripts
+selectTests: ./select#selectTests
+selectionSummary: ./select#selectionSummary
+testSummary: ./select#testSummary
 
 ## bin: 1 commands
 
@@ -625,6 +697,12 @@ interface HookOptions {
 ### .#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
 
+### .#InstallFix
+interface InstallFix {
+  readonly text: string;
+  readonly lines: ReadonlySet<number>;
+}
+
 ### .#JOB_LIMIT_FLOOR_MINUTES
 export declare const JOB_LIMIT_FLOOR_MINUTES = 10;
 
@@ -758,6 +836,9 @@ export interface Owner {
 ### .#PAGES_WORKFLOWS
 export declare const PAGES_WORKFLOWS: readonly string[];
 
+### .#PNPM_INSTALL_COMMIT
+export declare const PNPM_INSTALL_COMMIT: string;
+
 ### .#PNPM_YAML
 export declare const PNPM_YAML: RegExp;
 
@@ -881,6 +962,7 @@ interface PrePushArgs {
   readonly url?: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
 }
 
 ### .#PrePushOptions
@@ -890,6 +972,7 @@ interface PrePushOptions {
   readonly input: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly root: string;
   readonly git: (args: readonly string[]) => string | undefined;
@@ -1868,6 +1951,9 @@ export declare const unreleasedChange: Rule;
 ### .#unreleasedChangeRule
 export declare function unreleasedChangeRule(lookup?: RegistryLookup): Rule;
 
+### .#useInstallAction
+export declare function useInstallAction(file: string, text: string, commit?: string): InstallFix;
+
 ### .#versionTitle
 export declare const versionTitle: Rule;
 
@@ -1980,6 +2066,369 @@ export declare function walkGaps(calls: readonly (TemplateCall & {
 
 ### ./permissions#workflowGaps
 export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
+
+### ./select#AffectedPackage
+export interface AffectedPackage {
+  readonly id: string;
+  readonly via: string;
+}
+
+### ./select#Barrel
+export interface Barrel {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly all: readonly string[];
+  readonly local: ReadonlySet<string>;
+}
+
+### ./select#CODE_FILE
+export declare const CODE_FILE: RegExp;
+
+### ./select#ChangedFile
+export interface ChangedFile {
+  readonly path: string;
+  readonly status: string;
+}
+
+### ./select#DATA_FILE
+export declare const DATA_FILE: RegExp;
+
+### ./select#DEFAULT_INERT_GLOBS
+export declare const DEFAULT_INERT_GLOBS: readonly string[];
+
+### ./select#DEFAULT_TEST_GLOBS
+export declare const DEFAULT_TEST_GLOBS: readonly string[];
+
+### ./select#FileReason
+export interface FileReason {
+  readonly path: string;
+  readonly reason: string;
+}
+
+### ./select#GLOBAL_FILES
+export declare const GLOBAL_FILES: readonly GlobalRule[];
+
+### ./select#GitSelectInput
+export interface GitSelectInput {
+  readonly cwd: string;
+  readonly base: string;
+  readonly head: string;
+  readonly root: string;
+  readonly global?: readonly string[];
+  readonly tests?: TestRules;
+}
+
+### ./select#GlobalRule
+export interface GlobalRule {
+  readonly glob: string;
+  readonly reason: string;
+}
+
+### ./select#JobChoice
+export interface JobChoice {
+  readonly workflow: string;
+  readonly job: string;
+  readonly run: boolean;
+  readonly because: SelectionCause;
+  readonly packages: readonly string[];
+}
+
+### ./select#JobRule
+export interface JobRule {
+  readonly workflow: string;
+  readonly job: string;
+  readonly packages: "all" | "published" | "none";
+  readonly paths: readonly string[];
+}
+
+### ./select#PACKAGE_ENTRY_FIELDS
+export declare const PACKAGE_ENTRY_FIELDS: readonly string[];
+
+### ./select#PACKAGE_LOAD_FIELDS
+export declare const PACKAGE_LOAD_FIELDS: readonly string[];
+
+### ./select#PAGE_FILE
+export declare const PAGE_FILE: RegExp;
+
+### ./select#PackageScriptRule
+export interface PackageScriptRule {
+  readonly name: string;
+  readonly paths: readonly string[];
+  readonly reads?: Readonly<Record<string, readonly string[]>>;
+}
+
+### ./select#PageRoute
+export interface PageRoute {
+  readonly pattern: RegExp;
+  readonly address: string;
+}
+
+### ./select#REPOSITORY_GLOBAL_FILES
+export declare const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[];
+
+### ./select#Readers
+export interface Readers {
+  readonly loaders: Set<string>;
+  readonly walkers: Set<string>;
+}
+
+### ./select#References
+export interface References {
+  readonly names: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly mentions: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly paths: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly trees: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly folders: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly addresses: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly through: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+### ./select#SELECTION_FORMAT
+export declare const SELECTION_FORMAT = "selection/1";
+
+### ./select#SHARED_JOBS
+export declare const SHARED_JOBS: readonly JobRule[];
+
+### ./select#SPAWNS
+export declare const SPAWNS: RegExp;
+
+### ./select#ScriptChoice
+export interface ScriptChoice {
+  readonly name: string;
+  readonly package: string | null;
+  readonly run: boolean;
+  readonly because: {
+    readonly kind: "paths";
+    readonly files: readonly string[];
+  } | {
+    readonly kind: "none";
+  };
+}
+
+### ./select#ScriptRule
+export interface ScriptRule {
+  readonly name: string;
+  readonly paths: readonly string[];
+  readonly not?: readonly string[];
+}
+
+### ./select#SelectInput
+export interface SelectInput {
+  readonly base: string;
+  readonly head: string;
+  readonly files: readonly ChangedFile[];
+  readonly root: string;
+  readonly packages: readonly WorkspacePackage[];
+  readonly jobs?: readonly JobRule[];
+  readonly global?: readonly GlobalRule[];
+  readonly repositoryGlobal?: readonly GlobalRule[];
+}
+
+### ./select#SelectScriptsInput
+export interface SelectScriptsInput {
+  readonly files: readonly string[];
+  readonly scripts?: readonly ScriptRule[];
+  readonly packageScripts?: readonly PackageScriptRule[];
+  readonly packages?: readonly string[];
+}
+
+### ./select#SelectedTest
+export interface SelectedTest {
+  readonly path: string;
+  readonly via: string;
+}
+
+### ./select#Selection
+export interface Selection {
+  readonly format: typeof SELECTION_FORMAT;
+  readonly base: string;
+  readonly head: string;
+  readonly everything: boolean;
+  readonly global: readonly FileReason[];
+  readonly unplaced: readonly FileReason[];
+  readonly files: readonly (ChangedFile & {
+    readonly package: string | null;
+  })[];
+  readonly packages: {
+    readonly all: readonly string[];
+    readonly changed: readonly string[];
+    readonly affected: readonly AffectedPackage[];
+  };
+  readonly jobs: readonly JobChoice[];
+  readonly tests?: TestChoice;
+}
+
+### ./select#SelectionCause
+export type SelectionCause = {
+  readonly kind: "global";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "packages";
+  readonly packages: readonly string[];
+} | {
+  readonly kind: "paths";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "none";
+};
+
+### ./select#SelectionNoRead
+export interface SelectionNoRead {
+  readonly format: typeof SELECTION_FORMAT;
+  readonly noRead: string;
+}
+
+### ./select#SelectionRecord
+export type SelectionRecord = (Selection | SelectionNoRead) & {
+  readonly ref: string;
+  readonly durationMs: number;
+};
+
+### ./select#TEST_GLOBAL_FILES
+export declare const TEST_GLOBAL_FILES: readonly string[];
+
+### ./select#TestCause
+export type TestCause = {
+  readonly kind: "global";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "not-code";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "loader";
+  readonly file: string;
+  readonly chain: readonly string[];
+} | {
+  readonly kind: "files";
+};
+
+### ./select#TestChange
+export interface TestChange {
+  readonly path: string;
+  readonly status: string;
+}
+
+### ./select#TestChoice
+export interface TestChoice {
+  readonly everything: boolean;
+  readonly because: TestCause;
+  readonly count: number;
+  readonly selected: readonly SelectedTest[];
+}
+
+### ./select#TestPackage
+export interface TestPackage {
+  readonly folder: string;
+  readonly name: string;
+}
+
+### ./select#TestRules
+export interface TestRules {
+  readonly tests: readonly string[];
+  readonly inert: readonly string[];
+  readonly global: readonly string[];
+  readonly routes?: readonly string[];
+}
+
+### ./select#TestSelectInput
+export interface TestSelectInput {
+  readonly changes: readonly TestChange[];
+  readonly paths: readonly string[];
+  readonly texts: ReadonlyMap<string, string>;
+  readonly packages: readonly TestPackage[];
+  readonly rules: TestRules;
+}
+
+### ./select#WALKS
+export declare const WALKS: RegExp;
+
+### ./select#WorkspacePackage
+export interface WorkspacePackage {
+  readonly id: string;
+  readonly name: string;
+  readonly private: boolean;
+  readonly deps: readonly string[];
+}
+
+### ./select#addressReaders
+export declare function addressReaders(address: string, refs: References): Set<string>;
+
+### ./select#affectedPackages
+export declare function affectedPackages(changed: readonly string[], packages: readonly WorkspacePackage[]): AffectedPackage[];
+
+### ./select#barrelOf
+export declare function barrelOf(text: string): Barrel | undefined;
+
+### ./select#buildReferences
+export declare function buildReferences(input: Pick<TestSelectInput, "paths" | "texts" | "packages">, isInert: (path: string) => boolean, isConfig?: (path: string) => boolean): References;
+
+### ./select#globTest
+export declare function globTest(globs: readonly string[]): (path: string) => boolean;
+
+### ./select#literalsIn
+export declare function literalsIn(text: string): string[];
+
+### ./select#namedImports
+export declare function namedImports(text: string): {
+  spec: string;
+  names: string[];
+}[];
+
+### ./select#namesIn
+export declare function namesIn(text: string): Set<string>;
+
+### ./select#namesOf
+export declare function namesOf(path: string): string[];
+
+### ./select#packageEntries
+export declare function packageEntries(text: string | undefined, folder: string, files: ReadonlySet<string>): string[] | undefined;
+
+### ./select#packageLoads
+export declare function packageLoads(text: string, path: string): boolean;
+
+### ./select#packageOf
+export declare function packageOf(path: string, ids: readonly string[]): string;
+
+### ./select#pageAddress
+export declare function pageAddress(page: string, routes: readonly PageRoute[]): string | undefined;
+
+### ./select#pageLoads
+export declare function pageLoads(text: string, page: string, path: string): boolean;
+
+### ./select#parseRoutes
+export declare function parseRoutes(lines: readonly string[]): PageRoute[];
+
+### ./select#readWorkspace
+export declare function readWorkspace(workspaceYaml: string | undefined, manifests: ReadonlyMap<string, string>): WorkspacePackage[];
+
+### ./select#readersOf
+export declare function readersOf(path: string, refs: References): Readers;
+
+### ./select#runSelect
+export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
+
+### ./select#select
+export declare function select(input: SelectInput): Selection;
+
+### ./select#selectFromGit
+export declare function selectFromGit(input: GitSelectInput): Selection;
+
+### ./select#selectScripts
+export declare function selectScripts(input: SelectScriptsInput): ScriptChoice[];
+
+### ./select#selectTests
+export declare function selectTests(input: TestSelectInput): TestChoice;
+
+### ./select#selectionSummary
+export declare function selectionSummary(record: Selection | SelectionNoRead): string[];
+
+### ./select#testSummary
+export declare function testSummary(choice: TestChoice): string[];
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];

@@ -136,6 +136,13 @@ describe("the stamp", () => {
     assert.match(lockfile, /\n {2}workflow_dispatch:\n/);
   });
 
+  it("gives the clock-forward run, pinned to the shared workflow, with a daily schedule (CI.md, \"The clock-forward run\")", async () => {
+    const { out, sha } = await stamped();
+    const clock = read(out, ".github/workflows/clock-forward.yml");
+    assert.ok(clock.includes(`uses: mark1russell7/template/.github/workflows/reusable-clock-forward.yml@${sha} # main`));
+    assert.match(clock, /- cron: "\d+ \d+ \* \* \*"/);
+  });
+
   it("stops when the folder exists", async () => {
     const { out } = await stamped();
     await assert.rejects(stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "1.0.0" }), /The folder exists/);

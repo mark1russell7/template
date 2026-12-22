@@ -388,6 +388,12 @@ importers:
       '@mark1russell7/code-shape':
         specifier: ^0.0.2
         version: 0.0.2
+      '@mark1russell7/collections':
+        specifier: ^0.12.1
+        version: 0.12.6(112b8bbef8d89536b875a4ba7e7d9795)
+      '@mark1russell7/files':
+        specifier: ^0.0.13
+        version: 0.0.13
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
@@ -398,15 +404,9 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
     devDependencies:
-      '@mark1russell7/collections':
-        specifier: ^0.12.1
-        version: 0.12.6(112b8bbef8d89536b875a4ba7e7d9795)
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
-      '@mark1russell7/files':
-        specifier: ^0.0.13
-        version: 0.0.13
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)

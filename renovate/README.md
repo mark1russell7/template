@@ -102,6 +102,8 @@ Each Monday before 06:00 (New York time), Renovate deletes the lockfile and make
 
 The schedule gives the window when Renovate opens a pull request. With `updateNotScheduled` set to `false`, Renovate also rebases and updates an open pull request only in that window. A security update comes at any time.
 
+Each repository has one day in its own `renovate.json`, for example `"schedule": ["before 6am on tuesday"]`. The presets `default` and `base` have a daily schedule, so a repository with no day opens its updates each morning. The template sync of the release train gives each repository its day, and it spreads the CI load over the week. A new repository starts with Monday, from the `renovate.json` of the template. The rule `renovate-schedule` of the conventions check reports a repository with no day.
+
 The reason is the queue of the runners. On 2026-12-02, Renovate pushed to `metrograph-labs/capacity#68` 14 times in 2 days, outside the window of that repository (Tuesday). Each push started CI again. A push of a new lockfile also removed the PATCH that a release needed (refer to "The release check of a lockfile").
 
 The cost:
