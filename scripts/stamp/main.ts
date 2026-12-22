@@ -43,9 +43,11 @@ const out = resolve(values.out ?? join(template, "..", name));
 // The default takes the newest main, whichever branch the clone has.
 // --link gives each package of the template from this clone, for the test of ci.yml with --ref HEAD.
 if (values.ref === "origin/main") execFileSync("git", ["-C", template, "fetch", "-q", "origin", "main"], { stdio: "inherit" });
-const sha = await stamp({ name, description: values.description, npm: values.npm, template, out, ref: values.ref, latest: npmLatest, link: values.link, publicRepo: values.public, owner: values.owner });
+// The repository of --link is the test of ci.yml. It has the name of a public repository, so it gets the files of one.
+const publicRepo = values.public || values.link;
+const sha = await stamp({ name, description: values.description, npm: values.npm, template, out, ref: values.ref, latest: npmLatest, link: values.link, publicRepo, owner: values.owner });
 console.log(`Created ${out} from the template commit ${sha}.`);
-if (!values.public) console.log("It has no LICENSE, because an MIT license gives rights to each reader. For a public repository, start the stamp with --public.");
+if (!publicRepo) console.log("It has no LICENSE, because an MIT license gives rights to each reader. For a public repository, start the stamp with --public.");
 console.log("Next: pnpm install, then commit. Then gh repo create with --push, and set the settings of the repository:");
 console.log(`  node ${join(template, "scripts", "stamp", "settings.ts")} ${values.owner}/${name} --from ${out} --apply`);
 console.log("It turns on the dependency graph, adds the ruleset of the summary checks, sets the Pages source and turns on auto-merge.");

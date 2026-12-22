@@ -1,51 +1,51 @@
-diff --git a/.changeset/clock-forward.md b/.changeset/clock-forward.md
+diff --git b/.changeset/clock-forward.md a/.changeset/clock-forward.md
 new file mode 100644
 index 0000000..cf643c0
 --- /dev/null
-+++ b/.changeset/clock-forward.md
++++ a/.changeset/clock-forward.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The rules `shared-ci` and `runner-peak` know the shared workflow `reusable-clock-forward.yml` of the template. It starts the tests of a repository each day with the real clock and with the clock at 1, 30 and 365 days after today.
-diff --git a/.changeset/drop-ai-review-workflows.md b/.changeset/drop-ai-review-workflows.md
+diff --git b/.changeset/drop-ai-review-workflows.md a/.changeset/drop-ai-review-workflows.md
 new file mode 100644
 index 0000000..a414afb
 --- /dev/null
-+++ b/.changeset/drop-ai-review-workflows.md
++++ a/.changeset/drop-ai-review-workflows.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The template has no AI review workflows. The lists `SHARED_WORKFLOWS` and `TEMPLATE_CALLED` do not contain `reusable-ai-review.yml` and `reusable-codex-review.yml`. The default of the option `grouped` of the rule `runner-budget` is `[]`. On 2026-12-21, no repository called the two workflows. The rule `retired-files` still finds an old caller.
-diff --git a/.changeset/pages-failure-issue.md b/.changeset/pages-failure-issue.md
+diff --git b/.changeset/pages-failure-issue.md a/.changeset/pages-failure-issue.md
 new file mode 100644
 index 0000000..477b898
 --- /dev/null
-+++ b/.changeset/pages-failure-issue.md
++++ a/.changeset/pages-failure-issue.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/template-cli": patch
 +---
 +
 +The Pages workflow of a new site repository gives `issues: write` to the shared workflow. A failed run on the default branch then opens an issue, or updates the open one.
-diff --git a/.changeset/shared-study-refresh.md b/.changeset/shared-study-refresh.md
+diff --git b/.changeset/shared-study-refresh.md a/.changeset/shared-study-refresh.md
 new file mode 100644
 index 0000000..84bf498
 --- /dev/null
-+++ b/.changeset/shared-study-refresh.md
++++ a/.changeset/shared-study-refresh.md
 @@ -0,0 +1,5 @@
 +---
 +"@mark1russell7/conventions": patch
 +---
 +
 +The lists `SHARED_WORKFLOWS` and `TEMPLATE_CALLED` contain the new shared workflow `reusable-study-refresh.yml`, with one job at a time.
-diff --git a/.github/actions/README.md b/.github/actions/README.md
+diff --git b/.github/actions/README.md a/.github/actions/README.md
 index bd9fdaf..a236d88 100644
---- a/.github/actions/README.md
-+++ b/.github/actions/README.md
+--- b/.github/actions/README.md
++++ a/.github/actions/README.md
 @@ -34,6 +34,8 @@ These composite actions are shared by the repositories of mark1russell7. A repos
  | `release-check` | Starts the release build on the commit of a pull request: the install, the build, `pack.ts` and `tags.ts` of `scripts/release`. It fails when the release build fails on the same commit, for example when a shipped file changes at a version that npm has. A repository with no published package passes at once. In a repository with Changesets, a package that a pending changeset raises passes. So does a drift: a package that the pull request (`pull-request`) changes only in its dependency files. With no changed paths, a difference is not a drift. Before the comparison with npm, it waits up to `wait-minutes` (10) while a release run of the repository is open. The job `release-check` of `reusable-ci.yml` uses it (`CI.md`). |
  | `pull-of-run` | Finds the open pull request of the branch of a run that `workflow_dispatch` starts, for example a run by hand. It gives the tip of the base branch, the head, the labels and the pull request as JSON. When the head of the pull request is not the commit of the run, it reads again 3 times, 10 s apart, and then fails. Two pull requests of one branch, or a refused read, also fail the step. A branch with no pull request gives `found=false`. The job `pull` of `reusable-ci.yml` uses it (`CI.md`, "The queue"). The job `changes` of a gate with paths uses it too, with `continue-on-error`, and gives its number to `changes`. |
@@ -65,11 +65,11 @@ index bd9fdaf..a236d88 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git a/.github/actions/clock-forward.test.ts b/.github/actions/clock-forward.test.ts
+diff --git b/.github/actions/clock-forward.test.ts a/.github/actions/clock-forward.test.ts
 new file mode 100644
 index 0000000..cf841b7
 --- /dev/null
-+++ b/.github/actions/clock-forward.test.ts
++++ a/.github/actions/clock-forward.test.ts
 @@ -0,0 +1,139 @@
 +// Tests the clock of the workflow reusable-clock-forward.yml: the time in a process, a child process and a worker thread,
 +// and the step of the workflow on a fixture with a date bomb (a test that fails from the day 10 days after today).
@@ -210,11 +210,11 @@ index 0000000..cf841b7
 +    assert.match(caller, /- cron: "\d+ \d+ \* \* \*"/);
 +  });
 +});
-diff --git a/.github/actions/clock-forward/clock.ts b/.github/actions/clock-forward/clock.ts
+diff --git b/.github/actions/clock-forward/clock.ts a/.github/actions/clock-forward/clock.ts
 new file mode 100644
 index 0000000..34e5617
 --- /dev/null
-+++ b/.github/actions/clock-forward/clock.ts
++++ a/.github/actions/clock-forward/clock.ts
 @@ -0,0 +1,62 @@
 +/**
 + * The clock of the workflow `reusable-clock-forward.yml` (CI.md, "The clock-forward run"). Node.js loads this file before
@@ -278,10 +278,10 @@ index 0000000..34e5617
 +}
 +
 +export {};
-diff --git a/.github/workflows/actions-test.yml b/.github/workflows/actions-test.yml
+diff --git b/.github/workflows/actions-test.yml a/.github/workflows/actions-test.yml
 index 7d5963e..f60455f 100644
---- a/.github/workflows/actions-test.yml
-+++ b/.github/workflows/actions-test.yml
+--- b/.github/workflows/actions-test.yml
++++ a/.github/workflows/actions-test.yml
 @@ -31,6 +31,8 @@
  #   release-tag     reusable-release-tag.yml examines the plan, the tarballs and the tags with "dry-run".
  #                   Its log shows the flags of each release: --latest for the entry with "latest",
@@ -355,10 +355,10 @@ index 7d5963e..f60455f 100644
      runs-on: ubuntu-latest
      timeout-minutes: 10
      permissions: {}
-diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+diff --git b/.github/workflows/ci.yml a/.github/workflows/ci.yml
 index e6898e2..f5585ee 100644
---- a/.github/workflows/ci.yml
-+++ b/.github/workflows/ci.yml
+--- b/.github/workflows/ci.yml
++++ a/.github/workflows/ci.yml
 @@ -134,7 +134,7 @@ jobs:
        - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
        # --link: the packages of the template come from this commit, not from npm. A change of a rule and of
@@ -384,10 +384,10 @@ index e6898e2..f5585ee 100644
              scripts/lib/gh.ts
              packages/boundaries/src/**
              !packages/boundaries/src/**/*.test.ts
-diff --git a/.github/workflows/clock-forward.yml b/.github/workflows/clock-forward.yml
+diff --git b/.github/workflows/clock-forward.yml a/.github/workflows/clock-forward.yml
 index 5530a2d..ae74ee1 100644
---- a/.github/workflows/clock-forward.yml
-+++ b/.github/workflows/clock-forward.yml
+--- b/.github/workflows/clock-forward.yml
++++ a/.github/workflows/clock-forward.yml
 @@ -1,14 +1,13 @@
 -# The clock-forward probe of the conventions tests. It runs the tests with a later time in Date: a test that reads the
 -# real day fails here before its day (a date bomb). The setup file packages/conventions/test/clock-forward.setup.ts sets
@@ -448,10 +448,10 @@ index 5530a2d..ae74ee1 100644
 -          CONVENTIONS_FAKE_NOW="$AT" pnpm run test
 +    with:
 +      at: ${{ inputs.at || '' }}
-diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+diff --git b/.github/workflows/pages.yml a/.github/workflows/pages.yml
 index d2ca13c..ac6f216 100644
---- a/.github/workflows/pages.yml
-+++ b/.github/workflows/pages.yml
+--- b/.github/workflows/pages.yml
++++ a/.github/workflows/pages.yml
 @@ -32,13 +32,14 @@ jobs:
    pages:
      # The template calls the shared workflow of its own commit, as ci.yml does
@@ -470,10 +470,10 @@ index d2ca13c..ac6f216 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git a/.github/workflows/reusable-ai-review.yml b/.github/workflows/reusable-ai-review.yml
+diff --git b/.github/workflows/reusable-ai-review.yml a/.github/workflows/reusable-ai-review.yml
 deleted file mode 100644
 index c30d6d9..0000000
---- a/.github/workflows/reusable-ai-review.yml
+--- b/.github/workflows/reusable-ai-review.yml
 +++ /dev/null
 @@ -1,285 +0,0 @@
 -# An AI review of a pull request by Claude, on request: the ai-review label starts it. It only writes
@@ -761,10 +761,10 @@ index c30d6d9..0000000
 -          PR: ${{ github.event.pull_request.number }}
 -          LABEL: ${{ inputs.label }}
 -        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/$(jq -rn --arg label "$LABEL" '$label | @uri')" --silent
-diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
+diff --git b/.github/workflows/reusable-ci.yml a/.github/workflows/reusable-ci.yml
 index 9903e4b..49c1948 100644
---- a/.github/workflows/reusable-ci.yml
-+++ b/.github/workflows/reusable-ci.yml
+--- b/.github/workflows/reusable-ci.yml
++++ a/.github/workflows/reusable-ci.yml
 @@ -127,6 +127,13 @@ on:
            of the input scripts before test whose name is build or starts with build:.
          type: string
@@ -871,11 +871,11 @@ index 9903e4b..49c1948 100644
            cache: pnpm
            cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
        # As in the job checks: the scripts do not see the folder .shared-actions. The script deadline.ts goes to
-diff --git a/.github/workflows/reusable-clock-forward.yml b/.github/workflows/reusable-clock-forward.yml
+diff --git b/.github/workflows/reusable-clock-forward.yml a/.github/workflows/reusable-clock-forward.yml
 new file mode 100644
 index 0000000..228b55e
 --- /dev/null
-+++ b/.github/workflows/reusable-clock-forward.yml
++++ a/.github/workflows/reusable-clock-forward.yml
 @@ -0,0 +1,142 @@
 +# The clock-forward run (CI.md, "The clock-forward run"). It starts the tests of a repository one time for each number of
 +# days, with the clock of Node.js moved forward by that number. A test that reads the real day passes today and fails from
@@ -1019,10 +1019,10 @@ index 0000000..228b55e
 +            fi
 +            exit "$status"
 +          fi
-diff --git a/.github/workflows/reusable-codex-review.yml b/.github/workflows/reusable-codex-review.yml
+diff --git b/.github/workflows/reusable-codex-review.yml a/.github/workflows/reusable-codex-review.yml
 deleted file mode 100644
 index 4a2317d..0000000
---- a/.github/workflows/reusable-codex-review.yml
+--- b/.github/workflows/reusable-codex-review.yml
 +++ /dev/null
 @@ -1,247 +0,0 @@
 -# A second AI review of a pull request, by an OpenAI model. It only writes comments, and it never fails the pull request.
@@ -1272,10 +1272,10 @@ index 4a2317d..0000000
 -          # The Claude review can remove the same label first: then GitHub answers 404
 -          label=$(jq -rn --arg label "$LABEL" '$label | @uri')
 -          gh api -X DELETE "repos/$REPO/issues/$PR/labels/$label" --silent || echo "The label $LABEL is not on the pull request."
-diff --git a/.github/workflows/reusable-pages-check.yml b/.github/workflows/reusable-pages-check.yml
+diff --git b/.github/workflows/reusable-pages-check.yml a/.github/workflows/reusable-pages-check.yml
 index 8c81682..292c588 100644
---- a/.github/workflows/reusable-pages-check.yml
-+++ b/.github/workflows/reusable-pages-check.yml
+--- b/.github/workflows/reusable-pages-check.yml
++++ a/.github/workflows/reusable-pages-check.yml
 @@ -67,12 +67,7 @@ jobs:
            path: .shared-actions
            sparse-checkout: |
@@ -1289,10 +1289,10 @@ index 8c81682..292c588 100644
            persist-credentials: false
        # Only the file: a repository with no site config fails here, with the name of the file
        - id: config
-diff --git a/.github/workflows/reusable-pages.yml b/.github/workflows/reusable-pages.yml
+diff --git b/.github/workflows/reusable-pages.yml a/.github/workflows/reusable-pages.yml
 index 7c82bc4..6f23fb3 100644
---- a/.github/workflows/reusable-pages.yml
-+++ b/.github/workflows/reusable-pages.yml
+--- b/.github/workflows/reusable-pages.yml
++++ a/.github/workflows/reusable-pages.yml
 @@ -10,6 +10,10 @@
  #           deploy does not start.
  #   deploy  Deploys the artifact to GitHub Pages. It runs no code of the repository. It has no
@@ -1387,10 +1387,10 @@ index 7c82bc4..6f23fb3 100644
 +          else
 +            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/failure-issue.md" || stop "The new issue failed."
 +          fi
-diff --git a/.github/workflows/reusable-release-tree.yml b/.github/workflows/reusable-release-tree.yml
+diff --git b/.github/workflows/reusable-release-tree.yml a/.github/workflows/reusable-release-tree.yml
 index f347293..e5dc8b3 100644
---- a/.github/workflows/reusable-release-tree.yml
-+++ b/.github/workflows/reusable-release-tree.yml
+--- b/.github/workflows/reusable-release-tree.yml
++++ a/.github/workflows/reusable-release-tree.yml
 @@ -53,7 +53,9 @@ jobs:
            repository: ${{ job.workflow_repository }}
            ref: ${{ job.workflow_sha }}
@@ -1402,11 +1402,11 @@ index f347293..e5dc8b3 100644
            sparse-checkout-cone-mode: false
            persist-credentials: false
        # The script is TypeScript with only the built-in modules of Node.js: no install, only type stripping
-diff --git a/.github/workflows/reusable-study-refresh.yml b/.github/workflows/reusable-study-refresh.yml
+diff --git b/.github/workflows/reusable-study-refresh.yml a/.github/workflows/reusable-study-refresh.yml
 new file mode 100644
 index 0000000..f68c827
 --- /dev/null
-+++ b/.github/workflows/reusable-study-refresh.yml
++++ a/.github/workflows/reusable-study-refresh.yml
 @@ -0,0 +1,403 @@
 +# The shared refresh of a measured page (CI.md, "The study refresh"). A page that states a measured number needs a new
 +# measurement each month. This workflow starts the command that writes the data of the page, checks the result, and
@@ -1811,10 +1811,10 @@ index 0000000..f68c827
 +          else
 +            gh issue create -R "$REPO" --label study-refresh-failed --title "The study refresh failed" --body-file "$RUNNER_TEMP/failed.md"
 +          fi
-diff --git a/.github/workflows/rulesets.yml b/.github/workflows/rulesets.yml
+diff --git b/.github/workflows/rulesets.yml a/.github/workflows/rulesets.yml
 index cf79357..25bdb2b 100644
---- a/.github/workflows/rulesets.yml
-+++ b/.github/workflows/rulesets.yml
+--- b/.github/workflows/rulesets.yml
++++ a/.github/workflows/rulesets.yml
 @@ -2,7 +2,8 @@
  # public repository that is not archived, the summary checks ("CI OK", "Security OK") that passed on its last merged
  # pull requests, and fails when no ruleset of its default branch names one of them. It also reads the settings that
@@ -1825,10 +1825,10 @@ index cf79357..25bdb2b 100644
  # between the first push and the first merge stays held. The red run goes to the owner of the template, who starts the
  # command in the summary (scripts/stamp/settings.ts sets the settings). A repository with no "CI OK" that passed and
  # no fault is a no read in the summary, never a pass. The run changes nothing, so its token only reads: the script
-diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
+diff --git b/.github/workflows/site-audit.yml a/.github/workflows/site-audit.yml
 index 2830da8..02b89ce 100644
---- a/.github/workflows/site-audit.yml
-+++ b/.github/workflows/site-audit.yml
+--- b/.github/workflows/site-audit.yml
++++ a/.github/workflows/site-audit.yml
 @@ -89,6 +89,7 @@ jobs:
            pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
            paths: |
@@ -1837,10 +1837,10 @@ index 2830da8..02b89ce 100644
              scripts/workflows/site-compare.ts
              packages/site-pages/src/check/**
              packages/site-pages/src/bar/**
-diff --git a/CI.md b/CI.md
+diff --git b/CI.md a/CI.md
 index 38385b9..febcb44 100644
---- a/CI.md
-+++ b/CI.md
+--- b/CI.md
++++ a/CI.md
 @@ -17,11 +17,11 @@ The template holds the CI, the release and the Pages workflows of the repositori
  | `.github/actions/security-scan` | Action | Scans the dependencies and the code with the dependency review, osv-scanner and CodeQL, in one job. |
  | `.github/workflows/reusable-security.yml` | Workflow | Deprecated. The same scans in three jobs ("Security", "The old workflow"). |
@@ -2063,10 +2063,10 @@ index 38385b9..febcb44 100644
  - The job `lockfile` of `actions-test.yml` tests `reusable-lockfile.yml`. It merges `main`, makes the file and uploads the artifact, with no dispatch.
  
  The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
-diff --git a/package.json b/package.json
+diff --git b/package.json a/package.json
 index 657ac31..1bf5ef4 100644
---- a/package.json
-+++ b/package.json
+--- b/package.json
++++ a/package.json
 @@ -10,9 +10,8 @@
    "scripts": {
      "package": "tsx packages/cli/src/index.ts package",
@@ -2078,10 +2078,10 @@ index 657ac31..1bf5ef4 100644
      "test:homes": "node --test \"scripts/homes/*.test.ts\"",
      "homes:exports": "node scripts/homes/exports.ts",
      "homes:npm-drift": "node scripts/homes/npm-drift.ts --check",
-diff --git a/packages/cli/src/presets/site-repo/pages.yml b/packages/cli/src/presets/site-repo/pages.yml
+diff --git b/packages/cli/src/presets/site-repo/pages.yml a/packages/cli/src/presets/site-repo/pages.yml
 index 8f8c96a..ab63718 100644
---- a/packages/cli/src/presets/site-repo/pages.yml
-+++ b/packages/cli/src/presets/site-repo/pages.yml
+--- b/packages/cli/src/presets/site-repo/pages.yml
++++ a/packages/cli/src/presets/site-repo/pages.yml
 @@ -24,13 +24,14 @@ concurrency:
  jobs:
    pages:
@@ -2100,10 +2100,10 @@ index 8f8c96a..ab63718 100644
        pull-requests: read
        checks: read
        statuses: read
-diff --git a/packages/conventions/README.md b/packages/conventions/README.md
+diff --git b/packages/conventions/README.md a/packages/conventions/README.md
 index af68522..36d28ea 100644
---- a/packages/conventions/README.md
-+++ b/packages/conventions/README.md
+--- b/packages/conventions/README.md
++++ a/packages/conventions/README.md
 @@ -224,7 +224,7 @@ An unknown rule, an unknown option, or an exception or a changed option without
  | `runner-budget.maxParallel` | `0` | A fixed largest `max-parallel` of a matrix. `0` takes it from `matrixShare`. |
  | `runner-budget.matrixShare` | `0.15` | The part of the runners of the owner that one matrix can hold: 6 of 40, 9 of 60. The smallest limit is 3. |
@@ -2113,10 +2113,10 @@ index af68522..36d28ea 100644
  | `runner-peak.share` | `0` | The most jobs that the workflows of the repository hold at one time in a busy minute. `0` turns the rule off. |
  | `runner-peak.burst` | `5` | The runs of pull requests that start in a busy minute when each run has its own group. It is also the burst of `push` when `pushBurst` is `0`. |
  | `runner-peak.pushBurst` | `0` | The runs of `push` (a burst of merges) that start in a busy minute when each run has its own group. `0` uses `burst`. |
-diff --git a/packages/conventions/src/pnpm-install.test.ts b/packages/conventions/src/pnpm-install.test.ts
+diff --git b/packages/conventions/src/pnpm-install.test.ts a/packages/conventions/src/pnpm-install.test.ts
 index d5ff4f4..0cbf0f2 100644
---- a/packages/conventions/src/pnpm-install.test.ts
-+++ b/packages/conventions/src/pnpm-install.test.ts
+--- b/packages/conventions/src/pnpm-install.test.ts
++++ a/packages/conventions/src/pnpm-install.test.ts
 @@ -201,7 +201,7 @@ describe("the fix of the rule pnpm-install", () => {
    it("pins a commit of the template that has the action", () => {
      expect(PNPM_INSTALL_COMMIT).toMatch(/^[0-9a-f]{40}$/);
@@ -2126,10 +2126,10 @@ index d5ff4f4..0cbf0f2 100644
      expect(clock).toMatch(/actions\/pnpm-install@[0-9a-f]{40} # main/);
    });
  });
-diff --git a/packages/conventions/src/rules/runner-budget.ts b/packages/conventions/src/rules/runner-budget.ts
+diff --git b/packages/conventions/src/rules/runner-budget.ts a/packages/conventions/src/rules/runner-budget.ts
 index 48c57b4..65b96b9 100644
---- a/packages/conventions/src/rules/runner-budget.ts
-+++ b/packages/conventions/src/rules/runner-budget.ts
+--- b/packages/conventions/src/rules/runner-budget.ts
++++ a/packages/conventions/src/rules/runner-budget.ts
 @@ -158,7 +158,7 @@ export const runnerBudget: Rule = {
      minute: { type: "boolean", default: true, description: "When false, the rule does not examine the minute of the schedules." },
      grouped: {
@@ -2139,10 +2139,10 @@ index 48c57b4..65b96b9 100644
        description: "The shared workflows that give a concurrency group in each of their jobs. A job that calls one needs no group of its own.",
      },
    },
-diff --git a/packages/conventions/src/rules/runner-peak.ts b/packages/conventions/src/rules/runner-peak.ts
+diff --git b/packages/conventions/src/rules/runner-peak.ts a/packages/conventions/src/rules/runner-peak.ts
 index c23c574..763a3cf 100644
---- a/packages/conventions/src/rules/runner-peak.ts
-+++ b/packages/conventions/src/rules/runner-peak.ts
+--- b/packages/conventions/src/rules/runner-peak.ts
++++ a/packages/conventions/src/rules/runner-peak.ts
 @@ -301,13 +301,12 @@ function peakText(item: WorkflowPeak): string {
   * computes them from its files, so a change of a shared workflow changes this list.
   */
@@ -2167,10 +2167,10 @@ index c23c574..763a3cf 100644
  ];
  
  export const runnerPeak: Rule = {
-diff --git a/packages/conventions/src/rules/shared-ci.ts b/packages/conventions/src/rules/shared-ci.ts
+diff --git b/packages/conventions/src/rules/shared-ci.ts a/packages/conventions/src/rules/shared-ci.ts
 index 39fa863..b03d05f 100644
---- a/packages/conventions/src/rules/shared-ci.ts
-+++ b/packages/conventions/src/rules/shared-ci.ts
+--- b/packages/conventions/src/rules/shared-ci.ts
++++ a/packages/conventions/src/rules/shared-ci.ts
 @@ -12,9 +12,8 @@ import { WORKFLOW, readWorkflow } from "../workflow.ts";
  
  /** The shared workflows of the template, by file name. */
@@ -2196,10 +2196,10 @@ index 39fa863..b03d05f 100644
  
  /** The `uses` value of a job that calls the shared CI, with no pin. */
  export const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
-diff --git a/packages/conventions/test/clock-forward.setup.ts b/packages/conventions/test/clock-forward.setup.ts
+diff --git b/packages/conventions/test/clock-forward.setup.ts a/packages/conventions/test/clock-forward.setup.ts
 deleted file mode 100644
 index b8d15e8..0000000
---- a/packages/conventions/test/clock-forward.setup.ts
+--- b/packages/conventions/test/clock-forward.setup.ts
 +++ /dev/null
 @@ -1,13 +0,0 @@
 -/**
@@ -2215,10 +2215,10 @@ index b8d15e8..0000000
 -  if (Number.isNaN(time.getTime())) throw new Error(`CONVENTIONS_FAKE_NOW is not a time: "${at}"`);
 -  vi.setSystemTime(time);
 -}
-diff --git a/packages/conventions/tsconfig.test.json b/packages/conventions/tsconfig.test.json
+diff --git b/packages/conventions/tsconfig.test.json a/packages/conventions/tsconfig.test.json
 index 694a73f..d755952 100644
---- a/packages/conventions/tsconfig.test.json
-+++ b/packages/conventions/tsconfig.test.json
+--- b/packages/conventions/tsconfig.test.json
++++ a/packages/conventions/tsconfig.test.json
 @@ -15,7 +15,6 @@
    "include": [
      "src/**/*",
@@ -2227,10 +2227,10 @@ index 694a73f..d755952 100644
      "test/git-starts.setup.ts"
    ],
    "exclude": []
-diff --git a/packages/conventions/vitest.config.ts b/packages/conventions/vitest.config.ts
+diff --git b/packages/conventions/vitest.config.ts a/packages/conventions/vitest.config.ts
 index 362b21e..1aa75a5 100644
---- a/packages/conventions/vitest.config.ts
-+++ b/packages/conventions/vitest.config.ts
+--- b/packages/conventions/vitest.config.ts
++++ a/packages/conventions/vitest.config.ts
 @@ -3,8 +3,7 @@ import { defineConfig } from "vitest/config";
  export default defineConfig({
    test: {
@@ -2241,10 +2241,10 @@ index 362b21e..1aa75a5 100644
 +    setupFiles: ["./test/git-starts.setup.ts"],
    },
  });
-diff --git a/packages/site/src/workflow.test.ts b/packages/site/src/workflow.test.ts
+diff --git b/packages/site/src/workflow.test.ts a/packages/site/src/workflow.test.ts
 index 8fbed7a..7f9fb85 100644
---- a/packages/site/src/workflow.test.ts
-+++ b/packages/site/src/workflow.test.ts
+--- b/packages/site/src/workflow.test.ts
++++ a/packages/site/src/workflow.test.ts
 @@ -16,7 +16,7 @@ describe("the reader of the shared workflows", () => {
      const pages = workflows.find((w) => w.file === "reusable-pages.yml");
      expect(pages?.inputs.find((i) => i.name === "site-check")).toMatchObject({ type: "boolean", default: "false" });
@@ -2254,10 +2254,10 @@ index 8fbed7a..7f9fb85 100644
      expect(pages?.jobs[1]).toMatchObject({ if: "needs.ref.outputs.build == 'true'", needs: ["ref"] });
      expect(pages?.jobs[2]).toMatchObject({ if: "inputs.deploy && needs.ref.outputs.deploy == 'true'", needs: ["ref", "build"] });
      expect(pages?.jobs[3]).toMatchObject({ if: "inputs.deploy && needs.build.outputs.indexnow-key != '' && github.event_name != 'schedule'", needs: ["build", "deploy"] });
-diff --git a/renovate/README.md b/renovate/README.md
+diff --git b/renovate/README.md a/renovate/README.md
 index 1347dcd..89c501d 100644
---- a/renovate/README.md
-+++ b/renovate/README.md
+--- b/renovate/README.md
++++ a/renovate/README.md
 @@ -28,7 +28,6 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
    - The GitHub Actions (minor, patch, digest): one pull request. A major update gets a pull request of its own.
    - The Playwright packages and the Playwright image of a CI job (`mcr.microsoft.com/playwright`): one pull request. The two must have the same version, or the browser tests fail. Renovate pins the package to an exact version, so a lockfile refresh does not move it alone.
@@ -2295,10 +2295,10 @@ index 1347dcd..89c501d 100644
  
  The minor, patch and digest updates of the GitHub Actions, with the pins of the template, get the label `train-merge`. The release train merges them when CI passes and no release of the repository is open. A workflow change during a release makes GitHub refuse its tag (HTTP 403).
  
-diff --git a/renovate/automerge.json b/renovate/automerge.json
+diff --git b/renovate/automerge.json a/renovate/automerge.json
 index 665bf9e..f3ad6d4 100644
---- a/renovate/automerge.json
-+++ b/renovate/automerge.json
+--- b/renovate/automerge.json
++++ a/renovate/automerge.json
 @@ -46,12 +46,6 @@
        "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
        "automerge": false,
@@ -2312,10 +2312,10 @@ index 665bf9e..f3ad6d4 100644
      }
    ]
  }
-diff --git a/renovate/base.json b/renovate/base.json
+diff --git b/renovate/base.json a/renovate/base.json
 index 7413a96..6a874d2 100644
---- a/renovate/base.json
-+++ b/renovate/base.json
+--- b/renovate/base.json
++++ a/renovate/base.json
 @@ -128,14 +128,6 @@
        "groupName": "Playwright",
        "groupSlug": "playwright"
@@ -2347,10 +2347,10 @@ index 7413a96..6a874d2 100644
      {
        "customType": "regex",
        "description": "The version of Renovate that a workflow runs from npm, for the validator of the presets: 'RENOVATE_VERSION: <x.y.z>' (ci.yml of the template).",
-diff --git a/scripts/ai-review/codex-review.test.ts b/scripts/ai-review/codex-review.test.ts
+diff --git b/scripts/ai-review/codex-review.test.ts a/scripts/ai-review/codex-review.test.ts
 deleted file mode 100644
 index 7c3cace..0000000
---- a/scripts/ai-review/codex-review.test.ts
+--- b/scripts/ai-review/codex-review.test.ts
 +++ /dev/null
 @@ -1,357 +0,0 @@
 -// The tests of codex-review.ts: node --test scripts/ai-review/
@@ -2710,10 +2710,10 @@ index 7c3cace..0000000
 -  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 -  assert.doesNotMatch(code, /\bimport\s*\(|\brequire\s*\(/);
 -});
-diff --git a/scripts/ai-review/codex-review.ts b/scripts/ai-review/codex-review.ts
+diff --git b/scripts/ai-review/codex-review.ts a/scripts/ai-review/codex-review.ts
 deleted file mode 100644
 index cf06151..0000000
---- a/scripts/ai-review/codex-review.ts
+--- b/scripts/ai-review/codex-review.ts
 +++ /dev/null
 @@ -1,590 +0,0 @@
 -// The second AI review of a pull request, by an OpenAI model (retired on 2026-12-03, with reusable-codex-review.yml).
@@ -3306,10 +3306,28 @@ index cf06151..0000000
 -    process.exit(2);
 -  }
 -}
-diff --git a/scripts/stamp/stamp.test.ts b/scripts/stamp/stamp.test.ts
+diff --git b/scripts/stamp/main.ts a/scripts/stamp/main.ts
+index 720d209..deb23d3 100644
+--- b/scripts/stamp/main.ts
++++ a/scripts/stamp/main.ts
+@@ -43,11 +43,9 @@ const out = resolve(values.out ?? join(template, "..", name));
+ // The default takes the newest main, whichever branch the clone has.
+ // --link gives each package of the template from this clone, for the test of ci.yml with --ref HEAD.
+ if (values.ref === "origin/main") execFileSync("git", ["-C", template, "fetch", "-q", "origin", "main"], { stdio: "inherit" });
+-// The repository of --link is the test of ci.yml. It has the name of a public repository, so it gets the files of one.
+-const publicRepo = values.public || values.link;
+-const sha = await stamp({ name, description: values.description, npm: values.npm, template, out, ref: values.ref, latest: npmLatest, link: values.link, publicRepo, owner: values.owner });
++const sha = await stamp({ name, description: values.description, npm: values.npm, template, out, ref: values.ref, latest: npmLatest, link: values.link, publicRepo: values.public, owner: values.owner });
+ console.log(`Created ${out} from the template commit ${sha}.`);
+-if (!publicRepo) console.log("It has no LICENSE, because an MIT license gives rights to each reader. For a public repository, start the stamp with --public.");
++if (!values.public) console.log("It has no LICENSE, because an MIT license gives rights to each reader. For a public repository, start the stamp with --public.");
+ console.log("Next: pnpm install, then commit. Then gh repo create with --push, and set the settings of the repository:");
+ console.log(`  node ${join(template, "scripts", "stamp", "settings.ts")} ${values.owner}/${name} --from ${out} --apply`);
+ console.log("It turns on the dependency graph, adds the ruleset of the summary checks, sets the Pages source and turns on auto-merge.");
+diff --git b/scripts/stamp/stamp.test.ts a/scripts/stamp/stamp.test.ts
 index 18a632e..edf588c 100644
---- a/scripts/stamp/stamp.test.ts
-+++ b/scripts/stamp/stamp.test.ts
+--- b/scripts/stamp/stamp.test.ts
++++ a/scripts/stamp/stamp.test.ts
 @@ -156,6 +156,13 @@ describe("the stamp", () => {
      assert.match(lockfile, /\n {2}workflow_dispatch:\n/);
    });
@@ -3324,10 +3342,10 @@ index 18a632e..edf588c 100644
    it("gives the MIT license only to a public repository", async () => {
      assert.match(read((await stamped()).out, "LICENSE"), /MIT License/);
      const { out } = await stamped(undefined, { publicRepo: false });
-diff --git a/scripts/stamp/stamp.ts b/scripts/stamp/stamp.ts
+diff --git b/scripts/stamp/stamp.ts a/scripts/stamp/stamp.ts
 index 91bea84..8be6175 100644
---- a/scripts/stamp/stamp.ts
-+++ b/scripts/stamp/stamp.ts
+--- b/scripts/stamp/stamp.ts
++++ a/scripts/stamp/stamp.ts
 @@ -21,6 +21,7 @@ export const KEEP: readonly string[] = [
    ".gitattributes",
    ".gitignore",
@@ -3336,11 +3354,11 @@ index 91bea84..8be6175 100644
    ".github/workflows/lockfile.yml",
    ".github/workflows/queue.yml",
    ".github/workflows/release.yml",
-diff --git a/scripts/workflows/coverage-node.test.ts b/scripts/workflows/coverage-node.test.ts
+diff --git b/scripts/workflows/coverage-node.test.ts a/scripts/workflows/coverage-node.test.ts
 new file mode 100644
 index 0000000..57f3e5f
 --- /dev/null
-+++ b/scripts/workflows/coverage-node.test.ts
++++ a/scripts/workflows/coverage-node.test.ts
 @@ -0,0 +1,59 @@
 +// The gate of the Node.js version of the job coverage of reusable-ci.yml (CI.md, "Coverage"). Start it with "pnpm test:workflows".
 +// The action coverage needs Node.js 22.18 or later, so the job coverage must not take the first version of the matrix.
@@ -3401,11 +3419,11 @@ index 0000000..57f3e5f
 +    assert.ok(Number(String(version).split(".")[0]) >= 23, `the coverage runs on ${String(version)}`);
 +  });
 +});
-diff --git a/scripts/workflows/pages-failure-issue.test.ts b/scripts/workflows/pages-failure-issue.test.ts
+diff --git b/scripts/workflows/pages-failure-issue.test.ts a/scripts/workflows/pages-failure-issue.test.ts
 new file mode 100644
 index 0000000..af27b97
 --- /dev/null
-+++ b/scripts/workflows/pages-failure-issue.test.ts
++++ a/scripts/workflows/pages-failure-issue.test.ts
 @@ -0,0 +1,169 @@
 +// The tests of the job failure-issue of reusable-pages.yml: the runs that start it, its permissions, and its step with a
 +// fake gh. Start them with "pnpm test:workflows". The step needs bash and jq, so its tests do not start on Windows.
@@ -3576,10 +3594,10 @@ index 0000000..af27b97
 +    }
 +  });
 +});
-diff --git a/scripts/workflows/private-names.test.ts b/scripts/workflows/private-names.test.ts
+diff --git b/scripts/workflows/private-names.test.ts a/scripts/workflows/private-names.test.ts
 index b7d2577..4dc4c98 100644
---- a/scripts/workflows/private-names.test.ts
-+++ b/scripts/workflows/private-names.test.ts
+--- b/scripts/workflows/private-names.test.ts
++++ a/scripts/workflows/private-names.test.ts
 @@ -117,7 +117,7 @@ function step(cwd: string, vars: Record<string, string>): Run {
    writeFileSync(summary, "");
    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", STEP], {
@@ -3642,10 +3660,10 @@ index b7d2577..4dc4c98 100644
    });
  
    it("has the download of the pull request of the run before it", () => {
-diff --git a/scripts/workflows/rest.test.ts b/scripts/workflows/rest.test.ts
+diff --git b/scripts/workflows/rest.test.ts a/scripts/workflows/rest.test.ts
 index 27a5e6c..b96b52e 100644
---- a/scripts/workflows/rest.test.ts
-+++ b/scripts/workflows/rest.test.ts
+--- b/scripts/workflows/rest.test.ts
++++ a/scripts/workflows/rest.test.ts
 @@ -146,8 +146,8 @@ it("rest.ts imports nothing, because a job starts its users from a sparse checko
  });
  
@@ -3657,10 +3675,10 @@ index 27a5e6c..b96b52e 100644
    const scripts = join(import.meta.dirname, "..");
    const callers = readdirSync(scripts, { recursive: true, encoding: "utf8" })
      .map((file) => file.replaceAll("\\", "/"))
-diff --git a/scripts/workflows/runner-tools.json b/scripts/workflows/runner-tools.json
+diff --git b/scripts/workflows/runner-tools.json a/scripts/workflows/runner-tools.json
 index c3a4b62..034e1f0 100644
---- a/scripts/workflows/runner-tools.json
-+++ b/scripts/workflows/runner-tools.json
+--- b/scripts/workflows/runner-tools.json
++++ a/scripts/workflows/runner-tools.json
 @@ -148,20 +148,6 @@
        "tool": "shasum",
        "os": ["Windows"],
@@ -3682,11 +3700,11 @@ index c3a4b62..034e1f0 100644
      }
    ]
  }
-diff --git a/scripts/workflows/study-refresh.test.ts b/scripts/workflows/study-refresh.test.ts
+diff --git b/scripts/workflows/study-refresh.test.ts a/scripts/workflows/study-refresh.test.ts
 new file mode 100644
 index 0000000..a41f48d
 --- /dev/null
-+++ b/scripts/workflows/study-refresh.test.ts
++++ a/scripts/workflows/study-refresh.test.ts
 @@ -0,0 +1,317 @@
 +// The tests of reusable-study-refresh.yml (CI.md, "The study refresh"). They read the workflow, and they start its run
 +// blocks with bash in a git repository of their own, with a fake gh that keeps its pull requests and issues in a folder.
@@ -4005,10 +4023,10 @@ index 0000000..a41f48d
 +    assert.match(readFileSync(join(made.fake, "issue-1", "title"), "utf8"), /^study: the data/u);
 +  });
 +});
-diff --git a/scripts/workflows/verified-tree.test.ts b/scripts/workflows/verified-tree.test.ts
+diff --git b/scripts/workflows/verified-tree.test.ts a/scripts/workflows/verified-tree.test.ts
 index 7c1ce57..efd6717 100644
---- a/scripts/workflows/verified-tree.test.ts
-+++ b/scripts/workflows/verified-tree.test.ts
+--- b/scripts/workflows/verified-tree.test.ts
++++ a/scripts/workflows/verified-tree.test.ts
 @@ -8,9 +8,7 @@ import { describe, it } from "node:test";
  import { fileURLToPath } from "node:url";
  import {
@@ -4041,10 +4059,10 @@ index 7c1ce57..efd6717 100644
      assert.doesNotMatch(source, /\bimport\(/);
    });
  });
-diff --git a/scripts/workflows/verified-tree.ts b/scripts/workflows/verified-tree.ts
+diff --git b/scripts/workflows/verified-tree.ts a/scripts/workflows/verified-tree.ts
 index 7a3271e..f7bc633 100644
---- a/scripts/workflows/verified-tree.ts
-+++ b/scripts/workflows/verified-tree.ts
+--- b/scripts/workflows/verified-tree.ts
++++ a/scripts/workflows/verified-tree.ts
 @@ -70,6 +70,7 @@
  import { appendFileSync, realpathSync } from "node:fs";
  import { fileURLToPath } from "node:url";
