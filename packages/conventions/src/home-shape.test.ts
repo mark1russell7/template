@@ -1,13 +1,13 @@
 // The rule home-shape on fixture repositories: a copy of the body of a home function is found with another name and inside a
 // bigger function; a short body, another body, a copy that exists at the base and the repository of the home do not break.
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { functionsOf, MIN_SHAPE_TOKENS } from "@mark1russell7/code-shape";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type Home, type RuleResult } from "./index.ts";
 import { HOME_SHAPES } from "./home-shapes.ts";
-import { containedHome, examinedShapes, homeShape, homeShapesOf, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type HomeShape } from "./rules/home-shape.ts";
+import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
 const repos = gitFixtures("conventions-shape-");
 afterAll(() => repos.remove());
@@ -92,6 +92,43 @@ describe("home-shape", () => {
     writeFileSync(join(root, "src/a.ts"), INLINED);
     git(root, "commit", "-q", "-am", "the copy");
     expect(check(root).breaks.map((item) => item.line)).toEqual([1]);
+  });
+
+  it("does not break on a function that the change moves to another file, and breaks on a copy whose first place stays", () => {
+    // The cases share the first commit, with the home body in src/a.ts
+    const movedTo = (rest: string | undefined): RuleResult => {
+      const root = repos.shared("moved", () => {
+        const built = repos.fixture({ "package.json": '{ "name": "one" }\n', "src/a.ts": INLINED });
+        repos.commitAll(built);
+        git(built, "tag", "base");
+        return built;
+      });
+      writeFileSync(join(root, "src/model.ts"), `export const one = 1;\n${INLINED}`);
+      if (rest === undefined) rmSync(join(root, "src/a.ts"));
+      else writeFileSync(join(root, "src/a.ts"), rest);
+      git(root, "add", "--all");
+      git(root, "commit", "-q", "-m", "the move");
+      return check(root);
+    };
+    // The first file exports the function again (visuals#138), or the file goes
+    expect(movedTo('export { recordOf } from "./model.ts";\n').breaks).toEqual([]);
+    expect(movedTo(undefined).breaks).toEqual([]);
+    expect(movedTo(`export const three = 3;\n${INLINED}`).breaks).toMatchObject([{ file: "src/model.ts", line: 2 }]);
+  });
+
+  it("tells a move only for a function with the same name and the same home body in its first place", () => {
+    const shape = homeShapesOf(HOMES).find((item) => item.name === "isRecord") as HomeShape;
+    const [copy] = functionsOf(INLINED, { typescript: true });
+    const [other] = functionsOf("function recordOf(input) {\n  return input;\n}\n");
+    if (copy === undefined || other === undefined) throw new Error("no function");
+    const at = (name: string, tokens: readonly string[]): BaseFunction[] => [{ file: "src/a.ts", name, tokens }];
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [])).toBe(true);
+    // The first place keeps the name with another body, for example a call of the moved function
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [other])).toBe(true);
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [copy])).toBe(false);
+    // A new name, and a function that gets the home body in the move
+    expect(isMoved("recordOf", shape, at("tableOf", copy.tokens), () => [])).toBe(false);
+    expect(isMoved("recordOf", shape, at("recordOf", other.tokens), () => [])).toBe(false);
   });
 
   it("skips with no change, examines each function with the option scope all, and fails with the option level fail", () => {
