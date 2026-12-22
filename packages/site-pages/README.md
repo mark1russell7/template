@@ -127,7 +127,9 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 | --- | --- |
 | `check(name, ok, detail)` | Records a check. A false `ok` fails it, and `detail` tells why. |
 | `$(selector)`, `$$(selector)` | Find one element, or all of them |
-| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event |
+| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event. The events are of the script: they do not move the focus |
+| `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)`, `mouse.click(target)` | Trusted mouse input, as the mouse of a person gives it |
+| `touchscreen.tap(target)` | A trusted tap of one finger |
 | `wait(ms)`, `until(fn, ms)` | Wait, or wait until `fn` gives a true value |
 
 ```js
@@ -155,6 +157,22 @@ To probe other pages, give `--page-probe <page>=<file>` one time for each page, 
 To hold the size of the built files, give `--budget <glob>=<size>` one time for each budget, for example `--budget assets/index-*.js=280kB`. The glob starts at the folder of `--out`. Each file of the glob fails the check when its gzip size is larger than the size. A glob with no file also fails, so a new file name does not escape its budget.
 
 The unit of a size is `B`, `kB` or `MB`, and a number with no unit is in kB. The option needs `--out`. The log, `report.json` and `summary.md` give the size of each budget.
+
+### Trusted pointer input
+
+An event that a script makes is not trusted (`event.isTrusted` is false). A click of a script does not move the focus, and it does not find an element that another element covers. A bug of the focus then passes the check, and it fails for a person. The functions `mouse` and `touchscreen` send the input to the browser, so the page sees the events of a person:
+
+- A target is a selector, an element or a point `{ x, y }` in CSS pixels. The call scrolls an element to the middle of the screen. It then presses the middle of the element.
+- The call fails when another element covers the middle of the element. A person cannot press such an element.
+- Each call waits until the browser has handled the input, so the next line of the probe sees the result.
+- The page acts as the page of a window that has the focus (the focus emulation of the browser). Thus `document.hasFocus()` is true, and a click moves the focus.
+- The first tap turns on the touch emulation of the browser. The check turns it off at the end of the probe, so the next view starts with a mouse.
+
+```js
+await mouse.click("#menu");
+check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement?.tagName);
+await touchscreen.tap("#menu");
+```
 
 ### Error texts with no error view
 
