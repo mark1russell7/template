@@ -465,6 +465,7 @@ workflowGaps: ./permissions#workflowGaps
 
 AffectedPackage: ./select#AffectedPackage
 Barrel: ./select#Barrel
+BumpedPackage: ./select#BumpedPackage
 CODE_FILE: ./select#CODE_FILE
 ChangedFile: ./select#ChangedFile
 DATA_FILE: ./select#DATA_FILE
@@ -476,6 +477,8 @@ GitSelectInput: ./select#GitSelectInput
 GlobalRule: ./select#GlobalRule
 JobChoice: ./select#JobChoice
 JobRule: ./select#JobRule
+LockfileChange: ./select#LockfileChange
+LockfileImporter: ./select#LockfileImporter
 PACKAGE_ENTRY_FIELDS: ./select#PACKAGE_ENTRY_FIELDS
 PACKAGE_LOAD_FIELDS: ./select#PACKAGE_LOAD_FIELDS
 PAGE_FILE: ./select#PAGE_FILE
@@ -497,20 +500,25 @@ SelectionCause: ./select#SelectionCause
 SelectionNoRead: ./select#SelectionNoRead
 SelectionRecord: ./select#SelectionRecord
 TEST_GLOBAL_FILES: ./select#TEST_GLOBAL_FILES
+TOOL_JOBS: ./select#TOOL_JOBS
 TestCause: ./select#TestCause
 TestChange: ./select#TestChange
 TestChoice: ./select#TestChoice
 TestPackage: ./select#TestPackage
 TestRules: ./select#TestRules
 TestSelectInput: ./select#TestSelectInput
+ToolFile: ./select#ToolFile
 WALKS: ./select#WALKS
+WorkflowClosure: ./select#WorkflowClosure
 WorkspacePackage: ./select#WorkspacePackage
 addressReaders: ./select#addressReaders
 affectedPackages: ./select#affectedPackages
 barrelOf: ./select#barrelOf
 buildReferences: ./select#buildReferences
+dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
 literalsIn: ./select#literalsIn
+lockfileChange: ./select#lockfileChange
 namedImports: ./select#namedImports
 namesIn: ./select#namesIn
 namesOf: ./select#namesOf
@@ -529,6 +537,9 @@ selectScripts: ./select#selectScripts
 selectTests: ./select#selectTests
 selectionSummary: ./select#selectionSummary
 testSummary: ./select#testSummary
+toolJobs: ./select#toolJobs
+workflowClosure: ./select#workflowClosure
+workflowPath: ./select#workflowPath
 
 ## bin: 1 commands
 
@@ -2340,6 +2351,13 @@ export interface Barrel {
   readonly local: ReadonlySet<string>;
 }
 
+### ./select#BumpedPackage
+export interface BumpedPackage {
+  readonly folder: string;
+  readonly deps: readonly string[];
+  readonly via: string;
+}
+
 ### ./select#CODE_FILE
 export declare const CODE_FILE: RegExp;
 
@@ -2375,12 +2393,14 @@ export interface GitSelectInput {
   readonly root: string;
   readonly global?: readonly string[];
   readonly tests?: TestRules;
+  readonly workflow?: string;
 }
 
 ### ./select#GlobalRule
 export interface GlobalRule {
   readonly glob: string;
   readonly reason: string;
+  readonly jobs?: readonly string[];
 }
 
 ### ./select#JobChoice
@@ -2398,6 +2418,18 @@ export interface JobRule {
   readonly job: string;
   readonly packages: "all" | "published" | "none";
   readonly paths: readonly string[];
+}
+
+### ./select#LockfileChange
+export interface LockfileChange {
+  readonly everything: string | null;
+  readonly importers: readonly LockfileImporter[];
+}
+
+### ./select#LockfileImporter
+export interface LockfileImporter {
+  readonly id: string;
+  readonly deps: readonly string[];
 }
 
 ### ./select#PACKAGE_ENTRY_FIELDS
@@ -2481,6 +2513,9 @@ export interface SelectInput {
   readonly jobs?: readonly JobRule[];
   readonly global?: readonly GlobalRule[];
   readonly repositoryGlobal?: readonly GlobalRule[];
+  readonly lockfile?: LockfileChange;
+  readonly versions?: readonly string[];
+  readonly run?: WorkflowClosure;
 }
 
 ### ./select#SelectScriptsInput
@@ -2505,6 +2540,8 @@ export interface Selection {
   readonly everything: boolean;
   readonly global: readonly FileReason[];
   readonly unplaced: readonly FileReason[];
+  readonly tools: readonly ToolFile[];
+  readonly lockfile?: readonly LockfileImporter[];
   readonly files: readonly (ChangedFile & {
     readonly package: string | null;
   })[];
@@ -2531,6 +2568,9 @@ export type SelectionCause = {
   readonly kind: "paths";
   readonly files: readonly string[];
 } | {
+  readonly kind: "tools";
+  readonly files: readonly string[];
+} | {
   readonly kind: "none";
 };
 
@@ -2548,6 +2588,9 @@ export type SelectionRecord = (Selection | SelectionNoRead) & {
 
 ### ./select#TEST_GLOBAL_FILES
 export declare const TEST_GLOBAL_FILES: readonly string[];
+
+### ./select#TOOL_JOBS
+export declare const TOOL_JOBS: ReadonlyMap<string, readonly string[]>;
 
 ### ./select#TestCause
 export type TestCause = {
@@ -2571,6 +2614,7 @@ export type TestCause = {
 export interface TestChange {
   readonly path: string;
   readonly status: string;
+  readonly via?: string;
 }
 
 ### ./select#TestChoice
@@ -2602,10 +2646,23 @@ export interface TestSelectInput {
   readonly texts: ReadonlyMap<string, string>;
   readonly packages: readonly TestPackage[];
   readonly rules: TestRules;
+  readonly data?: readonly string[];
+  readonly bumped?: readonly BumpedPackage[];
+}
+
+### ./select#ToolFile
+export interface ToolFile extends FileReason {
+  readonly jobs: readonly string[];
 }
 
 ### ./select#WALKS
 export declare const WALKS: RegExp;
+
+### ./select#WorkflowClosure
+export interface WorkflowClosure {
+  readonly workflows: readonly string[];
+  readonly actions: boolean;
+}
 
 ### ./select#WorkspacePackage
 export interface WorkspacePackage {
@@ -2627,11 +2684,17 @@ export declare function barrelOf(text: string): Barrel | undefined;
 ### ./select#buildReferences
 export declare function buildReferences(input: Pick<TestSelectInput, "paths" | "texts" | "packages">, isInert: (path: string) => boolean, isConfig?: (path: string) => boolean): References;
 
+### ./select#dependencyOnly
+export declare function dependencyOnly(path: string, base: string | undefined, head: string | undefined): boolean;
+
 ### ./select#globTest
 export declare function globTest(globs: readonly string[]): (path: string) => boolean;
 
 ### ./select#literalsIn
 export declare function literalsIn(text: string): string[];
+
+### ./select#lockfileChange
+export declare function lockfileChange(base: string | undefined, head: string | undefined): LockfileChange;
 
 ### ./select#namedImports
 export declare function namedImports(text: string): {
@@ -2689,6 +2752,15 @@ export declare function selectionSummary(record: Selection | SelectionNoRead): s
 
 ### ./select#testSummary
 export declare function testSummary(choice: TestChoice): string[];
+
+### ./select#toolJobs
+export declare function toolJobs(deps: readonly string[]): string[] | undefined;
+
+### ./select#workflowClosure
+export declare function workflowClosure(start: string, texts: ReadonlyMap<string, string>): WorkflowClosure | undefined;
+
+### ./select#workflowPath
+export declare function workflowPath(ref: string | undefined): string | undefined;
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];
