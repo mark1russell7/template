@@ -49,6 +49,7 @@ The rule: each function that a package exports is also a procedure of [`@procedu
 - The presets of Node (`node`, `node-cjs`, `ts`, `service` and `electron`) also have `src/cli.ts` and `src/mcp.ts`. `pnpm cli <name> greet --name Ada` starts the command line, and `pnpm mcp` starts the MCP server.
 - The libraries (`node`, `node-cjs` and `ts`) also get a mutation lane. The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.
 - The CLI adds a library to the lane file `mutation.json`. It also writes `.github/workflows/mutation.yml`, which starts `reusable-mutation.yml` of the template. It keeps a file that exists.
+- The libraries of ES modules (`node` and `ts`) also get `tsdown.config.ts` and the script `build`, for a release on npm. The build has one file for each source file (`unbundle: true`), and the package has `sideEffects: false`. Thus a bundler drops each file that a user does not import.
 - `vitest.mutation.config.ts` is the Vitest config of the lane. It leaves out the tests that read the source files as text.
 - The lane reports the score of the package. Add a `gate` to its entry in `mutation.json` when the library has functions of its own.
 - The CI job `presets` adds two exports to a new package of each preset. The gate must fail on each one that has no procedure and no list entry.

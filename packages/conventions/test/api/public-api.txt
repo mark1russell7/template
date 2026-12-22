@@ -145,6 +145,7 @@ addReleaseMode: .#addReleaseMode
 addSummaryJob: .#addSummaryJob
 annotations: .#annotations
 apiReportScript: .#apiReportScript
+appBrowserTest: .#appBrowserTest
 applyKnown: .#applyKnown
 authorOf: .#authorOf
 blockHash: .#blockHash
@@ -215,6 +216,7 @@ isWorkspaceFolder: .#isWorkspaceFolder
 jobFails: .#jobFails
 jobLimitFloor: .#jobLimitFloor
 keyLine: .#keyLine
+libraryMutated: .#libraryMutated
 licenseFile: .#licenseFile
 licenseFileOf: .#licenseFileOf
 lineNameHit: .#lineNameHit
@@ -255,6 +257,7 @@ ownersOf: .#ownersOf
 packNoBuildinfo: .#packNoBuildinfo
 packageFolders: .#packageFolders
 packageKey: .#packageKey
+packageTested: .#packageTested
 pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
@@ -1195,6 +1198,9 @@ export declare function annotations(result: CheckResult): string;
 ### .#apiReportScript
 export declare const apiReportScript: Rule;
 
+### .#appBrowserTest
+export declare const appBrowserTest: Rule;
+
 ### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
 
@@ -1409,6 +1415,9 @@ export declare const jobLimitFloor: Rule;
 ### .#keyLine
 export declare function keyLine(text: string, field: string, name: string): number | undefined;
 
+### .#libraryMutated
+export declare const libraryMutated: Rule;
+
 ### .#licenseFile
 export declare const licenseFile: Rule;
 
@@ -1531,6 +1540,9 @@ declare function packageFolders(root: string, globs?: readonly string[] | undefi
 
 ### .#packageKey
 export declare function packageKey(info: PackageInfo): string;
+
+### .#packageTested
+export declare const packageTested: Rule;
 
 ### .#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;

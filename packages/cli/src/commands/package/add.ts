@@ -255,6 +255,8 @@ export interface Preset {
   readonly commands?: boolean;
   /** The entry of the package in the lane file `mutation.json` at the root. The CLI keeps an entry that exists. */
   readonly mutation?: MutationLane;
+  /** The field `sideEffects` of the `package.json`. With `false`, a bundler can drop each file that nothing imports. */
+  readonly sideEffects?: false;
   /** These scripts go in the `package.json` of the package, after the scripts of each package. */
   readonly scripts?: Readonly<Record<string, string>>;
   /**
@@ -403,13 +405,25 @@ const DOCS_TOOLS: readonly string[] = [
   "playwright-core",
 ];
 
+/**
+ * The parts of a library of ES modules: the parts of `LIBRARY` and the build for npm. The build has one file for each
+ * source file, and the package has no side effects. Thus a bundler drops each file that a user does not import.
+ */
+const BUILT_LIBRARY = {
+  ...LIBRARY,
+  install: { ...LIBRARY.install, devDependencies: ["tsdown"] },
+  scripts: { build: "tsdown" },
+  files: [...LIBRARY.files, "library-build"],
+  sideEffects: false,
+} satisfies Partial<Preset>;
+
 /** These are the presets of `pnpm package add`, by name. */
 export const PRESETS: Readonly<Record<PresetName, Preset>> = {
   // Each preset starts with the face of `withFace`: a first function, its procedure, their tests and the wraps gate.
-  // A library also has a command line, an MCP server and a mutation lane.
-  node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node", ...LIBRARY },
+  // A library also has a command line, an MCP server and a mutation lane. A library of ES modules has a build for npm.
+  node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node", ...BUILT_LIBRARY },
   "node-cjs": { label: "node-cjs — Node.js library (CJS)", tsconfig: "node-cjs", ...LIBRARY },
-  ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts", ...LIBRARY },
+  ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts", ...BUILT_LIBRARY },
   // The vite and react presets reference types (vite/client, react-jsx) that only these packages provide. A page starts
   // with the telemetry of otel-ts: the context of each call, a logger and the record of each error.
   vite: {
@@ -625,6 +639,7 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
     private: true,
     type: "module",
     main: "./src/index.ts",
+    ...(preset.sideEffects === undefined ? {} : { sideEffects: preset.sideEffects }),
     scripts: {
       test: "vitest run",
       "test:watch": "vitest",

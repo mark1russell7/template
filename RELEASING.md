@@ -39,9 +39,10 @@ For each repository, the script does these steps with the GitHub API (`gh api`).
 1. It reads `.github/workflows/release.yml` of `main`.
 2. It finds each `mark1russell7/template/...@<commit> # main` pin.
 3. It skips the repository when it has no pin, or when each pin is at the target.
-4. It refuses the repository when a release is open (the check below).
-5. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
-6. It shows the address of the pull request.
+4. It skips the repository when an open pull request changes the same workflow file, for example a pull request of the release train. The result names that pull request. Two changes of one file conflict.
+5. It refuses the repository when a release is open (the check below).
+6. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
+7. It shows the address of the pull request.
 
 The text of the pull request lists the new commits of the template. `--notes` adds a paragraph. `--co-author` adds a `Co-Authored-By` line to the commit message. `--footer` adds a last line to the text of the pull request.
 

@@ -1,10 +1,16 @@
 // Tests of the rules of the changeset check (.github/actions/changeset-check/check.ts).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   type EvaluateInput,
   evaluate,
   globToRegExp,
+  handVersionErrors,
   packageJsonChanged,
   packageJsonReleaseOnly,
   parseChangeset,
@@ -281,4 +287,97 @@ test("a changeset that names an ignored and a released package fails, as alerts 
   // With the default (private packages are versioned), the changeset is not "only ignored".
   const versioned = evaluate({ ...input, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
   assert.doesNotMatch(versioned.errors.join(" "), /names only packages/);
+});
+
+test("a version set by hand fails while a changeset of the package waits, also by its fixed group", () => {
+  const versions = [{ name: "@x/a", before: "0.4.1", after: "0.4.2" }];
+  const waiting = [{ file: ".changeset/one.md", releases: { "@x/a": "minor" as const } }];
+  const errors = handVersionErrors(versions, waiting);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? "", /^@x\/a: .*0\.4\.1 to 0\.4\.2 by hand.*\.changeset\/one\.md/);
+  assert.deepEqual(handVersionErrors(versions, [{ file: ".changeset/b.md", releases: { "@x/b": "minor" } }]), []);
+  assert.equal(handVersionErrors(versions, [{ file: ".changeset/b.md", releases: { "@x/b": "minor" } }], [["@x/a", "@x/b"]]).length, 1);
+  assert.deepEqual(handVersionErrors(versions, []), []);
+});
+
+const CHECK = fileURLToPath(new URL("../../.github/actions/changeset-check/check.ts", import.meta.url));
+
+/** The functions of a test repository: git, a commit on a branch, and the check of the branch "pr" against main. */
+interface TestRepository {
+  readonly git: (...args: string[]) => string;
+  readonly commit: (branch: string, files: Readonly<Record<string, string | undefined>>) => void;
+  readonly check: (env?: Readonly<Record<string, string>>) => { readonly status: number | null; readonly out: string };
+}
+
+function repository(t: TestContext): TestRepository {
+  const root = mkdtempSync(join(tmpdir(), "changeset-check-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "start");
+  return {
+    git,
+    commit: (branch, files) => {
+      git("checkout", "-q", branch);
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        if (text === undefined) rmSync(join(root, file));
+        else writeFileSync(join(root, file), text);
+      }
+      git("add", "-A");
+      git("commit", "-q", "-m", "change");
+    },
+    check: (env = {}) => {
+      const { GITHUB_STEP_SUMMARY: _summary, ...rest } = process.env;
+      const shas = { BASE_SHA: git("rev-parse", "main"), HEAD_SHA: git("rev-parse", "pr"), HEAD_REF: "pr" };
+      const run = spawnSync(process.execPath, [CHECK], { cwd: root, encoding: "utf8", env: { ...rest, ...shas, ...env } });
+      return { status: run.status, out: `${run.stdout}${run.stderr}` };
+    },
+  };
+}
+
+const manifest = (version: string): string => JSON.stringify({ name: "@x/a", version, main: "index.js" });
+const BREAKING = '---\n"@x/a": minor\n---\n\nA break.\n';
+const CONFIG = { ".changeset/config.json": "{}" };
+
+test("the check fails a patch by hand with a waiting changeset, also with the label no-changeset", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), ".changeset/break.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.4.2") });
+  const labelled = check({ LABELS: '["no-changeset"]' });
+  assert.equal(labelled.status, 1, labelled.out);
+  assert.match(labelled.out, /::error::@x\/a: .*0\.4\.1 to 0\.4\.2 by hand/);
+  // The version pull request of changesets has its own branch name.
+  assert.equal(check({ HEAD_REF: "changeset-release/main" }).status, 0);
+  // The mode "pre" keeps a consumed changeset, and pre.json names it.
+  commit("pr", { ".changeset/pre.json": '{"mode":"pre","tag":"next","changesets":["break"]}' });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 0);
+});
+
+test("the check fails a version by hand when main gets the changeset after the branch started", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1") });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.4.2") });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 0);
+  commit("main", { ".changeset/break.md": BREAKING });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 1);
+});
+
+test("a pull request that consumes the changesets passes, and so does an old branch after a release of main", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), ".changeset/break.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.5.0"), ".changeset/break.md": undefined });
+  const consumed = check();
+  assert.equal(consumed.status, 0, consumed.out);
+  // The branch starts again from main, and main then releases: the branch did not set the version.
+  git("checkout", "-q", "main");
+  git("branch", "-f", "pr", "main");
+  commit("pr", { "packages/a/package.json": manifest("0.4.1").replace("index.js", "main.js"), ".changeset/own.md": BREAKING });
+  commit("main", { "packages/a/package.json": manifest("0.5.0"), ".changeset/break.md": undefined });
+  const old = check();
+  assert.equal(old.status, 0, old.out);
 });
