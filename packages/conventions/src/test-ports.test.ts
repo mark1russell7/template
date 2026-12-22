@@ -1,31 +1,21 @@
 // The rule test-ports on fixture repositories: each line shape of a port that a test makes itself, the lines with a
 // port from the system, the marker with its reason, the field ignore, and the old line of a daemon test of 2026-12-12.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, type RuleResult } from "./index.ts";
 import { isTestFile, portHits, testPortBreaks } from "./rules/test-ports.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-test-ports-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-test-ports-");
+afterAll(() => repos.remove());
 
 const ID = "test-ports";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>, conventions?: unknown): string {
-  const root = join(temp, String(fixtures++));
+  const root = repos.folder();
   const manifest = { name: "one", ...(conventions === undefined ? {} : { conventions }) };
-  for (const [file, text] of Object.entries({ "package.json": `${JSON.stringify(manifest)}\n`, ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, { "package.json": `${JSON.stringify(manifest)}\n`, ...files });
+  repos.stageAll(root);
   return root;
 }
 

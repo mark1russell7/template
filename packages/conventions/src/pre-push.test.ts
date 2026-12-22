@@ -1,10 +1,10 @@
 // The private name list, the command pre-push and the command hook install, on fixture repositories.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   firstNameMatch,
@@ -62,8 +62,9 @@ const list = parsePrivateNames(LIST_TEXT);
 const HTTPS = "https://github.com/acme-labs/site.git";
 const SSH = "git@github.com:acme-labs/site.git";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-pre-push-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const repos = gitFixtures("conventions-pre-push-");
+const { temp } = repos;
+afterAll(() => repos.remove());
 let fixtures = 0;
 
 // The tests do not read the git configuration of the computer: a global core.hooksPath or a list file there changes the result
@@ -95,17 +96,20 @@ function write(root: string, files: Record<string, string>): void {
   }
 }
 
+/** A repository with a first commit of the files, which `origin/main` has. The cases with the same files share one build: each case gets a copy. */
+function pushedFixture(files: Record<string, string>): { root: string; base: string } {
+  const root = repos.shared(JSON.stringify(files), () => {
+    const built = repos.fixture(files);
+    repos.commitAll(built);
+    git(built, "update-ref", "refs/remotes/origin/main", "HEAD");
+    return built;
+  });
+  return { root, base: repos.commitOf(root) };
+}
+
 /** A repository with a first commit, which `origin/main` has. It gives the root and the sha of the first commit. */
 function repository(): { root: string; base: string } {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  write(root, { "package.json": `${JSON.stringify({ name: "one" })}\n`, "notes.md": "1\n" });
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
-  const base = git(root, "rev-parse", "HEAD");
-  git(root, "update-ref", "refs/remotes/origin/main", base);
-  return { root, base };
+  return pushedFixture({ "package.json": `${JSON.stringify({ name: "one" })}\n`, "notes.md": "1\n" });
 }
 
 /** This function makes a commit of `files` with `message`, and gives its sha. */
@@ -113,7 +117,7 @@ function commit(root: string, files: Record<string, string>, message: string): s
   write(root, files);
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", message);
-  return git(root, "rev-parse", "HEAD");
+  return repos.commitOf(root);
 }
 
 /** This function writes a private name list, and gives its path. */
@@ -707,7 +711,7 @@ describe("conventions pre-push --base", () => {
     expect(stderr).toContain(`  pull request body:2  ${named(1)}`);
     for (const text of [PROBE, "acme-app"]) expect(stderr).not.toContain(text);
     // A push with the hook does not read the pull request of the environment
-    expect(push(root, `refs/heads/main ${git(root, "rev-parse", "HEAD")} refs/heads/main ${base}\n`, { CONVENTIONS_PRIVATE_NAMES_FILE: listFile(), CONVENTIONS_PULL_REQUEST: named2 }).code).toBe(0);
+    expect(push(root, `refs/heads/main ${repos.commitOf(root)} refs/heads/main ${base}\n`, { CONVENTIONS_PRIVATE_NAMES_FILE: listFile(), CONVENTIONS_PULL_REQUEST: named2 }).code).toBe(0);
   });
 
   it("fails when git cannot list the change, and writes the line of no read with no list", () => {
@@ -755,15 +759,7 @@ const SEMICOLON = "The tool reads the file; it writes the result.\n";
 
 /** A repository with the script lint:ste and a ste.config.json, and a first commit that origin/main has. */
 function steRepository(script = "ste-lint", config: Record<string, unknown> = { include: ["**/*.md"] }, files: Record<string, string> = {}): { root: string; base: string } {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  write(root, { "package.json": `${JSON.stringify({ name: "one", scripts: { "lint:ste": script } })}\n`, "ste.config.json": `${JSON.stringify(config)}\n`, "notes.md": CLEAN, ...files });
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
-  const base = git(root, "rev-parse", "HEAD");
-  git(root, "update-ref", "refs/remotes/origin/main", base);
-  return { root, base };
+  return pushedFixture({ "package.json": `${JSON.stringify({ name: "one", scripts: { "lint:ste": script } })}\n`, "ste.config.json": `${JSON.stringify(config)}\n`, "notes.md": CLEAN, ...files });
 }
 
 /** This function starts prePush with no private name list, and gives the exit code and the text of stderr. */
@@ -823,7 +819,7 @@ describe("the STE step of conventions pre-push", () => {
     commit(root, { "draft.md": SEMICOLON }, "a draft");
     git(root, "rm", "-q", "draft.md");
     git(root, "commit", "-q", "-m", "no draft");
-    const head = git(root, "rev-parse", "HEAD");
+    const head = repos.commitOf(root);
     const { code, stderr } = stePush(root, mainPush(head, base));
     expect(code).toBe(0);
     expect(stderr).toContain("conventions pre-push: STE: 0 files read, 0 errors, 0 warnings.\n");

@@ -1,31 +1,23 @@
 // The rules moved-repo-calls and schedule-literals on fixture repositories: a call of a moved repository (by the table
 // of the package and by the option), the fix, a chain of moves, the crons that a workflow compares with
 // github.event.schedule, and the warning before the day failsFrom.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { MOVES, movedTo, parseMove } from "./moves.ts";
 import { movedLine, movedRepoCalls, remoteCalls } from "./rules/moved-repo-calls.ts";
 import { isCron, scheduleLiterals, workflowCrons } from "./rules/schedule-literals.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-moved-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-moved-");
+afterAll(() => repos.remove());
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>, manifest = '{ "name": "one" }\n'): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": manifest, ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": manifest, ...files });
+  repos.stageAll(root);
   return root;
 }
 
