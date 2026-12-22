@@ -1,0 +1,33 @@
+{
+  "default": 10,
+  "files": {
+    "src/call-permissions.test.ts": 20,
+    "src/filtered-install.test.ts": 20,
+    "src/fix.test.ts": 60,
+    "src/home-shape-floor.test.ts": 60,
+    "src/home-shape.test.ts": 90,
+    "src/moved-repo-calls.test.ts": 30,
+    "src/no-raw-loop.test.ts": 20,
+    "src/pages-after-release.test.ts": 130,
+    "src/pipe-fails.test.ts": 30,
+    "src/playwright-install.test.ts": 20,
+    "src/pnpm-install.test.ts": 20,
+    "src/pnpm-yaml-parses.test.ts": 20,
+    "src/pre-push.test.ts": 470,
+    "src/push-main-only.test.ts": 480,
+    "src/release-mode.test.ts": 20,
+    "src/rules.test.ts": 750,
+    "src/run.test.ts": 50,
+    "src/runner-peak.test.ts": 30,
+    "src/security-gate.test.ts": 50,
+    "src/security-one-job.test.ts": 20,
+    "src/select.test.ts": 20,
+    "src/service-run-main.test.ts": 20,
+    "src/setup-pnpm.test.ts": 20,
+    "src/summary-job.test.ts": 20,
+    "src/telemetry-rules.test.ts": 60,
+    "src/test-ports.test.ts": 20,
+    "src/version-title.test.ts": 160,
+    "src/workflow-parses.test.ts": 20
+  }
+}

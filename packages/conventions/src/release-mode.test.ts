@@ -1,17 +1,15 @@
 // The rule release-mode: the job version and the condition of the mode in an old release.yml, its second run, the forms it
 // does not know, and the check and fix on a fixture repository.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { addReleaseMode, callsReleaseBuild, hasReleaseMode, releaseModeRule } from "./rules/release-mode.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-release-mode-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-release-mode-");
+afterAll(() => repos.remove());
 
 const ID = "release-mode";
 const RELEASE = ".github/workflows/release.yml";
@@ -82,16 +80,10 @@ const ifOf = (text: string, name: string): string | undefined => job(text, name)
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
+  const root = repos.folder();
   writeFileSync(join((mkdirSync(root, { recursive: true }), root), "package.json"), '{ "name": "one" }\n');
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 

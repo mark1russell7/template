@@ -660,11 +660,19 @@ The answer is yes only when each rule holds. Each rule that fails has its own re
 2. Exactly one merged pull request has this commit as its merge commit (`no-pull`, `many-pulls`). Its base is the default branch (`pull-base-not-default`). Its head is a branch of the same repository (`pull-head-fork`).
 3. The tree of the commit is the tree of the head of the pull request (`tree-differs`).
 4. The parent of the commit is the head, or an ancestor of the head (`head-behind-parent`). The compare of the parent and the head gives `behind_by` 0.
+   Rules 3 and 4 have a second way, for a head that is behind `main`. See the text after this list.
 5. Of the runs of the workflow with the event `pull_request` on the head commit, the newest run passed. Each run must be from the head branch of the same repository. Its status is `completed` (`run-not-completed`), and its conclusion is `success` (`run-not-success`). The newest run has the highest `run_number`, then the highest `run_attempt`. With no such run, the answer is no (`no-run`).
 6. GitHub made the newest run before the merge (`run-after-merge`). Its `created_at` is at least one second before `merged_at`.
 7. At the second of the newest run, no other pull request of the head branch was open (`other-pull-at-run`). Also, no other pull request of the head branch has the head commit (`many-pulls-of-head`).
 8. No base change of the pull request came in the second of the newest run or after it (`base-changed-after-run`). The timeline events are `base_ref_changed`, `automatic_base_change_succeeded` and `base_ref_force_pushed`.
 9. Each job that must pass is in that run (`job-missing`) with the conclusion `success` (`job-not-success`). A skipped job is not a pass.
+
+A pull request that is behind `main` at its merge fails rule 3 or rule 4. The answer is still yes when `main` did not move between the newest run and the merge:
+
+- The run of a pull request tests a merge commit, and the API gives its sha. The run has it for each workflow file of its own repository that it called (`referenced_workflows`, with the ref `refs/pull/<number>/merge`).
+- That merge commit has two parents, and the second one is the head. Else the facts do not agree (`no-read-merge`).
+- The tree of the merge commit is the tree of the release commit. Else the reason of rule 3 or rule 4 stays.
+- Rules 5 to 9 apply with no change.
 
 The `created_at` of a run is the time of its event. A rerun keeps that time. Thus rules 6, 7 and 8 also apply to a rerun.
 
@@ -685,6 +693,7 @@ The rules prove that CI tested the tree of the release:
 - `main` only moves forward. Thus that base commit is the parent of the release commit, or an ancestor of the parent.
 - Rule 4 makes the parent an ancestor of the head. Thus the base commit is also an ancestor of the head.
 - The merge of an ancestor into the head gives the tree of the head. Rule 3 makes that tree the tree of the release commit.
+- The second way needs no such step. The run tested the merge commit, and its tree is the tree of the release commit.
 
 Each HTTP error, each missing or malformed field and each fact that the script cannot read gives `verified=false`. Its reason starts with `no-read-`. A no read is not a pass at any time.
 
@@ -698,6 +707,7 @@ The script has these limits:
 
 - The run of the pull request has the event `pull_request`. `verify` of a release has the event `push` or `workflow_dispatch`. A job of `ci.yml` with a condition on the event is not the same in the two runs. For example, `ci / changesets` starts only for a pull request. The list of jobs is the tool for this: the owner of the release names each job that must pass.
 - The proof needs a `main` that only moves forward. A ruleset that blocks a force push gives this.
+- The second way needs a gate workflow that calls a workflow file of its own repository (`./.github/workflows/...`). For each other gate workflow the API gives no merge commit. There, a pull request behind `main` stays a no.
 - Rules 6, 7 and 8 compare the times of GitHub to the second. A change in the time between an event and its run is not seen.
 
 ## The lockfile of a branch

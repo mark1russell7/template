@@ -6,7 +6,7 @@ This package keeps a report of the public API of each package of a workspace. Th
 
 Each public package has its report in `test/api/public-api.txt`. The report has these parts:
 
-- The names of each entry of the `exports` field, with the declaration file of each name. A subpath pattern (`./*`) gives one entry for each file that it matches.
+- The names of each entry of the `exports` field, with the key of the declaration of each name. A subpath pattern (`./*`) gives one entry for each file that it matches.
 - The ambient declarations (`declare module`, `declare global`, `export as namespace`) of each file that an entry reaches.
 - The files of each entry without a declaration file, for example `./tsconfig/*.json`. Thus the removal of a file changes the report.
 - The commands of the `bin` field.
@@ -16,20 +16,30 @@ The tool reads the fields of `publishConfig` as pnpm publishes them. Thus a sour
 
 TypeScript 7 has no stable compiler API. Thus the tool reads the declaration files as text. It knows the output of `tsc` and of `tsdown`. An unknown form of statement gives an error, not a wrong report.
 
-### The chunks of a bundler
+### The key of a declaration
 
-A bundler gives a shared chunk a hash in its name, for example `build/html-o5bDHjNi.d.mts`. The hash changes when the bundler or private code changes. So the report gives each such file a label with no hash: `build/html.chunk.d.mts`, and then `build/html.chunk2.d.mts` for a second chunk of that stem. Chunks of one stem sort by their text, so no hash decides the order. An entry of the package keeps its name. A changed declaration in a chunk still changes the report.
+A bundler decides which file holds a declaration. A new private module can give the files new names, and it can move a declaration to a different file. So the key of a declaration is its export path, and not its file:
 
-The label is for the report only: it is not a file of the package. Two limits apply:
+| Key | The declaration |
+|---|---|
+| `.#grid` | The export `grid` of the entry `.`. |
+| `./svg#render` | The export `render` of the entry `./svg`. |
+| `.:renamed#grid` | The declaration `grid`, which the entry `.` exports as `renamed`. |
+| `.:ns#*` | The namespace `ns` of the entry `.`. |
+| `.#declare global` | The ambient declarations `declare global` that the entry `.` reaches. |
 
-- A hash of small letters and hyphens only reads as a word, so it stays in the report until the next build. This occurs in approximately 1 of 1,000 builds of a chunk.
+A declaration with many export paths gets the key of the first entry that exports it. Thus two names with one key are one declaration. A changed declaration in a chunk still changes the report.
+
+Two limits apply:
+
+- A declaration can name a chunk in its text, for example `import("./html-o5bDHjNi.mjs")`. The report gives each such chunk the name `chunk`. A hash of small letters and hyphens only reads as a word, so it stays in the report until the next build.
 - A bundler can add a number to a local name, for example `Options$1`. The report keeps that name, so a change of that number changes the report. The field `uniqueNames` makes such a name an error. Refer to [A name with a number](#a-name-with-a-number).
 
 ### A report with no chunk
 
-The label stops the change of a hash. But the bundler decides which chunk gets a declaration. When a declaration moves from one chunk to a different chunk, the report changes, and the API does not. The field `entriesOnly` removes this coupling.
+The key of a declaration does not depend on its file, so the report does not need this field. Use the field `entriesOnly` when each public declaration must be in the declaration file of an entry.
 
-With `entriesOnly`, `check` and `update` fail for a package when a declaration of its report is not in the declaration file of an entry. The error names the package, each such file (its label) and the names that the file declares. The command `update` then does not write the report of that package.
+With `entriesOnly`, `check` and `update` fail for a package when a declaration of its report is not in the declaration file of an entry. The error names the package, each such file and the names that the file declares. A chunk shows with no hash: `build/html.chunk.d.mts`. The command `update` then does not write the report of that package.
 
 ```text
 packages/lib: The report of lib has declarations in files that are not the declaration file of an entry (the option entriesOnly): build/html.chunk.d.mts (html). Export each name from an entry of the exports field, or change the config of the bundler.
