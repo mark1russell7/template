@@ -1,5 +1,19 @@
 # @mark1russell7/conventions
 
+## 0.71.0
+
+### Minor Changes
+
+- 6558591: The command `conventions pre-push` also lints the prose files of a push. It starts only when the root `package.json` has the script `lint:ste`. It uses the ste-lint, the `ste.config.json` and the arguments of that script. It reads the text at the tip of the push, not the working tree. An error stops the push, as it stops CI. When the command cannot lint, it writes one line and the push continues. The check of a change in CI (`--base`) does not lint.
+- 6558591: The rule `workflow-parses` reads the form of each `uses` value of a workflow and an action. A value with no `@ref`, or with a character that git refuses in a ref, is a break with its file and line. A step that starts a reusable workflow, and a job that uses a plain action, are breaks too. In a `run` block, the rule finds an array subscript that is one backquote.
+- 6558591: The rule `workspace-protocol` asks for `workspace:^` in the `dependencies` and `peerDependencies` of a public package. The npm package has an exact version for `workspace:*`, so its user gets no later patch. The new breaks are warnings until 2027-01-15, and `conventions fix` corrects them. Dev dependencies and private packages keep `workspace:*`. An option `prefix` that refuses `workspace:^` turns the check off.
+
+### Patch Changes
+
+- c92e323: The job of the home indexes wrote `home-exports.ts` and `home-shapes.ts` again from the latest version of each home on npm.
+- 6558591: The rule `no-console` counts only the calls left after `ignore` and `generated`. A repository with its build output in git keeps a baseline of its own sources. A repository that set its baseline to the count of all its calls, with an `ignore`, must set the lower count. The type `Rule` has the new optional function `summary`: the runner calls it with the breaks that are left.
+- 8c7d482: The rule `runner-peak` reads `github.repository` and `github.repository_owner` in a condition. A job that runs only in a different repository counts no runner. Thus a repository from the template does not count the jobs of the template. Five functions take the repository `owner/name` as an optional last parameter: `evaluateExpression`, `groupParts`, `mayRun`, `runsAtOnce` and `giveWaySlots`. The type `PeakOptions` has the new field `repository`.
+
 ## 0.70.1
 
 ### Patch Changes
