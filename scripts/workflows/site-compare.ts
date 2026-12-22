@@ -25,6 +25,7 @@ import { parseArgs } from "node:util";
 import { escapeMarkdown, escapeWorkflowData } from "@mark1russell7/text";
 import { blockEnd, childKeys, indentOf, keyValue, workflowLines } from "../../packages/conventions/src/workflow.ts";
 import { resolveSiteConfig, SITE_CONFIG_PATH } from "../../packages/site-pages/src/config/site-config.ts";
+import { type Fetch, found, githubCall } from "./rest.ts";
 import { shardOf } from "./site-list.ts";
 
 /** One view of a report of the site check: a page at one width in one color scheme. */
@@ -242,24 +243,18 @@ export function annotations(outcomes: readonly SiteOutcome[]): string[] {
   return lines;
 }
 
-/** This function reads one response of the GitHub API, or gives undefined for a 404. */
-async function api(path: string, token: string, accept = "application/vnd.github+json"): Promise<Response | undefined> {
-  const response = await fetch(`https://api.github.com${path}`, { headers: { authorization: `Bearer ${token}`, accept, "user-agent": "site-compare", "x-github-api-version": "2022-11-28" } });
-  if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`GET ${path}: HTTP ${String(response.status)}`);
-  return response;
-}
-
 /** This function reads the home and the site config files of a site from its default branch. */
-export async function readSite(owner: string, repo: string, token: string): Promise<{ url: string; files: SiteFiles }> {
-  const meta = (await (await api(`/repos/${owner}/${repo}`, token))?.json()) as { default_branch?: string } | undefined;
+export async function readSite(owner: string, repo: string, token: string, fetcher: Fetch = fetch): Promise<{ url: string; files: SiteFiles }> {
+  const call = githubCall(fetcher, token);
+  const get = async (path: string, accept?: string) => found(await call("GET", `https://api.github.com/repos/${owner}/${repo}${path}`, accept === undefined ? {} : { accept }), `repos/${owner}/${repo}${path}`);
+  const meta = (await get(""))?.body as { default_branch?: string } | null | undefined;
   const ref = encodeURIComponent(meta?.default_branch ?? "main");
-  const pages = (await (await api(`/repos/${owner}/${repo}/pages`, token))?.json()) as { html_url?: string } | undefined;
+  const pages = (await get("/pages"))?.body as { html_url?: string } | null | undefined;
   const fallback = repo.toLowerCase() === `${owner.toLowerCase()}.github.io` ? `https://${owner.toLowerCase()}.github.io/` : `https://${owner.toLowerCase()}.github.io/${repo}/`;
   const url = pages?.html_url ?? fallback;
-  const raw = async (path: string): Promise<string | undefined> => (await api(`/repos/${owner}/${repo}/contents/${path}?ref=${ref}`, token, "application/vnd.github.raw"))?.text();
+  const raw = async (path: string): Promise<string | undefined> => (await get(`/contents/${path}?ref=${ref}`, "application/vnd.github.raw"))?.text;
   const config = await raw(SITE_CONFIG_PATH);
-  const listing = ((await (await api(`/repos/${owner}/${repo}/contents/.github/workflows?ref=${ref}`, token))?.json()) as { name: string; type: string }[] | undefined) ?? [];
+  const listing = ((await get(`/contents/.github/workflows?ref=${ref}`))?.body as { name: string; type: string }[] | null | undefined) ?? [];
   const workflows: string[] = [];
   for (const file of listing.filter((entry) => entry.type === "file" && /\.ya?ml$/.test(entry.name)).sort((a, b) => a.name.localeCompare(b.name))) {
     const text = await raw(`.github/workflows/${file.name}`);

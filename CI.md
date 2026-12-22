@@ -1349,6 +1349,8 @@ Some workflow scripts import a package of the template, for example `@mark1russe
 - A test of `scripts/workflows/locked-version.test.ts` fails when a workflow or an action installs a package of the lockfile at a version in its text.
 - The script imports only Node.js modules, because it starts before the install.
 
+The scripts read the GitHub REST API through one reader, `scripts/workflows/rest.ts`. It imports nothing, so it also starts from a sparse checkout with no install. It gives a 404 as no value, a time limit for each call, and the pages of a list. A script with an install uses `restReader` of `scripts/lib/gh.ts`, which adds the token and the retry.
+
 ## The template and new repositories
 
 The workflows of the template call the shared workflows and actions by a local path, for example `./.github/workflows/reusable-ci.yml`. Thus each pull request of the template tests them:
