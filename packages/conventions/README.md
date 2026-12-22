@@ -230,7 +230,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `--base <ref>` | The base commit of the change, for the rules `release-files`, `home-package`, `home-shape`, `home-module`, `unreleased-change` and `version-title`. The first default is the environment variable `CONVENTIONS_BASE`, when it is not empty. Outside CI, the next default is the default branch of origin. Thus a local check examines the same added lines as the check of the pull request. |
 | `--no-base` | Do not use a default base. |
 | `--json` | Write the result as JSON. |
-| `pre-push <remote> [<url>]` | Examine the ref names and the new commits of a push with the private name list. The git hook `pre-push` starts it. |
+| `pre-push <remote> [<url>]` | Examine the ref names and the new commits of a push with the private name list, and lint their prose with ste-lint. The git hook `pre-push` starts it. |
 | `pre-push --base <ref> [--head <ref>]` | Examine the commits of `<base>..<head>` (the default head is `HEAD`) and the text of the pull request of the run, with the same rules. The shared CI starts a bundle of this command before the install. |
 | `hook install` | Write the git hook `pre-push`. In CI, or outside a git repository, the command does nothing. |
 | `move plan <owner/name=owner/name>...` | Show each place of the repository that names a moved repository by its old name, and the steps of the move that no file holds. `--known` adds the moves that the package knows. `--json` writes the plan as JSON. No file changes. |
@@ -325,6 +325,18 @@ The check of CI continues to read the environment variable `CONVENTIONS_PRIVATE_
 
 With `--base <ref>`, the command is the check of a change in CI. It examines each commit of `<base>..<head>` with the same rules as the hook. It also examines the title and the body of the pull request of the run, as the rule `no-local-paths` reads them. It reads no standard input. A break fails the check with the exit code 1, and the text tells that the check fails, not that the push stops. The step "Private names of the change" of the shared CI starts it with the list of the secret `CONVENTIONS_PRIVATE_NAMES` (`CI.md` of the template).
 
+### The STE lint of a push
+
+When the root `package.json` has the script `lint:ste`, the command also lints the prose of the push before CI does. The lint is the same as the lint of the script in CI:
+
+- It uses `@mark1russell7/ste-lint` from the `node_modules` of the repository, so the version is the version of the script.
+- It uses the `ste.config.json` of the repository and the arguments of the script (`--config`, `--max-warnings` and the patterns).
+- It lints each file that a new commit adds or changes, when ste-lint selects that file. It reads the text of the file at the tip of the push, not the text in the working tree.
+
+An error stops the push. A warning stops the push only when the warnings are more than the value of `--max-warnings`. Each finding shows the file, the line, the column, the severity, the message and the rule.
+
+When the command cannot lint, it writes one line that starts with `conventions pre-push: No STE read`, and the push continues. Examples are a script that is not one command `ste-lint`, a repository with no ste-lint in its `node_modules`, and a configuration that ste-lint cannot read. A repository with no script `lint:ste` gets no line.
+
 ## The map of homes
 
 The map gives the home package of each area of code: statistics, seeded random, exact arithmetic, geometry, text, servers, files and commands, tests and more. Before you write a helper, find its home. If the home does not have the function, add the function to the home. Do not make a local copy or a new package.
@@ -403,4 +415,4 @@ The package also exports the functions of the tool:
   - A secret is `secrets.NAME` or `secrets['NAME']` in an expression, or in the value of a key `if`. The name `*` is the whole context, and `inherit` is `secrets: inherit`.
   - The reader does not throw. A file that does not parse gives its `faults` and no job, because GitHub starts no job of it. Two documents and a version of YAML that is not 1.2 are faults too.
   - `yamlFaults(text)` gives the faults of the parser alone. The rules `workflow-parses` and `pnpm-yaml-parses` use it.
-- `prePush(options, io)` is the command `pre-push`. With the option `base`, it is the check of a change in CI. `parsePrePushArgs(args)` reads its arguments, and `runPrePushArgs(args, io)` starts it in the git root. The bundle `private-names.mjs` of the shared actions uses these two functions. `installHook(options, io)` is the command `hook install`. `PRE_PUSH_HOOK` is the text of the hook.
+- `prePush(options, io)` is the command `pre-push`. With the option `base`, it is the check of a change in CI. `parsePrePushArgs(args)` reads its arguments, and `runPrePushArgs(args, io)` starts it in the git root. The bundle `private-names.mjs` of the shared actions uses these two functions. `installHook(options, io)` is the command `hook install`. `PRE_PUSH_HOOK` is the text of the hook. The option `proseStep` of `prePush` is the STE step. The bin gives it the function `steLint`. Without it, `prePush` lints no prose, so the bundle has no code that loads a package of the repository.
