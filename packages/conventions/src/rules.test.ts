@@ -1577,7 +1577,7 @@ describe("unreleased-change", () => {
   function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict: boolean | Record<string, unknown> = true): string {
     const more = typeof strict === "object" ? strict : {};
     const conventions = strict !== false ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version", ...more } } } } : {};
-    const root = workspace(conventions, {
+    const files = {
       "packages/a/package.json": { name: "@x/a", version, ...manifest },
       "packages/a/src/index.ts": "export const a = 1;\n",
       "packages/a/src/index.test.ts": "test\n",
@@ -1585,10 +1585,14 @@ describe("unreleased-change", () => {
       "packages/b/package.json": { name: "@x/b", private: true, version: "1.0.0" },
       "packages/b/src/index.ts": "export const b = 1;\n",
       ...extra,
+    };
+    // The cases with the same files share one repository, and each case gets a copy
+    return repos.shared(JSON.stringify([conventions, files]), () => {
+      const root = workspace(conventions, files);
+      commitAll(root);
+      git(root, "tag", "base");
+      return root;
     });
-    commitAll(root);
-    git(root, "tag", "base");
-    return root;
   }
   /** This function writes each file and commits the change. */
   function change(root: string, files: Record<string, unknown>, message = "change"): void {

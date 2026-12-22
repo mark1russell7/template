@@ -1,15 +1,13 @@
 // The rule schedule-dispatch on fixture repositories: each form of `on`, the fix, its second run, and the exceptions.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, runFix, type RuleResult } from "./index.ts";
 import { addDispatch, lacksDispatch, scheduleDispatch } from "./rules/schedule-dispatch.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-schedule-dispatch-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-schedule-dispatch-");
+afterAll(() => repos.remove());
 
 const ID = "schedule-dispatch";
 const FILE = ".github/workflows/nightly.yml";
@@ -20,17 +18,9 @@ const workflow = (on: readonly string[], jobs: readonly string[] = JOBS): string
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "package.json"), `${JSON.stringify({ name: "one" }, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": `${JSON.stringify({ name: "one" }, null, 2)}\n`, ...files });
+  repos.stageAll(root);
   return root;
 }
 
@@ -132,9 +122,7 @@ describe("schedule-dispatch", () => {
   });
 
   it("skips a folder that is not in git", () => {
-    const root = join(temp, "no-git");
-    mkdirSync(root, { recursive: true });
-    writeFileSync(join(root, "package.json"), `${JSON.stringify({ name: "one" }, null, 2)}\n`);
+    const root = repos.fixture({ "package.json": { name: "one" } });
     expect(check(root).status).toBe("skipped");
   });
 
@@ -158,23 +146,28 @@ describe("schedule-dispatch", () => {
       call: ["  workflow_call:"],
     };
     const orders = (items: readonly string[]): string[][] => (items.length <= 1 ? [[...items]] : items.flatMap((item, at) => orders([...items.slice(0, at), ...items.slice(at + 1)]).map((rest) => [item, ...rest])));
-    for (const size of [1, 2, 3, 4]) {
-      for (const names of subsets(Object.keys(parts), size)) {
-        for (const order of orders(names)) {
-          const on = ["on:", ...order.flatMap((name) => parts[name] ?? [])];
-          const text = workflow(on);
-          const wanted = order.includes("schedule") && !order.includes("dispatch");
-          const root = repository({ [FILE]: text });
-          expect(check(root).breaks.length, order.join(",")).toBe(wanted ? 1 : 0);
-          // A fix ends the break, keeps each other trigger, and a second fix changes nothing
-          runFix({ root, only: [ID] });
-          expect(check(root).breaks, order.join(",")).toEqual([]);
-          const fixed = readFileSync(join(root, FILE), "utf8");
-          expect(runFix({ root, only: [ID] }).changed).toEqual([]);
-          if (!wanted) expect(fixed).toBe(text);
-          else for (const name of order) for (const line of parts[name] ?? []) expect(fixed).toContain(line);
-        }
-      }
+    // One repository has a workflow for each order: the rule and the fix read each workflow on its own
+    const cases = [1, 2, 3, 4]
+      .flatMap((size) => subsets(Object.keys(parts), size))
+      .flatMap((names) => orders(names))
+      .map((order, index) => ({
+        order,
+        file: `.github/workflows/order-${String(index)}.yml`,
+        text: workflow(["on:", ...order.flatMap((name) => parts[name] ?? [])]),
+        wanted: order.includes("schedule") && !order.includes("dispatch"),
+      }));
+    expect(cases).toHaveLength(64);
+    const root = repository(Object.fromEntries(cases.map(({ file, text }) => [file, text])));
+    const wanted = cases.filter((one) => one.wanted).map((one) => one.file).sort();
+    expect(check(root).breaks.map((item) => item.file).sort()).toEqual(wanted);
+    // A fix ends the breaks, keeps each other trigger, and a second fix changes nothing
+    expect([...runFix({ root, only: [ID] }).changed].sort()).toEqual(wanted);
+    expect(check(root).breaks).toEqual([]);
+    expect(runFix({ root, only: [ID] }).changed).toEqual([]);
+    for (const { order, file, text, wanted: broken } of cases) {
+      const fixed = readFileSync(join(root, file), "utf8");
+      if (!broken) expect(fixed, order.join(",")).toBe(text);
+      else for (const name of order) for (const line of parts[name] ?? []) expect(fixed, order.join(",")).toContain(line);
     }
   });
 });

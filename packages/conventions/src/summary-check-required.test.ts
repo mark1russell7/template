@@ -1,18 +1,17 @@
 // The rule summary-check-required on fixture repositories: the summary checks it reads, the rules it compares them with,
 // the warning, the command, a check it cannot read (no read) and the read of the GitHub API on a local server.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { spawn, type ChildProcess } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import type { Rule } from "./rule.ts";
 import { missingChecks, OPTIONAL } from "./summary-checks.ts";
 import { applyCommand, githubRules, requiredChecksOf, summaryCheckRequired, summaryChecksOf, type RulesRead, type RulesReader } from "./rules/summary-check-required.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-summary-check-required-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-summary-check-required-");
+afterAll(() => repos.remove());
 
 const REPO = "example/lib";
 const CI = ".github/workflows/ci.yml";
@@ -30,23 +29,10 @@ const workflow = (names: readonly string[], on = "on:\n  pull_request:\n  push:\
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "package.json"), '{ "name": "one" }\n');
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
-}
-
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout;
 }
 
 /** A reader that gives the rules of a branch with the required checks `required`, and counts its calls. */
@@ -184,9 +170,10 @@ describe("the rule summary-check-required", () => {
 
   it("warns only for the workflows that the pull request changes", () => {
     const root = repository({ [CI]: workflow(["CI OK"]), [BENCH]: workflow(["Old OK"]) });
-    const base = git(root, "rev-parse", "HEAD").trim();
+    repos.commitAll(root);
+    const base = repos.commitOf(root);
     writeFileSync(join(root, CI), workflow(["CI OK", "New OK"]));
-    git(root, "commit", "-q", "-am", "add a summary check");
+    repos.git(root, "commit", "-q", "-am", "add a summary check");
     const result = check(root, summaryCheckRequired(reader({ branch: "main", required: ["CI OK"] }).read), { base });
     expect(result.breaks.map((item) => `${item.file}: ${/"([^"]+)"/.exec(item.message)?.[1] ?? ""}`)).toEqual([`${CI}: New OK`]);
     // Without a base, the rule reads each workflow
@@ -204,13 +191,14 @@ describe("the rule summary-check-required", () => {
   it("warns for exactly the checks that missingChecks gives, for each subset of names and of required checks", () => {
     const pool = ["CI OK", "Security OK", "Bench OK", "Compare OK"];
     const subsets = (items: readonly string[]): string[][] => items.reduce<string[][]>((all, item) => all.flatMap((set) => [set, [...set, item]]), [[]]);
-    const root = repository({ [CI]: workflow(["CI OK"]) });
-    for (const names of subsets(pool).filter((set) => set.length > 0)) {
-      writeFileSync(join(root, CI), workflow(names));
-      git(root, "commit", "-q", "-am", "names", "--allow-empty");
-      for (const required of subsets(pool)) {
+    // One workflow for each subset of names, because the rule compares each workflow on its own
+    const workflows = subsets(pool).filter((set) => set.length > 0).map((names, index) => ({ names, file: `.github/workflows/gate-${String(index)}.yml` }));
+    const root = repository(Object.fromEntries(workflows.map(({ names, file }) => [file, workflow(names)])));
+    for (const required of subsets(pool)) {
+      const { breaks } = check(root, summaryCheckRequired(reader({ branch: "main", required }).read));
+      for (const { names, file } of workflows) {
         const expected = missingChecks(new Set(names), required, OPTIONAL[REPO] ?? {}).missing;
-        const found = check(root, summaryCheckRequired(reader({ branch: "main", required }).read)).breaks.map((item) => /"([^"]+)"/.exec(item.message)?.[1]);
+        const found = breaks.filter((item) => item.file === file).map((item) => /"([^"]+)"/.exec(item.message)?.[1]);
         expect(found.sort(), `${names.join(",")} / ${required.join(",")}`).toEqual([...expected].sort());
       }
     }

@@ -219,14 +219,15 @@ describe("call-permissions: a call of a workflow file of the same repository", (
 
   it("agrees with missingPermissions for each caller level and each asked level", () => {
     const levels: readonly Access[] = ["none", "read", "write"];
-    for (const granted of levels) {
-      for (const asked of levels) {
-        const caller = LOCAL_RELEASE.replace("      contents: read\n", `      actions: ${granted}\n`);
-        const root = repository({ ".github/workflows/release.yml": caller, ".github/workflows/ci.yml": CI([`actions: ${asked}`]) });
-        const expected = missingPermissions({ base: "none", scopes: { actions: granted } }, { base: "none", scopes: { actions: asked } }).length > 0;
-        expect(check(root, fakeFetch({})).status, `${granted} grants ${asked}`).toBe(expected ? "break" : "pass");
-        expect(expected).toBe(["none", "read", "write"].indexOf(asked) > ["none", "read", "write"].indexOf(granted));
-      }
+    // One repository has a caller for each pair, and a called file for each asked level
+    const pairs = levels.flatMap((granted) => levels.map((asked) => ({ granted, asked, file: `.github/workflows/${granted}-${asked}.yml` })));
+    const callers = pairs.map(({ granted, asked, file }) => [file, LOCAL_RELEASE.replace("      contents: read\n", `      actions: ${granted}\n`).replace("ci.yml", `ci-${asked}.yml`)] as const);
+    const root = repository(Object.fromEntries([...callers, ...levels.map((asked) => [`.github/workflows/ci-${asked}.yml`, CI([`actions: ${asked}`])] as const)]));
+    const broken = new Set(check(root, fakeFetch({})).breaks.map((item) => item.file));
+    for (const { granted, asked, file } of pairs) {
+      const expected = missingPermissions({ base: "none", scopes: { actions: granted } }, { base: "none", scopes: { actions: asked } }).length > 0;
+      expect(broken.has(file), `${granted} grants ${asked}`).toBe(expected);
+      expect(expected).toBe(levels.indexOf(asked) > levels.indexOf(granted));
     }
   });
 });

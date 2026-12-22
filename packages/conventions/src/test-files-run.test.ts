@@ -1,31 +1,21 @@
 // The rule test-files-run on fixture repositories: a file that looks like a test and that no runner of its package
 // reads is a break (the flip), the same file with a name that the runner reads is a pass (the copy with no fault), and
 // each runner (Vitest, Jest, Playwright, node --test) gives its own list of files.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { LOOK_ALIKE_WORDS, RULES, looksLikeTest, runChecks, type RuleResult } from "./index.ts";
 import { runnerGlob, specsOfPackage, specReads } from "./rules/test-files-run.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-test-files-run-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-test-files-run-");
+afterAll(() => repos.remove());
 
 const ID = "test-files-run";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>, manifest: Record<string, unknown> = { name: "one", scripts: { test: "vitest run" } }): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": `${JSON.stringify(manifest)}\n`, ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": `${JSON.stringify(manifest)}\n`, ...files });
+  repos.stageAll(root);
   return root;
 }
 
@@ -171,8 +161,7 @@ describe("the rule test-files-run: what the rule does not read", () => {
   });
 
   it("skips a repository with no git", () => {
-    const root = mkdtempSync(join(temp, "nogit-"));
-    writeFileSync(join(root, "package.json"), '{"name":"one"}\n');
+    const root = repos.fixture({ "package.json": { name: "one" } });
     expect(check(root).status).toBe("skipped");
   });
 });
