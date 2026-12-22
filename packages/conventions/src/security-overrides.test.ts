@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import satisfies from "semver/functions/satisfies.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { childVersions, isBelow, selectorOf, SHARED_OVERRIDES } from "./rules/security-overrides.ts";
@@ -61,6 +62,8 @@ describe("the data of the rule security-overrides", () => {
       expect(override.advisories.length).toBeGreaterThan(0);
       for (const advisory of override.advisories) expect(advisory).toMatch(/^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/u);
       expect(override.end).not.toBe("");
+      // A range that admits the fixed version needs a bump of the lockfile, and no override
+      expect(satisfies(override.fixed, override.parentRange)).toBe(false);
     }
   });
 
