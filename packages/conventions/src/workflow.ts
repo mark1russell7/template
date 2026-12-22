@@ -569,6 +569,17 @@ export interface ParsedConcurrency {
   readonly cancelInProgress: boolean | string;
 }
 
+/** The runner that a job asks for with `runs-on`. */
+export interface ParsedRunner {
+  /**
+   * The labels, in the order of the file. A runner takes the job only when it has each one. An expression stays as it
+   * is, and it tells no runner. A gate that reads the labels refuses it, or reads the matrix of the job.
+   */
+  readonly labels: readonly string[];
+  /** The runner group (`runs-on.group`), or an empty text. */
+  readonly group: string;
+}
+
 /**
  * The line (from 1) of each key of a map, by its path of keys: `strategy` and `strategy.max-parallel`. The path goes two
  * keys deep. A rule gives the line of a break, and the line that an edit changes, from it.
@@ -594,6 +605,8 @@ export interface ParsedJob {
   readonly matrixJobs: number | null;
   /** The `concurrency` of the job, or null when the job has none. */
   readonly concurrency: ParsedConcurrency | null;
+  /** The runner of the job (`runs-on`), or null when the job has none. A job that calls a workflow has none: the called workflow gives its runners. */
+  readonly runsOn: ParsedRunner | null;
   /** The condition of the job (`if`), or an empty text. */
   readonly if: string;
   readonly needs: readonly string[];
@@ -808,6 +821,14 @@ function defaultDirectoryOf(owner: Readonly<Record<string, unknown>>): string {
   return isObject(run) ? optionalText(run["working-directory"]) : "";
 }
 
+/** This function gives the runner of a job from `runs-on`: one label, a list of labels, or a map with `group` and `labels`. */
+function runnerOf(job: Readonly<Record<string, unknown>>): ParsedRunner | null {
+  const value = job["runs-on"];
+  if (value === undefined || value === null) return null;
+  const labels = (given: unknown): string[] => listValues(given).map((label) => label.trim());
+  return isObject(value) ? { labels: labels(value["labels"]), group: optionalText(value["group"]) } : { labels: labels(value), group: "" };
+}
+
 /** The lines of a job in its file: the line of its id, of each key two keys deep, and of each step. */
 interface JobLines {
   readonly line: number;
@@ -830,6 +851,7 @@ function parsedJob(id: string, value: unknown, at: JobLines, workflowDirectory: 
     maxParallel: typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null,
     matrixJobs: isExpression(job["strategy"]) || isExpression(strategy["matrix"]) ? null : matrixJobsOf(strategy),
     concurrency: concurrencyOf(job),
+    runsOn: runnerOf(job),
     if: optionalText(job["if"]),
     needs: listValues(job["needs"]),
     uses: actionOf(optionalText(job["uses"])),

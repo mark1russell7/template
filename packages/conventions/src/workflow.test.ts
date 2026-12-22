@@ -333,6 +333,41 @@ describe("parseWorkflow", () => {
     expect(41 ** 3).toBeGreaterThan(MATRIX_EXPAND_MAX);
   });
 
+  it("reads the runner of each job, as one label, a list, a map or an expression", () => {
+    const workflow = parsed(
+      lines(
+        "on: push",
+        "jobs:",
+        "  one: { runs-on: ubuntu-latest }",
+        "  list:",
+        "    runs-on:",
+        "      - self-hosted",
+        "      - \" linux \"",
+        "  group: { runs-on: { group: large } }",
+        "  both: { runs-on: { group: large, labels: [linux, x64] } }",
+        "  label: { runs-on: { labels: linux } }",
+        "  matrix:",
+        "    runs-on: ${{ matrix.os }}",
+        "  mixed: { runs-on: [self-hosted, \"${{ inputs.size }}\"] }",
+        "  empty: { runs-on: }",
+        "  call: { uses: ./.github/workflows/x.yml }",
+      ),
+    );
+    expect(workflow.faults).toEqual([]);
+    expect(Object.fromEntries(workflow.jobs.map((j) => [j.id, j.runsOn]))).toEqual({
+      one: { labels: ["ubuntu-latest"], group: "" },
+      list: { labels: ["self-hosted", "linux"], group: "" },
+      group: { labels: [], group: "large" },
+      both: { labels: ["linux", "x64"], group: "large" },
+      label: { labels: ["linux"], group: "" },
+      matrix: { labels: ["${{ matrix.os }}"], group: "" },
+      mixed: { labels: ["self-hosted", "${{ inputs.size }}"], group: "" },
+      empty: null,
+      call: null,
+    });
+    expect(workflow.jobs.find((j) => j.id === "list")?.lines["runs-on"]).toBe(5);
+  });
+
   it("reads the concurrency of the file and of each job, as one text or as a map", () => {
     const workflow = parsed(
       lines(
