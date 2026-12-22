@@ -343,7 +343,7 @@ const code = (text: string): string => `\`${text}\``;
 
 /** This function gives the lines of the summary of a selection, in Markdown. */
 export function selectionSummary(record: Selection | SelectionNoRead): string[] {
-  const lines = ["### Selection (shadow mode: each job still runs)", ""];
+  const lines = ["### Selection (a job skips only in a repository with `selection-skip`)", ""];
   if ("noRead" in record) return [...lines, `No read: ${record.noRead}`];
   const files = `${String(record.files.length)} changed ${record.files.length === 1 ? "file" : "files"}`;
   if (record.global.length > 0) lines.push(`${files}. A global file selects everything: ${record.global.map((item) => `${code(item.path)} (${item.reason})`).join(", ")}.`);
@@ -499,6 +499,15 @@ function linesOf(text: string | undefined): string[] {
 }
 
 /**
+ * This function gives the jobs of a workflow that the selection skips. A record with no read, and a selection of
+ * everything, skip no job.
+ */
+export function skippedJobs(record: Selection | SelectionNoRead, workflow = "reusable-ci.yml"): string[] {
+  if ("noRead" in record || record.everything) return [];
+  return record.jobs.filter((job) => job.workflow === workflow && !job.run).map((job) => job.job);
+}
+
+/**
  * This function is the entry of the action `select`. It reads its input from the environment, and writes the record and
  * the summary. It gives the exit code 0, also when it cannot read the change.
  */
@@ -528,6 +537,8 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
     mkdirSync(dirname(cut), { recursive: true });
     writeFileSync(cut, result.tests.selected.map((test) => `${test.path}\n`).join(""));
   }
+  const output = env["GITHUB_OUTPUT"] ?? "";
+  if (output !== "") appendFileSync(output, `skip=${JSON.stringify(skippedJobs(result))}\n`);
   process.stdout.write(`${lines.join("\n")}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"] ?? "";
   if (summary !== "") appendFileSync(summary, `${lines.join("\n")}\n`);

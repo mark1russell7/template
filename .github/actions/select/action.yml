@@ -52,6 +52,11 @@ outputs:
       A name for the artifact of the record: selection, or selection-<root> with "-" for each "/". Two calls of the CI
       in one run, each for a different root, then do not write over each other.
     value: ${{ steps.selection.outputs.name }}
+  skip:
+    description: >-
+      The jobs of reusable-ci.yml that the change cannot affect, as a JSON list. Empty with no read. Only a caller that
+      reads the list skips a job.
+    value: ${{ steps.selection.outputs.skip }}
 runs:
   using: composite
   steps:

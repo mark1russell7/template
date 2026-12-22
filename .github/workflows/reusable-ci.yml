@@ -192,6 +192,13 @@ on:
           dispatched run always run each test.
         type: boolean
         default: false
+      selection-skip:
+        description: >-
+          true: on a pull_request run, the job selection reads the change first, and the jobs changesets, release-check
+          and coverage do not start when the change cannot affect them (CI.md, "The skip of a job"). The repository
+          variable CI_SELECTION with the value shadow or off turns the skip off. Each other event starts each job.
+        type: boolean
+        default: false
     secrets:
       CONVENTIONS_PRIVATE_PATTERNS:
         description: >-
@@ -265,11 +272,49 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # The skip of precise CI (CI.md, "The skip of a job"). The job gives the list of the jobs that the change cannot affect.
+  # A selection with no read, and a failure of the step, give no list, so each job starts. A skipped job passes the job of
+  # the ruleset, because that job accepts the result "skipped" of a call.
+  selection:
+    if: github.event_name == 'pull_request' && inputs.selection-skip && vars.CI_SELECTION != 'shadow' && vars.CI_SELECTION != 'off'
+    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      skip: ${{ steps.selection.outputs.skip }}
+    steps:
+      # The whole history, so that git finds the merge base of the pull request
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-actions
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      # The record of the job checks is the one that the shadow read uses, so this job uploads no artifact
+      - id: selection
+        continue-on-error: true
+        uses: ./.shared-actions/.github/actions/select
+        with:
+          root: ${{ inputs.working-directory }}
+          ref: ${{ job.workflow_sha }}
+          global: ${{ inputs.selection-global }}
+
   changesets:
-    needs: pull
+    needs: [pull, selection]
     # On a run that workflow_dispatch starts, the job examines the pull request of the job pull. A failure of the job pull
     # fails the CI, so this job does not start then.
-    if: ${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}
+    if: >-
+      ${{ !cancelled() && inputs.changesets && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
+      && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'changesets') }}
     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -308,12 +353,13 @@ jobs:
   # The release predicate on the commit of a pull request (CI.md "The release check"). The repository goes to the folder
   # repo, and the template to .release-template next to it, so the pack of the repository does not see the template.
   release-check:
-    needs: pull
+    needs: [pull, selection]
     # github.event.repository.private is in each pull_request and workflow_dispatch payload. In a called workflow, github is
     # the context of the caller. On a run that workflow_dispatch starts, the checkout is the head of the pull request.
     if: >-
       ${{ !cancelled() && inputs.release-check && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true')
-      && (!github.event.repository.private || inputs.release-check-private) }}
+      && (!github.event.repository.private || inputs.release-check-private)
+      && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'release-check') }}
     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
     timeout-minutes: 20
     # The job installs and runs the code of the repository, so it gets only read permissions.
@@ -730,7 +776,11 @@ jobs:
   # not make the job checks slower, and a slow coverage does not stop it. Not strict (coverage on main), the job does not
   # fail the CI. The gate of release.yml does not start it, so a release does not wait for it.
   coverage:
-    if: inputs.coverage || (inputs.coverage-on-main && github.event_name == 'push' && !github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(github.workflow_ref, '/.github/workflows/release.yml@'))
+    # The job also runs when the job selection is skipped or fails
+    needs: selection
+    if: >-
+      ${{ !cancelled() && (inputs.coverage || (inputs.coverage-on-main && github.event_name == 'push' && !github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(github.workflow_ref, '/.github/workflows/release.yml@')))
+      && !contains(fromJSON(needs.selection.outputs.skip || '[]'), 'coverage') }}
     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]].run)) || fromJSON(inputs.runners || '{}')[fromJSON(inputs.os)[0]]) || fromJSON(inputs.os)[0] }}
     timeout-minutes: ${{ inputs.coverage-timeout-minutes }}
     continue-on-error: ${{ !inputs.coverage }}

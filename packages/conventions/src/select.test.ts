@@ -160,7 +160,7 @@ describe("select", () => {
 describe("selectionSummary", () => {
   it("tells that each job still runs, and gives the choice of each job", () => {
     const lines = selectionSummary(run(["packages/core/src/index.ts"]));
-    expect(lines[0]).toMatch(/shadow mode/);
+    expect(lines[0]).toMatch(/^### Selection/);
     expect(lines).toContain("| release-window | skips | no file that the job reads |");
     expect(lines.some((line) => line.includes("affects 3 of 5 packages"))).toBe(true);
   });
@@ -222,7 +222,9 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
   it("writes the record and the summary, with the ref and the time", () => {
     const out = join(temp, "out", "selection.json");
     const summary = join(temp, "summary.md");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, SELECTOR_REF: "abc" }, repo, () => 12.6)).toBe(0);
+    const output = join(temp, "output.txt");
+    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc" }, repo, () => 12.6)).toBe(0);
+    expect(readFileSync(output, "utf8")).toBe('skip=["release-window"]\n');
     const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
     expect(record).toMatchObject({ format: "selection/1", ref: "abc", durationMs: 13, base: mainTip, head });
     expect(readFileSync(summary, "utf8")).toMatch(/affects 2 of 4 packages/);
@@ -239,7 +241,9 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
 
   it("writes a no read and gives 0 when it cannot read the change", () => {
     const out = join(temp, "out", "no-read.json");
-    expect(runSelect({ BASE_SHA: BASE, HEAD_SHA: head, OUT: out }, repo, () => 1)).toBe(0);
+    const output = join(temp, "no-read-output.txt");
+    expect(runSelect({ BASE_SHA: BASE, HEAD_SHA: head, OUT: out, GITHUB_OUTPUT: output }, repo, () => 1)).toBe(0);
+    expect(readFileSync(output, "utf8")).toBe("skip=[]\n");
     const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
     expect("noRead" in record).toBe(true);
   });

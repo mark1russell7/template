@@ -536,6 +536,7 @@ selectFromGit: ./select#selectFromGit
 selectScripts: ./select#selectScripts
 selectTests: ./select#selectTests
 selectionSummary: ./select#selectionSummary
+skippedJobs: ./select#skippedJobs
 testSummary: ./select#testSummary
 toolJobs: ./select#toolJobs
 workflowClosure: ./select#workflowClosure
@@ -2749,6 +2750,9 @@ export declare function selectTests(input: TestSelectInput): TestChoice;
 
 ### ./select#selectionSummary
 export declare function selectionSummary(record: Selection | SelectionNoRead): string[];
+
+### ./select#skippedJobs
+export declare function skippedJobs(record: Selection | SelectionNoRead, workflow?: string): string[];
 
 ### ./select#testSummary
 export declare function testSummary(choice: TestChoice): string[];
