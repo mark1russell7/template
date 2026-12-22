@@ -141,16 +141,22 @@ interface Section {
 }
 
 /**
- * This function gives the `##` sections of a Markdown text. A line of a code fence is not a heading.
+ * This function gives the mark of the code fence that is open after a line, or undefined. `fence` is the mark before the line.
  * A fence closes at a mark of the same character that is as long or longer and has no text after it, as CommonMark says.
  */
+function fenceAfter(fence: string | undefined, line: string): string | undefined {
+  const [, mark, after = ""] = /^\s*(```+|~~~+)(.*)$/.exec(line) ?? [];
+  if (mark === undefined) return fence;
+  if (fence === undefined) return mark;
+  return mark.startsWith(fence) && after.trim() === "" ? undefined : fence;
+}
+
+/** This function gives the `##` sections of a Markdown text. A line of a code fence is not a heading. */
 function sectionsOf(text: string): Section[] {
   const sections: { title: string; lines: string[] }[] = [{ title: "", lines: [] }];
   let fence: string | undefined;
   for (const line of text.split("\n")) {
-    const [, mark, after = ""] = /^\s*(```+|~~~+)(.*)$/.exec(line) ?? [];
-    if (mark !== undefined && fence === undefined) fence = mark;
-    else if (mark !== undefined && fence !== undefined && mark.startsWith(fence) && after.trim() === "") fence = undefined;
+    fence = fenceAfter(fence, line);
     if (fence === undefined && line.startsWith("## ")) sections.push({ title: line.slice(3).trim(), lines: [line] });
     else sections.at(-1)?.lines.push(line);
   }
@@ -242,8 +248,12 @@ function mergeSections(template: string, own: string): string {
       continue;
     }
     const before = out[last];
-    // An empty line stays between two sections, also after a last line with one line end
-    if (before !== undefined) out[last] = { ...before, lines: [...before.lines.join("\n").trimEnd().split("\n"), ""] };
+    // An empty line stays between two sections, also after a last line with one line end. An open code fence closes first,
+    // or the new section is a part of the code
+    if (before !== undefined) {
+      const fence = before.lines.reduce(fenceAfter, undefined as string | undefined);
+      out[last] = { ...before, lines: [...before.lines.join("\n").trimEnd().split("\n"), ...(fence === undefined ? [] : [fence]), ""] };
+    }
     last += 1;
     out.splice(last, 0, { title: section.title, lines: [...section.lines.join("\n").trimEnd().split("\n"), ""] });
   }

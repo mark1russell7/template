@@ -161,6 +161,13 @@ describe("mergeTemplate", () => {
     expect(left).toEqual([]);
   });
 
+  it("closes an open code fence before a new section, so the section is not a part of the code", () => {
+    const template = "# T\n\n## One\n\n```sh\na\n```\n\n## Two\n\n- b\n";
+    const { text } = mergeTemplate("CLAUDE.md", template, "# Own\n\n## One\n\n```sh\na\n");
+    expect(text).toBe("# Own\n\n## One\n\n```sh\na\n```\n\n## Two\n\n- b\n");
+    expect(mergeTemplate("CLAUDE.md", template, text).text).toBe(text);
+  });
+
   it("puts a new pattern before a later exception of the repository, so the exception keeps its effect", () => {
     expect(mergeTemplate(".gitignore", "/*.md\n!/CLAUDE.md\n", "!/CLAUDE.md\n!/OWN.md\n").text).toBe("/*.md\n!/CLAUDE.md\n!/OWN.md\n");
   });
