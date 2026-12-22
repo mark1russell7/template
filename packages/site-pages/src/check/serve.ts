@@ -6,6 +6,8 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { pipeline } from "node:stream";
+import { createGzip } from "node:zlib";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -106,12 +108,24 @@ export function readHeaders(cwd: string): Record<string, string> | Error {
   return headers;
 }
 
+/** The types that GitHub Pages sends with gzip. */
+const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|image\/svg\+xml)/;
+
+/** The settings of `serve`. */
+export interface ServeOptions {
+  /**
+   * When true, the server answers as GitHub Pages does: gzip for text, and 10 minutes in the cache of the browser. A time
+   * measure needs this. When false, the default, the browser keeps no file, so each view gets each file from the server.
+   */
+  asHost?: boolean | undefined;
+}
+
 /**
  * This function serves the folder at `base` on a free port of 127.0.0.1. A missing file gives the
  * status 404 with the `404.html` of the folder, when it has one. The server adds `headers` to each
  * file that it sends, for example the content security policy of the live host.
  */
-export async function serve(root: string, base: string, headers: Readonly<Record<string, string>> = {}): Promise<StaticServer> {
+export async function serve(root: string, base: string, headers: Readonly<Record<string, string>> = {}, options: ServeOptions = {}): Promise<StaticServer> {
   const server: Server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
     const home = base.endsWith("/") ? base : `${base}/`;
@@ -126,8 +140,18 @@ export async function serve(root: string, base: string, headers: Readonly<Record
       response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end(`404: ${pathname}\n`);
       return;
     }
-    response.writeHead(file ? 200 : 404, { ...headers, "content-type": TYPES[extname(send).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-store" });
-    createReadStream(send).pipe(response);
+    const type = TYPES[extname(send).toLowerCase()] ?? "application/octet-stream";
+    const gzip = options.asHost === true && GZIP_TYPES.test(type) && /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+    response.writeHead(file ? 200 : 404, {
+      ...headers,
+      "content-type": type,
+      "cache-control": options.asHost === true ? "max-age=600" : "no-store",
+      ...(gzip ? { "content-encoding": "gzip", vary: "Accept-Encoding" } : {}),
+    });
+    const body = createReadStream(send);
+    // A browser can stop a request before its end. The pipeline then closes each stream, and there is nothing to report.
+    if (gzip) pipeline(body, createGzip(), response, () => undefined);
+    else body.pipe(response);
   });
   await new Promise<void>((done, fail) => {
     server.once("error", fail);

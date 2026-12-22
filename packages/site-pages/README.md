@@ -239,6 +239,27 @@ Each count over its limit at a width fails the check, and the problem gives the 
 
 The option `--screen-budget <page>=<counts>` gives the budget of one page, for example `--screen-budget /=words:1,links:1,exact`. It replaces the budget of the same page in the field. Each page of a budget must be in `--pages`. In `checkSite`, the option `screenBudgets` is the list of the budgets. The log, `summary.md` and `report.json` (the field `screens`) give the result of each budget.
 
+### The times on a slow phone
+
+The check can also measure the first page of `--pages` on a slow phone. The values are the mobile values of Lighthouse: 150 ms for each request, 1.6 Mbit/s down and a CPU slowdown of 4. The pass gives two times:
+
+- The first paint: from the start of the page to its first text or picture.
+- The press: from a press on a link to the first paint of the next page. The pass presses the first link to a different page of the site that a visitor can press. In a page that changes in place, the time ends at the first frame after the address changes.
+
+Give the count of rounds in the field `sitePages.slowPhone` of the `package.json` in the working folder. The count is an odd number from 1 to 25. Each round starts a new browser with an empty cache:
+
+```json
+{ "sitePages": { "slowPhone": { "rounds": 5, "marks": ["ready"] } } }
+```
+
+`marks` are names of performance marks of the page (`performance.mark("ready")`). Use a mark for a part that comes after the first paint, for example a 3D picture. The pass waits for each mark, for at most the time of `--timeout`.
+
+The option `--slow-phone <rounds>` overrides the count of the field, and `--slow-phone 0` skips the pass. In `checkSite`, the option is `slowPhone`. The log, `summary.md` and `report.json` (the field `slowPhone`) give the time of each round and the middle round.
+
+- The pass is a measure, not a gate. A slow time or a time that is not there does not fail the check.
+- With `--out`, the server of the pass sends gzip and a cache time of 10 minutes, as GitHub Pages does.
+- The pass does not slow the requests of a service worker.
+
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
