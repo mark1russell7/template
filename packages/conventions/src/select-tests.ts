@@ -26,6 +26,7 @@
 import { posix } from "node:path";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { byCode } from "./workspace.ts";
+import { type TracedInputs, readsChange } from "./select-traced.ts";
 
 /** A code file: TypeScript or JavaScript. */
 export const CODE_FILE: RegExp = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -133,6 +134,8 @@ export interface TestChoice {
   readonly because: TestCause;
   /** The count of the test files of the tree. */
   readonly count: number;
+  /** The count of the test files with traced inputs. With no value, the selection has no trace. */
+  readonly traced?: number;
   readonly selected: readonly SelectedTest[];
 }
 
@@ -173,6 +176,8 @@ export interface TestSelectInput {
   readonly data?: readonly string[];
   /** The packages whose resolved dependencies changed. Each test of such a package runs, and each test that loads a file with a changed dependency. */
   readonly bumped?: readonly BumpedPackage[];
+  /** The files that each test file reads at run time, from a full run. They only add tests to the selection. */
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
 }
 
 /** The names of a file in the text of a reader. A file `a.ts` is also `a.js`: the import of TypeScript source names it so. */
@@ -625,6 +630,7 @@ export function selectTests(input: TestSelectInput): TestChoice {
   const isInert = globTest(input.rules.inert);
   const isGlobal = globTest([...TEST_GLOBAL_FILES, ...input.rules.global]);
   const isConfig = globTest(TEST_GLOBAL_FILES);
+  const tree = new Set(input.paths);
   const count = input.paths.filter(isTest).length;
   const everything = (because: TestCause): TestChoice => ({ everything: true, because, count, selected: [] });
   const data = new Set(input.data ?? []);
@@ -730,8 +736,14 @@ export function selectTests(input: TestSelectInput): TestChoice {
       }
     }
   }
+  // A test file that the tree does not have any more has an old trace.
+  const traced = [...(input.traced ?? [])].filter(([path]) => isTest(path) && tree.has(path));
+  for (const [path, inputs] of traced) {
+    const change = input.changes.find((item) => readsChange(inputs, item));
+    if (change !== undefined) select(path, change.via ?? change.path);
+  }
   const list = [...selected].map(([path, via]) => ({ path, via })).sort((a, b) => byCode(a.path, b.path));
-  return { everything: false, because: { kind: "files" }, count, selected: list };
+  return { everything: false, because: { kind: "files" }, count, ...(traced.length === 0 ? {} : { traced: traced.length }), selected: list };
 }
 
 /** This function gives the lines of the summary of a test choice, in Markdown. */
@@ -743,5 +755,6 @@ export function testSummary(choice: TestChoice): string[] {
   if (cause.kind === "unplaced") return [`${all}, because the selector cannot place ${cause.files.map(code).join(", ")}.`];
   if (cause.kind === "not-code") return [`${all}, because a changed file is not code: ${cause.files.map(code).join(", ")}.`];
   if (cause.kind === "loader") return [`${all}, because ${code(cause.file)} loads ${code(cause.chain.at(-1) ?? "")} by a way that the selector cannot follow. The chain: ${cause.chain.map(code).join(" < ")}.`];
-  return [`Tests: ${String(choice.selected.length)} of ${String(choice.count)} test files.`, ...choice.selected.map((test) => `- ${code(test.path)} (by ${code(test.via)})`)];
+  const trace = choice.traced === undefined ? "" : ` ${String(choice.traced)} of them have a trace of the files that they read.`;
+  return [`Tests: ${String(choice.selected.length)} of ${String(choice.count)} test files.${trace}`, ...choice.selected.map((test) => `- ${code(test.path)} (by ${code(test.via)})`)];
 }

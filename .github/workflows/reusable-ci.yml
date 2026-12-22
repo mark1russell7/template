@@ -192,6 +192,13 @@ on:
           dispatched run always run each test.
         type: boolean
         default: false
+      selection-traced:
+        description: >-
+          true: a push to the default branch records the files that each test file reads, and the selection of a pull
+          request adds them to the inputs of the test (CI.md, "The traced inputs of a test"). The test runner of the
+          repository writes the records to the folder of the variable CI_TEST_INPUTS. It needs selection-tests.
+        type: boolean
+        default: false
       selection-skip:
         description: >-
           true: on a pull_request run, the job selection reads the change first, and the jobs changesets, release-check
@@ -414,6 +421,9 @@ jobs:
       # The value true tells that the steps of the selection run (CI.md, "The selection"): only in the first job of the
       # matrix, only for a pull request, and not when the repository variable CI_SELECTION has the value off.
       CI_SELECTION_ON: ${{ strategy.job-index == 0 && vars.CI_SELECTION != 'off' && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true') }}
+      # The value true tells that the scripts write the traced inputs of the tests: only in the first job of the matrix of a
+      # push to the default branch, because a pull request can run only a part of the tests.
+      CI_TEST_INPUTS_ON: ${{ strategy.job-index == 0 && inputs.selection-traced && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       # The value true tells that the step "Private names of the change" runs: only in the first job of the matrix, and
       # only for a pull request.
       CI_PRIVATE_NAMES_ON: ${{ strategy.job-index == 0 && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true') }}
@@ -497,6 +507,29 @@ jobs:
       # changes no job, and continue-on-error keeps a failure of it out of the result. It runs a bundle with no install
       # before the install, so it runs no code of the repository or of its dependencies. The deepen step above fetched
       # the merge base. The record goes to an artifact. A study of the records counts the misses and the time.
+      # The traced inputs of the last full run of the default branch (CI.md, "The traced inputs of a test"). The cache of
+      # the default branch needs no permission in a pull request. With no cache, the selection has no trace.
+      - name: Traced inputs of the tests
+        if: env.CI_SELECTION_ON == 'true' && inputs.selection-traced
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/test-inputs
+          key: test-inputs-${{ inputs.working-directory }}-${{ github.sha }}
+          restore-keys: test-inputs-${{ inputs.working-directory }}-
+      - name: Folder of the traced inputs
+        if: inputs.selection-traced && (env.CI_SELECTION_ON == 'true' || env.CI_TEST_INPUTS_ON == 'true')
+        working-directory: .
+        env:
+          WRITES: ${{ env.CI_TEST_INPUTS_ON }}
+        run: |
+          folder="$HOME/.cache/test-inputs"
+          echo "TRACED_INPUTS=$folder" >> "$GITHUB_ENV"
+          if [ "$WRITES" = true ]; then
+            rm -rf "$folder"
+            mkdir -p "$folder"
+            echo "CI_TEST_INPUTS=$folder" >> "$GITHUB_ENV"
+          fi
       - name: Selection
         id: selection
         if: env.CI_SELECTION_ON == 'true'
@@ -510,6 +543,7 @@ jobs:
           tests: ${{ inputs.selection-tests }}
           inert: ${{ inputs.selection-inert }}
           routes: ${{ inputs.selection-routes }}
+          traced: ${{ env.TRACED_INPUTS }}
       - name: Upload the selection
         if: env.CI_SELECTION_ON == 'true' && steps.selection.outputs.name != ''
         continue-on-error: true
@@ -771,6 +805,13 @@ jobs:
         env:
           COMMAND: ${{ inputs.run }}
         run: eval "$COMMAND"
+      - name: Save the traced inputs of the tests
+        if: env.CI_TEST_INPUTS_ON == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/test-inputs
+          key: test-inputs-${{ inputs.working-directory }}-${{ github.sha }}
 
   # The tests with coverage, in parallel with the job checks and with a time limit of their own. Thus the coverage does
   # not make the job checks slower, and a slow coverage does not stop it. Not strict (coverage on main), the job does not

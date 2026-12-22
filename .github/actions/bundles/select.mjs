@@ -1,7 +1,7 @@
 // The bundle of src/select-main.ts of @mark1russell7/conventions. Do not edit: pnpm build:actions writes it.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, posix } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 
 /**
 * This function gives all descendants of a node: the nodes that depend on this node, transitively.
@@ -6191,6 +6191,59 @@ function toolJobs(deps) {
 }
 
 /**
+* The traced inputs of the tests: the files that a test file reads at run time. The import graph does not have them, for
+* example a fixture with a computed name. A tracer in the test runner writes one record `test-inputs/1` for each process
+* of a full run on the default branch. `selectTests` adds these files to the inputs of the test.
+*/
+/** The format of the record of one process. */
+const TEST_INPUTS_FORMAT = "test-inputs/1";
+const texts = (value) => Array.isArray(value) && value.every((item) => typeof item === "string") ? value : void 0;
+/**
+* This function gives the traced inputs of each test file from the texts of the records. A test file can have more records:
+* one for each child process. A record that is not in the format gives no inputs, because the trace only adds tests.
+*/
+function parseTraced(records) {
+	const all = /* @__PURE__ */ new Map();
+	for (const record of records) {
+		let value;
+		try {
+			value = JSON.parse(record);
+		} catch {
+			continue;
+		}
+		if (typeof value !== "object" || value === null) continue;
+		const { format, test, files, folders } = value;
+		const read = texts(files);
+		const listed = texts(folders);
+		if (format !== "test-inputs/1" || typeof test !== "string" || read === void 0 || listed === void 0) continue;
+		const inputs = all.get(test) ?? {
+			files: /* @__PURE__ */ new Set(),
+			folders: /* @__PURE__ */ new Set()
+		};
+		for (const file of read) inputs.files.add(file);
+		for (const folder of listed) inputs.folders.add(folder);
+		all.set(test, inputs);
+	}
+	return all;
+}
+/** This function reads the records of a folder. A folder that does not exist gives no records. */
+function readTraced(folder) {
+	let names;
+	try {
+		names = readdirSync(folder).filter((name) => name.endsWith(".json"));
+	} catch {
+		return /* @__PURE__ */ new Map();
+	}
+	return parseTraced(names.sort().map((name) => readFileSync(join(folder, name), "utf8")));
+}
+/** This function tells if a changed file is an input of a test. A new or a removed file also changes the list of its folder. */
+function readsChange(inputs, change) {
+	if (inputs.files.has(change.path)) return true;
+	const slash = change.path.lastIndexOf("/");
+	return change.status !== "M" && inputs.folders.has(slash === -1 ? "" : change.path.slice(0, slash));
+}
+
+/**
 * The test selection of precise CI (CI.md, "The test selection"). It gives the test files that a change can affect, each
 * with the changed file that selects it. A repository turns it on with the input `selection-tests` of `reusable-ci.yml`.
 *
@@ -6670,6 +6723,7 @@ function selectTests(input) {
 	const isInert = globTest(input.rules.inert);
 	const isGlobal = globTest([...TEST_GLOBAL_FILES, ...input.rules.global]);
 	const isConfig = globTest(TEST_GLOBAL_FILES);
+	const tree = new Set(input.paths);
 	const count = input.paths.filter(isTest).length;
 	const everything = (because) => ({
 		everything: true,
@@ -6788,14 +6842,21 @@ function selectTests(input) {
 			}
 		}
 	}
+	const traced = [...input.traced ?? []].filter(([path]) => isTest(path) && tree.has(path));
+	for (const [path, inputs] of traced) {
+		const change = input.changes.find((item) => readsChange(inputs, item));
+		if (change !== void 0) select(path, change.via ?? change.path);
+	}
+	const list = [...selected].map(([path, via]) => ({
+		path,
+		via
+	})).sort((a, b) => byCode(a.path, b.path));
 	return {
 		everything: false,
 		because: { kind: "files" },
 		count,
-		selected: [...selected].map(([path, via]) => ({
-			path,
-			via
-		})).sort((a, b) => byCode(a.path, b.path))
+		...traced.length === 0 ? {} : { traced: traced.length },
+		selected: list
 	};
 }
 /** This function gives the lines of the summary of a test choice, in Markdown. */
@@ -6807,7 +6868,8 @@ function testSummary(choice) {
 	if (cause.kind === "unplaced") return [`${all}, because the selector cannot place ${cause.files.map(code).join(", ")}.`];
 	if (cause.kind === "not-code") return [`${all}, because a changed file is not code: ${cause.files.map(code).join(", ")}.`];
 	if (cause.kind === "loader") return [`${all}, because ${code(cause.file)} loads ${code(cause.chain.at(-1) ?? "")} by a way that the selector cannot follow. The chain: ${cause.chain.map(code).join(" < ")}.`];
-	return [`Tests: ${String(choice.selected.length)} of ${String(choice.count)} test files.`, ...choice.selected.map((test) => `- ${code(test.path)} (by ${code(test.via)})`)];
+	const trace = choice.traced === void 0 ? "" : ` ${String(choice.traced)} of them have a trace of the files that they read.`;
+	return [`Tests: ${String(choice.selected.length)} of ${String(choice.count)} test files.${trace}`, ...choice.selected.map((test) => `- ${code(test.path)} (by ${code(test.via)})`)];
 }
 
 /**
@@ -7307,14 +7369,14 @@ function selectFromGit(input) {
 	if (input.tests === void 0) return selection;
 	return {
 		...selection,
-		tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions)
+		tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions, input.traced)
 	};
 }
 /**
 * This function gives the test choice of a selection. A selection of everything selects each test. Else it reads the text
 * of each file of the tree that is not inert, with one git process, and gives them to `selectTests`.
 */
-function testsAt(cwd, head, tree, prefix, selection, packages, rules, versions) {
+function testsAt(cwd, head, tree, prefix, selection, packages, rules, versions, traced) {
 	const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
 	const count = paths.filter(globTest(rules.tests)).length;
 	const all = (because) => ({
@@ -7359,7 +7421,8 @@ function testsAt(cwd, head, tree, prefix, selection, packages, rules, versions) 
 		packages: folders,
 		rules,
 		data,
-		bumped
+		bumped,
+		...traced === void 0 ? {} : { traced }
 	});
 }
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
@@ -7397,7 +7460,10 @@ function runSelect(env, cwd, now) {
 			head: env["HEAD_SHA"] ?? "",
 			root: env["ROOT"] ?? "",
 			global,
-			...rules === void 0 ? {} : { tests: rules }
+			...rules === void 0 ? {} : {
+				tests: rules,
+				traced: readTraced(env["TRACED"] ?? "")
+			}
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

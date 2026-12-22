@@ -641,6 +641,17 @@ with:
     site/*/index.html /a/*/
 ```
 
+### The traced inputs of a test
+
+The import graph does not have each file that a test reads. For example, a test reads a fixture with a computed name, or it starts a script that reads a config. With the input `selection-traced: true`, the shared CI records these files:
+
+- A push to the default branch runs each test. The variable `CI_TEST_INPUTS` gives a folder to the test runner, and each process of a test writes one record to it.
+- The record has the format `test-inputs/1`: the test file (`test`), the files that the process reads (`files`) and the folders that it lists (`folders`). Each path starts at the root of the workspace.
+- A cache of the default branch keeps the folder. The selection of a pull request reads the newest one. A changed file that a test read selects the test, also when the file is inert.
+- A new or a removed file also selects each test that listed its folder.
+- The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
+- The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
+
 ### The script selection
 
 A git hook can start the checks of CI before a push, and only the checks that the push can break. The function `selectScripts` of the entry `@mark1russell7/conventions/select` gives them. The scripts are data of the caller:

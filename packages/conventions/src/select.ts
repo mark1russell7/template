@@ -18,6 +18,7 @@ import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
 import { dependencyOnly, type LockfileChange, type LockfileImporter, lockfileChange, toolJobs, workflowClosure, type WorkflowClosure, workflowPath } from "./select-lockfile.ts";
 import { globTest, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
+import { type TracedInputs, readTraced } from "./select-traced.ts";
 import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
 
 /** The name of the format of the selection. */
@@ -399,6 +400,8 @@ export interface GitSelectInput {
   readonly global?: readonly string[];
   /** The rules of the test selection. With no rules, the selection has no field `tests`. */
   readonly tests?: TestRules;
+  /** The traced inputs of the tests, from the last full run of the default branch. */
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
   /** The path of the workflow of this run from the repository root. With no value, each workflow is a global file. */
   readonly workflow?: string;
 }
@@ -452,7 +455,7 @@ export function selectFromGit(input: GitSelectInput): Selection {
   const given = { ...(lockfile === undefined ? {} : { lockfile }), versions, ...(run === undefined ? {} : { run }) };
   const selection = select({ base, head, files, root, packages, global: [...extra, ...GLOBAL_FILES], ...given });
   if (input.tests === undefined) return selection;
-  return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions) };
+  return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions, input.traced) };
 }
 
 /**
@@ -468,6 +471,7 @@ function testsAt(
   packages: readonly WorkspacePackage[],
   rules: TestRules,
   versions: readonly string[],
+  traced: ReadonlyMap<string, TracedInputs> | undefined,
 ): TestChoice {
   const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
   const count = paths.filter(globTest(rules.tests)).length;
@@ -487,7 +491,7 @@ function testsAt(
   const known = [...(selection.lockfile === undefined ? [] : [prefix + LOCKFILE, ...versions]), ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)];
   const data = known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
   const bumped = (selection.lockfile ?? []).map((item) => ({ folder: item.id, deps: item.deps, via: LOCKFILE }));
-  return selectTests({ changes, paths, texts, packages: folders, rules, data, bumped });
+  return selectTests({ changes, paths, texts, packages: folders, rules, data, bumped, ...(traced === undefined ? {} : { traced }) });
 }
 
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
@@ -518,7 +522,7 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
     const tests = linesOf(env["TESTS"]);
     const rules: TestRules | undefined = tests.length === 0 ? undefined : { tests, inert: linesOf(env["INERT"]), global, routes: linesOf(env["ROUTES"]) };
     const workflow = workflowPath(env["GITHUB_WORKFLOW_REF"]);
-    result = selectFromGit({ cwd, ...(workflow === undefined ? {} : { workflow }), base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, ...(rules === undefined ? {} : { tests: rules }) });
+    result = selectFromGit({ cwd, ...(workflow === undefined ? {} : { workflow }), base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, ...(rules === undefined ? {} : { tests: rules, traced: readTraced(env["TRACED"] ?? "") }) });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     result = { format: SELECTION_FORMAT, noRead: message.split("\n")[0] ?? message };

@@ -500,6 +500,7 @@ SelectionCause: ./select#SelectionCause
 SelectionNoRead: ./select#SelectionNoRead
 SelectionRecord: ./select#SelectionRecord
 TEST_GLOBAL_FILES: ./select#TEST_GLOBAL_FILES
+TEST_INPUTS_FORMAT: ./select#TEST_INPUTS_FORMAT
 TOOL_JOBS: ./select#TOOL_JOBS
 TestCause: ./select#TestCause
 TestChange: ./select#TestChange
@@ -508,6 +509,7 @@ TestPackage: ./select#TestPackage
 TestRules: ./select#TestRules
 TestSelectInput: ./select#TestSelectInput
 ToolFile: ./select#ToolFile
+TracedInputs: ./select#TracedInputs
 WALKS: ./select#WALKS
 WorkflowClosure: ./select#WorkflowClosure
 WorkspacePackage: ./select#WorkspacePackage
@@ -528,8 +530,11 @@ packageOf: ./select#packageOf
 pageAddress: ./select#pageAddress
 pageLoads: ./select#pageLoads
 parseRoutes: ./select#parseRoutes
+parseTraced: ./select#parseTraced
+readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
 readersOf: ./select#readersOf
+readsChange: ./select#readsChange
 runSelect: ./select#runSelect
 select: ./select#select
 selectFromGit: ./select#selectFromGit
@@ -2394,6 +2399,7 @@ export interface GitSelectInput {
   readonly root: string;
   readonly global?: readonly string[];
   readonly tests?: TestRules;
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
   readonly workflow?: string;
 }
 
@@ -2590,6 +2596,9 @@ export type SelectionRecord = (Selection | SelectionNoRead) & {
 ### ./select#TEST_GLOBAL_FILES
 export declare const TEST_GLOBAL_FILES: readonly string[];
 
+### ./select#TEST_INPUTS_FORMAT
+export declare const TEST_INPUTS_FORMAT = "test-inputs/1";
+
 ### ./select#TOOL_JOBS
 export declare const TOOL_JOBS: ReadonlyMap<string, readonly string[]>;
 
@@ -2623,6 +2632,7 @@ export interface TestChoice {
   readonly everything: boolean;
   readonly because: TestCause;
   readonly count: number;
+  readonly traced?: number;
   readonly selected: readonly SelectedTest[];
 }
 
@@ -2649,11 +2659,18 @@ export interface TestSelectInput {
   readonly rules: TestRules;
   readonly data?: readonly string[];
   readonly bumped?: readonly BumpedPackage[];
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
 }
 
 ### ./select#ToolFile
 export interface ToolFile extends FileReason {
   readonly jobs: readonly string[];
+}
+
+### ./select#TracedInputs
+export interface TracedInputs {
+  readonly files: ReadonlySet<string>;
+  readonly folders: ReadonlySet<string>;
 }
 
 ### ./select#WALKS
@@ -2727,11 +2744,23 @@ export declare function pageLoads(text: string, page: string, path: string): boo
 ### ./select#parseRoutes
 export declare function parseRoutes(lines: readonly string[]): PageRoute[];
 
+### ./select#parseTraced
+export declare function parseTraced(records: Iterable<string>): Map<string, TracedInputs>;
+
+### ./select#readTraced
+export declare function readTraced(folder: string): Map<string, TracedInputs>;
+
 ### ./select#readWorkspace
 export declare function readWorkspace(workspaceYaml: string | undefined, manifests: ReadonlyMap<string, string>): WorkspacePackage[];
 
 ### ./select#readersOf
 export declare function readersOf(path: string, refs: References): Readers;
+
+### ./select#readsChange
+export declare function readsChange(inputs: TracedInputs, change: {
+  readonly path: string;
+  readonly status: string;
+}): boolean;
 
 ### ./select#runSelect
 export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
