@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { main, pendingChangesetFiles, releaseMode } from "./mode.ts";
+import { main, modeForInput, pendingChangesetFiles, releaseMode } from "./mode.ts";
 
 const folders: string[] = [];
 after(() => {
@@ -131,4 +131,43 @@ test("main gives 1 and writes no mode when pre.json is broken", () => {
   const output = join(folder, "output.txt");
   assert.equal(main(folder, { GITHUB_OUTPUT: output }), 1);
   assert.throws(() => readFileSync(output, "utf8"));
+});
+
+test("the input mode publish gives the mode publish also when changesets wait: the version commit of a caller gate", () => {
+  const pending = repo({ ...ROOT, ...CONFIG, ".changeset/one.md": FIX });
+  assert.equal(releaseMode(pending).mode, "version");
+  const decision = modeForInput(pending, "publish");
+  assert.equal(decision.mode, "publish");
+  assert.deepEqual(decision.changesets, [".changeset/one.md"]);
+  assert.match(decision.reason, /input mode "publish", so the waiting changesets do not stop the publish: \.changeset\/one\.md\./u);
+  // With no changeset and with no .changeset/config.json, the input publish gives the mode publish too
+  assert.equal(modeForInput(repo({ ...ROOT, ...CONFIG }), "publish").mode, "publish");
+  assert.deepEqual(modeForInput(repo(ROOT), "publish").changesets, []);
+});
+
+test("the input mode auto, an empty input and no input give the decision of releaseMode", () => {
+  const pending = repo({ ...ROOT, ...CONFIG, ".changeset/one.md": FIX });
+  for (const input of [undefined, "", " ", "auto", " auto "]) {
+    assert.deepEqual(modeForInput(pending, input), releaseMode(pending), `input ${JSON.stringify(input)}`);
+  }
+});
+
+test("an unknown input mode stops the decision, and main gives 1 and writes no mode", () => {
+  const folder = repo({ ...ROOT, ...CONFIG });
+  assert.throws(() => modeForInput(folder, "version"), /The input mode "version" is not known\. Use "auto" or "publish"\./u);
+  const output = join(folder, "output.txt");
+  assert.equal(main(folder, { GITHUB_OUTPUT: output, RELEASE_MODE: "Publish" }), 1);
+  assert.throws(() => readFileSync(output, "utf8"));
+});
+
+test("main reads the input mode from RELEASE_MODE", () => {
+  const pending = repo({ ...ROOT, ...CONFIG, ".changeset/one.md": FIX });
+  const output = join(pending, "output.txt");
+  const summary = join(pending, "summary.md");
+  assert.equal(main(pending, { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, RELEASE_MODE: "publish" }), 0);
+  assert.equal(readFileSync(output, "utf8"), "mode=publish\n");
+  assert.match(readFileSync(summary, "utf8"), /^Release mode: \*\*publish\*\*\. The caller gave the input mode "publish"/u);
+  const auto = join(pending, "auto.txt");
+  assert.equal(main(pending, { GITHUB_OUTPUT: auto, RELEASE_MODE: "auto" }), 0);
+  assert.equal(readFileSync(auto, "utf8"), "mode=version\n");
 });
