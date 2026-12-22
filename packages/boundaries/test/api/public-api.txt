@@ -9,9 +9,13 @@
 BoundaryOptions: .#BoundaryOptions
 Config: .#Config
 DefaultOptionsInput: .#DefaultOptionsInput
+type LessStrictPackages: .#LessStrictPackages
+type LockedVersion: .#LockedVersion
 Rule: .#Rule
 RuleOptions: .#RuleOptions
 ScopeOptions: .#ScopeOptions
+type SpacePolicy: .#SpacePolicy
+type SpaceVet: .#SpaceVet
 WorkspacePackage: .#WorkspacePackage
 boundaries: .#boundaries
 boundaryRules: .#boundaryRules
@@ -21,6 +25,8 @@ devOnlyDependencies: .#devOnlyDependencies
 doNotFollowPaths: .#doNotFollowPaths
 entryPattern: .#entryPattern
 excludedSourceFolders: .#excludedSourceFolders
+lessStrictPackages: .#lessStrictPackages
+lockedVersions: .#lockedVersions
 packageEntries: .#packageEntries
 parserOptions: .#parserOptions
 testFolders: .#testFolders
@@ -40,6 +46,7 @@ export interface BoundaryOptions {
   bundled?: string[];
   sourceFolders?: string[];
   cycles?: "error" | "warn" | "off";
+  spaces?: SpacePolicy;
   forbidden?: Rule[];
   options?: Record<string, unknown>;
 }
@@ -56,6 +63,22 @@ export interface DefaultOptionsInput {
   buildFolders?: string[];
 }
 
+### .#LessStrictPackages
+interface LessStrictPackages {
+  key: string;
+  space: string | null;
+  missing: string[];
+  except: string[];
+  vetted: string[];
+}
+
+### .#LockedVersion
+interface LockedVersion {
+  name: string;
+  version: string;
+  integrity?: string;
+}
+
 ### .#Rule
 export interface Rule {
   name: string;
@@ -66,8 +89,9 @@ export interface Rule {
 }
 
 ### .#RuleOptions
-export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles"> {
+export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles" | "spaces"> {
   dependencies?: string[];
+  locked?: LockedVersion[];
 }
 
 ### .#ScopeOptions
@@ -75,6 +99,22 @@ export type ScopeOptions = string[] | {
   add?: string[];
   remove?: string[];
 };
+
+### .#SpacePolicy
+interface SpacePolicy {
+  space: string;
+  guards: Record<string, string[]>;
+  packages: Record<string, string | null>;
+  vets?: SpaceVet[];
+}
+
+### .#SpaceVet
+interface SpaceVet {
+  package: string;
+  version: string;
+  integrity: string;
+  guards: string[];
+}
 
 ### .#WorkspacePackage
 export interface WorkspacePackage {
@@ -110,6 +150,12 @@ export declare function entryPattern(dir: string, target: string): string;
 
 ### .#excludedSourceFolders
 export declare function excludedSourceFolders(packages: Pick<WorkspacePackage, "dir">[], exclude: unknown, sourceFolders?: string[]): string[];
+
+### .#lessStrictPackages
+export declare function lessStrictPackages(policy: SpacePolicy, locked: LockedVersion[]): LessStrictPackages[];
+
+### .#lockedVersions
+export declare function lockedVersions(yaml: string): LockedVersion[];
 
 ### .#packageEntries
 export declare function packageEntries(dir: string, manifest: Record<string, unknown>): string[];
