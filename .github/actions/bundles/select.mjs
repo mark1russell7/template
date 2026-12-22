@@ -1,7 +1,7 @@
 // The bundle of src/select-main.ts of @mark1russell7/conventions. Do not edit: pnpm build:actions writes it.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, posix } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, posix, resolve } from "node:path";
 
 /**
 * This function gives all descendants of a node: the nodes that depend on this node, transitively.
@@ -987,6 +987,41 @@ const SHARED_JOBS = [
 		paths: [".github/workflows/**", "scripts/release/**"]
 	}
 ];
+/** The values of the field `packages` of a job rule. */
+const JOB_PACKAGES = [
+	"all",
+	"published",
+	"none"
+];
+/**
+* This function gives the job rules of a repository from the text of its JSON file: a list of `JobRule`. It throws on
+* each rule that it cannot read. A rule that reads no package and no path is also an error, because its job does not start.
+*/
+function readJobRules(text) {
+	const data = JSON.parse(text);
+	if (!Array.isArray(data)) throw new Error("the job rules are not a list");
+	const seen = new Set(SHARED_JOBS.map((job) => `${job.workflow} ${job.job}`));
+	return data.map((item, index) => {
+		const at = `the job rule ${String(index)}`;
+		if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error(`${at} is not an object`);
+		const { workflow, job, packages, paths } = item;
+		if (typeof workflow !== "string" || workflow === "") throw new Error(`${at} has no workflow`);
+		if (typeof job !== "string" || job === "") throw new Error(`${at} has no job`);
+		const reads = JOB_PACKAGES.find((value) => value === packages);
+		if (reads === void 0) throw new Error(`${at} has a wrong value of packages: use ${JOB_PACKAGES.join(", ")}`);
+		if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string" && path !== "")) throw new Error(`${at} has no list of paths`);
+		if (reads === "none" && paths.length === 0) throw new Error(`${at} reads no package and no path`);
+		const key = `${workflow} ${job}`;
+		if (seen.has(key)) throw new Error(`${at} names a job that has a rule: ${key}`);
+		seen.add(key);
+		return {
+			workflow,
+			job,
+			packages: reads,
+			paths
+		};
+	});
+}
 /**
 * This function gives the packages of a workspace. The input is the text of `pnpm-workspace.yaml` (undefined in a
 * repository of one package) and the text of each `package.json` by its path from the workspace root.
@@ -1261,6 +1296,7 @@ function selectFromGit(input) {
 		files,
 		root,
 		packages,
+		jobs: [...SHARED_JOBS, ...input.jobs ?? []],
 		global: [...GLOBAL_FILES, ...extra]
 	});
 	if (input.tests === void 0) return selection;
@@ -1328,12 +1364,15 @@ function runSelect(env, cwd, now) {
 			global,
 			routes: linesOf(env["ROUTES"])
 		};
+		const jobsFile = env["JOBS_FILE"] ?? "";
+		const jobs = jobsFile === "" ? [] : readJobRules(readFileSync(resolve(cwd, jobsFile), "utf8"));
 		result = selectFromGit({
 			cwd,
 			base: env["BASE_SHA"] ?? "",
 			head: env["HEAD_SHA"] ?? "",
 			root: env["ROOT"] ?? "",
 			global,
+			jobs,
 			...rules === void 0 ? {} : { tests: rules }
 		});
 	} catch (error) {

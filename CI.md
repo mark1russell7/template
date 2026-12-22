@@ -542,6 +542,18 @@ pnpm build:actions
 
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
 
+### The rules of other jobs
+
+With the input `jobs-file`, the action `select` also gives the choice of the jobs of your repository. The file is a JSON list. Each rule has these fields:
+
+- `workflow` and `job` name the job. A job has one rule.
+- `packages` tells which packages the job reads: `all`, `published` or `none`.
+- `paths` is the list of the globs that the job reads, from the root of the repository.
+
+The rules fail open, as for the shared jobs. When the selector cannot read the file, the record is "no read". Then the caller runs each job. A rule that reads no package and no path is an error, because its job does not start.
+
+The action changes no job. A workflow reads the field `jobs` of the record and starts the jobs with `run: true`.
+
 ### The cut of the tests
 
 With the input `selection-tests`, the selector also tells which test files the change can affect. The entry `src/select-tests.ts` of the package `conventions` makes this choice. The record gets the field `tests`.

@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  SHARED_JOBS,
   affectedPackages,
   packageOf,
+  readJobRules,
   readWorkspace,
   runSelect,
   select,
@@ -169,6 +171,28 @@ describe("selectionSummary", () => {
   });
 });
 
+describe("readJobRules", () => {
+  const rule = { workflow: "lab.yml", job: "rate", packages: "none", paths: ["plans/rate.json"] };
+
+  it("gives the rules, with no other field", () => {
+    expect(readJobRules(JSON.stringify([{ ...rule, note: "text" }, { ...rule, job: "all", packages: "all", paths: [] }]))).toEqual([rule, { ...rule, job: "all", packages: "all", paths: [] }]);
+  });
+
+  it.each([
+    ["a value that is not a list", rule, "not a list"],
+    ["a rule that is not an object", ["rate"], "is not an object"],
+    ["no workflow", [{ ...rule, workflow: "" }], "has no workflow"],
+    ["no job", [{ ...rule, job: 1 }], "has no job"],
+    ["a wrong value of packages", [{ ...rule, packages: "some" }], "wrong value of packages"],
+    ["paths that are not a list of texts", [{ ...rule, paths: [1] }], "no list of paths"],
+    ["a rule that never runs", [{ ...rule, paths: [] }], "reads no package and no path"],
+    ["two rules of one job", [rule, rule], "the job rule 1 names a job that has a rule"],
+    ["a rule of a shared job", [{ ...rule, workflow: "reusable-ci.yml", job: "checks" }], "names a job that has a rule"],
+  ])("refuses %s", (_name, value, message) => {
+    expect(() => readJobRules(JSON.stringify(value))).toThrow(message);
+  });
+});
+
 describe("selectFromGit and runSelect on a fixture repository", () => {
   const temp = mkdtempSync(join(tmpdir(), "conventions-select-"));
   afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -222,8 +246,17 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
   it("writes the record and the summary, with the ref and the time", () => {
     const out = join(temp, "out", "selection.json");
     const summary = join(temp, "summary.md");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, SELECTOR_REF: "abc" }, repo, () => 12.6)).toBe(0);
-    const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
+    const rules = join(temp, "jobs.json");
+    const rule = { workflow: "lab.yml", packages: "none" };
+    writeFileSync(rules, JSON.stringify([{ ...rule, job: "core", paths: ["packages/core/src/**"] }, { ...rule, job: "other", paths: ["packages/other/**"] }]));
+    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, SELECTOR_REF: "abc", JOBS_FILE: rules }, repo, () => 12.6)).toBe(0);
+    const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord & Selection;
+    // The choice of each job of the repository comes after the shared jobs
+    expect(record.jobs.map((job) => job.job)).toEqual([...SHARED_JOBS.map((job) => job.job), "core", "other"]);
+    expect(record.jobs.slice(-2)).toEqual([
+      { workflow: "lab.yml", job: "core", run: true, because: { kind: "paths", files: ["packages/core/src/index.ts"] }, packages: [] },
+      { workflow: "lab.yml", job: "other", run: false, because: { kind: "none" }, packages: [] },
+    ]);
     expect(record).toMatchObject({ format: "selection/1", ref: "abc", durationMs: 13, base: mainTip, head });
     expect(readFileSync(summary, "utf8")).toMatch(/affects 2 of 4 packages/);
   });
@@ -235,6 +268,18 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     const record = JSON.parse(readFileSync(out, "utf8")) as Selection;
     expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 2, selected: [{ path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }] });
     expect(readFileSync(cut, "utf8")).toBe("packages/core/src/index.test.ts\n");
+  });
+
+  it("writes a no read when it cannot read the job rules", () => {
+    const file = join(temp, "wrong.json");
+    writeFileSync(file, JSON.stringify([{ workflow: "lab.yml", job: "rate", packages: "none", paths: [] }]));
+    const out = join(temp, "out", "wrong-rules.json");
+    const noRead = (path: string): unknown => {
+      expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, JOBS_FILE: path }, repo, () => 1)).toBe(0);
+      return (JSON.parse(readFileSync(out, "utf8")) as { noRead?: unknown }).noRead;
+    };
+    expect(noRead(file)).toBe("the job rule 0 reads no package and no path");
+    expect(noRead(join(temp, "missing.json"))).toMatch(/ENOENT/);
   });
 
   it("writes a no read and gives 0 when it cannot read the change", () => {
