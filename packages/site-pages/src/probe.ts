@@ -11,6 +11,9 @@
  * makes the file a module, so the probe needs no line `export {};`.
  */
 
+/** The target of a trusted input: a selector, an element or a point in CSS pixels. */
+export type PointerTarget = string | Element | { readonly x: number; readonly y: number };
+
 /** The helpers of a probe. The function `probeExpression` of the site check defines each of them in the page. */
 export interface ProbeHelpers {
   /** This function records a check with a name, and gives its result. A false `ok` fails the check, and `detail` tells the reason. */
@@ -28,6 +31,17 @@ export interface ProbeHelpers {
   readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
   /** This function writes a text into a field and sends the events `input` and `change`. It throws when the page has no such element. */
   readonly type: (target: string | Element, text: string) => void;
-  /** This function clicks an element. It throws when the page has no such element. */
+  /** This function clicks an element with an event of the script, which does not move the focus. It throws when the page has no such element. */
   readonly click: (target: string | Element) => void;
+  /** The trusted input of a mouse. Each call waits until the browser has handled the input, and it fails when another element covers the target. */
+  readonly mouse: {
+    readonly move: (target: PointerTarget) => Promise<void>;
+    readonly down: (target: PointerTarget) => Promise<void>;
+    readonly up: (target: PointerTarget) => Promise<void>;
+    readonly click: (target: PointerTarget) => Promise<void>;
+  };
+  /** The trusted input of one finger. The calls wait and fail as the calls of `mouse`. */
+  readonly touchscreen: {
+    readonly tap: (target: PointerTarget) => Promise<void>;
+  };
 }

@@ -137,22 +137,6 @@ type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
 
-### Trusted pointer input
-
-An event that a script makes is not trusted (`event.isTrusted` is false). A click of a script does not move the focus, and it does not find an element that another element covers. A bug of the focus then passes the check, and it fails for a person. The functions `mouse` and `touchscreen` send the input to the browser, so the page sees the events of a person:
-
-- A target is a selector, an element or a point `{ x, y }` in CSS pixels. The call scrolls an element to the middle of the screen. It then presses the middle of the element.
-- The call fails when another element covers the middle of the element. A person cannot press such an element.
-- Each call waits until the browser has handled the input, so the next line of the probe sees the result.
-- The page acts as the page of a window that has the focus (the focus emulation of the browser). Thus `document.hasFocus()` is true, and a click moves the focus.
-- The first tap turns on the touch emulation of the browser. The check turns it off at the end of the probe, so the next view starts with a mouse.
-
-```js
-await mouse.click("#menu");
-check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement?.tagName);
-await touchscreen.tap("#menu");
-```
-
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
 
 The entry `/probe` has the types of the functions of the table. The check removes these two lines with the types, and the import makes the file a module:
@@ -173,6 +157,22 @@ To probe other pages, give `--page-probe <page>=<file>` one time for each page, 
 To hold the size of the built files, give `--budget <glob>=<size>` one time for each budget, for example `--budget assets/index-*.js=280kB`. The glob starts at the folder of `--out`. Each file of the glob fails the check when its gzip size is larger than the size. A glob with no file also fails, so a new file name does not escape its budget.
 
 The unit of a size is `B`, `kB` or `MB`, and a number with no unit is in kB. The option needs `--out`. The log, `report.json` and `summary.md` give the size of each budget.
+
+### Trusted pointer input
+
+An event that a script makes is not trusted (`event.isTrusted` is false). A click of a script does not move the focus, and it does not find an element that another element covers. A bug of the focus then passes the check, and it fails for a person. The functions `mouse` and `touchscreen` send the input to the browser, so the page sees the events of a person:
+
+- A target is a selector, an element or a point `{ x, y }` in CSS pixels. The call scrolls an element to the middle of the screen. It then presses the middle of the element.
+- The call fails when another element covers the middle of the element. A person cannot press such an element.
+- Each call waits until the browser has handled the input, so the next line of the probe sees the result.
+- The page acts as the page of a window that has the focus (the focus emulation of the browser). Thus `document.hasFocus()` is true, and a click moves the focus.
+- The first tap turns on the touch emulation of the browser. The check turns it off at the end of the probe, so the next view starts with a mouse.
+
+```js
+await mouse.click("#menu");
+check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement?.tagName);
+await touchscreen.tap("#menu");
+```
 
 ### Error texts with no error view
 

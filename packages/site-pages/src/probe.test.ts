@@ -4,7 +4,7 @@ import { probeScript } from "./check/probe.ts";
 import type { ProbeHelpers } from "./probe.ts";
 
 /** Each helper of the types. A helper that only one of the two sides has makes the typecheck or the test fail. */
-const NAMES = { check: true, wait: true, until: true, $: true, $$: true, type: true, click: true } satisfies Record<keyof ProbeHelpers, true>;
+const NAMES = { check: true, wait: true, until: true, $: true, $$: true, type: true, click: true, mouse: true, touchscreen: true } satisfies Record<keyof ProbeHelpers, true>;
 
 interface Result {
   readonly name: string;
@@ -25,7 +25,7 @@ describe("the types of the helpers of a probe", () => {
     const defined = [...probeExpression("").matchAll(/^ {2}const (?!__)([\w$]+) =/gm)].map((match) => match[1]);
     expect(defined.sort()).toEqual(Object.keys(NAMES).sort());
     const source = Object.keys(NAMES)
-      .map((name) => `check("${name}", typeof ${name} === "function");`)
+      .map((name) => `check("${name}", typeof ${name} === "${name === "mouse" || name === "touchscreen" ? "object" : "function"}");`)
       .join("\n");
     expect((await run(source)).filter((one) => !one.ok)).toEqual([]);
   });

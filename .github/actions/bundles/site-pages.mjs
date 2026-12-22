@@ -3,6 +3,7 @@
 import { appendFileSync, createReadStream, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, extname, isAbsolute, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { stripTypeScriptTypes } from "node:module";
@@ -75,6 +76,97 @@ function inlineMarkdown(markdown) {
 		last = match.index + match[0].length;
 	}
 	return html + emphasis(escapeHtml(text.slice(last)));
+}
+
+/**
+* The Content Security Policy (CSP) of a built page that a step changes. A site with no server gives its policy in
+* `<meta http-equiv="Content-Security-Policy">`. Such a policy can permit inline content only by its hash. The step of
+* the site bar and the step of the scroll cue write an inline style and an inline script into the page. This module
+* adds the hash of each to the policy, so the browser accepts them and the policy stays strict.
+*
+* The step of the workflow starts with no install, so this module imports only `node:` modules.
+*/
+/** These parts are not markup, so a `meta` in one of them is not a policy. A change of a script breaks its own hash. */
+const SKIP$1 = /<!--[\s\S]*?-->|<(script|style|textarea|template|noscript)\b[\s\S]*?<\/\1\s*>/gi;
+const META = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+const attribute = (name) => new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
+const EQUIV = attribute("http-equiv");
+const CONTENT = attribute("content");
+const ENTITIES = {
+	amp: "&",
+	quot: "\"",
+	apos: "'",
+	lt: "<",
+	gt: ">"
+};
+const decode = (text) => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|quot|apos|lt|gt));/gi, (_, hex, decimal, name) => name !== void 0 ? ENTITIES[name.toLowerCase()] ?? "" : String.fromCodePoint(hex !== void 0 ? Number.parseInt(hex, 16) : Number(decimal)));
+const encode = (text) => text.replaceAll("&", "&amp;").replaceAll("\"", "&quot;");
+/**
+* This function gives the CSP source of an inline text: `'sha256-…'`. The browser changes each CR LF of a page to LF
+* before it makes the hash, so this function does the same.
+*/
+function cspHash(text) {
+	return `'sha256-${createHash("sha256").update(text.replace(/\r\n?/g, "\n"), "utf8").digest("base64")}'`;
+}
+/**
+* This function tells if a list of sources permits each inline text. The list must have `'unsafe-inline'`. It must have
+* no nonce, no hash and no `'strict-dynamic'`, because with one of these a browser ignores `'unsafe-inline'`.
+*/
+function permitsEachInline(sources) {
+	const lower = sources.map((source) => source.toLowerCase());
+	return lower.includes("'unsafe-inline'") && !lower.some((source) => source === "'strict-dynamic'" || /^'(?:nonce|sha256|sha384|sha512)-/.test(source));
+}
+/** This function adds the sources to the directive that controls an inline element: the first one of `names` that is there. */
+function permit(directives, names, hashes) {
+	if (hashes.length === 0) return;
+	const find = (name) => directives.find((directive) => directive.name.toLowerCase() === name);
+	const own = find(names[0]) ?? find(names[1]);
+	const control = own ?? find("default-src");
+	if (control === void 0 || permitsEachInline(control.sources)) return;
+	const kept = control.sources.filter((source) => source.toLowerCase() !== "'none'");
+	const sources = [...kept, ...hashes.filter((hash) => !kept.includes(hash))];
+	if (own === void 0) directives.push({
+		name: names[1],
+		sources
+	});
+	else own.sources = sources;
+}
+/**
+* This function gives a policy that permits the inline content by its hashes. The other sources stay. The policy stays
+* as it is when it already permits the content: it has no directive for it, or it has an active `'unsafe-inline'`.
+*/
+function permitInline(policy, content) {
+	const directives = policy.split(";").map((part) => part.trim().split(/\s+/)).filter(([name]) => name !== void 0 && name !== "").map(([name = "", ...sources]) => ({
+		name,
+		sources
+	}));
+	const before = JSON.stringify(directives);
+	permit(directives, ["style-src-elem", "style-src"], (content.styles ?? []).map(cspHash));
+	permit(directives, ["script-src-elem", "script-src"], (content.scripts ?? []).map(cspHash));
+	if (JSON.stringify(directives) === before) return policy;
+	return directives.map(({ name, sources }) => [name, ...sources].join(" ")).join("; ");
+}
+/**
+* This function adds the hashes of the inline content to each CSP `meta` of a page. Each policy of a page applies, so
+* each one gets the hashes. A page with no such `meta` stays as it is, and so does a report-only policy.
+*/
+function permitInlineInPage(html, content) {
+	const edit = (part) => part.replace(META, (tag) => {
+		const equiv = EQUIV.exec(tag);
+		if (decode(equiv?.[2] ?? equiv?.[3] ?? equiv?.[4] ?? "").trim().toLowerCase() !== "content-security-policy") return tag;
+		const match = CONTENT.exec(tag);
+		if (match === null) return tag;
+		const policy = decode(match[2] ?? match[3] ?? match[4] ?? "");
+		const next = permitInline(policy, content);
+		return next === policy ? tag : tag.replace(match[0], () => `${match[1]}"${encode(next)}"`);
+	});
+	let out = "";
+	let at = 0;
+	for (const skipped of html.matchAll(SKIP$1)) {
+		out += edit(html.slice(at, skipped.index)) + skipped[0];
+		at = skipped.index + skipped[0].length;
+	}
+	return out + edit(html.slice(at));
 }
 
 /**
@@ -167,14 +259,16 @@ const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
 /**
 * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
 * `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
-* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`.
+* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`. When the
+* page has a CSP `meta`, its policy gets the hash of the CSS.
 */
 function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
 	let out = html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	return out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
 function htmlFiles(root) {
@@ -356,7 +450,7 @@ const PAGE_SCRIPT = /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:ld\+)?js
 * changed. The style comes last in `<head>`, and the script comes last in `<body>`. A style and a script of an earlier
 * start go away, so the function can start two times on one page. The script of a page can make a code block. Thus a
 * page with a script of its own gets the style and the script also with no changed block. A page with no changed block
-* and no script gets no style.
+* and no script gets no style. When the page has a CSP `meta`, its policy gets the hashes of the style and the script.
 */
 function injectCue(html, css) {
 	let boxes = 0;
@@ -383,7 +477,10 @@ function injectCue(html, css) {
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : `${style}${out}`;
 	out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${script}</body>`) : `${out}${script}`;
 	return {
-		html: out,
+		html: permitInlineInPage(out, {
+			styles: [css],
+			scripts: [CUE_SCRIPT]
+		}),
 		boxes
 	};
 }
@@ -3793,6 +3890,176 @@ async function connect(url, callMs) {
 	};
 }
 
+/** The name of the binding that the check adds to the page. */
+const INPUT_BINDING = "__siteCheckInput";
+/**
+* This function gives the commands of the DevTools protocol for a pointer command, in order. A mouse click is a move, a press
+* and a release of the left button. A tap is a start and an end of one touch, and the browser then makes the click.
+*/
+function inputCalls(command) {
+	const { x, y } = command;
+	const mouse = (type, extra = {}) => ({
+		method: "Input.dispatchMouseEvent",
+		params: {
+			type,
+			x,
+			y,
+			...extra
+		}
+	});
+	switch (command.kind) {
+		case "move": return [mouse("mouseMoved")];
+		case "down": return [mouse("mousePressed", {
+			button: "left",
+			buttons: 1,
+			clickCount: 1
+		})];
+		case "up": return [mouse("mouseReleased", {
+			button: "left",
+			buttons: 0,
+			clickCount: 1
+		})];
+		case "click": return [
+			mouse("mouseMoved"),
+			mouse("mousePressed", {
+				button: "left",
+				buttons: 1,
+				clickCount: 1
+			}),
+			mouse("mouseReleased", {
+				button: "left",
+				buttons: 0,
+				clickCount: 1
+			})
+		];
+		case "tap": return [{
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchStart",
+				touchPoints: [{
+					x,
+					y,
+					id: 0
+				}]
+			}
+		}, {
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchEnd",
+				touchPoints: []
+			}
+		}];
+	}
+}
+/** This function reads the payload of the binding. It gives undefined for a payload that is not a pointer command. */
+function readCommand(payload) {
+	if (typeof payload !== "string") return void 0;
+	let value;
+	try {
+		value = JSON.parse(payload);
+	} catch {
+		return;
+	}
+	if (typeof value !== "object" || value === null) return void 0;
+	const { id, kind, x, y } = value;
+	if (typeof id !== "number" || typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return void 0;
+	if (kind !== "move" && kind !== "down" && kind !== "up" && kind !== "click" && kind !== "tap") return void 0;
+	return {
+		id,
+		kind,
+		x,
+		y
+	};
+}
+/**
+* This function adds the binding to the page, and sends each pointer command of a probe to the browser.
+* It also turns on the focus emulation. Thus the page acts as the page of a window with the focus.
+* A click moves the focus, and the events of the focus fire. Call it once for each page, after `Runtime.enable`.
+*/
+async function enablePointerInput(page) {
+	let touch = false;
+	await page.send("Runtime.addBinding", { name: INPUT_BINDING });
+	await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+	page.on("Runtime.bindingCalled", (params) => {
+		if (params["name"] !== "__siteCheckInput") return;
+		const command = readCommand(params["payload"]);
+		if (command === void 0) return;
+		const contextId = typeof params["executionContextId"] === "number" ? params["executionContextId"] : void 0;
+		(async () => {
+			let error = null;
+			try {
+				if (command.kind === "tap" && !touch) {
+					touch = true;
+					await page.send("Emulation.setTouchEmulationEnabled", {
+						enabled: true,
+						maxTouchPoints: 1
+					});
+				}
+				for (const call of inputCalls(command)) await page.send(call.method, call.params);
+			} catch (cause) {
+				error = cause instanceof Error ? cause.message : String(cause);
+			}
+			const expression = `globalThis.__siteCheckInputDone && globalThis.__siteCheckInputDone(${String(command.id)}, ${JSON.stringify(error)})`;
+			await page.send("Runtime.evaluate", {
+				expression,
+				...contextId === void 0 ? {} : { contextId }
+			}).catch(() => void 0);
+		})();
+	});
+	return { reset: async () => {
+		if (!touch) return;
+		touch = false;
+		await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+	} };
+}
+/**
+* The code of the probe wrapper for the pointer: the objects `mouse` and `touchscreen`.
+* A target is a selector, an element or a point `{ x, y }` in CSS pixels. The code scrolls an element to the middle of the screen.
+* It fails when another element covers the middle of the element, because then a person cannot press it.
+*/
+const POINTER_API = `
+  const __waits = new Map();
+  let __sequence = 0;
+  globalThis.__siteCheckInputDone = (id, error) => { const wait = __waits.get(id); __waits.delete(id); if (wait) { if (error) wait.reject(new Error(error)); else wait.resolve(); } };
+  const __send = (kind, x, y) => {
+    if (typeof globalThis.${INPUT_BINDING} !== "function") return Promise.reject(new Error("this page has no trusted pointer input"));
+    return new Promise((resolve, reject) => {
+      const id = ++__sequence;
+      __waits.set(id, { resolve, reject });
+      globalThis.${INPUT_BINDING}(JSON.stringify({ id, kind, x, y }));
+    });
+  };
+  const __deepHit = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit && hit.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; } return hit; };
+  const __name = (e) => e ? e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "") : "nothing";
+  const __point = (target) => {
+    if (target && typeof target === "object" && !(target instanceof Element)) {
+      if (typeof target.x !== "number" || typeof target.y !== "number") throw new Error("a point needs the numbers x and y");
+      return { x: target.x, y: target.y };
+    }
+    const el = __el(target);
+    el.scrollIntoView({ block: "center", inline: "center" });
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) throw new Error("the element has no size: " + __name(el));
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const hit = __deepHit(x, y);
+    if (hit !== el && !el.contains(hit)) throw new Error("a person cannot press " + __name(el) + ": " + __name(hit) + " covers its middle");
+    return { x, y };
+  };
+  const mouse = {
+    move: (target) => { const p = __point(target); return __send("move", p.x, p.y); },
+    down: (target) => { const p = __point(target); return __send("down", p.x, p.y); },
+    up: (target) => { const p = __point(target); return __send("up", p.x, p.y); },
+    click: (target) => { const p = __point(target); return __send("click", p.x, p.y); },
+  };
+  const touchscreen = {
+    tap: (target) => { const p = __point(target); return __send("tap", p.x, p.y); },
+  };`;
+
+/**
+* The measurements that the `check` command makes in the page. Each is a string of JavaScript that
+* the browser evaluates, so the code can use only the APIs of the page.
+*/
 /** The source of a page function that gives the name of an element for a problem: its tag, its id and at most 3 classes. */
 const ELEMENT_NAME = `(e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "")`;
 /**
@@ -3929,7 +4196,10 @@ const MEASURE = `(() => {
 * - `until(fn, ms)` waits until `fn()` gives a true value, at most `ms` (default 5000), and returns the value,
 * - `$(selector)` and `$$(selector)` find elements,
 * - `type(element, text)` writes the text into an input or a text area, with an `input` event,
-* - `click(element)` clicks an element, or the first element of a selector.
+* - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+* - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
+* - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
+*   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
 * An exception stops the probe, and it counts as a failed check.
 */
 function probeExpression(code) {
@@ -3944,6 +4214,7 @@ function probeExpression(code) {
   const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
   const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   const click = (e) => __el(e).click();
+${POINTER_API}
   try {
     await (async () => {
 ${code}
@@ -4263,6 +4534,134 @@ function bareErrorProblem(entry) {
 */
 function readBareErrorMode(cwd) {
 	return readModeField(cwd, "bareErrors", BARE_ERROR_MODES, "report");
+}
+
+/**
+* The label probe of the site check. It finds a control whose accessible name leaves out its visible text. A visitor who
+* speaks the visible words to voice control gets no match for such a control (WCAG 2.5.3, "Label in Name").
+*
+* The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
+* install. A test compares the copy with the real axe-core on the same page.
+*
+* The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+* A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
+*/
+/** The modes, for the CLI and package.json. */
+const LABEL_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The largest number of controls that the page expression gives. */
+const LABEL_LIMIT = 8;
+/**
+* This function gives a page expression with the `Label` of each control that fails, without the accepted controls.
+*
+* A control counts when its role takes the name from its content and it has a label. It fails when the words of its
+* visible text are not together and in order in the label. A child with `aria-hidden` still counts as visible text.
+* These controls do not count, because axe cannot decide them:
+* - a control with a check role, for example `switch` or `checkbox`,
+* - a control with a text or a label of one letter, or of symbols only.
+*
+* The copy does not read an icon font, so the name of an icon in the text can give a false problem. `labelsAccept`
+* takes such a control.
+*/
+function labelsExpression(accepted = []) {
+	return `(() => {
+  const accepted = ${JSON.stringify(accepted.map((entry) => entry.selector))};
+  const root = document.documentElement;
+  const name = ${ELEMENT_NAME};
+  const NAMED_BY_CONTENT = new Set(["button", "checkbox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab", "treeitem"]);
+  const VALUE_ROLES = new Set(["switch", "checkbox", "radio", "menuitemcheckbox", "menuitemradio"]);
+  const roleOf = (e) => {
+    const own = (e.getAttribute("role") ?? "").trim().split(/\\s+/)[0].toLowerCase();
+    if (own !== "") return own;
+    if (e.localName === "button") return "button";
+    return (e.localName === "a" || e.localName === "area") && e.hasAttribute("href") ? "link" : "";
+  };
+  const onScreen = (e) => {
+    if (getComputedStyle(e).visibility !== "visible") return false;
+    for (let p = e; p && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "contents") continue;
+      if (s.display === "none") return false;
+      const r = p.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+    }
+    return true;
+  };
+  const visibleText = (e) => [...e.childNodes].map((c) => {
+    if (c.nodeType === 3) return onScreen(e) ? c.nodeValue : "";
+    if (c.nodeType !== 1) return "";
+    return c.localName === "br" ? " " : visibleText(c);
+  }).join("");
+  const labelOf = (e) => {
+    const ids = (e.getAttribute("aria-labelledby") ?? "").trim().split(/\\s+/).filter((id) => id !== "");
+    const named = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    return named !== "" ? named : (e.getAttribute("aria-label") ?? "").trim();
+  };
+  const SYMBOLS = /[\\u1D00-\\u1DFF\\u20A0-\\u20FF\\u2100-\\u27BF\\uE000-\\uF8FF\\p{Extended_Pictographic}\\p{P}]/gu;
+  const readable = (text) => {
+    const s = text.trim().toLowerCase();
+    if (s === "" || s === "aa" || s === "abc" || (s.length === 1 && !/\\d/.test(s))) return false;
+    return s.replace(SYMBOLS, " ").trim() !== "";
+  };
+  const words = (text) => {
+    let s = text.toLowerCase().normalize("NFKD");
+    for (let last; last !== s;) { last = s; s = s.replace(/\\([^()]*\\)/g, ""); }
+    s = s.replace(/[^\\p{L}\\p{N}]/gu, " ").replace(/\\s+/g, " ").trim();
+    return [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(s)].map((part) => part.segment.trim()).filter((part) => part !== "");
+  };
+  const together = (all, some) => {
+    for (let i = 0; i + some.length <= all.length; i += 1) if (some.every((word, j) => word === all[i + j])) return true;
+    return false;
+  };
+  const labels = [];
+  for (const e of document.querySelectorAll("[aria-label],[aria-labelledby]")) {
+    const role = roleOf(e);
+    if (!NAMED_BY_CONTENT.has(role) || VALUE_ROLES.has(role) || e.closest("[aria-hidden=true]") || !onScreen(e)) continue;
+    const label = labelOf(e);
+    const text = visibleText(e).replace(/\\s+/g, " ").trim();
+    if (!readable(label) || !readable(text)) continue;
+    const textWords = words(text);
+    if (textWords.length === 0 || together(words(label), textWords)) continue;
+    if (accepted.some((selector) => e.matches(selector))) continue;
+    labels.push({ element: name(e), label: label.slice(0, 80), text: text.slice(0, 80) });
+  }
+  return labels.slice(0, ${String(8)});
+})()`;
+}
+/** This function gives the text of the problem of one control. */
+function labelProblem(label) {
+	return `a label leaves out the visible text: ${label.element} has the label "${label.label}" and shows "${label.text}". Start the label with the visible text, and put a space between elements.`;
+}
+/**
+* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readLabelMode(cwd) {
+	return readModeField(cwd, "labels", LABEL_MODES, "report");
+}
+/**
+* This function reads the accepted list from the field `sitePages.labelsAccept` of the package.json in `cwd`. No file or
+* no field gives an empty list. An entry with no selector or with no reason gives an Error.
+*/
+function readAcceptedLabels(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return [];
+	}
+	const value = manifest?.sitePages?.labelsAccept;
+	if (value === void 0) return [];
+	const filled = (entry) => typeof entry === "string" && entry.trim() !== "";
+	if (!Array.isArray(value) || !value.every((entry) => filled(entry?.selector) && filled(entry?.reason))) return /* @__PURE__ */ new Error("the field sitePages.labelsAccept of package.json must be a list of { \"selector\": \"...\", \"reason\": \"...\" }");
+	return value.map(({ selector, reason }) => ({
+		selector,
+		reason
+	}));
 }
 
 /**
@@ -4969,6 +5368,7 @@ async function checkSite(options) {
 			});
 			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
 			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
+			pointers.set(page, await enablePointerInput(page));
 			return {
 				page,
 				events
@@ -5071,7 +5471,8 @@ function viewLine(view) {
 	const notes = [
 		...reportedOnly(view).map(bareErrorProblem),
 		...wideReportedOnly(view).map(wideFontProblem),
-		...textReportedOnly(view)
+		...textReportedOnly(view),
+		...labelsReportedOnly(view)
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
@@ -5086,6 +5487,10 @@ function wideReportedOnly(view) {
 /** The problems of the text probe of a view that are not problems of the view: the mode is report. */
 function textReportedOnly(view) {
 	return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the label probe of a view that are not problems of the view: the mode is report. */
+function labelsReportedOnly(view) {
+	return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /**
 * This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
@@ -5189,6 +5594,8 @@ function watch(page, origin) {
 		}
 	};
 }
+/** The pointer input of each started page. A probe of a view uses it, and the end of the view resets it. */
+const pointers = /* @__PURE__ */ new WeakMap();
 async function checkView(page, events, input) {
 	const { target, path, width, scheme, probe, options } = input;
 	const view = {
@@ -5243,6 +5650,20 @@ async function checkView(page, events, input) {
 				if (textMode === "fail") view.problems.push(...found);
 			}
 		}
+		const labelMode = options.labels ?? "report";
+		if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = (await page.evaluate(labelsExpression(options.labelsAccept))).map(labelProblem);
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the label probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.labels = found;
+				if (labelMode === "fail") view.problems.push(...found);
+			}
+		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
@@ -5267,7 +5688,12 @@ async function checkView(page, events, input) {
 			view.shot = file;
 		}
 		if (probe !== void 0) {
-			const checks = await page.evaluate(probeExpression(probe)) ?? [];
+			let checks;
+			try {
+				checks = await page.evaluate(probeExpression(probe)) ?? [];
+			} finally {
+				await pointers.get(page)?.reset().catch(() => void 0);
+			}
 			view.probe = checks;
 			if (checks.length === 0) view.problems.push("the probe made no check");
 			for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
@@ -5329,6 +5755,8 @@ function summary(result) {
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
+	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
 		const problems = screen.problems.length > 0 ? `<br>${screen.problems.map(cell).join("<br>")}` : "";
 		return `| \`${cell(screen.page)}\`${screen.exact ? " (exact)" : ""} | ${SCREEN_KINDS.map((kind) => screenCell(screen, kind)).join(" | ")} | ${screen.ok ? "pass" : "**fail**"}${problems} |`;
@@ -5361,8 +5789,8 @@ Options:
   --widths <px>        The widths, separated by commas (default: 360,400,1280)
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
-                       wait, until, $, $$, type and click. It runs on the first page, in the first
-                       scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
+                       wait, until, $, $$, type and click, and with the trusted input mouse and
+                       touchscreen. It runs on the first page, in the first scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
                        removes its types and its line export {}.
   --page-probe <page>=<file>
                        The probe of one page of --pages, for example /structures/=probe.ts. Give
@@ -5403,6 +5831,11 @@ Options:
                        fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
+                       view. report: the check reports it only. off: no such probe. Default: the
+                       field sitePages.labels of the package.json in the working folder, else
+                       report. The field sitePages.labelsAccept gives the accepted controls, each
+                       with a selector and a reason.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -5454,6 +5887,7 @@ async function runCheckCli(argv, io) {
 				"bare-errors": { type: "string" },
 				"wide-font": { type: "string" },
 				"text-layout": { type: "string" },
+				labels: { type: "string" },
 				"screen-budget": {
 					type: "string",
 					multiple: true
@@ -5571,6 +6005,11 @@ async function runCheckCli(argv, io) {
 	const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
 	if (textLayout instanceof Error) return usage(textLayout.message);
 	if (!TEXT_LAYOUT_MODES.includes(textLayout)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+	const labels = text("labels") ?? readLabelMode(io.cwd);
+	if (labels instanceof Error) return usage(labels.message);
+	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
+	const labelsAccept = readAcceptedLabels(io.cwd);
+	if (labelsAccept instanceof Error) return usage(labelsAccept.message);
 	const configuredScreens = readScreenBudgets(io.cwd);
 	if (configuredScreens instanceof Error) return usage(configuredScreens.message);
 	const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
@@ -5605,6 +6044,8 @@ async function runCheckCli(argv, io) {
 		bareErrors,
 		wideFont,
 		textLayout,
+		labels,
+		labelsAccept,
 		screenBudgets: [...screenBudgets.values()],
 		log: (line) => io.stdout(`${line}\n`)
 	});
