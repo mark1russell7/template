@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { globToRegExp as homeGlob } from "./files.mjs";
 
 /** A version bump of a changeset. */
 export type Bump = "patch" | "minor" | "major";
@@ -91,26 +92,12 @@ const BUMPS: readonly Bump[] = ["patch", "minor", "major"];
 
 const isBump = (value: string): value is Bump => (BUMPS as readonly string[]).includes(value);
 
-/** A glob with "**", "*" and "?" as a RegExp of the whole path. */
-export function globToRegExp(glob: string): RegExp {
-  let out = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i] ?? "";
-    if (c === "*" && glob[i + 1] === "*") {
-      // "**/" matches zero or more folders
-      if (glob[i + 2] === "/") {
-        out += "(?:.*/)?";
-        i += 2;
-      } else {
-        out += ".*";
-        i += 1;
-      }
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${out}$`);
-}
+/**
+ * The glob function of @mark1russell7/files, from the bundle beside this file: the action starts with no install. The
+ * function takes only the glob, so that list.map(globToRegExp) does not give the index as the options of the home.
+ * The scripts mode.ts and check-plan.ts of scripts/release import it from this file.
+ */
+export const globToRegExp = (glob: string): RegExp => homeGlob(glob);
 
 /**
  * The packages of a changeset file: { name: bump }. An empty front matter is a changeset with no release. The empty

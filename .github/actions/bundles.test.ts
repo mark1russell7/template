@@ -1,4 +1,5 @@
-// Tests the committed bundles of .github/actions/bundles (tsdown.actions.config.ts of the package conventions). Each
+// Tests the committed bundles of .github/actions/bundles and the bundle files.mjs of the action changeset-check
+// (tsdown.actions.config.ts of the package conventions). Each
 // import of a bundle is a module of Node.js, so a step that runs a bundle runs no code of an installed dependency. Each
 // bundle that an action or a workflow names is in the folder. The bundle of the action select writes a record on a
 // fixture repository. The bundle site-pages.mjs changes a fixture site. scripts/workflows/private-names.test.ts starts the
@@ -33,9 +34,9 @@ describe("the bundles of the shared actions", () => {
     assert.ok(bundles.length > 0, "The folder .github/actions/bundles has no bundle");
   });
 
-  for (const name of bundles) {
+  for (const name of [...bundles.map((file) => `bundles/${file}`), "changeset-check/files.mjs"]) {
     it(`${name} imports only modules of Node.js`, () => {
-      const text = readFileSync(join(folder, name), "utf8");
+      const text = readFileSync(join(actions, name), "utf8");
       const outside = specifiers(text).filter((spec) => !isBuiltin(spec));
       assert.deepEqual(outside, [], `${name} imports a module that is not a module of Node.js`);
       assert.ok(!/\bcreateRequire\b/.test(text), `${name} makes a require function, which can load an installed package`);

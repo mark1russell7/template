@@ -7,17 +7,29 @@ import { defineConfig } from "tsdown";
 // bundle is not current. Each entry is a build of its own, so no two bundles share a chunk. onlyBundle stops a build that
 // takes in a package that is not on its list. The test .github/actions/bundles.test.ts examines that each import of a bundle
 // is a module of Node.js. The package site-pages is private to this build: conventions does not import it.
-const bundle = (name: string, entry: string, packages: string[], from = "conventions", define: Record<string, string> = {}) =>
+//
+// The bundle files.mjs is a library: check.ts of the action changeset-check imports it. It is in the folder of that action,
+// because the release workflows check out only that folder and scripts/release. It has a .d.mts file with its types.
+interface BundleOptions {
+  /** The package of the entry. */
+  readonly from?: string;
+  /** The names that the build replaces with a text of code. */
+  readonly define?: Record<string, string>;
+  /** The folder of the bundle in .github/actions. */
+  readonly outDir?: string;
+  readonly types?: boolean;
+}
+const bundle = (name: string, entry: string, packages: string[], { from = "conventions", define = {}, outDir = "bundles", types = false }: BundleOptions = {}) =>
   defineConfig({
     entry: { [name]: entry },
-    outDir: "../../.github/actions/bundles",
+    outDir: `../../.github/actions/${outDir}`,
     format: "esm",
     platform: "node",
     target: "node22",
     fixedExtension: true,
     hash: false,
     clean: false,
-    dts: false,
+    dts: types ? { sourcemap: false } : false,
     sourcemap: false,
     minify: false,
     publint: false,
@@ -34,10 +46,12 @@ const bundle = (name: string, entry: string, packages: string[], from = "convent
 
 export default [
   // A warning of the library yaml goes to the warnings of Node.js, not to the console
-  bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files", "yaml"], "conventions", { "console.warn": "process.emitWarning" }),
-  bundle("private-names", "src/private-names-main.ts", []),
+  bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files", "yaml"], { define: { "console.warn": "process.emitWarning" } }),
+  bundle("private-names", "src/private-names-main.ts", ["@mark1russell7/files"]),
+  bundle("files", "src/files-bundle.ts", ["@mark1russell7/files"], { outDir: "changeset-check", types: true }),
   // The bin site-pages. The bundle has the text of scroll-cue.css, because its folder has no styles.
-  bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/text"], "site-pages", {
-    __SCROLL_CUE_CSS__: JSON.stringify(readFileSync(new URL("../site-pages/styles/scroll-cue.css", import.meta.url), "utf8")),
+  bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/text"], {
+    from: "site-pages",
+    define: { __SCROLL_CUE_CSS__: JSON.stringify(readFileSync(new URL("../site-pages/styles/scroll-cue.css", import.meta.url), "utf8")) },
   }),
 ];
