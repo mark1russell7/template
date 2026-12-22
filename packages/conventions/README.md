@@ -20,6 +20,8 @@ pnpm exec conventions --list
 
 Each break shows the file, the line, the rule and the fix. In GitHub Actions, the check also writes an annotation on the line of each break. It also writes a table of the rules to the summary of the run (`GITHUB_STEP_SUMMARY`). The exit code is 1 when a rule has a break. A break of a new rule before its day `failsFrom` is a warning. The check shows it with the status `warn` and a `::warning` annotation, and the exit code stays 0.
 
+A check starts at most 5 processes, for each count of rules, commits, packages and tsconfigs: `git ls-files`, `git log`, `git diff`, `git cat-file --batch` and one compiler. The compiler must be TypeScript 7 with Node.js 22.12 or later. With an older version, `tsc` starts one time for each tsconfig. A rule that reads a file at a commit names it in the function `shows`. Then the runner reads the files of all the rules in one batch.
+
 `conventions fix` writes the fixes that the rules know, and checks again. It continues until no fix applies. Each fix is an exact change of a file, and the fix writes it only when the file did not change after the check. These breaks have a fix:
 
 - `runner-budget`: the minute of a schedule, a `max-parallel` of a matrix, and a concurrency group at the top of a workflow. A new run of a pull request stops the old run. A run of another event waits for the old run.

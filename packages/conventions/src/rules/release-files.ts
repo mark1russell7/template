@@ -2,7 +2,7 @@
  * The rule `release-files`: a pull request changes a file of the release flow only with a reason
  * that everyone can see.
  */
-import { rangeOf } from "../change.ts";
+import { changedFiles, commitsOf, forkOf, rangeOf } from "../change.ts";
 import { pullRequestOfRun } from "../pull-request.ts";
 import { matchesAny, type Break, type Rule } from "../rule.ts";
 
@@ -36,9 +36,7 @@ export const releaseFiles: Rule = {
     const range = rangeOf(context);
     if ("skipped" in range) return range;
     const globs = Array.isArray(options["paths"]) ? options["paths"] : [];
-    const changed = (context.git(["diff", "--name-only", ...range.diff]) ?? "")
-      .split(/\r?\n/)
-      .filter((file) => file !== "" && matchesAny(file, globs));
+    const changed = (changedFiles(context, range) ?? []).filter((file) => matchesAny(file, globs));
     if (changed.length === 0) return [];
     const trailer = typeof options["trailer"] === "string" ? options["trailer"] : "Release-Edit";
     const line = new RegExp(`^${escape(trailer)}:[ \\t]*\\S`, "im");
@@ -49,13 +47,12 @@ export const releaseFiles: Rule = {
     // each file, and the commits under it are not there. Then the authors and the messages are not those of the change.
     // A pull request of one commit is complete at depth 2, because its commit is the whole change.
     const single = pullRequest.commits === 1 && context.git(["rev-parse", "--verify", "--quiet", `${range.ends[1]}^2`]) === undefined;
-    if (!single && context.git(["merge-base", ...range.ends]) === undefined) {
+    if (!single && forkOf(context, range) === undefined) {
       throw new Error(
         `The checkout does not have the merge base of ${range.ends.join(" and ")}, so the rule cannot read each commit of the change. Use fetch-depth 0, or the CI of the template, which deepens the checkout of a pull request to its merge base.`,
       );
     }
-    const messages = context.git(["log", "--no-merges", "--format=%B", ...range.log]) ?? "";
-    if (line.test(messages)) return [];
+    if ((commitsOf(context, range) ?? []).some((commit) => commit.parents.length < 2 && line.test(commit.message))) return [];
     const authors = new Set(Array.isArray(options["authors"]) ? options["authors"] : []);
     const changers = (context.git(["log", "--no-merges", "--format=%an", ...range.log, "--", ...changed]) ?? "").split(/\r?\n/).filter((name) => name !== "");
     if (changers.length > 0 && changers.every((name) => authors.has(name))) return [];

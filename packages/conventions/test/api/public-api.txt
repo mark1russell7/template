@@ -979,6 +979,7 @@ interface Rule {
   readonly changeScoped?: boolean;
   readonly failsFrom?: string;
   check(context: RuleContext, options: Options): RuleOutcome;
+  shows?(context: RuleContext, options: Options): readonly string[];
   warnOnly?(options: Options): string | undefined;
   decide?(options: Options, state: RuleState): string | undefined;
   summary?(options: Options, state: RuleState): readonly Break[];

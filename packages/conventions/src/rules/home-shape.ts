@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { addedLines, rangeOf } from "../change.ts";
 import { HOME_SHAPES } from "../home-shapes.ts";
 import { HOMES, type Home } from "../map.ts";
-import { showFiles, type Break, type Rule } from "../rule.ts";
+import { showFiles, type Break, type Rule, type RuleContext } from "../rule.ts";
 import { byCode } from "../workspace.ts";
 import { CODE_FILE, repoOf, reposOf, SKIPPED_FILE } from "./home-package.ts";
 
@@ -102,6 +102,16 @@ export function shapeMessage(name: string, file: string, line: number, shape: Ho
   return `${name} at ${file}:${line} contains the body of ${shape.name} of ${shape.pkg}. Import ${shape.name} from ${shape.pkg}.`;
 }
 
+/** This function tells if the rule reads the functions of a file: a code file that is not a test or generated. */
+const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
+
+/** This function gives the names `<base>:<path>` of the changed code files at the start of the change. */
+function shownAtBase(context: RuleContext): string[] {
+  const range = rangeOf(context);
+  if ("skipped" in range) return [];
+  return [...(addedLines(context)?.keys() ?? [])].filter(isExamined).map((file) => `${range.ends[0]}:${file}`);
+}
+
 export const homeShape: Rule = {
   id: "home-shape",
   title: "A change does not add a function that contains the body of an exported function of another home of the map of homes, also with another name.",
@@ -131,6 +141,7 @@ export const homeShape: Rule = {
   warnOnly(options) {
     return options["level"] === "fail" ? undefined : "The rule warns until a measure of its breaks over the repositories (the option level is warn).";
   },
+  shows: (context, options) => (options["scope"] === "change" ? shownAtBase(context) : []),
   check(context, options) {
     const scope = options["scope"];
     if (scope !== "change" && scope !== "all") throw new Error(`The option scope is "change" or "all", not ${JSON.stringify(scope)}.`);
@@ -155,7 +166,7 @@ export const homeShape: Rule = {
       if (tracked === undefined) return { skipped: "the root is not in a git repository" };
       files = tracked;
     }
-    files = files.filter((path) => CODE_FILE.test(path) && !SKIPPED_FILE.test(path)).sort(byCode);
+    files = files.filter(isExamined).sort(byCode);
     // The text of each file at the base: a function that contains the same home body there is a copy that exists.
     const before = base === undefined ? files.map(() => undefined) : showFiles(context, files.map((file) => `${base}:${file}`));
     const breaks: Break[] = [];

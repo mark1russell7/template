@@ -2,10 +2,10 @@
  * The rule `shared-docs`: each shared block of a document agrees with its lock, and each linked block points to its
  * home at a pinned commit.
  */
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fetchTexts } from "../fetch-texts.ts";
 import { byCode } from "../workspace.ts";
 import { cleanPath, type Break, type Rule } from "../rule.ts";
 
@@ -18,33 +18,14 @@ export type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAns
 /** The time in milliseconds that the rule waits for one home. A home that does not answer in this time is a break. */
 export const HOME_TIMEOUT_MS = 30_000;
 
-/** The script that `githubFetch` starts in a child process of Node, so that the rule stays synchronous. */
-const FETCH_SCRIPT = `
-const [timeout, ...urls] = process.argv.slice(1);
-Promise.all(urls.map(async (url) => {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(Number(timeout)) });
-    if (!response.ok) return [url, { error: "HTTP " + response.status }];
-    return [url, { text: await response.text() }];
-  } catch (error) {
-    return [url, { error: String(error && error.message ? error.message : error) }];
-  }
-})).then((entries) => process.stdout.write(JSON.stringify(Object.fromEntries(entries))));
-`;
-
-/** This function downloads each URL in one child process of Node. Each download stops after `HOME_TIMEOUT_MS`. */
-export const githubFetch: HomeFetch = (urls) => {
-  const fail = (error: string): ReadonlyMap<string, HomeAnswer> => new Map(urls.map((url) => [url, { error }]));
-  if (urls.length === 0) return new Map();
-  const result = spawnSync(process.execPath, ["-e", FETCH_SCRIPT, String(HOME_TIMEOUT_MS), ...urls], { encoding: "utf8", timeout: HOME_TIMEOUT_MS + 10_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-  if (result.error !== undefined || result.status !== 0) return fail(result.error?.message ?? `the download ended with exit code ${String(result.status)}`);
-  try {
-    const answers = JSON.parse(result.stdout) as Record<string, HomeAnswer>;
-    return new Map(urls.map((url) => [url, answers[url] ?? { error: "no answer" }]));
-  } catch {
-    return fail("the download gave no JSON");
-  }
-};
+/** This function downloads each URL, with no child process. Each download stops after `HOME_TIMEOUT_MS`. */
+export const githubFetch: HomeFetch = (urls) =>
+  new Map(
+    [...fetchTexts(urls, { timeoutMs: HOME_TIMEOUT_MS })].map(([url, answer]): [string, HomeAnswer] => {
+      if ("error" in answer) return [url, answer];
+      return [url, answer.status >= 200 && answer.status < 300 ? { text: answer.text } : { error: `HTTP ${String(answer.status)}` }];
+    }),
+  );
 
 /** This function gives the SHA-256 of the lines of a block: the lines with LF line ends, and a last LF. */
 export const blockHash = (body: readonly string[]): string => createHash("sha256").update(`${body.join("\n")}\n`).digest("hex");
