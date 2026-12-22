@@ -781,7 +781,7 @@ examples(byId("find-examples"), [["A question", "1+1=2?"], ["A word", "Yes"]], (
 show();
 ```
 
-The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
+The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The demo has the background `--surface`, and the class `sp-cards` puts its cards side by side where they fit. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
 
 ## The measures of a site
 
@@ -872,7 +872,9 @@ import "@mark1russell7/site-pages/shell.css";
 import "./style.css";
 ```
 
-The file sets no look for the content. Buttons, cards, code and tables stay in the site. The header, the navigation, the footer text and each widget also stay in the site, because each site has its own words there.
+The colors are the colors of the releases page, the status page and `react.css`. Thus a visitor who goes from the home page to one of these pages stays in one look.
+
+The file sets no look for the content. Buttons, cards, code and tables stay in the site. It gives the text its limits: a paragraph has at most `--measure` (70 characters), and a wide code block scrolls in its box. These rules use `:where()`, so each rule of the site wins. The token `--link` is the color of the links. The header, the navigation, the footer text and each widget also stay in the site, because each site has its own words there.
 
 A site with its own look does not import `shell.css`. It uses only the plugin and `showBuild`, or nothing from this section.
 

@@ -8,7 +8,7 @@ import type { Release, ReleaseChange, ReleaseKind } from "../data/types.ts";
 import { longDate, shortDate } from "./dates.ts";
 import { escapeHtml, inlineMarkdown, link } from "./html.ts";
 import { pageShell, type PageOptions } from "./theme.ts";
-import { laneCenter, oldestFirst, releaseSummary, timelineLayout, type TimelineLayout } from "./timeline.ts";
+import { labelledBands, laneCenter, oldestFirst, releaseSummary, timelineLayout, type TimelineLayout } from "./timeline.ts";
 
 /** The changes and the package chips that the page shows before "Show all". */
 const FIRST_CHANGES = 8;
@@ -73,6 +73,7 @@ function timelineSvg(releases: readonly Release[], width: number, selected: stri
   const layout: TimelineLayout<Release> = timelineLayout(releases, { width });
   const { plotTop, plotBottom } = layout;
   const parts: string[] = [];
+  const labelled = labelledBands(layout.bands);
   for (const band of layout.bands) {
     const middle = (band.x0 + band.x1) / 2;
     const room = band.x1 - band.x0;
@@ -80,7 +81,7 @@ function timelineSvg(releases: readonly Release[], width: number, selected: stri
     parts.push(`<g${band.empty ? ' class="sp-empty-band"' : ""}>`);
     if (band.empty) parts.push(`<rect class="sp-gap" x="${fixed(band.x0)}" y="${plotTop}" width="${fixed(room)}" height="${plotBottom - plotTop}"/>`);
     parts.push(`<line class="sp-grid" x1="${fixed(band.x0)}" x2="${fixed(band.x0)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
-    if (room >= band.label.length * 7 + 6) {
+    if (labelled.has(band)) {
       parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeHtml(band.label)}</text>`);
     }
     if (room >= count.length * 6 + 6) {
