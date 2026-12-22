@@ -810,6 +810,7 @@ interface ParsedJob {
   readonly lines: KeyLines;
   readonly name: string;
   readonly maxParallel: number | null;
+  readonly maxParallelExpression: boolean;
   readonly matrixJobs: number | null;
   readonly concurrency: ParsedConcurrency | null;
   readonly if: string;

@@ -587,6 +587,11 @@ export interface ParsedJob {
   /** The `strategy.max-parallel` of the job: a number, or null when the job has none or an expression gives it. GitHub then runs the jobs of the matrix with no limit of the file. */
   readonly maxParallel: number | null;
   /**
+   * True when an expression gives `strategy.max-parallel` or the full `strategy`. The limit is then not known from the file. With
+   * the value null of {@link maxParallel}, it tells an unknown limit apart from no limit.
+   */
+  readonly maxParallelExpression: boolean;
+  /**
    * The count of the jobs of `strategy.matrix`, as GitHub expands it. It is the product of the lists, less the
    * combinations of `exclude`. Each entry of `include` that adds to no combination adds one job. A job with no matrix gives 1. The value is null
    * when an expression gives the matrix or a part of it, or the product is above {@link MATRIX_EXPAND_MAX}.
@@ -828,6 +833,7 @@ function parsedJob(id: string, value: unknown, at: JobLines, workflowDirectory: 
     lines: at.lines,
     name: optionalText(job["name"]) || id,
     maxParallel: typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null,
+    maxParallelExpression: isExpression(job["strategy"]) || isExpression(limit),
     matrixJobs: isExpression(job["strategy"]) || isExpression(strategy["matrix"]) ? null : matrixJobsOf(strategy),
     concurrency: concurrencyOf(job),
     if: optionalText(job["if"]),
