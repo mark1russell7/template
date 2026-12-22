@@ -125,11 +125,13 @@ export function inputsOf(workflow: string, tree: Tree, changes = "changes"): Map
 
 /**
  * This function gives the reason to start each job: the first changed input, or undefined. The value undefined for
- * `changed` is a change with no base, and it starts each job.
+ * `changed` is a change with no base, and it starts each job. A deleted file is not in the tree, but it is still an input
+ * of a job that names it.
  */
 export function planOf(file: string, changed: readonly string[] | undefined, tree: Tree): Map<string, string | undefined> {
   const every = changed === undefined ? "no base to compare with" : changed.includes(file) ? file : undefined;
-  return new Map([...inputsOf(tree.read(file), tree)].map(([id, inputs]) => [id, every ?? changed?.find((path) => inputs.has(path))]));
+  const before: Tree = { files: new Set([...tree.files, ...(changed ?? [])]), read: (path) => (tree.files.has(path) ? tree.read(path) : "") };
+  return new Map([...inputsOf(before.read(file), before)].map(([id, inputs]) => [id, every ?? changed?.find((path) => inputs.has(path))]));
 }
 
 /** This function gives the tree of the commit in the current folder. */

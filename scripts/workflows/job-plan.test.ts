@@ -91,6 +91,19 @@ describe("the inputs of a job", () => {
   });
 });
 
+describe("a deleted file", () => {
+  it("starts the job of the action or the script that still names it", () => {
+    const tree = treeFrom({
+      "demo.yml": "jobs:\n  changes:\n    steps: []\n  pack:\n    needs: changes\n    steps:\n      - uses: ./.github/actions/pack\n  other:\n    needs: changes\n    steps:\n      - uses: ./.github/actions/other\n",
+      ".github/actions/pack/action.yml": 'run: node "$GITHUB_ACTION_PATH/../../../scripts/pack.ts"',
+      ".github/actions/other/action.yml": "",
+    });
+    assert.deepEqual(starts("demo.yml", ["scripts/pack.ts"], tree), ["pack"]);
+    assert.deepEqual(starts("demo.yml", [".github/actions/other/part.sh"], tree), ["other"]);
+    assert.deepEqual(starts("demo.yml", ["scripts/gone.ts"], tree), []);
+  });
+});
+
 describe("the plan of actions-test.yml", () => {
   const tree = treeOf(root);
   const text = read(ACTIONS);
