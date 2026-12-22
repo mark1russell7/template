@@ -324,7 +324,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
     homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
     const origin = homeUrl.origin;
     const start = async (): Promise<{ page: Page; events: Events }> => {
-      browser = await launch(executable, options.timeoutMs, options.callMs);
+      browser = await launch(executable, undefined, options.callMs);
       const { page } = browser;
       const events = watch(page, origin);
       await Promise.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);

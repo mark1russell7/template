@@ -252,13 +252,18 @@ describe("parseWorkflow", () => {
         "  zero:",
         "    strategy: { max-parallel: 0 }",
         "    steps: []",
+        "  whole:",
+        "    strategy: ${{ fromJSON(inputs.strategy) }}",
+        "    steps: []",
       ),
     );
-    expect(workflow.jobs.map((job) => [job.id, job.name, job.maxParallel])).toEqual([
-      ["cells", "Harness", 2],
-      ["wide", "wide", null],
-      ["given", "given", null],
-      ["zero", "zero", null],
+    // An expression gives an unknown limit, and no limit gives no expression.
+    expect(workflow.jobs.map((job) => [job.id, job.name, job.maxParallel, job.maxParallelExpression])).toEqual([
+      ["cells", "Harness", 2, false],
+      ["wide", "wide", null, false],
+      ["given", "given", null, true],
+      ["zero", "zero", null, false],
+      ["whole", "whole", null, true],
     ]);
   });
 
