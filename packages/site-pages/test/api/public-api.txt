@@ -68,6 +68,7 @@ KpiError: .#KpiError
 type KpiFile: .#KpiFile
 type KpiInput: .#KpiInput
 type KpiMeasure: .#KpiMeasure
+type KpiRules: .#KpiRules
 type KpiTarget: .#KpiTarget
 LAST_LIMIT_START: .#LAST_LIMIT_START
 type Link: .#Link
@@ -965,6 +966,12 @@ interface KpiMeasure {
   at?: string;
   notCounted?: string;
   targets?: KpiTarget[];
+  noTarget?: string;
+}
+
+### .#KpiRules
+interface KpiRules {
+  readonly requireTargets?: boolean | undefined;
 }
 
 ### .#KpiTarget
@@ -1790,10 +1797,10 @@ export declare function jsonForScript(value: unknown): string;
 export declare function kindOf(version: string, oldest: boolean): ReleaseKind;
 
 ### .#kpiFile
-declare function kpiFile(input: KpiInput, now?: number): KpiFile;
+declare function kpiFile(input: KpiInput, now?: number, rules?: KpiRules): KpiFile;
 
 ### .#kpiProblems
-declare function kpiProblems(value: unknown, now?: number): string[];
+declare function kpiProblems(value: unknown, now?: number, rules?: KpiRules): string[];
 
 ### .#kpiText
 declare function kpiText(file: KpiFile): string;
@@ -2015,7 +2022,7 @@ export declare function versionOfTag(tag: string): TagVersion | null;
 export declare function woff2Source(bytes: Uint8Array): string;
 
 ### .#writeKpi
-declare function writeKpi(out: string, input: KpiInput, now?: number): string;
+declare function writeKpi(out: string, input: KpiInput, now?: number, rules?: KpiRules): string;
 
 ### ./chrome#AttributeValue
 type AttributeValue = string | number | boolean | null | undefined;
@@ -2911,7 +2918,7 @@ export interface SiteKpiContext {
 }
 
 ### ./vite#SiteKpiInput
-export type SiteKpiInput = Omit<KpiInput, "commit"> & {
+export type SiteKpiInput = Omit<KpiInput, "commit"> & KpiRules & {
   readonly commit?: string | undefined;
 };
 

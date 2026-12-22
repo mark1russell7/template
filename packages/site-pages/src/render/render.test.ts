@@ -347,6 +347,12 @@ describe("the targets on the status page", () => {
     expect(html).toContain("<td>12 cases</td><td></td>");
   });
 
+  it("shows the reason of a measure with no target, as text", () => {
+    const reasoned = renderStatusPage({ ...base, kpi: { ...kpi, measures: [...kpi.measures, { id: "size", value: 9, noTarget: "It tells the size of the <data>." }] } }, PAGE);
+    expect(reasoned).toContain("<td>9</td><td>No target</td>");
+    expect(reasoned).toContain("<p><code>size</code> has no target: It tells the size of the &lt;data&gt;.</p>");
+  });
+
   it("has no target column when no measure has targets", () => {
     const plain = renderStatusPage({ ...base, kpi: { ...kpi, measures: [{ id: "cases", value: 12 }] } }, PAGE);
     expect(plain).not.toContain("Next target");

@@ -58,6 +58,31 @@ describe("kpiFile", () => {
   });
 });
 
+describe("a target or a reason for each measure", () => {
+  const targets = [{ value: 10, by: "2026-12-31" }];
+  const strict = (...measures: Record<string, unknown>[]): string[] => kpiProblems({ format: KPI_FORMAT, ...INPUT, measures }, NOW, { requireTargets: true });
+
+  it("refuses a measure with no target and no reason, only when the project asks for it", () => {
+    expect(faults({})).toEqual([]);
+    expect(strict({ id: "cases", value: 3 }, { id: "open", value: 1, targets }, { id: "size", value: 2, noTarget: "It tells the size of the data." })).toEqual([
+      "Measure 0 (cases) has no target. Give it targets, or give the reason in its field noTarget.",
+    ]);
+    expect(() => kpiFile(INPUT, NOW, { requireTargets: true })).toThrow(KpiError);
+  });
+
+  it("refuses an empty reason, and a reason next to targets, also with no rule of the project", () => {
+    expect(faults({ measures: [{ id: "cases", value: 3, noTarget: " " }] })).toEqual(["Measure 0 has a field noTarget that is not a text."]);
+    expect(faults({ measures: [{ id: "cases", value: 3, noTarget: "It is a control.", targets }] })).toEqual(["Measure 0 has targets and also a reason for no target."]);
+  });
+
+  it("keeps the reason as the last field, and reads it back", () => {
+    const measures = [{ noTarget: "It is a control.", id: "cases", value: 3, notCounted: "Old cases." }];
+    const file = kpiFile({ ...INPUT, measures }, NOW, { requireTargets: true });
+    expect(Object.keys(file.measures[0] ?? {})).toEqual(["id", "value", "notCounted", "noTarget"]);
+    expect(readKpi(kpiText(file), NOW)).toEqual(file);
+  });
+});
+
 describe("kpiProblems", () => {
   it("accepts a correct file", () => {
     expect(faults({})).toEqual([]);
