@@ -1125,7 +1125,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
-- `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content.
+- `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content. The policy of a page with a CSP `meta` gets the hashes of the inline style and script. Thus a page needs no `'unsafe-inline'` for the cue or the site bar.
 - A code block with `data-overflow-ok` keeps no cue. `scroll-cue: false` stops the step.
 - `deploy: false` builds and uploads the artifact, with no deploy.
 - `indexnow-key` sends the URLs of `sitemap.xml` to the IndexNow engines after each deploy that is not scheduled.
@@ -1216,6 +1216,8 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
 The file `.github/site.json` is the one home of the values of the site. The deploy of `main` and the check of each pull request read it. Thus a pull request checks the site that `main` deploys.
 
 - The keys of the file are the site inputs of `reusable-pages.yml`, with the same names and the same defaults. The file needs `build` and `out`.
+- Two keys are only in the file. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
+- With `artifacts`, the build gets the reports of earlier jobs of the same run. See "A site with reports of other jobs".
 - The inputs `pending`, `deploy`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
 - In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. For example, `"SITE_BASE": "/{repo}"`.
 - A boolean key takes `true` or `false`. The key `env` is an object of strings.
@@ -1230,6 +1232,30 @@ The file `.github/site.json` is the one home of the values of the site. The depl
 - The rule `site-check-in-ci` of `@mark1russell7/conventions` holds this form. It needs the file and a job that checks the site, in the needs of "CI OK".
 - The rule also finds a site input in the call of the deploy. It finds a deploy that a pull request starts, directly or through a call.
 - The preset `site` of `template-cli` writes `.github/site.json`, and the stamp writes the job `site` into `ci.yml`.
+
+### A site with reports of other jobs
+
+A site can show the results of jobs that need their own runners, for example one browser job for each engine. Each of these jobs uploads its report as an artifact. Then the shared Pages workflow builds the site with the artifacts:
+
+```yaml
+jobs:
+  browser:
+    # ... a matrix of engines. Its last step uploads the artifact reports-${{ matrix.engine }}
+  pages:
+    needs: [browser]
+    # The site also builds after a failed browser job, but not after a cancel
+    if: ${{ !cancelled() }}
+    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@<commit>
+```
+
+```json
+{ "build": "pnpm site:build", "out": "dist", "artifacts": "reports-*", "artifacts-path": "browser-reports" }
+```
+
+- The step is before `build`. The artifact `reports-firefox` goes to the folder `browser-reports/reports-firefox`.
+- A run with no such artifact passes the step. Thus the check of a pull request builds the site with no report. The build command decides what the site then shows.
+- An artifact that does not download stops the build.
+- The jobs with the reports use the runners. `timeout-minutes` of the call limits only the build of the site.
 
 ## Security
 
