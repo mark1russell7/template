@@ -6403,12 +6403,12 @@ function namesOf(path) {
 * The mark of a scan gate: a line `// @scans <glob> ... !<glob>`. The mark can have the name of a project before `scans`, as in
 * `// @site-scans`. The mark `// @scans none: <reason>` tells that the test reads no file of the repository.
 */
-const SCANS_MARK = /^\/\/ @(?:[\w-]+-)?scans[ \t]+(.+)$/gm;
+const SCANS_MARK = /^\/\/ @(?:[\w-]+-)?scans[ \t]+(\S.*)$/gm;
 /**
 * The mark of the inputs of a test: a line `// @inputs <glob> @<set>`, also with the name of a project. Its globs are scan
 * globs too. A token `@<set>` stands for code that the graph follows, so it is not a glob.
 */
-const INPUTS_MARK = /^\/\/ @(?:[\w-]+-)?inputs[ \t]+(.+)$/gm;
+const INPUTS_MARK = /^\/\/ @(?:[\w-]+-)?inputs[ \t]+(\S.*)$/gm;
 /** This function gives the globs of the marks in the text of a test file, or `undefined` for a test with no glob. */
 function scanGlobs(text) {
 	const globs = [];
@@ -7221,7 +7221,7 @@ const outsideRun = (path, run) => path.startsWith(".github/workflows/") ? !run.w
 /** This function gives the selection of a change. It is a pure function: `selectFromGit` reads git and gives it the data. */
 function select(input) {
 	const { base, head, files, packages } = input;
-	const root = input.root.replace(/\/+$/, "");
+	const root = trimEndSlashes(input.root);
 	const prefix = root === "" ? "" : `${root}/`;
 	const global = (input.global ?? GLOBAL_FILES).map((rule) => ({
 		...rule,
@@ -7476,7 +7476,7 @@ function selectFromGit(input) {
 	const commit = (spec) => git(cwd, "rev-parse", "--verify", "--quiet", `${spec}^{commit}`).trim();
 	const base = commit(input.base === "" ? "HEAD^1" : input.base);
 	const head = commit(input.head !== "" ? input.head : input.base === "" ? "HEAD^2" : "HEAD");
-	const trimmed = input.root.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+	const trimmed = trimEndSlashes(input.root.replace(/^(\.\/)+/, ""));
 	const root = trimmed === "." ? "" : trimmed;
 	const prefix = root === "" ? "" : `${root}/`;
 	const diff = git(cwd, "diff", "--name-status", "--no-renames", "-z", `${base}...${head}`).split("\0").filter((part) => part !== "");

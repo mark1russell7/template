@@ -19,7 +19,7 @@ import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
 import { dependencyOnly, type LockfileChange, type LockfileImporter, lockfileChange, toolJobs, workflowClosure, type WorkflowClosure, workflowPath } from "./select-lockfile.ts";
 import { globTest, scanPicks, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
 import { type TracedInputs, readTraced } from "./select-traced.ts";
-import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
+import { byCode, isWorkspaceFolder, parseWorkspaceGlobs, trimEndSlashes } from "./workspace.ts";
 
 /** The name of the format of the selection. */
 export const SELECTION_FORMAT = "selection/1";
@@ -282,7 +282,7 @@ const outsideRun = (path: string, run: WorkflowClosure): boolean =>
 /** This function gives the selection of a change. It is a pure function: `selectFromGit` reads git and gives it the data. */
 export function select(input: SelectInput): Selection {
   const { base, head, files, packages } = input;
-  const root = input.root.replace(/\/+$/, "");
+  const root = trimEndSlashes(input.root);
   const prefix = root === "" ? "" : `${root}/`;
   const global = (input.global ?? GLOBAL_FILES).map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
   const repositoryGlobal = (input.repositoryGlobal ?? REPOSITORY_GLOBAL_FILES).map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
@@ -442,7 +442,7 @@ export function selectFromGit(input: GitSelectInput): Selection {
   const commit = (spec: string): string => git(cwd, "rev-parse", "--verify", "--quiet", `${spec}^{commit}`).trim();
   const base = commit(input.base === "" ? "HEAD^1" : input.base);
   const head = commit(input.head !== "" ? input.head : input.base === "" ? "HEAD^2" : "HEAD");
-  const trimmed = input.root.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+  const trimmed = trimEndSlashes(input.root.replace(/^(\.\/)+/, ""));
   const root = trimmed === "." ? "" : trimmed;
   const prefix = root === "" ? "" : `${root}/`;
   const diff = git(cwd, "diff", "--name-status", "--no-renames", "-z", `${base}...${head}`)

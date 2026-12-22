@@ -214,6 +214,7 @@ describe("selectTests: scan gates", () => {
     expect(scanGlobs("// @scans a/*.ts !a/b.ts\r\n// @my-app-scans c/**\n// @my-app-inputs @code d/*.css\n")).toEqual({ globs: ["a/*.ts", "c/**", "d/*.css"], excludes: ["a/b.ts"] });
     expect(scanGlobs("// @inputs @code\n")).toBeUndefined();
     expect(scanGlobs("// @scans none: no file\n")).toBeUndefined();
+    expect(scanGlobs(`// @scans ${"\t".repeat(5000)}\n`)).toBeUndefined();
     expect(scanGlobs(" // @scans a/*.ts\n * // @scans b/*.ts\nconst mark = '// @scans c';\n")).toBeUndefined();
   });
 

@@ -212,13 +212,13 @@ export function namesOf(path: string): string[] {
  * The mark of a scan gate: a line `// @scans <glob> ... !<glob>`. The mark can have the name of a project before `scans`, as in
  * `// @site-scans`. The mark `// @scans none: <reason>` tells that the test reads no file of the repository.
  */
-export const SCANS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?scans[ \t]+(.+)$/gm;
+export const SCANS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?scans[ \t]+(\S.*)$/gm;
 
 /**
  * The mark of the inputs of a test: a line `// @inputs <glob> @<set>`, also with the name of a project. Its globs are scan
  * globs too. A token `@<set>` stands for code that the graph follows, so it is not a glob.
  */
-export const INPUTS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?inputs[ \t]+(.+)$/gm;
+export const INPUTS_MARK: RegExp = /^\/\/ @(?:[\w-]+-)?inputs[ \t]+(\S.*)$/gm;
 
 /** This function gives the globs of the marks in the text of a test file, or `undefined` for a test with no glob. */
 export function scanGlobs(text: string): ScanGlobs | undefined {
