@@ -5,6 +5,7 @@
  * The gate also fails on a run behind the engines on npm, or behind a package of the repository at the build commit.
  *
  * Old data before the start of its limit gives a warning, and the gate fails on it from that start.
+ * A page can hold a slow run in flight past the age limit while its jobs end, up to a cap. The gate reads the jobs from GitHub.
  * A study has an age limit and a scheduled workflow, or it says why it needs no limit. A page with a longer limit names the reason and the workflow.
  * This file imports only Node.js, the folder `data` and `schedule.ts`, so `reusable-pages.yml` starts it with no npm release of the package.
  */
@@ -13,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
 import { workspaceVersions } from "../data/git.ts";
+import { githubRunProgress, type RunProgress } from "../data/github.ts";
 import { npmPublishTimes } from "../data/npm.ts";
 import type { NpmVersionTime, WorkspaceVersion } from "../data/types.ts";
 import { compareVersions, parseVersion } from "../data/versions.ts";
@@ -42,8 +44,14 @@ export const VERSION_GRACE_DAYS = 3;
 
 /** The start of the version rule for an engine of the same repository. Before it, a break of that rule is a warning. */
 export const WORKSPACE_RULE_START = "2026-11-30T00:00:00Z";
+/** The longest hold of a run in flight, in hours past the age limit of its page. With the default limit of 3 days, a hold ends at most 96 hours after the start of the run. */
+export const MAX_HOLD_HOURS = 24;
+
+/** The largest gap with no end of a job, in hours, that a hold can permit. */
+export const MAX_STALL_HOURS = 24;
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 /** The form of a full commit. */
 const FULL_COMMIT = /^[0-9a-f]{40}$/;
@@ -84,6 +92,19 @@ export interface NoAgeLimit {
   readonly today: string;
 }
 
+/**
+ * The hold of a run in flight past the age limit. The run counts as in flight while one of its jobs ended in the last `stallHours`.
+ * The hold ends at `until`, when the run fails or is cancelled, or when the gate cannot read the run.
+ */
+export interface FlightHold {
+  /** The ISO time of the end of the hold. It is after the age limit of the run in flight, and at most `MAX_HOLD_HOURS` past it. */
+  readonly until: string;
+  /** The largest gap with no end of a job, in hours, at most `MAX_STALL_HOURS`. */
+  readonly stallHours: number;
+  /** The reason for the hold, as one sentence. */
+  readonly reason: string;
+}
+
 /** The stamp of one measured page. */
 export interface PageStamp {
   readonly page: string;
@@ -91,6 +112,8 @@ export interface PageStamp {
   readonly runs: readonly DataRun[];
   /** The run on newer engines that is in progress. */
   readonly inFlight?: DataRun;
+  /** The hold of the run in flight past the age limit. A page with a hold has a run in flight. */
+  readonly hold?: FlightHold;
   /** The page shows a study of the versions of its runs. A study has a `limit` or the field `noLimit`, and the rule of the engines does not apply to it. */
   readonly study?: true;
   /** The age limit of this page, in place of the default. */
@@ -129,6 +152,8 @@ export interface FreshnessOptions {
   readonly versionGraceDays?: number;
   /** The start of the version rule for an engine of the same repository. The default is `WORKSPACE_RULE_START`. */
   readonly workspaceStartsAt?: string;
+  /** The progress of each run in flight with a hold, by the id of the run. A text tells why the gate cannot read it. */
+  readonly progress?: Readonly<Record<string, RunProgress | string>>;
 }
 
 /** The result of `checkFreshness`. */
@@ -200,6 +225,26 @@ function noLimitFaults(raw: unknown, at: string): string[] {
   return faults;
 }
 
+/** This function gives the faults of the hold of a run in flight. The hold starts at the age limit of the page, `days` after the start of the run. */
+function holdFaults(raw: unknown, flight: unknown, days: number, at: string): string[] {
+  const hold = record(raw);
+  if (hold === null) return [`${at}: the hold is not an object.`];
+  const faults: string[] = [];
+  const run = record(flight);
+  if (run === null) faults.push(`${at}: a hold needs a run in flight.`);
+  const until = hold["until"];
+  const end = typeof until === "string" ? Date.parse(until) : Number.NaN;
+  if (!Number.isFinite(end)) faults.push(`${at}: the hold has no end time.`);
+  const start = run !== null && typeof run["date"] === "string" ? Date.parse(run["date"]) : Number.NaN;
+  const limit = start + days * DAY_MS;
+  if (Number.isFinite(end) && Number.isFinite(limit) && end <= limit) faults.push(`${at}: the hold ends before the age limit of the run in flight, so it holds nothing.`);
+  if (Number.isFinite(end) && Number.isFinite(limit) && end - limit > MAX_HOLD_HOURS * HOUR_MS) faults.push(`${at}: the hold ends more than ${MAX_HOLD_HOURS} hours past the age limit of the run in flight.`);
+  const stall = hold["stallHours"];
+  if (typeof stall !== "number" || !Number.isFinite(stall) || stall <= 0 || stall > MAX_STALL_HOURS) faults.push(`${at}: the hold needs a count of stall hours above 0 and at most ${MAX_STALL_HOURS}.`);
+  if (typeof hold["reason"] !== "string" || hold["reason"].trim() === "") faults.push(`${at}: the hold has no reason.`);
+  return faults;
+}
+
 /** This function gives the faults of the fields of a page that change the age rule. */
 function ageRuleFaults(page: Record<string, unknown>, at: string): string[] {
   const faults: string[] = [];
@@ -213,6 +258,10 @@ function ageRuleFaults(page: Record<string, unknown>, at: string): string[] {
   if (study === true && page["inFlight"] !== undefined) faults.push(`${at}: a study has no run in flight.`);
   if (limit !== undefined) faults.push(...limitFaults(limit, at, study === true));
   if (noLimit !== undefined) faults.push(...noLimitFaults(noLimit, at));
+  if (page["hold"] !== undefined) {
+    const own = record(limit)?.["days"];
+    faults.push(...holdFaults(page["hold"], page["inFlight"], typeof own === "number" ? own : MAX_DATA_AGE_DAYS, at));
+  }
   return faults;
 }
 
@@ -314,6 +363,21 @@ function ownBreaks(run: DataRun, workspace: Readonly<Record<string, readonly Wor
 }
 
 /**
+ * This function gives the reason that a hold ends at a time, or undefined while the hold keeps the run in flight.
+ * A run with no progress that the gate can read does not keep its hold.
+ */
+function holdEnd(hold: FlightHold, flight: DataRun, progress: RunProgress | string | undefined, now: number): string | undefined {
+  if (now > Date.parse(hold.until)) return `the hold ended at ${hold.until}`;
+  if (progress === undefined) return "the gate has no read of the progress of the run";
+  if (typeof progress === "string") return `the gate cannot read the progress of the run: ${progress}`;
+  if (progress.status === "completed" && progress.conclusion !== "success") return `the run ended with the result ${progress.conclusion ?? "unknown"}`;
+  const last = progress.lastJobEnd ?? flight.date;
+  const gap = (now - Date.parse(last)) / HOUR_MS;
+  if (gap > hold.stallHours) return `no job of the run ended in the last ${hold.stallHours} hours${progress.lastJobEnd === null ? "" : `, and the last job ended at ${last}`}`;
+  return undefined;
+}
+
+/**
  * This function applies the rules of the gate to the stamps.
  *
  * - The data of each page is at most `maxAgeDays` old, or a run on newer engines is in flight.
@@ -327,6 +391,8 @@ function ownBreaks(run: DataRun, workspace: Readonly<Record<string, readonly Wor
  * - A study with a limit in force names the commit of each run. A study with no limit has no age rule.
  * - A limit with `startsAt` applies the age rule and the commit rule from that time. Before it, each break is a warning.
  *   The age is always the time of the check minus the date of the data. The schedule rule applies at once.
+ * - A limit with `startsAt` applies the age rule and the commit rule from that time. The schedule rule applies at once.
+ * - A hold keeps a slow run in flight past the age limit, to the end of the hold. A job of the run must end in each `stallHours`.
  */
 export function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck {
   const { times, maxAgeDays: defaultAge = MAX_DATA_AGE_DAYS, maxMinorsBehind = MAX_MINORS_BEHIND, schedules = {}, workspace = {} } = options;
@@ -354,8 +420,10 @@ export function checkFreshness(stamps: DataStamps, options: FreshnessOptions): F
       else if (gap > maxAgeDays) faults.push(`${stamp.page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
     }
     const flight = stamp.inFlight;
-    const flying = flight !== undefined && ageInDays(flight.date, now) <= maxAgeDays;
-    if (flight !== undefined && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days.`);
+    const young = flight !== undefined && ageInDays(flight.date, now) <= maxAgeDays;
+    const ended = flight === undefined || stamp.hold === undefined || young ? undefined : holdEnd(stamp.hold, flight, options.progress?.[flight.id], now);
+    const flying = young || (flight !== undefined && stamp.hold !== undefined && ended === undefined);
+    if (flight !== undefined && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days${ended === undefined ? "" : `, and its hold ends: ${ended}`}.`);
     for (const run of stamp.runs) {
       const age = ageInDays(run.date, now);
       if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) {
@@ -402,7 +470,8 @@ export interface FailingCase {
  * This function gives one failing case for each page, from the stamps of the site itself. The case is the first time at
  * which the gate fails on the page. That time is one day after the limit of a run or of the run in flight. When the data is
  * old at the start of the limit, the time is that start. The age always counts from the date of the data. For a version
- * break of an engine of the same repository, the time is the end of its grace.
+ * break of an engine of the same repository, the time is the end of its grace. With a hold, it is one hour after the end
+ * of the hold at the latest.
  *
  * A study with no limit must fail before the date of its run. Stamps that pass and give a case with no fault tell that the
  * gate does not examine that page.
@@ -419,7 +488,9 @@ export function failingCases(stamps: DataStamps, options: FreshnessOptions): rea
       stamp.study === true || newest === undefined
         ? []
         : ownBreaks(newest, options.workspace ?? {}, options.maxMinorsBehind ?? MAX_MINORS_BEHIND, options.versionGraceDays ?? VERSION_GRACE_DAYS, options.workspaceStartsAt ?? WORKSPACE_RULE_START).map((one) => one.failsAt);
-    const later = [...dates.map((date) => date + (days + 1) * DAY_MS), ...graces].filter((time) => time > from).sort((a, b) => a - b);
+    // A hold can keep the run in flight up to its end, so the hour after that end is also a case.
+    const held = stamp.hold === undefined ? [] : [Date.parse(stamp.hold.until) + HOUR_MS];
+    const later = [...dates.map((date) => date + (days + 1) * DAY_MS), ...graces, ...held].filter((time) => time > from).sort((a, b) => a - b);
     const candidates = stamp.study === true && stamp.limit === undefined ? [Math.min(...dates) - DAY_MS] : [from, ...later];
     let at = "";
     for (const time of candidates) {
@@ -455,6 +526,18 @@ function readSchedule(path: string): number | string {
   } catch (error) {
     return `the file cannot be read: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/** The form of the link of a GitHub Actions run. */
+const ACTIONS_RUN = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/?$/;
+
+/** This function reads the progress of a run in flight from GitHub. It gives a text when the link is not of a run, or when GitHub does not answer. */
+async function readProgress(run: DataRun, token: string | undefined, fetcher: typeof fetch | undefined): Promise<RunProgress | string> {
+  const match = ACTIONS_RUN.exec(run.url);
+  if (match === null) return `the link ${run.url} is not a GitHub Actions run`;
+  const [, owner = "", repo = "", runId = ""] = match;
+  const read = await githubRunProgress({ owner, repo, runId, token, ...(fetcher === undefined ? {} : { fetch: fetcher }) });
+  return read.available ? { status: read.status, conclusion: read.conclusion, lastJobEnd: read.lastJobEnd } : read.reason;
 }
 
 /** This function is the command `site-pages freshness`. The `fetch` option is for a test. */
@@ -499,7 +582,14 @@ export async function runFreshnessCli(argv: readonly string[], io: CheckIo, fetc
     if (page.limit !== undefined) schedules[page.limit.workflow] = readSchedule(join(io.cwd, page.limit.workflow));
   }
   const npm = await npmPublishTimes({ packages: [...new Set(engines)], ...(fetcher === undefined ? {} : { fetch: fetcher }) });
-  const options: FreshnessOptions = { now: values.now ?? new Date().toISOString(), times: npm.times, schedules, workspace };
+  const progress: Record<string, RunProgress | string> = {};
+  for (const page of parsed.stamps.pages) {
+    if (page.hold === undefined || page.inFlight === undefined) continue;
+    const read = await readProgress(page.inFlight, io.env["GITHUB_TOKEN"], fetcher);
+    progress[page.inFlight.id] = read;
+    io.stdout(`Hold of the run ${page.inFlight.id} to ${page.hold.until}: ${typeof read === "string" ? `not read, ${read}` : `${read.status}, the last job ended at ${read.lastJobEnd ?? "no time"}`}.\n`);
+  }
+  const options: FreshnessOptions = { now: values.now ?? new Date().toISOString(), times: npm.times, schedules, workspace, progress };
   const result = checkFreshness(parsed.stamps, options);
   for (const problem of [...npm.problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
   // In GitHub Actions, a warning is an annotation of the run.
