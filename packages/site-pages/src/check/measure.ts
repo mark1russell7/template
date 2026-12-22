@@ -3,6 +3,8 @@
  * the browser evaluates, so the code can use only the APIs of the page.
  */
 
+import { POINTER_API } from "./input.ts";
+
 /** Text past the edge of a box that cuts it: an entry of `Measure.cut`. */
 export interface Cut {
   /**
@@ -188,7 +190,10 @@ export interface ProbeCheck {
  * - `until(fn, ms)` waits until `fn()` gives a true value, at most `ms` (default 5000), and returns the value,
  * - `$(selector)` and `$$(selector)` find elements,
  * - `type(element, text)` writes the text into an input or a text area, with an `input` event,
- * - `click(element)` clicks an element, or the first element of a selector.
+ * - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+ * - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
+ * - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
+ *   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
  * An exception stops the probe, and it counts as a failed check.
  */
 export function probeExpression(code: string): string {
@@ -203,6 +208,7 @@ export function probeExpression(code: string): string {
   const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
   const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   const click = (e) => __el(e).click();
+${POINTER_API}
   try {
     await (async () => {
 ${code}

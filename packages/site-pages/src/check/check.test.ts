@@ -57,6 +57,11 @@ beforeAll(() => {
   write("text-traps/index.html", page(TEXT_TRAPS));
   write("index.html", page(`<h1>Home</h1><button id="go">Go</button><output id="out"></output><script src="app.js"></script>`));
   write("app.js", `document.getElementById("go").addEventListener("click", () => { document.getElementById("out").textContent = "done"; });`);
+  // The pages of the pointer input. The fault of focus-bug: a handler that stops the default action of the press, so a click keeps the focus on the body.
+  const FOCUS_PAGE = (press: string) => page(`<h1>Menu</h1><button id="menu" ${press}>Menu</button><output id="out"></output><script>const out = document.getElementById("out"); document.getElementById("menu").addEventListener("click", (e) => { out.textContent = [e.isTrusted, e.pointerType || "mouse"].join(" "); });</script>`);
+  write("focus-good/index.html", FOCUS_PAGE(""));
+  write("focus-bug/index.html", FOCUS_PAGE(`onmousedown="event.preventDefault()"`));
+  write("covered/index.html", page(`<h1>Covered</h1><button id="menu">Menu</button><div style="position: fixed; inset: 0"></div>`));
   write("wide/index.html", page(`<h1>Wide</h1><div id="wide" style="width: 900px">A wide block</div>`));
   write("fixed-empty/index.html", page(`<h1>Panel</h1><aside id="panel" style="position: fixed; top: 0; left: 200px; width: 100%; height: 100vh"><div id="inner" style="width: 100%"><p style="width: 100px">Short</p></div></aside>`));
   write("fixed-text/index.html", page(`<h1>Panel</h1><aside id="over" style="position: fixed; top: 0; left: 200px; width: 100%; white-space: nowrap">This text is long, and the screen cuts it at the right edge of the view</aside>`));
@@ -808,6 +813,36 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(thrown.views[0]?.problems.join("\n")).toContain("probe: the probe runs to its end (Error: no element: #missing");
     const none = await checkSite(options(["/"], { widths: [1280], schemes: ["light"], probe: `await wait(1)` }));
     expect(none.views[0]?.problems).toEqual(["the probe made no check"]);
+  }, 120_000);
+
+  it("gives a probe trusted mouse input, so a click moves the focus", async () => {
+    const probe = `check("the page has the focus", document.hasFocus()); await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName); check("the click is trusted", $("#out").textContent === "true mouse", $("#out").textContent);`;
+    const good = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe }));
+    expect(good.views[0]?.problems).toEqual([]);
+    expect(good.views[0]?.probe?.map((entry) => entry.ok)).toEqual([true, true, true]);
+  }, 120_000);
+
+  it("fails a page whose click does not move the focus, and the click of a script does not tell it", async () => {
+    const press = `await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName);`;
+    const bug = await checkSite(options(["/focus-bug/"], { widths: [1280], schemes: ["light"], probe: press }));
+    expect(bug.views[0]?.ok).toBe(false);
+    expect(bug.views[0]?.problems).toEqual(["probe: a click moves the focus to the button (BODY)"]);
+    // The click of a script moves the focus on no page, so it fails the good page too: only the trusted click tells the two pages apart.
+    const synthetic = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe: `click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"))` }));
+    expect(synthetic.views[0]?.problems).toEqual(["probe: a click moves the focus to the button"]);
+  }, 120_000);
+
+  it("gives a probe a trusted tap, and fails a press on a button that another element covers", async () => {
+    const tap = await checkSite(options(["/focus-good/"], { widths: [360], schemes: ["light"], probe: `await touchscreen.tap("#menu"); check("the tap is a trusted click of a touch", $("#out").textContent === "true touch", $("#out").textContent); check("the tap moves the focus", document.activeElement === $("#menu"));` }));
+    expect(tap.views[0]?.problems).toEqual([]);
+    const covered = await checkSite(options(["/covered/"], { widths: [1280], schemes: ["light"], probe: `await mouse.click("#menu"); check("not reached", true)` }));
+    expect(covered.views[0]?.problems.join("\n")).toContain("a person cannot press button#menu: div covers its middle");
+  }, 120_000);
+
+  it("ends the touch emulation at the end of a view, so a later view has no touch screen", async () => {
+    const probe = `check("no touch screen at the start", navigator.maxTouchPoints === 0, navigator.maxTouchPoints); await touchscreen.tap("#menu");`;
+    const result = await checkSite(options(["/focus-good/"], { widths: [1200, 1280], schemes: ["light"], probe }));
+    expect(result.views.map((view) => view.problems)).toEqual([[], []]);
   }, 120_000);
 
   it("runs the probe of each page on its page, fails the page whose probe fails, and runs no probe on a page with no entry", async () => {

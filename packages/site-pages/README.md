@@ -127,12 +127,30 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 | --- | --- |
 | `check(name, ok, detail)` | Records a check. A false `ok` fails it, and `detail` tells why. |
 | `$(selector)`, `$$(selector)` | Find one element, or all of them |
-| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event |
+| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event. The events are of the script: they do not move the focus |
+| `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)`, `mouse.click(target)` | Trusted mouse input, as the mouse of a person gives it |
+| `touchscreen.tap(target)` | A trusted tap of one finger |
 | `wait(ms)`, `until(fn, ms)` | Wait, or wait until `fn` gives a true value |
 
 ```js
 type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
+```
+
+### Trusted pointer input
+
+An event that a script makes is not trusted (`event.isTrusted` is false). A click of a script does not move the focus, and it does not find an element that another element covers. A bug of the focus then passes the check, and it fails for a person. The functions `mouse` and `touchscreen` send the input to the browser, so the page sees the events of a person:
+
+- A target is a selector, an element or a point `{ x, y }` in CSS pixels. The call scrolls an element to the middle of the screen. It then presses the middle of the element.
+- The call fails when another element covers the middle of the element. A person cannot press such an element.
+- Each call waits until the browser has handled the input, so the next line of the probe sees the result.
+- The page acts as the page of a window that has the focus (the focus emulation of the browser). Thus `document.hasFocus()` is true, and a click moves the focus.
+- The first tap turns on the touch emulation of the browser. The check turns it off at the end of the probe, so the next view starts with a mouse.
+
+```js
+await mouse.click("#menu");
+check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement?.tagName);
+await touchscreen.tap("#menu");
 ```
 
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
