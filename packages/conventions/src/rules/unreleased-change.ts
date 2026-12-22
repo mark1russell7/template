@@ -60,7 +60,7 @@ interface RegistryDocument {
 export const npmLookup: RegistryLookup = (names, registry) => {
   let base = registry;
   while (base.endsWith("/")) base = base.slice(0, -1);
-  const urlOf = (name: string): string => `${base}/${name.replace("/", "%2f")}`;
+  const urlOf = (name: string): string => `${base}/${name.replaceAll("/", "%2f")}`;
   const answers = fetchTexts(names.map(urlOf), { timeoutMs: 20_000, headers: { accept: "application/json" } });
   return new Map(
     names.map((name): [string, RegistryAnswer] => {
