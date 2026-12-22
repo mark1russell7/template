@@ -8,6 +8,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { atProcessEnd, stopChild } from "./process-end.ts";
 
 /** The paths that `findBrowser` examines after the option and the Playwright folder. */
 function systemBrowsers(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string[] {
@@ -129,6 +130,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *
  * Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
  *
+ * The browser also stops when this process ends with no call of `close`: by an uncaught error, by `process.exit` or by a signal.
+ * Only a `SIGKILL` of this process can leave the browser.
+ *
  * @throws Error when the browser does not start in `timeoutMs`
  */
 export async function launch(executable: string, timeoutMs = 30_000, callMs: number = CALL_LIMIT_MS): Promise<Browser> {
@@ -157,11 +161,18 @@ export async function launch(executable: string, timeoutMs = 30_000, callMs: num
   let exited: string | undefined;
   child.once("exit", (code, signal) => (exited = `the browser stopped (code ${code}, signal ${signal})`));
   child.once("error", (error) => (exited = `the browser did not start: ${error.message}`));
-  const stop = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill();
-      await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5000)]);
+  const forget = atProcessEnd(() => {
+    child.kill("SIGKILL");
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // The process ends now. The profile is in the temporary folder, and a profile that stays there changes no result.
     }
+  });
+  const stop = async () => {
+    // The end of the process keeps its hold on the browser until the browser is gone, so a signal in this wait also stops it.
+    await stopChild(child);
+    forget();
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     } catch (error) {
