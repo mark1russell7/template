@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { escapeHtml, safeUrl } from "../render/html.ts";
+import { permitInlineInPage } from "./csp.ts";
 
 /** One link of the bar to a page of the site. */
 export interface BarPage {
@@ -124,7 +125,8 @@ const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
 /**
  * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
  * `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
- * page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`.
+ * page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`. When the
+ * page has a CSP `meta`, its policy gets the hash of the CSS.
  */
 export function injectBar(html: string, bar: string): string {
   const body = /<body\b[^>]*>/i.exec(html);
@@ -132,7 +134,8 @@ export function injectBar(html: string, bar: string): string {
   let out = html.replace(STYLE_PATTERN, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
   const style = `<style id="${STYLE_ID}">${BAR_CSS}</style>`;
   out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-  return out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+  out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+  return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */

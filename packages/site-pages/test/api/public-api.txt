@@ -2166,6 +2166,8 @@ export interface SiteConfig {
   readonly "site-check-playwright": string;
   readonly "playwright-browsers": string;
   readonly "playwright-command": string;
+  readonly artifacts: string;
+  readonly "artifacts-path": string;
   readonly "site-bar": boolean;
   readonly "site-bar-pages": string;
   readonly "site-bar-npm": string;
@@ -2188,6 +2190,7 @@ export type SiteConfigKey = keyof SiteConfig;
 export interface SiteConfigKeySpec<T> {
   readonly kind: SiteConfigKind;
   readonly default: T;
+  readonly fileOnly?: true;
 }
 
 ### ./config#SiteConfigKind

@@ -18,6 +18,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { htmlFiles, type BarIo } from "./bar.ts";
+import { permitInlineInPage } from "./csp.ts";
 
 /** The attribute of each code block that the step changed. The script of the fallback finds the blocks with it. */
 export const CUE_ATTRIBUTE = "data-scroll-cue";
@@ -98,7 +99,7 @@ const PAGE_SCRIPT = /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:ld\+)?js
  * changed. The style comes last in `<head>`, and the script comes last in `<body>`. A style and a script of an earlier
  * start go away, so the function can start two times on one page. The script of a page can make a code block. Thus a
  * page with a script of its own gets the style and the script also with no changed block. A page with no changed block
- * and no script gets no style.
+ * and no script gets no style. When the page has a CSP `meta`, its policy gets the hashes of the style and the script.
  */
 export function injectCue(html: string, css: string): { html: string; boxes: number } {
   let boxes = 0;
@@ -123,7 +124,7 @@ export function injectCue(html: string, css: string): { html: string; boxes: num
   const script = `<script id="${SCRIPT_ID}">${CUE_SCRIPT}</script>`;
   out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : `${style}${out}`;
   out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${script}</body>`) : `${out}${script}`;
-  return { html: out, boxes };
+  return { html: permitInlineInPage(out, { styles: [css], scripts: [CUE_SCRIPT] }), boxes };
 }
 
 /** This function writes the cue into each HTML page of the built site folder, and gives the number of pages and of code blocks. */
