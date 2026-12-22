@@ -74,13 +74,13 @@ jobs:
   # home-package reads it to say "import the name from the home" or "add the name to the home". A release of a home
   # with new exports makes the index old. On 2026-11-15 it named conventions 0.32.0 (npm: 0.41.10), and 18 home packages
   # were not in it. This job runs each day and by hand, not on a pull request: a release of a home is not a fault of a
-  # pull request. A red run on main goes to the owner of the map, who commits the new index and releases conventions. The
-  # homes release each day, so the job writes the new index itself and uploads it as the artifact home-exports. Then the
-  # owner needs no install and no build on their computer: the summary gives the command that downloads the file.
-  # A home with new names has a grace of 7 days from the first version with the new names (GRACE_DAYS of
+  # pull request. The homes release each day, so the job writes the new index itself and uploads it as the artifact
+  # home-exports. A run on main then opens the pull request of the refresh with the token of the version App
+  # (scripts/homes/refresh-pr.ts), or updates the open one. Its checks start with no approval, and auto-merge merges it
+  # when they pass. Thus no person commits the index by hand.
+  # A home with new names has a grace of 2 days from the first version with the new names (GRACE_DAYS of
   # scripts/homes/exports.ts). In the grace, the compare passes with a warning and the output stale, and the job also
-  # writes and uploads the new index. Thus one refresh takes the releases of a week, and main stays green between the
-  # refreshes.
+  # writes the new index and opens the pull request. Thus main stays green while the pull request merges.
   exports:
     name: The index of the exports of the homes against npm
     if: github.event_name != 'pull_request'
@@ -169,3 +169,23 @@ jobs:
           path: packages/conventions/src/home-shapes.ts
           retention-days: 7
           if-no-files-found: error
+      # The pull request of the refresh: only a run on main with a new index of the exports opens it. A run on another
+      # branch only uploads the artifacts. The token of the version App starts the checks of the pull request with no
+      # approval. With no App, the step fails, and the artifact home-exports stays for a person.
+      - name: Make the token of the App
+        id: app
+        if: always() && github.ref == 'refs/heads/main' && steps.write.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.VERSION_PR_APP_ID }}
+          private-key: ${{ secrets.VERSION_PR_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - name: Open the pull request of the refresh
+        if: always() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/homes/refresh-pr.ts

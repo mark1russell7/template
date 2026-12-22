@@ -119,7 +119,7 @@ describe("check and update", () => {
     const update = cli(root, ["update"]);
     expect(update.code, update.stdout + update.stderr).toBe(0);
     expect(update.stdout).toContain("Written (new):\n  packages/a/test/api/public-api.txt\n");
-    expect(readFileSync(join(root, "packages/a/test/api/public-api.txt"), "utf8")).toContain("a: index.d.ts#a");
+    expect(readFileSync(join(root, "packages/a/test/api/public-api.txt"), "utf8")).toContain("a: .#a");
     expect(existsSync(join(root, "packages/hidden/test/api/public-api.txt"))).toBe(false);
     expect(cli(root, ["check"]).code).toBe(0);
   });
@@ -402,7 +402,7 @@ describe("the option entriesOnly", () => {
   it("passes when each declaration is in an entry file", () => {
     const root = bundled(false, { apiReport: { entriesOnly: true } });
     expect(cli(root, ["update"]).code).toBe(0);
-    expect(readFileSync(reportOf(root), "utf8")).toContain("html: build/index.d.mts#html\n");
+    expect(readFileSync(reportOf(root), "utf8")).toContain("html: .#html\n");
     expect(cli(root, ["check"]).code).toBe(0);
   });
 
@@ -416,11 +416,11 @@ describe("the option entriesOnly", () => {
       "",
       "## . (build/index.d.mts): names",
       "",
-      "html: build/html.chunk.d.mts#html",
+      "html: .#html",
       "",
       "## Declarations",
       "",
-      "### build/html.chunk.d.mts#html",
+      "### .#html",
       "declare function html(): void;",
       "",
     ].join("\n");

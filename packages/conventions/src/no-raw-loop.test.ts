@@ -1,15 +1,13 @@
 // The rule no-raw-loop on texts and on fixture repositories: each shape of a raw loop, the shapes that are not loops,
 // the marker of an exception with its reason and its end, the option packages, and the ratchet (the option known).
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { maskText, rawLoopBreaks, rawLoops, runChecks, type RuleResult } from "./index.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-raw-loop-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-raw-loop-");
+afterAll(() => repos.remove());
 
 /** The day of each check: after the day failsFrom of the rule, so a break fails. */
 const TODAY = "2027-02-01";
@@ -19,17 +17,10 @@ const MAIN = 'import { run } from "@mark1russell7/service";\nrun(service);\n';
 
 /** This function makes a git repository of one package with the manifest and the files, and gives its root. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
+  const root = repos.folder();
   writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 

@@ -161,6 +161,12 @@ export interface Rule {
    */
   decide?(options: Options, state: RuleState): string | undefined;
   /**
+   * This function gives the breaks of the count itself, for example a count that is not the baseline of a ratchet. The
+   * runner calls it after `ignore` and `generated`, so `state.breaks` has only the breaks that are left. Its breaks come
+   * first in the result.
+   */
+  summary?(options: Options, state: RuleState): readonly Break[];
+  /**
    * This function gives the reason when the rule cannot read a part of its cases, for example a private source that CI
    * does not give. It gives undefined when the rule reads each part. The check then shows "no read" and the reason with
    * the result, so a part with no read does not show as a pass. The status of the rule does not change.

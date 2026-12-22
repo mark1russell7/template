@@ -6,65 +6,65 @@
 
 ## . (build/index.d.ts): names
 
-type ApiDeclaration: build/index.d.ts#ApiDeclaration
-type ApiEntry: build/index.d.ts#ApiEntry
-type ApiModel: build/index.d.ts#ApiModel
-type ApiName: build/index.d.ts#ApiName
-type ApiNameKind: build/index.d.ts#ApiNameKind
-type ApiPage: build/index.d.ts#ApiPage
-type ApiReportConfig: build/index.d.ts#ApiReportConfig
-type Bin: build/index.d.ts#Bin
-type CliIo: build/index.d.ts#CliIo
-DEFAULT_TOOL: build/index.d.ts#DEFAULT_TOOL
-type DeclarationInfo: build/index.d.ts#DeclarationInfo
-type DeclarationKind: build/index.d.ts#DeclarationKind
-type DiffLine: build/index.d.ts#DiffLine
-type Entry: build/index.d.ts#Entry
-type EntryFile: build/index.d.ts#EntryFile
-type FrontmatterValue: build/index.d.ts#FrontmatterValue
-HEADER_LINES: build/index.d.ts#HEADER_LINES
-type ImportBinding: build/index.d.ts#ImportBinding
-type LocalExport: build/index.d.ts#LocalExport
-type Manifest: build/index.d.ts#Manifest
-type Mode: build/index.d.ts#Mode
-PUBLISH_CONFIG_FIELDS: build/index.d.ts#PUBLISH_CONFIG_FIELDS
-type PackageReportOptions: build/index.d.ts#PackageReportOptions
-type PackageResult: build/index.d.ts#PackageResult
-REPORT_FILE: build/index.d.ts#REPORT_FILE
-type Reexport: build/index.d.ts#Reexport
-type ReportOptions: build/index.d.ts#ReportOptions
-type RunOptions: build/index.d.ts#RunOptions
-type RunResult: build/index.d.ts#RunResult
-USAGE: build/index.d.ts#USAGE
-type UnifiedDiffOptions: build/index.d.ts#UnifiedDiffOptions
-apiModel: build/index.d.ts#apiModel
-apiReport: build/index.d.ts#apiReport
-binsOf: build/index.d.ts#binsOf
-byCode: build/index.d.ts#byCode
-declarationKinds: build/index.d.ts#declarationKinds
-declarationPathOf: build/index.d.ts#declarationPathOf
-diffLines: build/index.d.ts#diffLines
-entriesOf: build/index.d.ts#entriesOf
-formatResult: build/index.d.ts#formatResult
+type ApiDeclaration: .#ApiDeclaration
+type ApiEntry: .#ApiEntry
+type ApiModel: .#ApiModel
+type ApiName: .#ApiName
+type ApiNameKind: .#ApiNameKind
+type ApiPage: .#ApiPage
+type ApiReportConfig: .#ApiReportConfig
+type Bin: .#Bin
+type CliIo: .#CliIo
+DEFAULT_TOOL: .#DEFAULT_TOOL
+type DeclarationInfo: .#DeclarationInfo
+type DeclarationKind: .#DeclarationKind
+type DiffLine: .#DiffLine
+type Entry: .#Entry
+type EntryFile: .#EntryFile
+type FrontmatterValue: .#FrontmatterValue
+HEADER_LINES: .#HEADER_LINES
+type ImportBinding: .#ImportBinding
+type LocalExport: .#LocalExport
+type Manifest: .#Manifest
+type Mode: .#Mode
+PUBLISH_CONFIG_FIELDS: .#PUBLISH_CONFIG_FIELDS
+type PackageReportOptions: .#PackageReportOptions
+type PackageResult: .#PackageResult
+REPORT_FILE: .#REPORT_FILE
+type Reexport: .#Reexport
+type ReportOptions: .#ReportOptions
+type RunOptions: .#RunOptions
+type RunResult: .#RunResult
+USAGE: .#USAGE
+type UnifiedDiffOptions: .#UnifiedDiffOptions
+apiModel: .#apiModel
+apiReport: .#apiReport
+binsOf: .#binsOf
+byCode: .#byCode
+declarationKinds: .#declarationKinds
+declarationPathOf: .#declarationPathOf
+diffLines: .#diffLines
+entriesOf: .#entriesOf
+formatResult: .#formatResult
 globFolders: @mark1russell7/conventions/workspace#globFolders (external)
 globToRegExp: @mark1russell7/conventions/workspace#globToRegExp (external)
 packageFolders: @mark1russell7/conventions/workspace#packageFolders (external)
-packageModel: build/index.d.ts#packageModel
-packageReport: build/index.d.ts#packageReport
-pageFaults: build/index.d.ts#pageFaults
-parseDeclarations: build/index.d.ts#parseDeclarations
-patternMatch: build/index.d.ts#patternMatch
-publishedManifest: build/index.d.ts#publishedManifest
-readConfig: build/index.d.ts#readConfig
-referencePage: build/index.d.ts#referencePage
-reportEntries: build/index.d.ts#reportEntries
+packageModel: .#packageModel
+packageReport: .#packageReport
+pageFaults: .#pageFaults
+parseDeclarations: .#parseDeclarations
+patternMatch: .#patternMatch
+publishedManifest: .#publishedManifest
+readConfig: .#readConfig
+referencePage: .#referencePage
+reportEntries: .#reportEntries
 reportFolders: @mark1russell7/conventions/workspace#reportFolders (external)
-runCli: build/index.d.ts#runCli
-runReports: build/index.d.ts#runReports
-statementsOf: build/index.d.ts#statementsOf
-summaryMarkdown: build/index.d.ts#summaryMarkdown
-targetOf: build/index.d.ts#targetOf
-unifiedDiff: build/index.d.ts#unifiedDiff
+runCli: .#runCli
+runReports: .#runReports
+statementsOf: .#statementsOf
+summaryMarkdown: .#summaryMarkdown
+targetOf: .#targetOf
+unifiedDiff: .#unifiedDiff
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 
 ## bin: 1 commands
@@ -73,26 +73,26 @@ api-report: ./build/cli.js
 
 ## Declarations
 
-### build/index.d.ts#ApiDeclaration
+### .#ApiDeclaration
 interface ApiDeclaration {
   readonly text: string;
   readonly doc?: string;
 }
 
-### build/index.d.ts#ApiEntry
+### .#ApiEntry
 interface ApiEntry {
   readonly subpath: string;
   readonly names: readonly ApiName[];
 }
 
-### build/index.d.ts#ApiModel
+### .#ApiModel
 interface ApiModel {
   readonly packageName: string;
   readonly entries: readonly ApiEntry[];
   readonly declarations: Readonly<Record<string, ApiDeclaration>>;
 }
 
-### build/index.d.ts#ApiName
+### .#ApiName
 interface ApiName {
   readonly name: string;
   readonly key: string;
@@ -100,10 +100,10 @@ interface ApiName {
   readonly kind: ApiNameKind;
 }
 
-### build/index.d.ts#ApiNameKind
+### .#ApiNameKind
 type ApiNameKind = "declaration" | "namespace" | "external" | "ambient";
 
-### build/index.d.ts#ApiPage
+### .#ApiPage
 interface ApiPage {
   readonly package: string;
   readonly pages: readonly string[];
@@ -113,7 +113,7 @@ interface ApiPage {
   readonly except?: Readonly<Record<string, string>>;
 }
 
-### build/index.d.ts#ApiReportConfig
+### .#ApiReportConfig
 interface ApiReportConfig {
   readonly packages?: readonly string[];
   readonly report?: string;
@@ -125,13 +125,13 @@ interface ApiReportConfig {
   readonly pages?: readonly ApiPage[];
 }
 
-### build/index.d.ts#Bin
+### .#Bin
 interface Bin {
   readonly name: string;
   readonly path: string;
 }
 
-### build/index.d.ts#CliIo
+### .#CliIo
 interface CliIo {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -139,10 +139,10 @@ interface CliIo {
   readonly stderr: (text: string) => void;
 }
 
-### build/index.d.ts#DEFAULT_TOOL
+### .#DEFAULT_TOOL
 export declare const DEFAULT_TOOL = "api-report";
 
-### build/index.d.ts#DeclarationInfo
+### .#DeclarationInfo
 interface DeclarationInfo {
   readonly locals: Map<string, string[]>;
   readonly exported: Map<string, LocalExport>;
@@ -162,16 +162,16 @@ interface DeclarationInfo {
   readonly docs: Map<string, string>;
 }
 
-### build/index.d.ts#DeclarationKind
+### .#DeclarationKind
 type DeclarationKind = "function" | "class" | "interface" | "type" | "enum" | "namespace" | "variable" | "alias" | "other";
 
-### build/index.d.ts#DiffLine
+### .#DiffLine
 interface DiffLine {
   readonly kind: " " | "-" | "+";
   readonly text: string;
 }
 
-### build/index.d.ts#Entry
+### .#Entry
 interface Entry {
   readonly subpath: string;
   readonly types?: string;
@@ -179,32 +179,32 @@ interface Entry {
   readonly files?: readonly EntryFile[];
 }
 
-### build/index.d.ts#EntryFile
+### .#EntryFile
 interface EntryFile {
   readonly subpath: string;
   readonly path: string;
 }
 
-### build/index.d.ts#FrontmatterValue
+### .#FrontmatterValue
 type FrontmatterValue = string | number | boolean;
 
-### build/index.d.ts#HEADER_LINES
+### .#HEADER_LINES
 export declare const HEADER_LINES = 5;
 
-### build/index.d.ts#ImportBinding
+### .#ImportBinding
 interface ImportBinding {
   readonly from: string;
   readonly imported: string;
   readonly typeOnly: boolean;
 }
 
-### build/index.d.ts#LocalExport
+### .#LocalExport
 interface LocalExport {
   readonly local: string;
   readonly typeOnly: boolean;
 }
 
-### build/index.d.ts#Manifest
+### .#Manifest
 interface Manifest {
   readonly name?: string;
   readonly private?: boolean;
@@ -218,13 +218,13 @@ interface Manifest {
   readonly [field: string]: unknown;
 }
 
-### build/index.d.ts#Mode
+### .#Mode
 type Mode = "check" | "update";
 
-### build/index.d.ts#PUBLISH_CONFIG_FIELDS
+### .#PUBLISH_CONFIG_FIELDS
 export declare const PUBLISH_CONFIG_FIELDS: readonly string[];
 
-### build/index.d.ts#PackageReportOptions
+### .#PackageReportOptions
 interface PackageReportOptions {
   readonly tool?: string;
   readonly publishConfig?: boolean;
@@ -232,7 +232,7 @@ interface PackageReportOptions {
   readonly uniqueNames?: boolean;
 }
 
-### build/index.d.ts#PackageResult
+### .#PackageResult
 interface PackageResult {
   readonly folder: string;
   readonly file: string;
@@ -243,10 +243,10 @@ interface PackageResult {
   readonly writtenPages?: readonly string[];
 }
 
-### build/index.d.ts#REPORT_FILE
+### .#REPORT_FILE
 export declare const REPORT_FILE = "test/api/public-api.txt";
 
-### build/index.d.ts#Reexport
+### .#Reexport
 interface Reexport {
   readonly imported: string;
   readonly exported: string;
@@ -254,7 +254,7 @@ interface Reexport {
   readonly from: string;
 }
 
-### build/index.d.ts#ReportOptions
+### .#ReportOptions
 interface ReportOptions {
   readonly manifest?: Manifest;
   readonly tool?: string;
@@ -262,99 +262,99 @@ interface ReportOptions {
   readonly uniqueNames?: boolean;
 }
 
-### build/index.d.ts#RunOptions
+### .#RunOptions
 interface RunOptions extends ApiReportConfig {
   readonly mode: Mode;
   readonly root: string;
   readonly folders?: readonly string[];
 }
 
-### build/index.d.ts#RunResult
+### .#RunResult
 interface RunResult {
   readonly mode: Mode;
   readonly packages: readonly PackageResult[];
   readonly failed: boolean;
 }
 
-### build/index.d.ts#USAGE
+### .#USAGE
 export declare const USAGE: string;
 
-### build/index.d.ts#UnifiedDiffOptions
+### .#UnifiedDiffOptions
 interface UnifiedDiffOptions {
   readonly context?: number;
   readonly from?: string;
   readonly to?: string;
 }
 
-### build/index.d.ts#apiModel
+### .#apiModel
 export declare function apiModel(report: string, packageName: string, docs?: ReadonlyMap<string, string>): ApiModel;
 
-### build/index.d.ts#apiReport
+### .#apiReport
 export declare function apiReport(packageName: string, root: string, entries: readonly Entry[], options?: ReportOptions): string;
 
-### build/index.d.ts#binsOf
+### .#binsOf
 export declare function binsOf(manifest: Manifest): Bin[];
 
-### build/index.d.ts#byCode
+### .#byCode
 export declare const byCode: (a: string, b: string) => number;
 
-### build/index.d.ts#declarationKinds
+### .#declarationKinds
 export declare function declarationKinds(text: string): DeclarationKind[];
 
-### build/index.d.ts#declarationPathOf
+### .#declarationPathOf
 export declare function declarationPathOf(path: string): string | undefined;
 
-### build/index.d.ts#diffLines
+### .#diffLines
 export declare function diffLines(before: readonly string[], after: readonly string[]): DiffLine[];
 
-### build/index.d.ts#entriesOf
+### .#entriesOf
 export declare function entriesOf(manifest: Manifest, root: string): Entry[];
 
-### build/index.d.ts#formatResult
+### .#formatResult
 export declare function formatResult(result: RunResult, tool?: string): string;
 
-### build/index.d.ts#packageModel
+### .#packageModel
 export declare function packageModel(dir: string, options?: PackageReportOptions): ApiModel;
 
-### build/index.d.ts#packageReport
+### .#packageReport
 export declare function packageReport(dir: string, options?: PackageReportOptions): string;
 
-### build/index.d.ts#pageFaults
+### .#pageFaults
 export declare function pageFaults(report: string, packageName: string, pages: readonly string[], except?: Readonly<Record<string, string>>, complete?: boolean): string[];
 
-### build/index.d.ts#parseDeclarations
+### .#parseDeclarations
 export declare function parseDeclarations(source: string, file?: string): DeclarationInfo;
 
-### build/index.d.ts#patternMatch
+### .#patternMatch
 export declare function patternMatch(pattern: string, subpath: string): string | undefined;
 
-### build/index.d.ts#publishedManifest
+### .#publishedManifest
 export declare function publishedManifest(manifest: Manifest): Manifest;
 
-### build/index.d.ts#readConfig
+### .#readConfig
 export declare function readConfig(root: string): ApiReportConfig;
 
-### build/index.d.ts#referencePage
+### .#referencePage
 export declare function referencePage(model: ApiModel, frontmatter?: Readonly<Record<string, FrontmatterValue>>): string;
 export declare function referencePage(report: string, packageName: string, frontmatter?: Readonly<Record<string, FrontmatterValue>>): string;
 
-### build/index.d.ts#reportEntries
+### .#reportEntries
 export declare function reportEntries(report: string): ReadonlyMap<string, ReadonlySet<string>>;
 
-### build/index.d.ts#runCli
+### .#runCli
 export declare function runCli(args: readonly string[], io: CliIo): number;
 
-### build/index.d.ts#runReports
+### .#runReports
 export declare function runReports(options: RunOptions): RunResult;
 
-### build/index.d.ts#statementsOf
+### .#statementsOf
 export declare function statementsOf(source: string): string[];
 
-### build/index.d.ts#summaryMarkdown
+### .#summaryMarkdown
 export declare function summaryMarkdown(result: RunResult): string;
 
-### build/index.d.ts#targetOf
+### .#targetOf
 export declare function targetOf(value: unknown): string | null | undefined;
 
-### build/index.d.ts#unifiedDiff
+### .#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;
