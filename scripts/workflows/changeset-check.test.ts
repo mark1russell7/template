@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  DEFAULT_IGNORE,
   type EvaluateInput,
   evaluate,
   globToRegExp,
@@ -239,6 +240,21 @@ test("globToRegExp matches folders with **", () => {
   assert.ok(globToRegExp("**/test/**").test("packages/a/test/x/y.ts"));
   assert.ok(!globToRegExp("**/test/**").test("packages/a/testing/y.ts"));
   assert.ok(globToRegExp("bench/**").test("bench/run.ts"));
+});
+
+test("globToRegExp has the syntax of the shared glob package: groups and sets", () => {
+  assert.ok(globToRegExp("{bench,docs}/**").test("docs/a/b.ts"));
+  assert.ok(!globToRegExp("{bench,docs}/**").test("src/a.ts"));
+  assert.ok(globToRegExp("src/[ab].ts").test("src/b.ts"));
+  // The index of a list.map() does not go to the options of the glob package
+  assert.deepEqual(["a/*", "b/*"].map(globToRegExp).map((re) => re.test("b/.x")), [false, true]);
+});
+
+test("a glob with a group in the input ignore needs no changeset", () => {
+  const packages = [{ name: "@x/a", dir: "packages/a", version: "0.1.0", private: false }];
+  const changedFiles = ["packages/a/bench/run.ts", "packages/a/docs/x.ts"];
+  assert.equal(evaluate({ packages, changedFiles, changesets: [] }).errors.length, 1);
+  assert.deepEqual(evaluate({ packages, changedFiles, changesets: [], ignore: [...DEFAULT_IGNORE, "{bench,docs}/**"] }).errors, []);
 });
 
 test("in a fixed group, a changeset of one member covers the other changed members, with a note", () => {

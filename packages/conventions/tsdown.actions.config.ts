@@ -5,17 +5,24 @@ import { defineConfig } from "tsdown";
 // bundle is not current. Each entry is a build of its own, so no two bundles share a chunk. onlyBundle stops a build that
 // takes in a package that is not on its list. The test .github/actions/bundles.test.ts examines that each import of a bundle
 // is a module of Node.js.
-const bundle = (name: string, entry: string, packages: string[]) =>
+//
+// The bundle files.mjs is a library: check.ts of the action changeset-check imports it. It is in the folder of that action,
+// because the release workflows check out only that folder and scripts/release. It has a .d.mts file with its types.
+interface Place {
+  readonly outDir?: string;
+  readonly types?: boolean;
+}
+const bundle = (name: string, entry: string, packages: string[], { outDir = "bundles", types = false }: Place = {}) =>
   defineConfig({
     entry: { [name]: entry },
-    outDir: "../../.github/actions/bundles",
+    outDir: `../../.github/actions/${outDir}`,
     format: "esm",
     platform: "node",
     target: "node22",
     fixedExtension: true,
     hash: false,
     clean: false,
-    dts: false,
+    dts: types ? { sourcemap: false } : false,
     sourcemap: false,
     minify: false,
     publint: false,
@@ -28,5 +35,6 @@ const bundle = (name: string, entry: string, packages: string[]) =>
 
 export default [
   bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files"]),
-  bundle("private-names", "src/private-names-main.ts", []),
+  bundle("private-names", "src/private-names-main.ts", ["@mark1russell7/files"]),
+  bundle("files", "src/files-bundle.ts", ["@mark1russell7/files"], { outDir: "changeset-check", types: true }),
 ];

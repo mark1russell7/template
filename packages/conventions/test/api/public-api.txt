@@ -1317,7 +1317,7 @@ export declare function giveWaySlots(job: ParsedJob, event: string, repository?:
 declare function globFolders(root: string, glob: string): string[];
 
 ### .#globToRegExp
-declare function globToRegExp(glob: string): RegExp;
+declare function globToRegExp(glob: string, options?: GlobOptions): RegExp;
 
 ### .#groupParts
 export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
