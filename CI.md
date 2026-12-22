@@ -577,6 +577,16 @@ with:
     site/*/index.html /a/*/
 ```
 
+### The script selection
+
+A git hook can start the checks of CI before a push, and only the checks that the push can break. The function `selectScripts` of the entry `@mark1russell7/conventions/select` gives them. The scripts are data of the caller:
+
+- A script has a name and the globs of the files that can change its result (`paths`). The field `not` has the exceptions.
+- A package script is one script for each package, for example `typecheck`. Its globs start at the folder of the package. The field `reads` gives the files that the script of a package reads outside that folder.
+- The result has each script, its choice and its cause: the changed files that select it.
+
+This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script.
+
 ## The queue
 
 Several writers merge into one `main` with `gh pr merge --auto`. Two pull requests can each pass their gate alone and break `main` together. For example, two pull requests set the same version, or one pull request removes an export that the other starts to use.

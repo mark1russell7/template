@@ -20,7 +20,8 @@ const bundle = (name: string, entry: string, packages: string[]) =>
     minify: false,
     publint: false,
     report: false,
-    deps: { alwaysBundle: packages, onlyBundle: packages },
+    // A plain name matches only the main entry of a package, and a build keeps each other entry of a dependency as an import
+    deps: { alwaysBundle: packages.map((name) => new RegExp(`^${name}(?:/|$)`)), onlyBundle: packages },
     // No comment with the path of each module: the path names the store folder of pnpm, which a bump of a peer changes
     inputOptions: { experimental: { attachDebugInfo: "none" } },
     banner: { js: `// The bundle of ${entry} of @mark1russell7/conventions. Do not edit: pnpm build:actions writes it.` },

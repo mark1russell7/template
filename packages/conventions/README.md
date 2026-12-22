@@ -383,6 +383,22 @@ import { OWNERS, ownersOf, repoKeyer, sharedNames } from "@mark1russell7/convent
 
 The subpath `@mark1russell7/conventions/owners` has no import, so a workflow with a sparse checkout and no install can import its source. `ownersOf(value)` reads a list of logins with commas, and gives each owner for an empty list. `sharedNames(repos)` gives each repository name that two owners have. `repoKeyer(repos)` gives the record key of each repository: the name when one owner has the name, and `owner/name` when two owners have it. Thus a reader that keys its records by the name keeps its old keys, and two repositories with one name become two records. A second argument sets the separator: `repoKeyer(repos, "~")` gives `owner~name`, for a key in a file name or a database id.
 
+## The selection
+
+```ts
+import { selectScripts } from "@mark1russell7/conventions/select";
+
+const choices = selectScripts({
+  files: ["packages/core/src/a.ts", "docs/guide.md"],
+  scripts: [{ name: "lint:ste", paths: ["**/*.md"], not: ["docs/old/**"] }],
+  packageScripts: [{ name: "typecheck", paths: ["**/*.ts", "**/tsconfig*.json"] }],
+  packages: ["packages/core", "packages/site"],
+});
+const start = choices.filter((choice) => choice.run); // lint:ste, and typecheck of packages/core
+```
+
+The subpath `@mark1russell7/conventions/select` gives the selector of CI. `selectScripts` tells which scripts a change can affect, for a git hook. `selectFromGit` reads a change from git, and gives the affected packages and the jobs. `selectTests` gives the test files. `CI.md` of the template tells the rules ("The selection").
+
 ## Add a rule
 
 A rule is a module in `src/rules/` that exports a `Rule`. A `Rule` has an `id`, a `title`, a `reason`, a `fix` and its audit `sources`. It also has its `options` with defaults, and a function `check(context, options)`. The function gives a list of breaks, or `{ skipped: "<reason>" }`. 
