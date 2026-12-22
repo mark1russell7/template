@@ -63,7 +63,10 @@ export const packSourceMaps: Rule = {
   reason:
     "A debugger or an editor reads the map that the comment `//# sourceMappingURL=` names, and gets a missing file. tsdown 0.23.4 wrote the comment in each `.d.ts`, and the field `files` left the `.d.ts.map` out. On 2026-11-09, 39 files in 5 published packages had such a comment.",
   fix: "Pack the maps: let the field `files` take them, for example with the entry `build`. Or stop the comment: set `sourcemap: false` for the files in the config of the build. The rule reads the built files, so build first, and then start `conventions check --rule pack-source-maps`. A changed list of packed files needs a PATCH version.",
-  sources: [{ repo: "systems", rule: "pack-source-maps", doc: "scripts/smoke.mjs (mapOf, #474, 2026-11-09)" }],
+  sources: [
+    { repo: "private", rule: "pack-source-maps", doc: "a decision of 2026-11-09: each source map comment of a pack names a file in the pack" },
+    { repo: "systems", rule: "pack-source-maps", doc: "scripts/smoke.mjs (mapOf, #474, 2026-11-09)" },
+  ],
   options: {},
   failsFrom: "2027-01-10",
   check(context) {
