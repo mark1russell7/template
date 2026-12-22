@@ -519,8 +519,10 @@ addressReaders: ./select#addressReaders
 affectedPackages: ./select#affectedPackages
 barrelOf: ./select#barrelOf
 buildReferences: ./select#buildReferences
+changedLists: ./select#changedLists
 dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
+listsOf: ./select#listsOf
 literalsIn: ./select#literalsIn
 lockfileChange: ./select#lockfileChange
 lockfileClosures: ./select#lockfileClosures
@@ -538,7 +540,6 @@ parseTraced: ./select#parseTraced
 readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
 readersOf: ./select#readersOf
-readsChange: ./select#readsChange
 referencesOf: ./select#referencesOf
 runSelect: ./select#runSelect
 select: ./select#select
@@ -2726,11 +2727,20 @@ export declare function barrelOf(text: string): Barrel | undefined;
 ### ./select#buildReferences
 export declare function buildReferences(input: Pick<TestSelectInput, "paths" | "texts" | "packages">, isInert: (path: string) => boolean, isConfig?: (path: string) => boolean): References;
 
+### ./select#changedLists
+export declare function changedLists(changes: Iterable<{
+  readonly path: string;
+  readonly status: string;
+}>, paths: Iterable<string>): (path: string) => string[];
+
 ### ./select#dependencyOnly
 export declare function dependencyOnly(path: string, base: string | undefined, head: string | undefined): boolean;
 
 ### ./select#globTest
 export declare function globTest(globs: readonly string[]): (path: string) => boolean;
+
+### ./select#listsOf
+export declare function listsOf(folders: Iterable<string>, paths: readonly string[]): [folder: string, names: string[]][];
 
 ### ./select#literalsIn
 export declare function literalsIn(text: string): string[];
@@ -2785,12 +2795,6 @@ export declare function readWorkspace(workspaceYaml: string | undefined, manifes
 
 ### ./select#readersOf
 export declare function readersOf(path: string, refs: References): Readers;
-
-### ./select#readsChange
-export declare function readsChange(inputs: TracedInputs, change: {
-  readonly path: string;
-  readonly status: string;
-}): boolean;
 
 ### ./select#referencesOf
 export declare function referencesOf(input: Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules">): References;

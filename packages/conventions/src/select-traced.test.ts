@@ -46,6 +46,18 @@ describe("selectTests with traced inputs", () => {
     expect(picked(choose(CHANGE, traced))).toEqual([]);
   });
 
+  it("selects a test that listed the parent of a new folder or of a folder that is gone", () => {
+    const listed = (folder: string): string[] => [record("src/b.test.ts", [], [folder])];
+    // The folder data/new/deep comes with its first file, so the list of data changes
+    const change = { path: "data/new/deep/three.json", status: "A" };
+    for (const status of ["A", "D"]) {
+      expect(picked(choose([{ ...change, status }], listed("data"))), status).toEqual(["src/b.test.ts"]);
+      // The folder data was there before, so the list of the root does not change
+      expect(picked(choose([{ ...change, status }], listed(""))), status).toEqual([]);
+    }
+    expect(picked(choose([{ path: "data/two.json", status: "A" }], listed("")))).toEqual([]);
+  });
+
   it("only adds tests: the choice of the import graph stays", () => {
     const change = [{ path: "src/a.ts", status: "M" }];
     expect(picked(choose(change, [record("src/a.test.ts", []), record("src/b.test.ts", ["data/one.json"])]))).toEqual(["src/a.test.ts"]);

@@ -98,6 +98,25 @@ describe("testKeys", () => {
     expect(moved(before, keys(changed))).toEqual([]);
   });
 
+  it("has the names in each folder that a traced test lists, and not the content of the files", () => {
+    const test = "packages/a/src/a.test.ts";
+    const at = (folder: string, tree: Record<string, string>): Map<string, string> => keys(tree, { traced: new Map([[test, { files: new Set<string>(), folders: new Set([folder]) }]]) });
+    const before = { ...TREE, "docs/one.md": "1\n" };
+    const move = (folder: string, tree: Record<string, string>): string[] => moved(at(folder, before), at(folder, tree));
+    expect(move("docs", { ...before, "docs/two.md": "2\n" })).toEqual([test]);
+    expect(move("docs", { ...before, "docs/deep/two.md": "2\n" })).toEqual([test]);
+    expect(move("docs", { ...before, "docs/one.md": "new\n" })).toEqual([]);
+    expect(move("", { ...before, "docs/two.md": "2\n" })).toEqual([]);
+    expect(move("", TREE)).toEqual([test]);
+  });
+
+  it("has the text of the lockfile for a test that reads it", () => {
+    const test = "packages/a/src/a.test.ts";
+    const traced = new Map([[test, { files: new Set(["pnpm-lock.yaml"]), folders: new Set<string>() }]]);
+    const at = (text: string): Map<string, string> => keys({ ...TREE, "pnpm-lock.yaml": text }, { traced, lockfile: { path: "pnpm-lock.yaml", text } });
+    expect(moved(at(lock("2.0.0", "1.0.0")), at(`${lock("2.0.0", "1.0.0")}\n# a comment\n`))).toEqual([test]);
+  });
+
   it("refuses a file with no content id", () => {
     expect(() => testKeys(inputOf(TREE, { ids: new Map() }))).toThrow(/has no content id/);
   });

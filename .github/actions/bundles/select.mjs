@@ -6236,11 +6236,27 @@ function readTraced(folder) {
 	}
 	return parseTraced(names.sort().map((name) => readFileSync(join(folder, name), "utf8")));
 }
-/** This function tells if a changed file is an input of a test. A new or a removed file also changes the list of its folder. */
-function readsChange(inputs, change) {
-	if (inputs.files.has(change.path)) return true;
-	const slash = change.path.lastIndexOf("/");
-	return change.status !== "M" && inputs.folders.has(slash === -1 ? "" : change.path.slice(0, slash));
+const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+/**
+* This function gives the folders whose list a new or a removed file changes. The list of its own folder changes. A
+* folder with no other file is new or gone with the change. Then the list of its parent changes too. `paths` is the tree after the change.
+*/
+function changedLists(changes, paths) {
+	const added = new Set([...changes].filter((change) => change.status !== "M").map((change) => change.path));
+	const stable = /* @__PURE__ */ new Set();
+	for (const path of paths) {
+		if (added.has(path)) continue;
+		for (let folder = parentOf(path); folder !== "" && !stable.has(folder); folder = parentOf(folder)) stable.add(folder);
+	}
+	return (path) => {
+		if (!added.has(path)) return [];
+		const lists = [parentOf(path)];
+		for (let folder = lists[0]; folder !== "" && !stable.has(folder);) {
+			folder = parentOf(folder);
+			lists.push(folder);
+		}
+		return lists;
+	};
 }
 
 /**
@@ -6843,8 +6859,9 @@ function selectTests(input) {
 		}
 	}
 	const traced = [...input.traced ?? []].filter(([path]) => isTest(path) && tree.has(path));
+	const listsOfChange = traced.length === 0 ? () => [] : changedLists(input.changes, input.paths);
 	for (const [path, inputs] of traced) {
-		const change = input.changes.find((item) => readsChange(inputs, item));
+		const change = input.changes.find((item) => inputs.files.has(item.path) || listsOfChange(item.path).some((folder) => inputs.folders.has(folder)));
 		if (change !== void 0) select(path, change.via ?? change.path);
 	}
 	const list = [...selected].map(([path, via]) => ({

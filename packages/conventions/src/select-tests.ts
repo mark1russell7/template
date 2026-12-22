@@ -26,7 +26,7 @@
 import { posix } from "node:path";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { byCode } from "./workspace.ts";
-import { type TracedInputs, readsChange } from "./select-traced.ts";
+import { type TracedInputs, changedLists } from "./select-traced.ts";
 
 /** A code file: TypeScript or JavaScript. */
 export const CODE_FILE: RegExp = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -740,8 +740,9 @@ export function selectTests(input: TestSelectInput): TestChoice {
   }
   // A test file that the tree does not have any more has an old trace.
   const traced = [...(input.traced ?? [])].filter(([path]) => isTest(path) && tree.has(path));
+  const listsOfChange = traced.length === 0 ? () => [] : changedLists(input.changes, input.paths);
   for (const [path, inputs] of traced) {
-    const change = input.changes.find((item) => readsChange(inputs, item));
+    const change = input.changes.find((item) => inputs.files.has(item.path) || listsOfChange(item.path).some((folder) => inputs.folders.has(folder)));
     if (change !== undefined) select(path, change.via ?? change.path);
   }
   const list = [...selected].map(([path, via]) => ({ path, via })).sort((a, b) => byCode(a.path, b.path));

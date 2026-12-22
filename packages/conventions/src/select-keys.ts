@@ -9,6 +9,7 @@
 import { canonicalHash } from "@mark1russell7/rigor-generators";
 import { lockfileClosures } from "./select-lockfile.ts";
 import { globTest, packageFolderOf, referencesOf, selectTests, type TestSelectInput } from "./select-tests.ts";
+import { listsOf } from "./select-traced.ts";
 import { byCode } from "./workspace.ts";
 
 /** The input of `testKeys`: a tree, with the content id of each file. */
@@ -39,8 +40,9 @@ export function testKeys(input: TestKeyInput): TestKey[] {
   const refs = referencesOf(input);
   const { paths, texts, packages, rules } = input;
   for (const path of paths) {
-    if (path === input.lockfile?.path) continue;
-    const choice = selectTests({ changes: [{ path, status: "M" }], paths, texts, packages, rules, refs, ...(input.traced === undefined ? {} : { traced: input.traced }) });
+    // The effect of the lockfile is in `locked`, so only a test that reads its text has it as a file.
+    const data = path === input.lockfile?.path ? [path] : [];
+    const choice = selectTests({ changes: [{ path, status: "M" }], paths, texts, packages, rules, refs, data, ...(input.traced === undefined ? {} : { traced: input.traced }) });
     if (choice.everything) everyTest.push(path);
     else for (const test of choice.selected) if (test.path !== path) files.get(test.path)?.push(path);
   }
@@ -56,7 +58,8 @@ export function testKeys(input: TestKeyInput): TestKey[] {
     // A test can start a tool of the root, so the root dependencies are an input of each test.
     const loaded = [...new Set(["", ...own.map((file) => packageFolderOf(file, folders))])].sort(byCode);
     const locked = closures === undefined ? null : loaded.map((folder) => [folder, closures.get(folder === "" ? "." : folder) ?? null]);
-    // A test that lists a folder has its new files as inputs, so the paths are a part of the key.
-    return { path, key: canonicalHash({ format: KEY_FORMAT, test: path, files: own.map((file) => [file, idOf(file)]), locked, env: input.env }), files: own };
+    // A traced test that lists a folder has the names in the folder as an input, and not the content of its files.
+    const listed = listsOf(input.traced?.get(path)?.folders ?? [], paths);
+    return { path, key: canonicalHash({ format: KEY_FORMAT, test: path, files: own.map((file) => [file, idOf(file)]), listed, locked, env: input.env }), files: own };
   });
 }
