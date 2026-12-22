@@ -616,8 +616,23 @@ With the input `selection-tests`, the selector also tells which test files the c
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
 - A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
+- A scan gate is a test that reads files as text. It gives their globs in a mark, and a changed file that a glob matches selects it (refer to "The scan gates").
 - The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
+
+#### The scan gates
+
+A test can read files of the repository by paths that it makes. The selector cannot see such a read. The test gives the globs of the files in a mark at the start of a line:
+
+```ts
+// @scans src/**/*.ts docs/*.md !src/generated/**
+```
+
+- A glob is relative to the folder of the workspace. A glob with `!` takes its files out.
+- The mark can have the name of a project, as in `// @site-scans`.
+- The mark `// @scans none: <reason>` tells that the test reads no file of the repository.
+- A mark `// @inputs` gives the inputs of a test. Its globs are scan globs too. The selector does not read a token `@<set>`.
+- The field `tests.scans` of the record has each scan gate of the change, with the changed file and the glob. It is there also when each test runs. The log and the summary of the step show the same list.
 
 With the input `selection-cut: true`, a `pull_request` run gives the list of the selected test files to the scripts. The list is in the file of the variable `CI_SELECTED_TESTS`. The test runner of the repository reads it. With no such variable, the runner runs each test.
 

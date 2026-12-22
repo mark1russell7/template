@@ -1,7 +1,7 @@
 // The selector of precise CI: the workspace read, the closure of the dependents, the global files, the jobs, the summary,
 // and the read of a change from git on a fixture repository.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -193,7 +193,9 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     "packages/other/package.json": JSON.stringify({ name: "@x/other", version: "1.0.0" }),
     "packages/core/src/index.test.ts": 'import { a } from "./index.ts";\n',
     "packages/other/src/other.test.ts": "export {};\n",
+    "gates/names.test.ts": "// @scans packages/*/src/index.ts\n",
   });
+  const SCAN = { path: "gates/names.test.ts", via: "packages/core/src/index.ts", glob: "packages/*/src/index.ts" };
   gitIn(repo, "add", "-A");
   gitIn(repo, "commit", "-q", "-m", "base");
   gitIn(repo, "switch", "-q", "-c", "change");
@@ -219,24 +221,28 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     ]);
   });
 
-  it("writes the record and the summary, with the ref and the time", () => {
+  it("writes the record, the summary and the cut: the test files that the change can affect", () => {
     const out = join(temp, "out", "selection.json");
     const summary = join(temp, "summary.md");
+    const cut = join(temp, "out", "cut.txt");
     const output = join(temp, "output.txt");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc" }, repo, () => 12.6)).toBe(0);
+    const env = { BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc", TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md" };
+    expect(runSelect(env, repo, () => 12.6)).toBe(0);
     expect(readFileSync(output, "utf8")).toBe('skip=["release-window"]\n');
-    const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
+    const record = JSON.parse(readFileSync(out, "utf8")) as Selection & SelectionRecord;
     expect(record).toMatchObject({ format: "selection/1", ref: "abc", durationMs: 13, base: mainTip, head });
     expect(readFileSync(summary, "utf8")).toMatch(/affects 2 of 4 packages/);
+    expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 3, selected: [{ path: SCAN.path, via: SCAN.via }, { path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }], scans: [SCAN] });
+    expect(readFileSync(cut, "utf8")).toBe("gates/names.test.ts\npackages/core/src/index.test.ts\n");
   });
 
-  it("writes the cut: the test files that the change can affect", () => {
-    const out = join(temp, "out", "tests.json");
-    const cut = join(temp, "out", "cut.txt");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md" }, repo, () => 1)).toBe(0);
+  it("gives the scan gates of a global change, and writes no cut", () => {
+    const out = join(temp, "out", "global.json");
+    const cut = join(temp, "out", "global-cut.txt");
+    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, TESTS: "**/*.test.ts", GLOBAL: "packages/core/src/**" }, repo, () => 1)).toBe(0);
     const record = JSON.parse(readFileSync(out, "utf8")) as Selection;
-    expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 2, selected: [{ path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }] });
-    expect(readFileSync(cut, "utf8")).toBe("packages/core/src/index.test.ts\n");
+    expect(record.tests).toEqual({ everything: true, because: { kind: "global", files: ["packages/core/src/index.ts"] }, count: 3, selected: [], scans: [SCAN] });
+    expect(existsSync(cut)).toBe(false);
   });
 
   it("writes a no read and gives 0 when it cannot read the change", () => {

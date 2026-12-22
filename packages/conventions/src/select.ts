@@ -17,7 +17,7 @@ import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
 import { dependencyOnly, type LockfileChange, type LockfileImporter, lockfileChange, toolJobs, workflowClosure, type WorkflowClosure, workflowPath } from "./select-lockfile.ts";
-import { globTest, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
+import { globTest, scanPicks, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
 import { type TracedInputs, readTraced } from "./select-traced.ts";
 import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
 
@@ -459,8 +459,9 @@ export function selectFromGit(input: GitSelectInput): Selection {
 }
 
 /**
- * This function gives the test choice of a selection. A selection of everything selects each test. Else it reads the text
- * of each file of the tree that is not inert, with one git process, and gives them to `selectTests`.
+ * This function gives the test choice of a selection. A selection of everything selects each test, and it reads only the text
+ * of the test files, for the scan gates. Else the function reads the text of each file of the tree that is not inert, with
+ * one git process, and gives them to `selectTests`.
  */
 function testsAt(
   cwd: string,
@@ -474,24 +475,31 @@ function testsAt(
   traced: ReadonlyMap<string, TracedInputs> | undefined,
 ): TestChoice {
   const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
-  const count = paths.filter(globTest(rules.tests)).length;
-  const all = (because: TestChoice["because"]): TestChoice => ({ everything: true, because, count, selected: [] });
+  const isTest = globTest(rules.tests);
+  const testFiles = paths.filter(isTest);
+  const isInert = globTest(rules.inert);
+  const textsOf = (list: readonly string[]): Map<string, string> => {
+    const texts = new Map<string, string>();
+    for (const [path, text] of readAt(cwd, head, list.filter((path) => !isInert(path)).map((path) => prefix + path))) {
+      if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
+    }
+    return texts;
+  };
+  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
+  const all = (because: TestChoice["because"]): TestChoice => {
+    const scans = scanPicks(changes.map((change) => change.path), textsOf(testFiles), isTest);
+    return { everything: true, because, count: testFiles.length, selected: [], scans };
+  };
   if (selection.global.length > 0) return all({ kind: "global", files: selection.global.map((item) => item.path) });
   if (selection.everything) return all({ kind: "unplaced", files: selection.unplaced.map((item) => item.path) });
   // A test can start a tool of the root, so a new version of one selects each test.
   if (selection.lockfile?.some((item) => item.id === ".")) return all({ kind: "global", files: [prefix + LOCKFILE] });
-  const isInert = globTest(rules.inert);
-  const texts = new Map<string, string>();
-  for (const [path, text] of readAt(cwd, head, paths.filter((path) => !isInert(path)).map((path) => prefix + path))) {
-    if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
-  }
-  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
   const folders = packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name }));
   // The effect of these files is known, so only the tests that read them, or that load a changed dependency, run.
   const known = [...(selection.lockfile === undefined ? [] : [prefix + LOCKFILE, ...versions]), ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)];
   const data = known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
   const bumped = (selection.lockfile ?? []).map((item) => ({ folder: item.id, deps: item.deps, via: LOCKFILE }));
-  return selectTests({ changes, paths, texts, packages: folders, rules, data, bumped, ...(traced === undefined ? {} : { traced }) });
+  return selectTests({ changes, paths, texts: textsOf(paths), packages: folders, rules, data, bumped, ...(traced === undefined ? {} : { traced }) });
 }
 
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
