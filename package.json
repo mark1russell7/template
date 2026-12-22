@@ -90,6 +90,7 @@
       "no-console": {
         "baseline": 0,
         "page": [
+          ".github/actions/bundles/site-pages.mjs 1 The bundle of the site check has a copy of the load watch, which runs in the page of the site check.",
           "packages/site-pages/src/check/check.ts 1 The load watch runs in the page of the site check: it writes each failed load to the console, and the check reads the console.",
           "packages/site-pages/src/offline/shell.ts 1 The offline shell runs in the page of a site: a browser that refuses the service worker shows the page as usual, with a warning."
         ],
