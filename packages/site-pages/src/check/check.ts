@@ -25,6 +25,7 @@ import { LABEL_MODES, labelProblem, labelsExpression, readAcceptedLabels, readLa
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
 import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
+import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -112,6 +113,11 @@ export interface CheckOptions {
    * be in `pages`.
    */
   screenBudgets?: readonly ScreenBudget[] | undefined;
+  /**
+   * The slow phone pass (`slow-phone.ts`). After the views, the check measures the first page on a phone with a slow network
+   * and a slow CPU. It measures the first paint and the time from a press to the next page. The times do not fail the check.
+   */
+  slowPhone?: SlowPhoneOptions | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -197,6 +203,8 @@ export interface CheckResult {
   screens?: ScreenResult[] | undefined;
   /** The result of the read of `404.html`, when `out` has the file. */
   notFound?: NotFoundResult | undefined;
+  /** The times of the slow phone pass, when the options ask for it. */
+  slowPhone?: SlowPhoneResult | undefined;
 }
 
 /**
@@ -383,6 +391,8 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   }
   const screens = screenBudgets.length === 0 ? undefined : screenResults(screenBudgets, views);
   for (const screen of screens ?? []) log(screenLine(screen));
+  const site = options.out === undefined ? { url: homeUrl.href } : { out: options.out, base: options.base ?? "/", headers: options.headers };
+  const slowPhone = options.slowPhone === undefined ? undefined : await measureSlowPhone({ ...options.slowPhone, browser: executable, site, page: options.pages[0] ?? "/", settleMs: options.settleMs, timeoutMs: options.timeoutMs, callMs: options.callMs, log });
   const result: CheckResult = {
     ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
     url: homeUrl.href,
@@ -391,6 +401,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
     ...(budgets === undefined ? {} : { budgets }),
     ...(screens === undefined ? {} : { screens }),
     ...(notFound === undefined ? {} : { notFound }),
+    ...(slowPhone === undefined ? {} : { slowPhone }),
   };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -771,6 +782,7 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  if (result.slowPhone !== undefined) lines.push(...slowPhoneLines(result.slowPhone, cell));
   return lines.join("\n");
 }
 
@@ -863,6 +875,14 @@ Options:
                        each gain. Give the option one time for each page. The field
                        sitePages.screenBudget of the package.json in the working folder gives
                        budgets too. --screen-budget replaces the budget of the same page.
+  --slow-phone <rounds>
+                       Also measures the first page on a phone with a slow network and a slow CPU
+                       (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
+                       the time from a press on a link to the next page. The rounds are an odd
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       Default: the field sitePages.slowPhone of the package.json in the working
+                       folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
+                       are names of performance marks of the page.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
@@ -899,6 +919,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         labels: { type: "string" },
         "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
+        "slow-phone": { type: "string" },
         help: { type: "boolean" },
       },
     }));
@@ -1028,6 +1049,11 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   }
   const unknownScreen = [...screenBudgets.keys()].find((entry) => !pages.includes(entry));
   if (unknownScreen !== undefined) return usage(`the first-screen budget of ${unknownScreen} names a page that is not in --pages`);
+  const configuredSlow = readSlowPhone(io.cwd);
+  if (configuredSlow instanceof Error) return usage(configuredSlow.message);
+  const givenRounds = text("slow-phone");
+  const slowPhone = givenRounds === undefined ? configuredSlow : givenRounds === "0" ? undefined : slowPhoneOptions({ ...configuredSlow, rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds }, "--slow-phone");
+  if (slowPhone instanceof Error) return usage(slowPhone.message);
   const shots = text("shots");
   const result = await checkSite({
     out: out === undefined ? undefined : at(out),
@@ -1053,6 +1079,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     labelsAccept,
     notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
+    slowPhone,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;
