@@ -21,7 +21,7 @@ import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
-import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
+import { readWideFontMode, WIDE_FONT, WIDE_FONT_DEFAULT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
@@ -83,7 +83,7 @@ export interface CheckOptions {
    */
   bareErrors?: BareErrorMode | undefined;
   /**
-   * What a width problem that shows only in a wide font does (`wide-font.ts`). `fail` fails the view. `report`, the default, gives
+   * What a width problem that shows only in a wide font does (`wide-font.ts`). `fail`, the default, fails the view. `report` gives
    * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass.
    */
   wideFont?: WideFontMode | undefined;
@@ -616,7 +616,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     }
     // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
     // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
-    const wideMode = options.wideFont ?? "report";
+    const wideMode = options.wideFont ?? WIDE_FONT_DEFAULT;
     if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
       await page.evaluate<number>(WIDE_FONT);
       const wide = widthProblems(await page.evaluate<Measure>(MEASURE), width);
@@ -678,7 +678,7 @@ export function summary(result: CheckResult): string {
   const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
   if (wide.length > 0) {
     lines.push(
-      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`,
+      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because its mode is report (the field sitePages.wideFont of package.json, or --wide-font).`,
       "",
       ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
@@ -785,7 +785,7 @@ Options:
   --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
-                       folder, else report.
+                       folder, else fail.
   --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
                        fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
