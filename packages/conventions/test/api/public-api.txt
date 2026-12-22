@@ -142,6 +142,7 @@ addReleaseMode: build/index.d.ts#addReleaseMode
 addSummaryJob: build/index.d.ts#addSummaryJob
 annotations: build/index.d.ts#annotations
 apiReportScript: build/index.d.ts#apiReportScript
+appE2e: build/index.d.ts#appE2e
 applyKnown: build/index.d.ts#applyKnown
 authorOf: build/index.d.ts#authorOf
 blockHash: build/index.d.ts#blockHash
@@ -212,6 +213,7 @@ isWorkspaceFolder: build/workspace.chunk.d.ts#isWorkspaceFolder
 jobFails: build/index.d.ts#jobFails
 jobLimitFloor: build/index.d.ts#jobLimitFloor
 keyLine: build/index.d.ts#keyLine
+libraryMutated: build/index.d.ts#libraryMutated
 licenseFile: build/index.d.ts#licenseFile
 licenseFileOf: build/index.d.ts#licenseFileOf
 lineNameHit: build/index.d.ts#lineNameHit
@@ -252,6 +254,7 @@ ownersOf: build/owners.d.ts#ownersOf
 packNoBuildinfo: build/index.d.ts#packNoBuildinfo
 packageFolders: build/workspace.chunk.d.ts#packageFolders
 packageKey: build/index.d.ts#packageKey
+packageTested: build/index.d.ts#packageTested
 pagesAfterRelease: build/index.d.ts#pagesAfterRelease
 pagesCalls: build/index.d.ts#pagesCalls
 pagesSite: build/index.d.ts#pagesSite
@@ -1162,6 +1165,9 @@ export declare function annotations(result: CheckResult): string;
 ### build/index.d.ts#apiReportScript
 export declare const apiReportScript: Rule;
 
+### build/index.d.ts#appE2e
+export declare const appE2e: Rule;
+
 ### build/index.d.ts#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
 
@@ -1367,6 +1373,9 @@ export declare const jobLimitFloor: Rule;
 ### build/index.d.ts#keyLine
 export declare function keyLine(text: string, field: string, name: string): number | undefined;
 
+### build/index.d.ts#libraryMutated
+export declare const libraryMutated: Rule;
+
 ### build/index.d.ts#licenseFile
 export declare const licenseFile: Rule;
 
@@ -1480,6 +1489,9 @@ export declare const packNoBuildinfo: Rule;
 
 ### build/index.d.ts#packageKey
 export declare function packageKey(info: PackageInfo): string;
+
+### build/index.d.ts#packageTested
+export declare const packageTested: Rule;
 
 ### build/index.d.ts#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;
