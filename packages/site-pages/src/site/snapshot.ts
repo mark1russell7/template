@@ -4,11 +4,11 @@
  */
 
 import { escapeAttribute } from "@mark1russell7/text";
+import { PRERENDERED_ATTRIBUTE } from "./handoff-names.ts";
 import { headCloseIndent, headIndent, indentLines, spaceEnd, spaceStart } from "./html-text.ts";
 import { routeHtml, type StaticRoute } from "./routes.ts";
 
-/** The attribute of the root element of a prerendered page. Its value is the route path, so the app can find the HTML of another route. */
-export const PRERENDERED_ATTRIBUTE = "data-prerendered";
+export { PRERENDERED_ATTRIBUTE };
 
 /** The HTML of a page after the browser rendered it. */
 export interface PageSnapshot {

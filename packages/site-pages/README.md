@@ -960,6 +960,8 @@ const store = createBrowserPreferenceStore();
 | `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |
 | `SiteLinkProvider` | Give the link component of the router and the path of the page to the parts. The parts import no router. |
 | `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
+| `mountApp`, `routePathOf` | Change a prerendered page to the live app with no flash. Refer to the next section. |
+| `getHandoffState`, `subscribeHandoff` | Give the state of this change (`none`, `pending` or `done`) for `useSyncExternalStore`. |
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
 
@@ -978,6 +980,25 @@ The rules of `react.css` have no cascade layer. Each selector starts with the cl
 Import `react.css` before the stylesheet of the site. To put the kit in a cascade layer of the site, import it with `@import "@mark1russell7/site-pages/react.css" layer(kit);`.
 
 The sidebar marks the page of the path with or without a `/` at the end. Thus the path `/docs/start/` marks the page `/docs/start`.
+
+### From the prerendered page to the live app
+
+`staticSitePlugin()` saves the HTML of each page in its root element. A plain `createRoot(root)` removes that HTML at once, and the reader sees an empty page until the app is ready. `mountApp()` prevents this flash:
+
+```tsx
+import { mountApp, routePathOf } from "@mark1russell7/site-pages/react";
+
+const route = routePathOf(location.pathname, import.meta.env.BASE_URL);
+const { element, options } = mountApp(root, route, { query: location.search });
+createRoot(element, options).render(<App />);
+```
+
+- The app renders into a hidden element next to the root. That element replaces the root when no element matches `loadingSelector` and the DOM is quiet for 100 ms.
+- Give the attribute `data-loading` to each placeholder of code or data. The build waits for the same attribute.
+- The page keeps its scroll position. The element with the focus gives the focus to the same element of the app.
+- With the HTML of another route, or with a query, the app renders into the root at once. The build has no HTML for a query.
+- After 10 seconds (`timeoutMs`), the app shows also when an element still loads.
+- The performance measure `site-pages:handoff` has the time of the change. Its `detail` has the route and the cause: `quiet`, `settled` or `timeout`.
 
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 
