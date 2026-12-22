@@ -131,7 +131,7 @@ export function injectBar(html: string, bar: string): string {
   if (body === null) return html;
   let out = html.replace(STYLE_PATTERN, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
   const style = `<style id="${STYLE_ID}">${BAR_CSS}</style>`;
-  out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
+  out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
   return out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
 }
 

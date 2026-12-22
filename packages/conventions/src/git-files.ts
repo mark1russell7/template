@@ -11,7 +11,7 @@ export interface GitAnswer {
 }
 
 /** This function gives the text of a file, or undefined when it cannot read the file. */
-function textOf(file: string): string | undefined {
+function readIfFile(file: string): string | undefined {
   try {
     return readFileSync(file, "utf8");
   } catch {
@@ -42,11 +42,11 @@ function gitFolders(root: string): GitFolders | undefined {
   }
   let folder = join(dir, ".git");
   if (statSync(folder).isFile()) {
-    const target = /^gitdir: (.+)$/m.exec(textOf(folder) ?? "")?.[1]?.trim();
+    const target = /^gitdir: (.+)$/m.exec(readIfFile(folder) ?? "")?.[1]?.trim();
     if (target === undefined) return undefined;
     folder = resolve(dir, target);
   }
-  const common = textOf(join(folder, "commondir"))?.trim();
+  const common = readIfFile(join(folder, "commondir"))?.trim();
   return { own: folder, common: common === undefined || common === "" ? folder : resolve(folder, common) };
 }
 
@@ -72,9 +72,9 @@ export function originUrlOf(config: string): string | undefined {
 /** This function gives the commit of a branch of origin from its loose file, or from the file `packed-refs`. */
 function originCommit(folder: string, branch: string): string | undefined {
   const name = `refs/remotes/origin/${branch}`;
-  const loose = textOf(join(folder, name))?.trim();
+  const loose = readIfFile(join(folder, name))?.trim();
   if (loose !== undefined) return /^[0-9a-f]{40,64}$/.test(loose) ? loose : undefined;
-  const line = textOf(join(folder, "packed-refs"))
+  const line = readIfFile(join(folder, "packed-refs"))
     ?.split("\n")
     .find((item) => item.trimEnd().endsWith(` ${name}`));
   return line === undefined ? undefined : /^([0-9a-f]{40,64}) /.exec(line)?.[1];
@@ -98,7 +98,7 @@ export function gitFromFiles(root: string, args: readonly string[]): GitAnswer |
     return commit === undefined ? undefined : { out: `${commit}\n` };
   }
   if (head) {
-    const text = textOf(join(folder, "refs/remotes/origin/HEAD"));
+    const text = readIfFile(join(folder, "refs/remotes/origin/HEAD"));
     const target = /^ref: refs\/remotes\/(\S+)\s*$/.exec(text ?? "")?.[1];
     if (target !== undefined) return { out: `${target}\n` };
     // Git keeps a symbolic ref as a file only when it keeps refs as files. Then the folder refs/heads exists.
@@ -106,6 +106,6 @@ export function gitFromFiles(root: string, args: readonly string[]): GitAnswer |
     return text === undefined && existsSync(heads) && statSync(heads).isDirectory() ? { out: undefined } : undefined;
   }
   // A worktree can have its own configuration after the shared one. A second URL there sends the question to git.
-  const url = originUrlOf(`${textOf(join(folder, "config")) ?? ""}\n${textOf(join(folders.own, "config.worktree")) ?? ""}`);
+  const url = originUrlOf(`${readIfFile(join(folder, "config")) ?? ""}\n${readIfFile(join(folders.own, "config.worktree")) ?? ""}`);
   return url === undefined ? undefined : { out: `${url}\n` };
 }

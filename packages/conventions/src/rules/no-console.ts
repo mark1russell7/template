@@ -87,7 +87,7 @@ function messageOf(file: string, method: string, kind: ConsoleKind): string {
 }
 
 /** The files that hold markup around their scripts: a page, and a component of Vue or Svelte. */
-const MARKUP = /\.(?:html|svelte|vue)$/;
+export const MARKUP: RegExp = /\.(?:html|svelte|vue)$/;
 
 /** This function gives the line breaks of a text and no other character. Thus the lines after it keep their numbers. */
 function lineBreaks(text: string): string {
@@ -107,7 +107,7 @@ function isScriptTag(lower: string, open: number): boolean {
  * line of a script keeps its number. Thus a code example in the markup, for example in a `<pre>` element, is not a
  * call. The function reads the text one time.
  */
-function scriptText(text: string): string {
+export function scriptText(text: string): string {
   const lower = text.toLowerCase();
   let kept = "";
   let at = 0;

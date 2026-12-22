@@ -148,7 +148,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** This function puts the owner and the name of the repository in for {owner} and {repo}. */
 export function fillRepository(value: string, repository: string): string {
   const [owner = "", repo = ""] = repository.split("/");
-  return value.replaceAll("{owner}", owner).replaceAll("{repo}", repo);
+  return value.replaceAll("{owner}", () => owner).replaceAll("{repo}", () => repo);
 }
 
 /** This function checks one value against the type of its key, and gives the value or an error. */

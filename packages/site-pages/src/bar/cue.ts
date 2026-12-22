@@ -78,7 +78,7 @@ export function cueAttributes(attributes: string): string | undefined {
   const classes = match === null ? "" : (match[1] ?? match[2] ?? match[3] ?? "");
   if (classes.split(/\s+/).includes("scroll-cue")) return undefined;
   const named = `class="${`${classes.trim()} scroll-cue`.trim()}"`;
-  let next = match === null ? `${attributes} ${named}` : attributes.replace(CLASS_PATTERN, ` ${named}`);
+  let next = match === null ? `${attributes} ${named}` : attributes.replace(CLASS_PATTERN, () => ` ${named}`);
   if (!/\stabindex\s*=/i.test(next)) next += ' tabindex="0"';
   return `${next} ${CUE_ATTRIBUTE}`;
 }
@@ -117,8 +117,8 @@ export function injectCue(html: string, css: string): { html: string; boxes: num
   if (!marked) return { html, boxes: 0 };
   const style = `<style id="${STYLE_ID}">${css}</style>`;
   const script = `<script id="${SCRIPT_ID}">${CUE_SCRIPT}</script>`;
-  out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : `${style}${out}`;
-  out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${script}</body>`) : `${out}${script}`;
+  out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : `${style}${out}`;
+  out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => `${script}</body>`) : `${out}${script}`;
   return { html: out, boxes };
 }
 

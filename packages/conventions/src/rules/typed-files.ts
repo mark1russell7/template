@@ -375,7 +375,7 @@ function configEdit(root: string, tsconfig: string, extension: string): Edit[] {
       Object.keys(options).length === 0
         ? after.replace(
             /("compilerOptions"\s*:\s*\{)\s*\}/,
-            `$1 ${entries.join(", ")} }`,
+            (_all, start: string) => `${start} ${entries.join(", ")} }`,
           )
         : after.replace(
             /("compilerOptions"\s*:\s*\{)(\s*)/,
