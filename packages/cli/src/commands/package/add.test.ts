@@ -361,10 +361,14 @@ describe("withAllowBuilds", () => {
 });
 
 describe("the presets in CI", () => {
-  it("each preset is in the matrix of the job presets of ci.yml", () => {
+  it("each preset is in the list of the job presets of ci.yml, and the preset with an app to start is the last", () => {
     const workflow = readFileSync(resolve(here, "..", "..", "..", "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-    const matrix = /^\s*preset:\s*\[([^\]]*)\]/m.exec(workflow)?.[1];
-    expect(matrix?.split(",").map((name) => name.trim())).toEqual(Object.keys(PRESETS));
+    const list = /^\s*PRESETS:\s*(.+)$/m.exec(workflow)?.[1]?.split(" ");
+    expect(list).toEqual(Object.keys(PRESETS));
+    // The steps after the loop start the smoke of the last package only
+    const smoke = Object.entries(PRESETS).filter(([, preset]) => preset.scripts?.["smoke"] !== undefined).map(([name]) => name);
+    expect(smoke).toEqual([list?.at(-1)]);
+    expect(workflow).toContain(`--filter @template/demo-${smoke[0] ?? ""} smoke`);
   });
 });
 
