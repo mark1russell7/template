@@ -78,6 +78,8 @@ export function securityBumpsRule(lookup: ManifestLookup = npmManifests, bumps: 
     fix: "Start `conventions fix`, which writes the fixed version in the lockfile, then start the install and commit the lockfile. When a parent range refuses the fixed version, update the parent. An override is the last choice: add it to `SHARED_OVERRIDES`.",
     sources: [
       { repo: "template", rule: "security-bumps", doc: "the update of cross-spawn on 2026-12-03 in each repository: a version bump in the lockfile, with a script that no repository had" },
+      { repo: "vex", rule: "security-bumps", doc: "vex #494 (2026-12-03): cross-spawn 7.1.2 as a version bump in pnpm-lock.yaml, with no override" },
+      { repo: "client", rule: "security-bumps", doc: "client #873 (2026-12-03): the same bump of cross-spawn in pnpm-lock.yaml" },
     ],
     options: {
       registry: { type: "string", default: NPM_REGISTRY, description: "The registry that gives the manifests of the parents of a bad version." },

@@ -3,11 +3,13 @@
 import { appendFileSync, createReadStream, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, extname, isAbsolute, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { stripTypeScriptTypes } from "node:module";
-import { gzipSync } from "node:zlib";
+import { createGzip, gzipSync } from "node:zlib";
 import { createServer } from "node:http";
+import { pipeline } from "node:stream";
 
 /**
 * The HTML helpers of the pages: the escape functions and a small inline Markdown renderer.
@@ -75,6 +77,97 @@ function inlineMarkdown(markdown) {
 		last = match.index + match[0].length;
 	}
 	return html + emphasis(escapeHtml(text.slice(last)));
+}
+
+/**
+* The Content Security Policy (CSP) of a built page that a step changes. A site with no server gives its policy in
+* `<meta http-equiv="Content-Security-Policy">`. Such a policy can permit inline content only by its hash. The step of
+* the site bar and the step of the scroll cue write an inline style and an inline script into the page. This module
+* adds the hash of each to the policy, so the browser accepts them and the policy stays strict.
+*
+* The step of the workflow starts with no install, so this module imports only `node:` modules.
+*/
+/** These parts are not markup, so a `meta` in one of them is not a policy. A change of a script breaks its own hash. */
+const SKIP$1 = /<!--[\s\S]*?-->|<(script|style|textarea|template|noscript)\b[\s\S]*?<\/\1\s*>/gi;
+const META = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+const attribute$1 = (name) => new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
+const EQUIV = attribute$1("http-equiv");
+const CONTENT = attribute$1("content");
+const ENTITIES = {
+	amp: "&",
+	quot: "\"",
+	apos: "'",
+	lt: "<",
+	gt: ">"
+};
+const decode = (text) => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|quot|apos|lt|gt));/gi, (_, hex, decimal, name) => name !== void 0 ? ENTITIES[name.toLowerCase()] ?? "" : String.fromCodePoint(hex !== void 0 ? Number.parseInt(hex, 16) : Number(decimal)));
+const encode = (text) => text.replaceAll("&", "&amp;").replaceAll("\"", "&quot;");
+/**
+* This function gives the CSP source of an inline text: `'sha256-…'`. The browser changes each CR LF of a page to LF
+* before it makes the hash, so this function does the same.
+*/
+function cspHash(text) {
+	return `'sha256-${createHash("sha256").update(text.replace(/\r\n?/g, "\n"), "utf8").digest("base64")}'`;
+}
+/**
+* This function tells if a list of sources permits each inline text. The list must have `'unsafe-inline'`. It must have
+* no nonce, no hash and no `'strict-dynamic'`, because with one of these a browser ignores `'unsafe-inline'`.
+*/
+function permitsEachInline(sources) {
+	const lower = sources.map((source) => source.toLowerCase());
+	return lower.includes("'unsafe-inline'") && !lower.some((source) => source === "'strict-dynamic'" || /^'(?:nonce|sha256|sha384|sha512)-/.test(source));
+}
+/** This function adds the sources to the directive that controls an inline element: the first one of `names` that is there. */
+function permit(directives, names, hashes) {
+	if (hashes.length === 0) return;
+	const find = (name) => directives.find((directive) => directive.name.toLowerCase() === name);
+	const own = find(names[0]) ?? find(names[1]);
+	const control = own ?? find("default-src");
+	if (control === void 0 || permitsEachInline(control.sources)) return;
+	const kept = control.sources.filter((source) => source.toLowerCase() !== "'none'");
+	const sources = [...kept, ...hashes.filter((hash) => !kept.includes(hash))];
+	if (own === void 0) directives.push({
+		name: names[1],
+		sources
+	});
+	else own.sources = sources;
+}
+/**
+* This function gives a policy that permits the inline content by its hashes. The other sources stay. The policy stays
+* as it is when it already permits the content: it has no directive for it, or it has an active `'unsafe-inline'`.
+*/
+function permitInline(policy, content) {
+	const directives = policy.split(";").map((part) => part.trim().split(/\s+/)).filter(([name]) => name !== void 0 && name !== "").map(([name = "", ...sources]) => ({
+		name,
+		sources
+	}));
+	const before = JSON.stringify(directives);
+	permit(directives, ["style-src-elem", "style-src"], (content.styles ?? []).map(cspHash));
+	permit(directives, ["script-src-elem", "script-src"], (content.scripts ?? []).map(cspHash));
+	if (JSON.stringify(directives) === before) return policy;
+	return directives.map(({ name, sources }) => [name, ...sources].join(" ")).join("; ");
+}
+/**
+* This function adds the hashes of the inline content to each CSP `meta` of a page. Each policy of a page applies, so
+* each one gets the hashes. A page with no such `meta` stays as it is, and so does a report-only policy.
+*/
+function permitInlineInPage(html, content) {
+	const edit = (part) => part.replace(META, (tag) => {
+		const equiv = EQUIV.exec(tag);
+		if (decode(equiv?.[2] ?? equiv?.[3] ?? equiv?.[4] ?? "").trim().toLowerCase() !== "content-security-policy") return tag;
+		const match = CONTENT.exec(tag);
+		if (match === null) return tag;
+		const policy = decode(match[2] ?? match[3] ?? match[4] ?? "");
+		const next = permitInline(policy, content);
+		return next === policy ? tag : tag.replace(match[0], () => `${match[1]}"${encode(next)}"`);
+	});
+	let out = "";
+	let at = 0;
+	for (const skipped of html.matchAll(SKIP$1)) {
+		out += edit(html.slice(at, skipped.index)) + skipped[0];
+		at = skipped.index + skipped[0].length;
+	}
+	return out + edit(html.slice(at));
 }
 
 /**
@@ -167,14 +260,16 @@ const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
 /**
 * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
 * `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
-* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`.
+* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`. When the
+* page has a CSP `meta`, its policy gets the hash of the CSS.
 */
 function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
 	let out = html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	return out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
 function htmlFiles(root) {
@@ -356,7 +451,7 @@ const PAGE_SCRIPT = /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:ld\+)?js
 * changed. The style comes last in `<head>`, and the script comes last in `<body>`. A style and a script of an earlier
 * start go away, so the function can start two times on one page. The script of a page can make a code block. Thus a
 * page with a script of its own gets the style and the script also with no changed block. A page with no changed block
-* and no script gets no style.
+* and no script gets no style. When the page has a CSP `meta`, its policy gets the hashes of the style and the script.
 */
 function injectCue(html, css) {
 	let boxes = 0;
@@ -383,7 +478,10 @@ function injectCue(html, css) {
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${style}</head>`) : `${style}${out}`;
 	out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${script}</body>`) : `${out}${script}`;
 	return {
-		html: out,
+		html: permitInlineInPage(out, {
+			styles: [css],
+			scripts: [CUE_SCRIPT]
+		}),
 		boxes
 	};
 }
@@ -1450,6 +1548,79 @@ async function readReleasePages(options, enough) {
 */
 async function githubReleases(options) {
 	return readReleasePages(options, () => false);
+}
+/** This function gives the progress of a run from its state and its jobs. A job that has not ended does not count. */
+function runProgressOf(run, jobs) {
+	const lastJobEnd = jobs.map((job) => job.completed_at).filter((at) => typeof at === "string" && Number.isFinite(Date.parse(at))).reduce((newest, at) => newest === null || Date.parse(at) > Date.parse(newest) ? at : newest, null);
+	return {
+		status: run.status,
+		conclusion: run.conclusion,
+		lastJobEnd
+	};
+}
+/**
+* This function reads the state of a workflow run and the ends of its jobs with the REST API.
+* It gives `{ available: false, reason }` without a token or after an error. It does not throw.
+*
+* @remarks The function reads 100 jobs on each page, and at most `maxPages` pages (default 10). It reads only the newest try of each job.
+*/
+async function githubRunProgress(options) {
+	const stop = precheck(options);
+	if (stop) return stop;
+	const { owner, repo, token = "", runId, endpoint = GITHUB_API, maxPages = 10, timeoutMs = 15e3 } = options;
+	const fetcher = options.fetch ?? globalThis.fetch;
+	const headers = restHeaders(token);
+	const base = `${endpoint}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`;
+	try {
+		const response = await fetcher(base, {
+			headers,
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+		if (response.status === 404) return {
+			available: false,
+			reason: `GitHub has no run ${runId} in ${owner}/${repo}`
+		};
+		if (!response.ok) return {
+			available: false,
+			reason: `GitHub answered with HTTP ${response.status}`
+		};
+		const run = object$1(await response.json());
+		if (typeof run["status"] !== "string") return {
+			available: false,
+			reason: `GitHub gave no state of the run ${runId}`
+		};
+		const jobs = [];
+		let url = `${base}/jobs?filter=latest&per_page=100`;
+		for (let page = 0; url !== null; page++) {
+			if (page === maxPages) return {
+				available: false,
+				reason: `the run ${runId} has more than ${maxPages} pages of jobs`
+			};
+			const jobsResponse = await fetcher(url, {
+				headers,
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+			if (!jobsResponse.ok) return {
+				available: false,
+				reason: `GitHub answered with HTTP ${jobsResponse.status} for the jobs of the run ${runId}`
+			};
+			for (const value of list(object$1(await jobsResponse.json())["jobs"])) {
+				const at = object$1(value)["completed_at"];
+				jobs.push({ completed_at: typeof at === "string" ? at : null });
+			}
+			url = linkedPage(jobsResponse.headers.get("link"), "next");
+		}
+		const conclusion = typeof run["conclusion"] === "string" ? run["conclusion"] : null;
+		return {
+			available: true,
+			...runProgressOf({
+				status: run["status"],
+				conclusion
+			}, jobs)
+		};
+	} catch (error) {
+		return failure(error, timeoutMs);
+	}
 }
 
 /**
@@ -3625,15 +3796,44 @@ const CALL_LIMIT_MS = 6e4;
 /** This error tells that a call of the DevTools protocol got no reply in its time limit. The page can be hung. */
 var NoReplyError = class extends Error {};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The default wait for the DevTools port of a started browser, in milliseconds. */
+const LAUNCH_WAIT_MS = 3e4;
+/**
+* This function gives the one wait of a browser launch, in milliseconds. It reads `$SITE_CHECK_LAUNCH_MS` when the value is a
+* positive whole number, and else it gives `LAUNCH_WAIT_MS`. A busy runner sets a longer wait with this variable.
+*/
+function launchWaitMs(env = process.env) {
+	const text = env["SITE_CHECK_LAUNCH_MS"]?.trim() ?? "";
+	const value = /^\d+$/.test(text) ? Number(text) : 0;
+	return Number.isSafeInteger(value) && value > 0 ? value : LAUNCH_WAIT_MS;
+}
+/** The line that Chromium writes when it cannot open its DevTools port. It then stays alive with no port, so no wait helps. */
+const NO_PORT_LINE = /cannot start http server for devtools/i;
+/** This error tells that a started browser wrote no DevTools port in the wait. A busy machine can cause it, so `launch` tries once more. */
+var NoPortError = class extends Error {};
 /**
 * This function starts the browser in headless mode with a new profile, and connects to its page.
 * The browser picks a free port, so two checks can run at the same time.
 *
+* The wait for the DevTools port is `timeoutMs`, and by default the one setting of `launchWaitMs`. When the browser writes no
+* port in the wait, this function stops it, makes a new profile folder, and starts the browser one more time. A second start
+* with no port fails. A browser that stops or does not start fails at once, with no new try. A browser that writes that it
+* cannot open its port ends the wait at once. Each error has the last lines that the browser wrote to its standard error.
+*
 * Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
 *
-* @throws Error when the browser does not start in `timeoutMs`
+* @throws Error when the browser does not start in `timeoutMs`, also after the second start
 */
-async function launch(executable, timeoutMs = 3e4, callMs = CALL_LIMIT_MS) {
+async function launch(executable, timeoutMs = launchWaitMs(), callMs = CALL_LIMIT_MS) {
+	try {
+		return await launchOnce(executable, timeoutMs, callMs);
+	} catch (error) {
+		if (!(error instanceof NoPortError)) throw error;
+		process.stderr.write(`site-pages check: ${error.message}, so the check starts the browser one more time with a new profile\n`);
+		return launchOnce(executable, timeoutMs, callMs);
+	}
+}
+async function launchOnce(executable, timeoutMs, callMs) {
 	const profile = mkdtempSync(join(tmpdir(), "site-check-"));
 	const args = [
 		"--headless=new",
@@ -3651,15 +3851,24 @@ async function launch(executable, timeoutMs = 3e4, callMs = CALL_LIMIT_MS) {
 		...process.platform === "linux" ? ["--no-sandbox"] : [],
 		"about:blank"
 	];
-	const child = spawn(executable, args, { stdio: "ignore" });
+	const child = spawn(executable, args, { stdio: [
+		"ignore",
+		"ignore",
+		"pipe"
+	] });
 	let exited;
+	let output = "";
+	child.stderr?.setEncoding("utf8").on("data", (text) => output = (output + text).slice(-2e3));
+	const withOutput = (message) => output.trim() === "" ? message : `${message}. The browser wrote:\n${output.trim()}`;
 	child.once("exit", (code, signal) => exited = `the browser stopped (code ${code}, signal ${signal})`);
 	child.once("error", (error) => exited = `the browser did not start: ${error.message}`);
+	const closed = new Promise((resolve) => child.once("close", resolve));
 	const stop = async () => {
 		if (child.exitCode === null && child.signalCode === null) {
 			child.kill();
 			await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5e3)]);
 		}
+		child.stderr?.destroy();
 		try {
 			rmSync(profile, {
 				recursive: true,
@@ -3676,8 +3885,12 @@ async function launch(executable, timeoutMs = 3e4, callMs = CALL_LIMIT_MS) {
 		const end = Date.now() + timeoutMs;
 		let port = "";
 		while (port === "") {
-			if (exited !== void 0) throw new Error(`${executable}: ${exited}`);
-			if (Date.now() > end) throw new Error(`${executable}: no DevTools port after ${timeoutMs} ms`);
+			if (exited !== void 0) {
+				await Promise.race([closed, sleep(500)]);
+				throw new Error(withOutput(`${executable}: ${exited}`));
+			}
+			if (NO_PORT_LINE.test(output)) throw new NoPortError(withOutput(`${executable}: the browser cannot open its DevTools port`));
+			if (Date.now() > end) throw new NoPortError(withOutput(`${executable}: no DevTools port after ${timeoutMs} ms`));
 			if (existsSync(portFile)) port = readFileSync(portFile, "utf8").split("\n")[0]?.trim() ?? "";
 			if (port === "") await sleep(100);
 		}
@@ -4125,12 +4338,14 @@ function readHeaders(cwd) {
 	}
 	return headers;
 }
+/** The types that GitHub Pages sends with gzip. */
+const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|image\/svg\+xml)/;
 /**
 * This function serves the folder at `base` on a free port of 127.0.0.1. A missing file gives the
 * status 404 with the `404.html` of the folder, when it has one. The server adds `headers` to each
 * file that it sends, for example the content security policy of the live host.
 */
-async function serve(root, base, headers = {}) {
+async function serve(root, base, headers = {}, options = {}) {
 	const server = createServer((request, response) => {
 		const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
 		const home = base.endsWith("/") ? base : `${base}/`;
@@ -4145,12 +4360,20 @@ async function serve(root, base, headers = {}) {
 			response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end(`404: ${pathname}\n`);
 			return;
 		}
+		const type = TYPES[extname(send).toLowerCase()] ?? "application/octet-stream";
+		const gzip = options.asHost === true && GZIP_TYPES.test(type) && /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
 		response.writeHead(file ? 200 : 404, {
 			...headers,
-			"content-type": TYPES[extname(send).toLowerCase()] ?? "application/octet-stream",
-			"cache-control": "no-store"
+			"content-type": type,
+			"cache-control": options.asHost === true ? "max-age=600" : "no-store",
+			...gzip ? {
+				"content-encoding": "gzip",
+				vary: "Accept-Encoding"
+			} : {}
 		});
-		createReadStream(send).pipe(response);
+		const body = createReadStream(send);
+		if (gzip) pipeline(body, createGzip(), response, () => void 0);
+		else body.pipe(response);
 	});
 	await new Promise((done, fail) => {
 		server.once("error", fail);
@@ -4266,14 +4489,143 @@ function readBareErrorMode(cwd) {
 }
 
 /**
+* The label probe of the site check. It finds a control whose accessible name leaves out its visible text. A visitor who
+* speaks the visible words to voice control gets no match for such a control (WCAG 2.5.3, "Label in Name").
+*
+* The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
+* install. A test compares the copy with the real axe-core on the same page.
+*
+* The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+* A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
+*/
+/** The modes, for the CLI and package.json. */
+const LABEL_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The largest number of controls that the page expression gives. */
+const LABEL_LIMIT = 8;
+/**
+* This function gives a page expression with the `Label` of each control that fails, without the accepted controls.
+*
+* A control counts when its role takes the name from its content and it has a label. It fails when the words of its
+* visible text are not together and in order in the label. A child with `aria-hidden` still counts as visible text.
+* These controls do not count, because axe cannot decide them:
+* - a control with a check role, for example `switch` or `checkbox`,
+* - a control with a text or a label of one letter, or of symbols only.
+*
+* The copy does not read an icon font, so the name of an icon in the text can give a false problem. `labelsAccept`
+* takes such a control.
+*/
+function labelsExpression(accepted = []) {
+	return `(() => {
+  const accepted = ${JSON.stringify(accepted.map((entry) => entry.selector))};
+  const root = document.documentElement;
+  const name = ${ELEMENT_NAME};
+  const NAMED_BY_CONTENT = new Set(["button", "checkbox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab", "treeitem"]);
+  const VALUE_ROLES = new Set(["switch", "checkbox", "radio", "menuitemcheckbox", "menuitemradio"]);
+  const roleOf = (e) => {
+    const own = (e.getAttribute("role") ?? "").trim().split(/\\s+/)[0].toLowerCase();
+    if (own !== "") return own;
+    if (e.localName === "button") return "button";
+    return (e.localName === "a" || e.localName === "area") && e.hasAttribute("href") ? "link" : "";
+  };
+  const onScreen = (e) => {
+    if (getComputedStyle(e).visibility !== "visible") return false;
+    for (let p = e; p && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "contents") continue;
+      if (s.display === "none") return false;
+      const r = p.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+    }
+    return true;
+  };
+  const visibleText = (e) => [...e.childNodes].map((c) => {
+    if (c.nodeType === 3) return onScreen(e) ? c.nodeValue : "";
+    if (c.nodeType !== 1) return "";
+    return c.localName === "br" ? " " : visibleText(c);
+  }).join("");
+  const labelOf = (e) => {
+    const ids = (e.getAttribute("aria-labelledby") ?? "").trim().split(/\\s+/).filter((id) => id !== "");
+    const named = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    return named !== "" ? named : (e.getAttribute("aria-label") ?? "").trim();
+  };
+  const SYMBOLS = /[\\u1D00-\\u1DFF\\u20A0-\\u20FF\\u2100-\\u27BF\\uE000-\\uF8FF\\p{Extended_Pictographic}\\p{P}]/gu;
+  const readable = (text) => {
+    const s = text.trim().toLowerCase();
+    if (s === "" || s === "aa" || s === "abc" || (s.length === 1 && !/\\d/.test(s))) return false;
+    return s.replace(SYMBOLS, " ").trim() !== "";
+  };
+  const words = (text) => {
+    let s = text.toLowerCase().normalize("NFKD");
+    for (let last; last !== s;) { last = s; s = s.replace(/\\([^()]*\\)/g, ""); }
+    s = s.replace(/[^\\p{L}\\p{N}]/gu, " ").replace(/\\s+/g, " ").trim();
+    return [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(s)].map((part) => part.segment.trim()).filter((part) => part !== "");
+  };
+  const together = (all, some) => {
+    for (let i = 0; i + some.length <= all.length; i += 1) if (some.every((word, j) => word === all[i + j])) return true;
+    return false;
+  };
+  const labels = [];
+  for (const e of document.querySelectorAll("[aria-label],[aria-labelledby]")) {
+    const role = roleOf(e);
+    if (!NAMED_BY_CONTENT.has(role) || VALUE_ROLES.has(role) || e.closest("[aria-hidden=true]") || !onScreen(e)) continue;
+    const label = labelOf(e);
+    const text = visibleText(e).replace(/\\s+/g, " ").trim();
+    if (!readable(label) || !readable(text)) continue;
+    const textWords = words(text);
+    if (textWords.length === 0 || together(words(label), textWords)) continue;
+    if (accepted.some((selector) => e.matches(selector))) continue;
+    labels.push({ element: name(e), label: label.slice(0, 80), text: text.slice(0, 80) });
+  }
+  return labels.slice(0, ${String(8)});
+})()`;
+}
+/** This function gives the text of the problem of one control. */
+function labelProblem(label) {
+	return `a label leaves out the visible text: ${label.element} has the label "${label.label}" and shows "${label.text}". Start the label with the visible text, and put a space between elements.`;
+}
+/**
+* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readLabelMode(cwd) {
+	return readModeField(cwd, "labels", LABEL_MODES, "report");
+}
+/**
+* This function reads the accepted list from the field `sitePages.labelsAccept` of the package.json in `cwd`. No file or
+* no field gives an empty list. An entry with no selector or with no reason gives an Error.
+*/
+function readAcceptedLabels(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return [];
+	}
+	const value = manifest?.sitePages?.labelsAccept;
+	if (value === void 0) return [];
+	const filled = (entry) => typeof entry === "string" && entry.trim() !== "";
+	if (!Array.isArray(value) || !value.every((entry) => filled(entry?.selector) && filled(entry?.reason))) return /* @__PURE__ */ new Error("the field sitePages.labelsAccept of package.json must be a list of { \"selector\": \"...\", \"reason\": \"...\" }");
+	return value.map(({ selector, reason }) => ({
+		selector,
+		reason
+	}));
+}
+
+/**
 * The wide-font pass of the site check. A page can fit a phone in the fonts of one computer and not in the fonts of another.
 * On 2026-12-03 a site fitted 360 px on Windows. The Linux fonts of CI made it 373 px wide, because of long words in its cards.
 * After the measure of a view, the check gives each element of text a wide font. Then it measures the view again. A width
 * problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
 * finds it: the page fails before a computer with wider fonts shows it.
 *
-* The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
-* failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
+* The mode `fail`, the default, makes each such problem a problem of the view. The mode `report` gives the problems in `wideFont`
+* of the view, and the view does not fail. A site sets the mode with the field `sitePages.wideFont` of its package.json, or with
+* `--wide-font`. The mode `off` skips the pass.
 */
 /** The modes, for the CLI and package.json. */
 const WIDE_FONT_MODES = [
@@ -4281,6 +4633,8 @@ const WIDE_FONT_MODES = [
 	"report",
 	"off"
 ];
+/** The mode of a check with no mode of its own: a page that fits only by the width of its font fails. */
+const WIDE_FONT_DEFAULT = "fail";
 /**
 * The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
 * also on the runners of GitHub. Both are approximately 10 % wider than Arial.
@@ -4312,10 +4666,10 @@ function wideFontProblem(problem) {
 }
 /**
 * This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
-* `report`. A field with another value gives an Error.
+* `WIDE_FONT_DEFAULT`. A field with another value gives an Error.
 */
 function readWideFontMode(cwd) {
-	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, WIDE_FONT_DEFAULT);
 }
 
 /**
@@ -4515,6 +4869,346 @@ function textLayoutProblems(layout) {
 */
 function readTextLayoutMode(cwd) {
 	return readModeField(cwd, "textLayout", TEXT_LAYOUT_MODES, "report");
+}
+
+/**
+* The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
+* home page gives each wrong address the title of the home page. It also has no rule for search engines.
+*
+* The code reads the files on disk. It needs no browser and no npm package.
+* The shared actions start the check with no install.
+*/
+/** The modes, for the CLI and package.json. */
+const NOT_FOUND_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** This function gives the value of an attribute of a tag, or undefined. The value has quotes, or it ends at a space. */
+function attribute(tag, name) {
+	const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
+	return match?.[1] ?? match?.[2] ?? match?.[3];
+}
+/** This function tells if a page has a `robots` rule with the word `noindex` or `none`. */
+function hasNoindex(html) {
+	return (html.match(/<meta\s[^<>]*>/gi) ?? []).some((tag) => {
+		const words = (attribute(tag, "content") ?? "").toLowerCase().split(",").map((word) => word.trim());
+		return attribute(tag, "name")?.toLowerCase() === "robots" && (words.includes("noindex") || words.includes("none"));
+	});
+}
+/** This function gives the text of the first title element of a page, or undefined. */
+function titleOf(html) {
+	const open = /<title(?:\s[^<>]*)?>/i.exec(html);
+	if (open === null) return void 0;
+	const start = open.index + open[0].length;
+	const end = html.toLowerCase().indexOf("</title", start);
+	return end < 0 ? void 0 : html.slice(start, end).trim();
+}
+/** This function gives the problems of a `404.html`: no `noindex` rule, or the title of the home page. */
+function notFoundProblems(html, home) {
+	const problems = [];
+	if (!hasNoindex(html)) problems.push("404.html has no <meta name=\"robots\" content=\"noindex\" />. A search engine can keep a wrong address.");
+	const title = titleOf(html);
+	if (title === void 0 || title === "") problems.push("404.html has no title.");
+	else if (home !== void 0 && title === titleOf(home)) problems.push(`404.html has the title of the home page: "${title}". Give it a title of its own.`);
+	return problems;
+}
+/** This function reads a file, or gives undefined when the folder does not have it. */
+function readPage(file) {
+	try {
+		return readFileSync(file, "utf8");
+	} catch {
+		return;
+	}
+}
+/**
+* This function examines the `404.html` of the site folder `out`. A site with no `404.html` gives undefined: GitHub Pages then
+* shows its own page. The mode `off` also gives undefined.
+*/
+function checkNotFound(out, mode) {
+	if (mode === "off") return void 0;
+	const html = readPage(join(out, "404.html"));
+	return html === void 0 ? void 0 : {
+		mode,
+		problems: notFoundProblems(html, readPage(join(out, "index.html")))
+	};
+}
+/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
+function readNotFoundMode(cwd) {
+	return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+}
+
+/**
+* The slow phone pass of the `check` command. It opens the first page of the check in a phone with a slow network and CPU.
+* It measures two times:
+*
+* - The first paint: from the start of the page to its first text or picture (`first-contentful-paint`).
+* - The time from a press on a link to the first paint of the next page.
+*
+* The network, the CPU and the screen are the mobile values of Lighthouse. Each request takes 150 ms more. The network
+* gives 1.6 Mbit/s down, and the CPU is 4 times slower. Each round starts a new browser, so its cache is empty.
+*
+* The pass is a measure, not a gate: it does not fail the check. A time limit needs many times from one
+* kind of computer, and the shared runners have more than one CPU model.
+*
+* The pass throttles the page. The requests of a service worker have no throttle.
+*/
+/** The screen, the network and the CPU of the phone. They are the mobile values of Lighthouse. */
+const SLOW_PHONE = {
+	width: 412,
+	height: 823,
+	scale: 1.75,
+	/** The latency of each request, in milliseconds. */
+	latencyMs: 150,
+	/** The speeds of the network, in bytes per second: 1.6 Mbit/s down and 750 kbit/s up. */
+	down: 2e5,
+	up: 93750,
+	/** The CPU is slower by this factor. */
+	cpu: 4
+};
+/** The largest count of rounds. */
+const SLOW_PHONE_MAX_ROUNDS = 25;
+/** This function checks the settings of the pass. `where` names their source in the message. */
+function slowPhoneOptions(value, where) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
+	const { rounds, marks = [], ...others } = value;
+	const unknown = Object.keys(others);
+	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds and marks`);
+	if (typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 1 || rounds > 25 || rounds % 2 === 0) return /* @__PURE__ */ new Error(`${where}: rounds must be an odd whole number from 1 to ${25}, not ${JSON.stringify(rounds)}`);
+	if (!Array.isArray(marks) || !marks.every((mark) => typeof mark === "string" && mark !== "")) return /* @__PURE__ */ new Error(`${where}: marks must be a list of names of performance marks`);
+	return {
+		rounds,
+		marks
+	};
+}
+/**
+* This function reads the settings of the pass from the field `sitePages.slowPhone` of the `package.json` in `cwd`.
+*
+* @returns the settings, undefined when the file or the field is missing, or an Error that tells the problem
+*/
+function readSlowPhone(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return;
+	}
+	const value = manifest?.sitePages?.slowPhone;
+	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json");
+}
+/** This function gives the middle value of a list, or undefined for an empty list. A list with an even count gives the lower one of its two middle values. */
+function middleOf(values) {
+	return [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+}
+/** This function gives the middle value of each time over the rounds. */
+function middleRound(rounds, marks) {
+	const seen = (values) => middleOf(values.filter((value) => value !== void 0));
+	const times = marks.flatMap((mark) => {
+		const time = seen(rounds.map((round) => round.marks[mark]));
+		return time === void 0 ? [] : [[mark, time]];
+	});
+	return {
+		firstPaintMs: seen(rounds.map((round) => round.firstPaintMs)),
+		pressMs: seen(rounds.map((round) => round.pressMs)),
+		marks: Object.fromEntries(times)
+	};
+}
+/** The name of the function that gives an event of the page to the check. */
+const TELL = "__siteCheckSlowPhone";
+/**
+* A script that each page starts before its own scripts. It tells the first paint, a press of a link, and a change of the
+* address in the same page. A page that the browser made ready before the press starts to count at its activation.
+*/
+const WATCH = `(() => {
+  if (window.top !== window) return;
+  const tell = (kind, since) => globalThis.${TELL}(JSON.stringify({ kind, since, at: performance.timeOrigin + since, path: location.pathname }));
+  new PerformanceObserver((list) => {
+    const active = performance.getEntriesByType("navigation")[0]?.activationStart ?? 0;
+    for (const entry of list.getEntriesByName("first-contentful-paint")) tell("paint", Math.max(entry.startTime, active));
+  }).observe({ type: "paint", buffered: true });
+  addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    tell("press", event.timeStamp);
+    const from = location.pathname;
+    const look = () => {
+      if (location.pathname === from) requestAnimationFrame(look);
+      else requestAnimationFrame((time) => tell("change", time));
+    };
+    requestAnimationFrame(look);
+  }, { capture: true, once: true });
+})()`;
+/**
+* This page function finds the first link that leads to a different page of the site, and that a visitor can press. It gives
+* the middle of the link on the screen. It scrolls to a link below the first screen.
+*/
+const FIND_LINK = `async function (home) {
+  for (const link of document.querySelectorAll("a[href]")) {
+    const to = new URL(link.href, location.href);
+    if (to.origin !== location.origin || !to.pathname.startsWith(home) || to.pathname === location.pathname) continue;
+    if (link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) continue;
+    if (/\\.[a-z0-9]+$/i.test(to.pathname) && !to.pathname.endsWith(".html")) continue;
+    link.scrollIntoView({ block: "center", behavior: "instant" });
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+    const box = link.getClientRects()[0];
+    if (box === undefined) continue;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    if (top !== null && link.contains(top)) return { x, y };
+  }
+  scrollTo({ top: 0, behavior: "instant" });
+  return null;
+}`;
+/** This page function waits for a performance mark, and gives its time from the start of the page, or null after `limitMs`. */
+const WAIT_FOR_MARK = `async function (name, limitMs) {
+  const end = performance.now() + limitMs;
+  for (;;) {
+    const mark = performance.getEntriesByName(name, "mark")[0];
+    if (mark !== undefined) return mark.startTime;
+    if (performance.now() > end) return null;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}`;
+/**
+* This function measures the page in each round and gives the times. A round with a fault keeps the reason in `problems`, and
+* the next round starts. The function does not throw for a fault of a round.
+*/
+async function measureSlowPhone(input) {
+	const server = "out" in input.site ? await serve(input.site.out, input.site.base, input.site.headers, { asHost: true }) : void 0;
+	const home = new URL(server?.url ?? ("url" in input.site ? input.site.url : ""));
+	if (!home.pathname.endsWith("/")) home.pathname += "/";
+	const rounds = [];
+	try {
+		for (let index = 0; index < input.rounds; index += 1) {
+			const round = {
+				marks: {},
+				problems: []
+			};
+			rounds.push(round);
+			try {
+				const browser = await launch(input.browser, input.timeoutMs, input.callMs);
+				try {
+					await measureRound(browser.page, home, input, round);
+				} finally {
+					await browser.close();
+				}
+			} catch (error) {
+				round.problems.push(error instanceof Error ? error.message : String(error));
+			}
+			input.log?.(roundLine(input.page, index + 1, round));
+		}
+	} finally {
+		await server?.close();
+	}
+	return {
+		page: input.page,
+		rounds,
+		middle: middleRound(rounds, input.marks)
+	};
+}
+/** This function measures one round in a new browser, and writes each time in `round` when it sees it. */
+async function measureRound(page, home, input, round) {
+	const told = [];
+	/** This function gives the first event that `wanted` accepts, or undefined after the time limit. */
+	const hear = async (wanted) => {
+		const end = performance.now() + input.timeoutMs;
+		for (;;) {
+			const event = told.find(wanted);
+			if (event !== void 0 || performance.now() > end) return event;
+			await new Promise((done) => setTimeout(done, 20));
+		}
+	};
+	page.on("Runtime.bindingCalled", (params) => {
+		if (params["name"] === TELL) told.push(JSON.parse(String(params["payload"])));
+	});
+	await Promise.all([
+		page.send("Page.enable"),
+		page.send("Runtime.enable"),
+		page.send("Network.enable")
+	]);
+	await page.send("Runtime.addBinding", { name: TELL });
+	await page.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+	await page.send("Emulation.setDeviceMetricsOverride", {
+		width: SLOW_PHONE.width,
+		height: SLOW_PHONE.height,
+		deviceScaleFactor: SLOW_PHONE.scale,
+		mobile: true
+	});
+	await page.send("Network.emulateNetworkConditions", {
+		offline: false,
+		latency: SLOW_PHONE.latencyMs,
+		downloadThroughput: SLOW_PHONE.down,
+		uploadThroughput: SLOW_PHONE.up
+	});
+	await page.send("Emulation.setCPUThrottlingRate", { rate: SLOW_PHONE.cpu });
+	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
+	const navigation = await page.send("Page.navigate", { url: new URL(input.page.replace(/^\/+/, ""), home).href });
+	if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
+	await loaded;
+	const paint = await hear((event) => event.kind === "paint");
+	if (paint === void 0) round.problems.push(`no first paint in ${input.timeoutMs} ms`);
+	else round.firstPaintMs = Math.round(paint.since);
+	for (const mark of input.marks) {
+		const time = await page.call(WAIT_FOR_MARK, mark, input.timeoutMs);
+		if (time === null) round.problems.push(`no mark ${mark} in ${input.timeoutMs} ms`);
+		else round.marks[mark] = Math.round(time);
+	}
+	await new Promise((done) => setTimeout(done, input.settleMs));
+	const link = await page.call(FIND_LINK, home.pathname);
+	if (link === null) {
+		round.problems.push("the page has no link to a different page of the site that a visitor can press");
+		return;
+	}
+	const mouse = {
+		...link,
+		button: "left",
+		clickCount: 1
+	};
+	await page.send("Input.dispatchMouseEvent", {
+		...mouse,
+		type: "mousePressed"
+	});
+	await page.send("Input.dispatchMouseEvent", {
+		...mouse,
+		type: "mouseReleased"
+	});
+	const press = await hear((event) => event.kind === "press");
+	const next = press === void 0 ? void 0 : await hear((event) => event.kind !== "press" && event.at > press.at && event.path !== press.path);
+	if (press === void 0 || next === void 0) {
+		round.problems.push(`no paint of a next page in ${input.timeoutMs} ms after the press on a link`);
+		return;
+	}
+	round.pressMs = Math.round(next.at - press.at);
+	round.next = next.path;
+}
+/** This function gives a time as text, or `none`. */
+const ms = (time) => time === void 0 ? "none" : `${time} ms`;
+/** This function gives the log line of a round. */
+function roundLine(page, index, round) {
+	const marks = Object.entries(round.marks).map(([mark, time]) => ` ${mark}=${time} ms`);
+	const next = round.next === void 0 ? "" : ` to ${round.next}`;
+	return `slow phone ${page} round ${index}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
+}
+/**
+* This function gives the lines of the Markdown summary of the pass: a table with a row for each time, and each problem one
+* time. `cell` makes a text safe for a cell.
+*/
+function slowPhoneLines(result, cell) {
+	const row = (name, middle, times) => `| ${name} | ${ms(middle)} | ${times.map((time) => time ?? "none").join(", ")} |`;
+	const next = result.rounds.find((round) => round.next !== void 0)?.next;
+	const names = [...new Set(result.rounds.flatMap((round) => Object.keys(round.marks)))];
+	return [
+		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}. They do not fail the check.`,
+		"",
+		"| Time | Middle round | Each round (ms) |",
+		"| --- | ---: | --- |",
+		row("First paint", result.middle.firstPaintMs, result.rounds.map((round) => round.firstPaintMs)),
+		row(`Press to the next page${next === void 0 ? "" : ` (\`${cell(next)}\`)`}`, result.middle.pressMs, result.rounds.map((round) => round.pressMs)),
+		...names.map((name) => row(`Mark \`${cell(name)}\``, result.middle.marks[name], result.rounds.map((round) => round.marks[name]))),
+		"",
+		...[...new Set(result.rounds.flatMap((round) => round.problems))].map((problem) => `- ${cell(problem)}`),
+		...result.rounds.some((round) => round.problems.length > 0) ? [""] : []
+	];
 }
 
 /**
@@ -4943,6 +5637,8 @@ async function checkSite(options) {
 	const unknownPage = screenBudgets.find((budget) => !options.pages.includes(budget.page));
 	if (unknownPage !== void 0) throw new Error(`the first-screen budget of ${unknownPage.page} names a page that the check does not open: give it in pages`);
 	for (const budget of budgets ?? []) log(budgetLine(budget));
+	const notFound = options.out === void 0 ? void 0 : checkNotFound(options.out, options.notFound ?? "report");
+	for (const problem of notFound?.problems ?? []) log(notFound?.mode === "fail" ? `FAIL ${problem}` : `~ report only: ${problem}`);
 	if (options.headers !== void 0 && Object.keys(options.headers).length > 0 && options.out === void 0) throw new Error("headers need out: only the server of the folder sends them");
 	const server = options.out !== void 0 ? await serve(options.out, options.base ?? "/", options.headers) : void 0;
 	const views = [];
@@ -4953,7 +5649,7 @@ async function checkSite(options) {
 		homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
 		const origin = homeUrl.origin;
 		const start = async () => {
-			browser = await launch(executable, options.timeoutMs, options.callMs);
+			browser = await launch(executable, void 0, options.callMs);
 			const { page } = browser;
 			const events = watch(page, origin);
 			await Promise.all([
@@ -5048,13 +5744,30 @@ async function checkSite(options) {
 	}
 	const screens = screenBudgets.length === 0 ? void 0 : screenResults(screenBudgets, views);
 	for (const screen of screens ?? []) log(screenLine(screen));
+	const site = options.out === void 0 ? { url: homeUrl.href } : {
+		out: options.out,
+		base: options.base ?? "/",
+		headers: options.headers
+	};
+	const slowPhone = options.slowPhone === void 0 ? void 0 : await measureSlowPhone({
+		...options.slowPhone,
+		browser: executable,
+		site,
+		page: options.pages[0] ?? "/",
+		settleMs: options.settleMs,
+		timeoutMs: options.timeoutMs,
+		callMs: options.callMs,
+		log
+	});
 	const result = {
-		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok),
+		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
 		url: homeUrl.href,
 		browser: executable,
 		views,
 		...budgets === void 0 ? {} : { budgets },
-		...screens === void 0 ? {} : { screens }
+		...screens === void 0 ? {} : { screens },
+		...notFound === void 0 ? {} : { notFound },
+		...slowPhone === void 0 ? {} : { slowPhone }
 	};
 	if (options.shots) {
 		writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -5071,7 +5784,8 @@ function viewLine(view) {
 	const notes = [
 		...reportedOnly(view).map(bareErrorProblem),
 		...wideReportedOnly(view).map(wideFontProblem),
-		...textReportedOnly(view)
+		...textReportedOnly(view),
+		...labelsReportedOnly(view)
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
@@ -5086,6 +5800,10 @@ function wideReportedOnly(view) {
 /** The problems of the text probe of a view that are not problems of the view: the mode is report. */
 function textReportedOnly(view) {
 	return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the label probe of a view that are not problems of the view: the mode is report. */
+function labelsReportedOnly(view) {
+	return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /**
 * This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
@@ -5243,6 +5961,20 @@ async function checkView(page, events, input) {
 				if (textMode === "fail") view.problems.push(...found);
 			}
 		}
+		const labelMode = options.labels ?? "report";
+		if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = (await page.evaluate(labelsExpression(options.labelsAccept))).map(labelProblem);
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the label probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.labels = found;
+				if (labelMode === "fail") view.problems.push(...found);
+			}
+		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
@@ -5277,7 +6009,7 @@ async function checkView(page, events, input) {
 			view.bareErrors = bare;
 			if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
 		}
-		const wideMode = options.wideFont ?? "report";
+		const wideMode = options.wideFont ?? "fail";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
 			await page.evaluate(WIDE_FONT);
 			const wide = widthProblems(await page.evaluate(MEASURE), width);
@@ -5326,9 +6058,15 @@ function summary(result) {
 	const reported = result.views.filter((view) => reportedOnly(view).length > 0);
 	if (reported.length > 0) lines.push(`${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`, "", ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
-	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because its mode is report (the field sitePages.wideFont of package.json, or --wide-font).`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
+	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
+		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
+	}
 	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
 		const problems = screen.problems.length > 0 ? `<br>${screen.problems.map(cell).join("<br>")}` : "";
 		return `| \`${cell(screen.page)}\`${screen.exact ? " (exact)" : ""} | ${SCREEN_KINDS.map((kind) => screenCell(screen, kind)).join(" | ")} | ${screen.ok ? "pass" : "**fail**"}${problems} |`;
@@ -5339,6 +6077,7 @@ function summary(result) {
 		const problems = budget.problems.length > 0 ? `<br>${budget.problems.map(cell).join("<br>")}` : "";
 		return `| \`${cell(budget.pattern)}\` | ${file} | ${largest === void 0 ? "" : kilobytes(largest.gzip)} | ${kilobytes(budget.limit)} | ${budget.ok ? "pass" : "**fail**"}${problems} |`;
 	}), "");
+	if (result.slowPhone !== void 0) lines.push(...slowPhoneLines(result.slowPhone, cell));
 	return lines.join("\n");
 }
 const CHECK_HELP = `Usage: site-pages check (--out <dir> | --url <url>) [options]
@@ -5398,11 +6137,20 @@ Options:
   --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
-                       folder, else report.
+                       folder, else fail.
   --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
                        fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
+                       view. report: the check reports it only. off: no such probe. Default: the
+                       field sitePages.labels of the package.json in the working folder, else
+                       report. The field sitePages.labelsAccept gives the accepted controls, each
+                       with a selector and a reason.
+  --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
+                       fails the check. report: the check reports it only. off: no such read.
+                       Default: the field sitePages.notFound of the package.json in the working
+                       folder, else report.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -5413,6 +6161,14 @@ Options:
                        each gain. Give the option one time for each page. The field
                        sitePages.screenBudget of the package.json in the working folder gives
                        budgets too. --screen-budget replaces the budget of the same page.
+  --slow-phone <rounds>
+                       Also measures the first page on a phone with a slow network and a slow CPU
+                       (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
+                       the time from a press on a link to the next page. The rounds are an odd
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       Default: the field sitePages.slowPhone of the package.json in the working
+                       folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
+                       are names of performance marks of the page.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
@@ -5454,10 +6210,13 @@ async function runCheckCli(argv, io) {
 				"bare-errors": { type: "string" },
 				"wide-font": { type: "string" },
 				"text-layout": { type: "string" },
+				labels: { type: "string" },
+				"not-found": { type: "string" },
 				"screen-budget": {
 					type: "string",
 					multiple: true
 				},
+				"slow-phone": { type: "string" },
 				help: { type: "boolean" }
 			}
 		}));
@@ -5571,6 +6330,14 @@ async function runCheckCli(argv, io) {
 	const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
 	if (textLayout instanceof Error) return usage(textLayout.message);
 	if (!TEXT_LAYOUT_MODES.includes(textLayout)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+	const labels = text("labels") ?? readLabelMode(io.cwd);
+	if (labels instanceof Error) return usage(labels.message);
+	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
+	const labelsAccept = readAcceptedLabels(io.cwd);
+	if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+	const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
+	if (notFound instanceof Error) return usage(notFound.message);
+	if (!NOT_FOUND_MODES.includes(notFound)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
 	const configuredScreens = readScreenBudgets(io.cwd);
 	if (configuredScreens instanceof Error) return usage(configuredScreens.message);
 	const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
@@ -5584,6 +6351,14 @@ async function runCheckCli(argv, io) {
 	}
 	const unknownScreen = [...screenBudgets.keys()].find((entry) => !pages.includes(entry));
 	if (unknownScreen !== void 0) return usage(`the first-screen budget of ${unknownScreen} names a page that is not in --pages`);
+	const configuredSlow = readSlowPhone(io.cwd);
+	if (configuredSlow instanceof Error) return usage(configuredSlow.message);
+	const givenRounds = text("slow-phone");
+	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : slowPhoneOptions({
+		...configuredSlow,
+		rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds
+	}, "--slow-phone");
+	if (slowPhone instanceof Error) return usage(slowPhone.message);
 	const shots = text("shots");
 	const result = await checkSite({
 		out: out === void 0 ? void 0 : at(out),
@@ -5605,13 +6380,17 @@ async function runCheckCli(argv, io) {
 		bareErrors,
 		wideFont,
 		textLayout,
+		labels,
+		labelsAccept,
+		notFound,
 		screenBudgets: [...screenBudgets.values()],
+		slowPhone,
 		log: (line) => io.stdout(`${line}\n`)
 	});
 	const failed = result.views.filter((view) => !view.ok).length;
 	const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
 	const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "");
+	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
 	io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];
 	if (step) appendFileSync(step, summary(result));
@@ -5714,6 +6493,7 @@ function scheduleGapDays(workflow) {
 * The gate also fails on a run behind the engines on npm, or behind a package of the repository at the build commit.
 *
 * Old data before the start of its limit gives a warning, and the gate fails on it from that start.
+* A page can hold a slow run in flight past the age limit while its jobs end, up to a cap. The gate reads the jobs from GitHub.
 * A study has an age limit and a scheduled workflow, or it says why it needs no limit. A page with a longer limit names the reason and the workflow.
 * This file imports only Node.js, the folder `data` and `schedule.ts`, so `reusable-pages.yml` starts it with no npm release of the package.
 */
@@ -5733,7 +6513,12 @@ const LAST_LIMIT_START = "2026-12-07T00:00:00Z";
 const VERSION_GRACE_DAYS = 3;
 /** The start of the version rule for an engine of the same repository. Before it, a break of that rule is a warning. */
 const WORKSPACE_RULE_START = "2026-11-30T00:00:00Z";
+/** The longest hold of a run in flight, in hours past the age limit of its page. With the default limit of 3 days, a hold ends at most 96 hours after the start of the run. */
+const MAX_HOLD_HOURS = 24;
+/** The largest gap with no end of a job, in hours, that a hold can permit. */
+const MAX_STALL_HOURS = 24;
 const DAY_MS = 864e5;
+const HOUR_MS = 36e5;
 /** The form of a full commit. */
 const FULL_COMMIT = /^[0-9a-f]{40}$/;
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
@@ -5785,6 +6570,24 @@ function noLimitFaults(raw, at) {
 	if (!said(statements["today"])) faults.push(`${at}: the field noLimit does not say why the page claims nothing about today.`);
 	return faults;
 }
+/** This function gives the faults of the hold of a run in flight. The hold starts at the age limit of the page, `days` after the start of the run. */
+function holdFaults(raw, flight, days, at) {
+	const hold = record(raw);
+	if (hold === null) return [`${at}: the hold is not an object.`];
+	const faults = [];
+	const run = record(flight);
+	if (run === null) faults.push(`${at}: a hold needs a run in flight.`);
+	const until = hold["until"];
+	const end = typeof until === "string" ? Date.parse(until) : NaN;
+	if (!Number.isFinite(end)) faults.push(`${at}: the hold has no end time.`);
+	const limit = (run !== null && typeof run["date"] === "string" ? Date.parse(run["date"]) : NaN) + days * DAY_MS;
+	if (Number.isFinite(end) && Number.isFinite(limit) && end <= limit) faults.push(`${at}: the hold ends before the age limit of the run in flight, so it holds nothing.`);
+	if (Number.isFinite(end) && Number.isFinite(limit) && end - limit > 24 * HOUR_MS) faults.push(`${at}: the hold ends more than ${24} hours past the age limit of the run in flight.`);
+	const stall = hold["stallHours"];
+	if (typeof stall !== "number" || !Number.isFinite(stall) || stall <= 0 || stall > 24) faults.push(`${at}: the hold needs a count of stall hours above 0 and at most ${24}.`);
+	if (typeof hold["reason"] !== "string" || hold["reason"].trim() === "") faults.push(`${at}: the hold has no reason.`);
+	return faults;
+}
 /** This function gives the faults of the fields of a page that change the age rule. */
 function ageRuleFaults(page, at) {
 	const faults = [];
@@ -5798,6 +6601,10 @@ function ageRuleFaults(page, at) {
 	if (study === true && page["inFlight"] !== void 0) faults.push(`${at}: a study has no run in flight.`);
 	if (limit !== void 0) faults.push(...limitFaults(limit, at, study === true));
 	if (noLimit !== void 0) faults.push(...noLimitFaults(noLimit, at));
+	if (page["hold"] !== void 0) {
+		const own = record(limit)?.["days"];
+		faults.push(...holdFaults(page["hold"], page["inFlight"], typeof own === "number" ? own : 3, at));
+	}
 	return faults;
 }
 /**
@@ -5895,6 +6702,18 @@ function ownBreaks(run, workspace, maxMinorsBehind, graceDays, startsAt) {
 	return breaks;
 }
 /**
+* This function gives the reason that a hold ends at a time, or undefined while the hold keeps the run in flight.
+* A run with no progress that the gate can read does not keep its hold.
+*/
+function holdEnd(hold, flight, progress, now) {
+	if (now > Date.parse(hold.until)) return `the hold ended at ${hold.until}`;
+	if (progress === void 0) return "the gate has no read of the progress of the run";
+	if (typeof progress === "string") return `the gate cannot read the progress of the run: ${progress}`;
+	if (progress.status === "completed" && progress.conclusion !== "success") return `the run ended with the result ${progress.conclusion ?? "unknown"}`;
+	const last = progress.lastJobEnd ?? flight.date;
+	if ((now - Date.parse(last)) / HOUR_MS > hold.stallHours) return `no job of the run ended in the last ${hold.stallHours} hours${progress.lastJobEnd === null ? "" : `, and the last job ended at ${last}`}`;
+}
+/**
 * This function applies the rules of the gate to the stamps.
 *
 * - The data of each page is at most `maxAgeDays` old, or a run on newer engines is in flight.
@@ -5908,6 +6727,8 @@ function ownBreaks(run, workspace, maxMinorsBehind, graceDays, startsAt) {
 * - A study with a limit in force names the commit of each run. A study with no limit has no age rule.
 * - A limit with `startsAt` applies the age rule and the commit rule from that time. Before it, each break is a warning.
 *   The age is always the time of the check minus the date of the data. The schedule rule applies at once.
+* - A limit with `startsAt` applies the age rule and the commit rule from that time. The schedule rule applies at once.
+* - A hold keeps a slow run in flight past the age limit, to the end of the hold. A job of the run must end in each `stallHours`.
 */
 function checkFreshness(stamps, options) {
 	const { times, maxAgeDays: defaultAge = 3, maxMinorsBehind = 1, schedules = {}, workspace = {} } = options;
@@ -5932,8 +6753,10 @@ function checkFreshness(stamps, options) {
 			else if (gap > maxAgeDays) faults.push(`${stamp.page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
 		}
 		const flight = stamp.inFlight;
-		const flying = flight !== void 0 && ageInDays(flight.date, now) <= maxAgeDays;
-		if (flight !== void 0 && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days.`);
+		const young = flight !== void 0 && ageInDays(flight.date, now) <= maxAgeDays;
+		const ended = flight === void 0 || stamp.hold === void 0 || young ? void 0 : holdEnd(stamp.hold, flight, options.progress?.[flight.id], now);
+		const flying = young || flight !== void 0 && stamp.hold !== void 0 && ended === void 0;
+		if (flight !== void 0 && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days${ended === void 0 ? "" : `, and its hold ends: ${ended}`}.`);
 		for (const run of stamp.runs) {
 			const age = ageInDays(run.date, now);
 			if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) atStart(`${stamp.page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`);
@@ -5967,7 +6790,8 @@ function checkFreshness(stamps, options) {
 * This function gives one failing case for each page, from the stamps of the site itself. The case is the first time at
 * which the gate fails on the page. That time is one day after the limit of a run or of the run in flight. When the data is
 * old at the start of the limit, the time is that start. The age always counts from the date of the data. For a version
-* break of an engine of the same repository, the time is the end of its grace.
+* break of an engine of the same repository, the time is the end of its grace. With a hold, it is one hour after the end
+* of the hold at the latest.
 *
 * A study with no limit must fail before the date of its run. Stamps that pass and give a case with no fault tell that the
 * gate does not examine that page.
@@ -5983,7 +6807,12 @@ function failingCases(stamps, options) {
 		const from = Math.max(Date.parse(options.now), Date.parse(stamp.limit?.startsAt ?? options.now));
 		const newest = newestRun(stamp);
 		const graces = stamp.study === true || newest === void 0 ? [] : ownBreaks(newest, options.workspace ?? {}, options.maxMinorsBehind ?? 1, options.versionGraceDays ?? 3, options.workspaceStartsAt ?? "2026-11-30T00:00:00Z").map((one) => one.failsAt);
-		const later = [...dates.map((date) => date + (days + 1) * DAY_MS), ...graces].filter((time) => time > from).sort((a, b) => a - b);
+		const held = stamp.hold === void 0 ? [] : [Date.parse(stamp.hold.until) + HOUR_MS];
+		const later = [
+			...dates.map((date) => date + (days + 1) * DAY_MS),
+			...graces,
+			...held
+		].filter((time) => time > from).sort((a, b) => a - b);
 		const candidates = stamp.study === true && stamp.limit === void 0 ? [Math.min(...dates) - DAY_MS] : [from, ...later];
 		let at = "";
 		for (const time of candidates) {
@@ -6027,6 +6856,26 @@ function readSchedule(path) {
 	} catch (error) {
 		return `the file cannot be read: ${error instanceof Error ? error.message : String(error)}`;
 	}
+}
+/** The form of the link of a GitHub Actions run. */
+const ACTIONS_RUN = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/?$/;
+/** This function reads the progress of a run in flight from GitHub. It gives a text when the link is not of a run, or when GitHub does not answer. */
+async function readProgress(run, token, fetcher) {
+	const match = ACTIONS_RUN.exec(run.url);
+	if (match === null) return `the link ${run.url} is not a GitHub Actions run`;
+	const [, owner = "", repo = "", runId = ""] = match;
+	const read = await githubRunProgress({
+		owner,
+		repo,
+		runId,
+		token,
+		...fetcher === void 0 ? {} : { fetch: fetcher }
+	});
+	return read.available ? {
+		status: read.status,
+		conclusion: read.conclusion,
+		lastJobEnd: read.lastJobEnd
+	} : read.reason;
 }
 /** This function is the command `site-pages freshness`. The `fetch` option is for a test. */
 async function runFreshnessCli(argv, io, fetcher) {
@@ -6074,11 +6923,19 @@ async function runFreshnessCli(argv, io, fetcher) {
 		packages: [...new Set(engines)],
 		...fetcher === void 0 ? {} : { fetch: fetcher }
 	});
+	const progress = {};
+	for (const page of parsed.stamps.pages) {
+		if (page.hold === void 0 || page.inFlight === void 0) continue;
+		const read = await readProgress(page.inFlight, io.env["GITHUB_TOKEN"], fetcher);
+		progress[page.inFlight.id] = read;
+		io.stdout(`Hold of the run ${page.inFlight.id} to ${page.hold.until}: ${typeof read === "string" ? `not read, ${read}` : `${read.status}, the last job ended at ${read.lastJobEnd ?? "no time"}`}.\n`);
+	}
 	const options = {
 		now: values.now ?? (/* @__PURE__ */ new Date()).toISOString(),
 		times: npm.times,
 		schedules,
-		workspace
+		workspace,
+		progress
 	};
 	const result = checkFreshness(parsed.stamps, options);
 	for (const problem of [...npm.problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
@@ -6330,7 +7187,7 @@ async function crawlSite(options) {
 	let sitemap = [];
 	let left = [];
 	try {
-		browser = await launch(executable, options.timeoutMs);
+		browser = await launch(executable);
 		const { page } = browser;
 		await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
 		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar);

@@ -11,6 +11,7 @@ type Advisory: .#Advisory
 type AllowedHit: .#AllowedHit
 type AuditSource: .#AuditSource
 type Break: .#Break
+type BumpTarget: .#BumpTarget
 CONSOLE_LAST_DAY: .#CONSOLE_LAST_DAY
 type CheckOptions: .#CheckOptions
 type CheckResult: .#CheckResult
@@ -49,10 +50,14 @@ type KeyLines: .#KeyLines
 type KnownPackage: .#KnownPackage
 LICENSE_TEXTS: .#LICENSE_TEXTS
 type LinePlace: .#LinePlace
+type LockPlan: .#LockPlan
 MAP_RULE: .#MAP_RULE
 MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
 MAX_NOTES: .#MAX_NOTES
 type Manifest: .#Manifest
+type ManifestAnswer: .#ManifestAnswer
+type ManifestLookup: .#ManifestLookup
+type ManifestOf: .#ManifestOf
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
@@ -82,6 +87,7 @@ PRIVATE_PATTERNS_VARIABLE: .#PRIVATE_PATTERNS_VARIABLE
 PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
 type PackageInfo: .#PackageInfo
 type PagesCall: .#PagesCall
+type ParentManifest: .#ParentManifest
 type ParsedConcurrency: .#ParsedConcurrency
 type ParsedJob: .#ParsedJob
 type ParsedStep: .#ParsedStep
@@ -120,12 +126,14 @@ SECURITY_SCAN_INPUTS: .#SECURITY_SCAN_INPUTS
 SECURITY_TIMEOUT_MINUTES: .#SECURITY_TIMEOUT_MINUTES
 SERVICE_PACKAGE: .#SERVICE_PACKAGE
 SHARED_ACTIONS: .#SHARED_ACTIONS
+SHARED_BUMPS: .#SHARED_BUMPS
 SHARED_CI: .#SHARED_CI
 SHARED_WORKFLOWS: .#SHARED_WORKFLOWS
 SHIPPED_FIELDS: .#SHIPPED_FIELDS
 STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
+type SharedBump: .#SharedBump
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
@@ -206,6 +214,7 @@ inFolder: .#inFolder
 installHook: .#installHook
 invalidPatternBreaks: .#invalidPatternBreaks
 isAllowedHit: .#isAllowedHit
+isBadVersion: .#isBadVersion
 isCliFile: .#isCliFile
 isCommonUse: .#isCommonUse
 isConsoleSource: .#isConsoleSource
@@ -249,6 +258,7 @@ noLocalPaths: .#noLocalPaths
 noRawLoop: .#noRawLoop
 npmDrift: .#npmDrift
 npmLookup: .#npmLookup
+npmManifests: .#npmManifests
 npmNames: .#npmNames
 npmPackagesOf: .#npmPackagesOf
 npmUrl: .#npmUrl
@@ -257,12 +267,14 @@ otelRegistrations: .#otelRegistrations
 ownerOf: .#ownerOf
 ownersOf: .#ownersOf
 packNoBuildinfo: .#packNoBuildinfo
+packSourceMaps: .#packSourceMaps
 packageFolders: .#packageFolders
 packageKey: .#packageKey
 packageTested: .#packageTested
 pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
+parentsToRead: .#parentsToRead
 parseAdvisory: .#parseAdvisory
 parseCatFileBatch: .#parseCatFileBatch
 parseConfig: .#parseConfig
@@ -278,6 +290,8 @@ pathsOf: .#pathsOf
 pinWorkflow: .#pinWorkflow
 pinnedGitDeps: .#pinnedGitDeps
 pipeFails: .#pipeFails
+planNpmLock: .#planNpmLock
+planPnpmLock: .#planPnpmLock
 playwrightInstall: .#playwrightInstall
 pnpmInstall: .#pnpmInstall
 pnpmYamlParses: .#pnpmYamlParses
@@ -327,6 +341,7 @@ runnerPeak: .#runnerPeak
 runsAtOnce: .#runsAtOnce
 scheduleMinute: .#scheduleMinute
 scriptsOf: .#scriptsOf
+securityBumpsRule: .#securityBumpsRule
 securityCallers: .#securityCallers
 securityGate: .#securityGate
 securityOneJob: .#securityOneJob
@@ -526,6 +541,14 @@ interface Break {
   readonly message: string;
   readonly fix?: string;
   readonly edits?: readonly Edit[];
+}
+
+### .#BumpTarget
+interface BumpTarget {
+  readonly version: string;
+  readonly integrity: string;
+  readonly engines: Readonly<Record<string, string>>;
+  readonly dependencies: Readonly<Record<string, string>>;
 }
 
 ### .#CONSOLE_LAST_DAY
@@ -737,6 +760,19 @@ interface LinePlace {
   readonly path?: string;
 }
 
+### .#LockPlan
+type LockPlan = {
+  readonly kind: "none";
+} | {
+  readonly kind: "bump";
+  readonly versions: readonly string[];
+  readonly text: string;
+} | {
+  readonly kind: "override";
+  readonly versions: readonly string[];
+  readonly reasons: readonly string[];
+};
+
 ### .#MAP_RULE
 export declare const MAP_RULE: string;
 
@@ -748,6 +784,22 @@ export declare const MAX_NOTES: number;
 
 ### .#Manifest
 type Manifest = Readonly<Record<string, unknown>>;
+
+### .#ManifestAnswer
+type ManifestAnswer = {
+  readonly manifest: ParentManifest;
+} | {
+  readonly error: string;
+};
+
+### .#ManifestLookup
+type ManifestLookup = (packages: readonly {
+  readonly name: string;
+  readonly version: string;
+}[], registry: string) => ReadonlyMap<string, ManifestAnswer>;
+
+### .#ManifestOf
+type ManifestOf = (name: string, version: string) => ParentManifest | undefined;
 
 ### .#Minor
 type Minor = readonly [major: number, minor: number];
@@ -880,6 +932,9 @@ interface PagesCall {
   readonly line: number;
   readonly deploys: boolean;
 }
+
+### .#ParentManifest
+type ParentManifest = Readonly<Partial<Record<"dependencies" | "optionalDependencies" | "peerDependencies", Readonly<Record<string, string>>>>>;
 
 ### .#ParsedConcurrency
 interface ParsedConcurrency {
@@ -1138,6 +1193,9 @@ export declare const SERVICE_PACKAGE = "@mark1russell7/service";
 ### .#SHARED_ACTIONS
 export declare const SHARED_ACTIONS: readonly string[];
 
+### .#SHARED_BUMPS
+export declare const SHARED_BUMPS: readonly SharedBump[];
+
 ### .#SHARED_CI
 export declare const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
 
@@ -1157,6 +1215,15 @@ export declare const SUMMARY_GATES: readonly string[];
 interface SecurityCaller {
   readonly line: number;
   readonly id: string;
+}
+
+### .#SharedBump
+interface SharedBump {
+  readonly name: string;
+  readonly from: string;
+  readonly fixed: string;
+  readonly target: BumpTarget;
+  readonly advisories: readonly string[];
 }
 
 ### .#SummaryJob
@@ -1463,6 +1530,9 @@ export declare function invalidPatternBreaks(patterns: readonly PrivatePattern[]
 ### .#isAllowedHit
 export declare function isAllowedHit(allow: readonly AllowedHit[], repo: string, path: string, id: string): boolean;
 
+### .#isBadVersion
+export declare const isBadVersion: (bump: Pick<SharedBump, "from" | "fixed">, version: string) => boolean;
+
 ### .#isCliFile
 export declare function isCliFile(file: string, text: string): boolean;
 
@@ -1592,6 +1662,9 @@ export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<stri
 ### .#npmLookup
 export declare const npmLookup: RegistryLookup;
 
+### .#npmManifests
+export declare const npmManifests: ManifestLookup;
+
 ### .#npmNames
 export declare function npmNames(homes?: readonly Home[]): readonly string[];
 
@@ -1619,6 +1692,9 @@ export declare function ownersOf(value: string | undefined): string[];
 ### .#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
 
+### .#packSourceMaps
+export declare const packSourceMaps: Rule;
+
 ### .#packageFolders
 declare function packageFolders(root: string, globs?: readonly string[] | undefined): string[];
 
@@ -1636,6 +1712,12 @@ export declare function pagesCalls(text: string, workflows?: readonly string[]):
 
 ### .#pagesSite
 export declare const pagesSite: Rule;
+
+### .#parentsToRead
+export declare function parentsToRead(text: string, bump: SharedBump): readonly {
+  readonly name: string;
+  readonly version: string;
+}[];
 
 ### .#parseAdvisory
 export declare function parseAdvisory(entry: string): Advisory | undefined;
@@ -1684,6 +1766,12 @@ export declare const pinnedGitDeps: Rule;
 
 ### .#pipeFails
 export declare const pipeFails: Rule;
+
+### .#planNpmLock
+export declare function planNpmLock(text: string, bump: SharedBump): LockPlan;
+
+### .#planPnpmLock
+export declare function planPnpmLock(text: string, bump: SharedBump, manifestOf: ManifestOf): LockPlan;
 
 ### .#playwrightInstall
 export declare const playwrightInstall: Rule;
@@ -1831,6 +1919,9 @@ export declare function scheduleMinute(repository: string, file: string): number
 
 ### .#scriptsOf
 export declare function scriptsOf(scripts: Readonly<Record<string, unknown>>, name: string, seen?: Set<string>): string[];
+
+### .#securityBumpsRule
+export declare function securityBumpsRule(lookup?: ManifestLookup, bumps?: readonly SharedBump[]): Rule;
 
 ### .#securityCallers
 export declare function securityCallers(text: string): SecurityCaller[];

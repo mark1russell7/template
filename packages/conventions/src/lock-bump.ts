@@ -1,3 +1,4 @@
+/// <reference path="./semver.d.ts" />
 /**
  * The plan of a security update of a lockfile. The lockfile itself takes the target version of a transitive package,
  * when each range that asks for the package admits the target. An override of the package manager has no end, so it is
@@ -137,6 +138,22 @@ function pnpmReasons(document: Fields, bump: SharedBump, bad: ReadonlySet<string
 /** This function gives the value of the scalar of a line of YAML, with no quotes. */
 const scalar = (text: string): string => text.trim().replace(/^(['"])(.*)\1$/, "$2");
 
+/** This function gives a line of YAML with no empty map `{}` at its end. */
+const withoutEmptyMap = (line: string): string => (line.endsWith("{}") ? line.slice(0, -2).trimEnd() : line);
+
+/**
+ * This function gives the indent, the key and the value of a line `key: value` of YAML. It gives undefined for a comment and for a
+ * line with no key. It reads the line one time from left to right, so a long line of a lockfile does not make it slow.
+ */
+function entryOf(line: string): { readonly indent: number; readonly key: string; readonly value: string } | undefined {
+  let indent = 0;
+  while (line[indent] === " ") indent++;
+  if (/^[\s#]?$/.test(line.charAt(indent))) return undefined;
+  const space = line.indexOf(": ", indent + 1);
+  if (space >= 0) return { indent, key: line.slice(indent, space), value: line.slice(space + 2) };
+  return line.endsWith(":") && line.length > indent + 1 ? { indent, key: line.slice(indent, -1), value: "" } : undefined;
+}
+
 /** This function writes the target in the lines of `pnpm-lock.yaml`. Each other line stays as it is. */
 function pnpmText(text: string, bump: SharedBump, bad: ReadonlySet<string>, eol: string): string {
   const { name, target } = bump;
@@ -156,20 +173,20 @@ function pnpmText(text: string, bump: SharedBump, bad: ReadonlySet<string>, eol:
       const present = (at: string): boolean => {
         const start = lines.indexOf(`${at}:`);
         if (start < 0) return false;
-        for (let index = start + 1; index < lines.length && !/^\S/.test(lines[index] ?? ""); index++) if ((lines[index] ?? "").replace(/\s*\{\}$/, "") === targetKey) return true;
+        for (let index = start + 1; index < lines.length && !/^\S/.test(lines[index] ?? ""); index++) if (withoutEmptyMap(lines[index] ?? "") === targetKey) return true;
         return false;
       };
       for (const at of ["packages", "snapshots"]) if (present(at)) written.add(at);
       for (let index = 0; index < lines.length; index++) {
         const line = lines[index] ?? "";
-        const match = /^( *)([^\s#].*?):(?: (.*))?$/.exec(line);
-        if (match === null) {
+        const entry = entryOf(line);
+        if (entry === undefined) {
           out.push(line);
           continue;
         }
-        const depth = (match[1] ?? "").length / 2;
-        const key = scalar(match[2] ?? "");
-        const value = scalar(match[3] ?? "");
+        const depth = entry.indent / 2;
+        const key = scalar(entry.key);
+        const value = scalar(entry.value);
         keys.length = depth;
         keys[depth] = key;
         section = keys[0] ?? "";
@@ -182,7 +199,7 @@ function pnpmText(text: string, bump: SharedBump, bad: ReadonlySet<string>, eol:
             index = (lines[end] ?? "") === "" ? end : end - 1;
           } else {
             written.add(section);
-            out.push(...(section === "packages" ? block : [line.replace(match[2] ?? "", targetKey.trim().slice(0, -1)), ...lines.slice(index + 1, end)]));
+            out.push(...(section === "packages" ? block : [line.replace(entry.key, targetKey.trim().slice(0, -1)), ...lines.slice(index + 1, end)]));
             index = end - 1;
           }
           continue;
@@ -271,7 +288,7 @@ export function planNpmLock(text: string, bump: SharedBump): LockPlan {
   }
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const indent = /^\{\r?\n([ \t]+)/.exec(text)?.[1] ?? "";
-  const end = /\s*$/.exec(text)?.[0] ?? "";
+  const end = text.slice(text.trimEnd().length);
   const write = (value: unknown): string => JSON.stringify(value, null, indent).replaceAll("\n", eol) + end;
   if (write(lock) !== text) reasons.push("the lockfile does not have the form that npm writes");
   if (reasons.length > 0) return { kind: "override", versions, reasons: [...new Set(reasons)] };
