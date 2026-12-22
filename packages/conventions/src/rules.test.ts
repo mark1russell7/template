@@ -1,6 +1,6 @@
 // Each rule on fixture repositories: a case that passes and a case that breaks.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
@@ -29,7 +29,23 @@ function fixture(files: Record<string, unknown>): string {
   return root;
 }
 
-const { commitAll, git, stageAll } = repos;
+const { commitAll, git } = repos;
+
+/**
+ * This function puts each file of `root` in the index. These cases read only the names of `git ls-files`, so the
+ * repositories with the same names and the same `.gitignore` share one index, with one start of git.
+ */
+function stageAll(root: string): void {
+  if (existsSync(join(root, ".git"))) return repos.stageAll(root);
+  const names = readdirSync(root, { recursive: true, encoding: "utf8" }).sort();
+  const ignores = names.filter((name) => basename(name) === ".gitignore").map((name) => readFileSync(join(root, name), "utf8"));
+  const index = repos.shared(JSON.stringify(["index", names, ignores]), () => {
+    const built = repos.copy(root);
+    repos.stageAll(built);
+    return built;
+  });
+  cpSync(join(index, ".git"), join(root, ".git"), { recursive: true });
+}
 
 /** This function starts one rule on `root`, and gives its result. */
 function rule(root: string, id: string, options: Omit<CheckOptions, "root" | "only"> = {}): RuleResult {
@@ -1653,12 +1669,11 @@ describe("unreleased-change", () => {
   }
   /** This function writes each file and commits the change. */
   function change(root: string, files: Record<string, unknown>, message = "change"): void {
-    for (const [file, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
-    }
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", message);
+    // A change of files that exist needs no git add: one start of git in place of two
+    const known = Object.keys(files).length > 0 && Object.keys(files).every((file) => existsSync(join(root, file)));
+    repos.write(root, files);
+    if (!known) git(root, "add", "-A");
+    git(root, "commit", "-q", known ? "-am" : "-m", message);
   }
   /** This function starts the rule with a fake registry. */
   const check = (root: string, answers: Record<string, Fake>, options: Omit<CheckOptions, "root" | "only" | "rules"> = { base: "base" }): RuleResult =>

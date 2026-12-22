@@ -114,9 +114,11 @@ function repository(): { root: string; base: string } {
 
 /** This function makes a commit of `files` with `message`, and gives its sha. */
 function commit(root: string, files: Record<string, string>, message: string): string {
+  // A change of files that exist needs no git add: one start of git in place of two
+  const known = Object.keys(files).every((file) => existsSync(join(root, file)));
   write(root, files);
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", message);
+  if (!known) git(root, "add", "-A");
+  git(root, "commit", "-q", known ? "-am" : "-m", message);
   return repos.commitOf(root);
 }
 

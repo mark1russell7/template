@@ -13,9 +13,14 @@ afterAll(() => repos.remove());
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = repos.folder();
-  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
-  repos.stageAll(root);
+  const all = { "package.json": '{ "name": "one" }\n', ...files };
+  // The rule reads only the names from git, so the repositories with the same names share one index
+  const root = repos.shared(JSON.stringify(Object.keys(all).sort()), () => {
+    const built = repos.fixture(all);
+    repos.stageAll(built);
+    return built;
+  });
+  repos.write(root, all);
   return root;
 }
 
@@ -141,61 +146,78 @@ const LOCAL_RELEASE = [
 const CI = (asks: readonly string[]): string =>
   ["on:", "  workflow_call:", "  pull_request:", "jobs:", "  checks:", "    runs-on: ubuntu-latest", "    permissions:", ...asks.map((ask) => `      ${ask}`), "    steps:", "      - run: echo", ""].join("\n");
 
+/** This function gives a caller text with the call of the file `path`. */
+const CALLS = (text: string, path: string): string => text.replaceAll("ci.yml", path);
+const GRANTS_ACTIONS = LOCAL_RELEASE.replace("      contents: read\n", "      contents: read\n      actions: read\n");
+const NO_PERMISSIONS = LOCAL_RELEASE.replace("    permissions:\n      contents: read\n", "");
+const TOP_PERMISSIONS = NO_PERMISSIONS.replace("jobs:", "permissions:\n  contents: read\njobs:");
+const TWO_JOBS = [
+  "on: push",
+  "jobs:",
+  "  first:",
+  "    permissions:",
+  "      contents: read",
+  "    uses: ./.github/workflows/ci.yml",
+  "  second:",
+  "    permissions:",
+  "      contents: read",
+  "    uses: ./.github/workflows/ci.yml",
+  "",
+].join("\n");
+
 describe("call-permissions: a call of a workflow file of the same repository", () => {
-  it("flips: a called job that asks for actions: read breaks, and a caller that grants it passes", () => {
-    const broken = repository({ ".github/workflows/release.yml": LOCAL_RELEASE, ".github/workflows/ci.yml": CI(["contents: read", "actions: read"]) });
-    const fetch = fakeFetch({});
-    const result = check(broken, fetch);
+  /** The callers and the called files of one repository. Each case reads the breaks of its own file, so one check serves the cases. */
+  const LOCAL_CASES = {
+    "broken.yml": CALLS(LOCAL_RELEASE, "ci-actions.yml"),
+    "fixed.yml": CALLS(GRANTS_ACTIONS, "ci-actions.yml"),
+    "top-write.yml": CALLS(TOP_PERMISSIONS, "ci-write.yml"),
+    "top-read.yml": CALLS(TOP_PERMISSIONS, "ci-read.yml"),
+    "none.yml": CALLS(NO_PERMISSIONS, "ci-actions.yml"),
+    "two.yml": CALLS(TWO_JOBS, "ci-actions.yml"),
+    "nested.yml": CALLS(LOCAL_RELEASE, "outer.yml"),
+    "missing.yml": CALLS(LOCAL_RELEASE, "gone.yml"),
+    "ci-actions.yml": CI(["contents: read", "actions: read"]),
+    "ci-write.yml": CI(["contents: write"]),
+    "ci-read.yml": CI(["contents: read"]),
+    "outer.yml": ["on: workflow_call", "jobs:", "  inner:", "    uses: ./.github/workflows/inner.yml", ""].join("\n"),
+    "inner.yml": CI(["id-token: write"]),
+  };
+  const fetch = fakeFetch({});
+  let result: RuleResult | undefined;
+  /** This function gives the breaks of one file of the repository of the cases. */
+  function breaksOf(file: keyof typeof LOCAL_CASES): RuleResult["breaks"] {
+    result ??= check(repository(Object.fromEntries(Object.entries(LOCAL_CASES).map(([name, text]) => [`.github/workflows/${name}`, text]))), fetch);
     expect(result.status).toBe("break");
-    expect(result.breaks.map((item) => [item.file, item.line])).toEqual([[".github/workflows/release.yml", 7]]);
-    expect(result.breaks[0]?.message).toContain("`actions: read` (the caller grants `none`)");
-    expect(result.breaks[0]?.message).toContain("calls `.github/workflows/ci.yml`. Its job `checks`");
+    return result.breaks.filter((item) => item.file === `.github/workflows/${file}`);
+  }
+
+  it("flips: a called job that asks for actions: read breaks, and a caller that grants it passes", () => {
+    const breaks = breaksOf("broken.yml");
+    expect(breaks.map((item) => item.line)).toEqual([7]);
+    expect(breaks[0]?.message).toContain("`actions: read` (the caller grants `none`)");
+    expect(breaks[0]?.message).toContain("calls `.github/workflows/ci-actions.yml`. Its job `checks`");
     // The rule reads the local file from the checkout: it downloads nothing.
     expect(fetch.calls).toHaveLength(0);
-    const fixed = repository({
-      ".github/workflows/release.yml": LOCAL_RELEASE.replace("      contents: read\n", "      contents: read\n      actions: read\n"),
-      ".github/workflows/ci.yml": CI(["contents: read", "actions: read"]),
-    });
+    expect(breaksOf("fixed.yml")).toEqual([]);
+    const fixed = repository({ ".github/workflows/release.yml": GRANTS_ACTIONS, ".github/workflows/ci.yml": CI(["contents: read", "actions: read"]) });
     expect(check(fixed, fakeFetch({})).status).toBe("pass");
   });
 
   it("uses the permissions of the workflow when the caller job has none, and a higher level for a write ask", () => {
-    const top = LOCAL_RELEASE.replace("    permissions:\n      contents: read\n", "").replace("jobs:", "permissions:\n  contents: read\njobs:");
-    const root = repository({ ".github/workflows/release.yml": top, ".github/workflows/ci.yml": CI(["contents: write"]) });
-    expect(check(root, fakeFetch({})).breaks[0]?.message).toContain("`contents: write` (the caller grants `read`)");
-    const ok = repository({ ".github/workflows/release.yml": top, ".github/workflows/ci.yml": CI(["contents: read"]) });
-    expect(check(ok, fakeFetch({})).status).toBe("pass");
+    expect(breaksOf("top-write.yml")[0]?.message).toContain("`contents: write` (the caller grants `read`)");
+    expect(breaksOf("top-read.yml")).toEqual([]);
   });
 
   it("does not examine a caller with no permissions (the default of the repository is not known)", () => {
-    const none = LOCAL_RELEASE.replace("    permissions:\n      contents: read\n", "");
-    const root = repository({ ".github/workflows/release.yml": none, ".github/workflows/ci.yml": CI(["actions: read"]) });
-    expect(check(root, fakeFetch({})).status).toBe("pass");
+    expect(breaksOf("none.yml")).toEqual([]);
   });
 
   it("gives each of two jobs that call the same file its own line", () => {
-    const two = [
-      "on: push",
-      "jobs:",
-      "  first:",
-      "    permissions:",
-      "      contents: read",
-      "    uses: ./.github/workflows/ci.yml",
-      "  second:",
-      "    permissions:",
-      "      contents: read",
-      "    uses: ./.github/workflows/ci.yml",
-      "",
-    ].join("\n");
-    const root = repository({ ".github/workflows/release.yml": two, ".github/workflows/ci.yml": CI(["actions: read"]) });
-    expect(check(root, fakeFetch({})).breaks.map((item) => item.line)).toEqual([6, 10]);
+    expect(breaksOf("two.yml").map((item) => item.line)).toEqual([6, 10]);
   });
 
   it("follows a nested local call, and a nested call of the template with a download", () => {
-    const outer = ["on: workflow_call", "jobs:", "  inner:", "    uses: ./.github/workflows/inner.yml", ""].join("\n");
-    const root = repository({ ".github/workflows/release.yml": LOCAL_RELEASE, ".github/workflows/ci.yml": outer, ".github/workflows/inner.yml": CI(["id-token: write"]) });
-    const result = check(root, fakeFetch({}));
-    expect(result.breaks.map((item) => item.message.includes("`inner > checks`") && item.message.includes("`id-token: write`"))).toEqual([true]);
+    expect(breaksOf("nested.yml").map((item) => item.message.includes("`inner > checks`") && item.message.includes("`id-token: write`"))).toEqual([true]);
     const viaTemplate = ["on: workflow_call", "permissions:", "  contents: read", "jobs:", "  inner:", `    uses: mark1russell7/template/.github/workflows/reusable-inner.yml@${SHA}`, ""].join("\n");
     const second = repository({ ".github/workflows/release.yml": LOCAL_RELEASE, ".github/workflows/ci.yml": viaTemplate });
     const fetch = fakeFetch({ [`${RAW}/${SHA}/.github/workflows/reusable-inner.yml`]: called(["packages: write"]) });
@@ -206,10 +228,9 @@ describe("call-permissions: a call of a workflow file of the same repository", (
   });
 
   it("breaks on a called local file that is not in the checkout", () => {
-    const root = repository({ ".github/workflows/release.yml": LOCAL_RELEASE });
-    const result = check(root, fakeFetch({}));
-    expect(result.status).toBe("break");
-    expect(result.breaks[0]?.message).toContain("cannot be read");
+    const breaks = breaksOf("missing.yml");
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]?.message).toContain("cannot be read");
   });
 
   it("warns before the day failsFrom, as for a template call", () => {

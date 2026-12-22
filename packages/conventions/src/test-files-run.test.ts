@@ -202,7 +202,9 @@ describe("the rule test-files-run: names and globs", () => {
   });
 
   it("makes a regular expression of a glob with the extended forms of a runner", () => {
-    expect(runnerGlob("**/*.?(c|m)[jt]s").test("a/b.mjs")).toBe(false);
+    // The glob function of the home also reads the sets of characters
+    expect(runnerGlob("**/*.?(c|m)[jt]s").test("a/b.mjs")).toBe(true);
+    expect(runnerGlob("**/*.?(c|m)[jt]s").test("a/b.mrs")).toBe(false);
     expect(runnerGlob("**/*.@(spec|test).ts").test("src/a.spec.ts")).toBe(true);
     expect(runnerGlob("**/*.@(spec|test).ts").test("src/a.unit.ts")).toBe(false);
     expect(runnerGlob("**/*.{test,spec}.?(c|m)ts").test("src/a.test.cts")).toBe(true);

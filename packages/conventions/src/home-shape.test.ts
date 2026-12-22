@@ -1,6 +1,6 @@
 // The rule home-shape on fixture repositories: a copy of the body of a home function is found with another name and inside a
 // bigger function; a short body, another body, a copy that exists at the base and the repository of the home do not break.
-import { rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { functionsOf, MIN_SHAPE_TOKENS } from "@mark1russell7/code-shape";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
@@ -14,14 +14,21 @@ afterAll(() => repos.remove());
 
 const { git } = repos;
 
+/** This function gives the last commit of `root` the tag `base`. */
+function tagBase(root: string): void {
+  mkdirSync(join(root, ".git/refs/tags"), { recursive: true });
+  writeFileSync(join(root, ".git/refs/tags/base"), `${repos.commitOf(root)}\n`);
+}
+
 /** A repository of `repo` with a first commit of src/a.ts (`first`), and a second commit that adds `added` to it. */
 function changed(added: string, repo = "mark1russell7/other", first = "export const one = 1;\n", manifest: Record<string, unknown> = { name: "one" }): string {
   // The cases with the same first commit share it: each case gets a copy
   const root = repos.shared(JSON.stringify([repo, first, manifest]), () => {
     const built = repos.fixture({ "package.json": `${JSON.stringify(manifest)}\n`, "src/a.ts": first });
     repos.commitAll(built);
-    git(built, "remote", "add", "origin", `https://github.com/${repo}.git`);
-    git(built, "tag", "base");
+    // The remote and the tag are text files of the git folder, so they need no start of git
+    appendFileSync(join(built, ".git/config"), `[remote "origin"]\n\turl = https://github.com/${repo}.git\n`);
+    tagBase(built);
     return built;
   });
   writeFileSync(join(root, "src/a.ts"), `${first}${added}`);
@@ -100,7 +107,7 @@ describe("home-shape", () => {
       const root = repos.shared("moved", () => {
         const built = repos.fixture({ "package.json": '{ "name": "one" }\n', "src/a.ts": INLINED });
         repos.commitAll(built);
-        git(built, "tag", "base");
+        tagBase(built);
         return built;
       });
       writeFileSync(join(root, "src/model.ts"), `export const one = 1;\n${INLINED}`);
