@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { RETIRED_FILES } from "../../packages/conventions/src/retired.ts";
 import { minuteField, scheduleMinute } from "../../packages/conventions/src/rules/runner-budget.ts";
 import { parseRoadmap } from "../../packages/site-pages/src/index.ts";
-import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, rootScripts, stamp, stampRoot, workflowShape } from "./stamp.ts";
+import { workflowShape } from "../../packages/conventions/src/template-current.ts";
+import { rootScripts } from "../../packages/conventions/src/template-files.ts";
+import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, stamp, stampRoot } from "./stamp.ts";
 
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -173,6 +175,11 @@ describe("stampRoot", () => {
     assert.ok(rule.reason.length > 0);
   });
 
+  it("leaves out the update exceptions of the template, because each one names a package of the template", () => {
+    const source: RootManifest = { name: "template-monorepo", scripts: {}, devDependencies: {}, releaseTrain: { keep: { "packages/site": { "made-up": "A made-up reason." } } } };
+    assert.equal("releaseTrain" in stampRoot(source, "demo-repo", new Set<string>(), () => "^1.0.0"), false);
+  });
+
   it("leaves out the exceptions of the template, because each one names a file that the repository does not get", () => {
     const exceptions = { rules: { "typed-scripts": { generated: ["made-up/bundles/*.mjs"], reason: "A made-up build writes these files." } } };
     const source: RootManifest = { name: "template-monorepo", private: true, scripts: {}, devDependencies: {}, conventions: exceptions };
@@ -209,15 +216,17 @@ describe("checkStamp", () => {
 
   it("finds a changed text, a missing file and a package.json field that the stamp would change", async () => {
     const { out } = await stamped();
-    writeFileSync(join(out, "CLAUDE.md"), `${read(out, "CLAUDE.md")}\nOne more line.\n`);
+    // A line that the repository adds does not count. A line of the template that it does not have counts.
+    writeFileSync(join(out, "RELEASING.md"), `${read(out, "RELEASING.md")}\nOne more line.\n`);
+    writeFileSync(join(out, "CLAUDE.md"), read(out, "CLAUDE.md").replace(/^- Use the active voice\..*$/m, ""));
     rmSync(join(out, "LICENSE"));
     const root = JSON.parse(read(out, "package.json")) as RootManifest;
     delete root.scripts["typecheck"];
-    root.devDependencies["@mark1russell7/conventions"] = "workspace:*";
     writeFileSync(join(out, "package.json"), `${JSON.stringify(root, null, 2)}\n`);
     assert.deepEqual(states(out), { "CLAUDE.md": "differs", LICENSE: "missing", "package.json": "differs" });
-    const manifest = checkStamp({ repo: out, template, ref: "HEAD" }).files.find((file) => file.path === "package.json");
-    assert.deepEqual(manifest?.fields, ["scripts.typecheck", "devDependencies.@mark1russell7/conventions"]);
+    const fields = Object.fromEntries(checkStamp({ repo: out, template, ref: "HEAD" }).files.map((file) => [file.path, file.fields]));
+    assert.deepEqual(fields["package.json"], ["scripts.typecheck"]);
+    assert.deepEqual(fields["CLAUDE.md"], ["## Writing style"]);
   });
 });
 

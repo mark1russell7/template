@@ -32,6 +32,7 @@ HOME_PATTERNS: .#HOME_PATTERNS
 HOME_SHAPES: .#HOME_SHAPES
 HOME_TIMEOUT_MS: .#HOME_TIMEOUT_MS
 HOOK_MARKER: .#HOOK_MARKER
+type HasFile: .#HasFile
 type HiddenFailure: .#HiddenFailure
 type Home: .#Home
 type HomeAnswer: .#HomeAnswer
@@ -127,7 +128,10 @@ type SecurityCaller: .#SecurityCaller
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
+TEMPLATE_FILES: .#TEMPLATE_FILES
 TRAIN_SCOPES: .#TRAIN_SCOPES
+type TemplateGap: .#TemplateGap
+type TemplateMerge: .#TemplateMerge
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
 type TriggerFilters: .#TriggerFilters
@@ -231,6 +235,7 @@ matrixPeak: .#matrixPeak
 mayRun: .#mayRun
 mergeHomes: .#mergeHomes
 mergePrivateNames: .#mergePrivateNames
+mergeTemplate: .#mergeTemplate
 messageOf: .#messageOf
 minorOf: .#minorOf
 mitText: .#mitText
@@ -310,6 +315,7 @@ retiredFile: .#retiredFile
 retiredFiles: .#retiredFiles
 roadmapOfLine: .#roadmapOfLine
 roadmapParses: .#roadmapParses
+rootScripts: .#rootScripts
 runCalls: .#runCalls
 runChecks: .#runChecks
 runCli: .#runCli
@@ -353,6 +359,9 @@ summaryName: .#summaryName
 swallowsTests: .#swallowsTests
 tagName: .#tagName
 telemetryTested: .#telemetryTested
+templateCurrent: .#templateCurrent
+templateGaps: .#templateGaps
+templateTexts: .#templateTexts
 testPortBreaks: .#testPortBreaks
 testPorts: .#testPorts
 testsRequired: .#testsRequired
@@ -366,6 +375,7 @@ versionTitle: .#versionTitle
 withOneJob: .#withOneJob
 workflowParses: .#workflowParses
 workflowPeaks: .#workflowPeaks
+workflowShape: .#workflowShape
 workspaceGlobs: .#workspaceGlobs
 workspaceProtocol: .#workspaceProtocol
 yamlFaults: .#yamlFaults
@@ -560,6 +570,9 @@ export declare const HOME_TIMEOUT_MS = 3e4;
 
 ### .#HOOK_MARKER
 export declare const HOOK_MARKER = "# conventions hook: pre-push";
+
+### .#HasFile
+type HasFile = (path: string) => boolean;
 
 ### .#HiddenFailure
 interface HiddenFailure {
@@ -1090,8 +1103,23 @@ export declare const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
 ### .#TEMPLATE_CALLED
 export declare const TEMPLATE_CALLED: readonly string[];
 
+### .#TEMPLATE_FILES
+export declare const TEMPLATE_FILES: readonly string[];
+
 ### .#TRAIN_SCOPES
 export declare const TRAIN_SCOPES: readonly ["@mark1russell7/*", "@procedures/*"];
+
+### .#TemplateGap
+interface TemplateGap {
+  readonly place: string;
+  readonly state: "missing" | "differs";
+}
+
+### .#TemplateMerge
+interface TemplateMerge {
+  readonly text: string;
+  readonly left: readonly TemplateGap[];
+}
 
 ### .#TextBreakOptions
 interface TextBreakOptions {
@@ -1457,6 +1485,9 @@ export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]
 ### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
 
+### .#mergeTemplate
+export declare function mergeTemplate(path: string, template: string, own: string, has?: HasFile): TemplateMerge;
+
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
 
@@ -1700,6 +1731,9 @@ export declare function roadmapOfLine(line: string): string | undefined;
 ### .#roadmapParses
 export declare const roadmapParses: Rule;
 
+### .#rootScripts
+export declare function rootScripts(scripts: Readonly<Record<string, string>>): Record<string, string>;
+
 ### .#runCalls
 export declare function runCalls(text: string): number[];
 
@@ -1829,6 +1863,15 @@ export declare function tagName(name: string, version: string, packageCount: num
 ### .#telemetryTested
 export declare const telemetryTested: Rule;
 
+### .#templateCurrent
+export declare const templateCurrent: Rule;
+
+### .#templateGaps
+export declare function templateGaps(path: string, template: string, own: string, has?: HasFile): TemplateGap[];
+
+### .#templateTexts
+export declare function templateTexts(folder?: string): Readonly<Record<string, string>>;
+
 ### .#testPortBreaks
 export declare function testPortBreaks(file: string, text: string): Break[];
 
@@ -1871,6 +1914,9 @@ export declare const workflowParses: Rule;
 
 ### .#workflowPeaks
 export declare function workflowPeaks(workflows: readonly ParsedWorkflow[], options: PeakOptions): WorkflowPeak[];
+
+### .#workflowShape
+export declare function workflowShape(text: string): string;
 
 ### .#workspaceGlobs
 declare function workspaceGlobs(root: string): string[] | undefined;

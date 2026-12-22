@@ -11,56 +11,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { writePackage } from "../../packages/cli/src/commands/package/add.ts";
 import { pinWorkflow } from "../../packages/conventions/src/pin-workflow.ts";
+import { templateGaps } from "../../packages/conventions/src/template-current.ts";
+import { rootScripts, TEMPLATE_FILES } from "../../packages/conventions/src/template-files.ts";
 
-/**
- * The files that a new repository gets from the template: a path, or a folder with `/` at the end. A retired file
- * (`RETIRED_FILES` of conventions) is not in the list, and a test holds this.
- */
-export const KEEP: readonly string[] = [
-  ".dependency-cruiser.ts",
-  ".gitattributes",
-  ".gitignore",
-  ".github/workflows/ci.yml",
-  ".github/workflows/lockfile.yml",
-  ".github/workflows/queue.yml",
-  ".github/workflows/release.yml",
-  ".github/workflows/security.yml",
-  "CI.md",
-  "CLAUDE.md",
-  "LICENSE",
-  "RELEASING.md",
-  "package.json",
-  "pnpm-workspace.yaml",
-  "renovate.json",
-  "ste.config.json",
-  "tsconfig.scripts.json",
-];
+/** The files that a new repository gets from the template. The list is in conventions, because the rule `template-current` reads it too. */
+export const KEEP: readonly string[] = TEMPLATE_FILES;
 
 /** The form of the name of a new repository. */
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
-
-/** This function gives the paths in a root script that the template has and a new repository does not have. */
-const missingPaths = (command: string): string[] => [...command.matchAll(/(?:^|[\s"'\\])((?:scripts|\.github\/actions)\/[\w./*-]*)/g)].flatMap((match) => match[1] ?? []);
-
-/**
- * This function gives the root scripts of a new repository. A script that names a path of the
- * template goes, and each script drops its call of that script. Thus `test` cannot start a script
- * that does not exist.
- */
-export function rootScripts(scripts: Readonly<Record<string, string>>): Record<string, string> {
-  const gone = new Set(Object.keys(scripts).filter((name) => missingPaths(scripts[name] ?? "").length > 0));
-  const kept: Record<string, string> = {};
-  for (const [name, command] of Object.entries(scripts)) {
-    if (gone.has(name)) continue;
-    kept[name] = command
-      .split(" && ")
-      .filter((part) => ![...gone].some((script) => part === `pnpm run ${script}`))
-      .join(" && ");
-  }
-  kept["package"] = "template package";
-  kept["template"] = "template repo";
-  return kept;
-}
 
 /** The first roadmap of a new repository. The rule `roadmap-parses` refuses a table with no row, and the Status page reads this row. */
 export function firstRoadmap(name: string): string {
@@ -127,11 +85,11 @@ export const FIRST_CONVENTIONS = {
  * gets the range that `range` gives, because the repository does not have the workspace of the template. The field
  * `conventions` goes: it holds the exceptions of the template, and each one names a file of the template. A new
  * repository does not get these files, so the runner reports each such exception as stale. In their place, the repository
- * gets `FIRST_CONVENTIONS`.
+ * gets `FIRST_CONVENTIONS`. The field `releaseTrain` goes too: its exceptions name packages of the template.
  */
 export function stampRoot(template: RootManifest, name: string, packages: ReadonlySet<string> | ReadonlyMap<string, string>, range: (name: string) => string): RootManifest {
   const dev = { ...template.devDependencies, "@mark1russell7/template-cli": "workspace:*" };
-  const { conventions: _ownExceptions, ...shared } = template;
+  const { conventions: _ownExceptions, releaseTrain: _ownUpdates, ...shared } = template;
   return {
     ...shared,
     name: `${name}-monorepo`,
@@ -148,69 +106,25 @@ export function stampRoot(template: RootManifest, name: string, packages: Readon
 /** The state of one file of `KEEP` in a repository, as `checkStamp` gives it. */
 export interface StampFileCheck {
   readonly path: string;
-  /** `missing`: the repository has no such file. `differs`: the stamp at the commit would change it. */
+  /** `missing`: the repository has no such file. `differs`: the file does not have each part of the template. */
   readonly state: "same" | "differs" | "missing";
-  /** For package.json: the fields that the stamp would add or change. */
+  /** The places of the parts that the file does not have, or has with a different value. */
   readonly fields?: readonly string[];
 }
 
-/** A version range that the stamp gives from npm: a caret and a version. The check accepts each one. */
-const LATEST_RANGE = /^\^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
-
 /**
- * This function gives a workflow text with no part that changes from one repository to another: the commit of each pin
- * and the minute of each schedule, which the fix runner-budget sets for each repository.
- */
-export function workflowShape(text: string): string {
-  return pinWorkflow(text, "0".repeat(40)).replace(/(cron:[ \t]*["'])[\d,*/-]+([ \t])/g, "$1M$2");
-}
-
-/**
- * This function gives the fields of a root package.json that the stamp would add or change. The name, scripts and
- * devDependencies of the repository may have more entries than the stamp gives; a range from npm matches each caret
- * range. The field `conventions` belongs to the repository after its first stamp. Each other field of the template must be
- * equal.
- */
-export function rootFieldsBehind(expected: RootManifest, actual: Readonly<Record<string, unknown>>, packages: ReadonlySet<string>, templateDev: Readonly<Record<string, string>>): string[] {
-  const behind: string[] = [];
-  const scripts = (actual["scripts"] ?? {}) as Record<string, string>;
-  for (const [script, command] of Object.entries(expected.scripts)) if (scripts[script] !== command) behind.push(`scripts.${script}`);
-  const dev = (actual["devDependencies"] ?? {}) as Record<string, string>;
-  for (const [dep, range] of Object.entries(expected.devDependencies)) {
-    const fromNpm = packages.has(dep) && (templateDev[dep] ?? "workspace:*") === "workspace:*";
-    if (fromNpm ? !LATEST_RANGE.test(dev[dep] ?? "") : dev[dep] !== range) behind.push(`devDependencies.${dep}`);
-  }
-  for (const [field, value] of Object.entries(expected)) {
-    if (field === "name" || field === "scripts" || field === "devDependencies" || field === "conventions") continue;
-    if (JSON.stringify(actual[field]) !== JSON.stringify(value)) behind.push(field);
-  }
-  return behind;
-}
-
-/**
- * This function tells, for each file of `KEEP`, whether the stamp at a commit of the template would change it in an
- * existing repository. It writes nothing and uses no network. The site and docs/ROADMAP.md are made only at the first
- * stamp, so it does not examine them.
+ * This function tells, for each file of `KEEP`, if an existing repository has each part of the file at a commit of the
+ * template. It uses the compare of the rule `template-current` of conventions, so the parts that the repository adds do not
+ * count. It writes nothing and uses no network. The site and docs/ROADMAP.md are made only at the first stamp, so it
+ * does not examine them.
  */
 export function checkStamp({ repo, template, ref }: { readonly repo: string; readonly template: string; readonly ref: string }): { sha: string; files: StampFileCheck[] } {
   const sha = git(template, "rev-parse", `${ref}^{commit}`).toString().trim();
-  const tracked = git(template, "ls-tree", "-r", "--name-only", sha).toString().split("\n").filter(Boolean);
-  const packages = new Set(templatePackages(template, sha, tracked).keys());
+  const has = (path: string): boolean => existsSync(join(repo, path));
   const files = KEEP.map((path): StampFileCheck => {
-    const file = join(repo, path);
-    if (!existsSync(file)) return { path, state: "missing" };
-    const blob = git(template, "show", `${sha}:${path}`);
-    const actual = readFileSync(file);
-    if (path === "package.json") {
-      const source = JSON.parse(blob.toString("utf8")) as RootManifest;
-      const expected = stampRoot(source, "", packages, () => "^0.0.0");
-      const fields = rootFieldsBehind(expected, JSON.parse(actual.toString("utf8")) as Record<string, unknown>, packages, source.devDependencies);
-      return fields.length > 0 ? { path, state: "differs", fields } : { path, state: "same" };
-    }
-    const same = path.startsWith(".github/workflows/")
-      ? workflowShape(actual.toString("utf8").replace(/\r\n/g, "\n")) === workflowShape(blob.toString("utf8").replace(/\r\n/g, "\n"))
-      : actual.toString("utf8").replace(/\r\n/g, "\n") === blob.toString("utf8").replace(/\r\n/g, "\n");
-    return { path, state: same ? "same" : "differs" };
+    if (!has(path)) return { path, state: "missing" };
+    const gaps = templateGaps(path, git(template, "show", `${sha}:${path}`).toString("utf8"), readFileSync(join(repo, path), "utf8"), has);
+    return gaps.length > 0 ? { path, state: "differs", fields: gaps.map((gap) => gap.place) } : { path, state: "same" };
   });
   return { sha, files };
 }
