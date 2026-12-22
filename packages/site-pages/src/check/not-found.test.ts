@@ -15,6 +15,16 @@ describe("the noindex rule", () => {
   });
 });
 
+describe("the time of the check", () => {
+  it("does not grow with the square of the tags that have no end", () => {
+    // With a search from each tag to the end of the page, these two texts take many seconds.
+    const start = performance.now();
+    expect(hasNoindex("<meta ".repeat(60_000))).toBe(false);
+    expect(notFoundProblems("<title ".repeat(60_000), undefined)).toContain("404.html has no title.");
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
 describe("the problems of 404.html", () => {
   it("finds the home page as 404.html, and accepts the page of notFoundHtml", () => {
     expect(notFoundProblems(HOME, HOME)).toEqual([expect.stringContaining("noindex"), expect.stringContaining('the title of the home page: "lib: a library"')]);

@@ -31,7 +31,7 @@ function attribute(tag: string, name: string): string | undefined {
 
 /** This function tells if a page has a `robots` rule with the word `noindex` or `none`. */
 export function hasNoindex(html: string): boolean {
-  return (html.match(/<meta\s[^>]*>/gi) ?? []).some((tag) => {
+  return (html.match(/<meta\s[^<>]*>/gi) ?? []).some((tag) => {
     const words = (attribute(tag, "content") ?? "").toLowerCase().split(",").map((word) => word.trim());
     return attribute(tag, "name")?.toLowerCase() === "robots" && (words.includes("noindex") || words.includes("none"));
   });
@@ -39,7 +39,7 @@ export function hasNoindex(html: string): boolean {
 
 /** This function gives the text of the first title element of a page, or undefined. */
 function titleOf(html: string): string | undefined {
-  const open = /<title(?:\s[^>]*)?>/i.exec(html);
+  const open = /<title(?:\s[^<>]*)?>/i.exec(html);
   if (open === null) return undefined;
   const start = open.index + open[0].length;
   const end = html.toLowerCase().indexOf("</title", start);

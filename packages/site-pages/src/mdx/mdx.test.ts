@@ -144,6 +144,13 @@ describe("the table of contents", () => {
 });
 
 describe("remarkMermaid", () => {
+  it("reads the pairs of a fence in a time that does not grow with the square of the text", () => {
+    expect(parseFenceMeta('title="A b", data-x="1" {caption="c"}')).toEqual({ title: "A b", "data-x": "1", caption: "c" });
+    const start = performance.now();
+    expect(parseFenceMeta("-".repeat(200_000))).toEqual({});
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it("changes a mermaid fence at each depth into the component, and leaves other code", () => {
     const fence: TreeNode = { type: "code", lang: "mermaid", meta: 'title="Flow" caption="One."', value: "graph LR" };
     const other: TreeNode = { type: "code", lang: "ts", value: "const a = 1;" };

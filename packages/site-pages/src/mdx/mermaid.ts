@@ -2,7 +2,7 @@ import type { TreeNode } from "./tree.ts";
 
 /** This function reads the `key="value"` pairs of the text after the language of a code fence. */
 export function parseFenceMeta(meta: string | null | undefined): Record<string, string> {
-  return Object.fromEntries([...(meta ?? "").matchAll(/([\w-]+)="([^"]*)"/g)].map((match) => [match[1] ?? "", match[2] ?? ""]));
+  return Object.fromEntries([...(meta ?? "").matchAll(/(?:^|[^\w-])([\w-]+)="([^"]*)"/g)].map((match) => [match[1] ?? "", match[2] ?? ""]));
 }
 
 /** This function gives the JSX element `<Mermaid chart title caption>` of a code fence. */

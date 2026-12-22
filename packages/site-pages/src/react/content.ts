@@ -4,7 +4,6 @@
  * any entries. The module of a page is a type parameter: an MDX site gives its compiled modules.
  */
 import { isRecord } from "@mark1russell7/optional/read";
-import type { TocEntry } from "../mdx/toc.ts";
 
 export type { TocEntry } from "../mdx/toc.ts";
 
