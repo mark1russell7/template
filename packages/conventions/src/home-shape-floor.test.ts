@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { containsShape, functionsOf } from "@mark1russell7/code-shape";
+import { containsShapeKey, functionsOf } from "@mark1russell7/code-shape";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type RuleResult } from "./index.ts";
 import { homeShape, homeShapesOf } from "./rules/home-shape.ts";
@@ -45,7 +45,7 @@ function check(root: string): RuleResult {
 /** The names of the home functions whose body each function of `source` contains, with no floor. */
 function homesIn(source: string): string[] {
   const shapes = homeShapesOf(HOMES);
-  return functionsOf(source, { typescript: true }).flatMap((fn) => shapes.filter((shape) => containsShape(fn.tokens, shape.tokens)).map((shape) => shape.name));
+  return functionsOf(source, { typescript: true }).flatMap((fn) => shapes.filter((shape) => containsShapeKey(fn.tokens, shape.key)).map((shape) => shape.name));
 }
 
 /**

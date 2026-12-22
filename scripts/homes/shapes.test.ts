@@ -5,11 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
+import { functionsOf, MIN_SHAPE_TOKENS, shapeKey, shapeTokens, type FunctionShape } from "@mark1russell7/code-shape";
 import { HOME_SHAPES } from "../../packages/conventions/src/home-shapes.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
+import { containedHome, homeShapesOf, shapeWeight } from "../../packages/conventions/src/rules/home-shape.ts";
 import { indexPackages } from "./exports.ts";
-import { bodyTokens, builtFunctions, entryNames, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, shapesModule, specifierOf } from "./shapes.ts";
+import { bodyTokens, builtFunctions, entryNames, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, SHAPES_LIMIT_BYTES, shapesModule, specifierOf } from "./shapes.ts";
 
 /** A function of `count` tokens with the name `name`. */
 const fn = (name: string, count: number, token = "$id"): FunctionShape => ({ name, line: 1, tokens: Array.from({ length: count }, (_, index) => (index === 0 ? token : "$id")) });
@@ -20,17 +21,20 @@ test("selectShapes keeps the exported functions with a body of 16 to MAX_SHAPE_T
     ["@o/b", { version: "2.0.0", entries: new Map([[".", ["copy", "own"]]]), functions: [fn("copy", 25, "c"), fn("own", MIN_SHAPE_TOKENS, "e")] }],
   ]);
   assert.deepEqual(
-    index["@o/a"]?.functions.map((item) => item.name),
+    index["@o/a"]?.functions.map((item) => item[0]),
     ["long", "renamed", "same"],
   );
   // A name of the root entry needs no entry. A name of another entry gives it
   assert.deepEqual(
-    index["@o/a"]?.functions.map((item) => item.from),
+    index["@o/a"]?.functions.map((item) => item[4]),
     [undefined, "@o/a/sub", undefined],
   );
+  // Each function has the key of its body and the weight of the body, not its tokens
+  const long = fn("long", 20, "a").tokens;
+  assert.deepEqual(index["@o/a"]?.functions[0], ["long", 20, shapeWeight(long), shapeKey(long).hash]);
   // The shape of copy is the shape of same of @o/a, so only own stays
   assert.deepEqual(
-    index["@o/b"]?.functions.map((item) => item.name),
+    index["@o/b"]?.functions.map((item) => item[0]),
     ["own"],
   );
   assert.equal(index["@o/b"]?.version, "2.0.0");
@@ -46,13 +50,14 @@ test("entryNames gives the values of each entry of a report, and specifierOf the
 });
 
 test("shapesModule sorts the packages, and writes one line for each function", () => {
-  const text = shapesModule({ b: { version: "1.0.0", functions: [{ name: "y", tokens: ["(", ")"] }, { name: "z", from: "b/sub", tokens: ["$id"] }] }, a: { version: "0.1.0", functions: [] } });
+  const text = shapesModule({ b: { version: "1.0.0", functions: [["y", 20, 3, "abc"], ["z", 18, 0, "de", "b/sub"]] }, a: { version: "0.1.0", functions: [] } });
   const lines = text.split("\n");
-  assert.equal(lines[3], '  "a": { version: "0.1.0", functions: [] },');
-  assert.equal(lines[4], '  "b": { version: "1.0.0", functions: [');
-  assert.equal(lines[5], '    { name: "y", tokens: ["(",")"] },');
-  assert.equal(lines[6], '    { name: "z", from: "b/sub", tokens: ["$id"] },');
-  assert.equal(lines[7], "  ] },");
+  const first = lines.findIndex((line) => line.startsWith("export const HOME_SHAPES")) + 1;
+  assert.equal(lines[first], '  "a": { version: "0.1.0", functions: [] },');
+  assert.equal(lines[first + 1], '  "b": { version: "1.0.0", functions: [');
+  assert.equal(lines[first + 2], '  ["y",20,3,"abc"],');
+  assert.equal(lines[first + 3], '  ["z",18,0,"de","b/sub"],');
+  assert.equal(lines[first + 4], "  ] },");
   assert.ok(text.endsWith("};\n"));
 });
 
@@ -84,13 +89,13 @@ test("the index has a row for each package of a published home of the map, and n
 });
 
 test("each function of the index has 16 to MAX_SHAPE_TOKENS tokens, and each shape is in the index one time", () => {
-  const hashes = new Set<string>();
+  const keys = new Set<string>();
   for (const [name, entry] of Object.entries(HOME_SHAPES)) {
-    for (const item of entry.functions) {
-      assert.ok(item.tokens.length >= MIN_SHAPE_TOKENS && item.tokens.length <= MAX_SHAPE_TOKENS, `${name} ${item.name}: ${item.tokens.length} tokens`);
-      const hash = shapeHash(item.tokens);
-      assert.ok(!hashes.has(hash), `${name} ${item.name}: a second copy of a shape`);
-      hashes.add(hash);
+    for (const [item, length, weight, hash] of entry.functions) {
+      assert.ok(length >= MIN_SHAPE_TOKENS && length <= MAX_SHAPE_TOKENS, `${name} ${item}: ${length} tokens`);
+      assert.ok(Number.isInteger(weight) && weight >= 0 && weight <= length, `${name} ${item}: weight ${weight}`);
+      assert.ok(!keys.has(`${length}:${hash}`), `${name} ${item}: a second copy of a shape`);
+      keys.add(`${length}:${hash}`);
     }
   }
 });
@@ -105,12 +110,47 @@ test("bodyTokens gives the tokens in the braces after the parameters, with no fi
   assert.deepEqual(bodyTokens(["a", "b"]), ["a", "b"]);
 });
 
-test("the index has the body of isRecord of @mark1russell7/optional, and stays small", () => {
-  const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item.name === "isRecord");
-  assert.equal(isRecord?.tokens.join(" "), "typeof $id === $str && $id !== null && ! $id . $id ( $id )");
-  // The limit is for each package, so a new home does not break it: 3.4 KB a package on 11-26 (291 KB, 88 packages) and
-  // 3.3 KB on 12-01 (308 KB, 94 packages). Bodies of up to 400 tokens gave 31 KB a package, so the limit catches them.
-  const packages = Object.keys(HOME_SHAPES).length;
+test("the index has the key of the body of isRecord of @mark1russell7/optional, and stays under 300 KB", () => {
+  const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item[0] === "isRecord");
+  const body = "typeof $id === $str && $id !== null && ! $id . $id ( $id )".split(" ");
+  assert.deepEqual(isRecord?.slice(1, 4), [body.length, 7, shapeKey(body).hash]);
+  // As tokens, the bodies of up to 400 tokens were 2.7 MB on 11-26 (4234 bodies). As keys, each body is one line of
+  // approximately 50 bytes: 80 KB for the 1646 bodies of up to 50 tokens on 12-21.
   const bytes = readFileSync(SHAPES_FILE).byteLength;
-  assert.ok(bytes < packages * 4 * 1024, `home-shapes.ts has ${bytes} bytes for ${packages} packages: more than 4 KB a package`);
+  assert.ok(bytes < SHAPES_LIMIT_BYTES, `home-shapes.ts has ${bytes} bytes: more than ${SHAPES_LIMIT_BYTES}`);
 });
+
+/** A home function with a body of approximately 300 tokens: a switch over many kinds of records. */
+const LONG_HOME = [
+  "export function describeRecord(record) {",
+  ...Array.from({ length: 6 }, (_, index) => `  if (record.kind === "k${index}" && record.items.length > ${index}) { const total = record.items.reduce((sum, item) => sum + item.size * ${index}, 0); if (total > record.limit) return "over"; }`),
+  '  return "ok";',
+  "}",
+].join("\n");
+
+test("the index finds a copy of a body of 300 tokens inside a bigger function, and the cap of 50 tokens missed it", () => {
+  const dir = writeBuilt(LONG_HOME);
+  const functions = builtFunctions(dir);
+  rmSync(dir, { recursive: true, force: true });
+  const body = bodyTokens(functions[0]?.tokens ?? []);
+  assert.ok(body.length >= 300 && body.length <= MAX_SHAPE_TOKENS, `${body.length} tokens`);
+  const packages = [["@mark1russell7/optional", { version: "9.9.9", entries: new Map([[".", ["describeRecord"]]]), functions }]] as const;
+  // The old cap of 50 tokens gives no function, so the rule found no copy of this body
+  assert.deepEqual(selectShapes(packages, 50)["@mark1russell7/optional"]?.functions, []);
+  const shapes = homeShapesOf(HOMES, selectShapes(packages));
+  const copy = LONG_HOME.replace("export function describeRecord(record) {", "function audit(entry) {\n  const started = Date.now();").replaceAll("record", "entry");
+  const [found] = functionsOf(copy);
+  assert.equal(containedHome(found?.tokens ?? [], shapes)?.name, "describeRecord");
+  // A copy with one change in its body is not the same shape
+  const [changed] = functionsOf(copy.replace('"over"', "undefined"));
+  assert.equal(containedHome(changed?.tokens ?? [], shapes), undefined);
+  assert.ok(shapeTokens(copy).length > body.length);
+});
+
+/** This function writes a built file of `text` in a new folder, and gives the folder. */
+function writeBuilt(text: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "home-shapes-long-"));
+  mkdirSync(join(dir, "build"), { recursive: true });
+  writeFileSync(join(dir, "build/index.js"), `${text}\n`);
+  return dir;
+}

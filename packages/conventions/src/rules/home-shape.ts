@@ -2,7 +2,7 @@
  * The rule `home-shape`: a change does not add a function that contains the body of an exported function of another home.
  * This is also true for a copy with another name.
  */
-import { containsShape, functionsOf, type FunctionShape } from "@mark1russell7/code-shape";
+import { containsShapeKey, functionsOf, MIN_SHAPE_TOKENS, windowHashes, type FunctionShape, type ShapeKey } from "@mark1russell7/code-shape";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addedLines, rangeOf } from "../change.ts";
@@ -12,12 +12,16 @@ import { showFiles, type Break, type Rule } from "../rule.ts";
 import { byCode } from "../workspace.ts";
 import { CODE_FILE, repoOf, reposOf, SKIPPED_FILE } from "./home-package.ts";
 
-/** One function of a home: its name, the specifier to import it from (the package, or an entry of it), its home and the shape tokens of its body. */
+/**
+ * One function of a home: its name, the specifier to import it from (the package, or an entry of it), its home, and its body.
+ * The body is a key (`shapeKey` of code-shape: the count of the tokens and their rolling hash) and a weight (`shapeWeight`).
+ */
 export interface HomeShape {
   readonly name: string;
   readonly pkg: string;
   readonly home: Home;
-  readonly tokens: readonly string[];
+  readonly key: ShapeKey;
+  readonly weight: number;
 }
 
 /**
@@ -53,7 +57,7 @@ export function packageOfSpecifier(specifier: string): string {
  * repository and the shapes under `floor`. It also removes the shapes of the packages of the repository: their source is not a copy.
  */
 export function examinedShapes(shapes: readonly HomeShape[], repo: string | undefined, ownPackages: ReadonlySet<string>, floor: number = SHAPE_FLOOR): HomeShape[] {
-  return shapes.filter((shape) => !reposOf(shape.home).includes(repo ?? "") && !ownPackages.has(packageOfSpecifier(shape.pkg)) && shapeWeight(shape.tokens) >= floor);
+  return shapes.filter((shape) => !reposOf(shape.home).includes(repo ?? "") && !ownPackages.has(packageOfSpecifier(shape.pkg)) && shape.weight >= floor);
 }
 
 /** The files of TypeScript: the read removes their types first. */
@@ -67,7 +71,7 @@ export function homeShapesOf(homes: readonly Home[], index: typeof HOME_SHAPES =
   const usable = homes.filter((home) => home.state === "published" || home.state === "unpublished");
   return Object.entries(index).flatMap(([pkg, entry]) => {
     const home = usable.find((item) => item.packages.includes(pkg));
-    return home === undefined ? [] : entry.functions.map((fn) => ({ name: fn.name, pkg: fn.from ?? pkg, home, tokens: fn.tokens }));
+    return home === undefined ? [] : entry.functions.map(([name, length, weight, hash, from]) => ({ name, pkg: from ?? pkg, home, key: { length, hash }, weight }));
   });
 }
 
@@ -92,9 +96,38 @@ export function spansOf(functions: readonly FunctionShape[], lineCount: number):
   });
 }
 
-/** This function gives the first function of `shapes` whose body is a contiguous run of `tokens`, or undefined. */
+/** The index of each key of a list of shapes: for each count of tokens, the position of the first shape of each hash. */
+const LOOKUPS = new WeakMap<readonly HomeShape[], ReadonlyMap<number, ReadonlyMap<string, number>>>();
+
+/** This function gives the positions of the keys of `shapes`, by count of tokens and hash. It keeps the first shape of a key. */
+function lookupOf(shapes: readonly HomeShape[]): ReadonlyMap<number, ReadonlyMap<string, number>> {
+  const known = LOOKUPS.get(shapes);
+  if (known !== undefined) return known;
+  const lookup = new Map<number, Map<string, number>>();
+  shapes.forEach((shape, index) => {
+    if (shape.key.length < MIN_SHAPE_TOKENS) return;
+    const byHash = lookup.get(shape.key.length) ?? new Map<string, number>();
+    if (!byHash.has(shape.key.hash)) byHash.set(shape.key.hash, index);
+    lookup.set(shape.key.length, byHash);
+  });
+  LOOKUPS.set(shapes, lookup);
+  return lookup;
+}
+
+/**
+ * This function gives the first function of `shapes` whose body is a contiguous run of `tokens`, or undefined. It compares
+ * keys, not tokens. For each count of tokens of a key, it takes the hash of each run of that count (windowHashes).
+ */
 export function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined {
-  return shapes.find((shape) => containsShape(tokens, shape.tokens));
+  let first: number | undefined;
+  for (const [length, byHash] of lookupOf(shapes)) {
+    if (length > tokens.length) continue;
+    for (const hash of windowHashes(tokens, length)) {
+      const index = byHash.get(hash);
+      if (index !== undefined && (first === undefined || index < first)) first = index;
+    }
+  }
+  return first === undefined ? undefined : shapes[first];
 }
 
 /** This function gives the message of a break. */
@@ -106,7 +139,7 @@ export const homeShape: Rule = {
   id: "home-shape",
   title: "A change does not add a function that contains the body of an exported function of another home of the map of homes, also with another name.",
   reason:
-    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. A shape with fewer than 2 keywords and operators (the option floor) matches almost any code, so the rule does not examine it (a sweep of 2026-12-19 over 16 repositories). The index of the shapes is src/home-shapes.ts, from the published code of each home. The rule examines only the functions that a change adds or changes, so the copies that exist do not break.",
+    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. A shape with fewer than 2 keywords and operators (the option floor) matches almost any code, so the rule does not examine it (a sweep of 2026-12-19 over 16 repositories). The index of the shapes is src/home-shapes.ts, from the published code of each home: the key of each body of 16 to 400 tokens, not its tokens. The rule examines only the functions that a change adds or changes, so the copies that exist do not break.",
   fix: "Import the function of the home in place of the copy. A function that only has the shape of a home function and does another thing is rare: it goes in `ignore` with a reason.",
   sources: [{ repo: "private", rule: "direction-18", doc: "a decision of 2026-11-02: one map of homes, checked when the code is written" }],
   options: {
@@ -177,7 +210,7 @@ export const homeShape: Rule = {
         const shape = containedHome(fn.tokens, shapes);
         if (shape === undefined) return;
         const old = baseFunctions.find((item) => item.name === fn.name);
-        if (old !== undefined && containsShape(old.tokens, shape.tokens)) return;
+        if (old !== undefined && containsShapeKey(old.tokens, shape.key)) return;
         breaks.push({ file, line: fn.line, message: shapeMessage(fn.name, file, fn.line, shape) });
       });
     });
