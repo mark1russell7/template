@@ -232,6 +232,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `--json` | Write the result as JSON. |
 | `pre-push <remote> [<url>]` | Examine the ref names and the new commits of a push with the private name list. The git hook `pre-push` starts it. |
 | `pre-push --base <ref> [--head <ref>]` | Examine the commits of `<base>..<head>` (the default head is `HEAD`) and the text of the pull request of the run, with the same rules. The shared CI starts a bundle of this command before the install. |
+| `pre-push --tree <ref>` | Examine the path and each line of each file of the commit with the private name list. It does not read the history or the text of a pull request. The shared CI starts it on the default branch of a public repository. |
 | `hook install` | Write the git hook `pre-push`. In CI, or outside a git repository, the command does nothing. |
 | `move plan <owner/name=owner/name>...` | Show each place of the repository that names a moved repository by its old name, and the steps of the move that no file holds. `--known` adds the moves that the package knows. `--json` writes the plan as JSON. No file changes. |
 | `move apply <owner/name=owner/name>...` | Write the new name in each place of the plan, and show the plan that stays. |
@@ -324,6 +325,8 @@ When no list and no pattern is set, the command writes one line that starts with
 The check of CI continues to read the environment variable `CONVENTIONS_PRIVATE_PATTERNS` in the rule `no-local-paths`. In CI (`CI` or `GITHUB_ACTIONS` is set) with no private pattern, the rule cannot look for private names. Its result then shows `NO READ` and the reason, and GitHub shows a warning. The JSON result has the field `noRead`. The status of the rule does not change, so the rule still fails on a home folder. A local check shows no such note.
 
 With `--base <ref>`, the command is the check of a change in CI. It examines each commit of `<base>..<head>` with the same rules as the hook. It also examines the title and the body of the pull request of the run, as the rule `no-local-paths` reads them. It reads no standard input. A break fails the check with the exit code 1, and the text tells that the check fails, not that the push stops. The step "Private names of the change" of the shared CI starts it with the list of the secret `CONVENTIONS_PRIVATE_NAMES` (`CI.md` of the template).
+
+With `--tree <ref>`, the command examines each file of one commit. The check of a change does not see a name that came before the check, and this read finds it. A place starts with `tree`, for example `tree notes.md:2`. The home folders do not count here, because the rule `no-local-paths` reads them in the tree. The history keeps a text that a later commit removes. Thus the owner of the repository decides about the history.
 
 ## The map of homes
 

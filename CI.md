@@ -116,9 +116,10 @@ The secret `CONVENTIONS_PRIVATE_NAMES` is optional. It has the JSON text of a pr
 - The step first masks each seed, each pattern and each id of the list in the log. It writes the list to a file under `$RUNNER_TEMP`, and removes the file at the end.
 - A break shows the commit, the path, the line and the number of the name in the list. It does not show the text or the id.
 - A break does not stop the install and the scripts. The step "Private names result" after the scripts fails the job.
-- Only the first cell of the matrix of a pull request starts the step.
+- Only the first cell of the matrix starts the step.
+- On the default branch of a public repository, the step reads each file of the tree (`conventions pre-push --tree HEAD`). It finds a name that came before the check of the changes. A match there is a `::warning`, and it does not stop a release. With no secret, the step writes only a line of the summary.
 - With no secret, the step writes a `::warning` and a line of the job summary that tell "no read" and the reason. It does not fail. A pull request from a fork or from Dependabot gets no secret.
-- A run with no pull request, for example a push to the default branch, does not start the step.
+- A different run with no pull request, for example a run by hand on a branch with no pull request, does not start the step.
 - The step comes before the install. It starts no command of the repository and no code of an installed package. A pull request of Renovate is not from a fork, so it gets the secret. A changed dependency cannot read the list.
 - The test `scripts/workflows/private-names.test.ts` starts the step on a fixture with installed packages. It fails when the step starts `pnpm`, `npx`, `npm`, a bin or a package of the fixture.
 

@@ -45,6 +45,12 @@ export interface PrePushOptions {
   readonly base?: string;
   /** The last commit of the change of `base`. The default is `HEAD`. */
   readonly head?: string;
+  /**
+   * A commit whose whole tree the command examines: the path and each line of each file. The command does not examine the
+   * history or the text of a pull request. It finds a name that came before the check of the changes. The home folders do not count, because
+   * the rule `no-local-paths` reads them in the tree. The command does not read `base`, `head` or `input` then.
+   */
+  readonly tree?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The root of the working tree. A relative path of the private name list starts at the root. */
   readonly root: string;
@@ -157,7 +163,8 @@ export function addedRuns(patch: string): readonly AddedRun[] {
       continue;
     }
     if (line.startsWith("+++ ")) {
-      const path = unquote(line.slice(4));
+      // Git ends a path that has a space with a tab. A path that has a tab itself is in quotes
+      const path = unquote(line.slice(4).replace(/\t$/, ""));
       file = path === "/dev/null" ? undefined : path.replace(/^b\//, "");
       continue;
     }
@@ -180,49 +187,76 @@ export function addedRuns(patch: string): readonly AddedRun[] {
 /** This function gives the place of a break as `file:line`. */
 const placeOf = (item: Break): string => (item.line === undefined ? item.file : `${item.file}:${String(item.line)}`);
 
-/** The result of the examination of one commit. */
-interface CommitRead {
+/** The result of the examination of one patch, or of one commit with its message. */
+interface PatchRead {
   readonly breaks: readonly Break[];
   readonly lines: number;
+  /** The number of the files of the patch. */
+  readonly files: number;
 }
 
-/** This function examines one commit: its message, the paths that it adds or changes, and each line that it adds. */
-function readCommit(sha: string, privates: PrivateSources, home: HomeSettings, repo: string | undefined, git: PrePushOptions["git"]): CommitRead | undefined {
-  const short = sha.slice(0, 12);
-  const message = git(["show", "-s", "--format=%B", sha]);
-  const names = git(["show", "--format=", "--name-only", "--diff-filter=AMRC", "-z", "--no-ext-diff", sha]);
-  const patch = git(["-c", "core.quotePath=false", "show", "--format=", "--no-color", "--unified=0", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", sha]);
-  if (message === undefined || names === undefined || patch === undefined) return undefined;
+/** The arguments of git for each patch: no color, no context, no converter of the configuration, and the prefixes a/ and b/. */
+const PATCH_ARGS: readonly string[] = ["--no-color", "--unified=0", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
+
+/**
+ * This function examines the paths and the added lines of a patch. `names` is the output of `--name-only -z` of the same
+ * patch: it also has the files with no added line, for example a binary file. `where` starts each place, for example
+ * `commit 0123456789ab`.
+ */
+function readPatch(where: string, names: string, patch: string, privates: PrivateSources, home: HomeSettings, repo: string | undefined): PatchRead {
   const breaks: Break[] = [];
-  const add = (items: readonly Break[]): void => {
-    for (const item of items) breaks.push(item);
-  };
-  const text = message.replace(/\s+$/, "");
-  add(privateTextBreaks(`commit ${short} message`, text, privates, { allow: home.allow, homes: home.on }));
-  let lines = text === "" ? 0 : text.split(/\r?\n/).length;
+  let lines = 0;
   const runs = addedRuns(patch);
   // The empty format can put a line end before the first name
-  const paths = names
-    .replace(/^\n+/, "")
-    .split("\0")
-    .filter((path) => path !== "");
-  for (const run of runs) if (!paths.includes(run.file)) paths.push(run.file);
+  const paths = new Set(
+    names
+      .replace(/^\n+/, "")
+      .split("\0")
+      .filter((path) => path !== ""),
+  );
+  for (const run of runs) paths.add(run.file);
   // A break of a path does not show the path, because the path has the private text. The lines of that file do not show it either
   const shown = new Map<string, string>();
-  paths.forEach((path, index) => {
+  [...paths].forEach((path, index) => {
     const homes = home.on && !matchesAny(path, home.ignore);
-    const found = privateTextBreaks(`commit ${short} path ${String(index + 1)}`, path, privates, { allow: home.allow, homes, isPath: true });
+    const place = `${where} path ${String(index + 1)}`;
+    const found = privateTextBreaks(place, path, privates, { allow: home.allow, homes, isPath: true });
     lines += 1;
-    shown.set(path, found.length > 0 ? `commit ${short} path ${String(index + 1)}` : `commit ${short} ${path}`);
+    shown.set(path, found.length > 0 ? place : `${where} ${path}`);
     for (const item of found) breaks.push({ file: item.file, message: item.message.replace(/^A text /, "The path "), ...(item.fix === undefined ? {} : { fix: item.fix }) });
   });
   for (const run of runs) {
     const homes = home.on && !matchesAny(run.file, home.ignore);
-    const place = { ...(repo === undefined ? {} : { repo }), path: run.file };
-    add(privateTextBreaks(shown.get(run.file) ?? `commit ${short} ${run.file}`, run.lines.join("\n"), privates, { allow: home.allow, homes, firstLine: run.first, rootPackage: run.file === "package.json", ...place }));
+    const at = { ...(repo === undefined ? {} : { repo }), path: run.file };
+    for (const item of privateTextBreaks(shown.get(run.file) ?? `${where} ${run.file}`, run.lines.join("\n"), privates, { allow: home.allow, homes, firstLine: run.first, rootPackage: run.file === "package.json", ...at })) breaks.push(item);
     lines += run.lines.length;
   }
-  return { breaks, lines };
+  return { breaks, lines, files: paths.size };
+}
+
+/**
+ * This function examines each file of the tree of a commit. It reads the patch from the empty tree to the commit, in which
+ * each line of each text file is an added line. Thus one start of git reads the whole tree.
+ */
+function readTree(ref: string, privates: PrivateSources, home: HomeSettings, repo: string | undefined, git: PrePushOptions["git"]): PatchRead | undefined {
+  const empty = git(["hash-object", "-t", "tree", "--stdin"])?.trim();
+  if (empty === undefined) return undefined;
+  const names = git(["diff", "--name-only", "-z", "--no-ext-diff", empty, ref, "--"]);
+  const patch = git(["-c", "core.quotePath=false", "diff", ...PATCH_ARGS, empty, ref, "--"]);
+  return names === undefined || patch === undefined ? undefined : readPatch("tree", names, patch, privates, { ...home, on: false }, repo);
+}
+
+/** This function examines one commit: its message, the paths that it adds or changes, and each line that it adds. */
+function readCommit(sha: string, privates: PrivateSources, home: HomeSettings, repo: string | undefined, git: PrePushOptions["git"]): PatchRead | undefined {
+  const short = sha.slice(0, 12);
+  const message = git(["show", "-s", "--format=%B", sha]);
+  const names = git(["show", "--format=", "--name-only", "--diff-filter=AMRC", "-z", "--no-ext-diff", sha]);
+  const patch = git(["-c", "core.quotePath=false", "show", "--format=", ...PATCH_ARGS, sha]);
+  if (message === undefined || names === undefined || patch === undefined) return undefined;
+  const text = message.replace(/\s+$/, "");
+  const found = privateTextBreaks(`commit ${short} message`, text, privates, { allow: home.allow, homes: home.on });
+  const read = readPatch(`commit ${short}`, names, patch, privates, home, repo);
+  return { breaks: [...found, ...read.breaks], lines: (text === "" ? 0 : text.split(/\r?\n/).length) + read.lines, files: read.files };
 }
 
 /**
@@ -269,11 +303,14 @@ function repoOfPush(options: PrePushOptions): string | undefined {
  * With the option `base`, the command is the check of a change in CI. It examines each commit of `base..head` with
  * the same rules, and the title and the body of the pull request of the run. A message then tells that the check fails,
  * not that the push stops.
+ *
+ * With the option `tree`, the command examines each file of the tree of a commit, and no commit of the history.
  */
 export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): number {
   const readFile = options.readFile ?? ((path: string): string => readFileSync(path, "utf8"));
-  const change = options.base !== undefined;
-  const stops = change ? "The check fails." : "The push stops.";
+  const { tree } = options;
+  const change = options.base !== undefined && tree === undefined;
+  const stops = change || tree !== undefined ? "The check fails." : "The push stops.";
   const files = privateNamesFiles(options.env, options.git);
   const patterns = privatePatterns(options.env);
   if (files.length === 0 && patterns.length === 0) {
@@ -318,7 +355,7 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
   const breaks: Break[] = invalidPatternBreaks(patterns);
   const commits = new Set<string>();
   let lines = 0;
-  if (options.base !== undefined) {
+  if (change) {
     const head = options.head ?? "HEAD";
     const listed = options.git(["rev-list", head, `^${options.base}`, "--"]);
     if (listed === undefined) {
@@ -329,7 +366,7 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
   }
   let refs = 0;
   const refBreaks: Break[] = [];
-  for (const line of change ? [] : options.input.split(/\r?\n/)) {
+  for (const line of change || tree !== undefined ? [] : options.input.split(/\r?\n/)) {
     if (line.trim() === "") continue;
     const [localRef, localSha, remoteRef, remoteSha] = line.trim().split(/\s+/);
     if (localSha === undefined || remoteRef === undefined || remoteSha === undefined || !SHA.test(localSha) || !SHA.test(remoteSha)) {
@@ -359,6 +396,17 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     for (const item of read.breaks) breaks.push(item);
     lines += read.lines;
   }
+  let treeFiles = 0;
+  if (tree !== undefined) {
+    const read = readTree(tree, privates, home, repo, options.git);
+    if (read === undefined) {
+      io.stderr(`conventions pre-push: git cannot show the tree of ${tree}. ${stops}\n`);
+      return 1;
+    }
+    for (const item of read.breaks) breaks.push(item);
+    lines += read.lines;
+    treeFiles = read.files;
+  }
   // The title and the body of a pull request are public, as a commit message is
   const pullRequest = change ? pullRequestOfRun(options.env) : undefined;
   let texts = 0;
@@ -368,7 +416,7 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     for (const item of privateTextBreaks(name, text, privates, { allow: home.allow, homes: home.on })) breaks.push(item);
     lines += text === "" ? 0 : text.replace(/\r?\n$/, "").split(/\r?\n/).length;
   }
-  const read = `${String(commits.size)} commits${texts > 0 ? " and the text of the pull request" : ""}, ${String(lines)} lines read`;
+  const read = `${tree === undefined ? `${String(commits.size)} commits` : `${String(treeFiles)} files of the tree`}${texts > 0 ? " and the text of the pull request" : ""}, ${String(lines)} lines read`;
   const all = [...refBreaks, ...breaks];
   if (all.length === 0) {
     io.stderr(`conventions pre-push: ${read}, 0 breaks.\n`);
@@ -380,7 +428,8 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
     if (item.fix !== undefined) out.push(`    fix: ${item.fix}`);
   }
   // A break of a ref name has its own repair, and a change of the commits does not help there
-  if (breaks.length > 0) out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
+  if (breaks.length > 0 && tree !== undefined) out.push("Remove each text from the files. The history keeps the old text, so tell the owner of the repository.");
+  else if (breaks.length > 0) out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
   io.stderr(`${out.join("\n")}\n`);
   return 1;
 }
@@ -392,25 +441,29 @@ export interface PrePushArgs {
   readonly url?: string;
   readonly base?: string;
   readonly head?: string;
+  /** The commit whose whole tree the command examines (`--tree <ref>`). */
+  readonly tree?: string;
 }
 
 /**
  * This function reads the arguments of the command `pre-push`. The git hook gives the name of the remote and its URL.
- * A check in CI gives `--base <ref>` and, as an option, `--head <ref>`. The function gives undefined for other arguments.
+ * A check in CI gives `--base <ref>` and, as an option, `--head <ref>`. A check of all files gives only `--tree <ref>`.
+ * The function gives undefined for other arguments.
  */
 export function parsePrePushArgs(args: readonly string[]): PrePushArgs | undefined {
   const positional: string[] = [];
-  const range: { base?: string; head?: string } = {};
+  const range: { base?: string; head?: string; tree?: string } = {};
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? "";
-    if (arg === "--base" || arg === "--head") {
+    if (arg === "--base" || arg === "--head" || arg === "--tree") {
       const value = args[++index];
       if (value === undefined || value === "" || value.startsWith("-")) return undefined;
-      range[arg === "--base" ? "base" : "head"] = value;
+      range[arg === "--base" ? "base" : arg === "--head" ? "head" : "tree"] = value;
     } else if (arg.startsWith("-")) return undefined;
     else positional.push(arg);
   }
-  const { base, head } = range;
+  const { base, head, tree } = range;
+  if (tree !== undefined) return positional.length > 0 || base !== undefined || head !== undefined ? undefined : { remote: "origin", tree };
   if (base !== undefined) return positional.length > 0 ? undefined : { remote: "origin", base, ...(head === undefined ? {} : { head }) };
   const [remote, url] = positional;
   if (remote === undefined || head !== undefined || positional.length > 2) return undefined;
@@ -424,9 +477,9 @@ export function parsePrePushArgs(args: readonly string[]): PrePushArgs | undefin
 export function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">): number {
   const top = runGit(io.cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? "";
   const root = top === "" ? io.cwd : top;
-  const { remote, url, base, head } = args;
-  const where = { remote, ...(url === undefined ? {} : { url }), ...(base === undefined ? {} : { base }), ...(head === undefined ? {} : { head }) };
-  return prePush({ ...where, input: base === undefined ? (io.stdin ?? "") : "", env: io.env, root, git: (gitArgs) => runGit(root, gitArgs) }, io);
+  const { remote, url, base, head, tree } = args;
+  const where = { remote, ...(url === undefined ? {} : { url }), ...(base === undefined ? {} : { base }), ...(head === undefined ? {} : { head }), ...(tree === undefined ? {} : { tree }) };
+  return prePush({ ...where, input: base === undefined && tree === undefined ? (io.stdin ?? "") : "", env: io.env, root, git: (gitArgs) => runGit(root, gitArgs) }, io);
 }
 
 /** The marker line of the hook that `conventions hook install` writes. The command rewrites only a hook with this line. */

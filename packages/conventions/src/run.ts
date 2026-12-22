@@ -341,6 +341,7 @@ export const USAGE: string = `Usage: conventions check [options]
        conventions map [words] [--markdown | --json] [--overlay <file>]
        conventions pre-push <remote> [<url>]
        conventions pre-push --base <ref> [--head <ref>]
+       conventions pre-push --tree <ref>
        conventions hook install
        conventions move plan|apply <owner/name=owner/name>... [--known] [--root <folder>] [--json]
 
@@ -594,7 +595,7 @@ function runMap(args: readonly string[], io: CliIo): number {
 function runPrePush(args: readonly string[], io: CliIo): number {
   const parsed = parsePrePushArgs(args);
   if (parsed === undefined) {
-    io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL. In CI, it takes --base <ref> and, as an option, --head <ref>.\n\n${USAGE}`);
+    io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL. In CI, it takes --base <ref> and, as an option, --head <ref>. For a check of all files, it takes --tree <ref>.\n\n${USAGE}`);
     return 2;
   }
   return runPrePushArgs(parsed, io);

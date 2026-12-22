@@ -871,6 +871,7 @@ interface PrePushArgs {
   readonly url?: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
 }
 
 ### build/index.d.ts#PrePushOptions
@@ -880,6 +881,7 @@ interface PrePushOptions {
   readonly input: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly root: string;
   readonly git: (args: readonly string[]) => string | undefined;
