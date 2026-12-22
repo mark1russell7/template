@@ -17,10 +17,11 @@ The template holds the CI, the release and the Pages workflows of the repositori
 | `.github/actions/security-scan` | Action | Scans the dependencies and the code with the dependency review, osv-scanner and CodeQL, in one job. |
 | `.github/workflows/reusable-security.yml` | Workflow | Deprecated. The same scans in three jobs ("Security", "The old workflow"). |
 | `.github/workflows/reusable-queue.yml` | Workflow | Merges `main` into each pull request with auto-merge that is behind, and starts the held runs of its new head ("The queue"). |
-| `.github/workflows/reusable-ai-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a review by Claude on request, comment only. Do not add a caller. |
-| `.github/workflows/reusable-codex-review.yml` | Workflow | Retired on 2026-12-03. Gives a pull request a second review by an OpenAI model, comment only. Do not add a caller. |
 | `.github/workflows/reusable-lockfile.yml` | Workflow | Makes the `pnpm-lock.yaml` of a branch again on a runner, with no local install ("The lockfile of a branch"). |
+| `.github/workflows/reusable-clock-forward.yml` | Workflow | Starts the tests of `main` each day, with the real clock and with a later clock ("The clock-forward run"). |
+| `.github/workflows/reusable-stamp.yml` | Workflow | Makes a new repository on a runner, with no local install, and gives the tree as an artifact ("The stamp on a runner"). |
 | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
+| `.github/workflows/reusable-study-refresh.yml` | Workflow | Measures the data of a page again, and gives the change to a person in a pull request or in one issue ("The study refresh"). |
 
 ## CI
 
@@ -56,12 +57,13 @@ When `check:api` fails, the job writes the API reports again and uploads them as
 | `fetch-depth` | `2` | The commits of the checkout. `0` gets the whole history. With `2`, the checkout of a pull request has the parents of its merge commit. On a pull request, and on a dispatched run of a pull request, the job then deepens the checkout to the merge base, so `check:conventions` reads each commit of the change and the versions at the merge base. On a push to the default branch, the job fetches the commit before the push, for the rule `unreleased-change`. |
 | `timeout-minutes` | `15` | The time limit of each job of the matrix. The job `coverage` has its own limit. |
 | `changesets` | `true` | The changeset check on a pull request, and on a dispatched run of a pull request (refer to "The changeset check"). |
-| `changeset-ignore` | (empty) | More globs of files that need no changeset. |
+| `changeset-ignore` | (empty) | More globs of files that need no changeset, for example `{bench,docs}/**`. |
 | `coverage` | `false` | The job `coverage` starts the tests of each package with Vitest again, with coverage. A failure fails the CI (refer to "Coverage"). |
 | `coverage-floor` | `0` | The lowest percent of each measure of each package. `0` is no floor. |
 | `coverage-on-main` | `true` | With `coverage: false`, a push to the default branch of a public repository still gives the coverage, not strict. It does not fail the CI (refer to "Coverage"). |
 | `coverage-timeout-minutes` | `30` | The time limit of the job `coverage`. Each step of the job stops 2 minutes before it. |
 | `coverage-scripts` | (empty) | The scripts before the tests in the job `coverage`. The default takes each `build` or `build:*` script before `test` in `scripts`. |
+| `coverage-node-version` | (empty) | The Node.js version of the job `coverage`. The default takes `release-node-version`. The action `coverage` needs Node.js 22.18 or later. |
 | `release-check` | `true` | The release check on a pull request, and on a dispatched run of a pull request (refer to "The release check of a pull request"). `false` turns it off. |
 | `release-check-private` | `false` | The release check also starts in a private repository. A private repository pays for each job start, so the default skips the job there. |
 | `release-build` | (empty) | The input `build` of the `release.yml` of the repository, for the release check. |
@@ -71,19 +73,21 @@ When `check:api` fails, the job writes the API reports again and uploads them as
 
 ### Coverage
 
-With `coverage: true`, the job `coverage` starts `vitest run` with coverage in each package whose `test` script starts Vitest. The job has the first runner and the first Node.js version of the matrix. It starts at the same time as the job `checks`, so the coverage does not make the checks slower.
+With `coverage: true`, the job `coverage` starts `vitest run` with coverage in each package whose `test` script starts Vitest. The job has the first runner of the matrix and the Node.js version of `coverage-node-version`. It starts at the same time as the job `checks`, so the coverage does not make the checks slower.
 
 - The root of a workspace with packages is a package of the list when its `test` script starts Vitest. A root whose Vitest config declares `projects` is not in the list, because its run starts the tests of the packages again.
 - Before the tests, the job installs, starts the command `setup` and the build scripts. These are each `build` or `build:*` script before `test` in `scripts`, or the scripts of `coverage-scripts`.
+- A `test` script can do work before its last command `vitest run`, for example `pnpm run table && vitest run`. The job then starts that script with the arguments of the coverage, so the tests find the files of that work.
 - The job has its own time limit, `coverage-timeout-minutes` (30). The install, the command `setup`, the scripts and the tests stop at a deadline 2 minutes before that limit. Each package that the deadline stopped fails the step, and the message names it.
 - A job that reaches its time limit gets the result `cancelled`, also with `continue-on-error`, and the CI fails. A step that stops at the deadline fails only the step. Thus the job ends with its summary and its artifact.
 - The script `deadline.ts` of the action `coverage` holds the deadline. At the deadline, it sends `TERM` to the processes of the step, and `KILL` 10 seconds later. It works on Linux, macOS and Windows.
-- Node.js starts `deadline.ts` and `coverage.ts` from 22.18. With an older first version in `node-versions`, the steps have no deadline and give a warning. The step `Coverage` measures nothing: strict, it fails, and not strict, it gives a warning.
+- Node.js starts `deadline.ts` and `coverage.ts` from 22.18. With an older version in `coverage-node-version`, the steps have no deadline and give a warning. The step `Coverage` measures nothing: strict, it fails, and not strict, it gives a warning.
 - The summary gives the time of the job and its limit. A time above 80 % of the limit gives a warning.
 - The workflow `limit-audit.yml` of the template finds each job of a default branch that stopped at its time limit. It examines the runs of the last 24 hours of each public repository, each day.
 - The audit finds a job that reached its `timeout-minutes`, a step of the job `coverage` that stopped at the deadline, and the warning above 80 %.
 - The scheduled run fails when the audit cannot read a repository. The summary has a table of the jobs, and the artifact `limit-audit` has `limit-audit.json`.
 - Until the day `FAILS_FROM` of the workflow (2026-11-23), a job that stopped at a limit gives a warning. From that day, it fails the run.
+- A job at its limit whose steps all ended a minute or more before the job ended is a job that GitHub did not end. The audit puts it in its own table, with the stall of each repository, and it does not fail the run. A longer `timeout-minutes` does not help this job. `limit-audit.json` has the stall of each job (`stallMs`) and of each repository (`stallMsByRepo`).
 
 - The summary of the job gets a table: the statements, branches, functions and lines of each package.
 - The artifact `coverage` has `coverage-summary.json` and `coverage-final.json` of each package.
@@ -91,7 +95,7 @@ With `coverage: true`, the job `coverage` starts `vitest run` with coverage in e
 - A package whose tests fail also fails the step, after the summary. The thresholds of its Vitest config can cause this. The message names the package and the exit code.
 - With `coverage-floor`, a package with a measure under the floor fails the step. The message names the package and the measure.
 
-With `coverage: false` and `coverage-on-main: true` (the default), a push to the default branch of a public repository also starts the job, not strict (a private repository pays for its minutes, so it uses `coverage: true`). It skips a package with no `@vitest/coverage-v8`, and it gives a warning for a failure. The job has `continue-on-error`, so a failure or a stop at the deadline does not fail the CI. The gate of `release.yml` does not start it, so a release does not wait for the coverage. So each repository has the artifact `coverage` on main, and a tool can read which exported functions no test starts.
+With `coverage: false` and `coverage-on-main: true` (the default), a push to the default branch of a public repository also starts the job, not strict (a private repository pays for its minutes, so it uses `coverage: true`). It skips a package with no `@vitest/coverage-v8`, and it gives a warning for a failure. A package whose tests fail still gets its report (`coverage.reportOnFailure` of Vitest). Some tests stop at their time limit only with coverage, and the job `checks` gives the verdict of the tests. The job has `continue-on-error`, so a failure or a stop at the deadline does not fail the CI. The gate of `release.yml` does not start it, so a release does not wait for the coverage. So each repository has the artifact `coverage` on main, and a tool can read which exported functions no test starts.
 
 Each package with Vitest needs `@vitest/coverage-v8` in its `devDependencies`, with the version of its Vitest. The configuration of the coverage in `vitest.config.ts` (for example `include` and `exclude`) stays. The action sets only the reporters and the folder `coverage`.
 
@@ -115,9 +119,10 @@ The secret `CONVENTIONS_PRIVATE_NAMES` is optional. It has the JSON text of a pr
 - The step first masks each seed, each pattern and each id of the list in the log. It writes the list to a file under `$RUNNER_TEMP`, and removes the file at the end.
 - A break shows the commit, the path, the line and the number of the name in the list. It does not show the text or the id.
 - A break does not stop the install and the scripts. The step "Private names result" after the scripts fails the job.
-- Only the first cell of the matrix of a pull request starts the step.
+- Only the first cell of the matrix starts the step.
+- On the default branch of a public repository, the step reads each file of the tree (`conventions pre-push --tree HEAD`). It finds a name that came before the check of the changes. A match there is a `::warning`, and it does not stop a release. With no secret, the step writes only a line of the summary.
 - With no secret, the step writes a `::warning` and a line of the job summary that tell "no read" and the reason. It does not fail. A pull request from a fork or from Dependabot gets no secret.
-- A run with no pull request, for example a push to the default branch, does not start the step.
+- A different run with no pull request, for example a run by hand on a branch with no pull request, does not start the step.
 - The step comes before the install. It starts no command of the repository and no code of an installed package. A pull request of Renovate is not from a fork, so it gets the secret. A changed dependency cannot read the list.
 - The test `scripts/workflows/private-names.test.ts` starts the step on a fixture with installed packages. It fails when the step starts `pnpm`, `npx`, `npm`, a bin or a package of the fixture.
 
@@ -128,31 +133,42 @@ A caller gives the secret by name, or with `secrets: inherit`:
       CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
 ```
 
+### The job of the short checks
+
+The job `release-check` of `reusable-ci.yml` has the three short checks of a pull request: the changeset check, the release window and the release check. GitHub bills each job by the rounded-up minute, and each check alone takes some seconds. In three jobs, each run waited for three runners and used three minutes.
+
+- A check runs also when a check before it failed, so one run shows each failure. Only an open release stops the release check, because that check waits for the release.
+- The release check is the last step, because it runs the code of the repository.
+- The job starts when one of its checks applies. The inputs `changesets`, `release-window` and `release-check` turn each check on or off.
+- The check has the name `release-check` only when the release check runs in it. Else its name is `changesets`. Thus a passed `release-check` always tells that the release build passed.
+- A ruleset names only the summary jobs (refer to "The check of the ruleset"). A ruleset that names `ci / changesets` or `ci / release-window` blocks each merge after the move of the pin.
+
 ### The release window
 
 GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag job (`RELEASING.md`, "A tag that GitHub refuses").
 
-Thus the job `release-window` examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the job fails at once. The message names the run.
+Thus the step "No open release" examines each pull request that changes a file in `.github/workflows/` or `scripts/release/`. While a `release.yml` run of the base branch is queued, waiting or in progress, the step fails at once. The message names the run.
 
-- The job does not wait, so it holds no runner. Start the check again after the tag job of the release.
-- The job reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
-- In a private repository, the token cannot read the runs with `contents: read`. Then the job gives a warning and passes.
+- The step does not wait, and the release check does not start after its failure. So the job holds no runner. Start the check again after the tag job of the release.
+- The step reads the files of the change from the merge commit. A token with `contents: read` reads the runs of a public repository, so a caller gives no other permission.
+- In a private repository, the token cannot read the runs with `contents: read`. Then the step gives a warning and passes.
 - A repository with no `release.yml` passes.
-- `release-window: false` turns the job off.
+- `release-window: false` turns the step off.
 
-The job stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
+The step stops a merge only while its check is red. A check that passed before the release started stays green. Thus the release train merges the pins of the workflows, and it examines the open releases at the merge.
 
 ### The changeset check
 
-On a pull request, the job `changesets` examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The job fails in these cases:
+On a pull request, the step "Changesets" examines the changesets (`.github/actions/changeset-check`). On a dispatched run of a pull request, it examines the change of that pull request (refer to "A dispatched run of a pull request"). A repository with no `.changeset/config.json` passes. The step fails in these cases:
 
 - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
 - A changeset names a package that the repository does not have, or it does not parse.
 - A changeset gives `major` to a `0.x` package. changesets makes `1.0.0` from it. Before `1.0`, a breaking change is a `minor`. A decided `1.0` release adds the label `release-1.0`.
+- The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case.
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 
-A change with no release has an empty changeset (`pnpm changeset --empty`) or the label `no-changeset`. The version pull request of changesets (`changeset-release/*`) is skipped. The check also knows a version pull request on each other branch, for example `release/<version>`: the pull request deletes changesets and adds none. In such a pull request, a `package.json` change of only the version and the ranges of the packages of the repository needs no changeset. Each other change of a package still needs a changeset.
+A change with no release has an empty changeset (`pnpm changeset --empty`) or the label `no-changeset`. The version pull request of changesets (`changeset-release/*`) is skipped. The check also knows a version pull request on each other branch, for example `release/<version>`: the pull request deletes changesets and adds none. In such a pull request, a `package.json` change of only the version and the ranges of the packages of the repository needs no changeset. Each other change of a package still needs a changeset. A pull request can also carry its own version. It adds its changeset and consumes it with `changeset version`, so its diff has no changeset file. A package passes with no label when two facts hold. Its `package.json` changes only the version and the ranges of the packages of the repository. Its `CHANGELOG.md` gets the heading of the new version in the same diff. Each change of that package in the pull request ships with that version. A version bump with no new `CHANGELOG.md` heading still needs a changeset.
 
 A repository with more checks adds its own jobs next to the job `ci`. An example with inputs:
 
@@ -172,12 +188,13 @@ jobs:
 On a pull request, the job `release-check` starts the release build on the commit (`.github/actions/release-check`). It does the same steps as the build job of `reusable-release-build.yml`: the install with the lockfile, the build, `scripts/release/pack.ts` and `scripts/release/tags.ts`. Thus a pull request fails when its merge makes the release on `main` fail. An example: a shipped file of a package changes, and the version of that package is already on npm. The error names the package, its version and each file that differs.
 
 - The job uses the merge commit of the pull request, not its head. That commit is the `main` of the release after the merge.
+- After the build, the job starts the rule `pack-source-maps` of the conventions check. The rule reads built files, so the step `check:conventions` before the build skips it. A repository whose conventions package has no such rule passes.
 - On a dispatched run of a pull request, the job uses the commit of the run, that is the head of the pull request.
 - Before the comparison with npm, the job waits while a run of `release.yml` of the repository is queued or running (input `wait-minutes` of the action, default 10). Such a run can publish a version after the comparison. On 2026-11-24, a check read a version as new while the release of the pull request before it published that version. The check passed, and the release after the merge refused the version.
 - A release run that is still open at the limit fails the check: start the check again after the release ends. A token of a private repository cannot read the runs. There the job gives a notice and compares with npm as it is at that time. The release itself still refuses a version that npm has.
 - The job does not compare with the base branch. When `main` already has such a change, each pull request fails until a pull request raises the version.
 - A repository with no published package passes at once, with a notice. The job does no install.
-- In a private repository, the job starts only with `release-check-private: true`. A private repository pays for each job start, also for a job with no published package.
+- In a private repository, the release check starts only with `release-check-private: true`. A private repository pays for the minutes of the job, also with no published package.
 - In a repository with Changesets (`.changeset/config.json`), a pending changeset raises the version of a package later. Thus a change of that package passes, with a note. A changeset of one member of a `fixed` group raises each member. A shipped change of a different package at a version on npm fails. An empty changeset raises no version.
 - In a repository with Changesets, a drift also passes, with a note (`scripts/release/drift.ts`). A drift is a shipped change of a package that the pull request changes only in its dependency files. These are `package.json`, `pnpm-lock.yaml`, `.npmrc`, `renovate.json` and the files of `.github` and `.changeset`. An example is a lock file update of Renovate that gives the bundler new chunk names. The release run of `main` writes a patch changeset for it (RELEASING.md, "Drift"). A change of a different file of the package, for example in `src/`, still needs a changeset. The job reads the changed paths from GitHub, and a failed read fails the job. On a dispatched run, the job reads the changed paths of the pull request that the job `pull` finds (input `pull-request` of the action). With no changed paths, a difference is not a drift, so a shipped change needs a changeset.
 - The job uses the dependency cache of the job `checks`. The install still uses the lockfile only.
@@ -203,6 +220,7 @@ The ruleset names only the summary checks. Thus it does not change when a job is
 - The default branch must stop a deletion and a force push. `--guard` reads the rules of the default branch of each repository that is not a fork. One GraphQL query reads 20 repositories. With `--apply`, it adds the ruleset "Main guard" with each missing rule and no bypass. It changes no other ruleset.
 - Before a change, start `--guard --save <file>` without `--apply`. The file keeps each ruleset of each repository that gets the guard. After `--apply`, the file also gives the id of each new ruleset, so a person can undo the change.
 - The workflow `rulesets.yml` starts the script with `--check` each day. The check changes nothing. It fails when a public repository has a summary check that passed and that no ruleset names. The summary of the red run gives the command that adds the ruleset.
+- The daily run also fails for a public repository that is not a fork. The fault is a default branch with no deletion rule or no force-push rule. A rule of any ruleset counts. The summary gives the command `--guard --apply` for that repository. The run turns green when `--guard --apply` adds the ruleset "Main guard".
 - The check also reads the settings of each repository that is not a fork ("The settings of a new repository"). It fails for a repository with `ci.yml` and no ruleset, also before its first merged pull request. The summary then gives the command of `scripts/stamp/settings.ts`. A repository with no "CI OK" that passed and no fault is a no read, not a pass.
 
 ### One run for each commit
@@ -255,7 +273,7 @@ The limit has these results:
 A run from `workflow_dispatch` on the default branch is the same as a run from a push to `main`, with these points:
 
 - The concurrency group of `ci.yml` is the group of the commit, and `cancel-in-progress` is `false`. A newer push does not cancel the run. A run of the same commit waits for the first run.
-- The jobs `pull`, `changesets` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
+- The jobs `pull` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
 - The steps "Deepen to the merge base" and "Fetch the commit before the push" skip.
 - The action `changes` gives a match, because the run has no pull request.
 - The rules of `conventions` that read a range of commits skip, because the run has no base.
@@ -273,8 +291,8 @@ A run from `workflow_dispatch` on a branch has no pull request in its event. The
 
 Then the run examines that change, as a `pull_request` run does:
 
-- The job `changesets` examines the changesets of the change, with the labels of the pull request.
-- The job `release-check` starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
+- The job `release-check` examines the changesets of the change, with the labels of the pull request.
+- The same job starts the release build on the commit of the run. It reads the changed paths of the pull request for a drift (`scripts/release/drift.ts`).
 - The job `checks` deepens the checkout to the merge base. It gives the tip of the base branch to `check:conventions` in the variable `CONVENTIONS_BASE`.
 - The job `pull` saves the pull request as the artifact `pull-request-of-run`: its title, its body and its number of commits, in a JSON file. The job `checks` downloads it, and the variable `CONVENTIONS_PULL_REQUEST` gives its path. The job uses a file, not an output: a step gets an output of a job through an environment variable. On Windows, an environment variable takes at most 32,767 characters, and a body can be longer.
 - Thus the rules `release-files`, `unreleased-change`, `home-package`, `home-shape`, `home-module`, `version-title` and `no-local-paths` examine the change. The README of `@mark1russell7/conventions` tells how.
@@ -312,6 +330,7 @@ Without the input, a dispatched run in a private repository examines no change, 
 A gate that is only about some files (a bench of the core, a corpus) starts on each pull request too. Two shared actions do the rest:
 
 - `changes` reads the files of the pull request and gives `match`. It has the patterns of `on.pull_request.paths`: `*` does not match `/`, `**` matches each part of a path, and `!` takes files out. A different event is a match, but a run of `workflow_dispatch` can give its pull request (refer to "A dispatched run of a gate").
+- A run of the merge queue (`merge_group`) reads the files that its group adds, from `github.event.merge_group.base_sha` to the commit of the run. The groups before it have their own runs. 300 files or more, or a failed read, gives a match.
 - Two inputs of `changes` take out more runs. Their defaults keep the behavior above:
   - With `push-files: "true"`, a push run reads the files of its push, from `github.event.before` to the commit of the run. A new branch, a forced push, 300 files or more, or a failed read gives a match.
   - With `version-bumps: skip`, a `package.json` whose only change is its line `"version"` is not a file of the gate. The release of that version builds and packs the package.
@@ -490,6 +509,34 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 - The artifact `ci-minutes` has `ci-minutes.json` with each record of a job and of a pull request. A later study takes its quantiles from these records with no new read.
 - The token of GitHub Actions has 1000 reads each hour. Before each repository, the read examines the limit. When too few reads are left, it waits for the next hour of the token, up to 65 minutes. Else it stops and names each repository that it did not read. The scheduled run fails when the read cannot read a repository.
 
+### The runner image
+
+The shared workflows run on `ubuntu-latest`. GitHub moves this label to a new image of Ubuntu from time to time. The issue [actions/runner-images 14748](https://github.com/actions/runner-images/issues/14748) gave the move to Ubuntu 26.04 (the plan was the weeks from 2026-10-19 to 2026-11-19). A job log shows the image in the group `Runner Image`, for example `Image: ubuntu-26.04`.
+
+**The choice: `ubuntu-latest`, with a canary, and no pinned label.** A pinned label (`ubuntu-24.04`) does not remove the move. GitHub removes an old image later, and each repository then fails on its removal, at a day that GitHub chooses. The label `ubuntu-latest` moves at a day that GitHub announces, and the canary shows each break before that day. A job pins a label only when it needs a package of one image. That job names its reason in a comment, and it names the issue or the date that ends the pin.
+
+- **The canary.** The workflow `runner-canary.yml` starts the CI matrix (`reusable-ci.yml`) each week on the label of the next image. The label comes from the repository variable `RUNNER_CANARY_LABEL`, or from the input `label` of a run by hand. With no label, no image is ahead of `ubuntu-latest`, and the run ends with a notice. Set the variable when the issue of the runner images announces the next image. Clear it after the move.
+- **The report.** The job `report` of the canary starts `scripts/workflows/runner-canary.ts`. The script compares each job and each step of the canary with the same job and step of the CI run on the same commit. It names each difference in the summary and in an error annotation, and the job fails. A step that fails on both images is not a difference of the image. A job of the CI that is not a leg of the runner matrix is not part of the compare.
+- **The browser setup.** The action `setup-playwright` reads the image from `/etc/os-release`. It stops at once, with the fix, when its Playwright version does not know the image (`FIRST_VERSION_OF_HOST`). The key of its cache holds the image (`ImageOS`), so a cache of one image does not restore on another image.
+
+  The mode `fonts` of `install.ts` gives the font packages of the image (`FONTS_OF_HOST`). The test of `actions-test.yml` removes one of them. An image with no list stops with its name, and the list of another image does not replace it.
+- **A new image.** Add its row to `FIRST_VERSION_OF_HOST` (the first Playwright version that knows it) and to `FONTS_OF_HOST` (the key `tools` of its row in the registry of Playwright). Then read the report of the canary.
+
+### The tools of the runner images
+
+Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `windows-latest` had no `unzip`, and the action `setup-cue` failed there with exit 127. The check `scripts/workflows/runner-tools.ts` finds such a call before a pull request goes red.
+
+- A bash parser (`scripts/workflows/bash-words.ts`) gives the command words of each run block. A word in a string, the code of `node -e`, the text of a here-document and a shell function are not commands.
+- The OS set of a job comes from `runs-on` and its matrix. An input `os` gives each OS. An action gets the OS set of each caller in the repository.
+- The condition `if` of a step with `runner.os` or `matrix.os` removes the other OS.
+- The data file `scripts/workflows/runner-tools.json` lists the tools of each image. They come from the readme of the image in `actions/runner-images`, and from its base system.
+- A `uses` step puts tools on the `PATH` for the later steps. For example, `setup-node` gives `node` and `npm`, `setup-pnpm` gives `pnpm`, and `setup-cue` gives `cue`.
+- A call in a branch of one OS is an exception in the data, with its reason. An example is `cygpath` in the Windows branch of `setup-cue`.
+- The test `scripts/workflows/runner-tools.test.ts` starts the check on the template in `pnpm test`. It also fails on the action `setup-cue` of commit `5adf787`.
+- Each Monday, the workflow `runner-tools.yml` compares the data file with the current readme of each image. A line that a readme drops fails the run.
+
+Start the check with `node scripts/workflows/runner-tools.ts check`. Start the compare with `node scripts/workflows/runner-tools.ts compare`.
+
 ### Own runners
 
 The input `runners` moves the jobs to runners of your own, for example one new VM for each job on a computer that you own. Its value is a JSON object. Each key is a runner of GitHub. Each value is a label, a JSON array of labels or the run label (refer to "The run label"). The caller gives it from a repository variable:
@@ -521,12 +568,15 @@ A dispatcher of one-job runners, for example `runner-dispatch`, makes one new VM
 
 ### The selection
 
-The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. At this time it runs in shadow mode: it writes a record, and each job still runs. A later step skips a job only when the records show that the selector misses no failure.
+The selector reads the change of a pull request and the workspace. It tells which packages the change can affect, and which shared jobs read them. The default is the shadow mode: it writes a record, and each job still runs. A caller skips a job only with the input `selection-skip`, after the records show that the selector misses no failure.
 
 - In the job `checks`, the first job of the matrix of a pull request starts the action `select`. The step comes after the deepen step and before the install.
 - The action runs the bundle `.github/actions/bundles/select.mjs`. The bundle has each dependency in it and imports only modules of Node.js. Thus the step needs no install and runs no code of the repository.
 - The change is the diff from the merge base to the head. A changed package selects itself and each package that depends on it, in each dependency field.
-- The rules fail open. A global file selects everything: the lockfile, the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow or a local action. A new or removed `package.json` also selects everything.
+- The rules fail open. A global file selects everything: the root `package.json`, `pnpm-workspace.yaml`, a root config, a workflow of the run or a local action that the run uses. A new or removed `package.json` also selects everything.
+- A change of the lockfile selects only the packages whose resolved dependencies changed, at each depth (`src/select-lockfile.ts`). A manifest that changes only in versions has its effect in the lockfile.
+- A root dependency selects everything, but a known tool of the checks (`TOOL_JOBS`, for example `oxlint`) selects only its jobs. A setting of the lockfile, or a new version of pnpm in it, also selects everything.
+- A workflow that this run does not load selects only the job `checks` and the jobs that read its path. The config of a root lint selects only the job `checks`.
 - A file outside the folder of the workspace selects everything. When the selector cannot read the change, the record is "no read", not a smaller selection.
 - For each job, the record gives the choice and its cause (`because`). The cause is a global file, a file that the selector cannot place, the packages, the paths or none.
 - The record has the format `selection/1`, the commit of the shared actions (`ref`) and the time of the step (`durationMs`). The artifact `selection` keeps it for 14 days.
@@ -540,7 +590,47 @@ The selector is the entry `src/select.ts` of the package `conventions`. Each cha
 pnpm build:actions
 ```
 
+The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pages`, `site-check`, `data-stamps` and `pages-build` start it. Thus its source can import an npm package, and a Pages build needs no install of it. A change of `packages/site-pages/src` or of `scroll-cue.css` can need a new bundle.
+
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
+
+### The shadow read
+
+The workflow `ci-minutes.yml` also compares each selection with the jobs that ran (`scripts/ci-minutes/selection.ts`). For each run of its sample, it reads the artifact `selection` and the jobs:
+
+- The saved minutes are the time of each job that the selection skips. For a job with a choice of the test files, the test time times the share of the skipped files is an estimate.
+- A miss is a job or a test file that failed and that the selection skips. The read gives a warning for each miss, with its run, its base and its head.
+- Make each miss a case of `select.test.ts` or `select-tests.test.ts`, and then correct the selector.
+- With 0 misses in n runs, the upper bound of the miss rate at 95 % is 3/n. With a miss, the read gives no bound.
+- A repository can turn a skip on after 300 runs of all repositories and 30 of its own, each with 0 misses. The summary names these repositories.
+- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector.
+
+The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
+
+### The skip of a job
+
+With the input `selection-skip: true`, a pull request does not start the jobs that its change cannot affect. The job `selection` reads the change first. Its output `skip` has the list of these jobs, and the jobs `release-check` and `coverage` read it.
+
+- Turn the input on only when the shadow read names the repository. The shadow read needs 300 runs of all repositories and 30 of its own, each with 0 misses.
+- The job `checks` always starts, because each change can break one of its scripts.
+- The job `release-check` has the changesets, the release window and the release check. The selection skips it only when the change affects none of the three.
+- A push, a schedule and a dispatched run start each job. Thus the default branch finds a failure that a pull request skipped.
+- The rules fail open. A selection with no read, a selection of everything and a failure of the job `selection` skip no job.
+- The repository variable `CI_SELECTION` with the value `shadow` or `off` turns the skip off, with no commit.
+- GitHub counts a skipped job of a call as a pass, so the job of the ruleset passes.
+- In a private repository, the job `selection` costs one paid minute. Turn the input on there only when the saved minutes of the shadow read are more than that.
+
+### The rules of other jobs
+
+With the input `jobs-file`, the action `select` also gives the choice of the jobs of your repository. The file is a JSON list. Each rule has these fields:
+
+- `workflow` and `job` name the job. A job has one rule.
+- `packages` tells which packages the job reads: `all`, `published` or `none`.
+- `paths` is the list of the globs that the job reads, from the root of the repository.
+
+The rules fail open, as for the shared jobs. When the selector cannot read the file, the record is "no read". Then the caller runs each job. A rule that reads no package and no path is an error, because its job does not start.
+
+The action changes no job. A workflow reads the field `jobs` of the record and starts the jobs with `run: true`.
 
 ### The cut of the tests
 
@@ -550,8 +640,24 @@ With the input `selection-tests`, the selector also tells which test files the c
 - A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
+- A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
+- A scan gate is a test that reads files as text. It gives their globs in a mark, and a changed file that a glob matches selects it (refer to "The scan gates").
 - The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
+
+#### The scan gates
+
+A test can read files of the repository by paths that it makes. The selector cannot see such a read. The test gives the globs of the files in a mark at the start of a line:
+
+```ts
+// @scans src/**/*.ts docs/*.md !src/generated/**
+```
+
+- A glob is relative to the folder of the workspace. A glob with `!` takes its files out.
+- The mark can have the name of a project, as in `// @site-scans`.
+- The mark `// @scans none: <reason>` tells that the test reads no file of the repository.
+- A mark `// @inputs` gives the inputs of a test. Its globs are scan globs too. The selector does not read a token `@<set>`.
+- The field `tests.scans` of the record has each scan gate of the change, with the changed file and the glob. It is there also when each test runs. The log and the summary of the step show the same list.
 
 With the input `selection-cut: true`, a `pull_request` run gives the list of the selected test files to the scripts. The list is in the file of the variable `CI_SELECTED_TESTS`. The test runner of the repository reads it. With no such variable, the runner runs each test.
 
@@ -559,7 +665,7 @@ With the input `selection-cut: true`, a `pull_request` run gives the list of the
 - The repository variable `CI_SELECTION` with the value `shadow` turns the cut off. The selection still writes its record.
 - The value `off` turns the selection off, and the cut with it.
 
-The cut skips the shadow period of the selection, because of the cost of private CI. Its end is the three steps `d41-shadow`, `d41-zero-miss-gate` and `d41-enforce`. Until then, each repository with a cut has a miss gate. The miss gate examines each red run of the default branch. When a merged pull request skipped a failed test file, the gate sets `CI_SELECTION` to `shadow`.
+The cut skips the shadow period of the selection, because of the cost of private CI. Its end is the bound of the shadow read. Until then, each repository with a cut has a miss gate. The miss gate examines each red run of the default branch. When a merged pull request skipped a failed test file, the gate sets `CI_SELECTION` to `shadow`.
 
 A caller with a cut:
 
@@ -574,6 +680,35 @@ with:
   selection-routes: |
     site/*/index.html /a/*/
 ```
+
+### The traced inputs of a test
+
+The import graph does not have each file that a test reads. For example, a test reads a fixture with a computed name, or it starts a script that reads a config. With the input `selection-traced: true`, the shared CI records these files:
+
+- A push to the default branch runs each test. The variable `CI_TEST_INPUTS` gives a folder to the test runner, and each process of a test writes one record to it.
+- The record has the format `test-inputs/1`: the test file (`test`), the files that the process reads (`files`) and the folders that it lists (`folders`). Each path starts at the root of the workspace.
+- A cache of the default branch keeps the folder. The selection of a pull request reads the newest one. A changed file that a test read selects the test, also when the file is inert.
+- A new or a removed file also selects each test that listed its folder.
+- The trace only adds tests. With no cache, or with a record that is not in the format, the selection stays the choice of the import graph.
+- The trace has only the reads of Node.js processes. It does not have the files that another program reads, for example `git`.
+
+### The key of a test result
+
+The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a content hash for each test file. Two runs with the same key have the same inputs, on each branch. At this time no job reads the keys: a skip by a key comes only after the skip of the jobs has data.
+
+- The inputs are the files whose change selects the test, by the rules of the cut. Thus a change that selects a test also changes its key.
+- The lockfile is an input by the resolved dependencies of the packages that the test loads.
+- The caller declares the environment, for example the version of Node.js and the system. A fact that is not in the declaration is not in the key.
+
+### The script selection
+
+A git hook can start the checks of CI before a push, and only the checks that the push can break. The function `selectScripts` of the entry `@mark1russell7/conventions/select` gives them. The scripts are data of the caller:
+
+- A script has a name and the globs of the files that can change its result (`paths`). The field `not` has the exceptions.
+- A package script is one script for each package, for example `typecheck`. Its globs start at the folder of the package. The field `reads` gives the files that the script of a package reads outside that folder.
+- The result has each script, its choice and its cause: the changed files that select it.
+
+This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script.
 
 ## The queue
 
@@ -622,6 +757,7 @@ A run of the queue does these steps (`scripts/workflows/queue.ts`):
 - One run at a time operates in a repository (`cancel-in-progress: false`). GitHub keeps only the newest run that waits. Each run reads all the pull requests, so the newest run does the work of a cancelled run.
 - A refused update (HTTP 422, for example a merge conflict) skips only that pull request, with a warning. Each other pull request gets its turn. A pull request with a merge conflict (`DIRTY`) waits for a person.
 - The job fails for a different failure of an update, for a failed read and for a held run that approve and rerun both refuse. It also fails when a head does not change in the wait time. It also fails when GitHub makes no `pull_request` run on a new head in the wait time.
+- The queue tries a read again after HTTP 502, 503 or 504 and after a network fault. It makes 3 more tries at most, with a pause of up to 2 s, 5 s and 15 s. All the failed tries of a run take 2 minutes at most. Each new try shows as a notice of the run. A write gets one try.
 - A failed read of the rules or of the pull requests changes nothing and fails the job.
 - GitHub can make a run after the end of the wait. That run stays held until the next run of the queue starts it (step 6).
 - With strict off, GitHub merges a pull request that is behind. Then no pull request is `BEHIND`, and the queue updates no branch. Set strict in the ruleset to use the queue.
@@ -757,6 +893,24 @@ A run does these steps:
 - The caller has no `pull_request` trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
 - The stamp gives each new repository this `lockfile.yml`.
 
+## The stamp on a runner
+
+The stamp (`scripts/stamp/main.ts`) needs an install of the template. On a computer with low memory, `reusable-stamp.yml` makes the repository on a runner. The workflow `stamp.yml` of the template starts it:
+
+```sh
+gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
+gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
+tar -xzf <folder>/<name>.tgz -C <parent folder>
+```
+
+- `owner` is the GitHub owner of the new repository. The default is `mark1russell7`. The site, its links and the minute of each schedule name that owner. The script `main.ts` has the same option, `--owner`.
+- `npm` is optional. The stamp copies the template at the commit of the workflow.
+- The artifact `stamp-<name>` has one file, `<name>.tgz`. It holds the folder `<name>` with its `.git` folder and the staged files. A tar file keeps the hidden files that an artifact drops.
+- The job has only `contents: read`. It pushes nothing and makes no repository on GitHub. After the download, start `gh repo create <owner>/<name> --push`. Then set the settings ("The settings of a new repository").
+- The job gives each input to the stamp in an environment variable, so an input cannot add a command.
+- The jobs `stamp-runner` and `stamp-runner-artifact` of `actions-test.yml` test the workflow. They stamp the commit with the owner `acme-labs` and examine the artifact.
+- The release train of the new repository starts with no `keep` entry. The `keep` entries of the template name its packages, and the new repository has none of them.
+
 ## The bisect of a grouped update
 
 A bot pull request (Renovate) can move many packages in one `pnpm-lock.yaml`. When its check fails, `update-bisect.yml` finds the update that makes it fail. It tests each update alone, in a job of its own. Start it from a checkout of the template:
@@ -796,6 +950,73 @@ Each job of an update does these steps:
 - `base`: the merge base fails too. `head`: the head passes. `incomplete`: a job has no result.
 - The job `report` fails only for a job with no result. Each job has only `contents: read`, and the workflow pushes nothing.
 
+## The flip tests
+
+A gate that cannot fail holds nothing, and a green run does not show that it can fail. A flip test starts the check of a gate on the clean copy, which must pass. Then it starts the check with each fault of a stated size, in the same job. Each fault must turn the check red.
+
+A repository keeps its flips in `flips.json`, and its workflow uses the action `flip-tests` after the install:
+
+```yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/flip-tests@<commit> # main
+        with:
+          testkit-version: <the exact version of @mark1russell7/rigor-testkit>
+```
+
+- Each fault states the reason that its red run must print. A crash, a failed build and a wrong filter are also red, and they do not hold the flip.
+- The input `only` selects one gate, for a job of a matrix.
+- The first version of the testkit with the bin `rigor-flip` is the version after 0.2.17.
+- The README of `@mark1russell7/rigor-testkit` has the format of the file and each verdict ("Flip tests of a gate").
+
+## The clock-forward run
+
+A test that reads the real day can pass today and fail from a later day. An example is a test of a rule that fails from a date. Such a test is a date bomb: it stops each pull request on that day. `reusable-clock-forward.yml` finds it before its day. A new repository gets the caller `clock-forward.yml` from the stamp:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      at:
+        type: string
+        default: ""
+  schedule:
+    - cron: "20 7 * * *"
+
+permissions: {}
+
+jobs:
+  tests:
+    uses: mark1russell7/template/.github/workflows/reusable-clock-forward.yml@<commit> # main
+    permissions:
+      contents: read
+    with:
+      at: ${{ inputs.at || '' }}
+```
+
+Each leg installs the repository and starts its tests one time, with the clock moved forward by the days of the leg:
+
+- The leg of 0 days has the real clock. The CI of `main` starts only on a push, so this leg finds a `main` that broke with no push.
+- The legs of 1, 30 and 365 days find the date bombs. The error names the time of the clock.
+- The run is not a gate of pull requests. To examine one time, start the workflow by hand with the input `at`.
+
+| Input | Default | What it sets |
+|---|---|---|
+| `days` | `[0, 1, 30, 365]` | The days of the legs, as a JSON array. |
+| `at` | (empty) | One time in ISO 8601. With a value, the run has one leg, and its clock starts at this time. |
+| `setup` | (empty) | A command after the install and before the tests, with the real clock. |
+| `command` | `pnpm run test` | The command that starts the tests. |
+| `working-directory` | `.` | The folder of `package.json`. |
+| `node-version` | `26` | The version of Node.js, 22.18 or later. |
+| `timeout-minutes` | `30` | The time limit of each leg. |
+| `in-private` | `false` | The run also starts in a private repository. A private repository pays for each minute, so the default skips the run there. |
+
+The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads it first in each process and in each worker thread of the tests (`NODE_OPTIONS`). These parts have the later time:
+
+- `Date.now()`, `new Date()` and `Date()`
+- the functions of `Temporal.Now`
+
+These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+
 ## The rig records
 
 A repository with test rigs keeps the file `docs/rigs.json`. The file names each rig and the cells that the rig covers: environment, fault, layer and load. The map of the rigs in `mark1russell7/rigor` joins the files of the repositories, and a daily gate there holds the coverage. `reusable-rigs.yml` checks a change of the file before it lands. A repository uses it in its `rigs.yml`:
@@ -832,6 +1053,77 @@ The job "Rig records" does these steps:
 - The token of the run reads the map and the sources, so each source is a public repository.
 - The input `paths` adds the files that make the file of rig records, for example a generator.
 - The caller has no `paths` on its trigger. A trigger with `paths` fails the rule `gate-trigger` of `@mark1russell7/conventions`.
+
+## The study refresh
+
+A page that states a measured number needs a new measurement at regular times. `reusable-study-refresh.yml` measures again, checks the result and gives the change to a person. It does not push to the base branch. A repository calls it from its own scheduled workflow, and states the size of the run:
+
+```yaml
+on:
+  schedule:
+    - cron: "<minute> 6 2 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: study-monthly
+  cancel-in-progress: false
+
+env:
+  STATED_JOBS: 3
+  STATED_JOB_MINUTES: 30
+  STATED_REASON: one measurement of the page and the checks of the site
+
+jobs:
+  study:
+    uses: mark1russell7/template/.github/workflows/reusable-study-refresh.yml@<commit> # main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    with:
+      refresh: pnpm --filter ./packages/site run study
+      check: pnpm --filter ./packages/site run test && pnpm --filter ./packages/site run build
+      paths: |
+        packages/site/data/
+```
+
+The run has these jobs:
+
+1. `refresh` starts the command `refresh`, then the command `check`. It runs the code of the repository, so it has only read permissions.
+2. `branch` commits the data on the branch `study/<YYYY-MM>` and pushes it. A second run in the same month replaces the branch.
+3. `deliver` opens the pull request, or updates the open one. The setting "Allow GitHub Actions to create and approve pull requests" can refuse it. Then the job opens one issue with the label `study-refresh` and the compare link. A later run edits that issue, and opens no second one.
+4. `ci` starts the workflow of the input `ci-workflow` on the branch. A push with the token of GitHub Actions starts no workflow, but a `workflow_dispatch` does.
+5. `report` opens or updates one issue with the label `study-refresh-failed` when a job fails.
+
+The run refuses a refresh, and gives no change, in these cases:
+
+- The tree has a change before the command. The data is then not of the commit.
+- The command changes a file outside `paths`.
+- A changed JSON file has the field `dirty`, and its value is not `false`. The report is then of a tree with changes, or of a tree with no git status.
+- The command changes no file.
+
+The command `refresh` gets these variables:
+
+- `STUDY_COMMIT` is the commit of the run. `STUDY_STARTED` is the start time in UTC, and `STUDY_DAY` is its day.
+- `STUDY_BODY` is a file. The Markdown that the command writes there goes into the text of the pull request or the issue.
+- `STUDY_ARTIFACTS` is a folder. It has the artifacts of the input `artifacts`, for a study that measures in jobs of its own before this workflow.
+
+| Input | Default | What it sets |
+|---|---|---|
+| `refresh` | (none) | The command that measures again and writes the data files. |
+| `paths` | (none) | The files that the refresh can change, one on each line. A folder has a slash at its end. |
+| `check` | (empty) | The checks of the new data, for example the tests and the build of the site. |
+| `artifacts` | (empty) | A name pattern of the artifacts of earlier jobs of the same run. |
+| `branch` | `study` | The first part of the name of the branch. Two studies of one repository have two names. |
+| `deliver` | `auto` | `auto`, `pull-request` or `issue`. |
+| `ci-workflow` | (empty) | The workflow that the run starts on the branch, for example `ci.yml`. It needs `workflow_dispatch`. |
+| `timeout-minutes` | `45` | The time limit of the job `refresh`. |
+| `node-version` | `26` | The Node.js version. |
+
+`STATED_JOBS` counts the jobs `refresh`, `branch`, `deliver` and, with `ci-workflow`, `ci`. The inputs `refresh` and `paths` have no default, so give each of them.
 
 ## Release
 
@@ -888,8 +1180,9 @@ Most repositories need no inputs. A repository with more release steps uses thes
 | `reusable-release-build.yml` | `node-version` | `26` | The Node.js version of the build. |
 | `reusable-release-build.yml` | `node-version-file` | (empty) | A file with the Node.js version, for example `.nvmrc`. It replaces `node-version`. |
 | `reusable-release-build.yml` | `build` | (empty) | The build command. Empty starts the root `build` script, or else the `build` script of each published package and its dependencies. |
+| `reusable-release-build.yml` | `mode` | `auto` | `auto`: the pending changesets give the mode. `publish`: the run packs also when changesets wait (RELEASING.md, "The input mode"). |
 | `reusable-release-build.yml` | `after-pack` | (empty) | A command after `pack.ts` and `tags.ts`, before the upload of the artifacts. |
-| `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. |
+| `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. With each value, the step also skips the dependents of that package. |
 | `npm-publish` | `node-version` | `26` | The Node.js version of npm. |
 | `reusable-release-tag.yml` | `published` | (empty) | The versions that the job `publish` published. |
 
@@ -967,7 +1260,7 @@ jobs:
       plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}
 ```
 
-The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green.
+The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green. The conventions rule `mutation-plan` finds such an `if` in each caller.
 
 A mutation run is long. Thus a repository starts it from a scheduled workflow, not from each pull request. The workflow states its size in its `env`. A check compares the real run with these values:
 
@@ -1014,9 +1307,11 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
 
 ## Pages
 
-`reusable-pages.yml` has three jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
+`reusable-pages.yml` has five jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
 
-The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 12 minutes.
+The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it. A 4xx, a timeout and a failed deployment fail at once. A log with no status fails at once too. The job `indexnow` calls the search engines.
+
+The job `failure-issue` opens an issue when a run on the default branch fails ("The issue of a failed run").
 
 The job `build` uses two actions. `site-config` reads the site config, and `pages-build` builds the site. The check of a pull request uses the same two actions ("The site config").
 
@@ -1061,7 +1356,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      issues: read
+      # The job failure-issue opens an issue when a run on main fails
+      issues: write
       pull-requests: read
       checks: read
       statuses: read
@@ -1087,7 +1383,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - A caller on `workflow_run` after CI is also correct. A failed CI run, a CI run of a pull request and a CI run of a push to a different branch build nothing. The job `build` examines the branch, so the filter `branches: [main]` of the caller is not necessary.
 - The input `pending` is `head` by default. With `pending: green`, a head whose CI runs deploys nothing.
 - The inputs of `site-pages` go to the action: `site-pages-version`, `roadmap`, `base`, `packages`, `changesets`, `group`, `css`, `site-name` and `data-only`.
-- An empty `site-pages-version` (the default) builds the Releases page and the Status page from the source of site-pages at the template commit of the workflow. A version range installs that version from npm.
+- An empty `site-pages-version` (the default) builds the Releases page and the Status page with the bundle of site-pages at the template commit of the workflow. A version range installs that version from npm.
 - `site-pages: false` builds the site without the Releases page and the Status page.
 - Without `roadmap`, the Status page shows only the open pull requests and issues. The rule `roadmap-parses` of `@mark1russell7/conventions` thus needs `roadmap` in the site config or in each call, or `site-pages: false`.
 - `site-check: true` checks the built pages in a headless Chromium before the upload. A failed check stops the deploy. The next list tells the check.
@@ -1111,7 +1407,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The install has a cache, a time limit and one more try. Thus the build command needs no `playwright install` of its own. The rule `playwright-install` of `@mark1russell7/conventions` finds such an install.
 - Two calls of `reusable-pages.yml` in one run need two values of `artifact-prefix`. The prefix goes before the names `github-pages` and `site-check` of the artifacts.
 - A download by name gets only the latest artifact of the name. `download-artifact` also finds by ID only the latest artifact of each name. Thus two artifacts of one name in one run are a fault.
-- The check runs from `packages/site-pages/src/check` of the template commit of the workflow. It needs Node.js 22.18 or later.
+- The check starts from the bundle `.github/actions/bundles/site-pages.mjs` of the template commit of the workflow. It needs Node.js 22.13 or later.
 - A site with its own Pages workflow uses the action `site-check` before the upload of the Pages artifact. The inputs have the same names, and `out` is the built site.
 - A site with its own Pages workflow uses the action `data-stamps` for the freshness gate. Its input `stamps` is the file of stamps in the built site.
 - A scheduled build or a build after a release can build an older green commit. When that commit does not have the file of stamps yet, the gate warns and skips. When the build is of the commit of the workflow, a missing file fails the gate.
@@ -1122,7 +1418,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
-- `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content.
+- `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content. The policy of a page with a CSP `meta` gets the hashes of the inline style and script. Thus a page needs no `'unsafe-inline'` for the cue or the site bar.
 - A code block with `data-overflow-ok` keeps no cue. `scroll-cue: false` stops the step.
 - `deploy: false` builds and uploads the artifact, with no deploy.
 - `indexnow-key` sends the URLs of `sitemap.xml` to the IndexNow engines after each deploy that is not scheduled.
@@ -1208,12 +1504,27 @@ A change of `@mark1russell7/boundaries` can also fail a repository that passed b
 - Each check also counts the excluded files: the tracked source files of the clone that the option `exclude` of the JSON output removes. The summary has a table of the counts of the base and of the pull request. A pull request that excludes more files of a repository gives a warning. Before 0.4.0, the boundaries excluded each file of a package folder with the name `bench`, and no check told about it.
 - The artifact `rule-compare` has the folder `boundaries`. It has `rule-compare.json`, the install log of each clone, and the result and the log of each check.
 
+### The issue of a failed run
+
+A failed run of a push or of a schedule has no reader, and the site keeps its old deploy. The job `failure-issue` thus opens the issue "The Pages build of main fails".
+
+- The issue has the link of the run, the commit, the event, the time and the result of each job.
+- One fault has one issue. The next failed run writes its values into the open issue. Close the issue when a run passes again.
+- A pull request, a push to a different branch and a cancelled run open no issue.
+- The caller job gives `issues: write`. Without it, the job fails and its error names the permission. A run that passes needs no change.
+- The job asks for no permission itself. GitHub stops a caller at its start when a called job asks for more than the caller gives.
+- The job starts no code of the repository.
+- `failure-issue: false` turns the job off.
+- A repository with its own alert job deletes that job when its pin has this workflow. Else one fault opens two issues.
+
 ### The site config
 
 The file `.github/site.json` is the one home of the values of the site. The deploy of `main` and the check of each pull request read it. Thus a pull request checks the site that `main` deploys.
 
 - The keys of the file are the site inputs of `reusable-pages.yml`, with the same names and the same defaults. The file needs `build` and `out`.
-- The inputs `pending`, `deploy`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
+- Two keys are only in the file. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
+- With `artifacts`, the build gets the reports of earlier jobs of the same run. See "A site with reports of other jobs".
+- The inputs `pending`, `deploy`, `failure-issue`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
 - In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. For example, `"SITE_BASE": "/{repo}"`.
 - A boolean key takes `true` or `false`. The key `env` is an object of strings.
 - An unknown key, a value of the wrong type or a file that is not JSON stops the build with a message.
@@ -1227,6 +1538,30 @@ The file `.github/site.json` is the one home of the values of the site. The depl
 - The rule `site-check-in-ci` of `@mark1russell7/conventions` holds this form. It needs the file and a job that checks the site, in the needs of "CI OK".
 - The rule also finds a site input in the call of the deploy. It finds a deploy that a pull request starts, directly or through a call.
 - The preset `site` of `template-cli` writes `.github/site.json`, and the stamp writes the job `site` into `ci.yml`.
+
+### A site with reports of other jobs
+
+A site can show the results of jobs that need their own runners, for example one browser job for each engine. Each of these jobs uploads its report as an artifact. Then the shared Pages workflow builds the site with the artifacts:
+
+```yaml
+jobs:
+  browser:
+    # ... a matrix of engines. Its last step uploads the artifact reports-${{ matrix.engine }}
+  pages:
+    needs: [browser]
+    # The site also builds after a failed browser job, but not after a cancel
+    if: ${{ !cancelled() }}
+    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@<commit>
+```
+
+```json
+{ "build": "pnpm site:build", "out": "dist", "artifacts": "reports-*", "artifacts-path": "browser-reports" }
+```
+
+- The step is before `build`. The artifact `reports-firefox` goes to the folder `browser-reports/reports-firefox`.
+- A run with no such artifact passes the step. Thus the check of a pull request builds the site with no report. The build command decides what the site then shows.
+- An artifact that does not download stops the build.
+- The jobs with the reports use the runners. `timeout-minutes` of the call limits only the build of the site.
 
 ## Security
 
@@ -1333,7 +1668,6 @@ uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<full commit SHA>
 - The train keeps the pins of `release.yml` while a version is in flight. A workflow change during a release makes the tag job fail with HTTP 403 (`RELEASING.md`).
 - In the template repository, which the train does not sync, Renovate moves the pins: one group, "template workflows and actions", on Monday before 06:00 (New York time).
 - A change of the template that must not wait for the next sync of the train goes out with `bump-pins.ts --file <workflow>` (`RELEASING.md`).
-- Renovate also moves `CLAUDE_CODE_VERSION` of `reusable-ai-review.yml` to the newest version on npm. A person reviews and merges that pull request.
 
 ### The packages of the workflow scripts
 
@@ -1349,6 +1683,8 @@ Some workflow scripts import a package of the template, for example `@mark1russe
 - A test of `scripts/workflows/locked-version.test.ts` fails when a workflow or an action installs a package of the lockfile at a version in its text.
 - The script imports only Node.js modules, because it starts before the install.
 
+The scripts read the GitHub REST API through one reader, `scripts/workflows/rest.ts`. It imports nothing, so it also starts from a sparse checkout with no install. It gives a 404 as no value, a time limit for each call, and the pages of a list. A script with an install uses `restReader` of `scripts/lib/gh.ts`, which adds the token and the retry.
+
 ## The template and new repositories
 
 The workflows of the template call the shared workflows and actions by a local path, for example `./.github/workflows/reusable-ci.yml`. Thus each pull request of the template tests them:
@@ -1361,9 +1697,10 @@ The workflows of the template call the shared workflows and actions by a local p
 - "CI OK" needs the job `site`. Thus `gh pr merge --auto` waits for the probe of the site.
 - `release.yml` uses `ci.yml` with only `contents: read`. The job `site` needs no more permissions.
 - The job `pages` of `actions-test.yml` uses `reusable-pages.yml` with no site config. It tests the site inputs of a repository with no `.github/site.json`.
-- The AI review workflows are retired (the rule `retired-files` of conventions). The template has no caller of them. It deletes them when no repository calls them.
-- The tests of `scripts/ai-review/` examine the request, the redaction and the post of the second review, with no network.
+- The template has no AI review workflows. On 2026-12-21, no repository called them, so the template deleted them. The rule `retired-files` of conventions finds an old caller.
 - `queue.yml` uses `reusable-queue.yml`, so each push to `main` of the template starts the queue. The tests of `scripts/workflows/queue.test.ts` examine the plan, the calls of the API, the summary and the two workflow files, with a fake API.
+- `clock-forward.yml` uses `reusable-clock-forward.yml` each day. The tests of `.github/actions/clock-forward.test.ts` start its step on a test that fails from the day 10 days later. That test passes at 0 days and at 1 day, and fails at 30 days.
+- The job `clock-forward` of `actions-test.yml` starts the workflow with one leg of 30 days and examines the clock of Node.js.
 - The job `lockfile` of `actions-test.yml` tests `reusable-lockfile.yml`. It merges `main`, makes the file and uploads the artifact, with no dispatch.
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
@@ -1371,6 +1708,10 @@ The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also i
 The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. The job `stamp` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
+
+The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. The option `--check` asks for a `LICENSE` only with `--public` too.
+
+The rule `template-current` of conventions compares each older repository with the files of `KEEP`, and it warns of each missing part. `node scripts/stamp/main.ts --check <folder>` gives the same compare at a commit of the template.
 
 ### The settings of a new repository
 

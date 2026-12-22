@@ -19,7 +19,7 @@ import * as nodeModule from "node:module";
 import { posix } from "node:path";
 import { parse, type AnyNode, type CallExpression, type Program } from "acorn";
 import { errorMessage } from "@mark1russell7/text";
-import { reachOf } from "./published-minor.ts";
+import { behind, reachOf, type Minor } from "./published-minor.ts";
 
 /** The calls of otel-ts that start the telemetry, by the entry that gives them. */
 const STARTS: ReadonlyMap<string, string> = new Map([
@@ -31,7 +31,7 @@ const STARTS: ReadonlyMap<string, string> = new Map([
 const EXPORT_OPTIONS: ReadonlySet<string> = new Set(["spanProcessors", "meterProvider", "loggerProvider"]);
 
 /** The first minor of `@mark1russell7/service` whose `run()` starts the telemetry of otel-ts: 0.13. */
-const RUN_START_MINOR: readonly [major: number, minor: number] = [0, 13];
+export const RUN_START_MINOR: Minor = [0, 13];
 
 /** The files that the read parses. A file of JSX has no parse, and a server has none. */
 const PARSED_FILE = /\.([cm]?)[jt]s$/;
@@ -350,7 +350,7 @@ export function telemetryStartFault({ entry, read, serviceRange }: TelemetryStar
   const run = runs.find((call) => !call.off) ?? runs[0];
   const reach = reachOf(serviceRange);
   const [major, minor] = RUN_START_MINOR;
-  const old = reach !== undefined && (reach[0] < major || (reach[0] === major && reach[1] < minor));
+  const old = reach !== undefined && behind(reach, RUN_START_MINOR);
   if (run !== undefined && !run.off && !old) return undefined;
   const files = unread.length === 0 ? "" : ` The check could not parse ${unread.join(", ")}.`;
   const cause =

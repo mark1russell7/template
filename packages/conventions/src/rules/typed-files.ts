@@ -135,16 +135,23 @@ export function scriptsOf(
   return texts;
 }
 
-/** This function gives the path of `bin/tsc` of `typescript` of the repository, or of this package, or `undefined`. */
-function findTsc(root: string): string | undefined {
+/** The compiler of the repository or of this package: the path of `bin/tsc`, and the `require` of its place. */
+export interface Compiler {
+  readonly tsc: string;
+  readonly require: NodeJS.Require;
+}
+
+/** This function finds `typescript` of the repository, or of this package. */
+export function findCompiler(root: string): Compiler | undefined {
   for (const from of [join(root, "package.json"), import.meta.url]) {
     try {
+      const require = createRequire(from);
       const tsc = join(
-        dirname(createRequire(from).resolve("typescript/package.json")),
+        dirname(require.resolve("typescript/package.json")),
         "bin",
         "tsc",
       );
-      if (existsSync(tsc)) return tsc;
+      if (existsSync(tsc)) return { tsc, require };
     } catch {
       // Try the next place
     }
@@ -153,7 +160,7 @@ function findTsc(root: string): string | undefined {
 }
 
 /** This function gives the files of the program of one config (`tsc --listFilesOnly`), or the error of tsc. */
-function listFiles(
+export function listFiles(
   tsc: string,
   config: string,
 ): { readonly files: readonly string[] } | { readonly error: string } {
@@ -173,6 +180,90 @@ function listFiles(
           .split(/\r?\n/)[0] ?? "",
     };
   return { files: lines.map((line) => line.trim()) };
+}
+
+/** The part of `typescript/unstable/sync` of TypeScript 7 that the rule uses. */
+interface SyncApi {
+  updateSnapshot(params: {
+    openProjects: readonly string[];
+    closeProjects?: readonly string[];
+  }): {
+    getProject(config: string):
+      | {
+          readonly program: {
+            getSourceFileNames(): readonly string[];
+            getConfigFileParsingDiagnostics(): readonly unknown[];
+            getProgramDiagnostics(): readonly unknown[];
+          };
+        }
+      | undefined;
+    dispose(): void;
+  };
+  close(): void;
+}
+
+/**
+ * This function starts the compiler one time for all the configs, or gives undefined when it cannot. TypeScript before 7
+ * has no such entry, and Node.js before 22.12 cannot load it with `require`. The compiler collects its garbage more
+ * often (`GOGC`), because it reads many programs in turn. With 24 configs, the peak was 1.3 GB in place of 1.8 GB. One
+ * start of `tsc` for the largest of them has a peak of 1.1 GB.
+ */
+function openApi(compiler: Compiler, root: string): SyncApi | undefined {
+  const before = process.env["GOGC"];
+  try {
+    const { API } = compiler.require("typescript/unstable/sync") as {
+      API: new (options: { cwd: string }) => SyncApi;
+    };
+    process.env["GOGC"] = before ?? "50";
+    return new API({ cwd: root });
+  } catch {
+    return undefined;
+  } finally {
+    if (before === undefined) delete process.env["GOGC"];
+    else process.env["GOGC"] = before;
+  }
+}
+
+/**
+ * This function gives the files of the program of each config. One process of the compiler reads all the configs. A
+ * config with an error goes to `tsc` alone, because `tsc` gives the text of the error. All the configs go to `tsc` when
+ * the compiler has no interface for this use.
+ */
+export function listPrograms(
+  compiler: Compiler,
+  root: string,
+  configs: readonly string[],
+): Map<string, ReturnType<typeof listFiles>> {
+  const listed = new Map<string, ReturnType<typeof listFiles>>();
+  const api = openApi(compiler, root);
+  try {
+    let last: string | undefined;
+    for (const config of api === undefined ? [] : configs) {
+      const snapshot = api?.updateSnapshot({
+        openProjects: [config],
+        ...(last === undefined ? {} : { closeProjects: [last] }),
+      });
+      last = config;
+      const program = snapshot?.getProject(config)?.program;
+      if (
+        program !== undefined &&
+        program.getConfigFileParsingDiagnostics().length === 0 &&
+        program.getProgramDiagnostics().length === 0
+      )
+        listed.set(config, { files: program.getSourceFileNames() });
+      snapshot?.dispose();
+    }
+  } catch {
+    // The interface is not stable between versions of TypeScript: tsc reads the configs that are left
+  } finally {
+    api?.close();
+  }
+  return new Map(
+    configs.map((config) => [
+      config,
+      listed.get(config) ?? listFiles(compiler.tsc, config),
+    ]),
+  );
 }
 
 /** This function gives the paths of the `references` of a config, as absolute paths. */
@@ -284,7 +375,7 @@ function configEdit(root: string, tsconfig: string, extension: string): Edit[] {
       Object.keys(options).length === 0
         ? after.replace(
             /("compilerOptions"\s*:\s*\{)\s*\}/,
-            `$1 ${entries.join(", ")} }`,
+            (_all, start: string) => `${start} ${entries.join(", ")} }`,
           )
         : after.replace(
             /("compilerOptions"\s*:\s*\{)(\s*)/,
@@ -364,8 +455,8 @@ export const typedFiles: Rule = {
       .filter((file) => TYPESCRIPT.test(file) && !DECLARATION.test(file))
       .sort(byCode);
     if (files.length === 0) return [];
-    const tsc = findTsc(context.root);
-    if (tsc === undefined)
+    const compiler = findCompiler(context.root);
+    if (compiler === undefined)
       return [
         {
           file: "package.json",
@@ -422,7 +513,7 @@ export const typedFiles: Rule = {
         });
       else queue.push(path);
     }
-    // Read each config and its references, once
+    // Find each config and its references, once
     const covered = new Set<string>();
     const seen = new Set<string>();
     while (queue.length > 0) {
@@ -432,7 +523,8 @@ export const typedFiles: Rule = {
       if (seen.has(path)) continue;
       seen.add(path);
       queue.push(...referencesOf(path));
-      const listed = listFiles(tsc, path);
+    }
+    for (const [path, listed] of listPrograms(compiler, context.root, [...seen])) {
       if ("error" in listed) {
         breaks.push({
           file: fromRoot(context.root, path),

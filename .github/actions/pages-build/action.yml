@@ -49,6 +49,15 @@ runs:
       with:
         browsers: ${{ fromJSON(inputs.config)['playwright-browsers'] }}
         command: ${{ fromJSON(inputs.config)['playwright-command'] }}
+    # The reports of the jobs that the caller starts before this one, for example the browser tests of each engine. The
+    # artifacts of a run need no token. A run with no artifact of this pattern passes: the check of a pull request starts
+    # the build with no earlier job. A failed download stops the build.
+    - name: Artifacts of earlier jobs
+      if: fromJSON(inputs.config).artifacts != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ fromJSON(inputs.config).artifacts }}
+        path: ${{ fromJSON(inputs.config)['artifacts-path'] }}
     - name: Build
       shell: bash
       env:
@@ -89,20 +98,20 @@ runs:
         NPM: ${{ fromJSON(inputs.config)['site-bar-npm'] }}
         SITE_PAGES: ${{ fromJSON(inputs.config)['site-pages'] && !fromJSON(inputs.config)['data-only'] }}
       run: |
-        args=(--out "$OUT" --repo "$GITHUB_REPOSITORY")
+        args=(bar --out "$OUT" --repo "$GITHUB_REPOSITORY")
         [ -z "$BASE" ] || args+=(--base "$BASE")
         [ -z "$SITE_NAME" ] || args+=(--site-name "$SITE_NAME")
         [ -z "$PAGES" ] || args+=(--pages "$PAGES")
         [ -z "$NPM" ] || args+=(--npm "$NPM")
         [ "$SITE_PAGES" != "true" ] || args+=(--site-pages)
-        node .shared-actions/packages/site-pages/src/bar/main.ts "${args[@]}"
+        node .shared-actions/.github/actions/bundles/site-pages.mjs "${args[@]}"
     # A fade at the edge of each code block that is wider than its box, at each width of the screen
     - name: Scroll cue
       if: fromJSON(inputs.config)['scroll-cue']
       shell: bash
       env:
         OUT: ${{ fromJSON(inputs.config).out }}
-      run: node .shared-actions/packages/site-pages/src/bar/cue-main.ts --out "$OUT"
+      run: node .shared-actions/.github/actions/bundles/site-pages.mjs cue --out "$OUT"
     - name: Site check
       if: fromJSON(inputs.config)['site-check'] || fromJSON(inputs.config)['site-bar']
       uses: ./.shared-actions/.github/actions/site-check

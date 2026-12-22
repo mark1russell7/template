@@ -16,6 +16,8 @@
 //   3. Refuses the repository when a release is open: GitHub has a run of release.yml that is not
 //      complete. An open pull request that changes a version does not block: a version that merges
 //      after the change has the new workflow files. The --check summary names these pull requests.
+//      It skips the repository when an open pull request changes the same workflow file: two changes of one
+//      file conflict, and the second one repeats the work of the first. The result names the pull request.
 //   4. Makes a branch from main, commits the new workflow on it (contents API) and opens a pull
 //      request (pulls API). The script makes no clone. In release.yml, the commit also gives the job
 //      version the drift condition of the conventions rule release-mode (withDrift). Without it, the rule
@@ -66,6 +68,8 @@ export interface Commit {
 /** A changed file of a pull request, as GitHub gives it. A big change has no patch. */
 export interface PullFile {
   readonly filename?: string;
+  /** The old path of a renamed file. */
+  readonly previous_filename?: string | null | undefined;
   readonly patch?: string | null | undefined;
 }
 
@@ -248,6 +252,29 @@ export function openVersions({
   return reasons;
 }
 
+/** This function tells if a changed file is a package.json. */
+const isManifest = ({ filename }: PullFile): boolean => filename === "package.json" || filename?.endsWith("/package.json") === true;
+
+/**
+ * This function gives the first open pull request that changes the workflow file, or undefined. A rename of the file
+ * and a removal of it count also. The pull request of `ownBranch` does not count.
+ */
+export function workflowPull({
+  pulls,
+  filesOf,
+  workflow,
+  ownBranch,
+}: {
+  readonly pulls: readonly Pull[];
+  readonly filesOf: (number: number) => readonly PullFile[];
+  readonly workflow: string;
+  readonly ownBranch?: string | undefined;
+}): Pull | undefined {
+  return pulls.find(
+    ({ number, head }) => head !== ownBranch && filesOf(number).some(({ filename, previous_filename }) => filename === workflow || previous_filename === workflow),
+  );
+}
+
 /** This function gives the branch of the pull request for a target commit and a workflow. */
 export const branchName = (target: string, workflow: string = WORKFLOW): string => `ci/template-${stem(workflow)}-pins-${short(target)}`;
 
@@ -390,12 +417,27 @@ export function resolveTarget(sha: string | undefined, run: Run = gh): string {
   return full;
 }
 
-/** This function gives the open release runs of a repository (step 3), with the open pull requests and the open versions. */
+/** The release check of a repository (step 3). */
+export interface RepoCheck {
+  readonly pulls: Pull[];
+  /** The reasons that a release is open. */
+  readonly blockers: string[];
+  /** The open pull requests that change a version, for the record. */
+  readonly open: string[];
+  /** The open pull request that changes the workflow of the option `workflow`. */
+  readonly sameWorkflow: Pull | undefined;
+}
+
+/**
+ * This function gives the open release runs of a repository (step 3), with the open pull requests and the open
+ * versions. With `workflow`, it also finds the open pull request that changes that file. It reads the files of each
+ * pull request one time.
+ */
 export function checkRepo(
   repository: string,
-  { ownBranch }: { readonly ownBranch?: string | undefined } = {},
+  { ownBranch, workflow }: { readonly ownBranch?: string | undefined; readonly workflow?: string | undefined } = {},
   run: Run = gh,
-): { pulls: Pull[]; blockers: string[]; open: string[] } {
+): RepoCheck {
   let runs: ReleaseRun[];
   try {
     runs = jsonLines<ReleaseRun>(
@@ -409,17 +451,31 @@ export function checkRepo(
   const pulls = jsonLines<Pull>(
     run(["api", "--paginate", `repos/${repository}/pulls?state=open&base=${BASE}&per_page=100`, "--jq", ".[] | {number, head: .head.ref, url: .html_url}"]),
   );
-  const filesOf = (number: number): PullFile[] =>
-    jsonLines<PullFile>(
-      run([
-        "api",
-        "--paginate",
-        `repos/${repository}/pulls/${number}/files?per_page=100`,
-        "--jq",
-        '.[] | select(.filename == "package.json" or (.filename | endswith("/package.json"))) | {filename, patch}',
-      ]),
-    );
-  return { pulls, blockers: releaseBlockers({ runs }), open: openVersions({ pulls, filesOf, ownBranch }) };
+  const cache = new Map<number, PullFile[]>();
+  const filesOf = (number: number): PullFile[] => {
+    let files = cache.get(number);
+    if (files === undefined) {
+      const wanted = ['.filename == "package.json"', '(.filename | endswith("/package.json"))'];
+      if (workflow !== undefined) wanted.push(`.filename == "${workflow}"`, `.previous_filename == "${workflow}"`);
+      files = jsonLines<PullFile>(
+        run([
+          "api",
+          "--paginate",
+          `repos/${repository}/pulls/${number}/files?per_page=100`,
+          "--jq",
+          `.[] | select(${wanted.join(" or ")}) | {filename, previous_filename, patch}`,
+        ]),
+      );
+      cache.set(number, files);
+    }
+    return files;
+  };
+  return {
+    pulls,
+    blockers: releaseBlockers({ runs }),
+    open: openVersions({ pulls, filesOf: (number) => filesOf(number).filter(isManifest), ownBranch }),
+    sameWorkflow: workflow === undefined ? undefined : workflowPull({ pulls, filesOf, workflow, ownBranch }),
+  };
 }
 
 /**
@@ -496,14 +552,16 @@ export function bumpRepo(
     return done("error", `GitHub did not give the branches of the pin branch name: ${firstLine(error)}`);
   }
 
-  let check: { pulls: Pull[]; blockers: string[]; open: string[] };
+  let check: RepoCheck;
   try {
-    check = checkRepo(repository, { ownBranch: branch }, run);
+    check = checkRepo(repository, { ownBranch: branch, workflow }, run);
   } catch (error) {
     return done("refused", `the release check failed, so the script did not continue: ${firstLine(error)}`);
   }
   const own = check.pulls.find((pull) => pull.head === branch);
   if (own !== undefined) return done("skipped", `the pull request #${own.number} for ${short(target)} is open`, own.url);
+  const other = check.sameWorkflow;
+  if (other !== undefined) return done("skipped", `the open pull request #${other.number} (${other.head}) changes ${workflow}`, other.url);
   if (check.blockers.length > 0) return done("refused", `a release is open (HTTP 403 of the tag job): ${check.blockers.join("; ")}`);
 
   const changed = old.map(({ path, sha }) => ({ path, sha }));

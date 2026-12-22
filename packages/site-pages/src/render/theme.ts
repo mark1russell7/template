@@ -48,8 +48,9 @@ a{color:var(--sp-accent);text-underline-offset:2px}
 a:hover{color:var(--sp-accent-strong)}
 :focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
 code{font-family:var(--sp-mono);font-size:.9em;background:var(--sp-sunken);border-radius:3px;padding:0 .25em;overflow-wrap:anywhere}
-h1{font-size:2rem;line-height:1.2;margin:.5rem 0 .75rem}
-h2{font-size:1.35rem;line-height:1.3;margin:0 0 .5rem}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:2rem;line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .75rem}
+h2{font-size:1.35rem;line-height:1.3;letter-spacing:-.01em;margin:0 0 .5rem}
 h3{font-size:1.1rem;line-height:1.3}
 p{margin:0 0 .75rem}
 button{font:inherit;color:inherit}
@@ -60,8 +61,9 @@ button{font:inherit;color:inherit}
 .sp-home{margin-right:auto;font-weight:700;color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
 .sp-header a[aria-current="page"]{color:var(--sp-fg);font-weight:600;text-decoration:none}
 .sp-main{max-width:var(--sp-width);margin:0 auto;padding:16px;min-width:0;overflow-wrap:break-word}
-.sp-footer{max-width:var(--sp-width);margin:2rem auto 0;padding:16px;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
-.sp-lead{font-size:1.2rem;max-width:70ch}
+.sp-footer{width:calc(100% - 32px);max-width:calc(var(--sp-width) - 32px);margin:2rem auto 0;padding:16px 0;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
+.sp-lead{font-size:1.2rem;max-width:60ch;text-wrap:pretty}
+.sp-main>p,.sp-section>p{max-width:75ch}
 .sp-small{font-size:.875rem}
 .sp-muted{color:var(--sp-muted)}
 .sp-panel{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:16px;min-width:0}
@@ -137,8 +139,16 @@ button{font:inherit;color:inherit}
 .sp-table-box{max-width:100%;overflow-x:auto}
 table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-table th,.sp-table td{text-align:left;vertical-align:top;padding:.5rem;border-bottom:1px solid var(--sp-rule)}
-.sp-table thead th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--sp-muted)}
+.sp-table thead th{font-size:.8125rem;font-weight:600;color:var(--sp-muted)}
 .sp-table th[scope="row"]{font-family:var(--sp-mono);font-weight:600;white-space:nowrap;border-left:3px solid var(--sp-tone)}
+/* Each group of items has a table of its own. Fixed widths put the columns of all the groups on the same lines */
+@media (min-width:761px){
+.sp-group .sp-table{table-layout:fixed}
+.sp-group .sp-table thead th:first-child{width:8rem}
+.sp-group .sp-table thead th:nth-child(n+3){width:21%}
+.sp-group .sp-table thead th:nth-child(3):last-child{width:36%}
+.sp-group .sp-table th[scope="row"]{white-space:normal;overflow-wrap:anywhere}
+}
 .sp-item{min-width:16rem;overflow-wrap:anywhere}
 .sp-item-meta{display:block;margin-top:2px}
 .sp-status{color:var(--sp-ink);overflow-wrap:anywhere}
@@ -169,6 +179,8 @@ table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-check-pending .sp-dot-state{background:var(--sp-warn)}
 .sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
 .sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
+/* A finger needs a larger target than a pointer */
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 `;
 

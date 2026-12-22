@@ -78,49 +78,103 @@ function parseRuleEntry(rule, entry) {
 	};
 }
 
-/** The characters that have a meaning in a regular expression. */
-const SPECIAL = /* @__PURE__ */ new Set([..."\\^$.|+()[]{}*?/"]);
+/** The characters of a regular expression that a glob character escapes. */
+const SPECIAL = /* @__PURE__ */ new Set([..."\\^$.|+()[]{}"]);
+/** This function gives the pattern with `/` and with no leading `./`. */
+function normalize(glob) {
+	return glob.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+}
+/** This function gives the index of the `}` that closes the `{` at `open`, or -1. */
+function closingBrace(glob, open) {
+	let depth = 0;
+	for (let index = open; index < glob.length; index++) {
+		if (glob[index] === "{") depth++;
+		if (glob[index] === "}" && --depth === 0) return index;
+	}
+	return -1;
+}
+/** This function gives the alternatives of a group. A comma in a nested group does not divide them. */
+function alternatives(body) {
+	const parts = [];
+	let depth = 0;
+	let start = 0;
+	for (let index = 0; index < body.length; index++) {
+		if (body[index] === "{") depth++;
+		if (body[index] === "}") depth--;
+		if (body[index] === "," && depth === 0) {
+			parts.push(body.slice(start, index));
+			start = index + 1;
+		}
+	}
+	parts.push(body.slice(start));
+	return parts;
+}
 /**
-* This function gives a regular expression for a glob of `/` paths. `*` matches a part of one path
-* segment, `?` matches one character, `**` matches zero or more segments, and `{a,b}` matches one of
-* its parts. The function escapes each other special character.
+* This function gives the regular expression source of `glob`. The value of `start` tells if the first
+* character of `glob` is at the start of a segment.
 */
-function globToRegExp(glob) {
-	let source = "";
-	let braces = 0;
-	for (let index = 0; index < glob.length; index++) {
+function source(glob, dot, start) {
+	const guard = dot ? "" : "(?!\\.)";
+	const segment = `${guard}[^/]+`;
+	let out = "";
+	let index = 0;
+	while (index < glob.length) {
 		const char = glob.charAt(index);
-		if (char === "/" && glob.slice(index + 1) === "**") {
-			source += "(?:/.*)?";
+		const atStart = index === 0 ? start : glob.charAt(index - 1) === "/";
+		if (char === "/" && index > 0 && glob.slice(index) === "/**") {
+			out += dot ? "(?:/.*)?" : `(?:/(?:${segment})?)*`;
 			break;
 		}
-		if (char === "*" && glob.charAt(index + 1) === "*") {
-			const atStart = index === 0 || glob.charAt(index - 1) === "/";
+		if (char === "*" && glob.charAt(index + 1) === "*" && atStart) {
 			const after = glob.charAt(index + 2);
-			if (atStart && after === "/") {
-				source += "(?:[^/]+/)*";
-				index += 2;
-			} else if (atStart && after === "") {
-				source += ".*";
-				index += 1;
-			} else {
-				source += "[^/]*";
-				index += 1;
+			if (after === "/") {
+				out += `(?:${segment}/)*`;
+				index += 3;
+				continue;
 			}
-		} else if (char === "*") source += "[^/]*";
-		else if (char === "?") source += "[^/]";
-		else if (char === "{") {
-			braces++;
-			source += "(?:";
-		} else if (char === "}" && braces > 0) {
-			braces--;
-			source += ")";
-		} else if (char === "," && braces > 0) source += "|";
-		else if (SPECIAL.has(char)) source += `\\${char}`;
-		else source += char;
+			if (after === "") {
+				out += dot ? ".*" : `(?:${segment}(?:/${segment})*)?`;
+				index += 2;
+				continue;
+			}
+		}
+		if (char === "*") {
+			out += `${atStart ? guard : ""}[^/]*`;
+			while (glob.charAt(index) === "*") index++;
+			continue;
+		}
+		if (char === "?") {
+			out += `${atStart ? guard : ""}[^/]`;
+			index++;
+			continue;
+		}
+		if (char === "[") {
+			const close = glob.indexOf("]", index + 1);
+			if (close > index + 1) {
+				let set = glob.slice(index + 1, close).replaceAll("\\", "\\\\");
+				if (set.startsWith("!") || set.startsWith("^")) set = `^/${set.slice(1)}`;
+				out += `${atStart ? guard : ""}[${set}]`;
+				index = close + 1;
+				continue;
+			}
+		}
+		if (char === "{") {
+			const close = closingBrace(glob, index);
+			if (close !== -1) {
+				const parts = alternatives(glob.slice(index + 1, close)).map((part) => source(part, dot, atStart));
+				out += `(?:${parts.join("|")})`;
+				index = close + 1;
+				continue;
+			}
+		}
+		out += SPECIAL.has(char) ? `\\${char}` : char;
+		index++;
 	}
-	if (braces > 0) throw new Error(`A glob with a "{" that has no "}": ${glob}`);
-	return new RegExp(`^${source}$`);
+	return out;
+}
+/** This function gives a regular expression that matches a whole relative path with `/` for `glob`. */
+function globToRegExp(glob, options = {}) {
+	return new RegExp(`^${source(normalize(glob), options.dot ?? true, true)}$`);
 }
 
 /**
@@ -486,6 +540,57 @@ function pullRequestOfRun(env) {
 * The change that a check examines: the option `--base`, the merge commit of a pull request, or a push to the default
 * branch. The rule release-files reads its changed files, and the runner reads the files that it adds.
 */
+/**
+* The arguments of the one `git log` of a check. Each rule reads the commits of the change with these arguments, so a
+* context of createContext starts git one time for all of them. The files of a commit are its files against its first
+* parent, also for a merge commit, and a renamed file gives its two names.
+*/
+const LOG = [
+	"-c",
+	"core.quotePath=false",
+	"log",
+	"--no-renames",
+	"--name-only",
+	"--diff-merges=first-parent",
+	"--format=%x1e%H%x00%P%x00%s%x00%B%x00"
+];
+/** The parsed outputs of git of each context. More than 10 rules read the same output, and a diff can have many lines. */
+const parsedOf = /* @__PURE__ */ new WeakMap();
+/** This function starts git with `args` and gives the parsed output, one time for each context. It gives undefined when git fails. */
+function readOnce(context, args, parse) {
+	let cache = parsedOf.get(context);
+	if (cache === void 0) parsedOf.set(context, cache = /* @__PURE__ */ new Map());
+	const key = args.join("\0");
+	if (!cache.has(key)) {
+		const out = context.git(args);
+		cache.set(key, out === void 0 ? void 0 : parse(out));
+	}
+	return cache.get(key);
+}
+/** This function reads the output of `git log` with the arguments `LOG`. */
+function parseLog(out) {
+	return out.split("").slice(1).map((record) => {
+		const [sha = "", parents = "", subject = "", message = "", names = ""] = record.split("\0");
+		return {
+			sha,
+			parents: parents.split(" ").filter((parent) => parent !== ""),
+			subject,
+			message,
+			files: names.split(/\r?\n/).filter((name) => name !== "")
+		};
+	});
+}
+/** This function gives the commits of a range (the field `log`), the newest first, or undefined when git cannot give them. */
+function commitsOf(context, range) {
+	return readOnce(context, [...LOG, ...range.log], parseLog);
+}
+/** This function tells if git has each commit of a range. The log of the range fails when a commit is missing. */
+const hasRange = (context, range, commit) => commitsOf(context, range) !== void 0 || context.git([
+	"rev-parse",
+	"--verify",
+	"--quiet",
+	`${commit}^{commit}`
+]) !== void 0;
 /** This function gives the range of the commits of a push to the default branch, from the event file of GitHub Actions. */
 function pushRange(context) {
 	const file = context.env["GITHUB_EVENT_PATH"];
@@ -500,17 +605,13 @@ function pushRange(context) {
 	if (typeof branch !== "string" || event.ref !== `refs/heads/${branch}`) return { skipped: "the push is not to the default branch: the pull request of the branch has the change" };
 	const before = typeof event.before === "string" ? event.before : "";
 	if (!/^[0-9a-f]{40,64}$/.test(before) || /^0+$/.test(before)) return { skipped: "the push has no commit before it" };
-	if (context.git([
-		"rev-parse",
-		"--verify",
-		"--quiet",
-		`${before}^{commit}`
-	]) === void 0) return { skipped: `the checkout does not have ${before}, the commit before the push: fetch it, or set fetch-depth to 0` };
-	return {
+	const range = {
 		diff: [before, "HEAD"],
 		log: [`${before}..HEAD`],
 		ends: [before, "HEAD"]
 	};
+	if (!hasRange(context, range, before)) return { skipped: `the checkout does not have ${before}, the commit before the push: fetch it, or set fetch-depth to 0` };
+	return range;
 }
 /**
 * This function gives the range of the change: the option `--base`, or the merge commit of a pull request. With the
@@ -518,38 +619,31 @@ function pushRange(context) {
 */
 function rangeOf(context, options = {}) {
 	if (context.base !== void 0) {
-		if (context.git([
-			"rev-parse",
-			"--verify",
-			"--quiet",
-			`${context.base}^{commit}`
-		]) === void 0) return { skipped: `git does not know the base ${context.base}` };
-		return {
+		const range = {
 			diff: [`${context.base}...HEAD`],
 			log: [`${context.base}..HEAD`],
 			ends: [context.base, "HEAD"]
 		};
+		return hasRange(context, range, context.base) ? range : { skipped: `git does not know the base ${context.base}` };
 	}
 	const event = context.env["GITHUB_EVENT_NAME"];
 	if (event === "push" && options.push === true) return pushRange(context);
 	if (event !== "pull_request" && event !== "pull_request_target") return { skipped: "no base: the rule runs on a pull request, or with --base <ref>" };
-	if ((context.git([
+	const range = {
+		diff: ["HEAD^1", "HEAD"],
+		log: ["HEAD^1..HEAD"],
+		ends: ["HEAD^1", "HEAD^2"]
+	};
+	const commits = commitsOf(context, range);
+	if ((commits === void 0 ? context.git([
 		"rev-list",
 		"--parents",
 		"-n",
 		"1",
 		"HEAD"
-	])?.trim().split(/\s+/) ?? []).length !== 3) return { skipped: "HEAD is not the merge commit of the pull request" };
-	if (context.git([
-		"cat-file",
-		"-e",
-		"HEAD^1^{commit}"
-	]) === void 0) return { skipped: "the checkout has no parent of HEAD: set fetch-depth to 2 or more" };
-	return {
-		diff: ["HEAD^1", "HEAD"],
-		log: ["HEAD^1..HEAD"],
-		ends: ["HEAD^1", "HEAD^2"]
-	};
+	])?.trim().split(/\s+/).slice(1) ?? [] : commits[0]?.parents ?? []).length !== 2) return { skipped: "HEAD is not the merge commit of the pull request" };
+	if (commits === void 0) return { skipped: "the checkout has no parent of HEAD: set fetch-depth to 2 or more" };
+	return range;
 }
 
 /**
@@ -726,19 +820,10 @@ function changeTexts(context) {
 	const texts = [];
 	const range = rangeOf(context);
 	if (!("skipped" in range)) {
-		const log = context.git([
-			"log",
-			"--no-merges",
-			"--format=%H%x00%B%x1e",
-			...range.log
-		]) ?? "";
-		for (const entry of log.split("")) {
-			const [sha, message] = entry.replace(/^\s+/, "").split("\0");
-			if (sha !== void 0 && sha !== "" && message !== void 0) texts.push({
-				name: `commit ${sha.slice(0, 12)}`,
-				text: message
-			});
-		}
+		for (const commit of commitsOf(context, range) ?? []) if (commit.parents.length < 2) texts.push({
+			name: `commit ${commit.sha.slice(0, 12)}`,
+			text: commit.message
+		});
 	}
 	const pullRequest = pullRequestOfRun(context.env);
 	if (pullRequest?.title !== void 0) texts.push({
@@ -943,7 +1028,7 @@ function addedRuns(patch) {
 			continue;
 		}
 		if (line.startsWith("+++ ")) {
-			const path = unquote(line.slice(4));
+			const path = unquote(line.slice(4).replace(/\t$/, ""));
 			file = path === "/dev/null" ? void 0 : path.replace(/^b\//, "");
 			continue;
 		}
@@ -982,6 +1067,99 @@ function pathsOfCommits(git) {
 		return paths;
 	};
 }
+/** The arguments of git for each patch: no color, no context, no converter of the configuration, and the prefixes a/ and b/. */
+const PATCH_ARGS = [
+	"--no-color",
+	"--unified=0",
+	"--no-ext-diff",
+	"--no-textconv",
+	"--src-prefix=a/",
+	"--dst-prefix=b/"
+];
+/**
+* This function examines the paths and the added lines of a patch. `names` has the paths of the same
+* patch: it also has the files with no added line, for example a binary file. `where` starts each place, for example
+* `commit 0123456789ab`.
+*/
+function readPatch(where, names, patch, privates, home, repo) {
+	const breaks = [];
+	let lines = 0;
+	const runs = addedRuns(patch);
+	const paths = new Set(names);
+	for (const run of runs) paths.add(run.file);
+	const shown = /* @__PURE__ */ new Map();
+	[...paths].forEach((path, index) => {
+		const homes = home.on && !matchesAny(path, home.ignore);
+		const place = `${where} path ${String(index + 1)}`;
+		const found = privateTextBreaks(place, path, privates, {
+			allow: home.allow,
+			homes,
+			isPath: true
+		});
+		lines += 1;
+		shown.set(path, found.length > 0 ? place : `${where} ${path}`);
+		for (const item of found) breaks.push({
+			file: item.file,
+			message: item.message.replace(/^A text /, "The path "),
+			...item.fix === void 0 ? {} : { fix: item.fix }
+		});
+	});
+	for (const run of runs) {
+		const homes = home.on && !matchesAny(run.file, home.ignore);
+		const at = {
+			...repo === void 0 ? {} : { repo },
+			path: run.file
+		};
+		for (const item of privateTextBreaks(shown.get(run.file) ?? `${where} ${run.file}`, run.lines.join("\n"), privates, {
+			allow: home.allow,
+			homes,
+			firstLine: run.first,
+			rootPackage: run.file === "package.json",
+			...at
+		})) breaks.push(item);
+		lines += run.lines.length;
+	}
+	return {
+		breaks,
+		lines,
+		files: paths.size
+	};
+}
+/**
+* This function examines each file of the tree of a commit. It reads the patch from the empty tree to the commit, in which
+* each line of each text file is an added line. Thus one start of git reads the whole tree.
+*/
+function readTree(ref, privates, home, repo, git) {
+	const empty = git([
+		"hash-object",
+		"-t",
+		"tree",
+		"--stdin"
+	])?.trim();
+	if (empty === void 0) return void 0;
+	const names = git([
+		"diff",
+		"--name-only",
+		"-z",
+		"--no-ext-diff",
+		empty,
+		ref,
+		"--"
+	]);
+	const patch = git([
+		"-c",
+		"core.quotePath=false",
+		"diff",
+		...PATCH_ARGS,
+		empty,
+		ref,
+		"--"
+	]);
+	return names === void 0 || patch === void 0 ? void 0 : readPatch("tree", names.split("\0").filter((path) => path !== ""), patch, privates, {
+		...home,
+		on: false
+	}, repo);
+}
 /** This function examines one commit: its message, the paths that it adds or changes, and each line that it adds. */
 function readCommit(sha, privates, home, repo, git, pathsOf) {
 	const short = sha.slice(0, 12);
@@ -997,62 +1175,20 @@ function readCommit(sha, privates, home, repo, git, pathsOf) {
 		"core.quotePath=false",
 		"show",
 		"--format=",
-		"--no-color",
-		"--unified=0",
-		"--no-ext-diff",
-		"--no-textconv",
-		"--src-prefix=a/",
-		"--dst-prefix=b/",
+		...PATCH_ARGS,
 		sha
 	]);
 	if (message === void 0 || names === void 0 || patch === void 0) return void 0;
-	const breaks = [];
-	const add = (items) => {
-		for (const item of items) breaks.push(item);
-	};
 	const text = message.replace(/\s+$/, "");
-	add(privateTextBreaks(`commit ${short} message`, text, privates, {
+	const found = privateTextBreaks(`commit ${short} message`, text, privates, {
 		allow: home.allow,
 		homes: home.on
-	}));
-	let lines = text === "" ? 0 : text.split(/\r?\n/).length;
-	const runs = addedRuns(patch);
-	const paths = [...names];
-	for (const run of runs) if (!paths.includes(run.file)) paths.push(run.file);
-	const shown = /* @__PURE__ */ new Map();
-	paths.forEach((path, index) => {
-		const homes = home.on && !matchesAny(path, home.ignore);
-		const found = privateTextBreaks(`commit ${short} path ${String(index + 1)}`, path, privates, {
-			allow: home.allow,
-			homes,
-			isPath: true
-		});
-		lines += 1;
-		shown.set(path, found.length > 0 ? `commit ${short} path ${String(index + 1)}` : `commit ${short} ${path}`);
-		for (const item of found) breaks.push({
-			file: item.file,
-			message: item.message.replace(/^A text /, "The path "),
-			...item.fix === void 0 ? {} : { fix: item.fix }
-		});
 	});
-	for (const run of runs) {
-		const homes = home.on && !matchesAny(run.file, home.ignore);
-		const place = {
-			...repo === void 0 ? {} : { repo },
-			path: run.file
-		};
-		add(privateTextBreaks(shown.get(run.file) ?? `commit ${short} ${run.file}`, run.lines.join("\n"), privates, {
-			allow: home.allow,
-			homes,
-			firstLine: run.first,
-			rootPackage: run.file === "package.json",
-			...place
-		}));
-		lines += run.lines.length;
-	}
+	const read = readPatch(`commit ${short}`, names, patch, privates, home, repo);
 	return {
-		breaks,
-		lines
+		breaks: [...found, ...read.breaks],
+		lines: (text === "" ? 0 : text.split(/\r?\n/).length) + read.lines,
+		files: read.files
 	};
 }
 /**
@@ -1146,13 +1282,15 @@ function pushedRefs(options, io) {
 * With the option `base`, the command is the check of a change in CI. It examines each commit of `base..head` with
 * the same rules, and the title and the body of the pull request of the run. A message then tells that the check fails,
 * not that the push stops. The check has no STE step, because CI starts the script `lint:ste`.
+*
+* With the option `tree`, the command examines each file of the tree of a commit, and no commit of the history. It has no STE step.
 */
 function prePush(options, io) {
 	let pushed;
 	const refsOfPush = () => (pushed ??= { refs: pushedRefs(options, io) }).refs;
 	const pathsOf = pathsOfCommits(options.git);
 	const names = privateNameStep(options, io, refsOfPush, pathsOf);
-	if (options.base !== void 0 || options.proseStep === void 0) return names;
+	if (options.base !== void 0 || options.tree !== void 0 || options.proseStep === void 0) return names;
 	const tipsOfPush = () => {
 		const refs = refsOfPush();
 		return refs === void 0 ? void 0 : new Map(refs.map((ref) => [ref.tip, ref.commits]));
@@ -1163,8 +1301,9 @@ function prePush(options, io) {
 /** This function is the private name step of `prePush`. It gives 1 when it stops the push, and 0 otherwise. */
 function privateNameStep(options, io, refsOfPush, pathsOf) {
 	const readFile = options.readFile ?? ((path) => readFileSync(path, "utf8"));
-	const change = options.base !== void 0;
-	const stops = change ? "The check fails." : "The push stops.";
+	const { tree } = options;
+	const change = options.base !== void 0 && tree === void 0;
+	const stops = change || tree !== void 0 ? "The check fails." : "The push stops.";
 	const files = privateNamesFiles(options.env, options.git);
 	const patterns = privatePatterns(options.env);
 	if (files.length === 0 && patterns.length === 0) {
@@ -1209,7 +1348,7 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 	const breaks = invalidPatternBreaks(patterns);
 	const commits = /* @__PURE__ */ new Set();
 	let lines = 0;
-	if (options.base !== void 0) {
+	if (change) {
 		const head = options.head ?? "HEAD";
 		const listed = options.git([
 			"rev-list",
@@ -1224,7 +1363,7 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 		for (const sha of listed.split(/\r?\n/)) if (SHA.test(sha.trim())) commits.add(sha.trim());
 	}
 	const refBreaks = [];
-	const refs = change ? [] : refsOfPush();
+	const refs = change || tree !== void 0 ? [] : refsOfPush();
 	if (refs === void 0) return 1;
 	for (const ref of refs) {
 		for (const item of refNameBreaks(ref.remoteRef, ref.at, privates)) refBreaks.push(item);
@@ -1240,6 +1379,17 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 		for (const item of read.breaks) breaks.push(item);
 		lines += read.lines;
 	}
+	let treeFiles = 0;
+	if (tree !== void 0) {
+		const read = readTree(tree, privates, home, repo, options.git);
+		if (read === void 0) {
+			io.stderr(`conventions pre-push: git cannot show the tree of ${tree}. ${stops}\n`);
+			return 1;
+		}
+		for (const item of read.breaks) breaks.push(item);
+		lines += read.lines;
+		treeFiles = read.files;
+	}
 	const pullRequest = change ? pullRequestOfRun(options.env) : void 0;
 	let texts = 0;
 	for (const [name, text] of [["pull request title", pullRequest?.title], ["pull request body", pullRequest?.body]]) {
@@ -1251,7 +1401,7 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 		})) breaks.push(item);
 		lines += text === "" ? 0 : text.replace(/\r?\n$/, "").split(/\r?\n/).length;
 	}
-	const read = `${String(commits.size)} commits${texts > 0 ? " and the text of the pull request" : ""}, ${String(lines)} lines read`;
+	const read = `${tree === void 0 ? `${String(commits.size)} commits` : `${String(treeFiles)} files of the tree`}${texts > 0 ? " and the text of the pull request" : ""}, ${String(lines)} lines read`;
 	const all = [...refBreaks, ...breaks];
 	if (all.length === 0) {
 		io.stderr(`conventions pre-push: ${read}, 0 breaks.\n`);
@@ -1262,27 +1412,33 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 		out.push(`  ${placeOf(item)}  ${item.message}`);
 		if (item.fix !== void 0) out.push(`    fix: ${item.fix}`);
 	}
-	if (breaks.length > 0) out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
+	if (breaks.length > 0 && tree !== void 0) out.push("Remove each text from the files. The history keeps the old text, so tell the owner of the repository.");
+	else if (breaks.length > 0) out.push(change ? "Remove each text from the commits (git commit --amend, or git rebase) and from the pull request. Then push again." : "Change the commits (git commit --amend, or git rebase), and push again.");
 	io.stderr(`${out.join("\n")}\n`);
 	return 1;
 }
 /**
 * This function reads the arguments of the command `pre-push`. The git hook gives the name of the remote and its URL.
-* A check in CI gives `--base <ref>` and, as an option, `--head <ref>`. The function gives undefined for other arguments.
+* A check in CI gives `--base <ref>` and, as an option, `--head <ref>`. A check of all files gives only `--tree <ref>`.
+* The function gives undefined for other arguments.
 */
 function parsePrePushArgs(args) {
 	const positional = [];
 	const range = {};
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index] ?? "";
-		if (arg === "--base" || arg === "--head") {
+		if (arg === "--base" || arg === "--head" || arg === "--tree") {
 			const value = args[++index];
 			if (value === void 0 || value === "" || value.startsWith("-")) return void 0;
-			range[arg === "--base" ? "base" : "head"] = value;
+			range[arg === "--base" ? "base" : arg === "--head" ? "head" : "tree"] = value;
 		} else if (arg.startsWith("-")) return void 0;
 		else positional.push(arg);
 	}
-	const { base, head } = range;
+	const { base, head, tree } = range;
+	if (tree !== void 0) return positional.length > 0 || base !== void 0 || head !== void 0 ? void 0 : {
+		remote: "origin",
+		tree
+	};
 	if (base !== void 0) return positional.length > 0 ? void 0 : {
 		remote: "origin",
 		base,
@@ -1303,13 +1459,14 @@ function parsePrePushArgs(args) {
 function runPrePushArgs(args, io, proseStep) {
 	const top = runGit(io.cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? "";
 	const root = top === "" ? io.cwd : top;
-	const { remote, url, base, head } = args;
+	const { remote, url, base, head, tree } = args;
 	return prePush({
 		remote,
 		...url === void 0 ? {} : { url },
 		...base === void 0 ? {} : { base },
 		...head === void 0 ? {} : { head },
-		input: base === void 0 ? io.stdin ?? "" : "",
+		...tree === void 0 ? {} : { tree },
+		input: base === void 0 && tree === void 0 ? io.stdin ?? "" : "",
 		env: io.env,
 		root,
 		git: (gitArgs) => runGit(root, gitArgs),
@@ -1364,15 +1521,15 @@ exec pnpm dlx @mark1russell7/conventions@${ownVersion()} pre-push "$@"
 /**
 * The entry of the bundle `private-names.mjs` of the shared actions (`tsdown.actions.config.ts`). The step "Private names
 * of the change" of `reusable-ci.yml` starts it before the install. Thus the step that has the private name list runs
-* no code of the repository or of its dependencies. The bundle takes `--base <ref>` and, as an option, `--head <ref>`, as
-* `conventions pre-push` does in CI.
+* no code of the repository or of its dependencies. The bundle takes `--base <ref>` and, as an option, `--head <ref>`, or
+* `--tree <ref>`, as `conventions pre-push` does in CI.
 */
 const args = parsePrePushArgs(process.argv.slice(2));
 const stderr = (text) => {
 	process.stderr.write(text);
 };
-if (args?.base === void 0) {
-	stderr("private-names.mjs: The bundle takes --base <ref> and, as an option, --head <ref>.\n");
+if (args === void 0 || args.base === void 0 && args.tree === void 0) {
+	stderr("private-names.mjs: The bundle takes --base <ref> and, as an option, --head <ref>, or --tree <ref>.\n");
 	process.exitCode = 2;
 } else process.exitCode = runPrePushArgs(args, {
 	cwd: process.cwd(),

@@ -72,7 +72,8 @@ A view fails for each of these problems:
 - A request to the site fails, or gets a status of 400 or more.
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
-- With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, or two texts overlap.
+- With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
+- With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
@@ -126,7 +127,9 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 | --- | --- |
 | `check(name, ok, detail)` | Records a check. A false `ok` fails it, and `detail` tells why. |
 | `$(selector)`, `$$(selector)` | Find one element, or all of them |
-| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event |
+| `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event. The events are of the script: they do not move the focus |
+| `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)`, `mouse.click(target)` | Trusted mouse input, as the mouse of a person gives it |
+| `touchscreen.tap(target)` | A trusted tap of one finger |
 | `wait(ms)`, `until(fn, ms)` | Wait, or wait until `fn` gives a true value |
 
 ```js
@@ -134,7 +137,16 @@ type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
 
-For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. Declare the functions of the table with `declare const`, and add `export {};` at the end, so the file is a module. `probeScript` does the same operation for a script of your own.
+For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
+
+The entry `/probe` has the types of the functions of the table. The check removes these two lines with the types, and the import makes the file a module:
+
+```ts
+import type { ProbeHelpers } from "@mark1russell7/site-pages/probe";
+declare const { check, until, $ }: ProbeHelpers;
+```
+
+`$` and `$$` give HTML elements. For a different kind, name its type, for example `$<HTMLInputElement>("#name")` or `$<SVGElement>("svg")`.
 
 The probe runs in one call of the browser. Each call has a time limit of 60 s (`CALL_LIMIT_MS`). A probe that waits for a long job of the page needs a larger limit: give `--call-limit <ms>`, or the option `callMs`.
 
@@ -145,6 +157,22 @@ To probe other pages, give `--page-probe <page>=<file>` one time for each page, 
 To hold the size of the built files, give `--budget <glob>=<size>` one time for each budget, for example `--budget assets/index-*.js=280kB`. The glob starts at the folder of `--out`. Each file of the glob fails the check when its gzip size is larger than the size. A glob with no file also fails, so a new file name does not escape its budget.
 
 The unit of a size is `B`, `kB` or `MB`, and a number with no unit is in kB. The option needs `--out`. The log, `report.json` and `summary.md` give the size of each budget.
+
+### Trusted pointer input
+
+An event that a script makes is not trusted (`event.isTrusted` is false). A click of a script does not move the focus, and it does not find an element that another element covers. A bug of the focus then passes the check, and it fails for a person. The functions `mouse` and `touchscreen` send the input to the browser, so the page sees the events of a person:
+
+- A target is a selector, an element or a point `{ x, y }` in CSS pixels. The call scrolls an element to the middle of the screen. It then presses the middle of the element.
+- The call fails when another element covers the middle of the element. A person cannot press such an element.
+- Each call waits until the browser has handled the input, so the next line of the probe sees the result.
+- The page acts as the page of a window that has the focus (the focus emulation of the browser). Thus `document.hasFocus()` is true, and a click moves the focus.
+- The first tap turns on the touch emulation of the browser. The check turns it off at the end of the probe, so the next view starts with a mouse.
+
+```js
+await mouse.click("#menu");
+check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement?.tagName);
+await touchscreen.tap("#menu");
+```
 
 ### Error texts with no error view
 
@@ -179,12 +207,13 @@ By default, the check only reports each problem, and the view does not fail. The
 
 The value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
 
-### Text past the left edge, and text on text
+### Text past the left edge, text on text, and cut placeholders
 
-A page does not scroll to the left, so the width of a page does not show a text that starts past the left edge. It also does not show a badge that goes out of its column onto the next text. The check finds both faults:
+A page does not scroll to the left, so the width of a page does not show a text that starts past the left edge. It also does not show a badge that goes out of its column onto the next text, or a placeholder that its field cuts. The check finds the three faults:
 
 - A line of a text starts more than 1 px left of the screen.
 - The boxes of two texts share more than 2 px on each axis.
+- The placeholder of an `input` is more than 1 px wider than the field without its padding.
 - The probe reads the lines of each text node, also in each open shadow root. It cuts each box to the clips of its ancestors, so the hidden part of a text does not count.
 - The probe is in the first scheme only, and not in an offline view.
 
@@ -196,6 +225,7 @@ These texts do not count:
 - Overlap: two texts of one element, or of an element and an element in it.
 - Overlap: two texts of different layers. A fixed or sticky box, a dialog and a popover cover the page on purpose.
 - Overlap: a text in an element with `data-overlap-ok`.
+- Placeholder: a field with `text-overflow: ellipsis`, or a field in an element with `data-overflow-ok`.
 
 By default, the check only reports each problem, and the view does not fail. The log, `summary.md` and `report.json` (the field `textLayout` of a view) give the problems. To make each problem fail its view, set the field `sitePages.textLayout` to `"fail"`:
 
@@ -205,6 +235,17 @@ By default, the check only reports each problem, and the view does not fail. The
 
 The value `"off"` skips the probe. The option `--text-layout fail`, `--text-layout report` or `--text-layout off` overrides the field.
 
+### The page of an unknown path
+
+GitHub Pages serves `404.html` for each unknown path. With `--out`, the check reads this file and reports two problems:
+
+- The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
+- The page has no title, or it has the title of the home page.
+
+By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+
+### The text probe in another gate
+
 A screenshot gate that does not use `site-pages check` can use the same probe. The root of the package gives the page expression `TEXT_LAYOUT` and the function `textLayoutProblems`:
 
 ```ts
@@ -212,6 +253,27 @@ import { TEXT_LAYOUT, textLayoutProblems, type TextLayout } from "@mark1russell7
 
 const problems = textLayoutProblems(await page.evaluate<TextLayout>(TEXT_LAYOUT));
 ```
+
+### Labels that leave out the visible text
+
+The check reads each control with an `aria-label` or an `aria-labelledby`. A visitor who speaks the visible words to voice control gets no match when the label leaves them out. The rule follows `label-content-name-mismatch` of axe-core 4.14, and a test compares the two.
+
+```text
+a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
+```
+
+By default, the check only reports each problem. To make each problem fail its view, set the field `sitePages.labels` to `"fail"`. A control of a package that the site cannot change goes to the accepted list, with a reason:
+
+```json
+{
+  "sitePages": {
+    "labels": "fail",
+    "labelsAccept": [{ "selector": "site-search button[data-open-modal]", "reason": "The search button of Starlight has a label with no shortcut keys." }]
+  }
+}
+```
+
+The value `"off"` skips the probe. The option `--labels fail`, `--labels report` or `--labels off` overrides the field. The probe reads no icon font, so the name of an icon in the text can give a false problem.
 
 ### The first screen
 
@@ -239,9 +301,32 @@ Each count over its limit at a width fails the check, and the problem gives the 
 
 The option `--screen-budget <page>=<counts>` gives the budget of one page, for example `--screen-budget /=words:1,links:1,exact`. It replaces the budget of the same page in the field. Each page of a budget must be in `--pages`. In `checkSite`, the option `screenBudgets` is the list of the budgets. The log, `summary.md` and `report.json` (the field `screens`) give the result of each budget.
 
+### The times on a slow phone
+
+The check can also measure the first page of `--pages` on a slow phone. The values are the mobile values of Lighthouse: 150 ms for each request, 1.6 Mbit/s down and a CPU slowdown of 4. The pass gives two times:
+
+- The first paint: from the start of the page to its first text or picture.
+- The press: from a press on a link to the first paint of the next page. The pass presses the first link to a different page of the site that a visitor can press. In a page that changes in place, the time ends at the first frame after the address changes.
+
+Give the count of rounds in the field `sitePages.slowPhone` of the `package.json` in the working folder. The count is an odd number from 1 to 25. Each round starts a new browser with an empty cache:
+
+```json
+{ "sitePages": { "slowPhone": { "rounds": 5, "marks": ["ready"] } } }
+```
+
+`marks` are names of performance marks of the page (`performance.mark("ready")`). Use a mark for a part that comes after the first paint, for example a 3D picture. The pass waits for each mark, for at most the time of `--timeout`.
+
+The option `--slow-phone <rounds>` overrides the count of the field, and `--slow-phone 0` skips the pass. In `checkSite`, the option is `slowPhone`. The log, `summary.md` and `report.json` (the field `slowPhone`) give the time of each round and the middle round.
+
+- The pass is a measure, not a gate. A slow time or a time that is not there does not fail the check.
+- With `--out`, the server of the pass sends gzip and a cache time of 10 minutes, as GitHub Pages does.
+- The pass does not slow the requests of a service worker.
+
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
-The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The workflow `reusable-pages.yml` of the template uses it this way.
+The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The site audit of the template uses it this way. The workflow `reusable-pages.yml` starts a bundle of the bin, which has each npm package in it.
+
+The browser gets 30 seconds to write its DevTools port. The variable `SITE_CHECK_LAUNCH_MS` sets this wait for each launch of the check, in milliseconds. When the browser writes no port in the wait, the check stops it and starts it one more time with a new profile folder. A second start with no port fails the check. A browser that stops or does not start fails at once, with no second start. The error has the last lines that the browser wrote.
 
 The browser starts with no graphics card, and it draws WebGL in software (`--enable-unsafe-swiftshader`). Thus a page with a 3D picture shows the same picture on Windows, on macOS and on Linux.
 
@@ -275,6 +360,7 @@ site-pages cue --out dist
 - In a browser with no scroll timelines, a small script gives `--scroll-cue-bg` the background color of the block. Thus the block keeps the color of its theme.
 - A script of a page can make a code block in the browser, for example from Markdown. Thus a page with a script of its own also gets the style and a small script. That script gives the cue to each code block that the page makes, by the same rules.
 - A page can put a code block in a box of its own that scrolls, and give the block the width of its text. When that box holds only the block and the text is wider than the box, the script gives the box the cue.
+- A page can have a Content Security Policy in a `meta`. Then the command adds the `sha256` hash of its style and of its script to that policy. Thus a policy with hashes only stays strict, and it needs no `'unsafe-inline'`. The command `site-pages bar` does the same for its style.
 - The command can start two times on one folder. The second start gives the same pages.
 
 In `reusable-pages.yml`, the input `scroll-cue` (default `true`) starts the command before the site check and the upload.
@@ -326,19 +412,20 @@ site-pages freshness --stamps data/stamps.json
 The gate has three rules. A fault of one rule gives the exit code 1.
 
 1. Each page names a run, and each run has an id, a link, a date and its engine versions.
-2. The data of a page is at most 3 days old (`MAX_DATA_AGE_DAYS`), or a run on newer engines is in flight. The stamp of that run is at most 3 days old, so an old stamp does not hold the gate open.
+2. The data of a page is at most 3 days old (`MAX_DATA_AGE_DAYS`), or a run on newer engines is in flight. The stamp of that run is at most 3 days old, so an old stamp does not hold the gate open. Only a `hold` keeps a slow run past it, while the jobs of that run end.
 3. The engines of the newest run are at most 1 minor version behind npm at the start of the run (`MAX_MINORS_BEHIND`). A release during a long run does not fail the gate. An engine that is a package of the same repository has its version from its `package.json` at the build commit, not from npm. The gate reads each `package.json` that git tracks.
 
 For an engine of the same repository, a break of rule 3 is a warning for 3 days (`VERSION_GRACE_DAYS`). The 3 days start at the commit that raised the version past the limit. Then the break is a fault, and the failing case is the end of the grace. The rule starts on 2026-11-30 (`WORKSPACE_RULE_START`). Before that start, each break is a warning. In a shallow clone, the gate cannot find the commit, so a break has no grace.
 
 Stamps that pass also show one failing case for each page, in the log of each build. The case is the first time at which the gate fails on the page. A measured page must fail one day after the limit of its data. When the data is old at the start of the limit, it fails at that start. A study with no limit must fail before the date of its run. A page with no failing case gives the exit code 1, so each site that uses the gate shows that the gate holds it.
 
-Two fields of a stamp change the age rule:
+These fields of a stamp change the age rule:
 
 - `"study": true` marks a study of the versions of its runs. The rule 3 does not apply. A study has a `limit`, or it has the field `noLimit`. Each other study fails the gate.
 - `"noLimit"` is for a study that no scheduled run can refresh: `{ "reproduce": "The code of the study is gone.", "today": "The page tells of one day." }`. The first text tells why no run of the current code can reproduce the numbers. It names the subject of the study, pinned to an exact version. The second text tells why the page claims nothing about today. The stamp line shows both, and tells that the page is a fixed study of that version.
 - `"limit"` sets a longer age limit: `{ "days": 7, "reason": "The scan is weekly.", "workflow": ".github/workflows/scan.yml" }`. The stamp line shows the limit and the reason. The schedule of that workflow must meet the limit, or the gate fails. A limit with no schedule fails. A limit over 14 days (`MAX_LIMIT_DAYS_WITHOUT_RULING`) also needs a `ruling`, a public https link for that site. A study has the same line, and its limit is at most 30 days (`MAX_STUDY_LIMIT_DAYS`), also with a ruling. Each run of the study names the full `commit` of the code that ran. A monthly line has a gap of 31 days, so it fails a limit of 30.
 - `"startsAt"` in a limit is the time at which the age rule and the commit rule start. Before it, a break of these rules is a warning: `::warning::` in GitHub Actions. The start does not change the age, which is always the time of the check minus the date of the data. The schedule rule applies at once. A site removes the field at the first green read of its workflow. The gate refuses a time after 2026-12-07 (`LAST_LIMIT_START`), so each limit turns on by that date.
+- `"hold"` keeps a slow run in flight past the age limit: `{ "until": "2026-11-08T19:36:10Z", "stallHours": 6, "reason": "The shared queue of CI is full." }`. The run counts as in flight while one of its jobs ended in the last `stallHours`. The hold ends at `until`, when the run fails or is cancelled, and when the gate cannot read the run. The gate reads the jobs from GitHub with the token of the build, so the link of the run in flight is a GitHub Actions run. The end is at most 24 hours past the age limit of the page (`MAX_HOLD_HOURS`). With the default limit of 3 days, it is 4 days after the start of the run. The stall hours are at most 24 (`MAX_STALL_HOURS`). The gate must fail one hour after the end of the hold at the latest. The stamp line tells since when the refresh runs, with its link and the end of the hold.
 
 When npm does not answer for an engine that is not a package of the repository, the gate prints the rule 3 under `Not run`. It does not fail. A workflow turns the gate on with the input `data-stamps` of `reusable-pages.yml`. A site with its own Pages workflow uses the action `data-stamps` of the template. The gate then runs from the template commit, so it needs no install.
 
@@ -546,7 +633,7 @@ The functions of the command are also in the package:
 | `versionCommitTime(repoDir, file)` | The time of the commit that set the version of a `package.json`, for the version in flight |
 | `changelogVersions(markdown)` | The versions of the headings of a changelog |
 | `readStatusBoard(options)` | The status data of a repository on disk, with GitHub |
-| `githubReleases`, `githubOpenWork`, `githubGreenRun`, `githubReleaseLag`, `npmPublishTimes` | The data of one source. After an error, each function gives `{ available: false, reason }`. It does not throw. |
+| `githubReleases`, `githubOpenWork`, `githubGreenRun`, `githubReleaseLag`, `githubRunProgress`, `npmPublishTimes` | The data of one source. After an error, each function gives `{ available: false, reason }`. It does not throw. |
 | `renderReleasesPage(releases, options)`, `renderStatusPage(data, options)` | The HTML of a page |
 | `timelineLayout(releases, { width })` | The positions of the marks of the timeline |
 
@@ -694,7 +781,7 @@ examples(byId("find-examples"), [["A question", "1+1=2?"], ["A word", "Yes"]], (
 show();
 ```
 
-The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
+The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The demo has the background `--surface`, and the class `sp-cards` puts its cards side by side where they fit. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
 
 ## The measures of a site
 
@@ -737,6 +824,7 @@ Two functions read a measure from GitHub at the build. Each result has the `at` 
 | --- | --- |
 | `githubGreenRun({ owner, repo, token, workflow })` | The scheduled runs of a workflow that passed in a row, from the newest run |
 | `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. The last entry that matches a file decides. |
+| `githubRunProgress({ owner, repo, token, runId })` | The state of one run and the time of the newest end of its jobs. The rule `hold` of the freshness gate reads it. |
 
 ## The shell of a site
 
@@ -784,7 +872,9 @@ import "@mark1russell7/site-pages/shell.css";
 import "./style.css";
 ```
 
-The file sets no look for the content. Buttons, cards, code and tables stay in the site. The header, the navigation, the footer text and each widget also stay in the site, because each site has its own words there.
+The colors are the colors of the releases page, the status page and `react.css`. Thus a visitor who goes from the home page to one of these pages stays in one look.
+
+The file sets no look for the content. Buttons, cards, code and tables stay in the site. It gives the text its limits: a paragraph has at most `--measure` (70 characters), and a wide code block scrolls in its box. These rules use `:where()`, so each rule of the site wins. The token `--link` is the color of the links. The header, the navigation, the footer text and each widget also stay in the site, because each site has its own words there.
 
 A site with its own look does not import `shell.css`. It uses only the plugin and `showBuild`, or nothing from this section.
 
@@ -821,11 +911,30 @@ The worker answers a request of a kept file from its cache. The path of a folder
 
 A navigation to a kept page goes to the network first, so a page with data from the build does not go old. A good answer replaces the kept copy. The worker gives the kept copy when the network fails, gives a server error, or is slower than `pageWaitMs` (the default is 3 seconds).
 
-The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. The worker also removes the copy of that page, so a slow network or no network does not show it again. When the home page has such a status, the worker removes each cache of its base and its registration. A page that registers the worker again brings it back.
+The statuses 401, 403, 404 and 410 (`FINAL_STATUSES`) are the answer of the site, so the worker gives them and not the kept copy. Thus a page that is gone does not show as an old page with no network. The worker also removes the copy of that page, so a slow network or no network does not show it again. When the home page has such a status, the site can be gone. A deploy can also give a short 404 of the home page, and one answer must not delete the copy of each visitor. So the first such status only notes its time, and the worker keeps each cache. The next final status of the home page, at least `forgetGraceMs` later, removes each cache of its base and its registration. The default `FORGET_GRACE_MS` is 10 minutes. A good answer of the home page clears the note. With `forgetGraceMs: 0`, the first status removes the copy. A page that registers the worker again brings it back.
 
 When such a status comes after `pageWaitMs`, the window already shows the kept copy. The worker then removes the copy and opens the page again in that window. Thus the window shows the answer of the site.
 
 The browser does not remove a worker when its script gives 404. To remove the offline copy of a site that is gone, serve `retireWorkerSource()` at the address of the worker script. The browser installs it after the next navigation in the scope. It removes each cache of the scope and its registration. With `{ home: "/" }`, it also sends each open window of the scope to that address.
+
+### The record of a removal
+
+The worker posts a record to each open window of its scope for each removal and for each kept copy. The register script sends it to the page as the event `site-offline-forget` on `window`, and it sets the state `gone` after a removal. The record has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `action` | `forget` (the home page kept its final status, so the worker removed each cache of its base and its registration), `retire` (the retire worker removed the copy of its scope) or `hold` (the home page gave a final status, and the worker kept the copy for the grace time). |
+| `scope` | The path of the scope, for example `/site/`. |
+| `status` | The status of the home page. A `retire` has none. |
+| `caches` | The number of caches that the worker removed. A `hold` removes none. |
+
+`watchOfflineForget(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with each record. `offlineForgetTelemetry({ logger, meter })` gives a listener that writes one log record (a warning for `forget` and `retire`, info for `hold`) and adds 1 to the counter `site.offline.removals` with the attributes `site.offline.action` and `http.response.status_code`. Give it the logger and the meter of `@mark1russell7/otel-ts`. Then the log record has the trace context of the page. The chrome module imports no OpenTelemetry package. A window that goes to `home` after a `retire` can leave before it logs the record.
+
+```ts
+import { offlineForgetTelemetry, watchOfflineForget } from "@mark1russell7/site-pages/chrome";
+
+watchOfflineForget(offlineForgetTelemetry({ logger, meter }));
+```
 
 A navigation to a page that the worker does not keep goes to the network. With no network, it gets the home page from the cache, with the header `x-site-offline: fallback`. The worker does not answer other requests.
 
@@ -840,6 +949,7 @@ The register script also tells the state of the offline copy to the page. It set
 | `saving` | The worker keeps the files. The copy is not complete. |
 | `ready` | An active worker kept each file. The site opens with no network. |
 | `failed` | The browser refused the worker, or the worker did not keep each file. |
+| `gone` | The worker removed the offline copy and its registration. The next visit goes to the network only. |
 
 `watchOffline(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with the current state and with each change. It gives the function that stops the calls.
 
@@ -855,7 +965,7 @@ The base of the site must be a path from the root of the origin, for example `/`
 
 | Export of `./offline` | Operation |
 | --- | --- |
-| `siteOffline({ manifest, maxFileBytes, exclude, onList })` | Makes the plugin. The value `false` for `manifest` writes no manifest. `onList` gets the kept files and the files that stay out. |
+| `siteOffline({ manifest, maxFileBytes, forgetGraceMs, exclude, onList })` | Makes the plugin. The value `false` for `manifest` writes no manifest. `onList` gets the kept files and the files that stay out. |
 | `precacheList(files, { base, maxFileBytes, exclude })` | Gives the URLs that the worker keeps, in order, and the reason of each file that stays out. It has no I/O. |
 | `offlineCacheName(base, files)` | Gives the name of the cache from the URLs and the contents of the kept files. |
 | `serviceWorkerSource({ base, cache, urls })` | Gives the source of the service worker. |
@@ -863,6 +973,7 @@ The base of the site must be a path from the root of the origin, for example `/`
 | `webManifest(options, base)` | Gives the web manifest. |
 | `registerScript(base)` | Gives the script that registers the worker and tells the state of the copy, for a page without the plugin. |
 | `OFFLINE_STATES`, `OFFLINE_EVENT`, `OFFLINE_ATTRIBUTE` | Give the states of the copy, the name of the event and the name of the attribute. |
+| `OFFLINE_FORGET_EVENT`, `FORGET_GRACE_MS` | Give the name of the event of a removal and the default grace time. |
 
 The command `site-pages check --out <dir> --offline` is the gate of the offline shell. After the usual views, it opens the home page in a new browser and waits until a service worker controls the page. Then it stops its server, cuts the network of the page, and opens each page again, at the first width and in the first scheme. An offline view fails for each of these problems:
 
@@ -899,8 +1010,9 @@ export default defineConfig({
 
 The plugin `staticSitePlugin` operates after the Vite build. It writes these files into the output folder:
 
-- `404.html`. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
+- `404.html`, with the title of `notFoundTitle` and a `noindex` rule. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
 - An HTML file for each route, with its title, its description and its head tags. The browser gives the HTML of the app in the root element.
+- With `redirects: true`, a redirect page for each folder with no page of its own, for example `docs/concepts`. The page goes to the first route below the folder, so give the routes in reading order.
 - An Open Graph image for each route, when the function `images` of the site gives them.
 - `sitemap.xml` with each route that has no `noindex`, and `robots.txt` when `robots` is true.
 
@@ -925,6 +1037,7 @@ Each prerendered page keeps the colors of the dark theme. The capture changes ea
 | `headTags(route, routes, site, options)` | Gives the canonical link, the Open Graph tags, the Twitter card, the sitemap link and the JSON-LD data. |
 | `structuredData(route, routes, site, options)`, `breadcrumbs(route, routes, site, form)` | Give the schema.org data and the breadcrumb trail of a route. |
 | `routeHtml(template, route)`, `notFoundHtml(template, title)` | Give the template with the title and the description of a route, or of the page of an unknown path. |
+| `folderRedirects(routes)`, `redirectHtml(target, addresses)` | Give the redirect of each folder with no page of its own, and the HTML of a redirect page. |
 | `homeRoute(template, options)`, `routeFiles(route)`, `routeKind(route)`, `sectionLabel(segment)` | Give the home route, the files of a route, the kind of a route and the label of a segment. |
 | `resolveSiteUrl(value, fallback)`, `routeUrl(siteUrl, path, options)`, `fileUrl(siteUrl, file)`, `routeHref(base, path, options)`, `normalizeBase(value)` | Give the URLs of the site, of a route and of a file, and the Vite base. |
 | `sitemapXml(pages, options)`, `robotsTxt(sitemapUrl)` | Give `sitemap.xml` and `robots.txt`. |
@@ -960,8 +1073,14 @@ const store = createBrowserPreferenceStore();
 | `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |
 | `SiteLinkProvider` | Give the link component of the router and the path of the page to the parts. The parts import no router. |
 | `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
+| `mountApp`, `routePathOf` | Change a prerendered page to the live app with no flash. Refer to the next section. |
+| `getHandoffState`, `subscribeHandoff` | Give the state of this change (`none`, `pending` or `done`) for `useSyncExternalStore`. |
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
+
+`TableOfContents` has the property `form`. The form `auto` is a box on a narrow screen and a column on a wide screen. The form `column` or `box` is the same at each width.
+
+A build that reads the content files with no registry uses `fallbackTitle` for a page with no title.
 
 Each class of `react.css` starts with `sp-`. Set each token of `REACT_TOKENS` for the light and the dark themes of the site.
 
@@ -979,9 +1098,64 @@ Import `react.css` before the stylesheet of the site. To put the kit in a cascad
 
 The sidebar marks the page of the path with or without a `/` at the end. Thus the path `/docs/start/` marks the page `/docs/start`.
 
+### From the prerendered page to the live app
+
+`staticSitePlugin()` saves the HTML of each page in its root element. A plain `createRoot(root)` removes that HTML at once, and the reader sees an empty page until the app is ready. `mountApp()` prevents this flash:
+
+```tsx
+import { mountApp, routePathOf } from "@mark1russell7/site-pages/react";
+
+const route = routePathOf(location.pathname, import.meta.env.BASE_URL);
+const { element, options } = mountApp(root, route, { query: location.search });
+createRoot(element, options).render(<App />);
+```
+
+- The app renders into a hidden element next to the root. That element replaces the root when no element matches `loadingSelector` and the DOM is quiet for 100 ms.
+- Give the attribute `data-loading` to each placeholder of code or data. The build waits for the same attribute.
+- The page keeps its scroll position. The element with the focus gives the focus to the same element of the app.
+- With the HTML of another route, or with a query, the app renders into the root at once. The build has no HTML for a query.
+- After 10 seconds (`timeoutMs`), the app shows also when an element still loads.
+- The performance measure `site-pages:handoff` has the time of the change. Its `detail` has the route and the cause: `quiet`, `settled` or `timeout`.
+
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 
 The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
+
+## The MDX pages of a docs site
+
+The entry `@mark1russell7/site-pages/mdx` has the build tools of MDX pages for `vite.config.ts`. It imports no Vite, no MDX and no unified. The site gives its own compiler, so the site owns the versions.
+
+```ts
+import { createProcessor } from "@mdx-js/mdx";
+import mdx from "@mdx-js/rollup";
+import rehypeSlug from "rehype-slug";
+import remarkFrontmatter from "remark-frontmatter";
+import { mdxFrontmatterPlugin, mdxPagePlugin, readPageTrees, rehypeExportToc, remarkMermaid, searchEntry, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
+
+const remarkPlugins = [remarkFrontmatter, remarkMermaid];
+
+export const plugins = [
+  mdxFrontmatterPlugin(),
+  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins: [rehypeSlug, rehypeExportToc] })),
+  searchIndexPlugin(async (root) => {
+    const pages = await readContent(root); // The content files of the site.
+    const createTreeReader = (last) => createProcessor({ remarkPlugins, rehypePlugins: [rehypeSlug, last] });
+    const entries = await readPageTrees(createTreeReader, pages, (tree, index) => searchEntry(pages[index], tree));
+    return { entries, files: pages.map((page) => page.path) };
+  }),
+];
+```
+
+| Export | What it does |
+| --- | --- |
+| `mdxFrontmatterPlugin()` | Serves `page.mdx?frontmatter`: a small module with only the frontmatter. A registry imports it, so each page stays in its own chunk. |
+| `mdxPagePlugin(compiler)` | Gives each `.mdx` file to the compiler of the site. It leaves out `?frontmatter` and `?raw`. |
+| `extractFrontmatter(source)`, `isFrontmatterRequest(id)`, `isRawRequest(id)` | Read the YAML block of a source, and know the two requests. |
+| `rehypeExportToc()`, `collectToc(tree)`, `tocExportNode(name, entries)` | Export the `h2` and `h3` headings of a page as `toc`. `TableOfContents` of the React kit shows them. |
+| `remarkMermaid()`, `replaceMermaidFences(tree)`, `parseFenceMeta(meta)` | Change a `mermaid` code fence into the component `Mermaid` of the site. |
+| `searchIndexPlugin(build)` | Serves `virtual:search-index`: the title, the headings and the text of each page. |
+| `searchEntry(page, tree, limits)`, `pageText(tree)`, `searchText(text, limits)`, `readPageTrees(createProcessor, sources, read)` | Make the entry of a page from its HTML tree, so the headings have the `id` values of the page. |
+| `CODE_THEMES`, `CODE_LANGUAGES` | Give the light and dark themes and the languages of the code blocks to Shiki. |
 
 ## The response explorer
 
@@ -999,7 +1173,7 @@ mountExplorer(document.getElementById("chart")!, record, { initial: { x: "boxes"
 | --- | --- |
 | `host` | The element for the explorer |
 | `recordJson` | The record, as JSON text or as parsed data |
-| `options.initial` | The first measure, axes, panels and held values. The explorer corrects a value that does not apply. |
+| `options.initial` | The first measure, axes, panels, series and held values. For example, `{ x: "boxes", series: "strategy" }` compares the strategies in one chart. The explorer corrects a value that does not apply. |
 | `options.budgetMs` | The time limit of one surface, in milliseconds. The default is 50. |
 | `options.now` | The clock, for tests |
 
@@ -1009,6 +1183,7 @@ The explorer obeys these rules:
 
 - **A bad record.** The explorer reads a record only through `parseResponseRecord`. It shows each fault with its path, and it does not throw.
 - **Conditions.** A dimension with `when` has its parent at a level inside `when`. The controls disable a choice that a view refuses, and they tell why.
+- **Series.** The control "Compare" takes one categorical dimension with 8 levels or fewer, and one chart then has a line for each level. The legend names each series by its color, its dash and the form of its points, so a reader needs no color. A level keeps the three in each view. The cursor reads all the series at one place, and the table of numbers puts them together. On an axis of levels, the series stand side by side. A surface has no series.
 - **Held values that do not apply.** A held dimension whose parent is at an other level goes in one closed fold, after the held values that change the view. The fold tells their count, and it stays open or closed when the view changes.
 - **The band.** The band shows `low` to `high`. It fades with the distance from the nearest measured point.
 - **The time of a surface.** The field `nearest` reads each point at each place. So `planSteps` bounds the grid from the point count before the call. After a surface that passes the budget, `nextStepsCap` makes the next grid smaller.
@@ -1017,7 +1192,7 @@ The explorer obeys these rules:
 
 The view draws SVG, and it needs no framework, no font and no script from another server. It reads the tokens of a site when they exist, and it has its own colors for the light and the dark scheme. The keyboard reaches each control, and the arrow keys move a cursor on a chart. "Show the numbers" opens a table of the values.
 
-The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
+The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
 
 ## A GitHub Pages workflow
 

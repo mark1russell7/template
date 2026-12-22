@@ -160,7 +160,7 @@ export function siteStamps(input: DataStamps | (() => DataStamps)): SiteStampsPl
         if (stamp === undefined) return html;
         if (!marked) throw new Error(`The stamps have the page ${name}, and the page has no mark ${STAMP_MARK}.`);
         seen.add(name);
-        return html.replace(STAMP_MARK, renderDataStamp(stamp));
+        return html.replace(STAMP_MARK, () => renderDataStamp(stamp));
       },
     },
     generateBundle() {

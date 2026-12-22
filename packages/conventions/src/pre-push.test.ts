@@ -1,6 +1,6 @@
 // The private name list, the command pre-push and the command hook install, on fixture repositories.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,9 +114,11 @@ function repository(): { root: string; base: string } {
 
 /** This function makes a commit of `files` with `message`, and gives its sha. */
 function commit(root: string, files: Record<string, string>, message: string): string {
+  // A change of files that exist needs no git add: one start of git in place of two
+  const known = Object.keys(files).every((file) => existsSync(join(root, file)));
   write(root, files);
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", message);
+  if (!known) git(root, "add", "-A");
+  git(root, "commit", "-q", known ? "-am" : "-m", message);
   return repos.commitOf(root);
 }
 
@@ -346,6 +348,12 @@ describe("the private text core", () => {
     expect(mergePrivateNames([])).toEqual({ names: [], allow: [] });
     expect(() => mergePrivateNames([list, list])).toThrow(PrivateNameListError);
     expect(() => mergePrivateNames([other, list, other])).toThrow("name 4 of the private name list (list 3): the id is also the id of a name of an earlier list");
+  });
+
+  it("reads a path with a space, which git ends with a tab in the header of a patch", () => {
+    const { root } = repository();
+    commit(root, { "docs/a b.md": "one\n" }, "a path with a space");
+    expect(addedRuns(gitIn(root)(["show", "--format=", "--unified=0", "HEAD"]) ?? "")).toEqual([{ file: "docs/a b.md", first: 1, lines: ["one"] }]);
   });
 
   it("reads the added lines of a patch by the counts of the hunks", () => {
@@ -737,10 +745,55 @@ describe("conventions pre-push --base", () => {
     for (const args of [["pre-push", "--head", head], ["pre-push", "--base"], ["pre-push", "--base", "--head"], ["pre-push", "origin", "--base", base], ["pre-push", "--base", base, "--nope"], ["pre-push", "origin", HTTPS, "x"]]) {
       stderr = "";
       expect(runCli(args, io), args.join(" ")).toBe(2);
-      expect(stderr).toMatch(/^conventions: The command pre-push takes the name of the remote and, after it, its URL\. In CI, it takes --base <ref> and, as an option, --head <ref>\./);
+      expect(stderr).toMatch(/^conventions: The command pre-push takes the name of the remote and, after it, its URL\. In CI, it takes --base <ref> and, as an option, --head <ref>\. For a check of all files, it takes --tree <ref>\./);
     }
     expect(runCli(["--help"], io)).toBe(0);
     expect(stdout).toContain("conventions pre-push --base <ref> [--head <ref>]");
+  });
+});
+
+describe("conventions pre-push --tree", () => {
+  /** This function starts prePush on the tree of `ref`, and gives the exit code and the text of stderr. */
+  function tree(root: string, ref: string, env: Record<string, string>): { code: number; stderr: string } {
+    let stderr = "";
+    const code = prePush({ remote: "origin", tree: ref, input: "not a line of the hook\n", env, root, git: gitIn(root) }, { stderr: (text) => (stderr += text) });
+    return { code, stderr };
+  }
+
+  it("examines each path and each line of the tree, and not the history", () => {
+    const { root } = repository();
+    commit(root, { "gone.md": `the ${PROBE}\n` }, `the ${PROBE}`);
+    rmSync(join(root, "gone.md"));
+    const clean = commit(root, { "docs/allowed.md": `${PROBE}\n`, "blob.bin": "\0\u0001" }, "no file has the name");
+    git(root, "remote", "add", "origin", SSH);
+    const env = { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() };
+    // The files: package.json, notes.md, docs/allowed.md (permitted in this repository) and blob.bin
+    expect(tree(root, "HEAD", env)).toEqual({ code: 0, stderr: "conventions pre-push: 4 files of the tree, 7 lines read, 0 breaks.\n" });
+    commit(root, { "docs/a b.md": `1\n2\nthe ${PROBE}\nAcme corp\n`, [`docs/${PROBE}.bin`]: "\0", "home.md": `${["", "home", "somebody", "x"].join("/")}\n` }, "three files");
+    const { code, stderr } = tree(root, "HEAD", env);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/^conventions pre-push: 7 files of the tree, \d+ lines read, 2 breaks\. The check fails\.\n/);
+    expect(stderr).toContain(`  tree docs/a b.md:3  ${named(2)}`);
+    expect(stderr).toMatch(/\n {2}tree path \d+(:1)? {2}The path names name 2 of the private name list\./);
+    expect(stderr).toMatch(/\nRemove each text from the files\. The history keeps the old text, so tell the owner of the repository\.\n$/);
+    for (const text of [PROBE, "Acme", "somebody"]) expect(stderr).not.toContain(text);
+    expect(tree(root, clean, env).code).toBe(0);
+  });
+
+  it("fails on a commit that git does not have, and writes the line of no read with no list", () => {
+    const { root } = repository();
+    expect(tree(root, "no-such-ref", { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() })).toEqual({ code: 1, stderr: "conventions pre-push: git cannot show the tree of no-such-ref. The check fails.\n" });
+    expect(tree(root, "HEAD", {})).toEqual({ code: 0, stderr: `${NO_READ_LINE}\n` });
+  });
+
+  it("starts from the bin with only --tree", () => {
+    const { root } = repository();
+    commit(root, { "notes.md": `the ${PROBE}\n` }, "second");
+    let stderr = "";
+    const io: CliIo = { cwd: root, env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stdout: () => undefined, stderr: (text) => (stderr += text) };
+    expect(runCli(["pre-push", "--tree", "HEAD"], io)).toBe(1);
+    expect(stderr).toMatch(/^conventions pre-push: 2 files of the tree, /);
+    for (const args of [["--tree"], ["--tree", "HEAD", "--base", "HEAD"], ["origin", "--tree", "HEAD"], ["--tree", "HEAD", "--head", "HEAD"]]) expect(parsePrePushArgs(args), args.join(" ")).toBeUndefined();
   });
 });
 

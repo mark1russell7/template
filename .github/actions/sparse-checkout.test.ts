@@ -1,11 +1,12 @@
 // Tests that each job with a sparse checkout has each file that it reads from that checkout. A sparse checkout in cone
 // mode has the files of the root folder and of each folder that it names. The job pull of reusable-ci.yml checks out only
 // .github/actions. Thus its action pull-of-run reads only its own folder and the root files of the template. The test reads
-// the uses lines and the run lines of each job, and each path of a local action three folders up from its folder.
+// the steps of each job with the one reader of workflows, and each path of a local action three folders up from its folder.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { parseWorkflow, type ParsedStep } from "../../packages/conventions/src/workflow.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -37,35 +38,22 @@ function clean(path: string): string {
   return bare === "." ? "" : bare.replace(/^\.\//u, "");
 }
 
-/** The text of each job of a workflow, by the name of the job. */
-function jobsOf(text: string): Map<string, string> {
-  const jobs = new Map<string, string>();
-  const start = /^jobs:\s*$/mu.exec(text);
-  if (start === null) return jobs;
-  const body = text.slice(start.index);
-  const heads = [...body.matchAll(/^ {2}([\w-]+):\s*$/gmu)];
-  heads.forEach((head, index) => jobs.set(head[1] ?? "", body.slice(head.index, heads[index + 1]?.index ?? body.length)));
-  return jobs;
-}
-
-/** The text of each step of a job, with no comment lines. */
-function stepsOf(job: string): string[] {
-  const start = /^ {4}steps:\s*$/mu.exec(job);
-  if (start === null) return [];
-  const body = job.slice(start.index).replace(/^\s*#.*\n/gmu, "");
-  const heads = [...body.matchAll(/^ {6}- /gmu)];
-  return heads.map((head, index) => body.slice(head.index, heads[index + 1]?.index ?? body.length));
-}
-
 /** The checkout of a step, or undefined when the step is not a checkout. */
-function checkoutOf(step: string): Checkout | undefined {
-  if (!/^ {6}(?:- | {2})uses: actions\/checkout@/mu.test(step)) return undefined;
-  const path = clean(/^ {10}path: (.+)$/mu.exec(step)?.[1] ?? "");
-  const block = /^ {10}sparse-checkout: \|\s*\n((?: {12}.*(?:\n|$))+)/mu.exec(step)?.[1];
-  const line = /^ {10}sparse-checkout: (?!\|)(.+)$/mu.exec(step)?.[1];
-  const entries = block !== undefined ? block.split("\n") : line !== undefined ? [line] : [];
-  return { path, folders: entries.map(clean).filter((entry) => entry !== "") };
+function checkoutOf(step: ParsedStep): Checkout | undefined {
+  if (step.uses !== "actions/checkout") return undefined;
+  const entries = (step.with["sparse-checkout"] ?? "").split("\n");
+  return { path: clean(step.with["path"] ?? ""), folders: entries.map(clean).filter((entry) => entry !== "") };
 }
+
+/** The steps of a job of a workflow text, from the one reader of workflows. A text that does not parse fails the test. */
+function stepsOfJob(text: string, job: string): readonly ParsedStep[] {
+  const workflow = parseWorkflow("workflow.yml", text);
+  assert.deepEqual(workflow.faults, []);
+  return workflow.jobs.find((one) => one.id === job)?.steps ?? [];
+}
+
+/** The texts of a step that can name a path: its action, its inputs, its variables and its script. A comment is not one. */
+const textsOf = (step: ParsedStep): string[] => [step.uses, ...Object.values(step.with), ...Object.values(step.env), step.run];
 
 /** True when a checkout has a path: a full checkout has each path, and a sparse one has the root files and its folders. */
 function has(checkout: Checkout, path: string): boolean {
@@ -74,31 +62,33 @@ function has(checkout: Checkout, path: string): boolean {
 }
 
 /** The paths that each step of a job reads from the folder of a checkout that a step before it made. */
-function readsOf(job: string, text: string, actionText: ActionText): Read[] {
+function readsOf(job: string, steps: readonly ParsedStep[], actionText: ActionText): Read[] {
   const checkouts = new Map<string, Checkout>();
   const reads: Read[] = [];
-  for (const step of stepsOf(text)) {
+  for (const step of steps) {
     const checkout = checkoutOf(step);
     if (checkout !== undefined) {
       checkouts.set(checkout.path, checkout);
       continue;
     }
     // A local action: its folder, and each file three folders up, in the root of the tree that has the action
-    const uses = /^ {6}(?:- | {2})uses: \.\/(?:(.+?)\/)?(\.github\/actions\/[\w-]+)\s*$/mu.exec(step);
+    const uses = /^\.\/(?:(.+?)\/)?(\.github\/actions\/[\w-]+)$/u.exec(step.uses);
     const from = uses === null ? undefined : checkouts.get(clean(uses[1] ?? ""));
     const action = uses?.[2];
     if (from !== undefined && action !== undefined) {
-      reads.push({ job, checkout: from, path: action, source: `uses: ${uses?.[0].trim()}` });
+      reads.push({ job, checkout: from, path: action, source: `uses: ${step.uses}` });
       for (const match of actionText(action)?.matchAll(/\$GITHUB_ACTION_PATH\/\.\.\/\.\.\/\.\.\/([\w.@/-]+)/gu) ?? []) {
         reads.push({ job, checkout: from, path: (match[1] ?? "").replace(/[./]+$/u, ""), source: `${action}/action.yml: ${match[0]}` });
       }
     }
-    // A path in the folder of a checkout that is not the root, in each line of the step
+    // A path in the folder of a checkout that is not the root, in each text of the step
     for (const made of checkouts.values()) {
       if (made.path === "") continue;
       const folder = made.path.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-      for (const match of step.matchAll(new RegExp(`(?<![\\w.-])${folder}/([\\w.@/-]+)`, "gu"))) {
-        reads.push({ job, checkout: made, path: (match[1] ?? "").replace(/[./]+$/u, ""), source: match[0] });
+      for (const text of textsOf(step)) {
+        for (const match of text.matchAll(new RegExp(`(?<![\\w.-])${folder}/([\\w.@/-]+)`, "gu"))) {
+          reads.push({ job, checkout: made, path: (match[1] ?? "").replace(/[./]+$/u, ""), source: match[0] });
+        }
       }
     }
   }
@@ -111,9 +101,7 @@ function readsOfTemplate(): Read[] {
   return readdirSync(folder)
     .filter((name) => name.endsWith(".yml"))
     .sort()
-    .flatMap((name) =>
-      [...jobsOf(readFileSync(resolve(folder, name), "utf8"))].flatMap(([job, text]) => readsOf(`${name} ${job}`, text, actionOfTemplate)),
-    );
+    .flatMap((name) => parseWorkflow(name, readFileSync(resolve(folder, name), "utf8")).jobs.flatMap((job) => readsOf(`${name} ${job.id}`, job.steps, actionOfTemplate)));
 }
 
 describe("sparse checkouts", () => {
@@ -145,7 +133,7 @@ describe("sparse checkouts", () => {
       "",
     ].join("\n");
     const action = 'run: node "$GITHUB_ACTION_PATH/../../../scripts/workflows/locked-version.ts" "$GITHUB_ACTION_PATH/../../../pnpm-lock.yaml"';
-    const found = readsOf("demo.yml pull", jobsOf(workflow).get("pull") ?? "", (folder) => (folder === ".github/actions/demo" ? action : undefined));
+    const found = readsOf("demo.yml pull", stepsOfJob(workflow, "pull"), (folder) => (folder === ".github/actions/demo" ? action : undefined));
     assert.deepEqual(
       found.map((one) => [one.path, has(one.checkout, one.path)]),
       [
@@ -158,7 +146,10 @@ describe("sparse checkouts", () => {
   });
 
   it("reads each line of a sparse checkout in a block, and a full checkout has each path", () => {
-    const step = [
+    const workflow = [
+      "jobs:",
+      "  pull:",
+      "    steps:",
       "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
       "        with:",
       "          path: .queue-template",
@@ -168,6 +159,8 @@ describe("sparse checkouts", () => {
       "          persist-credentials: false",
       "",
     ].join("\n");
+    const [step] = stepsOfJob(workflow, "pull");
+    assert.ok(step !== undefined);
     assert.deepEqual(checkoutOf(step), { path: ".queue-template", folders: ["scripts/workflows", ".github/actions/pull-of-run"] });
     assert.equal(has({ path: "", folders: [] }, "packages/site-pages/src/check/main.ts"), true);
     assert.equal(has({ path: ".x", folders: ["scripts/workflows"] }, "scripts/workflows-old/a.ts"), false);

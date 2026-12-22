@@ -20,7 +20,7 @@ Give the root `package.json` of the repository these scripts:
 ## Add a package
 
 ```sh
-pnpm package add <name> --preset=<node|node-cjs|ts|vite|react|service|site|electron>
+pnpm package add <name> --preset=<node|node-cjs|ts|vite|react|service|site|docs|electron>
 ```
 
 - The command makes `packages/<name>` with `package.json`, `tsconfig.json`, `tsconfig.test.json`, `src/index.ts` and `vitest.config.ts`.
@@ -49,6 +49,7 @@ The rule: each function that a package exports is also a procedure of [`@procedu
 - The presets of Node (`node`, `node-cjs`, `ts`, `service` and `electron`) also have `src/cli.ts` and `src/mcp.ts`. `pnpm cli <name> greet --name Ada` starts the command line, and `pnpm mcp` starts the MCP server.
 - The libraries (`node`, `node-cjs` and `ts`) also get a mutation lane. The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.
 - The CLI adds a library to the lane file `mutation.json`. It also writes `.github/workflows/mutation.yml`, which starts `reusable-mutation.yml` of the template. It keeps a file that exists.
+- The libraries of ES modules (`node` and `ts`) also get `tsdown.config.ts` and the script `build`, for a release on npm. The build has one file for each source file (`unbundle: true`), and the package has `sideEffects: false`. Thus a bundler drops each file that a user does not import.
 - `vitest.mutation.config.ts` is the Vitest config of the lane. It leaves out the tests that read the source files as text.
 - The lane reports the score of the package. Add a `gate` to its entry in `mutation.json` when the library has functions of its own.
 - The CI job `presets` adds two exports to a new package of each preset. The gate must fail on each one that has no procedure and no list entry.
@@ -56,7 +57,7 @@ The rule: each function that a package exports is also a procedure of [`@procedu
 
 ### A page with telemetry
 
-The presets `vite` and `react` also have the start of the telemetry of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts), in `src/page-telemetry.ts`.
+The presets `vite`, `react` and `docs` also have the start of the telemetry of [`@mark1russell7/otel-ts`](https://www.npmjs.com/package/@mark1russell7/otel-ts), in `src/page-telemetry.ts`.
 
 | File | What it does |
 | --- | --- |
@@ -76,6 +77,7 @@ pnpm package add site --preset=site --description="One line about the project." 
 ```
 
 - Without `--npm`, the page gives `git clone`, because a command on the page must work today.
+- `--owner=<owner>` sets the GitHub owner that the links of the page and the Pages workflow name. The default is `mark1russell7`.
 - The CLI also writes `.github/workflows/pages.yml`, with the template commit that the other workflows pin. It keeps a file that exists.
 - The CLI also writes `.github/site.json`, the site config. `pages.yml` and the job `site` of `ci.yml` read it, so a pull request checks the site that `main` deploys.
 
@@ -97,6 +99,29 @@ The preset `service` makes a server of procedures on the one service runner, [`@
 - `PORT` (8080), `HOST` (127.0.0.1), `PROBE_PORT` (9090) and `SERVICE_PROFILE` (`local` or `pod`) set the ports, the address and the profile.
 - `SERVICE_TOKEN` is the token of the services that call this service. A caller with the token sends its context keys to the handler.
 - The profile `pod` is for Kubernetes with a grace of 30 s. Make its grace equal to the grace of the pod. In a pod, give `HOST=0.0.0.0`.
+
+### A docs site
+
+The preset `docs` makes a React docs site with MDX pages. Its parts, its build tools and the styles of its parts come from [`@mark1russell7/site-pages`](https://www.npmjs.com/package/@mark1russell7/site-pages). Thus a new docs site has no copy of them, and an update of the package updates the site.
+
+```sh
+pnpm package add site --preset=docs --description="One line about the project." --npm=@scope/name
+```
+
+| File | What it does |
+| --- | --- |
+| `content/docs/` | The MDX pages. A new file is a new page of the sidebar. The frontmatter has `title`, `description` and `order`. |
+| `src/App.tsx` | The layout: the header, the home page, the page of an MDX file and the page for an unknown address. |
+| `src/style.css` | The colors of the light and the dark themes, and the style of the text. |
+| `src/registry.ts` | The pages in the browser. The start loads only the frontmatter, and each page is a chunk of its own. |
+| `content.config.ts` | The routes of the build. The build stops when the frontmatter of a page is not correct. |
+| `vite.config.ts` | The MDX compiler and the static files: one HTML file for each page, `404.html`, the redirects, `sitemap.xml` and `robots.txt`. |
+| `src/site.test.ts` | The tests: the frontmatter of each page, the links between the pages, the canonical addresses and the base path. |
+
+- The CLI also writes `.github/workflows/pages.yml` and `.github/site.json`, as for the preset `site`.
+- The build renders each page in Chrome, so a search engine and a link preview read its full text. With no Chrome, a local build writes the pages without that text. `SITE_PRERENDER=1` makes the browser necessary, and `.github/site.json` sets it.
+- `VITE_OTLP_ENDPOINT` gives the address of the collector. Without it, the page loads no telemetry code.
+- The links are plain links with no router. The site adds its base path to each path that starts with `/`.
 
 ### A desktop app
 

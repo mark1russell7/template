@@ -3,6 +3,7 @@
  * the two pages.
  */
 
+import { escapeAttribute } from "@mark1russell7/text";
 import { describe, expect, it } from "vitest";
 import { buildStatusBoard, roadmapItems } from "../data/status.ts";
 import type { BoardPullRequest, Release, StatusBoardData } from "../data/types.ts";
@@ -12,7 +13,7 @@ import { iconLink, SITE_ICON_HREF } from "./icon.ts";
 import { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./releases.ts";
 import { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, STATUS_SCRIPT_HELPERS } from "./status.ts";
 import { BASE_CSS, type PageOptions } from "./theme.ts";
-import { oldestFirst, releaseSummary, timelineLayout } from "./timeline.ts";
+import { labelledBands, oldestFirst, releaseSummary, timelineLayout } from "./timeline.ts";
 
 const PAGE: PageOptions = { repository: "acme/widgets", base: "/widgets/", generatedAt: "2026-10-19T14:05:00Z", commit: "abc1234def5678abc1234def5678abc1234def56" };
 
@@ -152,6 +153,27 @@ describe("the timeline layout", () => {
     }
     // A mark far from the others goes back to the lane next to the axis
     expect(layout.marks[layout.marks.length - 1]!.lane).toBe(0);
+  });
+
+  it("shows the days that fit when no label fits in its band, the newest day first", () => {
+    const days = Array.from({ length: 12 }, (_, index): [number, number] => [index + 1, 12]);
+    const layout = timelineLayout(at(...days), { width: 420 });
+    for (const band of layout.bands) expect(band.x1 - band.x0).toBeLessThan(band.label.length * 7);
+    const shown = [...labelledBands(layout.bands)].sort((a, b) => a.x0 - b.x0);
+    expect(shown.length).toBeGreaterThanOrEqual(4);
+    expect(shown.at(-1)!.label).toBe("Oct 12");
+    const middle = (band: { x0: number; x1: number }): number => (band.x0 + band.x1) / 2;
+    shown.slice(1).forEach((band, index) => {
+      const before = shown[index]!;
+      expect(middle(band) - middle(before)).toBeGreaterThanOrEqual((band.label.length + before.label.length) * 3.5);
+    });
+  });
+
+  it("shows each day label in a wide timeline, and a run of days with no release only where its label fits", () => {
+    const releases = at([12, 3], [16, 2], [18, 19]);
+    const labels = (width: number): string[] => [...labelledBands(timelineLayout(releases, { width }).bands)].map((band) => band.label).sort();
+    expect(labels(900)).toEqual(["Oct 12", "Oct 13–15", "Oct 16", "Oct 17", "Oct 18"]);
+    expect(labels(260)).toEqual(["Oct 12", "Oct 16", "Oct 18"]);
   });
 
   it("has no mark and no band without a release", () => {
@@ -366,6 +388,10 @@ describe("the status page", () => {
     expect(statusLead(githubOnly)).toBe("0 open pull requests and 1 open issue, read at Oct 19, 2026, 14:05 UTC from abc1234.");
   });
 
+  it("puts the columns of all the groups on the same lines", () => {
+    expect(BASE_CSS).toContain(".sp-group .sp-table{table-layout:fixed}");
+  });
+
   it("groups the open work by status class in the sequence of the board, with filter chips", () => {
     expect(openGroups(data.items).map((group) => [group.statusClass, group.items.map((item) => item.id)])).toEqual([
       ["waiting", ["A2"]],
@@ -426,5 +452,13 @@ describe("the status page", () => {
     expect(relativeTime(Date.parse("2026-10-19T13:00:00Z"), now)).toBe("1 hour ago");
     expect(relativeTime(Date.parse("2026-10-16T13:00:00Z"), now)).toBe("3 days ago");
     expect(relativeTime(Number.NaN, now)).toBe("at an unknown time");
+  });
+});
+
+describe("escapeHtml", () => {
+  // `html.ts` keeps a copy, because the shared actions start it with no install (`cli.test.ts`).
+  it("gives the result of escapeAttribute of the text package for each character of Latin-1 and for a mixed text", () => {
+    const characters = Array.from({ length: 256 }, (_, code) => String.fromCharCode(code));
+    for (const text of [...characters, characters.join(""), "", "&amp; <b title=\"x\">it's</b> \u{1f600}"]) expect(escapeHtml(text)).toBe(escapeAttribute(text));
   });
 });

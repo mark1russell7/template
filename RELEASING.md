@@ -39,9 +39,10 @@ For each repository, the script does these steps with the GitHub API (`gh api`).
 1. It reads `.github/workflows/release.yml` of `main`.
 2. It finds each `mark1russell7/template/...@<commit> # main` pin.
 3. It skips the repository when it has no pin, or when each pin is at the target.
-4. It refuses the repository when a release is open (the check below).
-5. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
-6. It shows the address of the pull request.
+4. It skips the repository when an open pull request changes the same workflow file, for example a pull request of the release train. The result names that pull request. Two changes of one file conflict.
+5. It refuses the repository when a release is open (the check below).
+6. It makes a branch, commits the new `release.yml` on it, and opens a pull request. The new `release.yml` also has the drift condition in its job `version` ("Drift", below). A repository with only that change also gets a pull request.
+7. It shows the address of the pull request.
 
 The text of the pull request lists the new commits of the template. `--notes` adds a paragraph. `--co-author` adds a `Co-Authored-By` line to the commit message. `--footer` adds a last line to the text of the pull request.
 
@@ -171,6 +172,24 @@ The job `version` of `release.yml` uses `reusable-release-version.yml` of the te
 
 A version commit can stay unpublished, for example after a failed run, while a newer changeset waits on `main`. A run on `main` then has the mode `version`. To publish that version, make a branch `release/<version>` at the version commit, and start `gh workflow run release.yml --ref release/<version>` ("Only a commit on main").
 
+### The input mode
+
+The input `mode` of `reusable-release-build.yml` sets how the build job gets its mode.
+
+| Input | The mode of the run |
+|---|---|
+| `auto` (the default) | `mode.ts` decides from the pending changesets, as in the table of "Changesets". |
+| `publish` | `publish`, also when changesets wait. The job packs each version that npm does not have. |
+
+The standard `release.yml` gives no input, so it gets `auto`. A `release.yml` with its own gate of version commits gives `publish` for a version commit. Then the run publishes the versions of that commit, also when a newer changeset waits at that commit. The next run in the mode `version` opens the version pull request for the newer changeset:
+
+```yaml
+    with:
+      mode: ${{ needs.gate.outputs.kind == 'version-commit' && 'publish' || 'auto' }}
+```
+
+The value `publish` does not skip a check of the release. The build, the pack, the drift check and the plan of the tags operate as in each run of the mode `publish`. The job `release-build-publish-mode` of `actions-test.yml` tests the input on this repository.
+
 ### A repository that starts to use the mode
 
 The mode needs three parts of the `release.yml` of the template. They are the caller job `version`, the entry `.changeset/*.md` in `paths`, and the mode conditions of `publish` and `tag`. `bump-pins.ts` moves only the pins. Thus in a repository with `.changeset/config.json`, copy the three parts with the pins of the mode. The caller job has approximately 10 lines:
@@ -235,7 +254,7 @@ The token of a workflow cannot change workflow files. Thus GitHub refuses a tag 
 - An old commit gets no tag after a change to a workflow file. For example, the versions before a repository copies this `release.yml` get no tag from the workflow.
 - For a version that the run published, the job fails. For a different version, the job gives a warning.
 - For each refused tag, the summary of the run shows a `gh release create` command. Start it with your own GitHub token.
-- The job `release-window` of the shared CI fails a pull request that changes a workflow file while a release is open (`CI.md`, "The release window").
+- The shared CI fails a pull request that changes a workflow file while a release is open (`CI.md`, "The release window").
 
 ### A transient error of GitHub
 
@@ -273,6 +292,8 @@ The release publishes only a commit on `main`. Thus merge the pull request of th
 Else the script shows the reason and the command `gh workflow run release.yml --repo <owner/repo> --ref main`. Start that command after the merge, in the 2 days of the trust.
 
 Without the bootstrap, the release publishes the other packages and then fails with the names of the new packages. With the input `new-packages: warning` of the action `npm-publish`, the release gives a warning and does not fail.
+
+In the two cases, the release also skips each package that depends on a new package. npm cannot install such a package before the bootstrap. The summary of the run lists the skipped versions. After the bootstrap, start the release again to publish them.
 
 npm asks for the 2FA. The script opens the npm page in the browser. Confirm with the security key. Select the option to skip the 2FA for 5 minutes.
 

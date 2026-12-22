@@ -23,8 +23,8 @@ const STACKED_CSS = `<style>.table-scroll{overflow-x:auto}table{min-width:0}@med
 /** A script that gives the box #box the width of its text #text, plus the given number of pixels. */
 const fit = (pixels: number) => `<div id="box" style="overflow: hidden; width: max-content; ${NOWRAP}"><span id="text">A short text</span></div><script>document.getElementById("box").style.width = document.getElementById("text").getBoundingClientRect().width + (${pixels}) + "px";</script>`;
 
-/** A paragraph that starts past the left edge, one in a shadow root, and a badge that goes out of its column, for the text probe. */
-const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
+/** A paragraph past the left edge, one in a shadow root, a badge that goes out of its column and a field that cuts its placeholder, for the text probe. */
+const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><input id="find" type="search" style="width: 60px" placeholder="Find a target by its name"><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
 /** The usual ways to hide, to cover and to crowd a text on purpose. The text probe finds none of them. */
 const TEXT_TRAPS = [
   `<a href="#main" style="position: absolute; left: -9999px">Skip to the text</a>`,
@@ -36,6 +36,7 @@ const TEXT_TRAPS = [
   `<div style="overflow: hidden"><div style="display: flex; transform: translateX(-100%)"><div style="flex: 0 0 100%">Slide one</div><div style="flex: 0 0 100%">Slide two</div></div></div>`,
   `<div style="display: flex"><div style="width: 60px; overflow: hidden; text-overflow: ellipsis; ${NOWRAP}">a long name that the column cuts</div><div>the next column</div></div>`,
   `<div style="position: relative; height: 40px" data-overlap-ok><span style="position: absolute; left: 0">On purpose</span><span style="position: absolute; left: 10px">On purpose</span></div>`,
+  `<input style="width: 300px" placeholder="A short hint"><input style="width: 60px; text-overflow: ellipsis" placeholder="A long hint with an ellipsis"><input style="width: 60px" data-overflow-ok placeholder="A long hint on purpose">`,
   `<details><summary>More</summary><p>A closed part</p></details></main>`,
 ].join("");
 
@@ -57,6 +58,11 @@ beforeAll(() => {
   write("text-traps/index.html", page(TEXT_TRAPS));
   write("index.html", page(`<h1>Home</h1><button id="go">Go</button><output id="out"></output><script src="app.js"></script>`));
   write("app.js", `document.getElementById("go").addEventListener("click", () => { document.getElementById("out").textContent = "done"; });`);
+  // The pages of the pointer input. The fault of focus-bug: a handler that stops the default action of the press, so a click keeps the focus on the body.
+  const FOCUS_PAGE = (press: string) => page(`<h1>Menu</h1><button id="menu" ${press}>Menu</button><output id="out"></output><script>const out = document.getElementById("out"); document.getElementById("menu").addEventListener("click", (e) => { out.textContent = [e.isTrusted, e.pointerType || "mouse"].join(" "); });</script>`);
+  write("focus-good/index.html", FOCUS_PAGE(""));
+  write("focus-bug/index.html", FOCUS_PAGE(`onmousedown="event.preventDefault()"`));
+  write("covered/index.html", page(`<h1>Covered</h1><button id="menu">Menu</button><div style="position: fixed; inset: 0"></div>`));
   write("wide/index.html", page(`<h1>Wide</h1><div id="wide" style="width: 900px">A wide block</div>`));
   write("fixed-empty/index.html", page(`<h1>Panel</h1><aside id="panel" style="position: fixed; top: 0; left: 200px; width: 100%; height: 100vh"><div id="inner" style="width: 100%"><p style="width: 100px">Short</p></div></aside>`));
   write("fixed-text/index.html", page(`<h1>Panel</h1><aside id="over" style="position: fixed; top: 0; left: 200px; width: 100%; white-space: nowrap">This text is long, and the screen cuts it at the right edge of the view</aside>`));
@@ -518,6 +524,25 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(problems("/live-cue/")).toEqual([]);
   }, 60_000);
 
+  it("fails a site whose 404.html is the home page in the mode fail, and only reports it by default", async () => {
+    const file = join(root, "404.html");
+    writeFileSync(file, readFileSync(join(root, "index.html"), "utf8"));
+    try {
+      const lines: string[] = [];
+      const one = { widths: [360], schemes: ["light"] as const, log: (line: string) => void lines.push(line) };
+      const strict = await checkSite(options(["/"], { ...one, notFound: "fail" }));
+      expect(strict.views.every((view) => view.ok)).toBe(true);
+      expect(strict.ok).toBe(false);
+      expect(lines.join("\n")).toContain("FAIL 404.html has no <meta");
+      const open = await checkSite(options(["/"], one));
+      expect(open.ok).toBe(true);
+      expect(open.notFound?.problems.join(" ")).toContain("404.html has no <meta");
+      expect(lines.join("\n")).toContain("~ report only: 404.html has no <meta");
+    } finally {
+      rmSync(file);
+    }
+  }, 60_000);
+
   it("fails a page that the content security policy of the headers breaks, and passes it with no policy", async () => {
     const policy = { "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'" };
     const strict = await checkSite(options(["/policy/"], { widths: [360], schemes: ["light"], headers: policy }));
@@ -646,7 +671,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
   }, 120_000);
 
-  it("finds a text past the left edge and two texts that overlap, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
+  it("finds a text past the left edge, two texts that overlap and a cut placeholder, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
     const pages = ["/text-faults/", "/text-traps/"];
     const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "fail" }));
     const [faults, traps] = failing.views;
@@ -654,6 +679,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
       expect.stringMatching(/^text starts past the left edge of the screen: p "Text that starts left" from -\d+\./),
       expect.stringMatching(/^text starts past the left edge of the screen: p "In a shadow root" from -\d+\./),
       expect.stringMatching(/^two texts overlap: span "a badge that spills out" on div "the next column" at \d+,\d+\./),
+      expect.stringMatching(/^a field cuts its placeholder: input#find "Find a target by its name": \d+ px of text in \d+ px\./),
     ]);
     expect(faults?.problems).toEqual(faults?.textLayout);
     expect(faults?.ok).toBe(false);
@@ -662,10 +688,10 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
     const reporting = await checkSite(options(pages, { widths: [360] }));
     expect(reporting.ok).toBe(true);
-    expect(reporting.views[0]?.textLayout).toHaveLength(3);
+    expect(reporting.views[0]?.textLayout).toHaveLength(4);
     // The places of texts do not depend on the scheme: the probe runs in the first scheme only.
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.textLayout === undefined)).toBe(true);
-    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, or a text on a text. The check does not fail");
+    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail");
     expect(summary(failing)).not.toContain("views have a text past the left edge");
 
     const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "off" }));
@@ -787,7 +813,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   }, 120_000);
 
   it("uses a tolerance of 1 px", async () => {
-    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"] }));
+    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"], wideFont: "off" }));
     expect(result.views[0]?.problems.join("\n")).toContain("a box cuts text at 360 px: span#text in div#box");
     expect(result.views[1]?.problems).toEqual([]);
   }, 120_000);
@@ -808,6 +834,36 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(thrown.views[0]?.problems.join("\n")).toContain("probe: the probe runs to its end (Error: no element: #missing");
     const none = await checkSite(options(["/"], { widths: [1280], schemes: ["light"], probe: `await wait(1)` }));
     expect(none.views[0]?.problems).toEqual(["the probe made no check"]);
+  }, 120_000);
+
+  it("gives a probe trusted mouse input, so a click moves the focus", async () => {
+    const probe = `check("the page has the focus", document.hasFocus()); await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName); check("the click is trusted", $("#out").textContent === "true mouse", $("#out").textContent);`;
+    const good = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe }));
+    expect(good.views[0]?.problems).toEqual([]);
+    expect(good.views[0]?.probe?.map((entry) => entry.ok)).toEqual([true, true, true]);
+  }, 120_000);
+
+  it("fails a page whose click does not move the focus, and the click of a script does not tell it", async () => {
+    const press = `await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName);`;
+    const bug = await checkSite(options(["/focus-bug/"], { widths: [1280], schemes: ["light"], probe: press }));
+    expect(bug.views[0]?.ok).toBe(false);
+    expect(bug.views[0]?.problems).toEqual(["probe: a click moves the focus to the button (BODY)"]);
+    // The click of a script moves the focus on no page, so it fails the good page too: only the trusted click tells the two pages apart.
+    const synthetic = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe: `click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"))` }));
+    expect(synthetic.views[0]?.problems).toEqual(["probe: a click moves the focus to the button"]);
+  }, 120_000);
+
+  it("gives a probe a trusted tap, and fails a press on a button that another element covers", async () => {
+    const tap = await checkSite(options(["/focus-good/"], { widths: [360], schemes: ["light"], probe: `await touchscreen.tap("#menu"); check("the tap is a trusted click of a touch", $("#out").textContent === "true touch", $("#out").textContent); check("the tap moves the focus", document.activeElement === $("#menu"));` }));
+    expect(tap.views[0]?.problems).toEqual([]);
+    const covered = await checkSite(options(["/covered/"], { widths: [1280], schemes: ["light"], probe: `await mouse.click("#menu"); check("not reached", true)` }));
+    expect(covered.views[0]?.problems.join("\n")).toContain("a person cannot press button#menu: div covers its middle");
+  }, 120_000);
+
+  it("ends the touch emulation at the end of a view, so a later view has no touch screen", async () => {
+    const probe = `check("no touch screen at the start", navigator.maxTouchPoints === 0, navigator.maxTouchPoints); await touchscreen.tap("#menu");`;
+    const result = await checkSite(options(["/focus-good/"], { widths: [1200, 1280], schemes: ["light"], probe }));
+    expect(result.views.map((view) => view.problems)).toEqual([[], []]);
   }, 120_000);
 
   it("runs the probe of each page on its page, fails the page whose probe fails, and runs no probe on a page with no entry", async () => {

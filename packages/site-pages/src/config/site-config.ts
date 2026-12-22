@@ -72,6 +72,13 @@ export interface SiteConfig {
   readonly "playwright-browsers": string;
   /** The command that runs the Playwright CLI of the repository, for the install of `playwright-browsers`. */
   readonly "playwright-command": string;
+  /**
+   * The names of the artifacts that earlier jobs of the same run made, as one glob, for example `reports-*`. The build
+   * gets each one in a folder of its name in `artifacts-path`. A run with no such artifact gives no folder.
+   */
+  readonly artifacts: string;
+  /** The folder that gets the artifacts of `artifacts`. */
+  readonly "artifacts-path": string;
   /** `true` gives each page the bar of the site. */
   readonly "site-bar": boolean;
   /** The pages of the bar, with commas between them. */
@@ -91,6 +98,8 @@ export type SiteConfigKey = keyof SiteConfig;
 export interface SiteConfigKeySpec<T> {
   readonly kind: SiteConfigKind;
   readonly default: T;
+  /** `true` when only the file gives the key, so `reusable-pages.yml` has no input of this name. */
+  readonly fileOnly?: true;
 }
 
 /** The keys of the site config, with their types and their defaults. */
@@ -121,6 +130,8 @@ export const SITE_CONFIG_KEYS: { readonly [K in SiteConfigKey]: SiteConfigKeySpe
   "site-check-playwright": { kind: "string", default: "1.64.1" },
   "playwright-browsers": { kind: "string", default: "" },
   "playwright-command": { kind: "string", default: "npx --no-install playwright" },
+  artifacts: { kind: "string", default: "", fileOnly: true },
+  "artifacts-path": { kind: "string", default: "artifacts", fileOnly: true },
   "site-bar": { kind: "boolean", default: false },
   "site-bar-pages": { kind: "string", default: "" },
   "site-bar-npm": { kind: "string", default: "" },
@@ -148,7 +159,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** This function puts the owner and the name of the repository in for {owner} and {repo}. */
 export function fillRepository(value: string, repository: string): string {
   const [owner = "", repo = ""] = repository.split("/");
-  return value.replaceAll("{owner}", owner).replaceAll("{repo}", repo);
+  return value.replaceAll("{owner}", () => owner).replaceAll("{repo}", () => repo);
 }
 
 /** This function checks one value against the type of its key, and gives the value or an error. */

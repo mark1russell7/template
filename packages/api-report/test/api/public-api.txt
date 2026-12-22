@@ -6,14 +6,20 @@
 
 ## . (build/index.d.ts): names
 
+type ApiChange: .#ApiChange
+type ApiChangeKind: .#ApiChangeKind
 type ApiDeclaration: .#ApiDeclaration
 type ApiEntry: .#ApiEntry
+type ApiExport: .#ApiExport
+type ApiLevel: .#ApiLevel
 type ApiModel: .#ApiModel
 type ApiName: .#ApiName
 type ApiNameKind: .#ApiNameKind
 type ApiPage: .#ApiPage
 type ApiReportConfig: .#ApiReportConfig
 type Bin: .#Bin
+type Bump: .#Bump
+type BumpCheck: .#BumpCheck
 type CliIo: .#CliIo
 DEFAULT_TOOL: .#DEFAULT_TOOL
 type DeclarationInfo: .#DeclarationInfo
@@ -21,7 +27,13 @@ type DeclarationKind: .#DeclarationKind
 type DiffLine: .#DiffLine
 type Entry: .#Entry
 type EntryFile: .#EntryFile
+FIT_FILES: .#FIT_FILES
+type FitProgram: .#FitProgram
+type FitResult: .#FitResult
+type FitStubs: .#FitStubs
+type FitVerdict: .#FitVerdict
 type FrontmatterValue: .#FrontmatterValue
+type GitRead: .#GitRead
 HEADER_LINES: .#HEADER_LINES
 type ImportBinding: .#ImportBinding
 type LocalExport: .#LocalExport
@@ -35,24 +47,44 @@ type Reexport: .#Reexport
 type ReportOptions: .#ReportOptions
 type RunOptions: .#RunOptions
 type RunResult: .#RunResult
+SEMVER_USAGE: .#SEMVER_USAGE
+type SemverOptions: .#SemverOptions
+type SemverPackage: .#SemverPackage
+type SemverResult: .#SemverResult
+type TypeDiagnostic: .#TypeDiagnostic
+type Typecheck: .#Typecheck
 USAGE: .#USAGE
 type UnifiedDiffOptions: .#UnifiedDiffOptions
+type Version: .#Version
+apiLevel: .#apiLevel
 apiModel: .#apiModel
 apiReport: .#apiReport
 binsOf: .#binsOf
+bumpOf: .#bumpOf
 byCode: .#byCode
+changesetBumps: .#changesetBumps
+checkBump: .#checkBump
+classifyReports: .#classifyReports
 declarationKinds: .#declarationKinds
 declarationPathOf: .#declarationPathOf
 diffLines: .#diffLines
 entriesOf: .#entriesOf
+fitChanges: .#fitChanges
+fitProgram: .#fitProgram
 formatResult: .#formatResult
+formatSemver: .#formatSemver
+gitRead: .#gitRead
 globFolders: @mark1russell7/conventions/workspace#globFolders (external)
 globToRegExp: @mark1russell7/conventions/workspace#globToRegExp (external)
+largerBump: .#largerBump
+neededBump: .#neededBump
 packageFolders: @mark1russell7/conventions/workspace#packageFolders (external)
 packageModel: .#packageModel
 packageReport: .#packageReport
 pageFaults: .#pageFaults
 parseDeclarations: .#parseDeclarations
+parseTscOutput: .#parseTscOutput
+parseVersion: .#parseVersion
 patternMatch: .#patternMatch
 publishedManifest: .#publishedManifest
 readConfig: .#readConfig
@@ -61,9 +93,13 @@ reportEntries: .#reportEntries
 reportFolders: @mark1russell7/conventions/workspace#reportFolders (external)
 runCli: .#runCli
 runReports: .#runReports
+runSemver: .#runSemver
+runSemverCli: .#runSemverCli
 statementsOf: .#statementsOf
 summaryMarkdown: .#summaryMarkdown
 targetOf: .#targetOf
+tscTypecheck: .#tscTypecheck
+typeParametersOf: .#typeParametersOf
 unifiedDiff: .#unifiedDiff
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 
@@ -72,6 +108,18 @@ workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 api-report: ./build/cli.js
 
 ## Declarations
+
+### .#ApiChange
+interface ApiChange {
+  readonly change: ApiChangeKind;
+  readonly subpath: string;
+  readonly name: string;
+  readonly before?: ApiExport;
+  readonly after?: ApiExport;
+}
+
+### .#ApiChangeKind
+type ApiChangeKind = "removed" | "changed" | "added";
 
 ### .#ApiDeclaration
 interface ApiDeclaration {
@@ -84,6 +132,17 @@ interface ApiEntry {
   readonly subpath: string;
   readonly names: readonly ApiName[];
 }
+
+### .#ApiExport
+interface ApiExport {
+  readonly key: string;
+  readonly isType: boolean;
+  readonly kind: ApiNameKind;
+  readonly text: string;
+}
+
+### .#ApiLevel
+type ApiLevel = "break" | "feature" | "none";
 
 ### .#ApiModel
 interface ApiModel {
@@ -129,6 +188,18 @@ interface ApiReportConfig {
 interface Bin {
   readonly name: string;
   readonly path: string;
+}
+
+### .#Bump
+type Bump = "none" | "patch" | "minor" | "major";
+
+### .#BumpCheck
+interface BumpCheck {
+  readonly ok: boolean;
+  readonly level: ApiLevel;
+  readonly needed: Bump;
+  readonly actual: Bump;
+  readonly message: string;
 }
 
 ### .#CliIo
@@ -185,8 +256,43 @@ interface EntryFile {
   readonly path: string;
 }
 
+### .#FIT_FILES
+export declare const FIT_FILES: {
+  readonly old: "old.ts";
+  readonly new: "new.ts";
+  readonly stubs: "stubs.d.ts";
+};
+
+### .#FitProgram
+interface FitProgram {
+  readonly files: Readonly<Record<string, string>>;
+  readonly firstCheckLine: number;
+  readonly checkLines: ReadonlyMap<number, ApiChange>;
+  readonly decided: readonly FitResult[];
+}
+
+### .#FitResult
+interface FitResult {
+  readonly change: ApiChange;
+  readonly verdict: FitVerdict;
+  readonly reason: string;
+}
+
+### .#FitStubs
+interface FitStubs {
+  readonly names: readonly string[];
+  readonly namespaces: Readonly<Record<string, readonly string[]>>;
+  readonly modules: Readonly<Record<string, readonly string[]>>;
+}
+
+### .#FitVerdict
+type FitVerdict = "fits" | "breaks" | "unchecked";
+
 ### .#FrontmatterValue
 type FrontmatterValue = string | number | boolean;
+
+### .#GitRead
+type GitRead = (args: readonly string[]) => string | undefined;
 
 ### .#HEADER_LINES
 export declare const HEADER_LINES = 5;
@@ -276,6 +382,49 @@ interface RunResult {
   readonly failed: boolean;
 }
 
+### .#SEMVER_USAGE
+export declare const SEMVER_USAGE: string;
+
+### .#SemverOptions
+interface SemverOptions {
+  readonly root: string;
+  readonly base: string;
+  readonly packages?: readonly string[];
+  readonly folders?: readonly string[];
+  readonly report?: string;
+  readonly git?: GitRead;
+  readonly typecheck?: Typecheck;
+}
+
+### .#SemverPackage
+interface SemverPackage {
+  readonly folder: string;
+  readonly name: string;
+  readonly status: "pass" | "fail" | "new" | "skip" | "error";
+  readonly changes?: readonly ApiChange[];
+  readonly fits?: readonly FitResult[];
+  readonly check?: BumpCheck;
+  readonly error?: string;
+}
+
+### .#SemverResult
+interface SemverResult {
+  readonly base: string;
+  readonly packages: readonly SemverPackage[];
+  readonly failed: boolean;
+}
+
+### .#TypeDiagnostic
+interface TypeDiagnostic {
+  readonly file: string;
+  readonly line: number;
+  readonly code: number;
+  readonly text: string;
+}
+
+### .#Typecheck
+type Typecheck = (files: Readonly<Record<string, string>>) => readonly TypeDiagnostic[];
+
 ### .#USAGE
 export declare const USAGE: string;
 
@@ -286,6 +435,17 @@ interface UnifiedDiffOptions {
   readonly to?: string;
 }
 
+### .#Version
+interface Version {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: string;
+}
+
+### .#apiLevel
+export declare function apiLevel(changes: readonly ApiChange[], fits: readonly FitResult[]): ApiLevel;
+
 ### .#apiModel
 export declare function apiModel(report: string, packageName: string, docs?: ReadonlyMap<string, string>): ApiModel;
 
@@ -295,8 +455,20 @@ export declare function apiReport(packageName: string, root: string, entries: re
 ### .#binsOf
 export declare function binsOf(manifest: Manifest): Bin[];
 
+### .#bumpOf
+export declare function bumpOf(base: string, head: string): Bump;
+
 ### .#byCode
 export declare const byCode: (a: string, b: string) => number;
+
+### .#changesetBumps
+export declare function changesetBumps(files: readonly string[]): Map<string, Bump>;
+
+### .#checkBump
+export declare function checkBump(level: ApiLevel, base: string, actual: Bump): BumpCheck;
+
+### .#classifyReports
+export declare function classifyReports(base: string, head: string): ApiChange[];
 
 ### .#declarationKinds
 export declare function declarationKinds(text: string): DeclarationKind[];
@@ -310,8 +482,26 @@ export declare function diffLines(before: readonly string[], after: readonly str
 ### .#entriesOf
 export declare function entriesOf(manifest: Manifest, root: string): Entry[];
 
+### .#fitChanges
+export declare function fitChanges(base: string, head: string, typecheck: Typecheck, changes?: readonly ApiChange[]): FitResult[];
+
+### .#fitProgram
+export declare function fitProgram(base: string, head: string, changes: readonly ApiChange[], stubs?: FitStubs): FitProgram;
+
 ### .#formatResult
 export declare function formatResult(result: RunResult, tool?: string): string;
+
+### .#formatSemver
+export declare function formatSemver(result: SemverResult): string;
+
+### .#gitRead
+export declare function gitRead(root: string): GitRead;
+
+### .#largerBump
+export declare const largerBump: (a: Bump, b: Bump) => Bump;
+
+### .#neededBump
+export declare function neededBump(level: ApiLevel, version: string): Bump;
 
 ### .#packageModel
 export declare function packageModel(dir: string, options?: PackageReportOptions): ApiModel;
@@ -324,6 +514,12 @@ export declare function pageFaults(report: string, packageName: string, pages: r
 
 ### .#parseDeclarations
 export declare function parseDeclarations(source: string, file?: string): DeclarationInfo;
+
+### .#parseTscOutput
+export declare function parseTscOutput(output: string): TypeDiagnostic[];
+
+### .#parseVersion
+export declare function parseVersion(text: string): Version | undefined;
 
 ### .#patternMatch
 export declare function patternMatch(pattern: string, subpath: string): string | undefined;
@@ -347,6 +543,15 @@ export declare function runCli(args: readonly string[], io: CliIo): number;
 ### .#runReports
 export declare function runReports(options: RunOptions): RunResult;
 
+### .#runSemver
+export declare function runSemver(options: SemverOptions): SemverResult;
+
+### .#runSemverCli
+export declare function runSemverCli(args: readonly string[], io: CliIo, config: (root: string) => {
+  readonly packages?: readonly string[];
+  readonly report?: string;
+}, options?: Pick<SemverOptions, "git" | "typecheck">): number;
+
 ### .#statementsOf
 export declare function statementsOf(source: string): string[];
 
@@ -355,6 +560,15 @@ export declare function summaryMarkdown(result: RunResult): string;
 
 ### .#targetOf
 export declare function targetOf(value: unknown): string | null | undefined;
+
+### .#tscTypecheck
+export declare function tscTypecheck(root: string): Typecheck;
+
+### .#typeParametersOf
+export declare function typeParametersOf(text: string, name: string): {
+  readonly list: string;
+  readonly names: readonly string[];
+};
 
 ### .#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;

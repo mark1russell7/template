@@ -97,7 +97,7 @@ const STANDARD: readonly string[] = [
 /** This function gives the security gate of a repository. It is the file of the template, with the pin of the action and the minute of the repository. */
 export function securityWorkflow(repository: string, commit: string = SECURITY_SCAN_COMMIT): string {
   const minute = String(scheduleMinute(repository, SECURITY_FILE));
-  return `${STANDARD.join("\n").replace("@COMMIT", `@${commit}`).replace('"MINUTE ', `"${minute} `)}\n`;
+  return `${STANDARD.join("\n").replace("@COMMIT", () => `@${commit}`).replace('"MINUTE ', () => `"${minute} `)}\n`;
 }
 
 export const securityGate: Rule = {

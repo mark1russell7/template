@@ -1,0 +1,63 @@
+name: deploy-retry
+description: Deploys the Pages artifact with actions/deploy-pages. When GitHub refuses with a server error (HTTP 5xx), the step waits and tries one more time. Each other failure fails at once.
+inputs:
+  artifact-name:
+    description: The name of the Pages artifact.
+    default: github-pages
+  timeout:
+    description: The time in milliseconds after which each try of deploy-pages cancels its deployment.
+    default: "606000"
+  wait-seconds:
+    description: The wait between the first try and the second one, in seconds.
+    default: "60"
+outputs:
+  page-url:
+    description: The URL of the deployed page, from the try that passed.
+    value: ${{ steps.second.outputs.page_url || steps.first.outputs.page_url }}
+  tries:
+    description: 1 when the first try passed, 2 when the second try ran.
+    value: ${{ steps.refusal.outputs.retry == 'true' && '2' || '1' }}
+runs:
+  using: composite
+  steps:
+    # The failure of this step does not fail the job. The step refusal reads the log and decides.
+    - id: first
+      continue-on-error: true
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      with:
+        artifact_name: ${{ inputs.artifact-name }}
+        timeout: ${{ inputs.timeout }}
+    # A 5xx exits 0. Each other cause exits 1, and the job fails here with the cause in its summary.
+    # The script needs Node.js 22.18 or later (TypeScript with no build).
+    - id: refusal
+      if: steps.first.outcome == 'failure'
+      name: Read why the first try failed
+      shell: bash
+      env:
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        SCRIPT: ${{ github.action_path }}/classify.ts
+      run: |
+        if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          echo "::error::Node.js $(node --version) cannot start the script of the action deploy-retry (Node.js 22.18 or later can)."
+          exit 1
+        fi
+        node "$SCRIPT"
+    - if: steps.refusal.outputs.retry == 'true'
+      name: Wait before the second try
+      shell: bash
+      env:
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+      run: sleep "$WAIT_SECONDS"
+    - id: second
+      if: steps.refusal.outputs.retry == 'true'
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      with:
+        artifact_name: ${{ inputs.artifact-name }}
+        timeout: ${{ inputs.timeout }}
+    - if: always() && steps.refusal.outputs.retry == 'true'
+      name: Tell the outcome of the second try
+      shell: bash
+      env:
+        OUTCOME: ${{ steps.second.outcome }}
+      run: |
+        echo "The second try of the Pages deploy: $OUTCOME." >> "$GITHUB_STEP_SUMMARY"

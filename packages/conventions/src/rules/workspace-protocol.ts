@@ -37,7 +37,7 @@ function caretBreaks(info: PackageInfo, names: ReadonlySet<string>): Break[] {
       const text = line === undefined ? undefined : lines[line - 1];
       // Only a line with one entry is certain: a manifest on one line needs a person
       const entry = `${JSON.stringify(name)}: ${JSON.stringify(spec)}`;
-      if (line !== undefined && text?.trim().replace(/,$/, "") === entry) lines[line - 1] = text.replace(JSON.stringify(spec), JSON.stringify(CARET));
+      if (line !== undefined && text?.trim().replace(/,$/, "") === entry) lines[line - 1] = text.replace(JSON.stringify(spec), () => JSON.stringify(CARET));
     }
   }
   const after = lines.join("\n");

@@ -1,10 +1,15 @@
 /**
- * The HTML helpers of the pages: the escape functions and a small inline Markdown renderer.
+ * The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
  */
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
-/** This function escapes a text for HTML content and for an attribute value in double quotes. */
+/**
+ * This function escapes a text for HTML content and for an attribute value in double quotes.
+ *
+ * The home of this function is `escapeAttribute` of `@mark1russell7/text`. This file keeps a copy: the shared actions
+ * start it from a checkout with no install, so it cannot import a package. A test keeps the two results equal.
+ */
 export function escapeHtml(text: string): string {
   return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
 }
@@ -71,15 +76,4 @@ export function inlineMarkdown(markdown: string): string {
     last = match.index + match[0].length;
   }
   return html + emphasis(escapeHtml(text.slice(last)));
-}
-
-/** This function gives "1 item" or "2 items". */
-export function plural(count: number, word: string, many = `${word}s`): string {
-  return `${count} ${count === 1 ? word : many}`;
-}
-
-/** This function gives "a", "a and b" or "a, b and c". */
-export function listText(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }

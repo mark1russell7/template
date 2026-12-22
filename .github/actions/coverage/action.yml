@@ -66,6 +66,9 @@ runs:
           dirs=("${kept[@]}")
           if [ ${#dirs[@]} -eq 0 ]; then exit 0; fi
         fi
+        flags=(--coverage.enabled --coverage.reporter=json-summary --coverage.reporter=json --coverage.reporter=text-summary --coverage.reportsDirectory=coverage)
+        # Not strict: a failed test does not remove the report. The checks of the repository give the verdict of the tests.
+        if [ "$STRICT" != "true" ]; then flags+=(--coverage.reportOnFailure); fi
         failed=()
         stopped=()
         for dir in "${dirs[@]}"; do
@@ -73,7 +76,9 @@ runs:
           # The step continues after a failure, so the summary has each package. The thresholds of the Vitest config
           # of a package also fail its run. The step fails after the summary, and names each package that failed.
           # With a deadline, the step stops in time, so the job ends with its summary and not at the limit of the job.
-          if (cd "$dir" && node "$DEADLINE_TS" pnpm exec vitest run --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=json --coverage.reporter=text-summary --coverage.reportsDirectory=coverage); then :; else
+          # A test script with work before "vitest run" starts as it is, so its tests find the files of that work.
+          read -r -a start <<< "$(node "$SCRIPT" command "$dir")"
+          if (cd "$dir" && node "$DEADLINE_TS" pnpm "${start[@]}" "${flags[@]}"); then :; else
             code=$?
             if [ -n "$DEADLINE" ] && [ "$code" -eq 124 ]; then
               stopped+=("$dir")

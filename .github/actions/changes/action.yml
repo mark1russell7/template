@@ -4,7 +4,8 @@ description: >-
   on.pull_request.paths), so its summary check "<Name> OK" is always there for the ruleset. This action decides
   if the gate jobs run. A run of a different event is a match, except when the input pull-request gives the pull request
   of the run, for example a run that workflow_dispatch starts on the branch of a pull request. Then the action reads the
-  files of that pull request. With the input push-files, a push run reads the files of its push. With the input
+  files of that pull request. With the input push-files, a push run reads the files of its push. A run of the merge queue
+  (merge_group) reads the files that its group adds. With the input
   version-bumps, a change of only the line "version" of a package.json is not a file of the gate. When it cannot tell
   the files of the commit of the run, the gate runs.
 inputs:
@@ -57,6 +58,7 @@ runs:
         PATHS: ${{ inputs.paths }}
         IGNORE: ${{ inputs.paths-ignore }}
         BEFORE: ${{ github.event.before }}
+        GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         PUSH_FILES: ${{ inputs.push-files }}
         VERSION_BUMPS: ${{ inputs.version-bumps }}
       run: |
@@ -71,15 +73,22 @@ runs:
         # changed lines are one line "version" out and one line "version" in gives "version-bump <name>". A file with no
         # patch, for example a large file, counts as a change of more than the version.
         FILE='if (.status == "modified" and (.filename | test("(^|/)package\\.json$")) and ((.patch // "") | [splits("\n") | select(test("^[-+]"))] | length == 2 and all(test("^[-+]\\s*\"version\": *\"[^\"]*\",?\\s*$")))) then "version-bump " + .filename else .filename, (.previous_filename // empty) end'
-        # A push run reads the files of its push only with the input push-files. A run of a different event reads the
+        # A push run reads the files of its push only with the input push-files. A run of the merge queue reads the files
+        # from the base of its group. The groups before it have their own runs. A run of a different event reads the
         # files of the pull request of the input only on the head of that pull request. Each other case fails open: the
         # gate runs.
         dispatched=false
-        pushed=false
+        # The change that a comparison gives: "push" or "merge group". Empty, the action reads a pull request.
+        change=""
         if [ "$EVENT" = push ] && [ "$PUSH_FILES" = true ]; then
           [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [[ ! "$BEFORE" =~ ^0+$ ]] || gate_runs "The push has no commit before it (\"$BEFORE\"), for example the push of a new branch."
           echo "The event is push, and the input push-files is true. The action reads the files of the push from $BEFORE to $GITHUB_SHA."
-          pushed=true
+          change=push
+        elif [ "$EVENT" = merge_group ]; then
+          [[ "$GROUP_BASE" =~ ^[0-9a-f]{40}$ ]] || gate_runs "The merge group has no base commit (\"$GROUP_BASE\")."
+          echo "The event is merge_group. The action reads the files of the merge group from $GROUP_BASE to $GITHUB_SHA."
+          BEFORE=$GROUP_BASE
+          change="merge group"
         elif [ "$EVENT" != pull_request ] && [ "$EVENT" != pull_request_target ]; then
           [ -n "$PULL" ] || gate_runs "The event is $EVENT, not a pull request, and the input pull-request is empty."
           [[ "$PULL" =~ ^[1-9][0-9]{0,9}$ ]] || gate_runs "The input pull-request is \"$PULL\", not the number of a pull request."
@@ -89,14 +98,14 @@ runs:
           NUMBER=$PULL
           dispatched=true
         fi
-        if [ "$pushed" = true ]; then
+        if [ -n "$change" ]; then
           # The first lines give the cases that the files cannot decide. GitHub gives at most 300 files of a comparison.
           gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
             --jq "(if .status != \"ahead\" then \"not-ahead \" + .status else empty end), (if ((.files // []) | length) >= 300 then \"files-limit\" else empty end), ((.files // [])[] | $FILE)" > files \
-            || gate_runs "The read of the files of the push failed."
+            || gate_runs "The read of the files of the $change failed."
           status=$(sed -n 's/^not-ahead //p' files)
-          [ -z "$status" ] || gate_runs "The commit of the run is not ahead of the commit before the push (status \"$status\"), for example after a forced push."
-          ! grep -qx files-limit files || gate_runs "The push has 300 files or more, the limit of the API."
+          [ -z "$status" ] || gate_runs "The commit of the run is not ahead of the commit before the $change (status \"$status\"), for example after a forced push."
+          ! grep -qx files-limit files || gate_runs "The $change has 300 files or more, the limit of the API."
         # The new and the old name of each file. GitHub gives at most 3000 files of a pull request.
         elif ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq ".[] | $FILE" > files; then
           # A pull_request run fails, so a person starts it again. A run of a different event runs the gate.

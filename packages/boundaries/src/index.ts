@@ -14,6 +14,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
+import { lessStrictPackages, lockedVersions, type LockedVersion, type SpacePolicy } from "./spaces.ts";
+
+export { type LessStrictPackages, lessStrictPackages, type LockedVersion, lockedVersions, type SpacePolicy, type SpaceVet } from "./spaces.ts";
 
 /** A rule of dependency-cruiser (the `forbidden` list). The package does not depend on the types of dependency-cruiser. */
 export interface Rule {
@@ -90,6 +93,11 @@ export interface BoundaryOptions {
    * cycle fail the check. "off" turns off the rule.
    */
   cycles?: "error" | "warn" | "off";
+  /**
+   * The spaces of the packages. The rule dependency-on-a-less-strict-space then refuses an import of a package whose space
+   * lacks a guard of this repository. A vet of each version in pnpm-lock.yaml, pinned by its hash, permits the import.
+   */
+  spaces?: SpacePolicy;
   /** More rules, after the rules of the boundaries. */
   forbidden?: Rule[];
   /** More options of dependency-cruiser. They replace the default options with the same key. */
@@ -324,9 +332,43 @@ function hasBundlerConfig(dir: string): boolean {
 }
 
 /** The options of `boundaryRules()`. */
-export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles"> {
+export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles" | "spaces"> {
   /** More declared dependencies, for example the dependencies of the root package.json. */
   dependencies?: string[];
+  /** The versions of the lockfile, for the vets of the option `spaces`. With no list, no vet permits an import. */
+  locked?: LockedVersion[];
+}
+
+/** The RegExp source of a package key: a name, or a pattern with a final `*`. */
+function keyPattern(key: string): string {
+  return key.endsWith("*") ? `${escape(key.slice(0, -1))}` : `${escape(key)}(/|$)`;
+}
+
+/**
+ * The rules of the spaces: two for each package key whose space lacks a guard. The first finds an import that resolves into
+ * node_modules. The second finds the name of an import that does not resolve. A package of the workspace is in the space of
+ * its repository, so no rule examines it.
+ */
+function spaceRules(policy: SpacePolicy, locked: LockedVersion[], why: (text: string) => string): Rule[] {
+  return lessStrictPackages(policy, locked).flatMap(({ key, space, missing, except, vetted }) => {
+    const permitted = [...except, ...vetted];
+    const to = (start: string): Record<string, unknown> => {
+      const path = (keys: string[]): string => `${start}(${keys.map(keyPattern).join("|")})`;
+      return { path: path([key]), ...(permitted.length > 0 ? { pathNot: path(permitted) } : {}) };
+    };
+    const rule = {
+      name: `dependency-on-a-less-strict-space-${slug(key).replace(/-$/, "") || "each-package"}`,
+      severity: "error" as const,
+      comment: why(
+        `A package of the space ${policy.space} imports a package of ${key}, which is in ${space === null ? "no space" : `the space ${space}`}. That space does not have the guards ${missing.join(", ")}. Add a vet of each version in pnpm-lock.yaml, with its integrity and these guards, or remove the import.`,
+      ),
+      from: {},
+    };
+    return [
+      { ...rule, to: to("(^|/)node_modules/") },
+      { ...rule, to: { ...to("^"), couldNotResolve: true } },
+    ];
+  });
 }
 
 /** The rules of the boundaries for a list of packages. `boundaries()` reads the list from the workspace. */
@@ -432,6 +474,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       to: { circular: true },
     });
   }
+  if (opts.spaces) rules.push(...spaceRules(opts.spaces, opts.locked ?? [], why));
   return rules;
 }
 
@@ -516,6 +559,15 @@ function withReference(rule: Rule, reference?: string): Rule {
   return { ...rule, comment: rule.comment ? `${reference} ${rule.comment}` : reference };
 }
 
+/** The versions of the pnpm-lock.yaml in the folder `root`. With no lockfile the list is empty, so no vet permits an import. */
+function readLockfile(root: string): LockedVersion[] {
+  try {
+    return lockedVersions(readFileSync(join(root, "pnpm-lock.yaml"), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The dependency-cruiser configuration of the boundaries for the workspace in the folder `root`.
  *
@@ -534,7 +586,7 @@ export function boundaries(root: string, opts: BoundaryOptions = {}): Config {
   if (lost.length > 0) {
     throw new Error(`The exclude patterns remove the source folders ${lost.join(", ")}, so no rule reads their files. Correct the patterns of options.exclude.`);
   }
-  const rules = boundaryRules(packages, { ...opts, dependencies: declaredDependencies(rootManifest) });
+  const rules = boundaryRules(packages, { ...opts, dependencies: declaredDependencies(rootManifest), ...(opts.spaces ? { locked: readLockfile(root) } : {}) });
   return {
     forbidden: [...rules, ...(opts.forbidden ?? []).map((rule) => withReference(rule, opts.reference))],
     options,

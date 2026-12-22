@@ -11,13 +11,15 @@
  * bundle is not current.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, posix } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, posix, resolve } from "node:path";
 import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
-import { globTest, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
-import { byCode, isWorkspaceFolder, parseWorkspaceGlobs } from "./workspace.ts";
+import { dependencyOnly, type LockfileChange, type LockfileImporter, lockfileChange, toolJobs, workflowClosure, type WorkflowClosure, workflowPath } from "./select-lockfile.ts";
+import { globTest, scanPicks, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
+import { type TracedInputs, readTraced } from "./select-traced.ts";
+import { byCode, isWorkspaceFolder, parseWorkspaceGlobs, trimEndSlashes } from "./workspace.ts";
 
 /** The name of the format of the selection. */
 export const SELECTION_FORMAT = "selection/1";
@@ -51,6 +53,8 @@ export interface JobRule {
 export interface GlobalRule {
   readonly glob: string;
   readonly reason: string;
+  /** The only jobs that read the file. With no value, a change to it selects everything. */
+  readonly jobs?: readonly string[];
 }
 
 /** The cause of the choice of a job. */
@@ -59,6 +63,8 @@ export type SelectionCause =
   | { readonly kind: "unplaced"; readonly files: readonly string[] }
   | { readonly kind: "packages"; readonly packages: readonly string[] }
   | { readonly kind: "paths"; readonly files: readonly string[] }
+  /** A file that only some jobs read (`ToolFile`). */
+  | { readonly kind: "tools"; readonly files: readonly string[] }
   | { readonly kind: "none" };
 
 /** The choice of one job. Its packages are the affected packages that the job reads. */
@@ -70,7 +76,10 @@ export interface JobChoice {
   readonly packages: readonly string[];
 }
 
-/** An affected package. The value `via` is `changed`, `everything`, or the id of a changed package that it depends on. */
+/**
+ * An affected package. The value `via` is `changed`, `lockfile` (only its resolved dependencies changed), `everything`, or
+ * the id of a changed package that it depends on.
+ */
 export interface AffectedPackage {
   readonly id: string;
   readonly via: string;
@@ -82,6 +91,11 @@ export interface FileReason {
   readonly reason: string;
 }
 
+/** A changed file that only some jobs read: a config or a version of a tool, or a workflow that this run does not load. */
+export interface ToolFile extends FileReason {
+  readonly jobs: readonly string[];
+}
+
 /** The selection of a change. */
 export interface Selection {
   readonly format: typeof SELECTION_FORMAT;
@@ -91,6 +105,9 @@ export interface Selection {
   readonly everything: boolean;
   readonly global: readonly FileReason[];
   readonly unplaced: readonly FileReason[];
+  readonly tools: readonly ToolFile[];
+  /** The packages whose resolved dependencies changed. It is absent when the lockfile did not change, or has no read. */
+  readonly lockfile?: readonly LockfileImporter[];
   readonly files: readonly (ChangedFile & { readonly package: string | null })[];
   readonly packages: {
     readonly all: readonly string[];
@@ -130,8 +147,8 @@ export const GLOBAL_FILES: readonly GlobalRule[] = [
   { glob: "patches/**", reason: "a patch of a dependency" },
   { glob: "tsconfig*.json", reason: "a root TypeScript config" },
   { glob: "vitest.*", reason: "a root vitest config" },
-  { glob: "eslint.config.*", reason: "the root lint config" },
-  { glob: "ste.config.json", reason: "the config of the prose lint" },
+  { glob: "eslint.config.*", reason: "the root lint config", jobs: ["checks"] },
+  { glob: "ste.config.json", reason: "the config of the prose lint", jobs: ["checks"] },
   { glob: "*.cue", reason: "a CUE preset of the generated configs" },
   { glob: "cue.mod/**", reason: "a CUE preset of the generated configs" },
 ];
@@ -146,10 +163,37 @@ export const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[] = [
 export const SHARED_JOBS: readonly JobRule[] = [
   { workflow: "reusable-ci.yml", job: "checks", packages: "all", paths: [] },
   { workflow: "reusable-ci.yml", job: "coverage", packages: "all", paths: [] },
-  { workflow: "reusable-ci.yml", job: "changesets", packages: "published", paths: [".changeset/**"] },
-  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: ["scripts/release/**"] },
-  { workflow: "reusable-ci.yml", job: "release-window", packages: "none", paths: [".github/workflows/**", "scripts/release/**"] },
+  // One job has the changesets, the release window and the release check, so it reads the paths of the three
+  { workflow: "reusable-ci.yml", job: "release-check", packages: "published", paths: [".changeset/**", ".github/workflows/**", "scripts/release/**"] },
 ];
+
+/** The values of the field `packages` of a job rule. */
+const JOB_PACKAGES: readonly JobRule["packages"][] = ["all", "published", "none"];
+
+/**
+ * This function gives the job rules of a repository from the text of its JSON file: a list of `JobRule`. It throws on
+ * each rule that it cannot read. A rule that reads no package and no path is also an error, because its job does not start.
+ */
+export function readJobRules(text: string): JobRule[] {
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error("the job rules are not a list");
+  const seen = new Set(SHARED_JOBS.map((job) => `${job.workflow} ${job.job}`));
+  return data.map((item: unknown, index): JobRule => {
+    const at = `the job rule ${String(index)}`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error(`${at} is not an object`);
+    const { workflow, job, packages, paths } = item as Record<string, unknown>;
+    if (typeof workflow !== "string" || workflow === "") throw new Error(`${at} has no workflow`);
+    if (typeof job !== "string" || job === "") throw new Error(`${at} has no job`);
+    const reads = JOB_PACKAGES.find((value) => value === packages);
+    if (reads === undefined) throw new Error(`${at} has a wrong value of packages: use ${JOB_PACKAGES.join(", ")}`);
+    if (!Array.isArray(paths) || !paths.every((path): path is string => typeof path === "string" && path !== "")) throw new Error(`${at} has no list of paths`);
+    if (reads === "none" && paths.length === 0) throw new Error(`${at} reads no package and no path`);
+    const key = `${workflow} ${job}`;
+    if (seen.has(key)) throw new Error(`${at} names a job that has a rule: ${key}`);
+    seen.add(key);
+    return { workflow, job, packages: reads, paths };
+  });
+}
 
 /**
  * This function gives the packages of a workspace. The input is the text of `pnpm-workspace.yaml` (undefined in a
@@ -219,12 +263,25 @@ export interface SelectInput {
   readonly jobs?: readonly JobRule[];
   readonly global?: readonly GlobalRule[];
   readonly repositoryGlobal?: readonly GlobalRule[];
+  /** The change of the lockfile. With no value, a change to the lockfile selects everything. */
+  readonly lockfile?: LockfileChange;
+  /** The changed manifests, from the repository root, that changed only in versions. `lockfile` has their effect. */
+  readonly versions?: readonly string[];
+  /** The workflows that this run loads. With no value, a change to each workflow selects everything. */
+  readonly run?: WorkflowClosure;
 }
+
+/** The name of the lockfile, from the workspace root. */
+const LOCKFILE = "pnpm-lock.yaml";
+
+/** This function tells that a file of `.github` is not in the workflows that the run loads. */
+const outsideRun = (path: string, run: WorkflowClosure): boolean =>
+  path.startsWith(".github/workflows/") ? !run.workflows.includes(path) : path.startsWith(".github/actions/") && !run.actions;
 
 /** This function gives the selection of a change. It is a pure function: `selectFromGit` reads git and gives it the data. */
 export function select(input: SelectInput): Selection {
   const { base, head, files, packages } = input;
-  const root = input.root.replace(/\/+$/, "");
+  const root = trimEndSlashes(input.root);
   const prefix = root === "" ? "" : `${root}/`;
   const global = (input.global ?? GLOBAL_FILES).map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
   const repositoryGlobal = (input.repositoryGlobal ?? REPOSITORY_GLOBAL_FILES).map((rule) => ({ ...rule, re: globToRegExp(rule.glob) }));
@@ -232,8 +289,17 @@ export function select(input: SelectInput): Selection {
   const placed: (ChangedFile & { package: string | null })[] = [];
   const globals: FileReason[] = [];
   const unplaced: FileReason[] = [];
+  const tools: ToolFile[] = [];
+  const importers = input.lockfile?.everything === null ? input.lockfile.importers : undefined;
+  const versions = new Set(importers === undefined ? [] : input.versions);
   for (const file of files) {
     const repositoryRule = repositoryGlobal.find((rule) => rule.re.test(file.path));
+    if (repositoryRule !== undefined && input.run !== undefined && outsideRun(file.path, input.run)) {
+      // The conventions of the job checks read each workflow
+      tools.push({ path: file.path, reason: `${repositoryRule.reason} that this run does not load`, jobs: ["checks"] });
+      placed.push({ ...file, package: null });
+      continue;
+    }
     if (repositoryRule !== undefined) {
       globals.push({ path: file.path, reason: repositoryRule.reason });
       placed.push({ ...file, package: null });
@@ -245,8 +311,31 @@ export function select(input: SelectInput): Selection {
       continue;
     }
     const local = file.path.slice(prefix.length);
+    if (local === LOCKFILE && importers !== undefined) {
+      const deps = importers.find((item) => item.id === ".")?.deps ?? [];
+      const jobs = toolJobs(deps);
+      const lost = importers.filter((item) => !ids.includes(item.id)).map((item) => item.id);
+      if (lost.length > 0) globals.push({ path: file.path, reason: `the lockfile: ${lost.join(", ")} is not a package of the workspace` });
+      else if (jobs === undefined) globals.push({ path: file.path, reason: `the lockfile: the root dependencies ${deps.join(", ")}` });
+      else {
+        // The conventions of the job checks read the lockfile, also when no package has a new dependency
+        const reason = deps.length > 0 ? `the root tools ${deps.join(", ")}` : "the lockfile";
+        tools.push({ path: file.path, reason, jobs: [...new Set(["checks", ...jobs])] });
+      }
+      placed.push({ ...file, package: null });
+      continue;
+    }
+    if (versions.has(file.path) && !local.includes("/")) {
+      placed.push({ ...file, package: null });
+      continue;
+    }
     const rule = global.find((item) => item.re.test(local));
-    if (rule !== undefined) globals.push({ path: file.path, reason: rule.reason });
+    if (rule?.jobs !== undefined) {
+      tools.push({ path: file.path, reason: rule.reason, jobs: rule.jobs });
+      placed.push({ ...file, package: null });
+      continue;
+    }
+    if (rule !== undefined) globals.push({ path: file.path, reason: local === LOCKFILE && input.lockfile?.everything ? `the lockfile: ${input.lockfile.everything}` : rule.reason });
     else if (local.endsWith("/package.json") && (file.status === "A" || file.status === "D")) {
       // The graph of the head does not show the dependents of a removed package
       globals.push({ path: file.path, reason: file.status === "A" ? "a package comes into the workspace" : "a package goes out of the workspace" });
@@ -255,7 +344,11 @@ export function select(input: SelectInput): Selection {
   }
   const everything = globals.length > 0 || unplaced.length > 0;
   const changed = [...new Set(placed.flatMap((file) => (file.package === null ? [] : [file.package])))].sort(byCode);
-  const affected = everything ? packages.map((pkg) => ({ id: pkg.id, via: "everything" })) : affectedPackages(changed, packages);
+  const locked = files.some((file) => file.path === prefix + LOCKFILE) ? importers?.filter((item) => item.id !== ".") : undefined;
+  const lockedOnly = new Set((locked ?? []).map((item) => item.id).filter((id) => !changed.includes(id)));
+  const affected = everything
+    ? packages.map((pkg) => ({ id: pkg.id, via: "everything" }))
+    : affectedPackages([...changed, ...lockedOnly], packages).map((pkg) => (pkg.via === "changed" && lockedOnly.has(pkg.id) ? { ...pkg, via: "lockfile" } : pkg));
   const affectedIds = new Set(affected.map((pkg) => pkg.id));
   const published = new Set(packages.filter((pkg) => !pkg.private).map((pkg) => pkg.id));
   const jobs = (input.jobs ?? SHARED_JOBS).map((job): JobChoice => {
@@ -267,22 +360,24 @@ export function select(input: SelectInput): Selection {
     const patterns = job.paths.map((glob) => globToRegExp(glob));
     const hits = files.filter((file) => patterns.some((re) => re.test(file.path))).map((file) => file.path);
     if (hits.length > 0) return { ...choice, run: true, because: { kind: "paths", files: hits } };
+    const read = tools.filter((tool) => tool.jobs.includes(job.job)).map((tool) => tool.path);
+    if (read.length > 0) return { ...choice, run: true, because: { kind: "tools", files: read } };
     return { ...choice, run: false, because: { kind: "none" } };
   });
-  return { format: SELECTION_FORMAT, base, head, everything, global: globals, unplaced, files: placed, packages: { all: ids, changed, affected }, jobs };
+  return { format: SELECTION_FORMAT, base, head, everything, global: globals, unplaced, tools, ...(locked === undefined ? {} : { lockfile: importers ?? [] }), files: placed, packages: { all: ids, changed, affected }, jobs };
 }
 
 const code = (text: string): string => `\`${text}\``;
 
 /** This function gives the lines of the summary of a selection, in Markdown. */
 export function selectionSummary(record: Selection | SelectionNoRead): string[] {
-  const lines = ["### Selection (shadow mode: each job still runs)", ""];
+  const lines = ["### Selection (a job skips only in a repository with `selection-skip`)", ""];
   if ("noRead" in record) return [...lines, `No read: ${record.noRead}`];
   const files = `${String(record.files.length)} changed ${record.files.length === 1 ? "file" : "files"}`;
   if (record.global.length > 0) lines.push(`${files}. A global file selects everything: ${record.global.map((item) => `${code(item.path)} (${item.reason})`).join(", ")}.`);
   else if (record.unplaced.length > 0) lines.push(`${files}. A file that the selector cannot place selects everything: ${record.unplaced.map((item) => `${code(item.path)} (${item.reason})`).join(", ")}.`);
   else {
-    const list = record.packages.affected.map((pkg) => `${code(pkg.id)}${pkg.via === "changed" ? "" : ` (by ${code(pkg.via)})`}`).join(", ");
+    const list = record.packages.affected.map((pkg) => `${code(pkg.id)}${pkg.via === "changed" ? "" : pkg.via === "lockfile" ? " (by its dependencies)" : ` (by ${code(pkg.via)})`}`).join(", ");
     lines.push(`${files}. The change affects ${String(record.packages.affected.length)} of ${String(record.packages.all.length)} packages: ${list || "none"}.`);
   }
   lines.push("", "| Job | Choice | Cause |", "| --- | --- | --- |");
@@ -293,6 +388,7 @@ export function selectionSummary(record: Selection | SelectionNoRead): string[] 
       : cause.kind === "unplaced" ? "a file that it cannot place"
       : cause.kind === "packages" ? `the packages ${cause.packages.map(code).join(", ")}`
       : cause.kind === "paths" ? `the files ${cause.files.map(code).join(", ")}`
+      : cause.kind === "tools" ? `a file that only some jobs read: ${cause.files.map(code).join(", ")}`
       : "no file that the job reads";
     lines.push(`| ${job.job} | ${job.run ? "runs" : "skips"} | ${text} |`);
   }
@@ -329,8 +425,14 @@ export interface GitSelectInput {
   readonly root: string;
   /** More global globs, relative to the workspace root. */
   readonly global?: readonly string[];
+  /** The rules of the jobs of the repository. The selection gives them after the shared jobs. */
+  readonly jobs?: readonly JobRule[];
   /** The rules of the test selection. With no rules, the selection has no field `tests`. */
   readonly tests?: TestRules;
+  /** The traced inputs of the tests, from the last full run of the default branch. */
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
+  /** The path of the workflow of this run from the repository root. With no value, each workflow is a global file. */
+  readonly workflow?: string;
 }
 
 /** This function gives the selection of a change from git. It throws when git cannot read the change. */
@@ -339,7 +441,7 @@ export function selectFromGit(input: GitSelectInput): Selection {
   const commit = (spec: string): string => git(cwd, "rev-parse", "--verify", "--quiet", `${spec}^{commit}`).trim();
   const base = commit(input.base === "" ? "HEAD^1" : input.base);
   const head = commit(input.head !== "" ? input.head : input.base === "" ? "HEAD^2" : "HEAD");
-  const trimmed = input.root.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+  const trimmed = trimEndSlashes(input.root.replace(/^(\.\/)+/, ""));
   const root = trimmed === "." ? "" : trimmed;
   const prefix = root === "" ? "" : `${root}/`;
   const diff = git(cwd, "diff", "--name-status", "--no-renames", "-z", `${base}...${head}`)
@@ -359,14 +461,36 @@ export function selectFromGit(input: GitSelectInput): Selection {
   }
   const extra = (input.global ?? []).map((glob) => ({ glob, reason: "a global file of the input global" }));
   const packages = readWorkspace(texts.get(`${prefix}pnpm-workspace.yaml`), local);
-  const selection = select({ base, head, files, root, packages, global: [...GLOBAL_FILES, ...extra] });
+  // The lockfile and the manifests at the merge base: the diff has three dots, so its old side is not the base commit.
+  const lockPath = prefix + LOCKFILE;
+  const locked = files.some((file) => file.path === lockPath);
+  let lockfile: LockfileChange | undefined;
+  let versions: string[] = [];
+  if (locked) {
+    const old = git(cwd, "merge-base", base, head).trim();
+    const candidates = files.map((file) => file.path).filter((path) => path === `${prefix}pnpm-workspace.yaml` || path === `${prefix}package.json` || (path.startsWith(prefix) && path.endsWith("/package.json")));
+    const before = readAt(cwd, old, [lockPath, ...candidates]);
+    const after = readAt(cwd, head, [lockPath, ...candidates]);
+    lockfile = lockfileChange(before.get(lockPath), after.get(lockPath));
+    versions = candidates.filter((path) => dependencyOnly(path, before.get(path), after.get(path)));
+  }
+  let run: WorkflowClosure | undefined;
+  if (input.workflow !== undefined && files.some((file) => file.path.startsWith(".github/"))) {
+    const paths = git(cwd, "ls-tree", "-z", "--name-only", "--full-tree", head, "--", ".github/workflows/")
+      .split("\0")
+      .filter((path) => path !== "");
+    run = workflowClosure(input.workflow, readAt(cwd, head, paths));
+  }
+  const given = { ...(lockfile === undefined ? {} : { lockfile }), versions, ...(run === undefined ? {} : { run }) };
+  const selection = select({ base, head, files, root, packages, jobs: [...SHARED_JOBS, ...(input.jobs ?? [])], global: [...extra, ...GLOBAL_FILES], ...given });
   if (input.tests === undefined) return selection;
-  return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests) };
+  return { ...selection, tests: testsAt(cwd, head, tree, prefix, selection, packages, input.tests, versions, input.traced) };
 }
 
 /**
- * This function gives the test choice of a selection. A selection of everything selects each test. Else it reads the text
- * of each file of the tree that is not inert, with one git process, and gives them to `selectTests`.
+ * This function gives the test choice of a selection. A selection of everything selects each test, and it reads only the text
+ * of the test files, for the scan gates. Else the function reads the text of each file of the tree that is not inert, with
+ * one git process, and gives them to `selectTests`.
  */
 function testsAt(
   cwd: string,
@@ -376,20 +500,35 @@ function testsAt(
   selection: Selection,
   packages: readonly WorkspacePackage[],
   rules: TestRules,
+  versions: readonly string[],
+  traced: ReadonlyMap<string, TracedInputs> | undefined,
 ): TestChoice {
   const paths = tree.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
-  const count = paths.filter(globTest(rules.tests)).length;
-  const all = (because: TestChoice["because"]): TestChoice => ({ everything: true, because, count, selected: [] });
+  const isTest = globTest(rules.tests);
+  const testFiles = paths.filter(isTest);
+  const isInert = globTest(rules.inert);
+  const textsOf = (list: readonly string[]): Map<string, string> => {
+    const texts = new Map<string, string>();
+    for (const [path, text] of readAt(cwd, head, list.filter((path) => !isInert(path)).map((path) => prefix + path))) {
+      if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
+    }
+    return texts;
+  };
+  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
+  const all = (because: TestChoice["because"]): TestChoice => {
+    const scans = scanPicks(changes.map((change) => change.path), textsOf(testFiles), isTest);
+    return { everything: true, because, count: testFiles.length, selected: [], scans };
+  };
   if (selection.global.length > 0) return all({ kind: "global", files: selection.global.map((item) => item.path) });
   if (selection.everything) return all({ kind: "unplaced", files: selection.unplaced.map((item) => item.path) });
-  const isInert = globTest(rules.inert);
-  const texts = new Map<string, string>();
-  for (const [path, text] of readAt(cwd, head, paths.filter((path) => !isInert(path)).map((path) => prefix + path))) {
-    if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
-  }
-  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
+  // A test can start a tool of the root, so a new version of one selects each test.
+  if (selection.lockfile?.some((item) => item.id === ".")) return all({ kind: "global", files: [prefix + LOCKFILE] });
   const folders = packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name }));
-  return selectTests({ changes, paths, texts, packages: folders, rules });
+  // The effect of these files is known, so only the tests that read them, or that load a changed dependency, run.
+  const known = [...(selection.lockfile === undefined ? [] : [prefix + LOCKFILE, ...versions]), ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)];
+  const data = known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
+  const bumped = (selection.lockfile ?? []).map((item) => ({ folder: item.id, deps: item.deps, via: LOCKFILE }));
+  return selectTests({ changes, paths, texts: textsOf(paths), packages: folders, rules, data, bumped, ...(traced === undefined ? {} : { traced }) });
 }
 
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
@@ -398,6 +537,15 @@ function linesOf(text: string | undefined): string[] {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
+/**
+ * This function gives the jobs of a workflow that the selection skips. A record with no read, and a selection of
+ * everything, skip no job.
+ */
+export function skippedJobs(record: Selection | SelectionNoRead, workflow = "reusable-ci.yml"): string[] {
+  if ("noRead" in record || record.everything) return [];
+  return record.jobs.filter((job) => job.workflow === workflow && !job.run).map((job) => job.job);
 }
 
 /**
@@ -410,7 +558,10 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
     const global = linesOf(env["GLOBAL"]);
     const tests = linesOf(env["TESTS"]);
     const rules: TestRules | undefined = tests.length === 0 ? undefined : { tests, inert: linesOf(env["INERT"]), global, routes: linesOf(env["ROUTES"]) };
-    result = selectFromGit({ cwd, base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, ...(rules === undefined ? {} : { tests: rules }) });
+    const workflow = workflowPath(env["GITHUB_WORKFLOW_REF"]);
+    const jobsFile = env["JOBS_FILE"] ?? "";
+    const jobs = jobsFile === "" ? [] : readJobRules(readFileSync(resolve(cwd, jobsFile), "utf8"));
+    result = selectFromGit({ cwd, ...(workflow === undefined ? {} : { workflow }), base: env["BASE_SHA"] ?? "", head: env["HEAD_SHA"] ?? "", root: env["ROOT"] ?? "", global, jobs, ...(rules === undefined ? {} : { tests: rules, traced: readTraced(env["TRACED"] ?? "") }) });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     result = { format: SELECTION_FORMAT, noRead: message.split("\n")[0] ?? message };
@@ -429,6 +580,8 @@ export function runSelect(env: Readonly<Record<string, string | undefined>>, cwd
     mkdirSync(dirname(cut), { recursive: true });
     writeFileSync(cut, result.tests.selected.map((test) => `${test.path}\n`).join(""));
   }
+  const output = env["GITHUB_OUTPUT"] ?? "";
+  if (output !== "") appendFileSync(output, `skip=${JSON.stringify(skippedJobs(result))}\n`);
   process.stdout.write(`${lines.join("\n")}\n`);
   const summary = env["GITHUB_STEP_SUMMARY"] ?? "";
   if (summary !== "") appendFileSync(summary, `${lines.join("\n")}\n`);

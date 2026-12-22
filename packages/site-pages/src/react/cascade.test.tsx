@@ -86,6 +86,25 @@ const MARKUP = renderToStaticMarkup(
 const html = (kitCss: string, siteCss: string): string =>
   `<!doctype html><html><head><meta charset="utf-8"><style>${kitCss}</style><style>${BASE_CSS}${siteCss}</style></head><body>${MARKUP}</body></html>`;
 
+/** The three forms of the table of contents, each with the same links. */
+const FORMS = renderToStaticMarkup(
+  <>
+    {(["auto", "column", "box"] as const).map((form) => (
+      <div key={form} id={form}>
+        <TableOfContents
+          form={form}
+          entries={[
+            { id: "a", depth: 2, text: "A" },
+            { id: "b", depth: 2, text: "B" },
+            { id: "c", depth: 2, text: "C" },
+            { id: "d", depth: 2, text: "D" },
+          ]}
+        />
+      </div>
+    ))}
+  </>,
+);
+
 /** The properties that the kit sets and that a global rule of a site can also set. */
 const PROPERTIES = ["color", "background-color", "text-decoration-line", "font-weight", "margin-top", "margin-bottom"];
 
@@ -159,12 +178,17 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
   /** The styles with the rules of the site after the kit. */
   let probe: Reading;
 
+  /** This function shows the page and waits for its load event. */
+  async function show(page: string): Promise<void> {
+    const loaded = browser.page.once("Page.loadEventFired", 30_000);
+    await browser.page.send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(page).toString("base64")}` });
+    await loaded;
+  }
+
   /** This function shows the page, and reads the styles at rest and with the pointer on each link and button. */
   async function read(page: string): Promise<Reading> {
     const tab = browser.page;
-    const loaded = tab.once("Page.loadEventFired", 30_000);
-    await tab.send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(page).toString("base64")}` });
-    await loaded;
+    await show(page);
     // The pointer goes to an empty corner, so no part is under it.
     await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1270, y: 2990 });
     const rest = await tab.call<Styles>(READ_STYLES, PROPERTIES, RESETS);
@@ -180,7 +204,7 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
   }
 
   beforeAll(async () => {
-    browser = await launch(executable as string, 30_000);
+    browser = await launch(executable as string);
     await Promise.all([browser.page.send("Page.enable"), browser.page.send("Runtime.enable")]);
     // A tall view: the page does not scroll, so a sticky part covers no other part.
     await browser.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 3000, deviceScaleFactor: 1, mobile: false });
@@ -233,6 +257,25 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
 
   it("removes the outer margins of the content of a callout and a tab panel in prose", () => {
     for (const [selector, name] of RESETS) expect(probe.rest[`${selector} 0`], selector).toEqual({ [name]: "0px" });
+  });
+
+  it("shows each form of the table of contents at each width, and the form auto by the width", async () => {
+    const page = `<!doctype html><style>${KIT_CSS}</style><style>${BASE_CSS}${SITE_CSS}</style>${FORMS}`;
+    const forms = async (width: number): Promise<Record<string, string>> => {
+      await browser.page.send("Emulation.setDeviceMetricsOverride", { width, height: 3000, deviceScaleFactor: 1, mobile: false });
+      await show(page);
+      return browser.page.evaluate<Record<string, string>>(
+        `Object.fromEntries(["auto", "column", "box"].map((id) => {
+          const toc = getComputedStyle(document.querySelector("#" + id + " .sp-toc"));
+          const lefts = [...document.querySelectorAll("#" + id + " .sp-toc__link")].map((link) => Math.round(link.getBoundingClientRect().left));
+          return [id, toc.position + " " + new Set(lefts).size];
+        }))`,
+      );
+    };
+    // The text of each form: its position, and the count of its columns of links.
+    expect(await forms(1280)).toEqual({ auto: "sticky 1", column: "sticky 1", box: "static 2" });
+    expect(await forms(360)).toEqual({ auto: "static 1", column: "sticky 1", box: "static 1" });
+    await browser.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 3000, deviceScaleFactor: 1, mobile: false });
   });
 
   it("finds the old fault: in a cascade layer, the kit loses to the rules of the site", async () => {

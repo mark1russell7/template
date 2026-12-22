@@ -1,0 +1,97 @@
+# Makes a new repository from the template on a runner, with no local install, and gives the tree as an artifact. Use it
+# when the local computer has no memory for an install (CLAUDE.md: heavy work runs in CI). The stamp is
+# scripts/stamp/main.ts of the template (CI.md, "The stamp on a runner").
+#
+# The template starts it with its own stamp.yml:
+#
+#   gh workflow run stamp.yml -R mark1russell7/template -f name=<name> -f description="<one line>" -f owner=<owner>
+#   gh run download <run id> -R mark1russell7/template -n stamp-<name> -D <folder>
+#   tar -xzf <folder>/<name>.tgz -C <parent folder>
+#
+# The artifact has one file, <name>.tgz: the folder <name> with its .git folder, and its files staged. A tar file keeps the
+# hidden files that an artifact would drop. The job pushes nothing and makes no repository on GitHub: it has only
+# "contents: read". The session or the person then makes the repository (gh repo create <owner>/<name> --push) and
+# sets its settings (scripts/stamp/settings.ts).
+#
+# The job gives each input to the stamp by its variable, so no input can add a command. The stamp stops on a name that
+# is not a repository name and on an owner that is not a GitHub owner.
+name: Reusable stamp
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: The name of the new repository, for example canon. The form is a-z, 0-9 and hyphens.
+        type: string
+        required: true
+      description:
+        description: One line that tells what the project does. The home page of its site shows it.
+        type: string
+        required: true
+      owner:
+        description: The GitHub owner of the new repository. The site, the links and the schedules name it.
+        type: string
+        default: mark1russell7
+      npm:
+        description: The npm name of the first package. Empty gives `git clone` on the home page.
+        type: string
+        default: ""
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  stamp:
+    name: Stamp ${{ inputs.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # The stamp copies files from git objects of the template, so the job checks out the template, not the caller
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mark1russell7/template
+          # The commit of this workflow. A caller cannot give a ref, so it cannot put its code into the shared cache
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      # The pnpm version comes from "packageManager" in package.json
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      # The stamp imports the CLI and the conventions of the template, so it needs the install of the workspace
+      - name: Install the template
+        uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+        with:
+          args: --frozen-lockfile --ignore-scripts
+      - name: Stamp
+        env:
+          NAME: ${{ inputs.name }}
+          DESCRIPTION: ${{ inputs.description }}
+          OWNER: ${{ inputs.owner }}
+          NPM: ${{ inputs.npm }}
+        run: |
+          args=("$NAME" --description "$DESCRIPTION" --owner "$OWNER" --ref HEAD --out "$RUNNER_TEMP/stamp/$NAME")
+          if [ -n "$NPM" ]; then args+=(--npm "$NPM"); fi
+          node scripts/stamp/main.ts "${args[@]}"
+      - name: Pack the tree
+        env:
+          NAME: ${{ inputs.name }}
+          OWNER: ${{ inputs.owner }}
+        run: |
+          tar -czf "$RUNNER_TEMP/$NAME.tgz" -C "$RUNNER_TEMP/stamp" "$NAME"
+          {
+            echo "Stamped \`$OWNER/$NAME\` from the template commit \`$(git rev-parse HEAD)\`."
+            echo
+            echo "    gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n stamp-$NAME -D <folder>"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stamp-${{ inputs.name }}
+          path: ${{ runner.temp }}/${{ inputs.name }}.tgz
+          retention-days: 7
+          if-no-files-found: error

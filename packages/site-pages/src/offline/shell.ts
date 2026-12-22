@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { joinUrlPath } from "@mark1russell7/files/url-path";
 import { FALLBACK_HEADER } from "../check/offline-header.ts";
-import { OFFLINE_ATTRIBUTE, OFFLINE_EVENT } from "../chrome.ts";
+import { OFFLINE_ATTRIBUTE, OFFLINE_EVENT, OFFLINE_FORGET_EVENT } from "../chrome.ts";
 
 export { FALLBACK_HEADER };
 
@@ -143,6 +143,12 @@ export const GONE_STATUSES: readonly number[] = [404, 410];
 /** The default time in milliseconds that a navigation to a kept page waits for the network. Then the worker gives the kept copy. */
 export const PAGE_WAIT_MS: number = 3000;
 
+/**
+ * The default time in milliseconds that a final status of the home page must last before the worker removes the offline copy: 10
+ * minutes. A deploy can give a short 404 of the home page, and one such answer must not delete the copy of each visitor.
+ */
+export const FORGET_GRACE_MS: number = 10 * 60 * 1000;
+
 /** The input of `serviceWorkerSource`. */
 export interface ServiceWorkerInput {
   /** The path of the site home, for example `/` or `/client/`. */
@@ -155,6 +161,11 @@ export interface ServiceWorkerInput {
   readonly pageWaitMs?: number | undefined;
   /** The content hash of each kept URL, from `contentHashes`. Without a hash, the worker downloads the URL at each install. */
   readonly hashes?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The time in milliseconds between the first and the last final status of the home page, before the worker removes the offline
+   * copy. The default is `FORGET_GRACE_MS`. With `0`, the first final status of the home page removes the copy.
+   */
+  readonly forgetGraceMs?: number | undefined;
 }
 
 /**
@@ -171,10 +182,15 @@ export interface ServiceWorkerInput {
  * slower than `pageWaitMs`.
  *
  * A status of `FINAL_STATUSES` is the answer of the site, so the worker gives it and not the kept copy. The worker also
- * removes the copy of that page. When the home page has such a status, the site is gone or
- * refused: the worker removes each cache of its base and its registration. The next visit then goes to the network only.
- * When the status comes after `pageWaitMs`, the window already has the kept copy. The worker then removes the copy and opens
+ * removes the copy of that page. When the home page has such a status, the site can be gone or
+ * refused. A deploy can also give a short 404 of the home page. So the worker only notes the time of the first such status and keeps
+ * each copy. The next final status of the home page, at least `forgetGraceMs` after the first, removes each cache of its base and its
+ * registration. The next visit then goes to the network only. A good answer of the home page clears the note.
+ * When the status comes after `pageWaitMs`, the window already has the kept copy. After the removal, the worker opens
  * the page again in that window, so the window shows the answer of the site.
+ *
+ * For each removal and each kept copy of the home page, the worker posts a record (`OfflineForgetRecord` of the chrome module) to each open
+ * window of its base. The register script sends the record to the page as the event `OFFLINE_FORGET_EVENT`, and the page can log and count it.
  *
  * When the page registers the worker again, the worker comes back, and keeps the files again. A request of a kept URL
  * with the cache mode `no-store`, `reload` or `no-cache` also goes to the network first. Thus a page that reads its own HTML again gets the new copy. Another request of a kept URL gets the
@@ -183,7 +199,8 @@ export interface ServiceWorkerInput {
  * A navigation to a URL that is not kept goes to the network. With no network, it gets the home page from the cache, with the
  * header `FALLBACK_HEADER`. The worker does not answer other requests, so they go to the network as usual.
  *
- * @throws RangeError when the cache name does not start with the prefix of the base, or when `pageWaitMs` is not a positive number
+ * @throws RangeError when the cache name does not start with the prefix of the base, or when `pageWaitMs` is not a positive number.
+ * It also throws when `forgetGraceMs` is negative or not finite
  */
 export function serviceWorkerSource(input: ServiceWorkerInput): string {
   const base = offlineBase(input.base);
@@ -191,6 +208,8 @@ export function serviceWorkerSource(input: ServiceWorkerInput): string {
   if (!input.cache.startsWith(prefix)) throw new RangeError(`The cache name does not start with "${prefix}"`);
   const wait = input.pageWaitMs ?? PAGE_WAIT_MS;
   if (!(wait > 0) || !Number.isFinite(wait)) throw new RangeError("The wait of a page for the network is not a positive number");
+  const grace = input.forgetGraceMs ?? FORGET_GRACE_MS;
+  if (!(grace >= 0) || !Number.isFinite(grace)) throw new RangeError("The grace time before the removal of the offline copy is not a number of 0 or more");
   const start = `${base}index.html`;
   return `// The service worker of the offline copy of this site. @mark1russell7/site-pages/offline made it at the build.
 const CACHE = ${JSON.stringify(input.cache)};
@@ -204,6 +223,10 @@ const FRESH_MODES = new Set(["no-store", "reload", "no-cache"]);
 const HASHES = ${JSON.stringify(input.hashes ?? {})};
 const HASH_HEADER = ${JSON.stringify(CONTENT_HASH_HEADER)};
 const FINAL = new Set(${JSON.stringify(FINAL_STATUSES)});
+const BASE = ${JSON.stringify(base)};
+const GRACE = ${JSON.stringify(grace)};
+const MARK = BASE + ".offline-home-gone";
+const FORGOT = ${JSON.stringify(OFFLINE_FORGET_EVENT)};
 
 function keyOf(url) {
   return url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
@@ -223,14 +246,45 @@ function home() {
   return kept(START).then((copy) => (copy ? marked(copy) : Response.error()));
 }
 
-// The site does not give the page to the visitor now. The worker removes its copy. With no home, the visitor has no site: the
-// worker removes each cache of its base and its registration.
-function forget(key) {
-  if (key !== START) return caches.open(CACHE).then((cache) => cache.delete(key));
-  return caches
-    .keys()
-    .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX)).map((name) => caches.delete(name))))
-    .then(() => self.registration.unregister());
+// Each open window of the base gets a record of what the worker did, so the page can log and count it.
+function tell(action, status, count) {
+  const record = { type: FORGOT, action, scope: BASE, caches: count };
+  if (status !== undefined) record.status = status;
+  return self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((windows) => windows.forEach((client) => new URL(client.url).pathname.startsWith(BASE) && client.postMessage && client.postMessage(record)))
+    .catch(() => undefined);
+}
+
+// The home page gave a final status. A deploy can give such a status for a short time, so the first status only notes its time.
+// The copy goes only when a final status comes again after GRACE. Then the visitor has no site: the worker removes each cache of its base and its registration.
+function homeGone(status) {
+  return caches.open(CACHE).then((cache) =>
+    cache
+      .match(MARK)
+      .then((mark) => (mark ? mark.text() : ""))
+      .then((text) => {
+        const now = Date.now();
+        const since = text === "" ? NaN : Number(text);
+        if (Number.isFinite(since) ? now - since < GRACE : GRACE > 0) {
+          return (Number.isFinite(since) ? Promise.resolve() : cache.put(MARK, new Response(String(now))))
+            .then(() => tell("hold", status, 0))
+            .then(() => false);
+        }
+        return caches
+          .keys()
+          .then((names) => names.filter((name) => name.startsWith(PREFIX)))
+          .then((mine) => Promise.all(mine.map((name) => caches.delete(name))).then(() => tell("forget", status, mine.length)))
+          .then(() => self.registration.unregister())
+          .then(() => true);
+      }),
+  );
+}
+
+// The site does not give the page to the visitor now. The worker removes its copy, or not: it tells with true when it removed the copy.
+function forget(key, status) {
+  if (key !== START) return caches.open(CACHE).then((cache) => cache.delete(key)).then(() => true);
+  return homeGone(status);
 }
 
 // The window of a navigation has the kept copy, but the site gave a final status after the wait. The window opens the page
@@ -252,13 +306,11 @@ function freshPage(event, key) {
     network
       .then((answer) => {
         if (FINAL.has(answer.status)) {
-          return forget(key)
-            .then(() => given)
-            .then((response) => (response === answer ? undefined : reopen(event)));
+          return forget(key, answer.status).then((removed) => given.then((response) => (removed && response !== answer ? reopen(event) : undefined)));
         }
         if (!answer.ok || answer.redirected) return undefined;
         const copy = answer.clone();
-        return caches.open(CACHE).then((cache) => cache.put(key, copy));
+        return caches.open(CACHE).then((cache) => cache.put(key, copy).then(() => (key === START ? cache.delete(MARK) : undefined)));
       })
       .catch(() => undefined),
   );
@@ -351,6 +403,8 @@ export interface RetireWorkerOptions {
  * the old worker keeps the old pages for each visit. A new script replaces the old worker. This worker:
  * - takes the place of the old worker at once (`skipWaiting` and `claim`).
  * - removes each cache of its scope (the names that start with `cachePrefix` of the scope) and its registration.
+ * - posts a record (`OfflineForgetRecord` of the chrome module) of the removal to each open window of the scope. The register script
+ *   sends it to the page as the event `OFFLINE_FORGET_EVENT`. A window that goes to `home` can leave before it logs the record.
  * - sends each open window of the scope to `home`, when the options give it.
  *
  * It answers no request, so each request goes to the network.
@@ -364,20 +418,35 @@ export function retireWorkerSource(options: RetireWorkerOptions = {}): string {
 const SCOPE = new URL(self.registration.scope).pathname;
 const PREFIX = "site-offline " + (SCOPE.endsWith("/") ? SCOPE : SCOPE + "/") + " ";
 const HOME = ${JSON.stringify(home ?? null)};
+const FORGOT = ${JSON.stringify(OFFLINE_FORGET_EVENT)};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
+// Each open window of the scope gets a record of the removal, so the page can log and count it. A window that goes HOME leaves after the record.
+function tell(windows, count) {
+  const record = { type: FORGOT, action: "retire", scope: SCOPE, caches: count };
+  windows.forEach((client) => client.postMessage && client.postMessage(record));
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((name) => name.startsWith(PREFIX)).map((name) => caches.delete(name))))
-      .then(() => self.clients.claim())
-      .then(() => self.registration.unregister())
-      .then(() => (HOME === null ? [] : self.clients.matchAll({ type: "window" })))
-      .then((windows) => Promise.all(windows.map((client) => client.navigate(HOME).catch(() => undefined)))),
+      .then((names) => names.filter((name) => name.startsWith(PREFIX)))
+      .then((mine) => Promise.all(mine.map((name) => caches.delete(name))).then(() => mine.length))
+      .then((count) =>
+        self.clients
+          .claim()
+          .then(() => self.registration.unregister())
+          .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+          .then((windows) => windows.filter((client) => new URL(client.url).pathname.startsWith(SCOPE)))
+          .then((windows) => {
+            tell(windows, count);
+            return Promise.all(HOME === null ? [] : windows.map((client) => client.navigate(HOME).catch(() => undefined)));
+          }),
+      ),
   );
 });
 `;
@@ -450,6 +519,9 @@ export function webManifest(options: WebManifestOptions, base: string): WebManif
  * The script also tells the state of the offline copy (`OfflineState`) to the page. It sets the attribute `data-offline`
  * of the root element, and it sends the event `site-offline` on `window` at each change. So a page can show the visitor
  * when the site opens with no network. `watchOffline` of `@mark1russell7/site-pages/chrome` reads the state.
+ *
+ * The script also gets the records of the worker about the removal of the offline copy. It sets the state `gone` after a removal, and it sends
+ * each record as the event `OFFLINE_FORGET_EVENT` on `window`. `watchOfflineForget` and `offlineForgetTelemetry` of the chrome module read it.
  */
 export function registerScript(base: string): string {
   const home = offlineBase(base);
@@ -463,6 +535,12 @@ export function registerScript(base: string): string {
     `};`,
     `if (!("serviceWorker" in navigator)) tell("none");`,
     `else {`,
+    `  navigator.serviceWorker.addEventListener?.("message", (event) => {`,
+    `    const record = event.data;`,
+    `    if (!record || record.type !== ${JSON.stringify(OFFLINE_FORGET_EVENT)}) return;`,
+    `    if (record.action !== "hold") tell("gone");`,
+    `    if (typeof CustomEvent === "function") globalThis.dispatchEvent?.(new CustomEvent(${JSON.stringify(OFFLINE_FORGET_EVENT)}, { detail: record }));`,
+    `  });`,
     `  const outside = !(globalThis.location?.pathname ?? home).startsWith(home);`,
     `  tell(outside ? "outside" : navigator.serviceWorker.controller ? "ready" : "saving");`,
     `  navigator.serviceWorker.register(${JSON.stringify(home + SERVICE_WORKER_FILE)}, { scope: home }).then((registration) => {`,

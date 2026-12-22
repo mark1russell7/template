@@ -4,12 +4,12 @@
  */
 import { codePackages, hasFile, inFolder, lineOf, type Break, type Rule } from "../rule.ts";
 
-/** The ends of the name of a test file: `.test.` or `.spec.`, then an extension of JavaScript or TypeScript. */
-const TEST_ENDS = ["test", "spec"].flatMap((kind) => ["", "c", "m"].flatMap((module) => ["j", "t"].flatMap((lang) => ["", "x"].map((jsx) => `.${kind}.${module}${lang}s${jsx}`))));
+/** The ends of the name of a test file: `.test.`, `.spec.` or `.unit.`, then an extension of JavaScript or TypeScript. */
+const TEST_ENDS = ["test", "spec", "unit"].flatMap((kind) => ["", "c", "m"].flatMap((module) => ["j", "t"].flatMap((lang) => ["", "x"].map((jsx) => `.${kind}.${module}${lang}s${jsx}`))));
 
 /**
- * This function tells if a path is a test file: `*.test.*` or `*.spec.*` of JavaScript or TypeScript, or a file in a
- * folder `__tests__`. It uses string operations, with no regular expression, so a long path takes linear time.
+ * This function tells if a path is a test file: `*.test.*`, `*.spec.*` or `*.unit.*` of JavaScript or TypeScript, or
+ * a file in a folder `__tests__`. It uses string operations, with no regular expression, so a long path takes linear time.
  */
 export function isTestFile(path: string): boolean {
   const segments = path.split("/");

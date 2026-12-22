@@ -1,0 +1,88 @@
+# The canary of the runner image (CI.md, "The runner image"). GitHub moves the label ubuntu-latest to a new image of
+# Ubuntu from time to time. This workflow runs the CI matrix on the label of the next image each week, and it names each
+# job and step that ends in another way than the same one on ubuntu-latest. A break shows here before the label moves.
+#
+# The label comes from the repository variable RUNNER_CANARY_LABEL, or from the input of a run by hand. With no label,
+# no image is ahead of ubuntu-latest, and the run ends with a notice. Set the variable when the issue of the runner
+# images (github.com/actions/runner-images) announces the next image, for example to ubuntu-28.04. Clear it after the move.
+name: Runner canary
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "The runner label of the canary. Empty: the variable RUNNER_CANARY_LABEL."
+        type: string
+        default: ""
+  # Each week, so a break shows before the label moves
+  schedule:
+    - cron: "10 5 * * 1"
+
+permissions:
+  contents: read
+
+# A newer run of the same ref cancels the older run.
+concurrency:
+  group: runner-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      label: ${{ steps.label.outputs.label }}
+    steps:
+      - id: label
+        env:
+          INPUT: ${{ inputs.label }}
+          VARIABLE: ${{ vars.RUNNER_CANARY_LABEL }}
+        run: |
+          label="${INPUT:-$VARIABLE}"
+          if [ -z "$label" ]; then
+            echo "::notice title=Runner canary::No label. Set the variable RUNNER_CANARY_LABEL when GitHub announces the next image of ubuntu-latest."
+          elif ! printf '%s' "$label" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::The label \"$label\" is not a runner label."
+            exit 1
+          fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+
+  canary:
+    needs: plan
+    if: needs.plan.outputs.label != ''
+    uses: ./.github/workflows/reusable-ci.yml
+    with:
+      os: ${{ format('["{0}"]', needs.plan.outputs.label) }}
+      changesets: false
+      release-check: false
+      release-window: false
+      coverage-on-main: false
+
+  report:
+    needs: [plan, canary]
+    # The CI of the canary can fail: the report says where it differs from ubuntu-latest.
+    if: ${{ !cancelled() && needs.plan.outputs.label != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - name: The difference between the canary and ubuntu-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ needs.plan.outputs.label }}
+        run: node scripts/workflows/runner-canary.ts --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --canary "$LABEL" --prefix "canary /"

@@ -67,12 +67,7 @@ jobs:
           path: .shared-actions
           sparse-checkout: |
             .github/actions
-            packages/site-pages/src/bar
-            packages/site-pages/src/check
             packages/site-pages/src/config
-            packages/site-pages/src/data
-            packages/site-pages/src/render
-            packages/site-pages/styles
           persist-credentials: false
       # Only the file: a repository with no site config fails here, with the name of the file
       - id: config

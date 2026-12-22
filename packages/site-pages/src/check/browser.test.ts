@@ -8,7 +8,7 @@ describe.skipIf(executable === undefined)("a call of a function in the page", ()
   let browser: Browser;
 
   beforeAll(async () => {
-    browser = await launch(executable as string, 30_000);
+    browser = await launch(executable as string);
     await browser.page.send("Runtime.enable");
   }, 60_000);
 
@@ -43,7 +43,7 @@ describe.skipIf(executable === undefined)("a call of the page with no reply", ()
   let browser: Browser;
 
   beforeAll(async () => {
-    browser = await launch(executable as string, 30_000, 500);
+    browser = await launch(executable as string, undefined, 500);
     await browser.page.send("Runtime.enable");
   }, 60_000);
 

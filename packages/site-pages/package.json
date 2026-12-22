@@ -35,6 +35,8 @@
     "./vite": "./src/vite.ts",
     "./offline": "./src/offline/index.ts",
     "./react": "./src/react/index.ts",
+    "./probe": "./src/probe.ts",
+    "./mdx": "./src/mdx/index.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
@@ -94,6 +96,16 @@
         "import": "./build/react/index.js",
         "default": "./build/react/index.js"
       },
+      "./probe": {
+        "types": "./build/probe.d.ts",
+        "import": "./build/probe.js",
+        "default": "./build/probe.js"
+      },
+      "./mdx": {
+        "types": "./build/mdx/index.d.ts",
+        "import": "./build/mdx/index.js",
+        "default": "./build/mdx/index.js"
+      },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",
       "./explorer.css": "./styles/explorer.css",
@@ -118,7 +130,8 @@
     "@mark1russell7/files": "^0.0.13",
     "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/rigor-statistics": "^0.2.4",
-    "@mark1russell7/text": "^0.0.40"
+    "@mark1russell7/text": "^0.0.40",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "@types/react": "^19.0.0",
@@ -134,10 +147,16 @@
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/rigor-testkit": "^0.2.13",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@types/node": "^26.6.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.0.3",
+    "axe-core": "^4.14.0",
     "playwright-core": "^1.64.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

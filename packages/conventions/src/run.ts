@@ -5,12 +5,14 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { BUILT_OUTPUT_RULES, builtOutputGlobs } from "./built-output.ts";
 import { addedFiles } from "./change.ts";
 import { applyMoves, movePlan, movePlanText, type PlanFile } from "./move-plan.ts";
 import { MOVES, parseMove, type RepoMove } from "./moves.ts";
 import { findHomes, HOMES, mapMarkdown, mapText, mergeHomes, readOverlay, type Home } from "./map.ts";
 import { parseConfig, type ConventionsConfig } from "./config.ts";
 import type { CliIo } from "./io.ts";
+import { gitFromFiles } from "./git-files.ts";
 import { steLint } from "./pre-push-ste.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
@@ -77,6 +79,29 @@ export function readConfig(root: string, rules: readonly Rule[] = RULES): Conven
   return parseConfig((JSON.parse(readFileSync(file, "utf8")) as Manifest)["conventions"], rules);
 }
 
+/** This function gives the output of git, from the files of the git folder when they have the answer. Else it starts git. */
+function askGit(root: string, args: readonly string[]): string | undefined {
+  const answer = gitFromFiles(root, args);
+  return answer === undefined ? runGit(root, args) : answer.out;
+}
+
+/**
+ * This function reads the files at a commit of all the rules that start, in one start of git. A rule that throws here
+ * throws again in its check, and the check then gives the error.
+ */
+function readShown(context: RuleContext, rules: readonly Rule[], config: ConventionsConfig): void {
+  const specs = rules.flatMap((rule) => {
+    const ruleConfig = config.rules[rule.id];
+    if (rule.shows === undefined || ruleConfig?.off !== undefined) return [];
+    try {
+      return rule.shows(context, ruleConfig?.options ?? {});
+    } catch {
+      return [];
+    }
+  });
+  if (specs.length > 0) context.gitShow?.(specs);
+}
+
 /** This function gives the facts of the repository at `root` that the rules read. */
 export function createContext(root: string, config: ConventionsConfig, options: Pick<CheckOptions, "base" | "env" | "today"> = {}): RuleContext {
   const rootPackage = readPackage(root, root);
@@ -105,17 +130,21 @@ export function createContext(root: string, config: ConventionsConfig, options: 
     },
     git(args) {
       const key = args.join("\0");
-      if (!outputs.has(key)) outputs.set(key, runGit(root, args));
+      if (!outputs.has(key)) outputs.set(key, askGit(root, args));
       return outputs.get(key);
     },
     gitShow(specs) {
       const missing = [...new Set(specs.filter((spec) => !shown.has(spec)))];
+      if (missing.length === 0) return specs.map((spec) => shown.get(spec));
       const texts = runGitShow(root, missing);
       missing.forEach((spec, index) => shown.set(spec, texts[index]));
       return specs.map((spec) => shown.get(spec));
     },
   };
 }
+
+/** A path in a folder named `dist` or `build`: the folders of build output. */
+const BUILD_FOLDER = /(?:^|\/)(?:dist|build)\//;
 
 /** This function starts each rule on the repository at `options.root`, and gives the result of each rule. */
 export function runChecks(options: CheckOptions): CheckResult {
@@ -127,8 +156,9 @@ export function runChecks(options: CheckOptions): CheckResult {
   const context = createContext(root, config, options);
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   const results: RuleResult[] = [];
-  for (const rule of rules) {
-    if (options.only !== undefined && options.only.length > 0 && !options.only.includes(rule.id)) continue;
+  const started = rules.filter((rule) => options.only === undefined || options.only.length === 0 || options.only.includes(rule.id));
+  readShown(context, started, config);
+  for (const rule of started) {
     const ruleConfig = config.rules[rule.id] ?? { ignore: [], options: {} };
     const base = { id: rule.id, title: rule.title, fix: rule.fix };
     if (ruleConfig.off !== undefined) {
@@ -149,13 +179,18 @@ export function runChecks(options: CheckOptions): CheckResult {
     // `ignore` keeps the exceptions that exist. A file that the change adds is not one of them, so `ignore` does not
     // cover it: the glob scripts/*.mjs let new JavaScript files in with no check (client, 11-02).
     // `generated` is build output: a build adds a file there for each new source file, so it covers added files too.
+    // A rule of BUILT_OUTPUT_RULES also skips the `outDir` folders that a tsconfig declares, with no line of configuration.
     const generated = ruleConfig.generated ?? [];
+    const declared = BUILT_OUTPUT_RULES.has(rule.id) ? builtOutputGlobs(context) : [];
     const added = ruleConfig.ignore.length > 0 ? addedFiles(context) : undefined;
     const breaks: Break[] = [];
     for (const item of outcome) {
-      if (matchesAny(item.file, generated)) continue;
+      if (matchesAny(item.file, generated) || matchesAny(item.file, declared)) continue;
       if (!matchesAny(item.file, ruleConfig.ignore)) breaks.push(item);
-      else if (added?.has(item.file) === true) breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.` });
+      else if (added?.has(item.file) === true) {
+        const hint = BUILD_FOLDER.test(item.file) ? " The file is in a folder of build output: put its glob in `generated`, not in `ignore`." : "";
+        breaks.push({ ...item, message: `${item.message} The change adds this file, so \`ignore\` does not cover it.${hint}` });
+      }
     }
     const ignored = outcome.length - breaks.length;
     breaks.unshift(...(rule.summary?.(ruleConfig.options, { breaks, today }) ?? []));
@@ -343,6 +378,7 @@ export const USAGE: string = `Usage: conventions check [options]
        conventions map [words] [--markdown | --json] [--overlay <file>]
        conventions pre-push <remote> [<url>]
        conventions pre-push --base <ref> [--head <ref>]
+       conventions pre-push --tree <ref>
        conventions hook install
        conventions move plan|apply <owner/name=owner/name>... [--known] [--root <folder>] [--json]
 
@@ -396,9 +432,9 @@ with a reason, and sets the options of a rule with a reason:
  */
 export function localBase(root: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
   if (env["CI"] !== undefined || env["GITHUB_ACTIONS"] !== undefined) return undefined;
-  const head = runGit(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
+  const head = askGit(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
   for (const ref of [head, "origin/main", "origin/master"]) {
-    if (ref !== undefined && ref !== "" && runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== undefined) return ref;
+    if (ref !== undefined && ref !== "" && askGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== undefined) return ref;
   }
   return undefined;
 }
@@ -598,7 +634,7 @@ function runMap(args: readonly string[], io: CliIo): number {
 function runPrePush(args: readonly string[], io: CliIo): number {
   const parsed = parsePrePushArgs(args);
   if (parsed === undefined) {
-    io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL. In CI, it takes --base <ref> and, as an option, --head <ref>.\n\n${USAGE}`);
+    io.stderr(`conventions: The command pre-push takes the name of the remote and, after it, its URL. In CI, it takes --base <ref> and, as an option, --head <ref>. For a check of all files, it takes --tree <ref>.\n\n${USAGE}`);
     return 2;
   }
   return runPrePushArgs(parsed, io, steLint);

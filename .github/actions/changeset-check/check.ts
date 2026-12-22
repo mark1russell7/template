@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { globToRegExp as homeGlob } from "./files.mjs";
 
 /** A version bump of a changeset. */
 export type Bump = "patch" | "minor" | "major";
@@ -30,6 +31,11 @@ export interface EvaluateInput {
   readonly packageJsonChanges?: Readonly<Record<string, boolean>>;
   /** For the changed package.json files: true when the change is only a release (packageJsonReleaseOnly). */
   readonly releaseOnly?: Readonly<Record<string, boolean>>;
+  /**
+   * For the changed package.json files: true when the pull request carries its own version (packageSelfVersioned).
+   * The version changes, the change is only a release, and the CHANGELOG.md of the package gets the entry of the new version.
+   */
+  readonly selfVersioned?: Readonly<Record<string, boolean>>;
   /** The changeset files that the pull request deletes: a version pull request consumes them. */
   readonly consumedChangesets?: readonly string[];
   readonly changesets: readonly ChangesetEntry[];
@@ -86,26 +92,12 @@ const BUMPS: readonly Bump[] = ["patch", "minor", "major"];
 
 const isBump = (value: string): value is Bump => (BUMPS as readonly string[]).includes(value);
 
-/** A glob with "**", "*" and "?" as a RegExp of the whole path. */
-export function globToRegExp(glob: string): RegExp {
-  let out = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i] ?? "";
-    if (c === "*" && glob[i + 1] === "*") {
-      // "**/" matches zero or more folders
-      if (glob[i + 2] === "/") {
-        out += "(?:.*/)?";
-        i += 2;
-      } else {
-        out += ".*";
-        i += 1;
-      }
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${out}$`);
-}
+/**
+ * The glob function of @mark1russell7/files, from the bundle beside this file: the action starts with no install. The
+ * type has only the glob, thus list.map(globToRegExp) is permitted: the home reads no option from the index of a list.
+ * The scripts mode.ts and check-plan.ts of scripts/release import it from this file.
+ */
+export const globToRegExp: (glob: string) => RegExp = homeGlob;
 
 /**
  * The packages of a changeset file: { name: bump }. An empty front matter is a changeset with no release. The empty
@@ -165,11 +157,43 @@ export function packageJsonReleaseOnly(
 }
 
 /**
+ * True when the text of a CHANGELOG.md has a heading of the version ("## 1.2.3", "## v1.2.3" or "## [1.2.3] - date").
+ * "changeset version" writes "## 1.2.3".
+ */
+export function changelogHasVersion(text: string | undefined, version: string): boolean {
+  if (text === undefined || version === "") return false;
+  const escaped = version.replace(/[.+^${}()|[\]\\*?]/g, "\\$&");
+  return new RegExp(`^##[ \\t]+\\[?v?${escaped}\\]?(?:[ \\t].*)?$`, "m").test(text);
+}
+
+/**
+ * True when a pull request carries its own version for a package (version in the pull request). Three facts must hold.
+ * The field version changes. The change of the package.json is only a release (packageJsonReleaseOnly). The CHANGELOG.md
+ * gets the entry of the new version in the same change. The pull request adds and consumes its changeset
+ * ("changeset version"), so the diff has no changeset file. A bump with no CHANGELOG entry is not a release.
+ */
+export function packageSelfVersioned(
+  before: Readonly<Record<string, unknown>> | undefined,
+  after: Readonly<Record<string, unknown>> | undefined,
+  internal: ReadonlySet<string>,
+  changelogBefore: string | undefined,
+  changelogAfter: string | undefined,
+): boolean {
+  if (before === undefined || after === undefined) return false;
+  const was = before["version"];
+  const now = after["version"];
+  if (typeof now !== "string" || now === "" || typeof was !== "string" || was === now) return false;
+  if (!packageJsonReleaseOnly(before, after, internal)) return false;
+  return changelogHasVersion(changelogAfter, now) && !changelogHasVersion(changelogBefore, now);
+}
+
+/**
  * The rules. Input:
  * - packages: [{ name, dir, version, private }] (dir "." is the root)
  * - changedFiles: [path] (paths from the root, with "/")
  * - packageJsonChanges: { path: boolean } for the changed package.json files (packageJsonChanged)
  * - releaseOnly: { path: boolean } for the changed package.json files (packageJsonReleaseOnly)
+ * - selfVersioned: { path: boolean } for the changed package.json files (packageSelfVersioned)
  * - consumedChangesets: [path] of the changeset files that the pull request deletes
  * - changesets: [{ file, releases }] or [{ file, error }] for the changeset files that the pull request adds or changes
  * - headRef, labels, ignore, fixed (the "fixed" groups of .changeset/config.json)
@@ -180,6 +204,7 @@ export function evaluate({
   changedFiles,
   packageJsonChanges = {},
   releaseOnly = {},
+  selfVersioned = {},
   consumedChangesets = [],
   changesets,
   headRef = "",
@@ -213,10 +238,19 @@ export function evaluate({
   const versionPullRequest = consumedChangesets.length > 0 && changesets.length === 0;
   const released = new Set<string>();
   const changed = new Set<string>();
+  // A package that carries its own version (version in the pull request): its bump and its CHANGELOG entry are its
+  // release, and each other change of the package in this pull request ships with that version.
+  const selfReleased = new Set<string>();
+  for (const file of changedFiles) {
+    if (posix.basename(file) !== "package.json" || selfVersioned[file] !== true) continue;
+    const pkg = owner(file);
+    if (pkg && (pkg.dir === "." ? file : file.slice(pkg.dir.length + 1)) === "package.json") selfReleased.add(pkg.name);
+  }
   for (const file of changedFiles) {
     if (file.startsWith(".changeset/")) continue;
     const pkg = owner(file);
     if (!pkg) continue;
+    if (selfReleased.has(pkg.name)) continue;
     const local = pkg.dir === "." ? file : file.slice(pkg.dir.length + 1);
     if (ignored.some((re) => re.test(file) || re.test(local))) continue;
     if (posix.basename(file) === "package.json" && local === "package.json") {
@@ -233,6 +267,13 @@ export function evaluate({
     notes.push(
       `The pull request consumes ${consumedChangesets.length} changesets and adds none: it is a version pull request. ` +
         `It releases ${released.size} packages, and their version changes need no changeset.`,
+    );
+  }
+
+  if (selfReleased.size > 0) {
+    notes.push(
+      `The pull request carries its own version for ${[...selfReleased].sort().join(", ")}: the version changes and the CHANGELOG.md ` +
+        "has the entry of the new version. The check needs no changeset for them.",
     );
   }
 
@@ -324,7 +365,39 @@ export function evaluate({
   return { errors, rows, notes, publishedCount: published.length };
 }
 
+/** A package whose version the pull request sets by hand. */
+export interface HandVersion {
+  readonly name: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+/**
+ * The errors of a version that a pull request sets by hand while changesets of the package wait. The number of a hand
+ * knows nothing of those changesets, so a patch can carry their breaking change to each caret range. pending is the
+ * changesets after the merge: also those that main holds. A changeset of a fixed group counts for each member.
+ */
+export function handVersionErrors(versions: readonly HandVersion[], pending: readonly ChangesetEntry[], fixed: readonly (readonly string[])[] = []): string[] {
+  return versions.flatMap(({ name, before, after }) => {
+    const group = fixed.find((members) => members.includes(name)) ?? [name];
+    const waiting = pending.filter((cs) => cs.releases !== undefined && group.some((member) => cs.releases[member] !== undefined)).map((cs) => cs.file);
+    if (waiting.length === 0) return [];
+    return [
+      `${name}: the pull request sets the version ${before} to ${after} by hand, and changesets of the package wait (${waiting.join(", ")}). ` +
+        'The release would leave their changes out of the number and the CHANGELOG. Take the version back: the pull request "Version the packages" raises it.',
+    ];
+  });
+}
+
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+function readTextAt(ref: string, path: string): string | undefined {
+  try {
+    return git("show", `${ref}:${path}`);
+  } catch {
+    return undefined;
+  }
+}
 
 function readJsonAt(ref: string, path: string): Record<string, unknown> | undefined {
   try {
@@ -332,6 +405,43 @@ function readJsonAt(ref: string, path: string): Record<string, unknown> | undefi
   } catch {
     return undefined;
   }
+}
+
+function readChangeset(ref: string, file: string): ChangesetEntry {
+  try {
+    return { file, releases: parseChangeset(git("show", `${ref}:${file}`)) };
+  } catch (error) {
+    return { file, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The published packages whose version the pull request changes. The merge base is the version before: main can be newer. */
+function handVersions(base: string, head: string, changedFiles: readonly string[], packages: readonly PackageEntry[]): HandVersion[] {
+  const changed = packages.filter((pkg) => pkg.private !== true && changedFiles.includes(posix.join(pkg.dir, "package.json")));
+  if (changed.length === 0) return [];
+  const from = git("merge-base", base, head).trim();
+  return changed.flatMap(({ name, dir, version }) => {
+    const before = readJsonAt(from, posix.join(dir, "package.json"))?.["version"];
+    return typeof before === "string" && version !== undefined && before !== version ? [{ name, before, after: version }] : [];
+  });
+}
+
+/** The changesets that wait after the merge: those of the base and of the head, without those that the pull request consumes. */
+function pendingChangesets(base: string, head: string, dir: string, consumed: readonly string[]): ChangesetEntry[] {
+  const filesAt = (ref: string): string[] =>
+    git("ls-tree", "--name-only", ref, `${dir}/`)
+      .split("\n")
+      .filter((f) => f.endsWith(".md") && posix.basename(f).toLowerCase() !== "readme.md");
+  const atBase = new Set(filesAt(base));
+  const from = new Set(filesAt(git("merge-base", base, head).trim()));
+  // A file of the merge base that the base no longer has: a release consumed it after the branch started.
+  const atHead = filesAt(head).filter((file) => atBase.has(file) || !from.has(file));
+  const own = new Set(atHead);
+  // The mode "pre" keeps each consumed changeset, and pre.json names it.
+  const pre = readJsonAt(head, `${dir}/pre.json`)?.["changesets"];
+  const done = new Set([...consumed, ...(Array.isArray(pre) ? pre.map((id) => `${dir}/${String(id)}.md`) : [])]);
+  const waiting = [...atHead.map((file) => [head, file] as const), ...[...atBase].filter((file) => !own.has(file)).map((file) => [base, file] as const)];
+  return waiting.filter(([, file]) => !done.has(file)).map(([ref, file]) => readChangeset(ref, file));
 }
 
 export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
@@ -374,29 +484,35 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     packageJsonChanges[file] = packageJsonChanged(before, after);
     releaseOnly[file] = packageJsonReleaseOnly(before, after, internal);
   }
-  const changesets = csFiles.map((file): ChangesetEntry => {
-    try {
-      return { file, releases: parseChangeset(git("show", `${head}:${file}`)) };
-    } catch (error) {
-      return { file, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
+  const selfVersioned: Record<string, boolean> = {};
+  for (const file of changedFiles.filter((f) => posix.basename(f) === "package.json")) {
+    const changelog = posix.join(posix.dirname(file), "CHANGELOG.md");
+    selfVersioned[file] = packageSelfVersioned(readJsonAt(base, file), readJsonAt(head, file), internal, readTextAt(base, changelog), readTextAt(head, changelog));
+  }
+  const changesets = csFiles.map((file) => readChangeset(head, file));
+  const fixed = (config["fixed"] as string[][] | undefined) ?? [];
+  const headRef = env["HEAD_REF"] ?? "";
   const extra = (env["IGNORE"] ?? "").split(/\s+/).filter(Boolean);
   const result = evaluate({
     packages,
     changedFiles,
     packageJsonChanges,
     releaseOnly,
+    selfVersioned,
     consumedChangesets,
     changesets,
-    headRef: env["HEAD_REF"] ?? "",
+    headRef,
     labels: JSON.parse(env["LABELS"] || "[]") as string[],
     ignore: [...DEFAULT_IGNORE, ...extra],
-    fixed: (config["fixed"] as string[][] | undefined) ?? [],
+    fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
     // "privatePackages": false is the short form of { version: false, tag: false }.
     versionPrivate: config["privatePackages"] !== false && (config["privatePackages"] as { version?: unknown } | undefined)?.version !== false,
   });
+
+  // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull
+  // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
+  const handErrors = headRef.startsWith("changeset-release/") ? [] : handVersionErrors(handVersions(base, head, changedFiles, packages), pendingChangesets(base, head, dir, consumedChangesets), fixed);
 
   const summary: string[] = [];
   if (result.skipped) {
@@ -412,9 +528,13 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     }
     for (const error of result.errors) process.stdout.write(`::error::${error}\n`);
   }
+  for (const error of handErrors) {
+    summary.push("", error);
+    process.stdout.write(`::error::${error}\n`);
+  }
   const stepSummary = env["GITHUB_STEP_SUMMARY"];
   if (stepSummary) appendFileSync(stepSummary, `${summary.join("\n")}\n`);
-  return result.errors.length > 0 ? 1 : 0;
+  return result.errors.length + handErrors.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main();

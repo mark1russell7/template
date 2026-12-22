@@ -7,7 +7,7 @@ describe("the output of the CLI for each preset", () => {
   const preset = (name: string) => data.presets.find((p) => p.name === name);
 
   it("has each preset of the CLI, with its label", () => {
-    expect(data.presets.map((p) => p.name)).toEqual(["node", "node-cjs", "ts", "vite", "react", "service", "site", "electron"]);
+    expect(data.presets.map((p) => p.name)).toEqual(["node", "node-cjs", "ts", "vite", "react", "service", "site", "docs", "electron"]);
     expect(preset("react")?.label).toMatch(/React/);
     expect(data.namePattern).toBe("^[a-z0-9][a-z0-9-]*$");
   });
@@ -27,6 +27,7 @@ describe("the output of the CLI for each preset", () => {
       "src/wraps.test.ts",
       "tsconfig.json",
       "tsconfig.test.json",
+      "tsdown.config.ts",
       "vitest.config.ts",
       "vitest.mutation.config.ts",
       "wrap.json",
@@ -50,6 +51,6 @@ describe("the output of the CLI for each preset", () => {
 describe("the labels of the presets", () => {
   it("come from the source of the CLI", () => {
     const source = readFileSync(new URL("../../../cli/src/commands/package/add.ts", import.meta.url), "utf8");
-    expect(Object.keys(presetLabels(source))).toEqual(["node", "node-cjs", "ts", "vite", "react", "service", "site", "electron"]);
+    expect(Object.keys(presetLabels(source))).toEqual(["node", "node-cjs", "ts", "vite", "react", "service", "site", "docs", "electron"]);
   });
 });

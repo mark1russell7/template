@@ -5,10 +5,10 @@
 import { containsShape, functionsOf, type FunctionShape } from "@mark1russell7/code-shape";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addedLines, rangeOf } from "../change.ts";
+import { addedLines, pathsBefore, rangeOf } from "../change.ts";
 import { HOME_SHAPES } from "../home-shapes.ts";
 import { HOMES, type Home } from "../map.ts";
-import { showFiles, type Break, type Rule } from "../rule.ts";
+import { showFiles, type Break, type Rule, type RuleContext } from "../rule.ts";
 import { byCode } from "../workspace.ts";
 import { CODE_FILE, repoOf, reposOf, SKIPPED_FILE } from "./home-package.ts";
 
@@ -97,16 +97,68 @@ export function containedHome(tokens: readonly string[], shapes: readonly HomeSh
   return shapes.find((shape) => containsShape(tokens, shape.tokens));
 }
 
+/** One function of a file at the base of a change. */
+export interface BaseFunction {
+  readonly file: string;
+  readonly name: string;
+  readonly tokens: readonly string[];
+}
+
+/**
+ * This function tells if a change moves the function `name` that contains the home body `shape`.
+ * In a move, a file of `before` has a function with this name and this body, and the file does not have it in `after`.
+ * A copy whose first place stays is not a move.
+ */
+export function isMoved(name: string, shape: HomeShape, before: readonly BaseFunction[], after: (file: string) => readonly FunctionShape[]): boolean {
+  const same = (fn: { readonly name: string; readonly tokens: readonly string[] }): boolean => fn.name === name && containsShape(fn.tokens, shape.tokens);
+  return before.some((fn) => same(fn) && !after(fn.file).some(same));
+}
+
+/** This function tells if the rule reads the functions of a file: a code file that is not a test or generated. */
+const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
+
+/** This function gives the functions at the base of each file of code that the change removes, renames or changes. */
+function baseFunctionsOf(context: RuleContext): readonly BaseFunction[] {
+  const range = rangeOf(context);
+  if ("skipped" in range) return [];
+  const files = pathsBefore(context, range).filter(isExamined);
+  const texts = showFiles(context, files.map((file) => `${range.ends[0]}:${file}`));
+  return files.flatMap((file, index) => {
+    const text = texts[index];
+    return text === undefined ? [] : shapesOfSource(file, text).map(({ name, tokens }) => ({ file, name, tokens }));
+  });
+}
+
+/** This function gives the text of a file of the checkout, or undefined when the checkout does not have it. */
+function readText(root: string, file: string): string | undefined {
+  try {
+    return readFileSync(join(root, file), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /** This function gives the message of a break. */
 export function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string {
   return `${name} at ${file}:${line} contains the body of ${shape.name} of ${shape.pkg}. Import ${shape.name} from ${shape.pkg}.`;
+}
+
+/**
+ * This function gives the names `<base>:<path>` of the code files at the start of the change. They are each file with an
+ * added line, and each file before a change.
+ */
+function shownAtBase(context: RuleContext): string[] {
+  const range = rangeOf(context);
+  if ("skipped" in range) return [];
+  const files = new Set([...(addedLines(context)?.keys() ?? []), ...pathsBefore(context, range)]);
+  return [...files].filter(isExamined).map((file) => `${range.ends[0]}:${file}`);
 }
 
 export const homeShape: Rule = {
   id: "home-shape",
   title: "A change does not add a function that contains the body of an exported function of another home of the map of homes, also with another name.",
   reason:
-    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. A shape with fewer than 2 keywords and operators (the option floor) matches almost any code, so the rule does not examine it (a sweep of 2026-12-19 over 16 repositories). The index of the shapes is src/home-shapes.ts, from the published code of each home. The rule examines only the functions that a change adds or changes, so the copies that exist do not break.",
+    "Each area of code has one home package (conventions map). The rule home-package finds a copy by its name, so it does not find a renamed copy, or a copy that puts the body of a home function in a bigger function. On 2026-11-26 the tenets audit found local readers of records (recordOf, numberOf, textOf) with the bodies of the readers of @mark1russell7/optional/read. This rule compares the shape of the body: each name and each literal becomes its kind, so a copy with other names has the same tokens. A shape with fewer than 2 keywords and operators (the option floor) matches almost any code, so the rule does not examine it (a sweep of 2026-12-19 over 16 repositories). The index of the shapes is src/home-shapes.ts, from the published code of each home. The rule examines only the functions that a change adds or changes, so the copies that exist do not break. A function that the change moves to another file is not a new copy.",
   fix: "Import the function of the home in place of the copy. A function that only has the shape of a home function and does another thing is rare: it goes in `ignore` with a reason.",
   sources: [{ repo: "private", rule: "direction-18", doc: "a decision of 2026-11-02: one map of homes, checked when the code is written" }],
   options: {
@@ -131,6 +183,7 @@ export const homeShape: Rule = {
   warnOnly(options) {
     return options["level"] === "fail" ? undefined : "The rule warns until a measure of its breaks over the repositories (the option level is warn).";
   },
+  shows: (context, options) => (options["scope"] === "change" ? shownAtBase(context) : []),
   check(context, options) {
     const scope = options["scope"];
     if (scope !== "change" && scope !== "all") throw new Error(`The option scope is "change" or "all", not ${JSON.stringify(scope)}.`);
@@ -155,17 +208,16 @@ export const homeShape: Rule = {
       if (tracked === undefined) return { skipped: "the root is not in a git repository" };
       files = tracked;
     }
-    files = files.filter((path) => CODE_FILE.test(path) && !SKIPPED_FILE.test(path)).sort(byCode);
+    files = files.filter(isExamined).sort(byCode);
     // The text of each file at the base: a function that contains the same home body there is a copy that exists.
     const before = base === undefined ? files.map(() => undefined) : showFiles(context, files.map((file) => `${base}:${file}`));
+    // Only a match needs the functions of the other files of the change, so the rule reads them at the first match
+    let moved: readonly BaseFunction[] | undefined;
+    const now = (file: string): readonly FunctionShape[] => shapesOfSource(file, readText(context.root, file) ?? "");
     const breaks: Break[] = [];
     files.forEach((file, fileIndex) => {
-      let text: string;
-      try {
-        text = readFileSync(join(context.root, file), "utf8");
-      } catch {
-        return;
-      }
+      const text = readText(context.root, file);
+      if (text === undefined) return;
       const lines = added?.get(file);
       const functions = shapesOfSource(file, text);
       const spans = spansOf(functions, text.split(/\r?\n/).length);
@@ -178,6 +230,8 @@ export const homeShape: Rule = {
         if (shape === undefined) return;
         const old = baseFunctions.find((item) => item.name === fn.name);
         if (old !== undefined && containsShape(old.tokens, shape.tokens)) return;
+        // A function that the change moves from another file is not a new copy (visuals#138: a new file of the same package)
+        if (base !== undefined && isMoved(fn.name, shape, (moved ??= baseFunctionsOf(context)), now)) return;
         breaks.push({ file, line: fn.line, message: shapeMessage(fn.name, file, fn.line, shape) });
       });
     });

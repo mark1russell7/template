@@ -8,9 +8,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   type Api,
-  type ApiResponse,
   type Facts,
-  type Fetch,
   type Reason,
   type Verdict,
   DEFAULT_JOBS,
@@ -25,6 +23,7 @@ import {
   timeOf,
   verify,
 } from "./verified-tree.ts";
+import type { ApiResponse, Fetch } from "./rest.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repo = "owner/repo";
@@ -804,11 +803,11 @@ describe("verified tree: the files", () => {
     assert.deepEqual(DEFAULT_JOBS, [GATE]);
   });
 
-  it("the script imports only node: built-ins, so it runs with no install", () => {
+  it("the script imports only node: built-ins and rest.ts, which imports nothing, so it runs with no install", () => {
     const source = readFileSync(join(root, "scripts/workflows/verified-tree.ts"), "utf8");
     const imports = [...source.matchAll(/^import\b[^;]*?from "([^"]+)";$/gms)].map((match) => match[1] ?? "");
     assert.ok(imports.length > 0);
-    for (const specifier of imports) assert.match(specifier, /^node:/);
+    for (const specifier of imports) assert.match(specifier, /^node:|^\.\/rest\.ts$/);
     assert.doesNotMatch(source, /\bimport\(/);
   });
 });

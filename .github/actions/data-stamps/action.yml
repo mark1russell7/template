@@ -15,12 +15,14 @@ inputs:
 runs:
   using: composite
   steps:
-    # The gate runs from the source of the same template commit. It imports only Node.js and
-    # packages/site-pages/src/data, so it needs no install and no npm release of site-pages.
+    # The gate starts from the bundle of site-pages at the same template commit, so it needs no install and no npm
+    # release of site-pages.
     - name: Data stamps of the measured pages
       shell: bash
       env:
         STAMPS: ${{ inputs.stamps }}
+        # The gate reads the jobs of a run in flight with a hold. The caller job gives the permission actions: read.
+        GITHUB_TOKEN: ${{ github.token }}
         CONFIG_SHA: ${{ inputs.config-sha }}
       run: |
         # The workflow file comes from a newer commit than the checkout. Its input can name a file that the older
@@ -31,4 +33,4 @@ runs:
           echo "The freshness gate skipped: the built commit \`${built:0:7}\` has no \`$STAMPS\` (the workflow is of \`${CONFIG_SHA:0:7}\`)." >> "$GITHUB_STEP_SUMMARY"
           exit 0
         fi
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/freshness-main.ts" --stamps "$STAMPS"
+        node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" freshness --stamps "$STAMPS"

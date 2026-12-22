@@ -179,6 +179,12 @@ describe("TableOfContents", () => {
     );
     expect(markup).toContain('<li data-depth="3"><a href="#b" class="sp-toc__link">B</a></li>');
     expect(markup).toContain(">On this page</p>");
+    expect(markup).toContain('<nav class="sp-toc" data-form="auto"');
+  });
+
+  it("gives its form to the stylesheet", () => {
+    expect(html(<TableOfContents entries={[]} form="column" />)).toContain('<nav class="sp-toc" data-form="column"');
+    expect(html(<TableOfContents entries={[]} form="box" className="wide" />)).toContain('<nav class="sp-toc wide" data-form="box"');
   });
 });
 

@@ -3,10 +3,11 @@
  * open issues. The build renders the HTML, and one small inline module adds the filters.
  */
 
+import { countOf, listOf } from "@mark1russell7/text/english";
 import { OPEN_CLASSES } from "../data/status.ts";
 import type { BoardItem, CheckState, KpiMeasure, StatusBoardData, StatusClass } from "../data/types.ts";
 import { longDate, shortDate } from "./dates.ts";
-import { escapeHtml, inlineMarkdown, link, listText, plural } from "./html.ts";
+import { escapeHtml, inlineMarkdown, link } from "./html.ts";
 import { pageShell, type PageOptions } from "./theme.ts";
 
 /** The label, the icon and the meaning of each class. The page always shows a color with an icon and a label. */
@@ -32,14 +33,14 @@ const CHECK_LABEL: Record<CheckState, string> = {
  */
 export function statusLead(data: StatusBoardData): string {
   const parts: string[] = [];
-  if (data.source.roadmap) parts.push(plural(data.items.filter((item) => item.statusClass !== "done").length, "open roadmap item"));
+  if (data.source.roadmap) parts.push(countOf(data.items.filter((item) => item.statusClass !== "done").length, "open roadmap item"));
   if (data.github.available) {
-    parts.push(plural(data.github.totals?.pullRequests ?? data.pullRequests.length, "open pull request"));
-    parts.push(plural(data.github.totals?.issues ?? data.issues.length, "open issue"));
+    parts.push(countOf(data.github.totals?.pullRequests ?? data.pullRequests.length, "open pull request"));
+    parts.push(countOf(data.github.totals?.issues ?? data.issues.length, "open issue"));
   }
   const commit = data.commit ? data.commit.slice(0, 7) : null;
   const read = `read at ${longDate(data.generatedAt)}${commit ? ` from ${commit}` : ""}`;
-  const line = parts.length > 0 ? `${listText(parts)}, ${read}.` : `Read at ${read.slice("read at ".length)}.`;
+  const line = parts.length > 0 ? `${listOf(parts)}, ${read}.` : `Read at ${read.slice("read at ".length)}.`;
   return data.github.available ? line : `${line} The build could not read GitHub.`;
 }
 
@@ -110,7 +111,7 @@ function meter(items: readonly BoardItem[]): string {
     (value) => `<li class="sp-c-${value}"><span class="sp-swatch"></span>${CLASS_INFO[value].label} <strong>${counts[value]}</strong></li>`,
   );
   return (
-    `<div class="sp-meter" role="img" aria-label="${escapeHtml(`${plural(items.length, "item")} of the roadmap: ${summary}`)}">${parts.join("")}</div>` +
+    `<div class="sp-meter" role="img" aria-label="${escapeHtml(`${countOf(items.length, "item")} of the roadmap: ${summary}`)}">${parts.join("")}</div>` +
     `<ul class="sp-meter-legend" aria-hidden="true">${legend.join("")}</ul>`
   );
 }
@@ -169,7 +170,7 @@ function openWork(data: StatusBoardData): string {
     `<span role="group" aria-label="Status of the items">${classChips.join("")}</span>` +
     (sectionChips.length > 1 ? `<span role="group" aria-label="Section of the roadmap">${sectionChips.join("")}</span>` : "") +
     `<button type="button" class="sp-ghost" data-sp-clear hidden>Clear the filters</button></div>`;
-  const label = plural(open.length, "open item");
+  const label = countOf(open.length, "open item");
   const groups = openGroups(items).map(
     (group) =>
       `<section class="sp-group sp-c-${group.statusClass}" data-sp-group data-class="${group.statusClass}" aria-labelledby="group-${group.statusClass}">` +
@@ -240,7 +241,7 @@ function measures(data: StatusBoardData): string {
   return (
     `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2>` +
     `<p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeHtml(kpi.at)}" data-sp-data-date>${escapeHtml(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` +
-    (engines.length > 0 ? `<p>The engines of the data: ${listText(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") +
+    (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") +
     `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? '<th scope="col">Next target</th>' : ""}${ownDates ? '<th scope="col">Data date</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>` +
     limits +
     "</section>"
@@ -255,7 +256,7 @@ function changelog(data: StatusBoardData): string {
   const { changelog: reading } = data;
   if (reading === undefined) return "";
   const count = reading.faults.length;
-  const scope = reading.from === null ? `of the ${plural(reading.sections, "version section")} of the changelogs` : `of the ${plural(reading.sections, "version section")} from ${escapeHtml(reading.from)}`;
+  const scope = reading.from === null ? `of the ${countOf(reading.sections, "version section")} of the changelogs` : `of the ${countOf(reading.sections, "version section")} from ${escapeHtml(reading.from)}`;
   const gate =
     reading.from === null
       ? "The build does not fail on a fault, because <code>package.json</code> has no field <code>sitePages.changelogFrom</code>."
@@ -268,7 +269,7 @@ function changelog(data: StatusBoardData): string {
         (count > shown.length ? `<p class="sp-small sp-muted">The list shows the first ${shown.length}.</p>` : "");
   return (
     `<section class="sp-section" aria-labelledby="changelog"><h2 id="changelog">Changelog</h2>` +
-    `<p data-sp-changelog-faults="${count}">${count === 0 ? "No section" : plural(count, "section")} ${scope} ${count <= 1 ? "breaks" : "break"} the rules of a changelog section. ${gate}</p>` +
+    `<p data-sp-changelog-faults="${count}">${count === 0 ? "No section" : countOf(count, "section")} ${scope} ${count <= 1 ? "breaks" : "break"} the rules of a changelog section. ${gate}</p>` +
     list +
     "</section>"
   );
@@ -297,8 +298,8 @@ function pullRequests(data: StatusBoardData): string {
   } else {
     const count =
       total > data.pullRequests.length
-        ? `The ${data.pullRequests.length} most recently updated of ${plural(total, "open pull request")}.`
-        : `${plural(total, "open pull request")}, the most recently updated first.`;
+        ? `The ${data.pullRequests.length} most recently updated of ${countOf(total, "open pull request")}.`
+        : `${countOf(total, "open pull request")}, the most recently updated first.`;
     const cards = data.pullRequests.map(
       (pull) =>
         `<li class="sp-card">${link(pull.url, `<span class="sp-number">#${pull.number}</span> ${escapeHtml(pull.title)}`, 'class="sp-card-title"')}` +
@@ -321,8 +322,8 @@ function issues(data: StatusBoardData): string {
   } else {
     const count =
       total > data.issues.length
-        ? `The ${data.issues.length} most recently updated of ${plural(total, "open issue")}.`
-        : `${plural(total, "open issue")}, the most recently updated first.`;
+        ? `The ${data.issues.length} most recently updated of ${countOf(total, "open issue")}.`
+        : `${countOf(total, "open issue")}, the most recently updated first.`;
     const cards = data.issues.map(
       (issue) =>
         `<li class="sp-card">${link(issue.url, `<span class="sp-number">#${issue.number}</span> ${escapeHtml(issue.title)}`, 'class="sp-card-title"')}` +

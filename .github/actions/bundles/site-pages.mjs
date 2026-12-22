@@ -1,0 +1,7701 @@
+#!/usr/bin/env node
+// The bundle of ../site-pages/src/cli.ts of @mark1russell7/site-pages. Do not edit: pnpm build:actions writes it.
+import { appendFileSync, createReadStream, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, delimiter, dirname, extname, isAbsolute, join, normalize, posix, relative, resolve, sep } from "node:path";
+import { parseArgs } from "node:util";
+import { createHash } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { homedir, tmpdir } from "node:os";
+import { stripTypeScriptTypes } from "node:module";
+import { createGzip, gzipSync } from "node:zlib";
+import { createServer } from "node:http";
+import { pipeline } from "node:stream";
+
+/**
+* The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
+*/
+const ESCAPES = {
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	"\"": "&quot;",
+	"'": "&#39;"
+};
+/**
+* This function escapes a text for HTML content and for an attribute value in double quotes.
+*
+* The home of this function is `escapeAttribute` of `@mark1russell7/text`. This file keeps a copy: the shared actions
+* start it from a checkout with no install, so it cannot import a package. A test keeps the two results equal.
+*/
+function escapeHtml(text) {
+	return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
+}
+/**
+* This function removes the control characters and the spaces (U+0000 to U+0020) at the two ends
+* of a text. A loop does it, because the regular expression `[\u0000- ]+$` backtracks. For a long
+* run of these characters, its time grows with the square of the length.
+*/
+function trimControl(text) {
+	let start = 0;
+	let end = text.length;
+	while (start < end && text.charCodeAt(start) <= 32) start++;
+	while (end > start && text.charCodeAt(end - 1) <= 32) end--;
+	return text.slice(start, end);
+}
+/**
+* This function gives a URL that a link can hold, or null. It accepts `http:`, `https:` and
+* `mailto:` URLs, and relative URLs. It refuses each other scheme, for example `javascript:`.
+*
+* The URL parser of a browser removes each tab and line break, and the control characters and
+* spaces at the two ends. This function removes them before the scheme check, as the browser does.
+* Thus a control character before `javascript:` does not hide the scheme.
+*/
+function safeUrl(url) {
+	const trimmed = trimControl(url.trim().replace(/[\t\n\r]/g, ""));
+	if (/^(?:https?:|mailto:)/i.test(trimmed)) return trimmed;
+	if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || /^[/\\]{2}/.test(trimmed)) return null;
+	return trimmed;
+}
+/** This function gives an `<a>` element, or the escaped text when the URL is not safe. */
+function link(url, html, attributes = "") {
+	const href = safeUrl(url);
+	return href === null ? html : `<a href="${escapeHtml(href)}"${attributes ? ` ${attributes}` : ""}>${html}</a>`;
+}
+/** The emphasis of a text without code spans or links. The text is already escaped. */
+function emphasis(escaped) {
+	return escaped.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?![\w*])/g, "$1<em>$2</em>").replace(/(^|[^\w])_([^_\s][^_]*?)_(?![\w])/g, "$1<em>$2</em>");
+}
+const INLINE = "`([^`]+)`|\\[((?:[^\\]`]|`[^`]*`)+)\\]\\(([^)\\s]+)\\)";
+/**
+* This function renders inline Markdown as HTML: code spans, links, strong text and emphasis. It
+* escapes all other text, so the result is safe.
+*/
+function inlineMarkdown(markdown) {
+	const text = String(markdown ?? "");
+	const pattern = new RegExp(INLINE, "g");
+	let html = "";
+	let last = 0;
+	for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+		html += emphasis(escapeHtml(text.slice(last, match.index)));
+		if (match[1] !== void 0) html += `<code>${escapeHtml(match[1])}</code>`;
+		else html += link(match[3] ?? "", inlineMarkdown(match[2] ?? ""));
+		last = match.index + match[0].length;
+	}
+	return html + emphasis(escapeHtml(text.slice(last)));
+}
+
+/**
+* The Content Security Policy (CSP) of a built page that a step changes. A site with no server gives its policy in
+* `<meta http-equiv="Content-Security-Policy">`. Such a policy can permit inline content only by its hash. The step of
+* the site bar and the step of the scroll cue write an inline style and an inline script into the page. This module
+* adds the hash of each to the policy, so the browser accepts them and the policy stays strict.
+*
+* The step of the workflow starts with no install, so this module imports only `node:` modules.
+*/
+/** These parts are not markup, so a `meta` in one of them is not a policy. A change of a script breaks its own hash. */
+const SKIP$1 = /<!--[\s\S]*?-->|<(script|style|textarea|template|noscript)\b[\s\S]*?<\/\1\s*>/gi;
+const META = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+const attribute$1 = (name) => new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
+const EQUIV = attribute$1("http-equiv");
+const CONTENT = attribute$1("content");
+const ENTITIES = {
+	amp: "&",
+	quot: "\"",
+	apos: "'",
+	lt: "<",
+	gt: ">"
+};
+const decode = (text) => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|quot|apos|lt|gt));/gi, (_, hex, decimal, name) => name !== void 0 ? ENTITIES[name.toLowerCase()] ?? "" : String.fromCodePoint(hex !== void 0 ? Number.parseInt(hex, 16) : Number(decimal)));
+const encode = (text) => text.replaceAll("&", "&amp;").replaceAll("\"", "&quot;");
+/**
+* This function gives the CSP source of an inline text: `'sha256-…'`. The browser changes each CR LF of a page to LF
+* before it makes the hash, so this function does the same.
+*/
+function cspHash(text) {
+	return `'sha256-${createHash("sha256").update(text.replace(/\r\n?/g, "\n"), "utf8").digest("base64")}'`;
+}
+/**
+* This function tells if a list of sources permits each inline text. The list must have `'unsafe-inline'`. It must have
+* no nonce, no hash and no `'strict-dynamic'`, because with one of these a browser ignores `'unsafe-inline'`.
+*/
+function permitsEachInline(sources) {
+	const lower = sources.map((source) => source.toLowerCase());
+	return lower.includes("'unsafe-inline'") && !lower.some((source) => source === "'strict-dynamic'" || /^'(?:nonce|sha256|sha384|sha512)-/.test(source));
+}
+/** This function adds the sources to the directive that controls an inline element: the first one of `names` that is there. */
+function permit(directives, names, hashes) {
+	if (hashes.length === 0) return;
+	const find = (name) => directives.find((directive) => directive.name.toLowerCase() === name);
+	const own = find(names[0]) ?? find(names[1]);
+	const control = own ?? find("default-src");
+	if (control === void 0 || permitsEachInline(control.sources)) return;
+	const kept = control.sources.filter((source) => source.toLowerCase() !== "'none'");
+	const sources = [...kept, ...hashes.filter((hash) => !kept.includes(hash))];
+	if (own === void 0) directives.push({
+		name: names[1],
+		sources
+	});
+	else own.sources = sources;
+}
+/**
+* This function gives a policy that permits the inline content by its hashes. The other sources stay. The policy stays
+* as it is when it already permits the content: it has no directive for it, or it has an active `'unsafe-inline'`.
+*/
+function permitInline(policy, content) {
+	const directives = policy.split(";").map((part) => part.trim().split(/\s+/)).filter(([name]) => name !== void 0 && name !== "").map(([name = "", ...sources]) => ({
+		name,
+		sources
+	}));
+	const before = JSON.stringify(directives);
+	permit(directives, ["style-src-elem", "style-src"], (content.styles ?? []).map(cspHash));
+	permit(directives, ["script-src-elem", "script-src"], (content.scripts ?? []).map(cspHash));
+	if (JSON.stringify(directives) === before) return policy;
+	return directives.map(({ name, sources }) => [name, ...sources].join(" ")).join("; ");
+}
+/**
+* This function adds the hashes of the inline content to each CSP `meta` of a page. Each policy of a page applies, so
+* each one gets the hashes. A page with no such `meta` stays as it is, and so does a report-only policy.
+*/
+function permitInlineInPage(html, content) {
+	const edit = (part) => part.replace(META, (tag) => {
+		const equiv = EQUIV.exec(tag);
+		if (decode(equiv?.[2] ?? equiv?.[3] ?? equiv?.[4] ?? "").trim().toLowerCase() !== "content-security-policy") return tag;
+		const match = CONTENT.exec(tag);
+		if (match === null) return tag;
+		const policy = decode(match[2] ?? match[3] ?? match[4] ?? "");
+		const next = permitInline(policy, content);
+		return next === policy ? tag : tag.replace(match[0], () => `${match[1]}"${encode(next)}"`);
+	});
+	let out = "";
+	let at = 0;
+	for (const skipped of html.matchAll(SKIP$1)) {
+		out += edit(html.slice(at, skipped.index)) + skipped[0];
+		at = skipped.index + skipped[0].length;
+	}
+	return out + edit(html.slice(at));
+}
+
+/**
+* The shared site bar (`site-pages bar`). The Pages workflow writes one bar into each built HTML page of a site.
+* Thus each page of each site has the same way to each other page, and no site writes its own bar.
+*
+* The bar has the portfolio of the owner and the name of the site. It also has a link to each page of the site, to
+* GitHub and to npm. The link of the current page has `aria-current="page"`. The bar works at 360 px: its rows wrap.
+* Its CSS has its own class names and variables, so the CSS of a site does not change it.
+*/
+/** The marker attribute of the bar. The navigation crawl looks for it. */
+const BAR_ATTRIBUTE = "data-site-bar";
+/** The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. */
+const BAR_CSS = `
+.spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
+color-scheme:light;position:relative;z-index:2147483000;display:block;margin:0;padding:0;background:var(--spb-bg);color:var(--spb-fg);
+border-bottom:1px solid var(--spb-rule);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+text-align:left;letter-spacing:normal;text-transform:none}
+@media (prefers-color-scheme:dark){.spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
+:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
+:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
+.spb *{box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
+.spb-in{max-width:80rem;margin:0 auto;padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.spb-id{display:flex;align-items:center;gap:6px;min-width:0;margin-right:auto}
+.spb-id a{color:var(--spb-fg);text-decoration:none;border-radius:4px;overflow-wrap:anywhere}
+.spb-owner{color:var(--spb-muted)!important}
+.spb-site{font-weight:700}
+.spb-id a:hover,.spb-links a:hover{text-decoration:underline;text-underline-offset:3px}
+.spb-sep{color:var(--spb-muted)}
+.spb-links{display:flex;flex-wrap:wrap;align-items:center;gap:2px;list-style:none}
+.spb-links a{display:inline-block;padding:4px 8px;min-height:32px;line-height:24px;border-radius:6px;color:var(--spb-accent);text-decoration:none;white-space:nowrap}
+.spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
+.spb-out{color:var(--spb-muted)!important}
+.spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
+@media print{.spb{display:none}}
+`;
+/** This function gives the path of a page from the site home, with no `index.html`. The home is an empty text. */
+function pagePath(file) {
+	return file.split(sep).join("/").replace(/(^|\/)index\.html$/, "$1");
+}
+/**
+* This function gives the link of the bar that is the current page: the link with the longest path that starts the
+* page path. The home link is current only on the home page.
+*/
+function currentLink(links, path) {
+	let best;
+	for (const entry of links) if ((entry.path === "" ? path === "" : path === entry.path || entry.path.endsWith("/") && path.startsWith(entry.path)) && (best === void 0 || entry.path.length > best.path.length)) best = entry;
+	return best;
+}
+/** This function gives the links of the bar to the pages of the site, in order: the home, the pages, Releases and Status. */
+function barPages(options) {
+	const pages = [{
+		label: "Home",
+		path: ""
+	}, ...options.pages.filter((entry) => entry.path !== "")];
+	if (options.sitePages) pages.push({
+		label: "Releases",
+		path: "releases/"
+	}, {
+		label: "Status",
+		path: "status/"
+	});
+	const seen = /* @__PURE__ */ new Set();
+	return pages.filter((entry) => {
+		if (seen.has(entry.path)) return false;
+		seen.add(entry.path);
+		return true;
+	});
+}
+/** This function gives the HTML of the bar for the page at `path`. */
+function barHtml(options, path) {
+	const [owner = "", name = ""] = options.repository.split("/");
+	const href = (page) => escapeHtml(`${options.base}${page}`);
+	const pages = barPages(options);
+	const current = currentLink(pages, path);
+	const portfolio = options.portfolio === void 0 ? void 0 : safeUrl(options.portfolio);
+	const id = [portfolio ? `<a class="spb-owner" href="${escapeHtml(portfolio)}">${escapeHtml(owner)}</a><span class="spb-sep" aria-hidden="true">/</span>` : "", `<a class="spb-site" href="${href("")}">${escapeHtml(options.siteName ?? name)}</a>`].join("");
+	const links = pages.map((entry) => {
+		const mark = entry === current ? " aria-current=\"page\"" : "";
+		return `<li><a href="${href(entry.path)}" target="_self"${mark}>${escapeHtml(entry.label)}</a></li>`;
+	});
+	links.push(`<li><a class="spb-out" href="https://github.com/${escapeHtml(options.repository)}">GitHub</a></li>`);
+	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeHtml(options.npm)}">npm</a></li>`);
+	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul></div></nav>`;
+}
+const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/ul><\/div><\/nav>/;
+const STYLE_ID$1 = "site-bar-css";
+const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
+const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
+/**
+* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
+* `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`. When the
+* page has a CSP `meta`, its policy gets the hash of the CSS.
+*/
+function injectBar(html, bar) {
+	if (/<body\b[^>]*>/i.exec(html) === null) return html;
+	let out = html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
+	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
+	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
+	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	return permitInlineInPage(out, { styles: [BAR_CSS] });
+}
+/** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
+function htmlFiles(root) {
+	const files = [];
+	const walk = (folder) => {
+		for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+			const full = join(folder, entry.name);
+			if (entry.isDirectory()) walk(full);
+			else if (entry.isFile() && entry.name.endsWith(".html")) files.push(relative(root, full));
+		}
+	};
+	walk(root);
+	return files;
+}
+/** This function writes the bar into each HTML page of the built site folder, and gives the number of pages. */
+function applyBar(out, options) {
+	const files = htmlFiles(out);
+	for (const file of files) {
+		const full = join(out, file);
+		const html = readFileSync(full, "utf8");
+		const next = injectBar(html, barHtml(options, pagePath(file)));
+		if (next !== html) writeFileSync(full, next);
+	}
+	return files.length;
+}
+const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
+
+Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
+body of the page. It has the portfolio of the owner, the name of the site, a link to each page of
+the site, GitHub and npm. The bar takes the place of the header of the pages of site-pages.
+
+Options:
+  --out <dir>          The built site folder
+  --repo <owner/name>  The GitHub repository (default: $GITHUB_REPOSITORY)
+  --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
+  --site-name <name>   The name of the site in the bar (default: the name of the repository)
+  --pages <list>       The pages of the site after the home, as label=path pairs separated by
+                       commas, for example "Demo=demo/,Docs=docs/"
+  --site-pages         Adds the links to releases/ and status/
+  --npm <name>         The npm name of the package, for the npm link
+  --portfolio <url>    The portfolio of the owner (default: https://<owner>.github.io/, and no
+                       portfolio link on the site <owner>.github.io)
+  --help               Shows this text
+`;
+/** This function parses the value of `--pages`. It gives an Error for a pair with no label or no path. */
+function parsePages(text) {
+	const pages = [];
+	for (const pair of text.split(",").map((entry) => entry.trim()).filter(Boolean)) {
+		const at = pair.indexOf("=");
+		const label = at < 0 ? "" : pair.slice(0, at).trim();
+		const path = at < 0 ? "" : pair.slice(at + 1).trim().replace(/^\/+/, "");
+		if (label === "" || path === "" || path.includes(":") || path.includes("\\")) return /* @__PURE__ */ new Error(`"${pair}" is not a pair of a label and a path from the site home, for example Docs=docs/`);
+		pages.push({
+			label,
+			path
+		});
+	}
+	return pages;
+}
+/** This function starts the `bar` command with its arguments, without the word `bar`. */
+function runBarCli(argv, io) {
+	let values;
+	try {
+		({values} = parseArgs({
+			args: [...argv],
+			allowPositionals: false,
+			options: {
+				out: { type: "string" },
+				repo: { type: "string" },
+				base: { type: "string" },
+				"site-name": { type: "string" },
+				pages: { type: "string" },
+				"site-pages": { type: "boolean" },
+				npm: { type: "string" },
+				portfolio: { type: "string" },
+				help: { type: "boolean" }
+			}
+		}));
+	} catch (error) {
+		io.stderr(`site-pages bar: ${error instanceof Error ? error.message : String(error)}\n\n${BAR_HELP}`);
+		return 2;
+	}
+	if (values["help"]) {
+		io.stdout(BAR_HELP);
+		return 0;
+	}
+	const usage = (message) => {
+		io.stderr(`site-pages bar: ${message}\n\n${BAR_HELP}`);
+		return 2;
+	};
+	const text = (key) => typeof values[key] === "string" && values[key] !== "" ? values[key] : void 0;
+	const out = text("out");
+	if (out === void 0) return usage("give --out");
+	const repository = text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "";
+	const [owner = "", name = ""] = repository.split("/");
+	if (owner === "" || name === "") return usage("give --repo <owner/name> or set GITHUB_REPOSITORY");
+	const ownerSite = name.toLowerCase() === `${owner.toLowerCase()}.github.io`;
+	const base = `/${(text("base") ?? (ownerSite ? "/" : `/${name}/`)).replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	const pages = parsePages(text("pages") ?? "");
+	if (pages instanceof Error) return usage(pages.message);
+	const portfolio = text("portfolio") ?? (ownerSite ? void 0 : `https://${owner.toLowerCase()}.github.io/`);
+	const options = {
+		repository,
+		base,
+		siteName: text("site-name"),
+		pages,
+		sitePages: values["site-pages"] === true,
+		npm: text("npm"),
+		portfolio
+	};
+	const count = applyBar(isAbsolute(out) ? out : resolve(io.cwd, out), options);
+	if (count === 0) {
+		io.stderr(`site-pages bar: ${out} has no HTML page\n`);
+		return 1;
+	}
+	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(options).map((entry) => entry.label).join(", ")}.\n`);
+	return 0;
+}
+
+/**
+* The scroll cue of the built pages (`site-pages cue`). The Pages workflow changes each code block (`pre`) of each
+* built HTML page. Each block gets the class `scroll-cue` and a place in the tab order. The page gets the style
+* `scroll-cue.css`. Thus a code block that is wider than its box shows a fade at the edge with more content. This
+* occurs also on a site that does not use the rehype plugin of site-pages. A box with no overflow has no active scroll
+* timeline, so it shows no cue.
+*
+* A script of the page can make a code block after the load, for example from Markdown or from a template string. Thus
+* each page with a script of its own also gets the style and a script. That script gives the cue to each code block
+* that the page adds. When a box of the page around a block scrolls in place of the block, the script gives the box
+* the cue.
+*
+* A block with `data-overflow-ok` or with the class `scroll-cue` stays as it is. The text of `script`, `style` and
+* `textarea` elements does not change.
+*/
+/** The attribute of each code block that the step changed. The script of the fallback finds the blocks with it. */
+const CUE_ATTRIBUTE = "data-scroll-cue";
+const STYLE_ID = "site-cue-css";
+const SCRIPT_ID = "site-cue-js";
+const STYLE_PATTERN = /<style id="site-cue-css">[\s\S]*?<\/style>/;
+const SCRIPT_PATTERN = /<script id="site-cue-js">[\s\S]*?<\/script>/;
+/** This function gives `scroll-cue.css` of the package, the one source of the style of the cue. */
+function cueCss() {
+	return "/*\n * @mark1russell7/site-pages/scroll-cue.css: a cue on a box that scrolls sideways.\n * The content fades at each edge that has more content. When the box is at an end, the fade of that end goes.\n * The cue uses only CSS. The fade shows along all of the edge, also over cells with their own background color.\n * A browser with no scroll timelines gets two covers that scroll with the content and two shades that stay at the edges.\n * In such a browser, the shade shows only where the content has no background color.\n *\n * Use: give the class scroll-cue to the box, and set --scroll-cue-bg to the background color of the box.\n *   <pre class=\"scroll-cue\">...</pre>\n *   .my-code.scroll-cue { --scroll-cue-bg: #f6f6f8; }\n * The box gets overflow-x: auto. A browser with scroll timelines keeps the background of the box, so a code block keeps\n * the color of its theme. In a browser with no scroll timelines, the background color of the box is --scroll-cue-bg.\n */\n.scroll-cue {\n  --scroll-cue-bg: Canvas;\n  --scroll-cue-shade: color-mix(in srgb, CanvasText 28%, transparent);\n  --scroll-cue-size: 1.25rem;\n  overflow-x: auto;\n  overscroll-behavior-x: contain;\n}\n\n@supports not (animation-timeline: scroll()) {\n  .scroll-cue {\n    background-color: var(--scroll-cue-bg);\n    background-image:\n      linear-gradient(to right, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to left, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to right, var(--scroll-cue-shade), transparent),\n      linear-gradient(to left, var(--scroll-cue-shade), transparent);\n    background-position: left center, right center, left center, right center;\n    background-size:\n      calc(var(--scroll-cue-size) * 2) 100%,\n      calc(var(--scroll-cue-size) * 2) 100%,\n      var(--scroll-cue-size) 100%,\n      var(--scroll-cue-size) 100%;\n    background-repeat: no-repeat;\n    background-attachment: local, local, scroll, scroll;\n  }\n}\n\n@property --scroll-cue-fade-left {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@property --scroll-cue-fade-right {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@keyframes scroll-cue-fades {\n  0% {\n    --scroll-cue-fade-left: 0px;\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  4% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n  }\n  96% {\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  100% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n    --scroll-cue-fade-right: 0px;\n  }\n}\n\n/*\n * A box with no overflow has no active timeline, so its fades stay at 0 and the mask hides nothing.\n * The rule uses only some of the animation longhands. With all of them, a minifier can write one `animation` line\n * that holds the timeline, and a browser refuses that line. Then the mask stays, and no box shows a cue.\n */\n@supports (animation-timeline: scroll()) {\n  .scroll-cue {\n    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    animation-name: scroll-cue-fades;\n    animation-timing-function: linear;\n    animation-fill-mode: both;\n    animation-timeline: scroll(self inline);\n  }\n\n  /* The mask also hides all that is outside the box. Thus the ring of the keyboard focus goes inside the box. */\n  .scroll-cue:focus-visible {\n    outline-offset: -2px;\n  }\n}\n";
+}
+/**
+* The script of the cue in the browser. It has two jobs.
+*
+* - It gives the cue to each code block that a script of the page makes, at the start and after it. The rules of
+*   `cueAttributes` apply: a block with `data-overflow-ok` or with the class `scroll-cue` of the page stays as it is.
+* - A page can put a code block in a box of its own that scrolls, and give the block the width of its text. Then the
+*   box scrolls, not the block. When such a box holds only the block and its text is wider than the box, the script
+*   gives the box the cue too. The script examines the box again when the size of the block or of the window changes.
+* - In a browser with no scroll timelines, the style gives the box the background color `--scroll-cue-bg`. The script
+*   sets that variable to the color of each block with the mark. When the block has no color, the script uses the color
+*   of its first ancestor with a color. Thus the block keeps the color of its theme.
+*/
+const CUE_SCRIPT = `(() => { const old = !!window.CSS && !CSS.supports("animation-timeline: scroll()"); const paint = (box) => { box.classList.remove("scroll-cue"); let node = box; let color = ""; while (node) { color = getComputedStyle(node).backgroundColor; if (color !== "transparent" && !/^rgba\\(.*,\\s*0\\)$/.test(color)) break; node = node.parentElement; } box.classList.add("scroll-cue"); if (node) box.style.setProperty("--scroll-cue-bg", color); }; const mark = (box) => { box.classList.add("scroll-cue"); if (!box.hasAttribute("tabindex")) box.tabIndex = 0; box.setAttribute("${CUE_ATTRIBUTE}", ""); }; const watched = new Set(); const outer = (pre) => { if (!pre.isConnected) { watched.delete(pre); sizes?.unobserve(pre); return; } for (let node = pre.parentElement; node && node !== document.body; node = node.parentElement) { const x = getComputedStyle(node).overflowX; if (x === "visible") continue; if ((x !== "auto" && x !== "scroll") || node.textContent.trim() !== pre.textContent.trim()) return; if (node.scrollWidth <= node.clientWidth + 1) return; watched.delete(pre); sizes?.unobserve(pre); if (node.hasAttribute("data-overflow-ok") || node.classList.contains("scroll-cue")) return; mark(node); if (old) paint(node); return; } }; const sizes = window.ResizeObserver ? new ResizeObserver((entries) => { for (const entry of entries) outer(entry.target); }) : undefined; addEventListener("resize", () => { for (const pre of [...watched]) outer(pre); }); const cue = (box) => { if (box.hasAttribute("data-overflow-ok")) return; if (!box.hasAttribute("${CUE_ATTRIBUTE}")) { if (box.classList.contains("scroll-cue")) return; mark(box); } if (old) paint(box); if (!watched.has(box)) { watched.add(box); sizes?.observe(box); outer(box); } }; const scan = (root) => { if (root.nodeType !== 1) return; if (root.matches("pre")) cue(root); for (const box of root.querySelectorAll("pre")) cue(box); }; scan(document.documentElement); new MutationObserver((records) => { for (const record of records) for (const node of record.addedNodes) scan(node); }).observe(document.documentElement, { childList: true, subtree: true }); })();`;
+const CLASS_PATTERN = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+/**
+* This function gives the attributes of one `pre` start tag with the cue. It gives `undefined` when the tag keeps its
+* attributes: the tag has `data-overflow-ok`, or it already has the class `scroll-cue`.
+*/
+function cueAttributes(attributes) {
+	if (/\sdata-overflow-ok\b/i.test(attributes)) return void 0;
+	const match = CLASS_PATTERN.exec(attributes);
+	const classes = match === null ? "" : match[1] ?? match[2] ?? match[3] ?? "";
+	if (classes.split(/\s+/).includes("scroll-cue")) return void 0;
+	const named = `class="${`${classes.trim()} scroll-cue`.trim()}"`;
+	let next = match === null ? `${attributes} ${named}` : attributes.replace(CLASS_PATTERN, () => ` ${named}`);
+	if (!/\stabindex\s*=/i.test(next)) next += " tabindex=\"0\"";
+	return `${next} ${CUE_ATTRIBUTE}`;
+}
+/** The text of these elements is not HTML, so the step does not change it. */
+const RAW_TEXT = /<(script|style|textarea)\b[\s\S]*?<\/\1\s*>/gi;
+/** A script element that can make a code block: each script, but not a JSON data block. */
+const PAGE_SCRIPT = /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:ld\+)?json)[^>]*>/i;
+/**
+* This function writes the cue into the HTML of one page, and gives the HTML and the number of code blocks that it
+* changed. The style comes last in `<head>`, and the script comes last in `<body>`. A style and a script of an earlier
+* start go away, so the function can start two times on one page. The script of a page can make a code block. Thus a
+* page with a script of its own gets the style and the script also with no changed block. A page with no changed block
+* and no script gets no style. When the page has a CSP `meta`, its policy gets the hashes of the style and the script.
+*/
+function injectCue(html, css) {
+	let boxes = 0;
+	const source = html.replace(STYLE_PATTERN, "").replace(SCRIPT_PATTERN, "");
+	const edit = (part) => part.replace(/<pre\b([^>]*)>/gi, (tag, attributes) => {
+		const next = cueAttributes(attributes);
+		if (next === void 0) return tag;
+		boxes++;
+		return `<pre${next}>`;
+	});
+	let out = "";
+	let at = 0;
+	for (const raw of source.matchAll(RAW_TEXT)) {
+		out += edit(source.slice(at, raw.index)) + raw[0];
+		at = raw.index + raw[0].length;
+	}
+	out += edit(source.slice(at));
+	if (!(boxes > 0 || source.includes(` ${"data-scroll-cue"}`) || PAGE_SCRIPT.test(source))) return {
+		html,
+		boxes: 0
+	};
+	const style = `<style id="${STYLE_ID}">${css}</style>`;
+	const script = `<script id="${SCRIPT_ID}">${CUE_SCRIPT}<\/script>`;
+	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : `${style}${out}`;
+	out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => `${script}</body>`) : `${out}${script}`;
+	return {
+		html: permitInlineInPage(out, {
+			styles: [css],
+			scripts: [CUE_SCRIPT]
+		}),
+		boxes
+	};
+}
+/** This function writes the cue into each HTML page of the built site folder, and gives the number of pages and of code blocks. */
+function applyCue(out, css) {
+	const files = htmlFiles(out);
+	let changed = 0;
+	let boxes = 0;
+	for (const file of files) {
+		const full = join(out, file);
+		const html = readFileSync(full, "utf8");
+		const next = injectCue(html, css);
+		boxes += next.boxes;
+		if (next.html !== html) {
+			writeFileSync(full, next.html);
+			changed++;
+		}
+	}
+	return {
+		pages: files.length,
+		changed,
+		boxes
+	};
+}
+const CUE_HELP = `Usage: site-pages cue --out <dir>
+
+Gives each code block (pre) of each HTML page of the built site folder the class scroll-cue and a
+place in the tab order, and writes the style scroll-cue.css into each changed page. A code block that
+is wider than its box then shows a fade at the edge with more content. A block with the attribute
+data-overflow-ok or the class scroll-cue stays as it is. A page with a script also gets a script that
+gives the cue to each code block that the page makes in the browser.
+
+Options:
+  --out <dir>  The built site folder
+  --help       Shows this text
+`;
+/** This function starts the `cue` command with its arguments, without the word `cue`. */
+function runCueCli(argv, io, css = cueCss) {
+	let values;
+	try {
+		({values} = parseArgs({
+			args: [...argv],
+			allowPositionals: false,
+			options: {
+				out: { type: "string" },
+				help: { type: "boolean" }
+			}
+		}));
+	} catch (error) {
+		io.stderr(`site-pages cue: ${error instanceof Error ? error.message : String(error)}\n\n${CUE_HELP}`);
+		return 2;
+	}
+	if (values["help"]) {
+		io.stdout(CUE_HELP);
+		return 0;
+	}
+	const out = typeof values["out"] === "string" && values["out"] !== "" ? values["out"] : void 0;
+	if (out === void 0) {
+		io.stderr(`site-pages cue: give --out\n\n${CUE_HELP}`);
+		return 2;
+	}
+	const result = applyCue(isAbsolute(out) ? out : resolve(io.cwd, out), css());
+	if (result.pages === 0) {
+		io.stderr(`site-pages cue: ${out} has no HTML page\n`);
+		return 1;
+	}
+	io.stdout(`site-pages cue: ${result.boxes} code blocks in ${result.changed} of ${result.pages} pages got the scroll cue.\n`);
+	return 0;
+}
+
+/**
+* This module has the English word forms: a count with a noun, a list of parts, the age of a time and a duration. It is
+* the entry `@mark1russell7/text/english`. The root entry has only `countOf`.
+*/
+/**
+* This function gives a count with a noun, for example "1 site" or "1,024 sites". Only the count 1 takes the singular
+* noun. Each other count takes the plural noun, also 0 and -1. The count has the digit groups of English and at most
+* three decimal places.
+*
+* @param count - The number of things.
+* @param noun - The singular noun.
+* @param plural - The plural noun. The default is the singular noun with the letter "s" at the end.
+* @returns The count, a space and the noun.
+*/
+function countOf(count, noun, plural = `${noun}s`) {
+	return `${count.toLocaleString("en")} ${count === 1 ? noun : plural}`;
+}
+/**
+* This function joins the parts into an English list, for example "a", "a and b" or "a, b and c". A comma and a space go
+* between the parts, and the conjunction goes before the last part. No part gives an empty text. The parts do not change.
+*
+* @param parts - The parts of the list, in their order.
+* @param options - The conjunction and the serial comma.
+* @returns The list as one text.
+*/
+function listOf(parts, options = {}) {
+	const { conjunction = "and", serialComma = false } = options;
+	if (parts.length < 2) return parts[0] ?? "";
+	const comma = serialComma && parts.length > 2 ? "," : "";
+	return `${parts.slice(0, -1).join(", ")}${comma} ${conjunction} ${parts[parts.length - 1]}`;
+}
+
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+/** This function gives the parts of a version, or null when the text is not a SemVer version. */
+function parseVersion(version) {
+	const match = SEMVER.exec(version);
+	if (!match) return null;
+	return {
+		major: Number(match[1]),
+		minor: Number(match[2]),
+		patch: Number(match[3]),
+		prerelease: match[4] ? match[4].split(".") : []
+	};
+}
+/**
+* This function compares two versions by the SemVer precedence. It gives a negative number when `a`
+* is older, a positive number when `a` is newer, and 0 for the same version. A text that is not a
+* version comes before each version.
+*/
+function compareVersions(a, b) {
+	const x = parseVersion(a);
+	const y = parseVersion(b);
+	if (!x || !y) return x ? 1 : y ? -1 : a.localeCompare(b);
+	const core = x.major - y.major || x.minor - y.minor || x.patch - y.patch;
+	if (core !== 0) return core;
+	if (x.prerelease.length === 0 || y.prerelease.length === 0) return y.prerelease.length - x.prerelease.length;
+	for (let index = 0; index < Math.max(x.prerelease.length, y.prerelease.length); index++) {
+		const p = x.prerelease[index];
+		const q = y.prerelease[index];
+		if (p === void 0) return -1;
+		if (q === void 0) return 1;
+		if (p === q) continue;
+		const pNumber = /^\d+$/.test(p);
+		const qNumber = /^\d+$/.test(q);
+		if (pNumber && qNumber) return Number(p) - Number(q);
+		if (pNumber !== qNumber) return pNumber ? -1 : 1;
+		return p < q ? -1 : 1;
+	}
+	return 0;
+}
+/**
+* This function gives the kind of a version. The oldest version of the list is "first". The caller
+* tells if the version is the oldest.
+*/
+function kindOf(version, oldest) {
+	if (oldest) return "first";
+	const parsed = parseVersion(version);
+	if (!parsed) return "patch";
+	if (parsed.major > 0 && parsed.minor === 0 && parsed.patch === 0) return "major";
+	return parsed.patch === 0 ? "minor" : "patch";
+}
+/**
+* This function reads the version of a git tag. It knows `1.2.3`, `v1.2.3` and the tags of Changesets:
+* `name@1.2.3` and `@scope/name@1.2.3`. It gives null for another tag.
+*/
+function versionOfTag(tag) {
+	const match = /^(?:(.+)@)?v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?)$/.exec(tag.trim());
+	if (!match || match[2] === void 0 || !parseVersion(match[2])) return null;
+	return {
+		version: match[2],
+		package: match[1] ?? null
+	};
+}
+
+/**
+* The git source: the tags with their dates, the commit of the build and the GitHub remote. Each
+* function gives an empty result when git or the repository is not available.
+*/
+/** This function starts git in a folder and gives its output, or null when git fails. */
+function git(repoDir, ...args) {
+	try {
+		return execFileSync("git", args, {
+			cwd: repoDir,
+			encoding: "utf8",
+			stdio: [
+				"ignore",
+				"pipe",
+				"ignore"
+			],
+			windowsHide: true
+		});
+	} catch {
+		return null;
+	}
+}
+/** This function tells if the clone is shallow. A shallow clone has not all the tags and commits. */
+function isShallow(repoDir) {
+	return git(repoDir, "rev-parse", "--is-shallow-repository")?.trim() === "true";
+}
+/** This function gives each tag of the repository with its date. An annotated tag has its own date. */
+function gitTagDates(repoDir) {
+	const output = git(repoDir, "for-each-ref", "--format=%(refname:strip=2) %(creatordate:iso-strict)", "refs/tags");
+	if (!output) return [];
+	const tags = [];
+	for (const line of output.split(/\r?\n/)) {
+		const match = /^(\S+) (\S+)$/.exec(line.trim());
+		if (match?.[1] && match[2]) tags.push({
+			tag: match[1],
+			date: match[2]
+		});
+	}
+	return tags;
+}
+/**
+* This function gives the date of the oldest commit that added a version heading to a changelog,
+* or null. The path of the changelog starts at `repoDir`.
+*/
+function headingDate(repoDir, version, file) {
+	const dates = (git(repoDir, "log", "--format=%cI", `-S## ${version}`, "--", file) ?? "").trim().split(/\r?\n/).filter(Boolean);
+	return dates[dates.length - 1] ?? null;
+}
+/**
+* This function reads each object `<commit>:<path>` with one process of `git cat-file --batch`. It gives the text of each
+* object, or undefined for an object that git does not have.
+*/
+function readObjects(top, specs) {
+	if (specs.length === 0) return [];
+	let out;
+	try {
+		out = execFileSync("git", ["cat-file", "--batch"], {
+			cwd: top,
+			input: `${specs.join("\n")}\n`,
+			maxBuffer: 1 << 28,
+			stdio: [
+				"pipe",
+				"pipe",
+				"ignore"
+			],
+			windowsHide: true
+		});
+	} catch {
+		return specs.map(() => void 0);
+	}
+	const texts = [];
+	let at = 0;
+	for (let index = 0; index < specs.length; index += 1) {
+		const end = out.indexOf(10, at);
+		if (end < 0) {
+			texts.push(void 0);
+			continue;
+		}
+		const size = /^[0-9a-f]+ blob (\d+)$/.exec(out.toString("utf8", at, end))?.[1];
+		if (size === void 0) {
+			texts.push(void 0);
+			at = end + 1;
+			continue;
+		}
+		texts.push(out.toString("utf8", end + 1, end + 1 + Number(size)));
+		at = end + 1 + Number(size) + 1;
+	}
+	return texts;
+}
+/** This function gives the name and the version of the text of a `package.json`, or undefined. */
+function manifestOf(text) {
+	if (text === void 0) return void 0;
+	let manifest;
+	try {
+		manifest = JSON.parse(text);
+	} catch {
+		return;
+	}
+	if (manifest === null || typeof manifest !== "object") return void 0;
+	const { name, version } = manifest;
+	return typeof name === "string" && typeof version === "string" && parseVersion(version) !== null ? {
+		name,
+		version
+	} : void 0;
+}
+/**
+* This function gives the versions of each package of the repository, by its name, from each `package.json` that git
+* tracks at `HEAD`. In CI, `HEAD` is the build commit.
+*
+* The first version is the version at `HEAD`, and each next version is older. Each version has the time of the commit
+* that set it. In a shallow clone, the oldest version has no time. For two packages with one name, the function keeps
+* the package with the higher version. A move of a file starts its history again. Outside a repository, it gives no package.
+*/
+function workspaceVersions(repoDir) {
+	const top = git(repoDir, "rev-parse", "--show-toplevel")?.trim();
+	if (!top) return {};
+	const paths = (git(top, "ls-files", "-z", "--", ":(glob)**/package.json") ?? "").split("\0").filter((path) => path !== "" && !path.includes("\n"));
+	const heads = readObjects(top, paths.map((path) => `HEAD:${path}`));
+	const chosen = /* @__PURE__ */ new Map();
+	paths.forEach((path, index) => {
+		const manifest = manifestOf(heads[index]);
+		if (manifest === void 0) return;
+		const old = chosen.get(manifest.name);
+		if (old === void 0 || compareVersions(manifest.version, old.version) > 0) chosen.set(manifest.name, {
+			path,
+			version: manifest.version
+		});
+	});
+	const files = [...chosen.values()].map(({ path }) => path);
+	const log = files.length === 0 ? "" : git(top, "-c", "core.quotePath=false", "log", "--format=%x00%H %cI", "--name-only", "-G\"version\"\\s*:", "HEAD", "--", ...files.map((path) => `:(literal)${path}`)) ?? "";
+	const commits = /* @__PURE__ */ new Map();
+	for (const entry of log.split("\0")) {
+		const [head = "", ...names] = entry.split("\n");
+		const [sha, date] = head.split(" ");
+		if (sha === void 0 || date === void 0 || Number.isNaN(Date.parse(date))) continue;
+		for (const name of names) {
+			if (name === "") continue;
+			let list = commits.get(name);
+			if (list === void 0) {
+				list = [];
+				commits.set(name, list);
+			}
+			list.push({
+				sha,
+				date: new Date(date).toISOString()
+			});
+		}
+	}
+	const texts = readObjects(top, files.flatMap((path) => (commits.get(path) ?? []).map(({ sha }) => `${sha}:${path}`)));
+	const shallow = isShallow(top);
+	const versions = /* @__PURE__ */ new Map();
+	let next = 0;
+	for (const [name, { path, version }] of chosen) {
+		const list = commits.get(path) ?? [];
+		const history = [{ version }];
+		let complete = true;
+		for (const [index, commit] of list.entries()) {
+			const at = manifestOf(texts[next + index])?.version;
+			const current = history.at(-1);
+			if (at === void 0 || current === void 0) {
+				complete = false;
+				break;
+			}
+			if (at === current.version) current.since = commit.date;
+			else history.push({
+				version: at,
+				since: commit.date
+			});
+		}
+		next += list.length;
+		const oldest = history.at(-1);
+		if (shallow && complete && oldest !== void 0) delete oldest.since;
+		versions.set(name, history);
+	}
+	return Object.fromEntries(versions);
+}
+/** This function gives the full SHA of `HEAD`, or null. */
+function headCommit(repoDir) {
+	const sha = git(repoDir, "rev-parse", "HEAD")?.trim();
+	return sha && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+/** This function gives "owner/name" of the GitHub remote "origin", or null. */
+function originRepository(repoDir) {
+	const url = git(repoDir, "remote", "get-url", "origin")?.trim() ?? "";
+	const match = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(url);
+	return match ? `${match[1]}/${match[2]}` : null;
+}
+
+/** The name of the format. A new format gets a new name, so that an old reader refuses it. */
+const KPI_FORMAT = "kpi/1";
+/** The name of the file at the root of the built site. */
+const KPI_FILE = "kpi.json";
+/** The form of a project and a measure. A double hyphen separates fields in the file name of a reading. */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** The form of a time in UTC, with or without seconds. */
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
+/** The form of the date of a target. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** The form of a full commit. */
+const COMMIT = /^[0-9a-f]{40}$/;
+/** The clock difference between two computers that the check accepts, in milliseconds. */
+const CLOCK_MARGIN = 3e5;
+/** An error in the data of `kpi.json`. The field `problems` has one line for each fault. */
+var KpiError = class extends Error {
+	problems;
+	constructor(problems) {
+		super(`${KPI_FILE} is not correct: ${problems.join(" ")}`);
+		this.name = "KpiError";
+		this.problems = problems;
+	}
+};
+const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+/** This function gives the fault of a time of the data, or an empty list. The name tells which field it is. */
+function timeProblems(at, name, now) {
+	if (typeof at !== "string" || !UTC_TIME.test(at) || Number.isNaN(Date.parse(at))) return [`${name} is not a time in UTC.`];
+	return Date.parse(at) > now + CLOCK_MARGIN ? [`The time of the data ${at} is after the time of the check.`] : [];
+}
+/** This function tells if a text is a real calendar date in the form `YYYY-MM-DD`. */
+function isDate(value) {
+	if (typeof value !== "string" || !DATE.test(value)) return false;
+	const time = Date.parse(`${value}T00:00:00Z`);
+	return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+/** This function gives the faults of the targets of one measure. Each date comes after the date before it. */
+function targetProblems(value, index) {
+	if (!Array.isArray(value) || value.length === 0) return [`Measure ${index} has a field targets that is not a list with a target.`];
+	const problems = [];
+	let last;
+	value.forEach((target, at) => {
+		const name = `Target ${at} of measure ${index}`;
+		if (!isRecord(target)) {
+			problems.push(`${name} is not an object.`);
+			return;
+		}
+		const { value: amount, by } = target;
+		if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) problems.push(`${name} has no finite value of 0 or more.`);
+		if (!isDate(by)) problems.push(`${name} has no date of the form YYYY-MM-DD in its field by.`);
+		else {
+			if (last !== void 0 && by <= last) problems.push(`${name} has the date ${by}, which is not after the date ${last} before it.`);
+			last = by;
+		}
+	});
+	return problems;
+}
+/** This function gives the faults of one measure. */
+function measureProblems(value, index, seen, now) {
+	if (!isRecord(value)) return [`Measure ${index} is not an object.`];
+	const { id, value: amount, unit, at, notCounted, targets } = value;
+	const problems = [];
+	if (typeof id !== "string" || !SLUG.test(id)) problems.push(`Measure ${index} has no id of lowercase words with single hyphens.`);
+	else if (seen.has(id)) problems.push(`The id ${id} occurs two times.`);
+	else seen.add(id);
+	if (typeof amount !== "number" || !Number.isFinite(amount)) problems.push(`Measure ${index} has no finite number as its value.`);
+	if (unit !== void 0 && !isText(unit)) problems.push(`Measure ${index} has a unit that is not a text.`);
+	if (at !== void 0) problems.push(...timeProblems(at, `The field at of measure ${index}`, now));
+	if (notCounted !== void 0 && !isText(notCounted)) problems.push(`Measure ${index} has a field notCounted that is not a text.`);
+	if (targets !== void 0) problems.push(...targetProblems(targets, index));
+	return problems;
+}
+/** This function gives the faults of the list of engines. */
+function engineProblems(value) {
+	if (value === void 0) return [];
+	if (!Array.isArray(value)) return ["The field engines is not a list."];
+	return value.flatMap((engine, index) => isRecord(engine) && isText(engine["name"]) && isText(engine["version"]) ? [] : [`Engine ${index} has no name and version.`]);
+}
+/**
+* This function gives the faults of a parsed `kpi.json`, or an empty list.
+*
+* @param value - The parsed file.
+* @param now - The time of the check, in milliseconds. A time of the data after this time is a fault.
+*/
+function kpiProblems(value, now = Date.now()) {
+	if (!isRecord(value)) return ["The file is not an object."];
+	const problems = [];
+	if (value["format"] !== "kpi/1") problems.push(`The format is not ${KPI_FORMAT}.`);
+	const { project, at, commit, measures } = value;
+	if (typeof project !== "string" || !SLUG.test(project)) problems.push("The project is not lowercase words with single hyphens.");
+	problems.push(...timeProblems(at, "The field at", now));
+	if (typeof commit !== "string" || !COMMIT.test(commit)) problems.push("The commit is not a full commit.");
+	if (!Array.isArray(measures) || measures.length === 0) problems.push("The file has no measures.");
+	else {
+		const seen = /* @__PURE__ */ new Set();
+		problems.push(...measures.flatMap((measure, index) => measureProblems(measure, index, seen, now)));
+	}
+	problems.push(...engineProblems(value["engines"]));
+	return problems;
+}
+/** This function gives a copy of a measure with only its known fields. */
+function cleanMeasure({ id, value, unit, at, notCounted, targets }) {
+	return {
+		id,
+		value,
+		...unit === void 0 ? {} : { unit },
+		...at === void 0 ? {} : { at },
+		...notCounted === void 0 ? {} : { notCounted },
+		...targets === void 0 ? {} : { targets: targets.map(({ value: planned, by }) => ({
+			value: planned,
+			by
+		})) }
+	};
+}
+/** This function gives a copy of an engine with only its known fields. */
+function cleanEngine({ name, version }) {
+	return {
+		name,
+		version
+	};
+}
+/**
+* This function gives the checked content of `kpi.json`. The file has only its known fields, in a fixed order.
+*
+* @throws KpiError when the data is not correct
+*/
+function kpiFile(input, now) {
+	const problems = kpiProblems({
+		format: KPI_FORMAT,
+		...input
+	}, now);
+	if (problems.length > 0) throw new KpiError(problems);
+	const { project, at, commit, measures, engines } = input;
+	const file = {
+		format: KPI_FORMAT,
+		project,
+		at,
+		commit,
+		measures: measures.map(cleanMeasure)
+	};
+	return engines === void 0 ? file : {
+		...file,
+		engines: engines.map(cleanEngine)
+	};
+}
+/**
+* This function reads the text of a `kpi.json`.
+*
+* @throws KpiError when the text is not correct
+*/
+function readKpi(text, now) {
+	let value;
+	try {
+		value = JSON.parse(text);
+	} catch (error) {
+		throw new KpiError([`The file is not JSON: ${error instanceof Error ? error.message : String(error)}`]);
+	}
+	const problems = kpiProblems(value, now);
+	if (problems.length > 0) throw new KpiError(problems);
+	const { project, at, commit, measures, engines } = value;
+	return kpiFile(engines === void 0 ? {
+		project,
+		at,
+		commit,
+		measures
+	} : {
+		project,
+		at,
+		commit,
+		measures,
+		engines
+	}, now);
+}
+
+const VERSION_HEADING = /^##\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?(?:\s.*)?$/;
+const COMMIT_ENTRY = /^([0-9a-f]{7,40}):\s+([\s\S]*)$/;
+const DEPENDENCY_ENTRY = /^(?:Updated dependencies\b|@?[\w.-]+(?:\/[\w.-]+)?@\S+\s*$)/;
+const GENERATED_NOTE = /\sby\s+@[\w-]+(?:\[bot\])?\s+in\s+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+))\s*$/;
+const FIRST_CONTRIBUTION = /\bmade their first contribution\b/;
+/**
+* This function gives the first sentence of a text. A full stop, a question mark or an exclamation
+* mark ends the sentence when a space and no lowercase letter follow it.
+*
+* @remarks A mark in a code span does not end the sentence. A text that ends with a colon (a list
+* follows) ends with a full stop.
+*/
+function firstSentence(text) {
+	const clean = text.replace(/\s+/g, " ").trim();
+	let code = false;
+	for (let index = 0; index < clean.length; index++) {
+		const char = clean[index];
+		if (char === "`") {
+			code = !code;
+			continue;
+		}
+		if (code || char !== "." && char !== "?" && char !== "!") continue;
+		const next = clean[index + 1];
+		if (next === void 0) break;
+		if (next === " " && !/^[a-z]/.test(clean.slice(index + 2))) return clean.slice(0, index + 1);
+	}
+	return clean.replace(/:$/, ".");
+}
+/**
+* This function makes one entry from the lines of a list item. The text is the first paragraph: the
+* lines before an empty line or a nested list. It gives null for an entry that is not a change.
+*/
+function entryOf(lines) {
+	const paragraph = [];
+	for (const [index, line] of lines.entries()) {
+		if (index > 0 && (line.trim() === "" || /^\s+[-*+]\s/.test(line))) break;
+		paragraph.push(line.trim());
+	}
+	const text = paragraph.join(" ");
+	const commit = COMMIT_ENTRY.exec(text);
+	let body = (commit ? commit[2] : text) ?? "";
+	if (body.trim() === "" || DEPENDENCY_ENTRY.test(body.trim()) || FIRST_CONTRIBUTION.test(body)) return null;
+	const note = GENERATED_NOTE.exec(body);
+	if (note) body = `${body.slice(0, note.index).trimEnd()} ([#${note[2] ?? ""}](${note[1] ?? ""}))`;
+	return {
+		commit: commit?.[1] ?? null,
+		text: firstSentence(body)
+	};
+}
+/**
+* This function gives the entries of each version of a changelog, in the sequence of the file.
+*
+* @remarks An entry is a line that starts with "- " and the indented lines under it. An entry for a
+* new dependency version is not a change.
+*/
+function parseChangelog(markdown) {
+	const sections = [];
+	let section = null;
+	let entry = null;
+	const close = () => {
+		if (entry && section) section.raw.push(entry);
+		entry = null;
+	};
+	for (const line of markdown.split(/\r?\n/)) {
+		const heading = VERSION_HEADING.exec(line);
+		if (heading?.[1] !== void 0) {
+			close();
+			section = {
+				version: heading[1],
+				heading: line.replace(/^##\s+/, "").trim(),
+				raw: []
+			};
+			sections.push(section);
+			continue;
+		}
+		if (section === null) continue;
+		if (line.startsWith("- ")) {
+			close();
+			entry = [line.slice(2)];
+		} else if (entry && (line.trim() === "" || /^\s/.test(line))) entry.push(line);
+		else {
+			close();
+			if (/^#{1,2}\s/.test(line)) section = null;
+		}
+	}
+	close();
+	return sections.map(({ version, heading, raw }) => ({
+		version,
+		heading,
+		entries: raw.map(entryOf).filter((change) => change !== null)
+	}));
+}
+const KIND_WORDS = /* @__PURE__ */ new Set([
+	"major",
+	"minor",
+	"patch"
+]);
+const FILL_WORDS = /* @__PURE__ */ new Set([
+	"a",
+	"the",
+	"this",
+	"is",
+	"raises",
+	"bumps",
+	"release",
+	"version",
+	"bump"
+]);
+const BREAK_HEADING = /^### Breaking\b/m;
+const BREAK_SENTENCE = /\bhas breaking changes\b/;
+/**
+* This function tells if the text of a version section marks a break. The marks are the heading
+* `### Breaking` and the words "has breaking changes", for a text that goes through Changesets.
+*
+* @remarks A page that counts breaks and {@link changelogFaults} use this one test, so they agree.
+*/
+function sectionMarksBreak(section) {
+	return BREAK_HEADING.test(section) || BREAK_SENTENCE.test(section);
+}
+/** This function tells if a statement has only the kind of the version and words that state no change. */
+function namesOnlyKind(statement) {
+	const words = statement.toLowerCase().match(/[\p{L}\p{N}`]+/gu) ?? [];
+	return words.some((word) => KIND_WORDS.has(word)) && words.every((word) => KIND_WORDS.has(word) || FILL_WORDS.has(word));
+}
+/** This function gives the three numbers of a version without its pre-release text, or null for another text. */
+function versionCore(version) {
+	const match = /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(version);
+	return match ? [
+		Number(match[1]),
+		Number(match[2]),
+		Number(match[3])
+	] : null;
+}
+/** This function compares two versions without their pre-release texts. */
+function compareCores(a, b) {
+	return (a[0] ?? 0) - (b[0] ?? 0) || (a[1] ?? 0) - (b[1] ?? 0) || (a[2] ?? 0) - (b[2] ?? 0);
+}
+/**
+* This function tells if the version rule makes a release a break. Before 1.0.0, a break raises
+* MINOR. From 1.0.0, a break raises MAJOR.
+*/
+function ruleGivesBreak([major, minor, patch]) {
+	if (patch !== 0) return false;
+	return major === 0 ? minor > 0 : minor === 0;
+}
+/** This function gives the version and the body of each version section. Another heading of level 1 or 2 ends a section. */
+function versionSections(markdown) {
+	const sections = [];
+	let section = null;
+	for (const line of markdown.split(/\r?\n/)) {
+		const heading = VERSION_HEADING.exec(line);
+		if (heading?.[1] !== void 0) {
+			section = {
+				version: heading[1],
+				heading: line,
+				body: []
+			};
+			sections.push(section);
+		} else if (/^#{1,2}\s/.test(line)) section = null;
+		else section?.body.push(line);
+	}
+	return sections;
+}
+/**
+* This function gives the first statement of a section: the first sentence of its first paragraph,
+* else the first change of its lists. A dependency line is not a change.
+*/
+function firstStatement(section) {
+	const first = section.body.join("\n").split(/\n[ \t]*\n/).map((block) => block.trim()).find((block) => block !== "" && !block.startsWith("#"));
+	if (first !== void 0 && !/^[-*+]\s/.test(first)) return firstSentence(first);
+	const [parsed] = parseChangelog([section.heading, ...section.body].join("\n"));
+	return parsed?.entries[0]?.text ?? "";
+}
+/** This function tells if a section of a fixed group has no change of its own above the level of PATCH. */
+function raisedByGroup(text) {
+	if (/^### (?:Minor|Major) Changes\b/m.test(text)) return false;
+	return text.trim() === "" || /^### Patch Changes\b/m.test(text) || /^No changes in this release\.$/m.test(text);
+}
+/** This function tells if a section has a line that names a new version of a dependency. */
+function hasDependencyLine(section) {
+	return section.body.some((line) => {
+		const item = /^[-*+]\s+(.*)$/.exec(line)?.[1];
+		return item !== void 0 && DEPENDENCY_ENTRY.test((COMMIT_ENTRY.exec(item)?.[2] ?? item).trim());
+	});
+}
+/**
+* This function gives the faults of the version sections of a changelog, in the order of the file.
+* A section can have two faults: one for its statement and one for its break mark.
+*
+* @remarks The break rule does not read a pre-release or the oldest section of the file, because
+* the oldest section has no earlier release to break. A dependency line does not say why the API
+* broke. Thus a section with only dependency lines has a fault on a break of the version rule. The
+* option `fixedGroup` removes this fault.
+*/
+function changelogFaults(markdown, options = {}) {
+	const from = options.from === void 0 ? null : versionCore(options.from);
+	if (options.from !== void 0 && from === null) throw new RangeError(`"${options.from}" is not a version.`);
+	const sections = versionSections(markdown);
+	const oldest = sections.map((section) => versionCore(section.version)).filter((core) => core !== null).reduce((low, core) => low === null || compareCores(core, low) < 0 ? core : low, null);
+	const faults = [];
+	for (const section of sections) {
+		const core = versionCore(section.version);
+		if (core === null || from !== null && compareCores(core, from) < 0) continue;
+		const statement = firstStatement(section);
+		const fault = (kind) => {
+			faults.push({
+				version: section.version,
+				kind,
+				statement
+			});
+		};
+		if (statement === "" && options.fixedGroup === true) continue;
+		const ruled = !section.version.includes("-") && oldest !== null && compareCores(core, oldest) !== 0;
+		if (statement === "" && (!hasDependencyLine(section) || ruled && ruleGivesBreak(core))) fault("no-statement");
+		else if (statement !== "" && namesOnlyKind(statement)) fault("version-kind-only");
+		if (!ruled) continue;
+		const text = section.body.join("\n");
+		const marked = sectionMarksBreak(text);
+		if (!ruleGivesBreak(core)) {
+			if (marked) fault("mark-without-break");
+		} else if (!marked && !(options.fixedGroup === true && raisedByGroup(text))) fault("break-unmarked");
+	}
+	return faults;
+}
+/**
+* This function reads the changelog files of a repository against the rules of a version section.
+* With a `from` version, it examines the sections of that version and newer. With null, it examines all the sections.
+*
+* @throws RangeError when `from` is not a version
+*/
+function changelogReading(changelogs, from) {
+	const core = from === null ? null : versionCore(from);
+	if (from !== null && core === null) throw new RangeError(`"${from}" is not a version.`);
+	let sections = 0;
+	const faults = [];
+	for (const { file, markdown } of changelogs) {
+		for (const section of versionSections(markdown)) {
+			const own = versionCore(section.version);
+			if (own !== null && (core === null || compareCores(own, core) >= 0)) sections += 1;
+		}
+		for (const fault of changelogFaults(markdown, from === null ? {} : { from })) faults.push({
+			file,
+			...fault
+		});
+	}
+	return {
+		from,
+		sections,
+		faults
+	};
+}
+/**
+* This function gives the problem of a changelog reading for the build, or null. A reading with a
+* `from` version and a fault fails the build. A reading with no `from` version only reports.
+*/
+function changelogGateProblem(reading, limit = 20) {
+	if (reading.from === null || reading.faults.length === 0) return null;
+	const lines = reading.faults.slice(0, limit).map((fault) => `  ${fault.file} ${fault.version}: ${fault.kind}${fault.statement === "" ? "" : ` ("${fault.statement.slice(0, 80)}")`}`);
+	const more = reading.faults.length > limit ? [`  and ${reading.faults.length - limit} more`] : [];
+	return [
+		`${reading.faults.length} of ${reading.sections} version sections from ${reading.from} break the rules of a changelog section:`,
+		...lines,
+		...more
+	].join("\n");
+}
+/**
+* This function gives the changes of the text of a GitHub release: one change for each top-level
+* list item. Fenced code is not read.
+*/
+function releaseBodyEntries(body) {
+	const entries = [];
+	let entry = null;
+	let fence = null;
+	const close = () => {
+		const change = entry ? entryOf(entry) : null;
+		if (change) entries.push(change);
+		entry = null;
+	};
+	for (const line of body.split(/\r?\n/)) {
+		const fenceMark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fenceMark !== void 0) {
+			close();
+			if (fence === null) fence = fenceMark[0] ?? null;
+			else if (fenceMark[0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const item = /^[-*+]\s+(\S.*)?$/.exec(line);
+		if (item) {
+			close();
+			entry = [item[1] ?? ""];
+		} else if (entry && (line.trim() === "" || /^\s/.test(line))) entry.push(line);
+		else close();
+	}
+	close();
+	return entries;
+}
+/**
+* This function gives the anchor of a heading on GitHub: lowercase, no punctuation, and a hyphen
+* for each space. The anchor of "0.13.2" is "0132".
+*/
+function headingAnchor(heading) {
+	return heading.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+}
+
+/** The GraphQL endpoint of GitHub. */
+const GITHUB_GRAPHQL = "https://api.github.com/graphql";
+/** The REST endpoint of GitHub. */
+const GITHUB_API = "https://api.github.com";
+const USER_AGENT = "site-pages";
+const OPEN_WORK_QUERY = `query OpenWork($owner: String!, $repo: String!, $first: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount
+      nodes {
+        number title url isDraft createdAt updatedAt headRefName
+        author { login }
+        labels(first: 10) { nodes { name } }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      }
+    }
+    issues(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount
+      nodes {
+        number title url createdAt updatedAt
+        author { login }
+        labels(first: 10) { nodes { name } }
+      }
+    }
+  }
+}`;
+/** This function gives the combined check state of a commit: success, failure, pending or none. */
+function checkStateOf(rollup) {
+	switch (rollup?.state) {
+		case "SUCCESS": return "success";
+		case "FAILURE":
+		case "ERROR": return "failure";
+		case "PENDING":
+		case "EXPECTED": return "pending";
+		default: return "none";
+	}
+}
+const object$1 = (value) => value !== null && typeof value === "object" ? value : {};
+const list = (value) => Array.isArray(value) ? value : [];
+const text = (value, fallback = "") => typeof value === "string" ? value : fallback;
+const labelsOf = (node) => list(object$1(node["labels"])["nodes"]).map((label) => object$1(label)["name"]).filter((name) => typeof name === "string");
+const authorOf = (node) => text(object$1(node["author"])["login"], "ghost");
+function failure(error, timeoutMs) {
+	if (object$1(error)["name"] === "TimeoutError") return {
+		available: false,
+		reason: `GitHub did not answer in ${timeoutMs / 1e3} s`
+	};
+	return {
+		available: false,
+		reason: `the request failed: ${error instanceof Error ? error.message : String(error)}`
+	};
+}
+function precheck(options) {
+	if (!options.owner || !options.repo) return {
+		available: false,
+		reason: "no repository was given"
+	};
+	if (!options.token) return {
+		available: false,
+		reason: "the build had no GitHub token"
+	};
+	if (typeof (options.fetch ?? globalThis.fetch) !== "function") return {
+		available: false,
+		reason: "this Node has no fetch"
+	};
+	return null;
+}
+/**
+* This function reads the open pull requests and issues of a repository with one GraphQL request,
+* the most recently updated first. It gives `{ available: false, reason }` without a token or after
+* an error. It does not throw.
+*/
+async function githubOpenWork(options) {
+	const stop = precheck(options);
+	if (stop) return stop;
+	const { owner, repo, token, endpoint = GITHUB_GRAPHQL, first = 50, timeoutMs = 15e3 } = options;
+	const fetcher = options.fetch ?? globalThis.fetch;
+	try {
+		const response = await fetcher(endpoint, {
+			method: "POST",
+			headers: {
+				authorization: `bearer ${token}`,
+				"content-type": "application/json",
+				"user-agent": USER_AGENT
+			},
+			body: JSON.stringify({
+				query: OPEN_WORK_QUERY,
+				variables: {
+					owner,
+					repo,
+					first
+				}
+			}),
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+		if (!response.ok) return {
+			available: false,
+			reason: `GitHub answered with HTTP ${response.status}`
+		};
+		const body = object$1(await response.json());
+		const errors = list(body["errors"]);
+		if (errors.length > 0) return {
+			available: false,
+			reason: `GitHub gave an error: ${text(object$1(errors[0])["message"], "no message")}`
+		};
+		const repository = object$1(body["data"])["repository"];
+		if (repository === null || typeof repository !== "object") return {
+			available: false,
+			reason: `GitHub has no repository ${owner}/${repo}`
+		};
+		const pulls = object$1(repository["pullRequests"]);
+		const open = object$1(repository["issues"]);
+		const pullRequests = list(pulls["nodes"]).filter((node) => node !== null && typeof node === "object").map((value) => {
+			const node = object$1(value);
+			const lastCommit = object$1(object$1(list(object$1(node["commits"])["nodes"])[0])["commit"]);
+			return {
+				number: Number(node["number"]),
+				title: text(node["title"]),
+				url: text(node["url"]),
+				author: authorOf(node),
+				branch: text(node["headRefName"]),
+				draft: node["isDraft"] === true,
+				createdAt: text(node["createdAt"]),
+				updatedAt: text(node["updatedAt"]),
+				labels: labelsOf(node),
+				checks: checkStateOf(object$1(lastCommit["statusCheckRollup"]))
+			};
+		});
+		const issues = list(open["nodes"]).filter((node) => node !== null && typeof node === "object").map((value) => {
+			const node = object$1(value);
+			return {
+				number: Number(node["number"]),
+				title: text(node["title"]),
+				url: text(node["url"]),
+				author: authorOf(node),
+				createdAt: text(node["createdAt"]),
+				updatedAt: text(node["updatedAt"]),
+				labels: labelsOf(node)
+			};
+		});
+		const total = (value, fallback) => typeof value === "number" ? value : fallback;
+		return {
+			available: true,
+			pullRequests,
+			issues,
+			totals: {
+				pullRequests: total(pulls["totalCount"], pullRequests.length),
+				issues: total(open["totalCount"], issues.length)
+			}
+		};
+	} catch (error) {
+		return failure(error, timeoutMs);
+	}
+}
+/** This function gives the URL of the page with the relation `rel` from a `Link` header of GitHub, or null. */
+function linkedPage(link, rel) {
+	if (!link) return null;
+	for (const part of link.split(",")) {
+		const match = /<([^>]+)>\s*;\s*rel="([a-z]+)"/.exec(part);
+		if (match?.[1] && match[2] === rel) return match[1];
+	}
+	return null;
+}
+const restHeaders = (token) => ({
+	accept: "application/vnd.github+json",
+	authorization: `Bearer ${token}`,
+	"user-agent": USER_AGENT,
+	"x-github-api-version": "2022-11-28"
+});
+/**
+* This function reads the published releases, the newest first, and stops after the first release for which `enough` is true.
+* It reads 100 releases on each page, and at most `maxPages` pages.
+*/
+async function readReleasePages(options, enough) {
+	const stop = precheck(options);
+	if (stop) return stop;
+	const { owner, repo, token = "", endpoint = GITHUB_API, maxPages = 10, timeoutMs = 15e3 } = options;
+	const fetcher = options.fetch ?? globalThis.fetch;
+	const releases = [];
+	let url = `${endpoint}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=100`;
+	try {
+		for (let page = 0; url !== null && page < maxPages; page++) {
+			const response = await fetcher(url, {
+				headers: restHeaders(token),
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+			if (response.status === 404) return {
+				available: false,
+				reason: `GitHub has no repository ${owner}/${repo}`
+			};
+			if (!response.ok) return {
+				available: false,
+				reason: `GitHub answered with HTTP ${response.status}`
+			};
+			const body = await response.json();
+			if (!Array.isArray(body)) return {
+				available: false,
+				reason: "GitHub gave no list of releases"
+			};
+			for (const value of body) {
+				const release = object$1(value);
+				const tag = release["tag_name"];
+				if (release["draft"] === true || typeof tag !== "string") continue;
+				const entry = {
+					tag,
+					name: text(release["name"]) || tag,
+					body: text(release["body"]),
+					publishedAt: text(release["published_at"]) || text(release["created_at"]),
+					url: text(release["html_url"]),
+					prerelease: release["prerelease"] === true
+				};
+				releases.push(entry);
+				if (enough(entry)) return {
+					available: true,
+					releases
+				};
+			}
+			url = linkedPage(response.headers.get("link"), "next");
+		}
+		return {
+			available: true,
+			releases
+		};
+	} catch (error) {
+		return failure(error, timeoutMs);
+	}
+}
+/**
+* This function reads the published releases of a repository with the REST API, the newest first.
+* It skips the drafts. It gives `{ available: false, reason }` without a token or after an error.
+* It does not throw.
+*
+* @remarks The function reads 100 releases on each page, and at most `maxPages` pages (default 10).
+*/
+async function githubReleases(options) {
+	return readReleasePages(options, () => false);
+}
+/** This function gives the progress of a run from its state and its jobs. A job that has not ended does not count. */
+function runProgressOf(run, jobs) {
+	const lastJobEnd = jobs.map((job) => job.completed_at).filter((at) => typeof at === "string" && Number.isFinite(Date.parse(at))).reduce((newest, at) => newest === null || Date.parse(at) > Date.parse(newest) ? at : newest, null);
+	return {
+		status: run.status,
+		conclusion: run.conclusion,
+		lastJobEnd
+	};
+}
+/**
+* This function reads the state of a workflow run and the ends of its jobs with the REST API.
+* It gives `{ available: false, reason }` without a token or after an error. It does not throw.
+*
+* @remarks The function reads 100 jobs on each page, and at most `maxPages` pages (default 10). It reads only the newest try of each job.
+*/
+async function githubRunProgress(options) {
+	const stop = precheck(options);
+	if (stop) return stop;
+	const { owner, repo, token = "", runId, endpoint = GITHUB_API, maxPages = 10, timeoutMs = 15e3 } = options;
+	const fetcher = options.fetch ?? globalThis.fetch;
+	const headers = restHeaders(token);
+	const base = `${endpoint}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${encodeURIComponent(runId)}`;
+	try {
+		const response = await fetcher(base, {
+			headers,
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+		if (response.status === 404) return {
+			available: false,
+			reason: `GitHub has no run ${runId} in ${owner}/${repo}`
+		};
+		if (!response.ok) return {
+			available: false,
+			reason: `GitHub answered with HTTP ${response.status}`
+		};
+		const run = object$1(await response.json());
+		if (typeof run["status"] !== "string") return {
+			available: false,
+			reason: `GitHub gave no state of the run ${runId}`
+		};
+		const jobs = [];
+		let url = `${base}/jobs?filter=latest&per_page=100`;
+		for (let page = 0; url !== null; page++) {
+			if (page === maxPages) return {
+				available: false,
+				reason: `the run ${runId} has more than ${maxPages} pages of jobs`
+			};
+			const jobsResponse = await fetcher(url, {
+				headers,
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+			if (!jobsResponse.ok) return {
+				available: false,
+				reason: `GitHub answered with HTTP ${jobsResponse.status} for the jobs of the run ${runId}`
+			};
+			for (const value of list(object$1(await jobsResponse.json())["jobs"])) {
+				const at = object$1(value)["completed_at"];
+				jobs.push({ completed_at: typeof at === "string" ? at : null });
+			}
+			url = linkedPage(jobsResponse.headers.get("link"), "next");
+		}
+		const conclusion = typeof run["conclusion"] === "string" ? run["conclusion"] : null;
+		return {
+			available: true,
+			...runProgressOf({
+				status: run["status"],
+				conclusion
+			}, jobs)
+		};
+	} catch (error) {
+		return failure(error, timeoutMs);
+	}
+}
+
+/**
+* A small glob for the changelog files. The syntax has `*` and `?` in one path segment, and `**` for
+* zero or more folders.
+*/
+function segmentPattern(segment) {
+	const source = segment.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+	return new RegExp(`^${source}$`);
+}
+const SKIP = /* @__PURE__ */ new Set(["node_modules", ".git"]);
+/**
+* This function gives the files under `root` that match a pattern, as paths with `/` that start at
+* `root`, sorted. It does not go into `node_modules` or `.git`.
+*/
+function globFiles(root, pattern) {
+	const segments = pattern.replace(/\\/g, "/").replace(/^\.\//, "").split("/").filter(Boolean);
+	const found = /* @__PURE__ */ new Set();
+	const walk = (dir, prefix, index) => {
+		const segment = segments[index];
+		if (segment === void 0) return;
+		const last = index === segments.length - 1;
+		if (segment === "**") {
+			walk(dir, prefix, index + 1);
+			for (const entry of safeList(dir)) if (entry.isDirectory() && !SKIP.has(entry.name)) walk(join(dir, entry.name), `${prefix}${entry.name}/`, index);
+			return;
+		}
+		if (!/[*?]/.test(segment)) {
+			const path = join(dir, segment);
+			if (!existsSync(path)) return;
+			if (last) {
+				if (statSync(path).isFile()) found.add(`${prefix}${segment}`);
+			} else if (statSync(path).isDirectory()) walk(path, `${prefix}${segment}/`, index + 1);
+			return;
+		}
+		const matcher = segmentPattern(segment);
+		for (const entry of safeList(dir)) {
+			if (!matcher.test(entry.name) || SKIP.has(entry.name)) continue;
+			if (last && entry.isFile()) found.add(`${prefix}${entry.name}`);
+			else if (!last && entry.isDirectory()) walk(join(dir, entry.name), `${prefix}${entry.name}/`, index + 1);
+		}
+	};
+	walk(root, "", 0);
+	return [...found].sort();
+}
+function safeList(dir) {
+	try {
+		return readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return [];
+	}
+}
+
+/** The public npm registry. */
+const NPM_REGISTRY = "https://registry.npmjs.org";
+const object = (value) => value !== null && typeof value === "object" ? value : {};
+function message(error) {
+	if (object(error)["name"] === "TimeoutError") return "npm did not answer in time";
+	return error instanceof Error ? error.message : String(error);
+}
+/**
+* This function reads the publication time of each version of the packages from the npm registry.
+* A scope (`@name`) gives each package of the scope. It does not throw. Each failure gives a
+* message in `problems`.
+*/
+async function npmPublishTimes(options) {
+	const { registry = NPM_REGISTRY, timeoutMs = 15e3 } = options;
+	const fetcher = options.fetch ?? globalThis.fetch;
+	const problems = [];
+	const times = [];
+	if (typeof fetcher !== "function") return {
+		times,
+		problems: ["this Node has no fetch"]
+	};
+	const get = async (url) => {
+		const response = await fetcher(url, {
+			headers: { accept: "application/json" },
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return response.json();
+	};
+	const names = /* @__PURE__ */ new Set();
+	for (const entry of options.packages.map((name) => name.trim()).filter(Boolean)) {
+		if (!/^@[^/]+$/.test(entry)) {
+			names.add(entry);
+			continue;
+		}
+		try {
+			const found = object(await get(`${registry}/-/v1/search?text=scope:${encodeURIComponent(entry.slice(1))}&size=250`));
+			const objects = Array.isArray(found["objects"]) ? found["objects"] : [];
+			const before = names.size;
+			for (const item of objects) {
+				const name = object(object(item)["package"])["name"];
+				if (typeof name === "string" && name.startsWith(`${entry}/`)) names.add(name);
+			}
+			if (names.size === before) problems.push(`npm has no package in the scope ${entry}`);
+		} catch (error) {
+			problems.push(`npm did not give the packages of ${entry}: ${message(error)}`);
+		}
+	}
+	const queue = [...names].sort();
+	const worker = async () => {
+		for (let name = queue.shift(); name !== void 0; name = queue.shift()) try {
+			const packument = object(await get(`${registry}/${name.replaceAll("/", "%2f")}`));
+			const published = object(packument["versions"]);
+			for (const [version, date] of Object.entries(object(packument["time"]))) {
+				if (version === "created" || version === "modified" || typeof date !== "string") continue;
+				if (!(version in published)) continue;
+				times.push({
+					name,
+					version,
+					date
+				});
+			}
+		} catch (error) {
+			problems.push(`npm did not give the versions of ${name}: ${message(error)}`);
+		}
+	};
+	await Promise.all(Array.from({ length: 4 }, worker));
+	times.sort((a, b) => a.name.localeCompare(b.name) || a.date.localeCompare(b.date));
+	return {
+		times,
+		problems
+	};
+}
+
+/**
+* The release data: one entry for each version. The sources are the changelogs of Changesets, the
+* GitHub releases, the git tags and the publication times on npm.
+*/
+/** An error in the release sources, for example a group without a changelog. */
+var ReleaseDataError = class extends Error {};
+function addChange(changes, entry, packageName) {
+	const key = entry.commit ?? `text:${entry.text}`;
+	const change = changes.get(key) ?? {
+		commit: entry.commit,
+		text: entry.text,
+		packages: []
+	};
+	if (packageName && !change.packages.includes(packageName)) change.packages.push(packageName);
+	changes.set(key, change);
+}
+function sortedChanges(changes) {
+	return [...changes?.values() ?? []].map((change) => ({
+		...change,
+		packages: [...change.packages].sort()
+	})).sort((a, b) => b.packages.length - a.packages.length || a.text.localeCompare(b.text));
+}
+/** The earliest of some ISO dates, or null. */
+function earliest(dates) {
+	let best = null;
+	for (const date of dates) {
+		if (!date || !Number.isFinite(Date.parse(date))) continue;
+		if (best === null || Date.parse(date) < Date.parse(best)) best = date;
+	}
+	return best;
+}
+/** The URL path of a git ref: each character that a URL cannot hold is encoded, and "@" and "/" stay. */
+function refPath(ref) {
+	return encodeURI(ref).replace(/#/g, "%23").replace(/\?/g, "%3F");
+}
+/** The kind of a version from the step after the previous version of its package. */
+function stepKind(version, previous) {
+	if (previous === void 0) return "first";
+	const now = parseVersion(version);
+	const before = parseVersion(previous);
+	if (!now || !before) return kindOf(version, false);
+	if (now.major !== before.major) return "major";
+	return now.minor !== before.minor ? "minor" : "patch";
+}
+/**
+* This function gives the releases of the npm versions of some packages, for a repository without
+* a changelog and without GitHub releases (version 0.1.3). Each version of each package is one
+* release.
+*
+* - The label is the version when the times name one package. Else it is the name without its
+*   scope and the version, for example `service@0.5.8`.
+* - The kind comes from the step after the previous version of the same package. The first
+*   version of a package is the kind `first`.
+* - A version with a prerelease part is not a release. npm also keeps the placeholder
+*   `0.0.0-bootstrap.0` of a new package.
+* - With `label`, each version has the name of its package, also when the times name one package.
+* - With `keep`, the function gives only the versions that `keep` accepts. The kind still comes from each version of the package.
+*/
+function npmReleases(times, group, options = {}) {
+	const stable = times.filter((time) => (!group || time.name === group) && parseVersion(time.version)?.prerelease.length === 0);
+	const byPackage = /* @__PURE__ */ new Map();
+	for (const time of stable) {
+		const list = byPackage.get(time.name) ?? [];
+		if (!list.some((each) => each.version === time.version)) list.push(time);
+		byPackage.set(time.name, list);
+	}
+	const shortNames = /* @__PURE__ */ new Map();
+	const shortCount = /* @__PURE__ */ new Map();
+	for (const name of byPackage.keys()) {
+		const short = name.replace(/^@[^/]+\//, "");
+		shortNames.set(name, short);
+		shortCount.set(short, (shortCount.get(short) ?? 0) + 1);
+	}
+	const several = options.label ?? byPackage.size > 1;
+	const releases = [];
+	for (const [name, list] of byPackage) {
+		list.sort((a, b) => compareVersions(a.version, b.version));
+		const short = shortNames.get(name) ?? name;
+		const label = (shortCount.get(short) ?? 0) > 1 ? name : short;
+		list.forEach((time, index) => {
+			if (options.keep && !options.keep(time.version)) return;
+			releases.push({
+				version: several ? `${label}@${time.version}` : time.version,
+				date: time.date,
+				kind: stepKind(time.version, list[index - 1]?.version),
+				changes: [{
+					commit: null,
+					text: `Version ${time.version} of \`${name}\` on npm.`,
+					packages: [name]
+				}],
+				links: [{
+					label: "npm",
+					url: `https://www.npmjs.com/package/${name}/v/${time.version}`
+				}]
+			});
+		});
+	}
+	return releases.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.version.localeCompare(b.version));
+}
+/** The npm package whose versions a release list shows: the group, or else the only package of the npm times. */
+function npmLine(times, group) {
+	if (group) return group;
+	const names = new Set(times.map((time) => time.name));
+	return names.size === 1 ? [...names][0] : void 0;
+}
+/**
+* This function adds the lines of their own to the list of a group. A package of the group can have a version that the
+* group does not have. The list names that version with its package, because a reader looks for the package by its name.
+*/
+function withOwnLines(list, times, group) {
+	if (!group) return list;
+	const versions = new Set(list.map((release) => release.version));
+	const own = npmReleases(times.filter((time) => time.name !== group), void 0, {
+		label: true,
+		keep: (version) => !versions.has(version)
+	});
+	return own.length === 0 ? list : [...list, ...own].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+/**
+* This function merges the release sources into one entry for each version, the newest first.
+*
+* - The versions: the changelog of `group`, or else each changelog version and each GitHub release.
+* - The versions also include each stable npm version of the group, or of the only npm package. A publication with no changelog heading is still a release.
+* - The date: the git tag, else the GitHub release, else npm, else the commit of the changelog heading.
+* - The changes: the changelog entries, else the list items of the GitHub release text.
+* - Without a changelog version and without a GitHub release, each npm version of each package is a release.
+* - With `group`, a version of another package that the group does not have is a release with the name of its package.
+*
+* @throws ReleaseDataError when `group` has no changelog and other changelogs exist
+*/
+function mergeReleases(sources) {
+	const { group, repository, ref = "HEAD", warn = () => {} } = sources;
+	const changelogs = sources.changelogs ?? [];
+	const inGroup = (packageName) => !group || packageName === null || packageName === group;
+	const parsed = changelogs.map((source) => ({
+		source,
+		sections: parseChangelog(source.markdown)
+	}));
+	const groupChangelog = group ? parsed.find((entry) => entry.source.name === group) : void 0;
+	if (group && parsed.length > 0 && !groupChangelog) throw new ReleaseDataError(`no changelog of ${group}`);
+	const githubByVersion = /* @__PURE__ */ new Map();
+	for (const release of sources.githubReleases ?? []) {
+		const tag = versionOfTag(release.tag);
+		if (!tag) continue;
+		const list = githubByVersion.get(tag.version) ?? [];
+		list.push({
+			release,
+			package: tag.package
+		});
+		githubByVersion.set(tag.version, list);
+	}
+	const versions = /* @__PURE__ */ new Set();
+	if (groupChangelog) for (const section of groupChangelog.sections) versions.add(section.version);
+	else {
+		for (const { sections } of parsed) for (const section of sections) versions.add(section.version);
+		for (const [version, list] of githubByVersion) if (list.some((entry) => inGroup(entry.package))) versions.add(version);
+	}
+	if (versions.size === 0) return withOwnLines(npmReleases(sources.npm ?? [], group), sources.npm ?? [], group);
+	const line = npmLine(sources.npm ?? [], group);
+	for (const time of sources.npm ?? []) if (time.name === line && parseVersion(time.version)?.prerelease.length === 0) versions.add(time.version);
+	const ordered = [...versions].sort((a, b) => compareVersions(b, a));
+	const changelogChanges = /* @__PURE__ */ new Map();
+	const changelogOf = /* @__PURE__ */ new Map();
+	const groupFirst = groupChangelog ? [groupChangelog, ...parsed.filter((entry) => entry !== groupChangelog)] : parsed;
+	for (const { source, sections } of groupFirst) for (const section of sections) {
+		if (!versions.has(section.version)) continue;
+		if (!changelogOf.has(section.version)) changelogOf.set(section.version, {
+			source,
+			heading: section.heading
+		});
+		const changes = changelogChanges.get(section.version) ?? /* @__PURE__ */ new Map();
+		for (const entry of section.entries) addChange(changes, entry, source.name);
+		changelogChanges.set(section.version, changes);
+	}
+	const tagsByVersion = /* @__PURE__ */ new Map();
+	for (const tag of sources.tags ?? []) {
+		const parsedTag = versionOfTag(tag.tag);
+		if (!parsedTag || !inGroup(parsedTag.package)) continue;
+		const list = tagsByVersion.get(parsedTag.version) ?? [];
+		list.push(tag);
+		tagsByVersion.set(parsedTag.version, list);
+	}
+	const npmByVersion = /* @__PURE__ */ new Map();
+	for (const time of sources.npm ?? []) {
+		const list = npmByVersion.get(time.version) ?? [];
+		list.push(time);
+		npmByVersion.set(time.version, list);
+	}
+	const dates = /* @__PURE__ */ new Map();
+	const missing = [];
+	for (const version of ordered) {
+		const github = (githubByVersion.get(version) ?? []).filter((entry) => inGroup(entry.package));
+		const npm = npmByVersion.get(version) ?? [];
+		const npmGroup = group ? npm.filter((time) => time.name === group) : [];
+		const changelog = changelogOf.get(version);
+		const date = earliest((tagsByVersion.get(version) ?? []).map((tag) => tag.date)) ?? earliest(github.map((entry) => entry.release.publishedAt)) ?? earliest((npmGroup.length > 0 ? npmGroup : npm).map((time) => time.date)) ?? (changelog && sources.headingDate ? sources.headingDate(version, changelog.source.file) : null);
+		if (date) dates.set(version, date);
+		else missing.push(version);
+	}
+	if (missing.length > 0) {
+		warn(`no source gives a date for ${missing.join(", ")}. The page shows an approximate date.`);
+		let newer = sources.now ?? (/* @__PURE__ */ new Date()).toISOString();
+		for (const version of ordered) {
+			const date = dates.get(version);
+			if (date) newer = date;
+			else dates.set(version, newer);
+		}
+	}
+	const oldest = ordered[ordered.length - 1];
+	return withOwnLines(ordered.map((version) => {
+		const github = githubByVersion.get(version) ?? [];
+		let changes = changelogChanges.get(version);
+		if (!changes) {
+			changes = /* @__PURE__ */ new Map();
+			for (const { release, package: packageName } of github) for (const entry of releaseBodyEntries(release.body)) addChange(changes, entry, packageName ?? (group || null));
+			if (changes.size === 0 && line !== void 0 && npmByVersion.get(version)?.some((time) => time.name === line)) addChange(changes, {
+				commit: null,
+				text: `Version ${version} of \`${line}\` on npm.`
+			}, line);
+		}
+		const links = [];
+		const githubRelease = github.find((entry) => entry.package === group) ?? github.find((entry) => entry.package === null) ?? github[0];
+		if (githubRelease?.release.url) links.push({
+			label: "GitHub release",
+			url: githubRelease.release.url
+		});
+		else if (repository) {
+			const tag = (tagsByVersion.get(version) ?? [])[0];
+			if (tag) links.push({
+				label: "Tag",
+				url: `https://github.com/${repository}/releases/tag/${refPath(tag.tag)}`
+			});
+		}
+		const changelog = changelogOf.get(version);
+		if (changelog && repository) links.push({
+			label: "Changelog",
+			url: `https://github.com/${repository}/blob/${refPath(ref)}/${changelog.source.file}#${headingAnchor(changelog.heading)}`
+		});
+		const npm = npmByVersion.get(version) ?? [];
+		const npmPackage = npm.find((time) => time.name === group) ?? npm[0];
+		if (npmPackage) links.push({
+			label: "npm",
+			url: `https://www.npmjs.com/package/${npmPackage.name}/v/${version}`
+		});
+		return {
+			version,
+			date: dates.get(version) ?? sources.now ?? (/* @__PURE__ */ new Date()).toISOString(),
+			kind: kindOf(version, version === oldest),
+			changes: sortedChanges(changes),
+			links
+		};
+	}), sources.npm ?? [], group);
+}
+/**
+* This function gives the oldest version that the changelog gate of a repository examines: the field
+* `sitePages.changelogFrom` of its root `package.json`. It gives null when the file or the field is not there.
+*
+* @throws ReleaseDataError when the field is not a version
+*/
+function readChangelogFrom(repoDir) {
+	const path = join(repoDir, "package.json");
+	if (!existsSync(path)) return null;
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(path, "utf8"));
+	} catch {
+		return null;
+	}
+	const settings = manifest.sitePages;
+	if (settings === void 0 || settings === null || typeof settings !== "object") return null;
+	const from = settings.changelogFrom;
+	if (from === void 0) return null;
+	if (typeof from !== "string" || !/^v?\d+\.\d+\.\d+$/.test(from)) throw new ReleaseDataError(`the field sitePages.changelogFrom of package.json must be a version, for example "0.1.0", not ${JSON.stringify(from)}.`);
+	return from;
+}
+/** The default patterns of the changelog files: the first pattern that finds a file wins. */
+const DEFAULT_CHANGELOGS = ["packages/*/CHANGELOG.md", "CHANGELOG.md"];
+/**
+* This function reads the changelog files of a repository. The npm name of each changelog comes from
+* the `package.json` next to it, else from its folder.
+*/
+function readChangelogs(repoDir, pattern) {
+	const patterns = pattern ? [pattern] : DEFAULT_CHANGELOGS;
+	for (const candidate of patterns) {
+		const files = globFiles(repoDir, candidate);
+		if (files.length === 0) continue;
+		return files.map((file) => {
+			const path = join(repoDir, ...file.split("/"));
+			const manifest = join(dirname(path), "package.json");
+			let name = basename(dirname(path));
+			if (existsSync(manifest)) try {
+				const parsed = JSON.parse(readFileSync(manifest, "utf8"));
+				if (typeof parsed.name === "string" && parsed.name) name = parsed.name;
+			} catch {}
+			return {
+				name,
+				file,
+				markdown: readFileSync(path, "utf8")
+			};
+		});
+	}
+	return [];
+}
+/**
+* This function reads all the release sources of a repository and merges them. A failure of GitHub
+* or npm does not stop it, but gives a warning.
+*
+* @throws ReleaseDataError when `group` has no changelog and other changelogs exist
+*/
+async function readReleases(options) {
+	const { repoDir, repository, warn = () => {} } = options;
+	const changelogs = readChangelogs(repoDir, options.changesets);
+	const tags = gitTagDates(repoDir);
+	if (isShallow(repoDir)) warn("the clone is shallow, so the release dates are not exact. Check out the full history (fetch-depth 0).");
+	let releases = [];
+	const [owner = "", repo = ""] = (repository ?? "").split("/");
+	if (owner && repo) {
+		const result = await githubReleases({
+			owner,
+			repo,
+			token: options.token,
+			...options.fetch ? { fetch: options.fetch } : {}
+		});
+		if (result.available) releases = result.releases;
+		else warn(`the releases page has no GitHub releases: ${result.reason}.`);
+	}
+	let npm = [];
+	if (options.packages && options.packages.length > 0) {
+		const result = await npmPublishTimes({
+			packages: options.packages,
+			...options.fetch ? { fetch: options.fetch } : {}
+		});
+		npm = result.times;
+		for (const problem of result.problems) warn(problem);
+	}
+	return mergeReleases({
+		changelogs,
+		githubReleases: releases,
+		tags,
+		npm,
+		group: options.group,
+		repository,
+		ref: options.ref,
+		headingDate: (version, file) => headingDate(repoDir, version, file),
+		now: options.now,
+		warn
+	});
+}
+
+/**
+* The status data: the open work of a roadmap file, and the open pull requests and issues of a
+* GitHub repository. The build reads both, so the page shows the state at the time of the build.
+*
+* @remarks The roadmap parser reads two forms. The first form is each Markdown table with an `ID`
+* column and a `Status` column. The second form is each heading "### `id`: Title" under a "##" heading
+* that gives the status. The parser is strict: a row whose cells do not match the header stops the
+* build with the file and the line.
+*/
+/** The open classes, in the sequence of the board. */
+const OPEN_CLASSES = [
+	"waiting",
+	"blocked",
+	"progress",
+	"open",
+	"later"
+];
+/** An error in the roadmap file, with the file and the line. */
+var RoadmapParseError = class extends Error {};
+const STATUS_KEYWORDS = [
+	["open", /\bnot\s+(?:yet\s+)?(?:started|done|fixed|merged|shipped|released)\b|\bto[ -]?do\b/],
+	["done", /\b(?:done|shipped|merged|fixed|released|complete|completed|closed|never|dropped|cancell?ed|wontfix)\b|\bwon't do\b/],
+	["progress", /\bin[ -]progress\b|\b(?:active|ongoing|started|wip)\b/],
+	["waiting", /\b(?:waiting|waits|awaiting|needs)\b/],
+	["blocked", /\bblocked\b/],
+	["later", /\b(?:later|deferred|postponed|someday)\b/]
+];
+/**
+* This function gives the class of a free-text status: done, progress, waiting, blocked, later or
+* open. The first keyword of the text decides. A text without a keyword ("next", "open") is open.
+*/
+function statusClassOf(text) {
+	const lower = String(text ?? "").toLowerCase();
+	let best = {
+		index: 1e400,
+		value: "open"
+	};
+	for (const [value, pattern] of STATUS_KEYWORDS) {
+		const match = pattern.exec(lower);
+		if (match && match.index < best.index) best = {
+			index: match.index,
+			value
+		};
+	}
+	return best.value;
+}
+/** This function gives the cells of a table row. A "|" in a code span or after "\" is text. */
+function splitRow(line) {
+	const cells = [];
+	let cell = "";
+	let code = false;
+	const text = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+	for (let index = 0; index < text.length; index++) {
+		const char = text[index];
+		if (char === "\\" && text[index + 1] === "|") {
+			cell += "|";
+			index++;
+		} else if (char === "`") {
+			code = !code;
+			cell += char;
+		} else if (char === "|" && !code) {
+			cells.push(cell.trim());
+			cell = "";
+		} else cell += char;
+	}
+	cells.push(cell.trim());
+	return cells;
+}
+/** A whitespace character, as `\s` of a regular expression and `String.prototype.trim` read it. */
+const SPACE = /\s/;
+/** A character that `.` of a regular expression does not match. */
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/** The first whitespace character at or after `lastIndex`. */
+const NEXT_SPACE = /\s/g;
+/**
+* This function replaces each Markdown link `[label](target)` of a text with the result of
+* `replace`. The label ends at the first `]`, and the target ends at the first `)`. In `strict`
+* mode, the label and the target are not empty, and the target has no whitespace.
+*
+* @remarks The function reads the text one time. A regular expression for these links can
+* backtrack (CodeQL `js/polynomial-redos`). For a long text with many `[` characters, its time
+* grows with the square of the length.
+*/
+function replaceLinks(text, strict, replace) {
+	let result = "";
+	let copied = 0;
+	let close = -1;
+	let end = -1;
+	let space = -1;
+	for (let open = text.indexOf("["); open !== -1; open = text.indexOf("[", open + 1)) {
+		if (close <= open) close = text.indexOf("]", open + 1);
+		if (close === -1) break;
+		if (text[close + 1] !== "(" || strict && close === open + 1) continue;
+		const start = close + 2;
+		if (end < start) end = text.indexOf(")", start);
+		if (end === -1) break;
+		if (strict) {
+			if (space !== 1e400 && space < start) {
+				NEXT_SPACE.lastIndex = start;
+				space = NEXT_SPACE.exec(text)?.index ?? 1e400;
+			}
+			if (end === start || space < end) continue;
+		}
+		result += text.slice(copied, open) + replace(text.slice(open + 1, close), text.slice(start, end));
+		copied = end + 1;
+		open = end;
+	}
+	return result + text.slice(copied);
+}
+/**
+* This function gives the text of an ATX heading without its closing sequence: the whitespace,
+* then the `#` characters, then the whitespace at the end. It gives null when the rest has a line
+* terminator, as the regular expression `(.*?)\s*#*\s*$` does.
+*/
+function closeHeading(text) {
+	let end = text.length;
+	while (end > 0 && SPACE.test(text[end - 1] ?? "")) end--;
+	while (end > 0 && text[end - 1] === "#") end--;
+	while (end > 0 && SPACE.test(text[end - 1] ?? "")) end--;
+	const rest = text.slice(0, end);
+	return LINE_TERMINATOR.test(rest) ? null : rest;
+}
+/** The start of an ATX heading. The text after the whitespace goes to `closeHeading`. */
+const HEADING = /^(#{1,6})\s+(\S[\s\S]*)?$/;
+/** This function gives the level and the text of an ATX heading line, or null for another line. */
+function headingOf(line) {
+	const match = HEADING.exec(line);
+	const text = match ? closeHeading(match[2] ?? "") : null;
+	return match && text !== null ? {
+		level: match[1]?.length ?? 0,
+		text
+	} : null;
+}
+/** This function gives the plain text of inline Markdown: no code marks, no emphasis, the text of each link. */
+function plainText(markdown) {
+	return replaceLinks(String(markdown ?? ""), false, (label) => label).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim();
+}
+/** A cell with no value: empty, or a dash. */
+function isEmpty(cell) {
+	return cell === void 0 || /^(?:[-–—]|n\/a)?$/i.test(cell.trim());
+}
+/**
+* This function gives the tables of a Markdown file. Each table has its header names in lowercase
+* plain text, the nearest heading above it, the line of its header and its rows. Fenced code is not read.
+*/
+function markdownTables(markdown) {
+	const lines = String(markdown).split(/\r?\n/);
+	const tables = [];
+	let section = "";
+	let fence = null;
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index] ?? "";
+		const fenceMark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fenceMark !== void 0) {
+			if (fence === null) fence = fenceMark[0] ?? null;
+			else if (fenceMark[0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const heading = headingOf(line);
+		if (heading) {
+			section = plainText(heading.text);
+			continue;
+		}
+		if (!line.trim().startsWith("|")) continue;
+		const separator = lines[index + 1] ?? "";
+		if (!/^\s*(?:\|\s*)?:?-{3,}/.test(separator)) continue;
+		const header = splitRow(line).map((name) => plainText(name).toLowerCase());
+		const rows = [];
+		let next = index + 2;
+		for (; next < lines.length && (lines[next] ?? "").trim().startsWith("|"); next++) rows.push({
+			line: next + 1,
+			cells: splitRow(lines[next] ?? "")
+		});
+		tables.push({
+			section,
+			line: index + 1,
+			header,
+			rows
+		});
+		index = next - 1;
+	}
+	return tables;
+}
+/** The columns whose cells hold the links of an item. */
+const LINK_COLUMNS = [
+	"where",
+	"commit",
+	"commits",
+	"link",
+	"links",
+	"pr",
+	"prs"
+];
+/** Words before a reference that do not name a repository. */
+const NOT_REPOSITORIES = new Set("a an and also at by commit commits done fixed for from in into issue issues merged of on or plus pr prs run see the then to via with".split(" "));
+/** The URL of a link target of the roadmap file: an absolute URL stays, and a relative one goes to GitHub. */
+function linkUrl(target, { file = "", repository = "", ref = "HEAD" }) {
+	if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return target;
+	if (!repository) return null;
+	const [path = "", anchor = ""] = target.split("#", 2);
+	const resolved = path === "" ? file : posix.normalize(posix.join(posix.dirname(file), path));
+	if (resolved.startsWith("..")) return null;
+	return `https://github.com/${repository}/blob/${ref}/${resolved}${anchor ? `#${anchor}` : ""}`;
+}
+/**
+* This function gives the word right before the whitespace that ends `text.slice(0, end)`, as the
+* regular expression `([A-Za-z][\w.-]*)\s+$` does. The word starts with a letter. The function
+* reads only the characters of the word and of the whitespace.
+*/
+function wordBefore(text, end) {
+	let stop = end;
+	while (stop > 0 && SPACE.test(text[stop - 1] ?? "")) stop--;
+	if (stop === end) return void 0;
+	let start = stop;
+	while (start > 0 && /[\w.-]/.test(text[start - 1] ?? "")) start--;
+	while (start < stop && !/[A-Za-z]/.test(text[start] ?? "")) start++;
+	return start < stop ? text.slice(start, stop) : void 0;
+}
+/**
+* This function gives the links of a cell: each Markdown link, then each bare reference in the rest
+* of the text. A reference is a pull request ("PR #12", "#12") or a commit hash in a code span.
+*
+* @remarks A repository name right before a reference ("systems PR #16") applies to it and to the
+* next references of the cell. Without a name, a reference belongs to `repository`.
+*/
+function linksOf(cell, options = {}) {
+	const { repository = "" } = options;
+	const links = [];
+	const seen = /* @__PURE__ */ new Set();
+	const add = (label, url) => {
+		if (!url || seen.has(url)) return;
+		seen.add(url);
+		links.push({
+			label,
+			url
+		});
+	};
+	const rest = replaceLinks(String(cell ?? ""), true, (label, target) => {
+		add(plainText(label), linkUrl(target, options));
+		return " ";
+	});
+	if (!repository) return links;
+	const [owner, defaultRepo] = repository.split("/");
+	let current = defaultRepo;
+	let pulls = false;
+	const reference = /\bPRs?\s*#(\d+)|(?<![\w/&])#(\d+)\b|`([0-9a-f]{7,40})`/g;
+	for (let match = reference.exec(rest); match; match = reference.exec(rest)) {
+		const word = wordBefore(rest, match.index);
+		if (word && !NOT_REPOSITORIES.has(word.toLowerCase())) current = word;
+		const prefix = current === defaultRepo ? "" : `${current} `;
+		if (match[1] !== void 0) pulls = true;
+		const number = match[1] ?? match[2];
+		if (number !== void 0) add(`${prefix}#${number}`, `https://github.com/${owner}/${current}/${pulls ? "pull" : "issues"}/${number}`);
+		else if (match[3] !== void 0) add(`${prefix}${match[3].slice(0, 7)}`, `https://github.com/${owner}/${current}/commit/${match[3]}`);
+	}
+	return links;
+}
+/**
+* The heading of an item: "### `id`: Title". A dash can take the place of the colon. The title goes
+* to `closeHeading`.
+*/
+const ITEM_HEADING = /^###\s+`([^`]+)`\s*[:–—-]\s*(\S[\s\S]*)?$/;
+/** The other heading of an item: "### S1 · Title". The ID is one word before the middle dot. */
+const ITEM_HEADING_DOT = /^###\s+([A-Za-z0-9][\w.-]*)\s+·\s+(\S[\s\S]*)?$/;
+/** This function gives the ID and the title of an item heading, or null for another line. */
+function itemHeadingOf(line) {
+	for (const pattern of [ITEM_HEADING, ITEM_HEADING_DOT]) {
+		const match = pattern.exec(line);
+		const title = match ? closeHeading(match[2] ?? "") : null;
+		if (match && title !== null) return {
+			id: match[1] ?? "",
+			title
+		};
+	}
+	return null;
+}
+/**
+* A field of an item heading: "- Area: Docs", "- **Area:** Docs" or "- **Area**: Docs". The label
+* matches without case.
+*/
+const ITEM_FIELD = /^\s*[-*]\s+(\*\*|__)?([A-Za-z][A-Za-z ]*?)(?::\1|\1:)\s*(\S.*)?$/;
+/** The fields of an item heading that give the optional fields of an item. */
+const ITEM_FIELDS = {
+	area: "area",
+	owner: "owner",
+	"waits for": "needs",
+	needs: "needs",
+	"depends on": "needs"
+};
+/**
+* This function gives the items of the second form of a roadmap: each heading "### `id`: Title" or
+* "### id · Title". The list item "Status:" gives the status. Without it, the "##" heading above
+* the item gives the status, for example "Waiting on Mark", "Later" or "Shipped". A heading without
+* a status is not an item.
+*
+* The list items "Area:", "Owner:" and "Waits for:" give the optional fields. The list item
+* "Links:" and the other list items give the links. Fenced code is not read.
+*/
+function headingItems(markdown, options) {
+	const lines = String(markdown).split(/\r?\n/);
+	const items = [];
+	let section = "";
+	let current;
+	let fence = null;
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index] ?? "";
+		const fenceMark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fenceMark !== void 0) {
+			if (fence === null) fence = fenceMark[0] ?? null;
+			else if (fenceMark[0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const heading = headingOf(line);
+		if (heading) {
+			const { level } = heading;
+			if (level > 3) continue;
+			current = void 0;
+			if (level === 2) section = plainText(heading.text);
+			if (level === 1) section = "";
+			if (level !== 3) continue;
+			const item = itemHeadingOf(line);
+			const id = plainText(item?.id);
+			if (!item || isEmpty(id)) continue;
+			current = {
+				id,
+				title: item.title,
+				status: section,
+				statusClass: statusClassOf(section),
+				section,
+				line: index + 1,
+				links: []
+			};
+			items.push(current);
+			continue;
+		}
+		if (!current) continue;
+		const field = ITEM_FIELD.exec(line);
+		const label = (field?.[2] ?? "").trim().toLowerCase();
+		const value = (field?.[3] ?? "").trim();
+		const key = field ? ITEM_FIELDS[label] : void 0;
+		if (field && label === "status") {
+			if (!isEmpty(value)) {
+				current.status = value;
+				current.statusClass = statusClassOf(plainText(value));
+			}
+		} else if (field && key !== void 0) {
+			if (!isEmpty(value)) current[key] = value;
+		} else if (/^\s*[-*]\s+/.test(line)) {
+			const seen = new Set(current.links.map((link) => link.url));
+			for (const link of linksOf(line, options)) if (!seen.has(link.url)) current.links.push(link);
+		}
+	}
+	return items.filter((item) => item.status !== "");
+}
+/**
+* This function gives the items of a roadmap file in the order of the file. It reads two forms:
+*
+* - Each row of each table with an `ID` column and a `Status` column. The header names match without
+*   case. The title comes from `Item`, else from `Title`. `Owner`, `Area` and `Needs` are optional.
+*   `Where`, `Commit` and `Links` give the links.
+* - Each heading "### `id`: Title" or "### id · Title". The list item "Status:", else the "##"
+*   heading above it, gives the status. The list items "Area:", "Owner:" and "Waits for:" give the
+*   optional fields, and "Links:" and the other list items give the links.
+*
+* @throws RoadmapParseError when the cells of a row do not match the header
+*/
+function roadmapItems(markdown, options = {}) {
+	const { file = "ROADMAP.md" } = options;
+	const items = [];
+	for (const table of markdownTables(markdown)) {
+		const column = (...names) => names.map((name) => table.header.indexOf(name)).find((index) => index >= 0) ?? -1;
+		const id = column("id");
+		const status = column("status");
+		if (id < 0 || status < 0) continue;
+		const title = column("item", "title");
+		const owner = column("owner");
+		const area = column("area");
+		const needs = column("needs");
+		const linkColumns = LINK_COLUMNS.map((name) => table.header.indexOf(name)).filter((index) => index >= 0);
+		for (const row of table.rows) {
+			if (row.cells.length !== table.header.length) throw new RoadmapParseError(`${file}:${row.line}: the row has ${row.cells.length} cells, and the header has ${table.header.length}`);
+			const idText = plainText(row.cells[id]);
+			if (isEmpty(idText)) continue;
+			const statusText = row.cells[status] ?? "";
+			const item = {
+				id: idText,
+				title: title >= 0 ? row.cells[title] ?? "" : "",
+				status: statusText,
+				statusClass: statusClassOf(plainText(statusText)),
+				section: table.section,
+				line: row.line,
+				links: linkColumns.flatMap((index) => linksOf(row.cells[index], {
+					...options,
+					file
+				}))
+			};
+			const optional = (index) => index >= 0 && !isEmpty(row.cells[index]) ? row.cells[index] : void 0;
+			const ownerText = optional(owner);
+			const areaText = optional(area);
+			const needsText = optional(needs);
+			if (ownerText !== void 0) item.owner = ownerText;
+			if (areaText !== void 0) item.area = areaText;
+			if (needsText !== void 0) item.needs = needsText;
+			items.push(item);
+		}
+	}
+	const headings = headingItems(markdown, {
+		...options,
+		file
+	});
+	return headings.length === 0 ? items : [...items, ...headings].sort((a, b) => a.line - b.line);
+}
+/**
+* This function gives the items of a roadmap file, as the Status page reads them. It fails when the file has no item.
+*
+* @throws RoadmapParseError when the cells of a row do not match the header
+* @throws RoadmapParseError when the roadmap has no item: no table with an ID and a Status column, and no item heading
+*/
+function parseRoadmap(markdown, options = {}) {
+	const { file = "ROADMAP.md" } = options;
+	const items = roadmapItems(markdown, options);
+	if (items.length === 0) throw new RoadmapParseError(`${file}: no table with an ID column and a Status column, and no heading "### \`id\`: Title"`);
+	return items;
+}
+/** This function puts the roadmap items and the GitHub part into the shape of `status.json`. */
+function buildStatusBoard(input) {
+	const { items, github, roadmap, repository, commit = null, generatedAt = (/* @__PURE__ */ new Date()).toISOString() } = input;
+	return {
+		generatedAt,
+		commit,
+		source: {
+			roadmap,
+			github: repository
+		},
+		items,
+		pullRequests: github.available ? github.pullRequests : [],
+		issues: github.available ? github.issues : [],
+		github: github.available ? {
+			available: true,
+			totals: github.totals
+		} : {
+			available: false,
+			reason: github.reason
+		}
+	};
+}
+/**
+* This function reads the board of a repository on disk: the roadmap file, and the open work on GitHub.
+*
+* @throws RoadmapParseError when the roadmap has an incorrect row, or no item: no table with an ID
+* and a Status column, and no item heading
+*/
+async function readStatusBoard(options) {
+	const { repoDir, roadmap = null, owner, repo, token, commit = null } = options;
+	const repository = `${owner}/${repo}`;
+	let items = [];
+	if (roadmap) items = parseRoadmap(readFileSync(join(repoDir, ...roadmap.split("/")), "utf8"), {
+		file: roadmap,
+		repository,
+		ref: commit ?? "HEAD"
+	});
+	const github = await githubOpenWork({
+		owner,
+		repo,
+		token,
+		...options.fetch ? { fetch: options.fetch } : {}
+	});
+	return buildStatusBoard({
+		items,
+		github,
+		roadmap: roadmap || null,
+		repository,
+		commit,
+		...options.generatedAt ? { generatedAt: options.generatedAt } : {}
+	});
+}
+
+/**
+* The dates of the pages. The pages show each date in UTC, so the build and the browser agree.
+*/
+/** The milliseconds of one day. */
+const DAY_MS$2 = 864e5;
+const MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec"
+];
+/** This function gives the start of the UTC day of a time. */
+function utcDay(time) {
+	return Math.floor(time / DAY_MS$2) * DAY_MS$2;
+}
+/** This function gives "Oct 18": the UTC day of a time or of an ISO date. */
+function shortDate(date) {
+	const day = new Date(date);
+	return `${MONTHS[day.getUTCMonth()]} ${day.getUTCDate()}`;
+}
+/** This function gives "Oct 18, 2026, 19:34 UTC", or "an unknown time" for a date that is not valid. */
+function longDate(date) {
+	const day = new Date(date);
+	if (Number.isNaN(day.getTime())) return "an unknown time";
+	const time = `${String(day.getUTCHours()).padStart(2, "0")}:${String(day.getUTCMinutes()).padStart(2, "0")}`;
+	return `${shortDate(date)}, ${day.getUTCFullYear()}, ${time} UTC`;
+}
+/** This function gives "Oct 13–15", or "Sep 30–Oct 2" over the end of a month. */
+function dayRange(start, end) {
+	if (utcDay(start) === utcDay(end)) return shortDate(start);
+	const first = new Date(start);
+	const last = new Date(end);
+	return first.getUTCMonth() === last.getUTCMonth() ? `${shortDate(start)}–${last.getUTCDate()}` : `${shortDate(start)}–${shortDate(end)}`;
+}
+
+/**
+* The icon of a site page.
+*
+* A page with no icon link makes the browser ask for `/favicon.ico`. A project site on GitHub Pages has no such file.
+* Thus the console of each page shows a 404 error, and a check of the page errors counts it.
+*/
+/**
+* The `href` of the default icon: a data URL of `SITE_ICON_SVG`. The icon needs no file and no request.
+*
+* The value is a literal, not a request of `encodeURIComponent` when the module loads. A bundle that does not use the icon
+* then drops it. conventions bundles this package. A request here changes the build of conventions, and then it needs a release.
+* A test checks that the literal is the data URL of `SITE_ICON_SVG`.
+*/
+const SITE_ICON_HREF = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%232346c4%22%2F%3E%3Cpath%20d%3D%22M10%207h8l5%205v13H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M18%207v5h5z%22%20fill%3D%22%23e7ecfd%22%2F%3E%3C%2Fsvg%3E";
+/** This function gives the `link` element of an icon, for the `head` of a page. The default is the icon of `SITE_ICON_HREF`. */
+function iconLink(href = SITE_ICON_HREF) {
+	return `<link rel="icon" href="${escapeHtml(href)}">`;
+}
+
+/**
+* The page shell and the CSS of the standalone pages. The CSS uses variables (`--sp-bg`, `--sp-fg`,
+* `--sp-accent` and the others), so a site can change the colors and the fonts with `extraCss`.
+*/
+const DARK = `color-scheme:dark;--sp-bg:#0e1220;--sp-surface:#151a2b;--sp-sunken:#1c2236;--sp-fg:#e6e9f3;--sp-fg-2:#b3bad0;
+--sp-muted:#949cb3;--sp-rule:#2b3350;--sp-rule-strong:#46507a;--sp-accent:#93abff;--sp-accent-strong:#bccbff;--sp-accent-wash:#1f2a4f;
+--sp-good-ink:#4cc94c;--sp-warn-ink:#fab219;--sp-bad-ink:#ff8a8a;--sp-grid:#232a40;--sp-axis:#5d6683;`;
+/** The default CSS of the pages: the variables, the light and dark themes, and the parts of both pages. */
+const BASE_CSS = `
+:root{color-scheme:light;--sp-bg:#f5f6f9;--sp-surface:#ffffff;--sp-sunken:#eef1f6;--sp-fg:#151c2e;--sp-fg-2:#454f67;
+--sp-muted:#5f6880;--sp-rule:#d6dbe5;--sp-rule-strong:#aeb6c7;--sp-accent:#2346c4;--sp-accent-strong:#172f8f;--sp-accent-wash:#e7ecfd;
+--sp-good:#0ca30c;--sp-good-ink:#006300;--sp-warn:#fab219;--sp-warn-ink:#7a5200;--sp-bad:#d03b3b;--sp-bad-ink:#a3262a;
+--sp-neutral:#8a91a3;--sp-grid:#e6e9f0;--sp-axis:#9aa1b3;
+--sp-font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--sp-mono:ui-monospace,"Cascadia Mono","SFMono-Regular",Menlo,Consolas,monospace;--sp-radius:6px;--sp-width:64rem}
+:root[data-theme="dark"]{${DARK}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--sp-bg);color:var(--sp-fg);font-family:var(--sp-font);font-size:1rem;line-height:1.55}
+a{color:var(--sp-accent);text-underline-offset:2px}
+a:hover{color:var(--sp-accent-strong)}
+:focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
+code{font-family:var(--sp-mono);font-size:.9em;background:var(--sp-sunken);border-radius:3px;padding:0 .25em;overflow-wrap:anywhere}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:2rem;line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .75rem}
+h2{font-size:1.35rem;line-height:1.3;letter-spacing:-.01em;margin:0 0 .5rem}
+h3{font-size:1.1rem;line-height:1.3}
+p{margin:0 0 .75rem}
+button{font:inherit;color:inherit}
+.sp-skip{position:absolute;left:-9999px;top:0}
+.sp-skip:focus{left:16px;top:8px;z-index:10;background:var(--sp-surface);padding:.25rem .5rem}
+.sp-header{background:var(--sp-surface);border-bottom:1px solid var(--sp-rule)}
+.sp-header nav{max-width:var(--sp-width);margin:0 auto;padding:.6rem 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem 1.25rem}
+.sp-home{margin-right:auto;font-weight:700;color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
+.sp-header a[aria-current="page"]{color:var(--sp-fg);font-weight:600;text-decoration:none}
+.sp-main{max-width:var(--sp-width);margin:0 auto;padding:16px;min-width:0;overflow-wrap:break-word}
+.sp-footer{width:calc(100% - 32px);max-width:calc(var(--sp-width) - 32px);margin:2rem auto 0;padding:16px 0;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
+.sp-lead{font-size:1.2rem;max-width:60ch;text-wrap:pretty}
+.sp-main>p,.sp-section>p{max-width:75ch}
+.sp-small{font-size:.875rem}
+.sp-muted{color:var(--sp-muted)}
+.sp-panel{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:16px;min-width:0}
+.sp-pill{display:inline-block;border:1px solid var(--sp-rule-strong);border-radius:999px;padding:0 .5rem;font-size:.8125rem;line-height:1.5;color:var(--sp-fg-2);white-space:nowrap}
+.sp-pill.sp-accent{border-color:var(--sp-accent);background:var(--sp-accent-wash);color:var(--sp-accent-strong)}
+.sp-pill.sp-good{border-color:var(--sp-good);color:var(--sp-good-ink)}
+.sp-pill.sp-strong{border-color:var(--sp-accent-strong);background:var(--sp-accent-strong);color:var(--sp-surface);font-weight:700}
+.sp-chip{display:inline-flex;align-items:center;gap:.3rem;background:var(--sp-surface);border:1px solid var(--sp-rule-strong);border-radius:999px;padding:.1rem .7rem;font-size:.875rem;color:var(--sp-fg-2);cursor:pointer}
+.sp-chip:hover{border-color:var(--sp-accent)}
+.sp-chip[aria-pressed="true"]{background:var(--sp-accent-wash);border-color:var(--sp-tone,var(--sp-accent));box-shadow:inset 0 0 0 1px var(--sp-tone,var(--sp-accent));color:var(--sp-fg)}
+.sp-count{font-family:var(--sp-mono);font-size:.8125rem;color:var(--sp-muted)}
+.sp-ghost{background:none;border:0;padding:.15rem 0;color:var(--sp-accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:.875rem}
+.sp-callout{background:var(--sp-sunken);border-left:3px solid var(--sp-rule-strong);border-radius:var(--sp-radius);padding:.6rem .8rem}
+.sp-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sp-section{margin-top:2rem}
+
+/* The releases page */
+.sp-legend{display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin:0 0 .5rem;padding:0;list-style:none;color:var(--sp-fg-2);font-size:.875rem}
+.sp-legend li{display:inline-flex;align-items:center;gap:.25rem}
+.sp-legend svg{flex:none;overflow:visible}
+.sp-timeline-box{overflow-x:auto;overflow-y:hidden;max-width:100%;overscroll-behavior-x:contain}
+.sp-timeline-box svg{display:block;overflow:visible;max-width:none}
+.sp-timeline-wide{display:none}
+@media (min-width:1000px){.sp-timeline-narrow{display:none}.sp-timeline-wide{display:block}}
+.sp-gap{fill:var(--sp-sunken)}
+.sp-grid{stroke:var(--sp-grid);stroke-width:1}
+.sp-axis{stroke:var(--sp-axis);stroke-width:1}
+.sp-day{fill:var(--sp-fg-2);font-family:var(--sp-font);font-size:12px;font-weight:600}
+.sp-day-count{fill:var(--sp-muted);font-family:var(--sp-font);font-size:11px}
+.sp-mark{cursor:pointer;outline:none}
+.sp-hit{fill:transparent}
+.sp-dot{fill:var(--sp-accent);stroke:var(--sp-surface);stroke-width:1.5}
+.sp-ring{fill:var(--sp-surface);stroke:var(--sp-accent);stroke-width:2}
+.sp-kind-first .sp-dot{fill:var(--sp-good)}
+.sp-kind-major .sp-dot{fill:var(--sp-accent-strong)}
+.sp-halo{fill:none;stroke:var(--sp-accent);stroke-width:2;pointer-events:none;display:none}
+.sp-mark.sp-selected .sp-halo{display:inline}
+.sp-label{fill:var(--sp-fg-2);font-family:var(--sp-mono);font-size:12px;paint-order:stroke;stroke:var(--sp-surface);stroke-width:3px;stroke-linejoin:round}
+.sp-mark:hover .sp-label,.sp-mark.sp-selected .sp-label{fill:var(--sp-accent-strong)}
+.sp-mark.sp-selected .sp-label{font-weight:700}
+.sp-mark:focus-visible .sp-hit{stroke:var(--sp-accent);stroke-width:2}
+.sp-release{margin:.75rem 0 1rem}
+.sp-release-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin-bottom:.5rem}
+.sp-release-head h2{margin:0;font-family:var(--sp-mono);font-size:1.5rem}
+.sp-release-links{display:inline-flex;flex-wrap:wrap;gap:.25rem .75rem;margin-left:auto}
+.sp-changes{list-style:none;margin:.5rem 0 0;padding:0}
+.sp-change{padding:.5rem 0;border-top:1px solid var(--sp-rule);min-width:0}
+.sp-change p{margin:0 0 .25rem;overflow-wrap:anywhere}
+.sp-change-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem}
+.sp-commit code{font-size:.8125rem}
+.sp-chips{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.25rem}
+.sp-chips .sp-ghost{font-size:.8125rem}
+@media (max-width:560px){.sp-release-links{margin-left:0;width:100%}}
+
+/* The status page: each class has a tone, and the page always shows the tone with an icon and a label */
+.sp-c-waiting{--sp-tone:var(--sp-warn);--sp-ink:var(--sp-warn-ink)}
+.sp-c-blocked{--sp-tone:var(--sp-bad);--sp-ink:var(--sp-bad-ink)}
+.sp-c-progress{--sp-tone:var(--sp-accent);--sp-ink:var(--sp-accent-strong)}
+.sp-c-open{--sp-tone:var(--sp-neutral);--sp-ink:var(--sp-fg-2)}
+.sp-c-later{--sp-tone:var(--sp-rule-strong);--sp-ink:var(--sp-muted)}
+.sp-c-done{--sp-tone:var(--sp-good);--sp-ink:var(--sp-good-ink)}
+.sp-meter{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--sp-rule);margin-top:.75rem}
+.sp-meter span{display:block;min-width:4px;background:var(--sp-tone)}
+.sp-meter-legend{display:flex;flex-wrap:wrap;gap:.25rem 1rem;list-style:none;margin:.5rem 0 1rem;padding:0;color:var(--sp-fg-2);font-size:.875rem}
+.sp-meter-legend li{display:inline-flex;align-items:center;gap:.25rem}
+.sp-meter-legend strong{font-family:var(--sp-mono);color:var(--sp-ink)}
+.sp-swatch{display:inline-block;width:12px;height:10px;border-radius:2px;background:var(--sp-tone)}
+.sp-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-bottom:.5rem}
+.sp-filters>span{display:inline-flex;flex-wrap:wrap;gap:.25rem}
+.sp-group{margin-top:1.5rem}
+.sp-group h3{display:flex;align-items:center;gap:.5rem;margin:0;padding-bottom:.25rem;color:var(--sp-ink);border-bottom:2px solid var(--sp-tone)}
+.sp-group-count{font-family:var(--sp-mono);font-size:.875rem;font-weight:600;color:var(--sp-fg-2);background:var(--sp-sunken);border-radius:999px;padding:0 .5rem}
+.sp-table-box{max-width:100%;overflow-x:auto}
+table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.sp-table th,.sp-table td{text-align:left;vertical-align:top;padding:.5rem;border-bottom:1px solid var(--sp-rule)}
+.sp-table thead th{font-size:.8125rem;font-weight:600;color:var(--sp-muted)}
+.sp-table th[scope="row"]{font-family:var(--sp-mono);font-weight:600;white-space:nowrap;border-left:3px solid var(--sp-tone)}
+/* Each group of items has a table of its own. Fixed widths put the columns of all the groups on the same lines */
+@media (min-width:761px){
+.sp-group .sp-table{table-layout:fixed}
+.sp-group .sp-table thead th:first-child{width:8rem}
+.sp-group .sp-table thead th:nth-child(n+3){width:21%}
+.sp-group .sp-table thead th:nth-child(3):last-child{width:36%}
+.sp-group .sp-table th[scope="row"]{white-space:normal;overflow-wrap:anywhere}
+}
+.sp-item{min-width:16rem;overflow-wrap:anywhere}
+.sp-item-meta{display:block;margin-top:2px}
+.sp-status{color:var(--sp-ink);overflow-wrap:anywhere}
+.sp-links{display:inline-flex;flex-wrap:wrap;gap:2px .5rem;overflow-wrap:anywhere}
+.sp-done{margin-top:1rem}
+.sp-done>summary{cursor:pointer;color:var(--sp-good-ink)}
+@media (max-width:760px){
+.sp-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sp-table,.sp-table tbody,.sp-table tr,.sp-table th,.sp-table td{display:block;width:100%}
+.sp-table tr{border:1px solid var(--sp-rule);border-left:4px solid var(--sp-tone);border-radius:var(--sp-radius);padding:.5rem .75rem;margin-top:.5rem;background:var(--sp-surface)}
+.sp-table th,.sp-table td{border:0;padding:2px 0}
+.sp-table th[scope="row"]{border-left:0}
+.sp-table td{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:baseline;gap:.5rem}
+.sp-table td::before{content:attr(data-label);font-size:.75rem;color:var(--sp-muted)}
+.sp-table td.sp-item{display:block;min-width:0}
+.sp-table td.sp-item::before{content:none}
+}
+.sp-cards{list-style:none;margin:.75rem 0 0;padding:0;display:flex;flex-direction:column;gap:.5rem}
+.sp-card{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:.5rem .75rem;min-width:0}
+.sp-card-title{display:block;font-weight:600;overflow-wrap:anywhere}
+.sp-number{font-family:var(--sp-mono);font-weight:400;color:var(--sp-muted)}
+.sp-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin-top:.25rem;color:var(--sp-fg-2);font-size:.875rem}
+.sp-branch{font-size:.8125rem;min-width:0}
+.sp-check{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap}
+.sp-dot-state{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--sp-neutral)}
+.sp-check-success .sp-dot-state{background:var(--sp-good)}
+.sp-check-failure .sp-dot-state{background:var(--sp-bad)}
+.sp-check-pending .sp-dot-state{background:var(--sp-warn)}
+.sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
+.sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
+/* A finger needs a larger target than a pointer */
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+`;
+const NO_SCRIPT_CSS = `.sp-release[hidden],.sp-extra[hidden]{display:block!important}li.sp-extra[hidden]{display:list-item!important}
+.sp-chips>.sp-extra[hidden]{display:inline-block!important}[data-sp-js]{display:none!important}`;
+/** This function gives the name of the repository: "client" for "mark1russell7/client". */
+function repositoryName(repository) {
+	return repository.split("/").pop() || repository;
+}
+/** This function makes the complete HTML document of a page. */
+function pageShell(parts, options) {
+	const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
+	const name = options.siteName || repositoryName(options.repository);
+	const nav = (page, label) => `<a href="${escapeHtml(`${base}${page}/`)}"${parts.current === page ? " aria-current=\"page\"" : ""}>${label}</a>`;
+	const commit = options.commit ? ` from ${link(`https://github.com/${options.repository}/commit/${options.commit}`, `<code>${escapeHtml(options.commit.slice(0, 7))}</code>`)}` : "";
+	const data = `${base}data/${parts.current}.json`;
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${escapeHtml(`${parts.title} · ${name}`)}</title>
+<meta name="description" content="${escapeHtml(parts.description)}">
+${iconLink(options.icon)}
+<style>${BASE_CSS}${options.extraCss ? `\n${options.extraCss}` : ""}</style>
+<noscript><style>${NO_SCRIPT_CSS}</style></noscript>
+</head>
+<body>
+<a class="sp-skip" href="#main">Skip to the content</a>
+<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeHtml(base)}">${escapeHtml(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
+<main id="main" class="sp-main">
+${parts.main}
+</main>
+<footer class="sp-footer"><p>The build made this page at ${escapeHtml(longDate(options.generatedAt))}${commit}. The data is in <a href="${escapeHtml(data)}"><code>${escapeHtml(`data/${parts.current}.json`)}</code></a>.</p></footer>
+<script type="module">${parts.script}<\/script>
+</body>
+</html>
+`;
+}
+
+/**
+* The layout of the release timeline: one mark for each version on a time axis.
+*
+* @remarks The axis has one band for each day with a release. A run of days without a release
+* becomes one narrow band, so the busy days get the width. In a day band, the time is linear. Marks
+* that are near each other go into lanes, so that no two labels overlap.
+*/
+/** This function counts the versions and the kinds. The first release counts as a version only. */
+function releaseSummary(releases) {
+	const times = releases.map((release) => Date.parse(release.date)).filter(Number.isFinite);
+	const count = (kind) => releases.filter((release) => release.kind === kind).length;
+	return {
+		versions: releases.length,
+		major: count("major"),
+		minor: count("minor"),
+		patch: count("patch"),
+		first: times.length > 0 ? new Date(Math.min(...times)).toISOString() : null,
+		last: times.length > 0 ? new Date(Math.max(...times)).toISOString() : null
+	};
+}
+/** This function sorts the versions from the oldest to the newest: the sequence of the marks and of the arrow keys. */
+function oldestFirst(releases) {
+	return [...releases].sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || compareVersions(a.version, b.version));
+}
+/** The top margin of the plot. */
+const PLOT_TOP = 6;
+/** The height of the axis labels under the plot. */
+const AXIS_HEIGHT = 46;
+/** The width of one character of a day label (12 px semibold), and the least space between two labels. */
+const DAY_CHAR = 7;
+const DAY_GAP = 6;
+/**
+* This function gives the bands whose day label shows. A label can be wider than its band, and then
+* it goes over the bands next to it. The function starts at the newest day, because the page shows
+* that end first. It keeps a label when the label touches no label that shows already. The label of
+* a run of days with no release shows only when it fits in its band.
+*/
+function labelledBands(bands) {
+	const shown = /* @__PURE__ */ new Set();
+	const taken = [];
+	const place = (band) => {
+		const middle = (band.x0 + band.x1) / 2;
+		const half = (band.label.length * DAY_CHAR + DAY_GAP) / 2;
+		if (taken.some(([from, to]) => middle - half < to && middle + half > from)) return;
+		taken.push([middle - half, middle + half]);
+		shown.add(band);
+	};
+	const newestFirst = [...bands].reverse();
+	for (const band of newestFirst) if (!band.empty) place(band);
+	for (const band of newestFirst) if (band.empty && band.x1 - band.x0 >= band.label.length * DAY_CHAR + DAY_GAP) place(band);
+	return shown;
+}
+/** This function gives the y of the center line of a lane. */
+function laneCenter(layout, lane) {
+	return layout.plotBottom - (lane + .5) * layout.laneHeight;
+}
+/** This function calculates the layout of the timeline at a width. */
+function timelineLayout(releases, options) {
+	const { width, padX = 30, laneHeight = 38, charWidth = 7.4, gap = 8, emptyWeight = .6 } = options;
+	const ordered = oldestFirst(releases).filter((release) => Number.isFinite(Date.parse(release.date)));
+	const first = ordered[0];
+	const last = ordered[ordered.length - 1];
+	if (!first || !last) return {
+		width,
+		height: 6 + laneHeight + 46,
+		plotTop: 6,
+		plotBottom: 6 + laneHeight,
+		laneHeight,
+		lanes: 0,
+		bands: [],
+		marks: []
+	};
+	const counts = /* @__PURE__ */ new Map();
+	for (const release of ordered) {
+		const day = utcDay(Date.parse(release.date));
+		counts.set(day, (counts.get(day) ?? 0) + 1);
+	}
+	const raw = [];
+	for (let day = utcDay(Date.parse(first.date)); day <= utcDay(Date.parse(last.date)); day += DAY_MS$2) {
+		const count = counts.get(day) ?? 0;
+		const previous = raw[raw.length - 1];
+		if (count === 0 && previous?.empty) previous.end = day + DAY_MS$2;
+		else raw.push({
+			start: day,
+			end: day + DAY_MS$2,
+			count,
+			empty: count === 0,
+			weight: count === 0 ? emptyWeight : 1
+		});
+	}
+	const unit = (width - 2 * padX) / raw.reduce((sum, band) => sum + band.weight, 0);
+	let cursor = padX;
+	const bands = raw.map((band) => {
+		const x0 = cursor;
+		cursor += band.weight * unit;
+		return {
+			start: band.start,
+			end: band.end,
+			x0,
+			x1: cursor,
+			label: dayRange(band.start, band.end - 1),
+			count: band.count,
+			empty: band.empty
+		};
+	});
+	const xOf = (time) => {
+		const band = bands.find((candidate) => time >= candidate.start && time < candidate.end) ?? bands[bands.length - 1];
+		if (!band) return padX;
+		return band.x0 + (time - band.start) / (band.end - band.start) * (band.x1 - band.x0);
+	};
+	const laneEnds = [];
+	const marks = ordered.map((release) => {
+		const time = Date.parse(release.date);
+		const x = xOf(time);
+		const half = Math.max(release.version.length * charWidth, 24) / 2;
+		let lane = laneEnds.findIndex((end) => end + gap <= x - half);
+		if (lane === -1) {
+			lane = laneEnds.length;
+			laneEnds.push(0);
+		}
+		laneEnds[lane] = x + half;
+		return {
+			release,
+			time,
+			x,
+			lane,
+			half
+		};
+	});
+	const lanes = laneEnds.length;
+	const plotBottom = 6 + lanes * laneHeight;
+	return {
+		width,
+		height: plotBottom + 46,
+		plotTop: 6,
+		plotBottom,
+		laneHeight,
+		lanes,
+		bands,
+		marks
+	};
+}
+
+/**
+* The standalone releases page: a lead line, a timeline of the versions and the changes of the
+* selected version. The build renders the HTML, and one small inline module adds the interactions.
+*/
+/** The changes and the package chips that the page shows before "Show all". */
+const FIRST_CHANGES = 8;
+const FIRST_CHIPS = 4;
+/** The y of the mark below the center line of its lane. The label is above the line. */
+const MARK_Y = 9;
+/** The widths of the two timelines: the narrow one for a phone or a tablet, the wide one for a desktop. */
+const NARROW_WIDTH = 640;
+const WIDE_WIDTH = 920;
+const KIND_INFO = {
+	first: {
+		label: "First release",
+		word: "first release",
+		pill: "sp-pill sp-good",
+		legend: "The first release"
+	},
+	major: {
+		label: "MAJOR",
+		word: "major",
+		pill: "sp-pill sp-strong",
+		legend: "MAJOR: a change that breaks the API"
+	},
+	minor: {
+		label: "MINOR",
+		word: "minor",
+		pill: "sp-pill sp-accent",
+		legend: "MINOR: new features (before 1.0.0, also a change of the API)"
+	},
+	patch: {
+		label: "PATCH",
+		word: "patch",
+		pill: "sp-pill",
+		legend: "PATCH: fixes and small additions"
+	}
+};
+/** This function gives "Oct 18, 2026" for an ISO date. */
+function dayWithYear(date) {
+	return `${shortDate(date)}, ${new Date(date).getUTCFullYear()}`;
+}
+/**
+* This function gives the lead line of the releases page, for example "23 versions from Oct 12 to
+* Oct 18, 2026. 7 MINOR releases and 15 PATCH releases came after the first release."
+*/
+function releasesLead(releases) {
+	const summary = releaseSummary(releases);
+	if (!summary.first || !summary.last) return "The repository has no release yet.";
+	const sameYear = new Date(summary.first).getUTCFullYear() === new Date(summary.last).getUTCFullYear();
+	const from = sameYear ? shortDate(summary.first) : dayWithYear(summary.first);
+	const range = shortDate(summary.first) === shortDate(summary.last) && sameYear ? `on ${dayWithYear(summary.last)}` : `from ${from} to ${dayWithYear(summary.last)}`;
+	if (summary.versions === 1) return `1 version, the first release, ${range}.`;
+	const kinds = [
+		summary.major > 0 ? countOf(summary.major, "MAJOR release") : "",
+		summary.minor > 0 ? countOf(summary.minor, "MINOR release") : "",
+		summary.patch > 0 ? countOf(summary.patch, "PATCH release") : ""
+	].filter(Boolean);
+	return `${countOf(summary.versions, "version")} ${range}. ${listOf(kinds)} came after the first release.`;
+}
+/** The shape of a mark. The first release is a diamond, a MAJOR is a large dot, a MINOR is a dot and a PATCH is a ring. */
+function markShape(kind, y) {
+	if (kind === "first") return `<rect class="sp-dot" x="-5.5" y="${y - 5.5}" width="11" height="11" transform="rotate(45 0 ${y})"/>`;
+	if (kind === "major") return `<circle class="sp-dot" cy="${y}" r="8"/>`;
+	if (kind === "minor") return `<circle class="sp-dot" cy="${y}" r="6.5"/>`;
+	return `<circle class="sp-ring" cy="${y}" r="4.5"/>`;
+}
+function legend(releases) {
+	return `<ul class="sp-legend">${[
+		"major",
+		"minor",
+		"patch",
+		"first"
+	].filter((kind) => releases.some((release) => release.kind === kind)).map((kind) => `<li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="sp-kind-${kind}">${markShape(kind, 0)}</g></svg>${escapeHtml(KIND_INFO[kind].legend)}</li>`).join("")}</ul>`;
+}
+const fixed = (value) => value.toFixed(1).replace(/\.0$/, "");
+function timelineSvg(releases, width, selected) {
+	const layout = timelineLayout(releases, { width });
+	const { plotTop, plotBottom } = layout;
+	const parts = [];
+	const labelled = labelledBands(layout.bands);
+	for (const band of layout.bands) {
+		const middle = (band.x0 + band.x1) / 2;
+		const room = band.x1 - band.x0;
+		const count = band.empty ? "no release" : countOf(band.count, "release");
+		parts.push(`<g${band.empty ? " class=\"sp-empty-band\"" : ""}>`);
+		if (band.empty) parts.push(`<rect class="sp-gap" x="${fixed(band.x0)}" y="${plotTop}" width="${fixed(room)}" height="${plotBottom - plotTop}"/>`);
+		parts.push(`<line class="sp-grid" x1="${fixed(band.x0)}" x2="${fixed(band.x0)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
+		if (labelled.has(band)) parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeHtml(band.label)}</text>`);
+		if (room >= count.length * 6 + 6) parts.push(`<text class="sp-day-count" x="${fixed(middle)}" y="${plotBottom + 38}" text-anchor="middle">${escapeHtml(count)}</text>`);
+		parts.push("</g>");
+	}
+	const lastBand = layout.bands[layout.bands.length - 1];
+	if (lastBand) parts.push(`<line class="sp-grid" x1="${fixed(lastBand.x1)}" x2="${fixed(lastBand.x1)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
+	parts.push(`<line class="sp-axis" x1="${fixed(layout.bands[0]?.x0 ?? 0)}" x2="${fixed(lastBand?.x1 ?? width)}" y1="${plotBottom}" y2="${plotBottom}"/>`);
+	const axis = `<g aria-hidden="true">${parts.join("")}</g>`;
+	const marks = layout.marks.map((mark) => {
+		const { release } = mark;
+		const on = release.version === selected;
+		const label = `${release.version}, ${KIND_INFO[release.kind].word}, ${shortDate(release.date)}, ${countOf(release.changes.length, "change")}`;
+		return `<g class="sp-mark sp-kind-${release.kind}${on ? " sp-selected" : ""}" data-sp-mark data-version="${escapeHtml(release.version)}" data-x="${fixed(mark.x)}" data-half="${fixed(mark.half)}" transform="translate(${fixed(mark.x)} ${fixed(laneCenter(layout, mark.lane))})" role="button" tabindex="${on ? 0 : -1}" aria-pressed="${on}" aria-label="${escapeHtml(label)}"><rect class="sp-hit" x="${fixed(-mark.half - 4)}" y="${fixed(-layout.laneHeight / 2 + 1)}" width="${fixed(mark.half * 2 + 8)}" height="${layout.laneHeight - 2}" rx="4"/><circle class="sp-halo" cy="${MARK_Y}" r="11"/>${markShape(release.kind, MARK_Y)}<text class="sp-label" y="-3" text-anchor="middle">${escapeHtml(release.version)}</text></g>`;
+	});
+	const name = `The release timeline, ${countOf(layout.marks.length, "version")}. The arrow keys move between the versions.`;
+	return `<svg class="sp-timeline" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="group" aria-label="${escapeHtml(name)}">${axis}${marks.join("")}</svg>`;
+}
+/** The common scope of all the package names ("@procedures/"), or "" when the names have no common scope. */
+function commonScope(releases) {
+	const names = new Set(releases.flatMap((release) => release.changes.flatMap((change) => change.packages)));
+	const scopes = new Set([...names].map((name) => /^(@[^/]+\/)/.exec(name)?.[1] ?? ""));
+	const [scope] = scopes;
+	return scopes.size === 1 && scope ? scope : "";
+}
+function toggleButton(ids, more, less, hidden = "") {
+	return `<button type="button" class="sp-ghost" data-sp-js data-sp-toggle aria-controls="${ids}" aria-expanded="false" data-more="${escapeHtml(more)}" data-less="${escapeHtml(less)}"><span data-sp-label>${escapeHtml(more)}</span>${hidden}</button>`;
+}
+function chips(packages, scope, ids) {
+	if (packages.length === 0) return "";
+	const id = `k${ids.next++}`;
+	const items = packages.map((name, index) => {
+		const short = scope && name.startsWith(scope) ? name.slice(scope.length) : name;
+		const extra = index >= FIRST_CHIPS;
+		return `<span class="sp-pill${extra ? " sp-extra" : ""}" title="${escapeHtml(name)}"${extra ? " hidden" : ""}>${escapeHtml(short)}</span>`;
+	});
+	const more = packages.length - FIRST_CHIPS;
+	const button = more > 0 ? toggleButton(id, `+${more} more`, "Fewer", "<span class=\"sp-visually-hidden\"> packages</span>") : "";
+	return `<span class="sp-chips" id="${id}">${items.join("")}${button}</span>`;
+}
+function changeItem(change, index, repository, scope, ids) {
+	const extra = index >= FIRST_CHANGES;
+	const commit = change.commit ? link(`https://github.com/${repository}/commit/${change.commit}`, `<code>${escapeHtml(change.commit)}</code>`, `class="sp-commit" title="${escapeHtml(`Commit ${change.commit} on GitHub`)}"`) : "";
+	const meta = commit || change.packages.length > 0 ? `<div class="sp-change-meta">${commit}${chips(change.packages, scope, ids)}</div>` : "";
+	return `<li class="sp-change${extra ? " sp-extra" : ""}"${extra ? " hidden" : ""}><p>${inlineMarkdown(change.text)}</p>${meta}</li>`;
+}
+function details(release, index, selected, repository, scope, ids) {
+	const info = KIND_INFO[release.kind];
+	const links = release.links.map((each) => link(each.url, escapeHtml(each.label))).join("");
+	const head = `<div class="sp-release-head"><h2 id="h${index}">${escapeHtml(release.version)}</h2><span class="${info.pill}">${escapeHtml(info.label)}</span><time class="sp-small sp-muted" datetime="${escapeHtml(release.date)}">${escapeHtml(longDate(release.date))}</time>` + (links ? `<span class="sp-release-links sp-small">${links}</span>` : "") + "</div>";
+	let body;
+	if (release.changes.length === 0) body = "<p class=\"sp-small sp-muted\">The sources have no change entry for this version.</p>";
+	else {
+		const packages = new Set(release.changes.flatMap((change) => change.packages)).size;
+		const count = packages > 0 ? `${countOf(release.changes.length, "change")} in ${countOf(packages, "package")}. The changes with the most packages come first.` : `${countOf(release.changes.length, "change")}.`;
+		const listId = `c${index}`;
+		const items = release.changes.map((change, position) => changeItem(change, position, repository, scope, ids));
+		const all = release.changes.length > FIRST_CHANGES ? toggleButton(listId, `Show all ${release.changes.length} changes`, "Show fewer changes") : "";
+		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-changes" id="${listId}">${items.join("")}</ul>${all}`;
+	}
+	return `<section class="sp-panel sp-release" id="v${escapeHtml(release.version)}" data-sp-release data-version="${escapeHtml(release.version)}" aria-labelledby="h${index}"${selected ? "" : " hidden"}>${head}${body}</section>`;
+}
+/**
+* The inline module of the releases page. It selects a version on a click, with the arrow keys,
+* Home, End, Enter and Space. It also opens the long lists and keeps the version in the URL.
+*/
+const RELEASES_SCRIPT = String.raw`
+const boxes = Array.from(document.querySelectorAll("[data-sp-timeline]"));
+const panels = new Map(Array.from(document.querySelectorAll("[data-sp-release]"), (panel) => [panel.dataset.version, panel]));
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let selected = (document.querySelector("[data-sp-release]:not([hidden])") || {}).dataset?.version;
+const markIn = (box, version) => Array.from(box.querySelectorAll("[data-sp-mark]")).find((mark) => mark.dataset.version === version);
+function reveal(box, version, smooth) {
+  const mark = markIn(box, version);
+  if (!mark || box.scrollWidth <= box.clientWidth) return;
+  const x = Number(mark.dataset.x);
+  const margin = Number(mark.dataset.half) + 16;
+  if (x - margin >= box.scrollLeft && x + margin <= box.scrollLeft + box.clientWidth) return;
+  box.scrollTo({ left: x - box.clientWidth / 2, behavior: smooth && !reduced ? "smooth" : "auto" });
+}
+function select(version, box) {
+  const panel = panels.get(version);
+  if (!panel) return;
+  selected = version;
+  for (const each of boxes) {
+    for (const mark of each.querySelectorAll("[data-sp-mark]")) {
+      const on = mark.dataset.version === version;
+      mark.classList.toggle("sp-selected", on);
+      mark.setAttribute("aria-pressed", String(on));
+      mark.setAttribute("tabindex", on ? "0" : "-1");
+    }
+  }
+  for (const [key, each] of panels) each.hidden = key !== version;
+  if (box) {
+    const mark = markIn(box, version);
+    if (mark) mark.focus({ preventScroll: true });
+    reveal(box, version, true);
+  }
+  try {
+    history.replaceState(null, "", "#" + encodeURIComponent(panel.id));
+  } catch {}
+}
+for (const box of boxes) {
+  box.addEventListener("click", (event) => {
+    const mark = event.target.closest("[data-sp-mark]");
+    if (mark) select(mark.dataset.version, box);
+  });
+  box.addEventListener("keydown", (event) => {
+    const mark = event.target.closest("[data-sp-mark]");
+    if (!mark || event.altKey || event.ctrlKey || event.metaKey) return;
+    const marks = Array.from(box.querySelectorAll("[data-sp-mark]"));
+    const position = marks.indexOf(mark);
+    const targets = { ArrowLeft: position - 1, ArrowRight: position + 1, Home: 0, End: marks.length - 1, Enter: position, " ": position };
+    if (!(event.key in targets)) return;
+    event.preventDefault();
+    const next = marks[Math.max(0, Math.min(marks.length - 1, targets[event.key]))];
+    if (next) select(next.dataset.version, box);
+  });
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-sp-toggle]");
+  const list = button && document.getElementById(button.getAttribute("aria-controls"));
+  if (!list) return;
+  const open = button.getAttribute("aria-expanded") !== "true";
+  for (const extra of list.querySelectorAll(":scope > .sp-extra")) extra.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+  const label = button.querySelector("[data-sp-label]");
+  if (label) label.textContent = open ? button.dataset.less : button.dataset.more;
+});
+// A malformed hash, for example "#100%", must not stop the module. A second link in the same tab changes only the hash,
+// so the page follows each change of the hash, not only the hash at its load.
+const followHash = () => {
+  let hashed = "";
+  try {
+    hashed = decodeURIComponent(location.hash.slice(1));
+  } catch {}
+  for (const [version, panel] of panels) if (panel.id === hashed) select(version, null);
+};
+followHash();
+window.addEventListener("hashchange", followHash);
+const revealAll = () => { for (const box of boxes) reveal(box, selected, false); };
+revealAll();
+window.addEventListener("resize", revealAll);
+`;
+/** This function renders the complete releases page from the data of `releases.json`. */
+function renderReleasesPage(releases, options) {
+	const newest = releases[0];
+	const ordered = oldestFirst(releases);
+	const scope = commonScope(releases);
+	const ids = { next: 0 };
+	const lead = `<p class="sp-lead">${escapeHtml(releasesLead(releases))}</p>`;
+	let content = "";
+	if (newest) content = `<div class="sp-panel"><p class="sp-small sp-muted">Each mark is one version, on a time axis in UTC. Select a mark to show its changes.</p>` + legend(releases) + `<div class="sp-timeline-box sp-timeline-narrow" data-sp-timeline>${timelineSvg(ordered, NARROW_WIDTH, newest.version)}</div><div class="sp-timeline-box sp-timeline-wide" data-sp-timeline>${timelineSvg(ordered, WIDE_WIDTH, newest.version)}</div></div>` + releases.map((release, index) => details(release, index, index === 0, options.repository, scope, ids)).join("");
+	return pageShell({
+		title: "Releases",
+		description: releasesLead(releases),
+		current: "releases",
+		main: `<h1>Releases</h1>${lead}${content}<p class="sp-small sp-muted">Source: the <code>CHANGELOG.md</code> files, the git tags, the GitHub releases and npm, read when the site was built.</p>`,
+		script: RELEASES_SCRIPT
+	}, options);
+}
+
+/**
+* The standalone status page: the open work of the roadmap file, the open pull requests and the
+* open issues. The build renders the HTML, and one small inline module adds the filters.
+*/
+/** The label, the icon and the meaning of each class. The page always shows a color with an icon and a label. */
+const CLASS_INFO = {
+	waiting: {
+		label: "Waiting",
+		icon: "◷",
+		meaning: "It waits for a person or a decision"
+	},
+	blocked: {
+		label: "Blocked",
+		icon: "⊘",
+		meaning: "Other work must finish first"
+	},
+	progress: {
+		label: "In progress",
+		icon: "◐",
+		meaning: "Work started"
+	},
+	open: {
+		label: "Open",
+		icon: "○",
+		meaning: "Nobody started it"
+	},
+	later: {
+		label: "Later",
+		icon: "◌",
+		meaning: "It is for later"
+	},
+	done: {
+		label: "Done",
+		icon: "✓",
+		meaning: "It is finished"
+	}
+};
+const CHECK_LABEL = {
+	success: "Checks pass",
+	failure: "Checks fail",
+	pending: "Checks run",
+	none: "No checks"
+};
+/**
+* This function gives the lead line of the status page, for example "12 open roadmap items, 9 open
+* pull requests and 0 open issues, read at Oct 19, 2026, 14:05 UTC from abc1234."
+*/
+function statusLead(data) {
+	const parts = [];
+	if (data.source.roadmap) parts.push(countOf(data.items.filter((item) => item.statusClass !== "done").length, "open roadmap item"));
+	if (data.github.available) {
+		parts.push(countOf(data.github.totals?.pullRequests ?? data.pullRequests.length, "open pull request"));
+		parts.push(countOf(data.github.totals?.issues ?? data.issues.length, "open issue"));
+	}
+	const commit = data.commit ? data.commit.slice(0, 7) : null;
+	const read = `read at ${longDate(data.generatedAt)}${commit ? ` from ${commit}` : ""}`;
+	const line = parts.length > 0 ? `${listOf(parts)}, ${read}.` : `Read at ${read.slice(8)}.`;
+	return data.github.available ? line : `${line} The build could not read GitHub.`;
+}
+/** This function gives the part of a URL for a text: "The server stack (R37)" gives "the-server-stack-r37". */
+function slugOf(text) {
+	return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "other";
+}
+/** This function gives the sections of the items, in the sequence of the file. */
+function sectionsOf(items) {
+	const sections = /* @__PURE__ */ new Map();
+	for (const item of items) {
+		const slug = slugOf(item.section);
+		const section = sections.get(slug) ?? {
+			slug,
+			label: item.section || "Other",
+			open: 0,
+			done: 0
+		};
+		if (item.statusClass === "done") section.done++;
+		else section.open++;
+		sections.set(slug, section);
+	}
+	return [...sections.values()];
+}
+/** This function gives the groups of the open items in the sequence of `OPEN_CLASSES`, without the empty groups. */
+function openGroups(items) {
+	return OPEN_CLASSES.map((statusClass) => ({
+		statusClass,
+		items: items.filter((item) => item.statusClass === statusClass)
+	})).filter((group) => group.items.length > 0);
+}
+/** This function counts the items of each class. */
+function classCounts(items) {
+	const counts = {
+		waiting: 0,
+		blocked: 0,
+		progress: 0,
+		open: 0,
+		later: 0,
+		done: 0
+	};
+	for (const item of items) counts[item.statusClass]++;
+	return counts;
+}
+function roadmapUrl(data) {
+	return `https://github.com/${data.source.github}/blob/${data.commit ?? "HEAD"}/${data.source.roadmap ?? ""}`;
+}
+function meter(items) {
+	const counts = classCounts(items);
+	const present = ["done", ...OPEN_CLASSES].filter((value) => counts[value] > 0);
+	const total = Math.max(1, items.length);
+	const summary = present.map((value) => `${counts[value]} ${CLASS_INFO[value].label.toLowerCase()}`).join(", ");
+	const parts = present.map((value) => `<span class="sp-c-${value}" style="flex-grow:${(counts[value] / total).toFixed(4)}"></span>`);
+	const legend = present.map((value) => `<li class="sp-c-${value}"><span class="sp-swatch"></span>${CLASS_INFO[value].label} <strong>${counts[value]}</strong></li>`);
+	return `<div class="sp-meter" role="img" aria-label="${escapeHtml(`${countOf(items.length, "item")} of the roadmap: ${summary}`)}">${parts.join("")}</div><ul class="sp-meter-legend" aria-hidden="true">${legend.join("")}</ul>`;
+}
+function itemTable(items, data, columns) {
+	const fileUrl = roadmapUrl(data);
+	const none = "<span class=\"sp-muted\">—</span>";
+	const rows = items.map((item) => {
+		const meta = [
+			escapeHtml(item.section),
+			item.area ? inlineMarkdown(item.area) : "",
+			item.needs ? `needs ${inlineMarkdown(item.needs)}` : ""
+		].filter(Boolean).join(" · ");
+		const links = item.links.length > 0 ? `<span class="sp-links">${item.links.map((each) => link(each.url, escapeHtml(each.label))).join("")}</span>` : none;
+		return `<tr class="sp-c-${item.statusClass}" data-section="${escapeHtml(slugOf(item.section))}"><th scope="row">${link(`${fileUrl}?plain=1#L${item.line}`, escapeHtml(item.id), `title="${escapeHtml(`The row of ${item.id} in the roadmap file`)}"`)}</th><td data-label="Item" class="sp-item"><span>${item.title ? inlineMarkdown(item.title) : "<span class=\"sp-muted\">No title</span>"}</span><span class="sp-item-meta sp-small sp-muted">${meta}</span></td>` + (columns.owner ? `<td data-label="Owner">${item.owner ? `<span>${inlineMarkdown(item.owner)}</span>` : none}</td>` : "") + `<td data-label="Status"><span class="sp-status"><span aria-hidden="true">${CLASS_INFO[item.statusClass].icon}</span> ${inlineMarkdown(item.status || CLASS_INFO[item.statusClass].label)}</span></td>` + (columns.links ? `<td data-label="Links">${links}</td>` : "") + "</tr>";
+	});
+	return `<div class="sp-table-box"><table class="sp-table">${"<thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Item</th>" + (columns.owner ? "<th scope=\"col\">Owner</th>" : "") + "<th scope=\"col\">Status</th>" + (columns.links ? "<th scope=\"col\">Links</th>" : "") + "</tr></thead>"}<tbody>${rows.join("")}</tbody></table></div>`;
+}
+function openWork(data) {
+	const items = data.items;
+	const open = items.filter((item) => item.statusClass !== "done");
+	const done = items.filter((item) => item.statusClass === "done");
+	const counts = classCounts(items);
+	const columns = {
+		owner: items.some((item) => item.owner),
+		links: items.some((item) => item.links.length > 0)
+	};
+	const file = (data.source.roadmap ?? "").split("/").pop() ?? "";
+	const classChips = OPEN_CLASSES.map((value) => `<button type="button" class="sp-chip sp-c-${value}" data-sp-class="${value}" aria-pressed="false" title="${escapeHtml(CLASS_INFO[value].meaning)}"><span aria-hidden="true">${CLASS_INFO[value].icon}</span> ${CLASS_INFO[value].label} <span class="sp-count">${counts[value]}</span></button>`);
+	const sectionChips = sectionsOf(items).filter((section) => section.open > 0).map((section) => `<button type="button" class="sp-chip" data-sp-section="${escapeHtml(section.slug)}" aria-pressed="false">${escapeHtml(section.label)} <span class="sp-count">${section.open}</span></button>`);
+	const filters = `<div class="sp-filters" role="group" aria-label="Filters of the open work" data-sp-js><span role="group" aria-label="Status of the items">${classChips.join("")}</span>` + (sectionChips.length > 1 ? `<span role="group" aria-label="Section of the roadmap">${sectionChips.join("")}</span>` : "") + `<button type="button" class="sp-ghost" data-sp-clear hidden>Clear the filters</button></div>`;
+	const label = countOf(open.length, "open item");
+	const groups = openGroups(items).map((group) => `<section class="sp-group sp-c-${group.statusClass}" data-sp-group data-class="${group.statusClass}" aria-labelledby="group-${group.statusClass}"><h3 id="group-${group.statusClass}"><span aria-hidden="true">${CLASS_INFO[group.statusClass].icon}</span> ${CLASS_INFO[group.statusClass].label} <span class="sp-group-count" data-sp-group-count>${group.items.length}</span></h3>${itemTable(group.items, data, columns)}</section>`);
+	const list = open.length === 0 ? "<p class=\"sp-callout\">The roadmap has no open item.</p>" : `<p class="sp-small sp-muted" aria-live="polite" data-sp-shown data-label="${escapeHtml(label)}">${open.length} of ${escapeHtml(label)}</p>` + groups.join("") + "<p class=\"sp-callout\" data-sp-empty hidden>No open item matches the filters.</p>";
+	const doneText = done.length === 1 ? "1 item is done." : `${done.length} items are done.`;
+	const doneList = done.length === 0 ? `<p class="sp-done sp-small"><span aria-hidden="true">✓</span> No item is done.</p>` : `<details class="sp-done sp-c-done" data-sp-done><summary><span aria-hidden="true">✓</span> ${doneText} <span data-sp-done-label>Show the done items</span></summary><section class="sp-group sp-c-done" data-sp-group data-class="done" aria-label="The done items">${itemTable(done, data, columns)}<p class="sp-callout" data-sp-done-empty hidden>No done item matches the filters.</p></section></details>`;
+	return `<section class="sp-section" aria-labelledby="open-work" data-sp-board><h2 id="open-work">Open work</h2><p class="sp-small sp-muted">Each row of a table of ${link(roadmapUrl(data), `<code>${escapeHtml(file)}</code>`)} with an ID and a status that is not done. The build reads the file, so this list follows each commit.</p>` + meter(items) + (open.length > 0 ? filters : "") + list + doneList + "</section>";
+}
+/**
+* This function renders the measures of `kpi.json`: their values, the date of the data and the engines that made it.
+* A measure with its own date shows that date in a column, so that the line above the table stays true.
+* A measure that names what it does not count shows that text under the table.
+* A measure with targets shows its next target with its unit: the first target on or after the date of its data.
+* Without such a target, the cell shows the last target with the word "(past)".
+*/
+function measures(data) {
+	const { kpi } = data;
+	if (kpi === void 0) return "";
+	const ownDates = kpi.measures.some((measure) => measure.at !== void 0);
+	const anyTargets = kpi.measures.some((measure) => measure.targets !== void 0);
+	const dateCell = (at) => ownDates ? `<td><time datetime="${escapeHtml(at)}">${escapeHtml(longDate(at))}</time></td>` : "";
+	const targetCell = (measure, at) => {
+		if (!anyTargets) return "";
+		const targets = measure.targets ?? [];
+		const next = targets.find((target) => target.by >= at.slice(0, 10)) ?? targets.at(-1);
+		if (next === void 0) return "<td></td>";
+		const day = `${shortDate(next.by)}, ${next.by.slice(0, 4)}`;
+		const unit = measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`;
+		const past = next.by < at.slice(0, 10) ? " (past)" : "";
+		return `<td>${next.value}${unit} by <time datetime="${escapeHtml(next.by)}">${escapeHtml(day)}</time>${past}</td>`;
+	};
+	const rows = kpi.measures.map((measure) => {
+		const at = measure.at ?? kpi.at;
+		return `<tr><th scope="row">${escapeHtml(measure.id)}</th><td>${measure.value}${measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`}</td>${targetCell(measure, at)}${dateCell(at)}</tr>`;
+	}).join("");
+	const limits = kpi.measures.filter((measure) => measure.notCounted !== void 0).map((measure) => `<p><code>${escapeHtml(measure.id)}</code> does not count: ${escapeHtml(measure.notCounted ?? "")}</p>`).join("");
+	const engines = kpi.engines ?? [];
+	const commit = link(`https://github.com/${data.source.github}/commit/${kpi.commit}`, `<code>${kpi.commit.slice(0, 7)}</code>`);
+	return `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2><p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeHtml(kpi.at)}" data-sp-data-date>${escapeHtml(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` + (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") + `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? "<th scope=\"col\">Next target</th>" : ""}${ownDates ? "<th scope=\"col\">Data date</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` + limits + "</section>";
+}
+/**
+* This function renders the reading of the changelogs. It shows the count of the version sections that break
+* the rules, and the version that the gate starts from. A repository with no gate sees its count, so the gap stays in view.
+*/
+function changelog(data) {
+	const { changelog: reading } = data;
+	if (reading === void 0) return "";
+	const count = reading.faults.length;
+	const scope = reading.from === null ? `of the ${countOf(reading.sections, "version section")} of the changelogs` : `of the ${countOf(reading.sections, "version section")} from ${escapeHtml(reading.from)}`;
+	const gate = reading.from === null ? "The build does not fail on a fault, because <code>package.json</code> has no field <code>sitePages.changelogFrom</code>." : `The build fails on a fault in a section from ${escapeHtml(reading.from)}, the field <code>sitePages.changelogFrom</code> of <code>package.json</code>.`;
+	const shown = reading.faults.slice(0, 10);
+	const list = shown.length === 0 ? "" : `<ul>${shown.map((fault) => `<li><code>${escapeHtml(fault.file)}</code> ${escapeHtml(fault.version)}: ${escapeHtml(fault.kind)}</li>`).join("")}</ul>` + (count > shown.length ? `<p class="sp-small sp-muted">The list shows the first ${shown.length}.</p>` : "");
+	return `<section class="sp-section" aria-labelledby="changelog"><h2 id="changelog">Changelog</h2><p data-sp-changelog-faults="${count}">${count === 0 ? "No section" : countOf(count, "section")} ${scope} ${count <= 1 ? "breaks" : "break"} the rules of a changelog section. ${gate}</p>` + list + "</section>";
+}
+function when(date) {
+	const text = escapeHtml(longDate(date));
+	return `<time datetime="${escapeHtml(date)}" title="${text}" data-sp-rel>${text}</time>`;
+}
+function labels(names) {
+	return names.length === 0 ? "" : `<span class="sp-labels">${names.map((name) => `<span class="sp-pill">${escapeHtml(name)}</span>`).join("")}</span>`;
+}
+function githubMissing(data) {
+	return `<p class="sp-callout">The build could not read GitHub${data.github.reason ? ` (${escapeHtml(data.github.reason)})` : ""}. Refer to ${link(`https://github.com/${data.source.github}`, escapeHtml(data.source.github))} on GitHub.</p>`;
+}
+function pullRequests(data) {
+	const total = data.github.totals?.pullRequests ?? data.pullRequests.length;
+	let body;
+	if (!data.github.available) body = githubMissing(data);
+	else if (data.pullRequests.length === 0) body = `<p class="sp-callout">No pull request is open. Refer to ${link(`https://github.com/${data.source.github}/pulls?q=is%3Apr`, "all the pull requests")}.</p>`;
+	else {
+		const count = total > data.pullRequests.length ? `The ${data.pullRequests.length} most recently updated of ${countOf(total, "open pull request")}.` : `${countOf(total, "open pull request")}, the most recently updated first.`;
+		const cards = data.pullRequests.map((pull) => `<li class="sp-card">${link(pull.url, `<span class="sp-number">#${pull.number}</span> ${escapeHtml(pull.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span class="sp-pill${pull.draft ? "" : " sp-accent"}">${pull.draft ? "Draft" : "Ready"}</span><span class="sp-check sp-check-${pull.checks}"><span class="sp-dot-state" aria-hidden="true"></span>${CHECK_LABEL[pull.checks]}</span><span>by ${escapeHtml(pull.author)}</span><code class="sp-branch">${escapeHtml(pull.branch)}</code><span class="sp-muted">updated ${when(pull.updatedAt)}</span>${labels(pull.labels)}</span></li>`);
+		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
+	}
+	return `<section class="sp-section" aria-labelledby="pull-requests"><h2 id="pull-requests">Pull requests</h2>${body}</section>`;
+}
+function issues(data) {
+	const total = data.github.totals?.issues ?? data.issues.length;
+	let body;
+	if (!data.github.available) body = githubMissing(data);
+	else if (data.issues.length === 0) body = `<p class="sp-callout">No issue is open. To report a problem, ${link(`https://github.com/${data.source.github}/issues/new`, "open an issue")}.</p>`;
+	else {
+		const count = total > data.issues.length ? `The ${data.issues.length} most recently updated of ${countOf(total, "open issue")}.` : `${countOf(total, "open issue")}, the most recently updated first.`;
+		const cards = data.issues.map((issue) => `<li class="sp-card">${link(issue.url, `<span class="sp-number">#${issue.number}</span> ${escapeHtml(issue.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span>by ${escapeHtml(issue.author)}</span><span class="sp-muted">updated ${when(issue.updatedAt)}</span>${labels(issue.labels)}</span></li>`);
+		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
+	}
+	return `<section class="sp-section" aria-labelledby="issues"><h2 id="issues">Issues</h2>${body}</section>`;
+}
+/** The pure helpers of the inline module of the status page. A test reads them from this text. */
+const STATUS_SCRIPT_HELPERS = String.raw`
+function relativeTime(then, now) {
+  const seconds = Math.round((now - then) / 1000);
+  if (!Number.isFinite(seconds)) return "at an unknown time";
+  if (seconds < 60) return "just now";
+  const steps = [[60, "minute"], [3600, "hour"], [86400, "day"], [2592000, "month"], [31536000, "year"]];
+  let unit = steps[0];
+  for (const step of steps) if (seconds >= step[0]) unit = step;
+  const count = Math.floor(seconds / unit[0]);
+  return count + " " + unit[1] + (count === 1 ? "" : "s") + " ago";
+}
+function listOf(text) {
+  return (text || "").split(",").filter((part) => part !== "");
+}
+`;
+/**
+* The inline module of the status page. It filters the open work by class and by section, keeps the
+* filters in the URL, and shows the age of each GitHub time.
+*/
+const STATUS_SCRIPT = STATUS_SCRIPT_HELPERS + String.raw`
+const now = Date.now();
+for (const time of document.querySelectorAll("time[data-sp-rel]")) {
+  time.textContent = relativeTime(Date.parse(time.dateTime), now) + " (" + time.title + ")";
+}
+const board = document.querySelector("[data-sp-board]");
+if (board) {
+  const classChips = Array.from(board.querySelectorAll("[data-sp-class]"));
+  const sectionChips = Array.from(board.querySelectorAll("[data-sp-section]"));
+  const groups = Array.from(board.querySelectorAll("[data-sp-group]"));
+  const shown = board.querySelector("[data-sp-shown]");
+  const empty = board.querySelector("[data-sp-empty]");
+  const clear = board.querySelector("[data-sp-clear]");
+  const done = board.querySelector("[data-sp-done]");
+  const query = new URLSearchParams(location.search);
+  const state = {
+    classes: listOf(query.get("status")).filter((value) => classChips.some((chip) => chip.dataset.spClass === value)),
+    sections: listOf(query.get("section")),
+  };
+  if (done && query.get("done") === "1") done.open = true;
+  const apply = (write) => {
+    for (const chip of classChips) chip.setAttribute("aria-pressed", String(state.classes.includes(chip.dataset.spClass)));
+    for (const chip of sectionChips) chip.setAttribute("aria-pressed", String(state.sections.includes(chip.dataset.spSection)));
+    let count = 0;
+    for (const group of groups) {
+      const isDone = group.dataset.class === "done";
+      const classOn = isDone || state.classes.length === 0 || state.classes.includes(group.dataset.class);
+      let visible = 0;
+      for (const row of group.querySelectorAll("tr[data-section]")) {
+        const on = classOn && (state.sections.length === 0 || state.sections.includes(row.dataset.section));
+        row.hidden = !on;
+        if (on) visible++;
+      }
+      if (isDone) {
+        const none = group.querySelector("[data-sp-done-empty]");
+        if (none) none.hidden = visible > 0;
+      } else {
+        group.hidden = visible === 0;
+        const badge = group.querySelector("[data-sp-group-count]");
+        if (badge) badge.textContent = String(visible);
+        count += visible;
+      }
+    }
+    if (shown) shown.textContent = count + " of " + shown.dataset.label;
+    if (empty) empty.hidden = count > 0;
+    if (clear) clear.hidden = state.classes.length === 0 && state.sections.length === 0;
+    if (done) {
+      const label = done.querySelector("[data-sp-done-label]");
+      if (label) label.textContent = done.open ? "Hide the done items" : "Show the done items";
+    }
+    if (!write) return;
+    const next = new URLSearchParams(location.search);
+    const put = (key, value) => (value ? next.set(key, value) : next.delete(key));
+    put("status", state.classes.join(","));
+    put("section", state.sections.join(","));
+    put("done", done && done.open ? "1" : "");
+    const search = next.toString();
+    try {
+      history.replaceState(null, "", location.pathname + (search ? "?" + search : "") + location.hash);
+    } catch {}
+  };
+  const toggle = (list, value) => (list.includes(value) ? list.filter((each) => each !== value) : list.concat(value));
+  board.addEventListener("click", (event) => {
+    const chip = event.target.closest("button");
+    if (!chip) return;
+    if (chip.dataset.spClass) state.classes = toggle(state.classes, chip.dataset.spClass);
+    else if (chip.dataset.spSection) state.sections = toggle(state.sections, chip.dataset.spSection);
+    else if (chip.hasAttribute("data-sp-clear")) {
+      state.classes = [];
+      state.sections = [];
+    } else return;
+    apply(true);
+  });
+  if (done) done.addEventListener("toggle", () => apply(true));
+  apply(false);
+}
+`;
+/** This function renders the complete status page from the data of `status.json`. */
+function renderStatusPage(data, options) {
+	const lead = statusLead(data);
+	const main = `<h1>Status</h1><p class="sp-lead">${escapeHtml(lead)}</p><p class="sp-small sp-muted">The build reads the roadmap file and GitHub again after each commit and on a schedule.</p>` + measures(data) + changelog(data) + (data.source.roadmap ? openWork(data) : "") + pullRequests(data) + issues(data);
+	return pageShell({
+		title: "Status",
+		description: lead,
+		current: "status",
+		main,
+		script: STATUS_SCRIPT
+	}, options);
+}
+
+/**
+* The `site-pages build` command. It reads the sources. Then it writes the JSON data and the two
+* standalone pages into the built output folder of a site.
+*/
+/** An error in the command line. The CLI shows the help and exits with code 2. */
+var UsageError = class extends Error {};
+function write(file, content, files) {
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, content);
+	files.push(file);
+}
+/**
+* This function reads the sources and writes `data/releases.json`, `data/status.json`,
+* `releases/index.html` and `status/index.html` into the output folder. When the output folder has a
+* `kpi.json`, the status data and the status page show it.
+*
+* @throws ReleaseDataError, RoadmapParseError or KpiError when a source on disk is not correct
+*/
+async function build(options) {
+	const { repoDir, repository, warn = () => {} } = options;
+	const now = options.now ?? (/* @__PURE__ */ new Date()).toISOString();
+	const commit = options.commit === void 0 ? headCommit(repoDir) : options.commit;
+	const [owner = "", repo = ""] = repository.split("/");
+	const out = isAbsolute(options.out) ? options.out : resolve(repoDir, options.out);
+	const fetcher = options.fetch ? { fetch: options.fetch } : {};
+	const changelogs = readChangelogs(repoDir, options.changesets);
+	const reading = changelogs.length === 0 ? void 0 : changelogReading(changelogs, readChangelogFrom(repoDir));
+	const problem = reading === void 0 ? null : changelogGateProblem(reading);
+	if (problem !== null) throw new ReleaseDataError(problem);
+	if (reading !== void 0 && reading.from === null && reading.faults.length > 0) warn(`${reading.faults.length} of ${reading.sections} version sections of the changelogs break the rules of a changelog section. The build does not fail, because package.json has no field sitePages.changelogFrom.`);
+	const releases = await readReleases({
+		repoDir,
+		repository,
+		token: options.token,
+		changesets: options.changesets,
+		packages: options.packages,
+		group: options.group,
+		ref: commit ?? void 0,
+		now,
+		warn,
+		...fetcher
+	});
+	const kpiPath = join(out, KPI_FILE);
+	const kpi = existsSync(kpiPath) ? readKpi(readFileSync(kpiPath, "utf8"), Date.parse(now)) : void 0;
+	const status = {
+		...await readStatusBoard({
+			repoDir,
+			roadmap: options.roadmap ?? null,
+			owner,
+			repo,
+			token: options.token,
+			commit,
+			generatedAt: now,
+			...fetcher
+		}),
+		...kpi === void 0 ? {} : { kpi },
+		...reading === void 0 ? {} : { changelog: reading }
+	};
+	if (!status.github.available) warn(`the status page has no GitHub data: ${status.github.reason ?? "no reason"}.`);
+	const files = [];
+	write(join(out, "data", "releases.json"), `${JSON.stringify(releases, null, 2)}\n`, files);
+	write(join(out, "data", "status.json"), `${JSON.stringify(status, null, 2)}\n`, files);
+	if (!options.dataOnly) {
+		const page = {
+			repository,
+			base: options.base,
+			siteName: options.siteName,
+			extraCss: options.css ? readFileSync(isAbsolute(options.css) ? options.css : resolve(repoDir, options.css), "utf8") : void 0,
+			generatedAt: now,
+			commit
+		};
+		write(join(out, "releases", "index.html"), renderReleasesPage(releases, page), files);
+		write(join(out, "status", "index.html"), renderStatusPage(status, page), files);
+	}
+	return {
+		files,
+		releases,
+		status
+	};
+}
+/** The help of the CLI. */
+const HELP = `Usage: site-pages build --out <dir> [options]
+
+Writes <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html
+and <out>/status/index.html. Start it in the repository, after the build of the site.
+
+Options:
+  --out <dir>           The built output folder of the site (necessary)
+  --repo <owner/name>   The GitHub repository (default: $GITHUB_REPOSITORY, else the remote "origin")
+  --base </name/>       The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
+  --roadmap <file>      The roadmap file (default: none, the status page has only the GitHub part)
+  --packages <names>    npm names or a @scope, separated by commas, for the npm dates
+  --changesets <glob>   The changelog files (default: packages/*/CHANGELOG.md, else CHANGELOG.md)
+  --group <name>        The npm name of the package whose changelog gives the versions
+  --token <token>       A GitHub token with read access (default: $GITHUB_TOKEN)
+  --css <file>          A CSS file for the pages, after the default CSS
+  --site-name <name>    The name of the site in the header (default: the repository name)
+  --data-only           Write only the JSON data, not the pages
+  -h, --help            Show this help
+
+Usage: site-pages check (--out <dir> | --url <url>) [options]
+
+Opens the pages of the site in a headless Chromium at phone and desktop widths. Start
+"site-pages check --help" for its options.
+
+Usage: site-pages freshness --stamps <file> [options]
+
+Examine the data stamps of the measured pages of a site. See
+"site-pages freshness --help" for its options.
+`;
+/**
+* This function reads the command line into the options of `build`.
+*
+* @throws UsageError when the command line is not correct
+*/
+function parseBuildArgs(argv, io) {
+	let parsed;
+	try {
+		parsed = parseCommandLine(argv);
+	} catch (error) {
+		throw new UsageError(error instanceof Error ? error.message : String(error));
+	}
+	const { values, positionals } = parsed;
+	if (values.help) return "help";
+	if (positionals[0] !== "build" || positionals.length > 1) throw new UsageError(positionals.length === 0 ? "no command was given" : `unknown command: ${positionals.join(" ")}`);
+	if (!values.out) throw new UsageError("--out is necessary");
+	const repository = values.repo || io.env["GITHUB_REPOSITORY"] || originRepository(io.cwd) || "";
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new UsageError(repository ? `--repo must be "owner/name", not "${repository}"` : "give --repo <owner/name> or set GITHUB_REPOSITORY");
+	const name = repository.split("/")[1] ?? "";
+	let base = values.base ?? (/\.github\.io$/i.test(name) ? "/" : `/${name}/`);
+	if (!base.startsWith("/")) base = `/${base}`;
+	if (!base.endsWith("/")) base = `${base}/`;
+	const packages = (values.packages ?? []).flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean);
+	const changesets = values.changesets;
+	return {
+		repoDir: io.cwd,
+		repository,
+		out: values.out,
+		base,
+		roadmap: values.roadmap,
+		packages,
+		changesets,
+		group: values.group,
+		token: values.token || io.env["GITHUB_TOKEN"] || void 0,
+		css: values.css,
+		siteName: values["site-name"],
+		dataOnly: values["data-only"] === true
+	};
+}
+function parseCommandLine(argv) {
+	return parseArgs({
+		args: [...argv],
+		allowPositionals: true,
+		strict: true,
+		options: {
+			out: { type: "string" },
+			repo: { type: "string" },
+			base: { type: "string" },
+			roadmap: { type: "string" },
+			packages: {
+				type: "string",
+				multiple: true
+			},
+			changesets: { type: "string" },
+			group: { type: "string" },
+			token: { type: "string" },
+			css: { type: "string" },
+			"site-name": { type: "string" },
+			"data-only": { type: "boolean" },
+			help: {
+				type: "boolean",
+				short: "h"
+			}
+		}
+	});
+}
+/**
+* This function starts the CLI and gives the exit code. The code is 0 after a build, 1 when a
+* source is not correct, and 2 for an incorrect command line.
+*/
+async function runCli(argv, io) {
+	let options;
+	try {
+		options = parseBuildArgs(argv, io);
+	} catch (error) {
+		if (!(error instanceof UsageError)) throw error;
+		io.stderr(`site-pages: ${error.message}\n\n${HELP}`);
+		return 2;
+	}
+	if (options === "help") {
+		io.stdout(HELP);
+		return 0;
+	}
+	try {
+		const result = await build({
+			...options,
+			warn: (message) => io.stderr(`site-pages: ${message}\n`),
+			...io.fetch ? { fetch: io.fetch } : {},
+			...io.now ? { now: io.now } : {}
+		});
+		const open = result.status.items.filter((item) => item.statusClass !== "done").length;
+		const github = result.status.github.available ? `${countOf(result.status.pullRequests.length, "open pull request")} and ${countOf(result.status.issues.length, "open issue")}` : "no GitHub data";
+		io.stdout(`site-pages: ${countOf(result.releases.length, "release")}, ${countOf(result.status.items.length, "roadmap item")} (${open} open), ${github}.\n` + result.files.map((file) => `  ${file}\n`).join(""));
+		return 0;
+	} catch (error) {
+		if (error instanceof ReleaseDataError || error instanceof RoadmapParseError || error instanceof KpiError || error?.code === "ENOENT") {
+			io.stderr(`site-pages: ${error.message}\n`);
+			return 1;
+		}
+		throw error;
+	}
+}
+
+/**
+* A small client of the Chrome DevTools protocol for the `check` command. It starts a Chromium
+* browser (Chrome, Edge or the Chromium of Playwright) in headless mode and drives one page. It
+* uses only Node.js, so the check needs no package install.
+*/
+/** The paths that `findBrowser` examines after the option and the Playwright folder. */
+function systemBrowsers(platform, env) {
+	if (platform === "win32") return [
+		env["PROGRAMFILES"],
+		env["PROGRAMFILES(X86)"],
+		env["LOCALAPPDATA"]
+	].filter((root) => !!root).flatMap((root) => [join(root, "Google/Chrome/Application/chrome.exe"), join(root, "Microsoft/Edge/Application/msedge.exe")]);
+	if (platform === "darwin") return [
+		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+		"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+	];
+	const names = [
+		"google-chrome",
+		"google-chrome-stable",
+		"chromium",
+		"chromium-browser",
+		"microsoft-edge"
+	];
+	const dirs = (env["PATH"] ?? "").split(delimiter).filter(Boolean);
+	return names.flatMap((name) => dirs.map((dir) => join(dir, name)));
+}
+/** The Chromium of the newest `chromium-<n>` folder of Playwright, or undefined. */
+function playwrightChromium(platform, env) {
+	const root = env["PLAYWRIGHT_BROWSERS_PATH"] || (platform === "win32" ? join(env["LOCALAPPDATA"] ?? homedir(), "ms-playwright") : platform === "darwin" ? join(homedir(), "Library/Caches/ms-playwright") : join(homedir(), ".cache/ms-playwright"));
+	if (!existsSync(root)) return void 0;
+	const builds = readdirSync(root).map((name) => /^chromium-(\d+)$/.exec(name)).filter((match) => match !== null).sort((a, b) => Number(b[1]) - Number(a[1]));
+	for (const [folder] of builds) for (const sub of readdirSync(join(root, folder))) {
+		const found = (platform === "win32" ? [join(root, folder, sub, "chrome.exe")] : platform === "darwin" ? [join(root, folder, sub, "Chromium.app/Contents/MacOS/Chromium"), join(root, folder, sub, "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")] : [join(root, folder, sub, "chrome")]).find((file) => existsSync(file));
+		if (found) return found;
+	}
+}
+/**
+* This function finds a Chromium browser. It examines the given path, then `$SITE_CHECK_BROWSER`,
+* then the newest Chromium of Playwright, then a Chrome or an Edge of the system.
+*
+* @returns the path of the executable, or undefined when there is none
+*/
+function findBrowser(given, env = process.env, platform = process.platform) {
+	const named = given || env["SITE_CHECK_BROWSER"];
+	if (named) return named;
+	return playwrightChromium(platform, env) ?? systemBrowsers(platform, env).find((file) => existsSync(file));
+}
+/**
+* The default time limit of one call of the DevTools protocol, in milliseconds. A call with no reply in this time fails.
+* Thus a hung page fails its view, and the job limit does not stop the check.
+*/
+const CALL_LIMIT_MS = 6e4;
+/** This error tells that a call of the DevTools protocol got no reply in its time limit. The page can be hung. */
+var NoReplyError = class extends Error {};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The default wait for the DevTools port of a started browser, in milliseconds. */
+const LAUNCH_WAIT_MS = 3e4;
+/**
+* This function gives the one wait of a browser launch, in milliseconds. It reads `$SITE_CHECK_LAUNCH_MS` when the value is a
+* positive whole number, and else it gives `LAUNCH_WAIT_MS`. A busy runner sets a longer wait with this variable.
+*/
+function launchWaitMs(env = process.env) {
+	const text = env["SITE_CHECK_LAUNCH_MS"]?.trim() ?? "";
+	const value = /^\d+$/.test(text) ? Number(text) : 0;
+	return Number.isSafeInteger(value) && value > 0 ? value : LAUNCH_WAIT_MS;
+}
+/** The line that Chromium writes when it cannot open its DevTools port. It then stays alive with no port, so no wait helps. */
+const NO_PORT_LINE = /cannot start http server for devtools/i;
+/** This error tells that a started browser wrote no DevTools port in the wait. A busy machine can cause it, so `launch` tries once more. */
+var NoPortError = class extends Error {};
+/**
+* This function starts the browser in headless mode with a new profile, and connects to its page.
+* The browser picks a free port, so two checks can run at the same time.
+*
+* The wait for the DevTools port is `timeoutMs`, and by default the one setting of `launchWaitMs`. When the browser writes no
+* port in the wait, this function stops it, makes a new profile folder, and starts the browser one more time. A second start
+* with no port fails. A browser that stops or does not start fails at once, with no new try. A browser that writes that it
+* cannot open its port ends the wait at once. Each error has the last lines that the browser wrote to its standard error.
+*
+* Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
+*
+* @throws Error when the browser does not start in `timeoutMs`, also after the second start
+*/
+async function launch(executable, timeoutMs = launchWaitMs(), callMs = CALL_LIMIT_MS) {
+	try {
+		return await launchOnce(executable, timeoutMs, callMs);
+	} catch (error) {
+		if (!(error instanceof NoPortError)) throw error;
+		process.stderr.write(`site-pages check: ${error.message}, so the check starts the browser one more time with a new profile\n`);
+		return launchOnce(executable, timeoutMs, callMs);
+	}
+}
+async function launchOnce(executable, timeoutMs, callMs) {
+	const profile = mkdtempSync(join(tmpdir(), "site-check-"));
+	const args = [
+		"--headless=new",
+		"--remote-debugging-port=0",
+		`--user-data-dir=${profile}`,
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-gpu",
+		"--enable-unsafe-swiftshader",
+		"--disable-extensions",
+		"--disable-background-networking",
+		"--disable-sync",
+		"--hide-scrollbars",
+		"--mute-audio",
+		...process.platform === "linux" ? ["--no-sandbox"] : [],
+		"about:blank"
+	];
+	const child = spawn(executable, args, { stdio: [
+		"ignore",
+		"ignore",
+		"pipe"
+	] });
+	let exited;
+	let output = "";
+	child.stderr?.setEncoding("utf8").on("data", (text) => output = (output + text).slice(-2e3));
+	const withOutput = (message) => output.trim() === "" ? message : `${message}. The browser wrote:\n${output.trim()}`;
+	child.once("exit", (code, signal) => exited = `the browser stopped (code ${code}, signal ${signal})`);
+	child.once("error", (error) => exited = `the browser did not start: ${error.message}`);
+	const closed = new Promise((resolve) => child.once("close", resolve));
+	const stop = async () => {
+		if (child.exitCode === null && child.signalCode === null) {
+			child.kill();
+			await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5e3)]);
+		}
+		child.stderr?.destroy();
+		try {
+			rmSync(profile, {
+				recursive: true,
+				force: true,
+				maxRetries: 10,
+				retryDelay: 200
+			});
+		} catch (error) {
+			process.stderr.write(`site-pages check: the browser profile ${profile} stays in the temporary folder: ${error instanceof Error ? error.message : String(error)}\n`);
+		}
+	};
+	try {
+		const portFile = join(profile, "DevToolsActivePort");
+		const end = Date.now() + timeoutMs;
+		let port = "";
+		while (port === "") {
+			if (exited !== void 0) {
+				await Promise.race([closed, sleep(500)]);
+				throw new Error(withOutput(`${executable}: ${exited}`));
+			}
+			if (NO_PORT_LINE.test(output)) throw new NoPortError(withOutput(`${executable}: the browser cannot open its DevTools port`));
+			if (Date.now() > end) throw new NoPortError(withOutput(`${executable}: no DevTools port after ${timeoutMs} ms`));
+			if (existsSync(portFile)) port = readFileSync(portFile, "utf8").split("\n")[0]?.trim() ?? "";
+			if (port === "") await sleep(100);
+		}
+		let target;
+		while (target === void 0) {
+			target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((entry) => entry.type === "page");
+			if (target === void 0) {
+				if (Date.now() > end) throw new Error(`${executable}: no page target after ${timeoutMs} ms`);
+				await sleep(100);
+			}
+		}
+		const page = await connect(target.webSocketDebuggerUrl, callMs);
+		return {
+			page: page.page,
+			close: async () => {
+				page.close();
+				await stop();
+			}
+		};
+	} catch (error) {
+		await stop();
+		throw error;
+	}
+}
+async function connect(url, callMs) {
+	const socket = new WebSocket(url);
+	await new Promise((resolve, reject) => {
+		socket.addEventListener("open", () => resolve(), { once: true });
+		socket.addEventListener("error", () => reject(/* @__PURE__ */ new Error(`no connection to ${url}`)), { once: true });
+	});
+	let sequence = 0;
+	const pending = /* @__PURE__ */ new Map();
+	const listeners = /* @__PURE__ */ new Map();
+	socket.addEventListener("message", (event) => {
+		const message = JSON.parse(String(event.data));
+		if (message.id !== void 0) {
+			const call = pending.get(message.id);
+			pending.delete(message.id);
+			if (message.error) call?.reject(new Error(message.error.message));
+			else call?.resolve(message.result ?? {});
+		} else if (message.method) for (const listener of listeners.get(message.method) ?? []) listener(message.params ?? {});
+	});
+	socket.addEventListener("close", () => {
+		for (const call of pending.values()) call.reject(/* @__PURE__ */ new Error("the browser closed the connection"));
+		pending.clear();
+	});
+	const page = {
+		send: (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+			const id = ++sequence;
+			const timer = setTimeout(() => {
+				pending.delete(id);
+				reject(new NoReplyError(`the browser did not answer ${method} in ${callMs} ms`));
+			}, callMs);
+			const done = () => clearTimeout(timer);
+			pending.set(id, {
+				resolve: (value) => (done(), resolve(value)),
+				reject: (error) => (done(), reject(error))
+			});
+			socket.send(JSON.stringify(sessionId === void 0 ? {
+				id,
+				method,
+				params
+			} : {
+				id,
+				method,
+				params,
+				sessionId
+			}));
+		}),
+		on: (method, listener) => listeners.set(method, [...listeners.get(method) ?? [], listener]),
+		once: (method, ms) => {
+			const event = new Promise((resolve, reject) => {
+				const timer = setTimeout(() => {
+					remove();
+					reject(/* @__PURE__ */ new Error(`no ${method} after ${ms} ms`));
+				}, ms);
+				const listener = (params) => {
+					clearTimeout(timer);
+					remove();
+					resolve(params);
+				};
+				const remove = () => listeners.set(method, (listeners.get(method) ?? []).filter((entry) => entry !== listener));
+				page.on(method, listener);
+			});
+			event.catch(() => void 0);
+			return event;
+		},
+		evaluate: async (expression) => {
+			const reply = await page.send("Runtime.evaluate", {
+				expression,
+				awaitPromise: true,
+				returnByValue: true
+			});
+			if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text ?? "the expression failed");
+			return reply.result?.value;
+		},
+		call: async (source, ...args) => {
+			const target = await page.send("Runtime.evaluate", { expression: "globalThis" });
+			const reply = await page.send("Runtime.callFunctionOn", {
+				functionDeclaration: source,
+				objectId: target.result?.objectId,
+				arguments: args.map((value) => ({ value })),
+				awaitPromise: true,
+				returnByValue: true
+			});
+			if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text ?? "the function failed");
+			return reply.result?.value;
+		}
+	};
+	return {
+		page,
+		close: () => socket.close()
+	};
+}
+
+/** The name of the binding that the check adds to the page. */
+const INPUT_BINDING = "__siteCheckInput";
+/**
+* This function gives the commands of the DevTools protocol for a pointer command, in order. A mouse click is a move, a press
+* and a release of the left button. A tap is a start and an end of one touch, and the browser then makes the click.
+*/
+function inputCalls(command) {
+	const { x, y } = command;
+	const mouse = (type, extra = {}) => ({
+		method: "Input.dispatchMouseEvent",
+		params: {
+			type,
+			x,
+			y,
+			...extra
+		}
+	});
+	switch (command.kind) {
+		case "move": return [mouse("mouseMoved")];
+		case "down": return [mouse("mousePressed", {
+			button: "left",
+			buttons: 1,
+			clickCount: 1
+		})];
+		case "up": return [mouse("mouseReleased", {
+			button: "left",
+			buttons: 0,
+			clickCount: 1
+		})];
+		case "click": return [
+			mouse("mouseMoved"),
+			mouse("mousePressed", {
+				button: "left",
+				buttons: 1,
+				clickCount: 1
+			}),
+			mouse("mouseReleased", {
+				button: "left",
+				buttons: 0,
+				clickCount: 1
+			})
+		];
+		case "tap": return [{
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchStart",
+				touchPoints: [{
+					x,
+					y,
+					id: 0
+				}]
+			}
+		}, {
+			method: "Input.dispatchTouchEvent",
+			params: {
+				type: "touchEnd",
+				touchPoints: []
+			}
+		}];
+	}
+}
+/** This function reads the payload of the binding. It gives undefined for a payload that is not a pointer command. */
+function readCommand(payload) {
+	if (typeof payload !== "string") return void 0;
+	let value;
+	try {
+		value = JSON.parse(payload);
+	} catch {
+		return;
+	}
+	if (typeof value !== "object" || value === null) return void 0;
+	const { id, kind, x, y } = value;
+	if (typeof id !== "number" || typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return void 0;
+	if (kind !== "move" && kind !== "down" && kind !== "up" && kind !== "click" && kind !== "tap") return void 0;
+	return {
+		id,
+		kind,
+		x,
+		y
+	};
+}
+/**
+* This function adds the binding to the page, and sends each pointer command of a probe to the browser.
+* It also turns on the focus emulation. Thus the page acts as the page of a window with the focus.
+* A click moves the focus, and the events of the focus fire. Call it once for each page, after `Runtime.enable`.
+*/
+async function enablePointerInput(page) {
+	let touch = false;
+	await page.send("Runtime.addBinding", { name: INPUT_BINDING });
+	await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+	page.on("Runtime.bindingCalled", (params) => {
+		if (params["name"] !== "__siteCheckInput") return;
+		const command = readCommand(params["payload"]);
+		if (command === void 0) return;
+		const contextId = typeof params["executionContextId"] === "number" ? params["executionContextId"] : void 0;
+		(async () => {
+			let error = null;
+			try {
+				if (command.kind === "tap" && !touch) {
+					touch = true;
+					await page.send("Emulation.setTouchEmulationEnabled", {
+						enabled: true,
+						maxTouchPoints: 1
+					});
+				}
+				for (const call of inputCalls(command)) await page.send(call.method, call.params);
+			} catch (cause) {
+				error = cause instanceof Error ? cause.message : String(cause);
+			}
+			const expression = `globalThis.__siteCheckInputDone && globalThis.__siteCheckInputDone(${String(command.id)}, ${JSON.stringify(error)})`;
+			await page.send("Runtime.evaluate", {
+				expression,
+				...contextId === void 0 ? {} : { contextId }
+			}).catch(() => void 0);
+		})();
+	});
+	return { reset: async () => {
+		if (!touch) return;
+		touch = false;
+		await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+	} };
+}
+/**
+* The code of the probe wrapper for the pointer: the objects `mouse` and `touchscreen`.
+* A target is a selector, an element or a point `{ x, y }` in CSS pixels. The code scrolls an element to the middle of the screen.
+* It fails when another element covers the middle of the element, because then a person cannot press it.
+*/
+const POINTER_API = `
+  const __waits = new Map();
+  let __sequence = 0;
+  globalThis.__siteCheckInputDone = (id, error) => { const wait = __waits.get(id); __waits.delete(id); if (wait) { if (error) wait.reject(new Error(error)); else wait.resolve(); } };
+  const __send = (kind, x, y) => {
+    if (typeof globalThis.${INPUT_BINDING} !== "function") return Promise.reject(new Error("this page has no trusted pointer input"));
+    return new Promise((resolve, reject) => {
+      const id = ++__sequence;
+      __waits.set(id, { resolve, reject });
+      globalThis.${INPUT_BINDING}(JSON.stringify({ id, kind, x, y }));
+    });
+  };
+  const __deepHit = (x, y) => { let hit = document.elementFromPoint(x, y); while (hit && hit.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; } return hit; };
+  const __name = (e) => e ? e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "") : "nothing";
+  const __point = (target) => {
+    if (target && typeof target === "object" && !(target instanceof Element)) {
+      if (typeof target.x !== "number" || typeof target.y !== "number") throw new Error("a point needs the numbers x and y");
+      return { x: target.x, y: target.y };
+    }
+    const el = __el(target);
+    el.scrollIntoView({ block: "center", inline: "center" });
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) throw new Error("the element has no size: " + __name(el));
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const hit = __deepHit(x, y);
+    if (hit !== el && !el.contains(hit)) throw new Error("a person cannot press " + __name(el) + ": " + __name(hit) + " covers its middle");
+    return { x, y };
+  };
+  const mouse = {
+    move: (target) => { const p = __point(target); return __send("move", p.x, p.y); },
+    down: (target) => { const p = __point(target); return __send("down", p.x, p.y); },
+    up: (target) => { const p = __point(target); return __send("up", p.x, p.y); },
+    click: (target) => { const p = __point(target); return __send("click", p.x, p.y); },
+  };
+  const touchscreen = {
+    tap: (target) => { const p = __point(target); return __send("tap", p.x, p.y); },
+  };`;
+
+/**
+* The measurements that the `check` command makes in the page. Each is a string of JavaScript that
+* the browser evaluates, so the code can use only the APIs of the page.
+*/
+/** The source of a page function that gives the name of an element for a problem: its tag, its id and at most 3 classes. */
+const ELEMENT_NAME = `(e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : "")`;
+/**
+* This expression measures the page. An element counts as past the edge when its right side is
+* more than half a pixel past the width of the document. These elements do not count:
+* - an element in a container that scrolls or clips (`overflow-x` other than `visible`, below `body`),
+* - an element of zero size, a hidden element, or a fixed element that is fully past the edge (a closed drawer),
+* - an element in a fixed element, or that fixed element itself, with no text and no image past the edge. The screen cuts only an empty part of the box,
+* - an element in `.sr`, `.sr-only`, `.visually-hidden` or `.skip` (text for screen readers and skip links),
+* - an element in a `pre`, other than the `pre` itself.
+* Of a chain of elements past the edge, only the outermost one counts.
+*
+* `past` skips each element in a container that scrolls or clips, so `cut` examines those containers.
+* A box is the nearest element around a text, below `body`, with `overflow-x` other than `visible`. Its content is wider
+* than the box by more than 1 px. An element with `overflow-x: clip` is always a box, because it can report no overflow.
+* The text counts when a line of it ends more than 1 px past the right edge of the box.
+*
+* A box that scrolls counts only for text in a table (`table`, `role="table"` or `role="grid"`) or in a code block (`pre`).
+* A hex view, a row of tabs and a carousel in such a box are meant to scroll, and they do not count.
+* A box that clips counts for each text, because a visitor cannot reach that text. These texts do not count:
+* - a text in a box with `text-overflow` other than `clip` (a person chose the ellipsis),
+* - a text in an element with `data-overflow-ok`, or in that element itself (a person chose the overflow),
+* - a text in a box that scrolls with the class `scroll-cue`, and with an animation or a background image for its shade,
+* - a text in `.sr`, `.sr-only`, `.visually-hidden`, `.skip`, `[aria-hidden="true"]`, `select`, `textarea` or `svg`,
+* - a text in a fixed element, which the box does not clip,
+* - a text that is not visible, or with an element around it of 1 px or less or with `opacity: 0`.
+* Only the first text of a box counts. An element with no text does not count. Vertical overflow does not count.
+*/
+const MEASURE = `(() => {
+  const root = document.documentElement;
+  const w = root.clientWidth;
+  const name = ${ELEMENT_NAME};
+  const inScroller = (e) => {
+    for (let p = e.parentElement; p && p !== document.body && p !== root; p = p.parentElement) {
+      if (getComputedStyle(p).overflowX !== "visible") return true;
+    }
+    return false;
+  };
+  const inFixed = (e) => {
+    for (let p = e; p && p !== document.body && p !== root; p = p.parentElement) {
+      if (getComputedStyle(p).position === "fixed") return true;
+    }
+    return false;
+  };
+  const contentPast = (e) => {
+    for (const m of e.querySelectorAll("img,svg,canvas,video")) if (m.getBoundingClientRect().right > w + 0.5) return true;
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      if (walker.currentNode.textContent.trim() === "") continue;
+      range.selectNodeContents(walker.currentNode);
+      for (const b of range.getClientRects()) if (b.width > 0 && b.right > w + 0.5) return true;
+    }
+    return false;
+  };
+  const counts = (e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || r.right <= w + 0.5) return false;
+    if (e.closest(".sr,.sr-only,.visually-hidden,.skip")) return false;
+    if (e.closest("pre") && e.tagName !== "PRE") return false;
+    const s = getComputedStyle(e);
+    if (s.visibility === "hidden" || s.display === "none") return false;
+    if (s.position === "fixed" && r.left >= w) return false;
+    if (inFixed(e) && !contentPast(e)) return false;
+    return !inScroller(e);
+  };
+  const over = new Set([...document.querySelectorAll("body *")].filter(counts));
+  const past = [...over]
+    .filter((e) => { for (let p = e.parentElement; p; p = p.parentElement) if (over.has(p)) return false; return true; })
+    .map((e) => name(e) + " right=" + Math.round(e.getBoundingClientRect().right));
+  const clipped = [...document.querySelectorAll("textarea")]
+    .filter((e) => { const s = getComputedStyle(e); return (s.overflowY === "hidden" || s.overflowY === "clip") && e.getBoundingClientRect().height > 0 && e.scrollHeight > e.clientHeight + 1; })
+    .map((e) => name(e) + " " + e.scrollHeight + ">" + e.clientHeight);
+  const boxOf = (e) => {
+    for (let p = e; p && p !== document.body && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.overflowX === "clip" || (s.overflowX !== "visible" && p.scrollWidth > p.clientWidth + 1)) return p;
+      if (s.position === "fixed") return undefined;
+    }
+    return undefined;
+  };
+  const shown = (e) => {
+    if (e.closest(".sr,.sr-only,.visually-hidden,.skip,[aria-hidden=true],select,textarea,svg")) return false;
+    if (getComputedStyle(e).visibility !== "visible") return false;
+    for (let p = e; p && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.opacity === "0") return false;
+      if (s.display === "contents") continue;
+      const r = p.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+    }
+    return true;
+  };
+  const cueShows = (box) => { const s = getComputedStyle(box); return s.animationName !== "none" || s.backgroundImage !== "none"; };
+  const cuts = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const e = t.parentElement;
+    if (!e || !t.data.trim()) continue;
+    const box = boxOf(e);
+    if (!box || cuts.has(box)) continue;
+    const s = getComputedStyle(box);
+    if (s.textOverflow !== "clip") continue;
+    const scrolls = s.overflowX === "auto" || s.overflowX === "scroll";
+    const table = e.closest("table,[role=table],[role=grid]");
+    const code = e.closest("pre");
+    const inTable = !!table && box.contains(table);
+    const inCode = !inTable && !!code && box.contains(code);
+    if (scrolls && !inTable && !inCode) continue;
+    const left = box.getBoundingClientRect().left + box.clientLeft;
+    range.selectNodeContents(t);
+    const end = Math.max(...[...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.right));
+    if (end <= left + box.clientWidth + 1) continue;
+    const hasCue = scrolls && box.classList.contains("scroll-cue");
+    if (e.closest("[data-overflow-ok]") || (hasCue && cueShows(box)) || !shown(e)) continue;
+    cuts.set(box, { ...(hasCue ? { deadCue: true } : {}), kind: scrolls ? (inTable ? "table" : "code") : "clip", box: name(box), element: name(scrolls ? (inTable ? table : code) : e), scrollWidth: Math.max(box.scrollWidth, Math.ceil(end - left)), clientWidth: box.clientWidth, text: t.data.trim().replace(/\\s+/g, " ").slice(0, 40) });
+  }
+  return {
+    innerWidth,
+    scrollWidth: root.scrollWidth,
+    height: Math.max(root.scrollHeight, document.body ? document.body.scrollHeight : 0),
+    text: (document.body ? document.body.innerText : "").trim().length,
+    past: past.slice(0, 8),
+    clipped: clipped.slice(0, 8),
+    cut: [...cuts.values()].slice(0, 8),
+  };
+})()`;
+/**
+* This function wraps the code of a probe file into an expression. The code is the body of an async
+* function with these names:
+* - `check(name, ok, detail)` records a check and its detail. The report keeps the detail of each check, also of a passed check,
+* - `wait(ms)` waits,
+* - `until(fn, ms)` waits until `fn()` gives a true value, at most `ms` (default 5000), and returns the value,
+* - `$(selector)` and `$$(selector)` find elements,
+* - `type(element, text)` writes the text into an input or a text area, with an `input` event,
+* - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+* - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
+* - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
+*   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
+* An exception stops the probe, and it counts as a failed check.
+*/
+function probeExpression(code) {
+	return `(async () => {
+  const __checks = [];
+  const __text = (v) => { if (v === undefined) return undefined; if (typeof v === "string") return v; try { return JSON.stringify(v); } catch { return String(v); } };
+  const check = (name, ok, detail) => { __checks.push({ name: String(name), ok: !!ok, ...(detail === undefined ? {} : { detail: __text(detail) }) }); return !!ok; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return v; await wait(50); } };
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
+  const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+  const click = (e) => __el(e).click();
+${POINTER_API}
+  try {
+    await (async () => {
+${code}
+    })();
+  } catch (e) {
+    __checks.push({ name: "the probe runs to its end", ok: false, detail: String((e && e.stack) || e) });
+  }
+  return __checks;
+})()`;
+}
+
+/**
+* The probe of `site-pages check` in TypeScript. A probe source can be TypeScript, so the typecheck of the site examines it.
+* The check removes its types before it runs the probe, so a site needs no build step for its probe.
+*/
+/** A probe file in TypeScript: `.ts`, `.mts` or `.cts`. */
+const TYPESCRIPT_PROBE = /\.[cm]?ts$/i;
+/**
+* This function gives the JavaScript of a probe in TypeScript. It removes the types, and the line `export {};` that makes the
+* file a module for the typecheck. Each line stays at its position, so the line of an error is the line of the source. Syntax
+* that is not only types (an `enum`, a `namespace`) causes an error.
+*/
+function probeScript(source) {
+	return stripTypeScriptTypes(source, { mode: "strip" }).replace(/^export \{\s*\};?[ \t]*$/m, "");
+}
+
+/**
+* The header of the home page that the service worker of the offline shell gives in place of a page that it does not keep.
+* The gate `site-pages check --offline` reads it. Thus a page of the check that the worker does not keep fails.
+*
+* This file is in the folder of the check, because the site-pages action starts the check from a sparse checkout of this folder.
+*/
+const FALLBACK_HEADER = "x-site-offline";
+
+/**
+* The size budgets of `site-pages check`. A budget is a glob of the files of the built site and a limit of the gzip size of each
+* file. A file over its limit fails the check. A budget with no file fails too, so a new file name does not escape its limit.
+* The code reads the files on disk. It needs no browser.
+*/
+/**
+* This function reads a budget of the form `<glob>=<size>`, for example `assets/index-*.js=280kB`. The size is a number with
+* the unit `B`, `kB` (1000 bytes) or `MB` (1000000 bytes). A number with no unit is in kB. A bad entry gives an Error.
+*/
+function parseBudget(entry) {
+	const split = entry.lastIndexOf("=");
+	const pattern = entry.slice(0, split).trim();
+	const size = /^(\d+(?:\.\d+)?)\s*(B|kB|MB)?$/.exec(entry.slice(split + 1).trim());
+	if (split <= 0 || pattern === "" || size === null) return /* @__PURE__ */ new Error(`--budget must be <glob>=<size>, for example assets/*.js=280kB, not "${entry}"`);
+	const unit = size[2] === "B" ? 1 : size[2] === "MB" ? 1e6 : 1e3;
+	return {
+		pattern: pattern.replace(/\\/g, "/").replace(/^\/+/, ""),
+		limit: Math.round(Number(size[1]) * unit)
+	};
+}
+/** This function gives a size in bytes as text in kB, with one decimal. */
+function kilobytes(bytes) {
+	return `${(bytes / 1e3).toFixed(1)} kB`;
+}
+/** This function measures each file of each budget in the site folder `out`, and gives the result of each budget. */
+function checkBudgets(out, budgets) {
+	return budgets.map(({ pattern, limit }) => {
+		const files = globSync(pattern, { cwd: out }).map((file) => file.replace(/\\/g, "/")).sort().map((file) => {
+			const body = readFileSync(join(out, file));
+			return {
+				file,
+				bytes: body.length,
+				gzip: gzipSync(body, { level: 9 }).length
+			};
+		}).sort((a, b) => b.gzip - a.gzip);
+		const problems = files.length === 0 ? [`no file of the site matches the budget ${pattern}`] : files.filter((file) => file.gzip > limit).map((file) => `${file.file} is ${kilobytes(file.gzip)} (gzip), over the budget ${pattern} of ${kilobytes(limit)}`);
+		return {
+			pattern,
+			limit,
+			files,
+			ok: problems.length === 0,
+			problems
+		};
+	});
+}
+/** This function gives the log line of a budget. */
+function budgetLine(result) {
+	const largest = result.files[0];
+	const size = largest === void 0 ? "no file" : `${kilobytes(largest.gzip)} (gzip) in ${largest.file}`;
+	const problems = result.problems.length > 0 ? `\n  - ${result.problems.join("\n  - ")}` : "";
+	return `${result.ok ? "PASS" : "FAIL"} budget ${result.pattern}: ${size}, the limit is ${kilobytes(result.limit)}, ${result.files.length} file(s)${problems}`;
+}
+
+/**
+* A static file server for the `check` command. It serves a built site folder at the path of the
+* site home, as GitHub Pages does. Thus the links of the site work as on the live site.
+*/
+const TYPES = {
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
+	".webp": "image/webp",
+	".avif": "image/avif",
+	".ico": "image/x-icon",
+	".woff": "font/woff",
+	".woff2": "font/woff2",
+	".ttf": "font/ttf",
+	".otf": "font/otf",
+	".wasm": "application/wasm",
+	".txt": "text/plain; charset=utf-8",
+	".md": "text/markdown; charset=utf-8",
+	".xml": "application/xml",
+	".webmanifest": "application/manifest+json",
+	".map": "application/json; charset=utf-8"
+};
+/**
+* This function maps the path of a request to a file of the folder, as GitHub Pages does. A folder
+* gives its `index.html`. For a path with no extension, the function also tries `<path>.html`.
+*
+* @returns the absolute file, or undefined when the path is outside the base or the file is missing
+*/
+function resolveFile(root, base, pathname) {
+	let decoded;
+	try {
+		decoded = decodeURIComponent(pathname);
+	} catch {
+		return;
+	}
+	const home = base.endsWith("/") ? base : `${base}/`;
+	if (decoded === home.slice(0, -1)) decoded = home;
+	if (!decoded.startsWith(home)) return void 0;
+	const top = resolve(root);
+	const file = normalize(join(top, decoded.slice(home.length)));
+	if (file !== top && !file.startsWith(top + sep)) return void 0;
+	return [
+		file,
+		join(file, "index.html"),
+		`${file}.html`
+	].find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+}
+/** A header name: the token characters of RFC 9110. */
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+/**
+* This function reads one header of the option `--header`, in the form `name: value`. The name has the token characters of
+* RFC 9110. The value is not empty and has no line break.
+*
+* @returns the name in lower case and the value, or an Error that tells the problem
+*/
+function parseHeader(entry) {
+	const at = entry.indexOf(":");
+	const name = at < 0 ? "" : entry.slice(0, at).trim();
+	const value = at < 0 ? "" : entry.slice(at + 1).trim();
+	if (!HEADER_NAME.test(name) || value === "" || /[\r\n]/.test(value)) return /* @__PURE__ */ new Error(`--header must be <name>: <value>, not "${entry}"`);
+	return [name.toLowerCase(), value];
+}
+/**
+* This function reads the headers of the server of `--out` from the field `sitePages.headers` of the `package.json` in `cwd`.
+* The field is an object of header names and values. Thus the build config of a site and its check can read one policy.
+*
+* @returns the headers by name in lower case (none when the file or the field is missing), or an Error that tells the problem
+*/
+function readHeaders(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return {};
+	}
+	const pages = typeof manifest === "object" && manifest !== null ? manifest.sitePages : void 0;
+	const value = typeof pages === "object" && pages !== null ? pages.headers : void 0;
+	if (value === void 0) return {};
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`the field sitePages.headers of package.json must be an object of header names and values, not ${JSON.stringify(value)}`);
+	const headers = {};
+	for (const [name, text] of Object.entries(value)) {
+		const header = typeof text === "string" ? parseHeader(`${name}: ${text}`) : /* @__PURE__ */ new Error("");
+		if (header instanceof Error) return /* @__PURE__ */ new Error(`the field sitePages.headers of package.json has a bad header ${JSON.stringify(name)}: ${JSON.stringify(text)}`);
+		headers[header[0]] = header[1];
+	}
+	return headers;
+}
+/** The types that GitHub Pages sends with gzip. */
+const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|image\/svg\+xml)/;
+/**
+* This function serves the folder at `base` on a free port of 127.0.0.1. A missing file gives the
+* status 404 with the `404.html` of the folder, when it has one. The server adds `headers` to each
+* file that it sends, for example the content security policy of the live host.
+*/
+async function serve(root, base, headers = {}, options = {}) {
+	const server = createServer((request, response) => {
+		const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+		const home = base.endsWith("/") ? base : `${base}/`;
+		if (pathname === home.slice(0, -1) && home !== "/") {
+			response.writeHead(301, { location: home }).end();
+			return;
+		}
+		const file = resolveFile(root, base, pathname);
+		const missing = join(resolve(root), "404.html");
+		const send = file ?? (existsSync(missing) ? missing : void 0);
+		if (send === void 0) {
+			response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end(`404: ${pathname}\n`);
+			return;
+		}
+		const type = TYPES[extname(send).toLowerCase()] ?? "application/octet-stream";
+		const gzip = options.asHost === true && GZIP_TYPES.test(type) && /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+		response.writeHead(file ? 200 : 404, {
+			...headers,
+			"content-type": type,
+			"cache-control": options.asHost === true ? "max-age=600" : "no-store",
+			...gzip ? {
+				"content-encoding": "gzip",
+				vary: "Accept-Encoding"
+			} : {}
+		});
+		const body = createReadStream(send);
+		if (gzip) pipeline(body, createGzip(), response, () => void 0);
+		else body.pipe(response);
+	});
+	await new Promise((done, fail) => {
+		server.once("error", fail);
+		server.listen(0, "127.0.0.1", () => done());
+	});
+	const address = server.address();
+	if (address === null || typeof address === "string") throw new Error("the server has no port");
+	return {
+		url: `http://127.0.0.1:${address.port}${base.endsWith("/") ? base : `${base}/`}`,
+		close: () => new Promise((done) => {
+			server.close(() => done());
+			server.closeAllConnections();
+		})
+	};
+}
+
+/**
+* The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
+* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`) and the
+* text probe (`textLayout`) use it.
+*/
+/**
+* This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
+* gives `fallback`. A value that is not one of `modes` gives an Error.
+*/
+function readModeField(cwd, field, modes, fallback) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return fallback;
+	}
+	const pages = typeof manifest === "object" && manifest !== null ? manifest.sitePages : void 0;
+	const value = typeof pages === "object" && pages !== null ? pages[field] : void 0;
+	if (value === void 0) return fallback;
+	const words = modes.length === 2 ? modes.join(" or ") : `${modes.slice(0, -1).join(", ")} or ${String(modes.at(-1))}`;
+	return modes.includes(value) ? value : /* @__PURE__ */ new Error(`the field sitePages.${field} of package.json must be ${words}, not ${JSON.stringify(value)}`);
+}
+
+/**
+* Bare error texts. A page that shows `TypeError: Failed to fetch` gives the user no context, no retry and nothing to copy or
+* report. An error view gives all of them. This file finds the texts of an error that a page shows outside an error view.
+*
+* A script starts in each page before its own scripts (`BARE_ERROR_WATCH`). It watches each text that the page adds or changes,
+* also a text that shows for a short time only. `BARE_ERRORS` reads what it found. A repository turns the failure on with the
+* field `sitePages.bareErrors` of its package.json, or with `--bare-errors fail`. Until then the check reports the texts only.
+*/
+/** The modes, for the CLI and package.json. */
+const BARE_ERROR_MODES = ["fail", "report"];
+/** The most texts that one view records. */
+const MAX_BARE_ERRORS = 20;
+/**
+* The shape of the text of a thrown value, for example `Error: x`, `TypeError: x` or `DOMException: x`. It also matches the
+* messages of the browser that a page shows when it puts `error.message` on the screen.
+* The name of a thrown value starts with a capital letter, so a name in code (for example `isApiError: x`) does not match.
+*/
+const BARE_ERROR_SHAPE = String.raw`(?:^|[\s("'\[:])(?:[A-Z][A-Za-z]*)?(?:Error|Exception): \S|Failed to fetch|NetworkError when attempting to fetch|Cannot read propert(?:y|ies) of (?:undefined|null)|is not a function|\[object Object\]|Unexpected token .{1,20} in JSON`;
+/** The elements whose text is an example, not a message: code, and the text of a form field. */
+const BARE_ERROR_SKIP = "pre, code, kbd, samp, textarea, script, style, template, noscript, [hidden], [aria-hidden=true]";
+/** The error views. A text inside one is not bare. */
+const ERROR_VIEWS = "otel-error, [data-error-view]";
+const KEY = "site-check.bare-errors";
+/**
+* A script that each page starts before its own scripts. It records each text with the shape of an error that the page adds or
+* changes outside an error view. It records the element and the text, at most `MAX_BARE_ERRORS` of them.
+*/
+const BARE_ERROR_WATCH = `(() => {
+  const shape = new RegExp(${JSON.stringify(BARE_ERROR_SHAPE)});
+  const skip = ${JSON.stringify(BARE_ERROR_SKIP)};
+  const views = ${JSON.stringify(ERROR_VIEWS)};
+  const found = [];
+  const seen = new Set();
+  Object.defineProperty(globalThis, Symbol.for(${JSON.stringify(KEY)}), { value: found });
+  const name = (element) => element.tagName.toLowerCase() + (element.id ? "#" + element.id : element.classList.length > 0 ? "." + element.classList[0] : "");
+  const look = (node) => {
+    const element = node.parentElement;
+    if (found.length >= ${20} || !element || element.closest(skip) || element.closest(views)) return;
+    const texts = [node.data];
+    // The text of the element too, for a message in two nodes. Not when it has code in it: that is an example.
+    if (!element.querySelector(skip)) texts.push(element.textContent ?? "");
+    const text = texts.map((each) => each.replace(/\\s+/g, " ").trim()).find((each) => shape.test(each));
+    if (text === undefined) return;
+    const entry = name(element) + ': "' + text.slice(0, 160) + '"';
+    if (seen.has(entry)) return;
+    seen.add(entry);
+    found.push(entry);
+  };
+  const walk = (root) => {
+    if (root.nodeType === 3) return look(root);
+    if (root.nodeType !== 1) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) look(node);
+  };
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "characterData") look(record.target);
+      else for (const node of record.addedNodes) walk(node);
+    }
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+})();`;
+/** The expression that gives the texts that `BARE_ERROR_WATCH` found in the page. */
+const BARE_ERRORS = `[...(globalThis[Symbol.for(${JSON.stringify(KEY)})] ?? [])]`;
+/** The problem of one bare error text. */
+function bareErrorProblem(entry) {
+	return `an error text with no error view: ${entry}`;
+}
+/**
+* This function reads the mode from the field `sitePages.bareErrors` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readBareErrorMode(cwd) {
+	return readModeField(cwd, "bareErrors", BARE_ERROR_MODES, "report");
+}
+
+/**
+* The label probe of the site check. It finds a control whose accessible name leaves out its visible text. A visitor who
+* speaks the visible words to voice control gets no match for such a control (WCAG 2.5.3, "Label in Name").
+*
+* The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
+* install. A test compares the copy with the real axe-core on the same page.
+*
+* The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+* A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
+*/
+/** The modes, for the CLI and package.json. */
+const LABEL_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The largest number of controls that the page expression gives. */
+const LABEL_LIMIT = 8;
+/**
+* This function gives a page expression with the `Label` of each control that fails, without the accepted controls.
+*
+* A control counts when its role takes the name from its content and it has a label. It fails when the words of its
+* visible text are not together and in order in the label. A child with `aria-hidden` still counts as visible text.
+* These controls do not count, because axe cannot decide them:
+* - a control with a check role, for example `switch` or `checkbox`,
+* - a control with a text or a label of one letter, or of symbols only.
+*
+* The copy does not read an icon font, so the name of an icon in the text can give a false problem. `labelsAccept`
+* takes such a control.
+*/
+function labelsExpression(accepted = []) {
+	return `(() => {
+  const accepted = ${JSON.stringify(accepted.map((entry) => entry.selector))};
+  const root = document.documentElement;
+  const name = ${ELEMENT_NAME};
+  const NAMED_BY_CONTENT = new Set(["button", "checkbox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab", "treeitem"]);
+  const VALUE_ROLES = new Set(["switch", "checkbox", "radio", "menuitemcheckbox", "menuitemradio"]);
+  const roleOf = (e) => {
+    const own = (e.getAttribute("role") ?? "").trim().split(/\\s+/)[0].toLowerCase();
+    if (own !== "") return own;
+    if (e.localName === "button") return "button";
+    return (e.localName === "a" || e.localName === "area") && e.hasAttribute("href") ? "link" : "";
+  };
+  const onScreen = (e) => {
+    if (getComputedStyle(e).visibility !== "visible") return false;
+    for (let p = e; p && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "contents") continue;
+      if (s.display === "none") return false;
+      const r = p.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+    }
+    return true;
+  };
+  const visibleText = (e) => [...e.childNodes].map((c) => {
+    if (c.nodeType === 3) return onScreen(e) ? c.nodeValue : "";
+    if (c.nodeType !== 1) return "";
+    return c.localName === "br" ? " " : visibleText(c);
+  }).join("");
+  const labelOf = (e) => {
+    const ids = (e.getAttribute("aria-labelledby") ?? "").trim().split(/\\s+/).filter((id) => id !== "");
+    const named = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    return named !== "" ? named : (e.getAttribute("aria-label") ?? "").trim();
+  };
+  const SYMBOLS = /[\\u1D00-\\u1DFF\\u20A0-\\u20FF\\u2100-\\u27BF\\uE000-\\uF8FF\\p{Extended_Pictographic}\\p{P}]/gu;
+  const readable = (text) => {
+    const s = text.trim().toLowerCase();
+    if (s === "" || s === "aa" || s === "abc" || (s.length === 1 && !/\\d/.test(s))) return false;
+    return s.replace(SYMBOLS, " ").trim() !== "";
+  };
+  const words = (text) => {
+    let s = text.toLowerCase().normalize("NFKD");
+    for (let last; last !== s;) { last = s; s = s.replace(/\\([^()]*\\)/g, ""); }
+    s = s.replace(/[^\\p{L}\\p{N}]/gu, " ").replace(/\\s+/g, " ").trim();
+    return [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(s)].map((part) => part.segment.trim()).filter((part) => part !== "");
+  };
+  const together = (all, some) => {
+    for (let i = 0; i + some.length <= all.length; i += 1) if (some.every((word, j) => word === all[i + j])) return true;
+    return false;
+  };
+  const labels = [];
+  for (const e of document.querySelectorAll("[aria-label],[aria-labelledby]")) {
+    const role = roleOf(e);
+    if (!NAMED_BY_CONTENT.has(role) || VALUE_ROLES.has(role) || e.closest("[aria-hidden=true]") || !onScreen(e)) continue;
+    const label = labelOf(e);
+    const text = visibleText(e).replace(/\\s+/g, " ").trim();
+    if (!readable(label) || !readable(text)) continue;
+    const textWords = words(text);
+    if (textWords.length === 0 || together(words(label), textWords)) continue;
+    if (accepted.some((selector) => e.matches(selector))) continue;
+    labels.push({ element: name(e), label: label.slice(0, 80), text: text.slice(0, 80) });
+  }
+  return labels.slice(0, ${String(8)});
+})()`;
+}
+/** This function gives the text of the problem of one control. */
+function labelProblem(label) {
+	return `a label leaves out the visible text: ${label.element} has the label "${label.label}" and shows "${label.text}". Start the label with the visible text, and put a space between elements.`;
+}
+/**
+* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readLabelMode(cwd) {
+	return readModeField(cwd, "labels", LABEL_MODES, "report");
+}
+/**
+* This function reads the accepted list from the field `sitePages.labelsAccept` of the package.json in `cwd`. No file or
+* no field gives an empty list. An entry with no selector or with no reason gives an Error.
+*/
+function readAcceptedLabels(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return [];
+	}
+	const value = manifest?.sitePages?.labelsAccept;
+	if (value === void 0) return [];
+	const filled = (entry) => typeof entry === "string" && entry.trim() !== "";
+	if (!Array.isArray(value) || !value.every((entry) => filled(entry?.selector) && filled(entry?.reason))) return /* @__PURE__ */ new Error("the field sitePages.labelsAccept of package.json must be a list of { \"selector\": \"...\", \"reason\": \"...\" }");
+	return value.map(({ selector, reason }) => ({
+		selector,
+		reason
+	}));
+}
+
+/**
+* The wide-font pass of the site check. A page can fit a phone in the fonts of one computer and not in the fonts of another.
+* On 2026-12-03 a site fitted 360 px on Windows. The Linux fonts of CI made it 373 px wide, because of long words in its cards.
+* After the measure of a view, the check gives each element of text a wide font. Then it measures the view again. A width
+* problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
+* finds it: the page fails before a computer with wider fonts shows it.
+*
+* The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
+*/
+/** The modes, for the CLI and package.json. */
+const WIDE_FONT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/**
+* The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
+* also on the runners of GitHub. Both are approximately 10 % wider than Arial.
+*/
+const WIDE_FONT_FAMILY = "Verdana, \"DejaVu Sans\", \"Bitstream Vera Sans\", sans-serif";
+/**
+* The fonts that the pass keeps, as a pattern of their names: monospace fonts and icon fonts. A code block keeps its columns,
+* and an icon font keeps its ligatures: in a text font, the icon `arrow_forward` is a long word.
+*/
+const WIDE_FONT_KEEP = "mono|courier|consolas|menlo|icon|symbol|awesome|emoji|glyph";
+/**
+* This page expression gives each HTML element of the body the wide font, with `!important`, in place of its own font. It keeps
+* each element whose computed font matches `WIDE_FONT_KEEP`. It reads each computed font before it changes one. Then it waits
+* for the fonts and two frames, and gives the count of the changed elements.
+*/
+const WIDE_FONT = `(async () => {
+  const keep = new RegExp(${JSON.stringify(WIDE_FONT_KEEP)}, "i");
+  const body = document.body;
+  if (!body) return 0;
+  const changed = [body, ...body.querySelectorAll("*")].filter((element) => element instanceof HTMLElement && !keep.test(getComputedStyle(element).fontFamily));
+  for (const element of changed) element.style.setProperty("font-family", ${JSON.stringify(WIDE_FONT_FAMILY)}, "important");
+  if (document.fonts) await document.fonts.ready;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  return changed.length;
+})()`;
+/** The problem of one width problem in the wide font. */
+function wideFontProblem(problem) {
+	return `in a wide font: ${problem}`;
+}
+/**
+* This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readWideFontMode(cwd) {
+	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+}
+
+/**
+* The boxes that clip the content of a page, for the page expressions of the site check. The first-screen count
+* (`screen.ts`) and the text probe (`text-layout.ts`) use it, so the two agree on the part of a text that shows.
+*/
+/**
+* The source of the functions of a page expression that find the visible part of a box. An expression puts this source after
+* its constants `body` and `root`. The source declares these names:
+*
+* - `cut(a, b)` and `shows(box)`: the part of two boxes that they share, and if a box has more than 1 px on each side,
+* - `parentOf(node)`: the parent in the flat tree, also from a shadow root to its host,
+* - `contentBox(element)`: the part of the page where the content of an element can show,
+* - `selfClip(style, rect)` and `edge(rect)`: the clip of an element on itself, and a rectangle as a box,
+* - `visible(element)`: if the element is not hidden.
+*/
+const PAGE_CLIPS = `
+  const cut = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
+  const shows = (box) => box.right - box.left > 1 && box.bottom - box.top > 1;
+  const parentOf = (node) => node.assignedSlot ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  const px = (value, size) => (value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0);
+  const edge = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  // The box that an element cuts from itself and its content: clip and clip-path. A shape that is not inset() cuts at the border box.
+  const selfClip = (style, r) => {
+    let box;
+    if (style.clip && style.clip !== "auto" && (style.position === "absolute" || style.position === "fixed")) {
+      const parts = style.clip.replace(/^rect\\(|\\)$/g, "").split(/[\\s,]+/).filter(Boolean);
+      if (parts.length === 4) {
+        const at = (value, auto, start) => (value === "auto" ? auto : start + (parseFloat(value) || 0));
+        box = { top: at(parts[0], r.top, r.top), right: at(parts[1], r.right, r.left), bottom: at(parts[2], r.bottom, r.top), left: at(parts[3], r.left, r.left) };
+      }
+    }
+    if (style.clipPath && style.clipPath !== "none") {
+      let shape = edge(r);
+      const inset = /^inset\\(([^)]*)\\)/.exec(style.clipPath);
+      if (inset) {
+        const [top = "0", right = top, bottom = top, left = right] = inset[1].split(/\\s+round\\s+/)[0].trim().split(/\\s+/);
+        const width = r.right - r.left;
+        const height = r.bottom - r.top;
+        shape = { top: r.top + px(top, height), right: r.right - px(right, width), bottom: r.bottom - px(bottom, height), left: r.left + px(left, width) };
+      }
+      box = box ? cut(box, shape) : shape;
+    }
+    return box;
+  };
+  // The box that an element cuts from its content: its border box, on each axis that does not show overflow.
+  const contentClip = (style, r) => {
+    const paint = /paint|strict|content/.test(style.contain || "");
+    const x = paint || style.overflowX !== "visible";
+    const y = paint || style.overflowY !== "visible";
+    if (!x && !y) return undefined;
+    return { left: x ? r.left : -Infinity, right: x ? r.right : Infinity, top: y ? r.top : -Infinity, bottom: y ? r.bottom : Infinity };
+  };
+  // The part of the page where the content of an element can show: the cut of its own clips and of the clips of each ancestor.
+  const chains = new Map();
+  const contentBox = (element) => {
+    const known = chains.get(element);
+    if (known) return known;
+    let box = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+    let escape = false;
+    for (let e = element; e && e !== body && e !== root; e = parentOf(e)) {
+      const style = getComputedStyle(e);
+      if (escape && style.position === "static") continue;
+      const r = e.getBoundingClientRect();
+      const own = selfClip(style, r);
+      if (own) box = cut(box, own);
+      const content = contentClip(style, r);
+      if (content) box = cut(box, content);
+      if (style.position === "fixed") break;
+      escape = style.position === "absolute";
+    }
+    chains.set(element, box);
+    return box;
+  };
+  // An element with display: contents has no box, so the check reads the visibility of the first ancestor with a box.
+  const visible = (element) => {
+    let e = element;
+    while (e && getComputedStyle(e).display === "contents") e = parentOf(e);
+    if (!e || getComputedStyle(element).visibility !== "visible") return false;
+    return typeof e.checkVisibility !== "function" || e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  };`;
+
+/**
+* The text probe of the site check. It finds three faults that the width of a page does not show, because the page does not
+* scroll for them:
+*
+* - a text that starts past the left edge of the screen: a page does not scroll to the left,
+* - two texts that overlap: for example a badge that goes out of its column onto the text of the next column,
+* - a placeholder that its field cuts: the visitor sees only the start of the hint.
+*
+* The mode `report`, the default, gives the problems in `textLayout` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.textLayout` of its package.json, or with `--text-layout fail`. The mode `off` skips the
+* probe. A screenshot gate of another package can also evaluate `TEXT_LAYOUT` in its own page.
+*/
+/** The modes, for the CLI and package.json. */
+const TEXT_LAYOUT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The largest number of texts of each kind that the page expression gives. */
+const TEXT_LAYOUT_LIMIT = 5;
+/**
+* This page expression gives the `TextLayout` of the page. It reads the boxes of the lines of each text node, also in each open
+* shadow root. It cuts each box to the clips of its ancestors (`PAGE_CLIPS`), so the hidden part of a text does not count.
+* A hidden text and a text for a screen reader (`.sr`, `.sr-only`, `.visually-hidden`, `.skip`) do not count.
+*
+* A text counts as past the left edge when a line starts more than 1 px left of the screen. These texts do not count:
+* - a text in an element with `data-overflow-ok`, or in a box that a visitor scrolled to the right,
+* - a text fully left of the screen, in an absolute, fixed or moved box. A closed drawer and a skip link hide this way.
+*
+* Two texts overlap when their boxes share more than 2 px on each axis. A box of a line is cut to the height of its font, so
+* lines with a small line height do not count. These pairs do not count:
+* - two texts of one element, or of an element and an element in it,
+* - two texts of different layers. A fixed or sticky box, a dialog and a popover are layers that cover the page on purpose,
+* - a text in an element with `data-overlap-ok`,
+* - a box fully left of the page or above it.
+*
+* A placeholder of an `input` counts when its text is more than 1 px wider than the field without its padding. A canvas gives
+* the width of the text in the font of the placeholder. The field also counts when it has a value, because the visitor can
+* delete the value. These fields do not count:
+* - a hidden field, and a type with no placeholder, for example a checkbox,
+* - a field with `text-overflow` other than `clip`, or in an element with `data-overflow-ok`.
+*/
+const TEXT_LAYOUT = `(() => {
+  const root = document.documentElement;
+  const body = document.body;
+  if (!body) return { under: [], overlap: [], placeholder: [] };
+  const name = ${ELEMENT_NAME};
+  ${PAGE_CLIPS}
+  const some = (element, test) => {
+    for (let e = element; e; e = parentOf(e)) if (test(e)) return true;
+    return false;
+  };
+  const forReader = (e) => e.matches(".sr,.sr-only,.visually-hidden,.skip");
+  const moved = (e) => {
+    const style = getComputedStyle(e);
+    return style.position === "absolute" || style.position === "fixed" || (style.transform || "none") !== "none" || (style.translate || "none") !== "none";
+  };
+  const scrolled = (e) => e !== body && e !== root && e.scrollLeft > 0 && /auto|scroll/.test(getComputedStyle(e).overflowX);
+  const layerOf = (element) => {
+    for (let e = element; e && e !== body && e !== root; e = parentOf(e)) {
+      const position = getComputedStyle(e).position;
+      if (position === "fixed" || position === "sticky" || e.matches("dialog,[popover]")) return e;
+    }
+    return null;
+  };
+  const under = new Map();
+  const cutHints = [];
+  const boxes = [];
+  let ruler;
+  const hint = (field) => {
+    const words = (field.placeholder || "").trim();
+    if (words === "" || !/^(text|search|url|tel|email|password|number)$/.test(field.type) || cutHints.length >= ${String(5)}) return;
+    const style = getComputedStyle(field);
+    if (!visible(field) || field.clientWidth === 0 || style.textOverflow !== "clip" || some(field, (e) => forReader(e) || e.hasAttribute("data-overflow-ok"))) return;
+    ruler ??= document.createElement("canvas").getContext("2d");
+    if (!ruler) return;
+    const font = getComputedStyle(field, "::placeholder");
+    ruler.font = [font.fontStyle, font.fontWeight, font.fontSize, font.fontFamily].join(" ");
+    const width = ruler.measureText(words).width + (parseFloat(font.letterSpacing) || 0) * words.length;
+    const room = field.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    if (width > room + 1) cutHints.push(name(field) + " " + JSON.stringify(words.slice(0, 30)) + ": " + Math.round(width) + " px of text in " + Math.round(room) + " px");
+  };
+  const range = document.createRange();
+  const text = (node) => {
+    const parent = parentOf(node);
+    if (!parent || !/\\S/.test(node.data) || /^(script|style|template|noscript)$/.test(parent.localName)) return;
+    if (!visible(parent) || some(parent, forReader)) return;
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (lines.length === 0) return;
+    const clip = contentBox(parent);
+    const owner = node.parentElement ?? parent;
+    const label = name(owner) + " " + JSON.stringify(node.data.trim().replace(/\\s+/g, " ").slice(0, 30));
+    const past = lines.filter((r) => r.left < -1 && shows(cut(edge(r), clip)) && (r.right > 0 || !some(parent, moved)));
+    if (past.length > 0 && !under.has(owner) && !some(parent, (e) => e.hasAttribute("data-overflow-ok") || scrolled(e))) {
+      under.set(owner, label + " from " + Math.round(Math.min(...past.map((r) => r.left))));
+    }
+    if (some(parent, (e) => e.hasAttribute("data-overlap-ok"))) return;
+    const size = parseFloat(getComputedStyle(parent).fontSize) || 0;
+    const layer = layerOf(parent);
+    for (const r of lines) {
+      // The box of a line is taller than its letters. Two lines with a small line height share this room, but no letter.
+      const trim = size > 0 ? Math.max(0, (r.bottom - r.top - size) / 2) : 0;
+      const box = cut({ left: r.left, top: r.top + trim, right: r.right, bottom: r.bottom - trim }, clip);
+      const onPage = box.right + (globalThis.scrollX || 0) > 0 && box.bottom + (globalThis.scrollY || 0) > 0;
+      if (onPage && box.right - box.left > 2 && box.bottom - box.top > 2) boxes.push({ ...box, owner, layer, label });
+    }
+  };
+  const walk = (start) => {
+    const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.TEXT_NODE) text(node);
+      else if (node.localName === "input") hint(node);
+      else if (node.shadowRoot) walk(node.shadowRoot);
+    }
+  };
+  walk(body);
+  boxes.sort((a, b) => a.top - b.top);
+  const overlap = [];
+  for (let i = 0; i < boxes.length && overlap.length < ${String(5)}; i++) {
+    const a = boxes[i];
+    for (let j = i + 1; j < boxes.length && boxes[j].top < a.bottom - 2 && overlap.length < ${String(5)}; j++) {
+      const b = boxes[j];
+      if (a.layer !== b.layer || Math.min(a.right, b.right) - Math.max(a.left, b.left) <= 2 || Math.min(a.bottom, b.bottom) - b.top <= 2) continue;
+      if (some(a.owner, (e) => e === b.owner) || some(b.owner, (e) => e === a.owner)) continue;
+      overlap.push(a.label + " on " + b.label + " at " + Math.round(Math.max(a.left, b.left)) + "," + Math.round(b.top));
+    }
+  }
+  return { under: [...under.values()].slice(0, ${String(5)}), overlap, placeholder: cutHints };
+})()`;
+/** This function gives the problems of a `TextLayout`, each with the way to correct it. */
+function textLayoutProblems(layout) {
+	return [
+		...layout.under.map((entry) => `text starts past the left edge of the screen: ${entry}. Move the text into the screen, or add data-overflow-ok to its box.`),
+		...layout.overlap.map((entry) => `two texts overlap: ${entry}. Give each text its own space, or add data-overlap-ok to its box.`),
+		...(layout.placeholder ?? []).map((entry) => `a field cuts its placeholder: ${entry}. Make the field wider or the words shorter, or add data-overflow-ok to the field.`)
+	];
+}
+/**
+* This function reads the mode from the field `sitePages.textLayout` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readTextLayoutMode(cwd) {
+	return readModeField(cwd, "textLayout", TEXT_LAYOUT_MODES, "report");
+}
+
+/**
+* The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
+* home page gives each wrong address the title of the home page. It also has no rule for search engines.
+*
+* The code reads the files on disk. It needs no browser and no npm package.
+* The shared actions start the check with no install.
+*/
+/** The modes, for the CLI and package.json. */
+const NOT_FOUND_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** This function gives the value of an attribute of a tag, or undefined. The value has quotes, or it ends at a space. */
+function attribute(tag, name) {
+	const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
+	return match?.[1] ?? match?.[2] ?? match?.[3];
+}
+/** This function tells if a page has a `robots` rule with the word `noindex` or `none`. */
+function hasNoindex(html) {
+	return (html.match(/<meta\s[^<>]*>/gi) ?? []).some((tag) => {
+		const words = (attribute(tag, "content") ?? "").toLowerCase().split(",").map((word) => word.trim());
+		return attribute(tag, "name")?.toLowerCase() === "robots" && (words.includes("noindex") || words.includes("none"));
+	});
+}
+/** This function gives the text of the first title element of a page, or undefined. */
+function titleOf(html) {
+	const open = /<title(?:\s[^<>]*)?>/i.exec(html);
+	if (open === null) return void 0;
+	const start = open.index + open[0].length;
+	const end = html.toLowerCase().indexOf("</title", start);
+	return end < 0 ? void 0 : html.slice(start, end).trim();
+}
+/** This function gives the problems of a `404.html`: no `noindex` rule, or the title of the home page. */
+function notFoundProblems(html, home) {
+	const problems = [];
+	if (!hasNoindex(html)) problems.push("404.html has no <meta name=\"robots\" content=\"noindex\" />. A search engine can keep a wrong address.");
+	const title = titleOf(html);
+	if (title === void 0 || title === "") problems.push("404.html has no title.");
+	else if (home !== void 0 && title === titleOf(home)) problems.push(`404.html has the title of the home page: "${title}". Give it a title of its own.`);
+	return problems;
+}
+/** This function reads a file, or gives undefined when the folder does not have it. */
+function readPage(file) {
+	try {
+		return readFileSync(file, "utf8");
+	} catch {
+		return;
+	}
+}
+/**
+* This function examines the `404.html` of the site folder `out`. A site with no `404.html` gives undefined: GitHub Pages then
+* shows its own page. The mode `off` also gives undefined.
+*/
+function checkNotFound(out, mode) {
+	if (mode === "off") return void 0;
+	const html = readPage(join(out, "404.html"));
+	return html === void 0 ? void 0 : {
+		mode,
+		problems: notFoundProblems(html, readPage(join(out, "index.html")))
+	};
+}
+/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
+function readNotFoundMode(cwd) {
+	return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+}
+
+/**
+* The slow phone pass of the `check` command. It opens the first page of the check in a phone with a slow network and CPU.
+* It measures two times:
+*
+* - The first paint: from the start of the page to its first text or picture (`first-contentful-paint`).
+* - The time from a press on a link to the first paint of the next page.
+*
+* The network, the CPU and the screen are the mobile values of Lighthouse. Each request takes 150 ms more. The network
+* gives 1.6 Mbit/s down, and the CPU is 4 times slower. Each round starts a new browser, so its cache is empty.
+*
+* The pass is a measure, not a gate: it does not fail the check. A time limit needs many times from one
+* kind of computer, and the shared runners have more than one CPU model.
+*
+* The pass throttles the page. The requests of a service worker have no throttle.
+*/
+/** The screen, the network and the CPU of the phone. They are the mobile values of Lighthouse. */
+const SLOW_PHONE = {
+	width: 412,
+	height: 823,
+	scale: 1.75,
+	/** The latency of each request, in milliseconds. */
+	latencyMs: 150,
+	/** The speeds of the network, in bytes per second: 1.6 Mbit/s down and 750 kbit/s up. */
+	down: 2e5,
+	up: 93750,
+	/** The CPU is slower by this factor. */
+	cpu: 4
+};
+/** The largest count of rounds. */
+const SLOW_PHONE_MAX_ROUNDS = 25;
+/** This function checks the settings of the pass. `where` names their source in the message. */
+function slowPhoneOptions(value, where) {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
+	const { rounds, marks = [], ...others } = value;
+	const unknown = Object.keys(others);
+	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds and marks`);
+	if (typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 1 || rounds > 25 || rounds % 2 === 0) return /* @__PURE__ */ new Error(`${where}: rounds must be an odd whole number from 1 to ${25}, not ${JSON.stringify(rounds)}`);
+	if (!Array.isArray(marks) || !marks.every((mark) => typeof mark === "string" && mark !== "")) return /* @__PURE__ */ new Error(`${where}: marks must be a list of names of performance marks`);
+	return {
+		rounds,
+		marks
+	};
+}
+/**
+* This function reads the settings of the pass from the field `sitePages.slowPhone` of the `package.json` in `cwd`.
+*
+* @returns the settings, undefined when the file or the field is missing, or an Error that tells the problem
+*/
+function readSlowPhone(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return;
+	}
+	const value = manifest?.sitePages?.slowPhone;
+	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json");
+}
+/** This function gives the middle value of a list, or undefined for an empty list. A list with an even count gives the lower one of its two middle values. */
+function middleOf(values) {
+	return [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+}
+/** This function gives the middle value of each time over the rounds. */
+function middleRound(rounds, marks) {
+	const seen = (values) => middleOf(values.filter((value) => value !== void 0));
+	const times = marks.flatMap((mark) => {
+		const time = seen(rounds.map((round) => round.marks[mark]));
+		return time === void 0 ? [] : [[mark, time]];
+	});
+	return {
+		firstPaintMs: seen(rounds.map((round) => round.firstPaintMs)),
+		pressMs: seen(rounds.map((round) => round.pressMs)),
+		marks: Object.fromEntries(times)
+	};
+}
+/** The name of the function that gives an event of the page to the check. */
+const TELL = "__siteCheckSlowPhone";
+/**
+* A script that each page starts before its own scripts. It tells the first paint, a press of a link, and a change of the
+* address in the same page. A page that the browser made ready before the press starts to count at its activation.
+*/
+const WATCH = `(() => {
+  if (window.top !== window) return;
+  const tell = (kind, since) => globalThis.${TELL}(JSON.stringify({ kind, since, at: performance.timeOrigin + since, path: location.pathname }));
+  new PerformanceObserver((list) => {
+    const active = performance.getEntriesByType("navigation")[0]?.activationStart ?? 0;
+    for (const entry of list.getEntriesByName("first-contentful-paint")) tell("paint", Math.max(entry.startTime, active));
+  }).observe({ type: "paint", buffered: true });
+  addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    tell("press", event.timeStamp);
+    const from = location.pathname;
+    const look = () => {
+      if (location.pathname === from) requestAnimationFrame(look);
+      else requestAnimationFrame((time) => tell("change", time));
+    };
+    requestAnimationFrame(look);
+  }, { capture: true, once: true });
+})()`;
+/**
+* This page function finds the first link that leads to a different page of the site, and that a visitor can press. It gives
+* the middle of the link on the screen. It scrolls to a link below the first screen.
+*/
+const FIND_LINK = `async function (home) {
+  for (const link of document.querySelectorAll("a[href]")) {
+    const to = new URL(link.href, location.href);
+    if (to.origin !== location.origin || !to.pathname.startsWith(home) || to.pathname === location.pathname) continue;
+    if (link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) continue;
+    if (/\\.[a-z0-9]+$/i.test(to.pathname) && !to.pathname.endsWith(".html")) continue;
+    link.scrollIntoView({ block: "center", behavior: "instant" });
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+    const box = link.getClientRects()[0];
+    if (box === undefined) continue;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    if (top !== null && link.contains(top)) return { x, y };
+  }
+  scrollTo({ top: 0, behavior: "instant" });
+  return null;
+}`;
+/** This page function waits for a performance mark, and gives its time from the start of the page, or null after `limitMs`. */
+const WAIT_FOR_MARK = `async function (name, limitMs) {
+  const end = performance.now() + limitMs;
+  for (;;) {
+    const mark = performance.getEntriesByName(name, "mark")[0];
+    if (mark !== undefined) return mark.startTime;
+    if (performance.now() > end) return null;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}`;
+/**
+* This function measures the page in each round and gives the times. A round with a fault keeps the reason in `problems`, and
+* the next round starts. The function does not throw for a fault of a round.
+*/
+async function measureSlowPhone(input) {
+	const server = "out" in input.site ? await serve(input.site.out, input.site.base, input.site.headers, { asHost: true }) : void 0;
+	const home = new URL(server?.url ?? ("url" in input.site ? input.site.url : ""));
+	if (!home.pathname.endsWith("/")) home.pathname += "/";
+	const rounds = [];
+	try {
+		for (let index = 0; index < input.rounds; index += 1) {
+			const round = {
+				marks: {},
+				problems: []
+			};
+			rounds.push(round);
+			try {
+				const browser = await launch(input.browser, input.timeoutMs, input.callMs);
+				try {
+					await measureRound(browser.page, home, input, round);
+				} finally {
+					await browser.close();
+				}
+			} catch (error) {
+				round.problems.push(error instanceof Error ? error.message : String(error));
+			}
+			input.log?.(roundLine(input.page, index + 1, round));
+		}
+	} finally {
+		await server?.close();
+	}
+	return {
+		page: input.page,
+		rounds,
+		middle: middleRound(rounds, input.marks)
+	};
+}
+/** This function measures one round in a new browser, and writes each time in `round` when it sees it. */
+async function measureRound(page, home, input, round) {
+	const told = [];
+	/** This function gives the first event that `wanted` accepts, or undefined after the time limit. */
+	const hear = async (wanted) => {
+		const end = performance.now() + input.timeoutMs;
+		for (;;) {
+			const event = told.find(wanted);
+			if (event !== void 0 || performance.now() > end) return event;
+			await new Promise((done) => setTimeout(done, 20));
+		}
+	};
+	page.on("Runtime.bindingCalled", (params) => {
+		if (params["name"] === TELL) told.push(JSON.parse(String(params["payload"])));
+	});
+	await Promise.all([
+		page.send("Page.enable"),
+		page.send("Runtime.enable"),
+		page.send("Network.enable")
+	]);
+	await page.send("Runtime.addBinding", { name: TELL });
+	await page.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+	await page.send("Emulation.setDeviceMetricsOverride", {
+		width: SLOW_PHONE.width,
+		height: SLOW_PHONE.height,
+		deviceScaleFactor: SLOW_PHONE.scale,
+		mobile: true
+	});
+	await page.send("Network.emulateNetworkConditions", {
+		offline: false,
+		latency: SLOW_PHONE.latencyMs,
+		downloadThroughput: SLOW_PHONE.down,
+		uploadThroughput: SLOW_PHONE.up
+	});
+	await page.send("Emulation.setCPUThrottlingRate", { rate: SLOW_PHONE.cpu });
+	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
+	const navigation = await page.send("Page.navigate", { url: new URL(input.page.replace(/^\/+/, ""), home).href });
+	if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
+	await loaded;
+	const paint = await hear((event) => event.kind === "paint");
+	if (paint === void 0) round.problems.push(`no first paint in ${input.timeoutMs} ms`);
+	else round.firstPaintMs = Math.round(paint.since);
+	for (const mark of input.marks) {
+		const time = await page.call(WAIT_FOR_MARK, mark, input.timeoutMs);
+		if (time === null) round.problems.push(`no mark ${mark} in ${input.timeoutMs} ms`);
+		else round.marks[mark] = Math.round(time);
+	}
+	await new Promise((done) => setTimeout(done, input.settleMs));
+	const link = await page.call(FIND_LINK, home.pathname);
+	if (link === null) {
+		round.problems.push("the page has no link to a different page of the site that a visitor can press");
+		return;
+	}
+	const mouse = {
+		...link,
+		button: "left",
+		clickCount: 1
+	};
+	await page.send("Input.dispatchMouseEvent", {
+		...mouse,
+		type: "mousePressed"
+	});
+	await page.send("Input.dispatchMouseEvent", {
+		...mouse,
+		type: "mouseReleased"
+	});
+	const press = await hear((event) => event.kind === "press");
+	const next = press === void 0 ? void 0 : await hear((event) => event.kind !== "press" && event.at > press.at && event.path !== press.path);
+	if (press === void 0 || next === void 0) {
+		round.problems.push(`no paint of a next page in ${input.timeoutMs} ms after the press on a link`);
+		return;
+	}
+	round.pressMs = Math.round(next.at - press.at);
+	round.next = next.path;
+}
+/** This function gives a time as text, or `none`. */
+const ms = (time) => time === void 0 ? "none" : `${time} ms`;
+/** This function gives the log line of a round. */
+function roundLine(page, index, round) {
+	const marks = Object.entries(round.marks).map(([mark, time]) => ` ${mark}=${time} ms`);
+	const next = round.next === void 0 ? "" : ` to ${round.next}`;
+	return `slow phone ${page} round ${index}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
+}
+/**
+* This function gives the lines of the Markdown summary of the pass: a table with a row for each time, and each problem one
+* time. `cell` makes a text safe for a cell.
+*/
+function slowPhoneLines(result, cell) {
+	const row = (name, middle, times) => `| ${name} | ${ms(middle)} | ${times.map((time) => time ?? "none").join(", ")} |`;
+	const next = result.rounds.find((round) => round.next !== void 0)?.next;
+	const names = [...new Set(result.rounds.flatMap((round) => Object.keys(round.marks)))];
+	return [
+		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}. They do not fail the check.`,
+		"",
+		"| Time | Middle round | Each round (ms) |",
+		"| --- | ---: | --- |",
+		row("First paint", result.middle.firstPaintMs, result.rounds.map((round) => round.firstPaintMs)),
+		row(`Press to the next page${next === void 0 ? "" : ` (\`${cell(next)}\`)`}`, result.middle.pressMs, result.rounds.map((round) => round.pressMs)),
+		...names.map((name) => row(`Mark \`${cell(name)}\``, result.middle.marks[name], result.rounds.map((round) => round.marks[name]))),
+		"",
+		...[...new Set(result.rounds.flatMap((round) => round.problems))].map((problem) => `- ${cell(problem)}`),
+		...result.rounds.some((round) => round.problems.length > 0) ? [""] : []
+	];
+}
+
+/**
+* The first-screen budget of the site check. The first screen of a view is the part of the page that a visitor sees before a
+* scroll. It has the width of the view and a height of 900 px, at the top of the page. The check counts four things in it:
+*
+* - `words`: the visible words, also the value or the placeholder of a field.
+* - `controls`: the buttons, fields, summaries and other elements that a visitor operates, but not the links.
+* - `links`: the links.
+* - `labels`: the words that a screen reader reads but a visitor does not see. These are the words of `aria-label`, `title`
+*   and `alt`, and the text of a box of 1 px or less, for example `.sr-only`.
+*
+* A budget gives the largest count of each kind for one page. A count over its limit at a width fails the check. With
+* `exact`, a count under its limit also fails, so the budget goes down with each gain. The budgets come from the field
+* `sitePages.screenBudget` of the package.json in the working folder, or from `--screen-budget`.
+*/
+/** The kinds of a count of a first screen, in the order of the log and the summary. */
+const SCREEN_KINDS = [
+	"words",
+	"controls",
+	"links",
+	"labels"
+];
+/** The largest number of items of each kind that the page expression gives. */
+const SCREEN_ITEM_LIMIT = 50;
+/**
+* The source of a page function that gives the words of a text, each as its index and its text. A word is a segment of
+* `Intl.Segmenter` that is like a word. It is a run of letters or digits, with no space and no punctuation at its ends. Without
+* `Intl.Segmenter`, a word is a part between spaces with a letter or a digit.
+*/
+const SCREEN_WORDS = `(text) => {
+  const out = [];
+  if (typeof Intl === "object" && typeof Intl.Segmenter === "function") {
+    for (const part of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) if (part.isWordLike) out.push([part.index, part.segment]);
+    return out;
+  }
+  for (const match of text.matchAll(/\\S+/g)) if (/[\\p{L}\\p{N}]/u.test(match[0])) out.push([match.index, match[0]]);
+  return out;
+}`;
+/** The elements that a visitor operates, apart from the links. */
+const CONTROLS = "button,input:not([type=\"hidden\"]),select,textarea,summary,[contenteditable]:not([contenteditable=\"false\"]),[tabindex]:not([tabindex^=\"-\"]),[role=\"button\"],[role=\"checkbox\"],[role=\"radio\"],[role=\"switch\"],[role=\"tab\"],[role=\"menuitem\"],[role=\"menuitemcheckbox\"],[role=\"menuitemradio\"],[role=\"option\"],[role=\"slider\"],[role=\"spinbutton\"],[role=\"combobox\"],[role=\"textbox\"],[role=\"searchbox\"]";
+/** The links. */
+const LINKS = "a[href],area[href],[role=\"link\"]";
+/**
+* This page expression gives the `ScreenMeasure` of the first screen of the page, after the
+* load. It walks the body and each open shadow root. The check evaluates it at the top of the page.
+*
+* - The visible box of a text or an element is the screen, cut by each box that clips it. The clips are the overflow of an
+*   ancestor, `clip`, `clip-path: inset()` and `contain: paint`. An absolute box escapes the clips of its static ancestors. A fixed box
+*   escapes all of them.
+* - A hidden element does not count: `display: none`, `visibility: hidden`, `opacity: 0` or the content of a closed `details`.
+* - A text node that is all in its visible box gives each word. A text node that crosses an edge gives each word whose center
+*   is in the box.
+* - A text whose clip is a box of 1 px or less gives label words, when the box is in the first screen.
+*/
+const SCREEN_COUNTS = `(() => {
+  const words = ${SCREEN_WORDS};
+  const counts = { words: 0, controls: 0, links: 0, labels: 0 };
+  const items = { words: [], controls: [], links: [], labels: [] };
+  const root = document.documentElement;
+  const body = document.body;
+  if (!body) return { counts, items };
+  const view = { left: 0, top: 0, right: root.clientWidth || innerWidth, bottom: innerHeight };
+  const add = (kind, item) => {
+    counts[kind] += 1;
+    if (items[kind].length < ${String(50)}) items[kind].push(item);
+  };
+  ${PAGE_CLIPS}
+  // A box of 1 px or less, for example .sr-only. A box with a negative side is the cut of two clips that do not meet: no label.
+  const thin = (box) => box.right >= box.left && box.bottom >= box.top && (box.right - box.left <= 1 || box.bottom - box.top <= 1);
+  const touches = (box) => box.left <= view.right && box.right >= view.left && box.top <= view.bottom && box.bottom >= view.top;
+  // The visible box of an element: its border box, cut by its own clips and by the content box of the ancestor that clips it.
+  const boxOf = (element) => {
+    const style = getComputedStyle(element);
+    const r = element.getBoundingClientRect();
+    let box = edge(r);
+    const own = selfClip(style, r);
+    if (own) box = cut(box, own);
+    if (style.position === "fixed") return box;
+    let parent = parentOf(element);
+    if (style.position === "absolute") while (parent && parent !== body && parent !== root && getComputedStyle(parent).position === "static") parent = parentOf(parent);
+    return parent && parent !== body && parent !== root ? cut(box, contentBox(parent)) : box;
+  };
+  const name = (e) => e.localName + (e.id ? "#" + e.id : "");
+  const TEXT_FIELD = /^(text|search|email|url|tel|number|date|datetime-local|month|week|time)$/;
+  const fieldText = (e) => {
+    if (e.localName === "select") return [...e.selectedOptions].map((option) => option.text).join(" ");
+    if (e.localName === "textarea") return e.value || e.placeholder || "";
+    if (e.localName !== "input") return "";
+    if (/^(button|submit|reset)$/.test(e.type)) return e.value;
+    return TEXT_FIELD.test(e.type) ? e.value || e.placeholder || "" : "";
+  };
+  const element = (e) => {
+    const link = e.matches(${JSON.stringify(LINKS)});
+    const control = !link && e.matches(${JSON.stringify(CONTROLS)});
+    const labelled = e.hasAttribute("aria-label") || e.hasAttribute("title") || e.hasAttribute("alt");
+    if (!link && !control && !labelled) return;
+    if (!visible(e)) return;
+    const box = boxOf(e);
+    const seen = shows(cut(box, view));
+    if (seen) {
+      if (link) add("links", e.getAttribute("href") ?? name(e));
+      if (control) add("controls", name(e));
+      for (const [, word] of words(fieldText(e))) add("words", word);
+    }
+    if (seen || (thin(box) && touches(box))) {
+      for (const attribute of ["aria-label", "title", "alt"]) for (const [, word] of words(e.getAttribute(attribute) ?? "")) add("labels", word);
+    }
+  };
+  const SKIP = new Set(["script", "style", "template", "noscript", "textarea", "option", "optgroup", "select", "title", "desc"]);
+  const range = document.createRange();
+  const centerIn = (r, box) => {
+    const x = (r.left + r.right) / 2;
+    const y = (r.top + r.bottom) / 2;
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+  const text = (node) => {
+    const parent = parentOf(node);
+    if (!parent || SKIP.has(parent.localName) || !/\\S/.test(node.data)) return;
+    const list = words(node.data);
+    if (list.length === 0 || !visible(parent)) return;
+    const chain = contentBox(parent);
+    if (thin(chain)) {
+      if (touches(chain)) for (const [, word] of list) add("labels", word);
+      return;
+    }
+    const box = cut(chain, view);
+    if (!shows(box)) return;
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    const meets = (r) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
+    if (!rects.some(meets)) return;
+    const inside = (r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+    if (rects.every(inside)) {
+      for (const [, word] of list) add("words", word);
+      return;
+    }
+    for (const [index, word] of list) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const first = [...range.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+      if (first && centerIn(first, box)) add("words", word);
+    }
+  };
+  const walk = (start) => {
+    const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text(node);
+        continue;
+      }
+      element(node);
+      if (node.shadowRoot) walk(node.shadowRoot);
+    }
+  };
+  walk(body);
+  return { counts, items };
+})()`;
+/** The noun of a kind, for one item and for more items. */
+const NOUNS = {
+	words: ["word", "words"],
+	controls: ["control", "controls"],
+	links: ["link", "links"],
+	labels: ["label word", "label words"]
+};
+/** This function gives a count with the noun of its kind, for example `1 word` or `3 label words`. */
+function screenCount(kind, count) {
+	return `${count} ${NOUNS[kind][count === 1 ? 0 : 1]}`;
+}
+/** The kinds as the CLI and package.json write them, with the field `exact`. */
+const FIELDS = /* @__PURE__ */ new Set([...SCREEN_KINDS, "exact"]);
+/**
+* This function makes a budget from a page and an object of limits. A limit is a whole number from 0. The field `exact` is a
+* boolean. Another field, no limit or a bad value gives an Error. `where` names the source in the text of an Error.
+*/
+function screenBudget(page, value, where) {
+	if (!page.startsWith("/") || page.includes(":") || page.includes("\\")) return /* @__PURE__ */ new Error(`${where}: a page is a path from the site home that starts with /, not ${JSON.stringify(page)}`);
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where}: the budget of ${page} must be an object of limits, not ${JSON.stringify(value)}`);
+	const limits = {};
+	let exact = false;
+	for (const [key, limit] of Object.entries(value)) {
+		if (!FIELDS.has(key)) return /* @__PURE__ */ new Error(`${where}: the budget of ${page} has the field ${JSON.stringify(key)}. The fields are ${[...FIELDS].join(", ")}`);
+		if (key === "exact") {
+			if (typeof limit !== "boolean") return /* @__PURE__ */ new Error(`${where}: the field exact of the budget of ${page} must be true or false, not ${JSON.stringify(limit)}`);
+			exact = limit;
+			continue;
+		}
+		if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 0) return /* @__PURE__ */ new Error(`${where}: the limit ${key} of the budget of ${page} must be a whole number from 0, not ${JSON.stringify(limit)}`);
+		limits[key] = limit;
+	}
+	if (Object.keys(limits).length === 0) return /* @__PURE__ */ new Error(`${where}: the budget of ${page} has no limit. Give one or more of ${SCREEN_KINDS.join(", ")}`);
+	return {
+		page,
+		limits,
+		exact
+	};
+}
+/**
+* This function parses one value of `--screen-budget`: `<page>=<kind>:<count>,...`, with `exact` as an optional last part.
+* An example is `/=words:1,controls:1,links:1,labels:15,exact`. A bad value gives an Error.
+*/
+function parseScreenBudget(entry) {
+	const where = "--screen-budget";
+	const split = entry.indexOf("=");
+	if (split <= 0) return /* @__PURE__ */ new Error(`${where} must be <page>=<kind>:<count>,..., not ${JSON.stringify(entry)}`);
+	const page = entry.slice(0, split).trim();
+	const value = {};
+	for (const part of entry.slice(split + 1).split(",").map((text) => text.trim())) {
+		if (part === "exact") {
+			value["exact"] = true;
+			continue;
+		}
+		const match = /^([a-z]+):(\d+)$/.exec(part);
+		if (match === null) return /* @__PURE__ */ new Error(`${where}: the part ${JSON.stringify(part)} of ${JSON.stringify(entry)} must be <kind>:<count> or exact`);
+		const [, key = "", count = ""] = match;
+		if (Object.hasOwn(value, key)) return /* @__PURE__ */ new Error(`${where}: ${JSON.stringify(entry)} gives the limit ${key} two times`);
+		value[key] = Number(count);
+	}
+	return screenBudget(page, value, where);
+}
+/**
+* This function reads the budgets from the field `sitePages.screenBudget` of the package.json in `cwd`: an object from a page to
+* its limits, for example `{ "/": { "words": 1, "links": 1, "exact": true } }`. No file, no JSON or no field gives no budget.
+* A bad field gives an Error.
+*/
+function readScreenBudgets(cwd) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return [];
+	}
+	const pages = typeof manifest === "object" && manifest !== null ? manifest.sitePages : void 0;
+	const value = typeof pages === "object" && pages !== null ? pages.screenBudget : void 0;
+	if (value === void 0) return [];
+	const where = "the field sitePages.screenBudget of package.json";
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object from a page to its limits, not ${JSON.stringify(value)}`);
+	const budgets = [];
+	for (const [page, limits] of Object.entries(value)) {
+		const budget = screenBudget(page, limits, where);
+		if (budget instanceof Error) return budget;
+		budgets.push(budget);
+	}
+	return budgets;
+}
+/** This function gives the first items of a list as quoted text, with the count of the others. */
+function quoted(items, count) {
+	const shown = items.slice(0, 8).map((item) => JSON.stringify(item.length > 60 ? `${item.slice(0, 59)}…` : item));
+	return count > shown.length ? `${shown.join(", ")} and ${count - shown.length} more` : shown.join(", ");
+}
+/**
+* This function gives the result of each budget over the views of the check. The views of a page with a measure give the
+* counts of each width. A count over its limit at a width is a problem of that width. With `exact`, a largest count under its
+* limit is a problem too. A budget with no measured view of its page fails.
+*/
+function screenResults(budgets, views) {
+	return budgets.map((budget) => {
+		const measured = views.filter((view) => view.page === budget.page && view.screen !== void 0);
+		const widths = measured.map((view) => ({
+			width: view.width,
+			counts: view.screen.counts
+		}));
+		const problems = [];
+		if (measured.length === 0) {
+			problems.push(`the check measured no first screen of ${budget.page}: each view of the page failed before the count`);
+			return {
+				page: budget.page,
+				limits: budget.limits,
+				exact: budget.exact,
+				widths,
+				ok: false,
+				problems
+			};
+		}
+		const largest = Object.fromEntries(SCREEN_KINDS.map((kind) => [kind, Math.max(...widths.map((entry) => entry.counts[kind]))]));
+		for (const kind of SCREEN_KINDS) {
+			const limit = budget.limits[kind];
+			if (limit === void 0) continue;
+			for (const view of measured) {
+				const count = view.screen.counts[kind];
+				if (count > limit) problems.push(`the first screen of ${budget.page} at ${view.width} px has ${screenCount(kind, count)}, over the budget of ${limit}: ${quoted(view.screen.items[kind], count)}`);
+			}
+			if (budget.exact && largest[kind] < limit) problems.push(`the first screen of ${budget.page} has at most ${screenCount(kind, largest[kind])}, under the budget of ${limit}: lower the budget to ${largest[kind]}, so the gain holds`);
+		}
+		return {
+			page: budget.page,
+			limits: budget.limits,
+			exact: budget.exact,
+			largest,
+			widths,
+			ok: problems.length === 0,
+			problems
+		};
+	});
+}
+/** This function gives a count and its limit, for example `3/5`, or the count alone when the kind has no limit. */
+function screenCell(result, kind) {
+	const count = result.largest === void 0 ? "-" : String(result.largest[kind]);
+	const limit = result.limits[kind];
+	return limit === void 0 ? count : `${count}/${limit}`;
+}
+/** This function gives the log line of the result of one budget. */
+function screenLine(result) {
+	const counts = SCREEN_KINDS.map((kind) => `${kind} ${screenCell(result, kind)}`).join(", ");
+	const problems = result.problems.length > 0 ? `\n  - ${result.problems.join("\n  - ")}` : "";
+	return `${result.ok ? "PASS" : "FAIL"} first screen ${result.page}${result.exact ? " (exact)" : ""}: ${counts}${problems}`;
+}
+
+/**
+* The `site-pages check` command. It opens the pages of a built site (or of a live URL) in a
+* headless Chromium at phone and desktop widths, in the light and the dark scheme.
+*
+* A view fails when the page is wider than the screen or an element goes past the right edge. It
+* also fails when a text area hides its text, a box cuts text (`cutProblems`) or the page shows no text. A console error, an
+* exception and a failed request of the site also fail it. A script that does not load and a failed check of the probe
+* fail it too. The command
+* writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
+*
+* The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+*/
+/** A view narrower than this width in CSS pixels is a phone. */
+const PHONE_WIDTH = 768;
+/** The default time limit of the scroll and of the islands of a view, in milliseconds. */
+const ISLAND_LIMIT_MS = 1e4;
+/**
+* This function gives a page expression that scrolls the page to its end, one screen at a time, and then back to the top.
+* Thus each part that starts when it comes into view starts before the measure. Examples are an Astro island with
+* `client:visible` and an image with `loading="lazy"`. Then the expression waits until no Astro island waits to start.
+* An island that the page does not show and an island of a media query that does not match do not count.
+* The expression gives the islands that did not start in `limitMs`.
+*/
+function revealExpression(limitMs) {
+	return `(async () => {
+  const end = performance.now() + ${String(limitMs)};
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+  const root = document.scrollingElement ?? document.documentElement;
+  const step = Math.max(Math.round(innerHeight * 0.8), 100);
+  for (let top = 0; top < root.scrollHeight && performance.now() < end; top += step) {
+    scrollTo({ top, behavior: "instant" });
+    await frame();
+    await frame();
+  }
+  scrollTo({ top: root.scrollHeight, behavior: "instant" });
+  await frame();
+  const waiting = () => [...document.querySelectorAll("astro-island[ssr]")].filter((island) => {
+    const client = island.getAttribute("client") ?? "";
+    if (client === "media") {
+      try {
+        const query = JSON.parse(island.getAttribute("opts") ?? "{}").value;
+        if (typeof query === "string" && !matchMedia(query).matches) return false;
+      } catch {}
+    }
+    if (client === "visible" && ![...island.children].some((child) => child.getClientRects().length > 0)) return false;
+    return true;
+  });
+  while (waiting().length > 0 && performance.now() < end) await new Promise((done) => setTimeout(done, 50));
+  scrollTo({ top: 0, behavior: "instant" });
+  await frame();
+  await frame();
+  return waiting().map((island) => (island.getAttribute("component-url") ?? "").split("/").pop() + " (client:" + (island.getAttribute("client") ?? "") + ")");
+})()`;
+}
+/**
+* This function gives the problems of the cuts of a view with the given width. A box that clips text is a problem at each width.
+* A table or a code block in a box that scrolls is a problem only on a phone. A phone shows no scroll bar, but a desktop shows one.
+* The summary and the log give the page of each problem.
+*/
+function cutProblems(cuts, width) {
+	const widths = (cut) => `${cut.element} in ${cut.box}: content of ${cut.scrollWidth} px in a box of ${cut.clientWidth} px, "${cut.text}"`;
+	return cuts.flatMap((cut) => {
+		if (cut.kind === "clip") return [`a box cuts text at ${width} px: ${widths(cut)}. Make the content fit, or add data-overflow-ok to the box.`];
+		const what = cut.kind === "code" ? "a code block" : "a table";
+		if (cut.deadCue === true) return width < 768 ? [`${what} goes out of view at ${width} px: ${widths(cut)}. The box has the class scroll-cue, but its computed style has no animation and no shade. Read the served CSS.`] : [];
+		if (width < 768) return [`${what} goes out of view at ${width} px: ${widths(cut)}. Make ${cut.kind === "code" ? "the lines" : "the table"} fit, give the box the class scroll-cue, or add data-overflow-ok to the box.`];
+		return [];
+	});
+}
+/**
+* This function gives the width problems of a measure of a view with the given width. The problems are a page that is too
+* wide, an element past the right edge, a text area that hides text, and cuts (`cutProblems`).
+*/
+function widthProblems(measure, width) {
+	const problems = measure.scrollWidth > width ? [`the page is wider than the screen: ${measure.scrollWidth} > ${width}`] : [];
+	for (const past of measure.past) problems.push(`past the right edge: ${past}`);
+	for (const clipped of measure.clipped) problems.push(`a text area hides its text: ${clipped}`);
+	problems.push(...cutProblems(measure.cut, width));
+	return problems;
+}
+/** This function gives the file name part of a page: `/` is `home`, `/releases/` is `releases`. */
+function pageSlug(page) {
+	const slug = page.split("/").filter((part) => part !== "").join("/").replace(/[^A-Za-z0-9._-]+/g, "_");
+	return slug === "" ? "home" : slug;
+}
+/**
+* This function gives the code of the probe of each page of `pages`, in the same order. A page with no probe gives undefined.
+* `probe` goes to the first page, and each entry of `probes` goes to its page.
+*
+* @throws Error when a key of `probes` is not a page, or when the first page has `probe` and an entry of `probes`
+*/
+function pageProbes(options) {
+	const probes = options.probes ?? {};
+	const unknown = Object.keys(probes).filter((page) => !options.pages.includes(page));
+	if (unknown.length > 0) throw new Error(`a probe names a page that the check does not open: ${unknown.join(", ")}. The pages are ${options.pages.join(", ")}.`);
+	const first = options.pages[0];
+	if (options.probe !== void 0 && first !== void 0 && Object.hasOwn(probes, first)) throw new Error(`the first page ${first} has two probes: give it probe or an entry of probes, not both`);
+	return options.pages.map((page, index) => Object.hasOwn(probes, page) ? probes[page] : index === 0 ? options.probe : void 0);
+}
+/**
+* This function checks the site. It starts one browser and, for `out`, one server, and stops both at
+* the end.
+*
+* @throws Error when there is no browser, or the browser does not start
+*/
+async function checkSite(options) {
+	const log = options.log ?? (() => {});
+	const executable = findBrowser(options.browser);
+	if (executable === void 0) throw new Error("no Chromium browser was found: give --browser, set SITE_CHECK_BROWSER, or install the Chromium of Playwright");
+	if (options.pages.length === 0) throw new Error("no page to check");
+	const probes = pageProbes(options);
+	if (options.out === void 0 && options.url === void 0) throw new Error("give out or url");
+	if (options.offline === true && options.out === void 0) throw new Error("the offline check needs out: it stops the server of the folder to cut the network");
+	const budgetList = options.budgets ?? [];
+	if (budgetList.length > 0 && options.out === void 0) throw new Error("a size budget needs out: it reads the files of the folder");
+	const budgets = options.out === void 0 || budgetList.length === 0 ? void 0 : checkBudgets(options.out, budgetList);
+	const screenBudgets = options.screenBudgets ?? [];
+	const unknownPage = screenBudgets.find((budget) => !options.pages.includes(budget.page));
+	if (unknownPage !== void 0) throw new Error(`the first-screen budget of ${unknownPage.page} names a page that the check does not open: give it in pages`);
+	for (const budget of budgets ?? []) log(budgetLine(budget));
+	const notFound = options.out === void 0 ? void 0 : checkNotFound(options.out, options.notFound ?? "report");
+	for (const problem of notFound?.problems ?? []) log(notFound?.mode === "fail" ? `FAIL ${problem}` : `~ report only: ${problem}`);
+	if (options.headers !== void 0 && Object.keys(options.headers).length > 0 && options.out === void 0) throw new Error("headers need out: only the server of the folder sends them");
+	const server = options.out !== void 0 ? await serve(options.out, options.base ?? "/", options.headers) : void 0;
+	const views = [];
+	let homeUrl;
+	let browser;
+	try {
+		const home = server?.url ?? options.url ?? "";
+		homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+		const origin = homeUrl.origin;
+		const start = async () => {
+			browser = await launch(executable, void 0, options.callMs);
+			const { page } = browser;
+			const events = watch(page, origin);
+			await Promise.all([
+				page.send("Page.enable"),
+				page.send("Runtime.enable"),
+				page.send("Network.enable"),
+				page.send("Log.enable")
+			]);
+			await page.send("Target.setAutoAttach", {
+				autoAttach: true,
+				waitForDebuggerOnStart: false,
+				flatten: true
+			});
+			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
+			await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
+			pointers.set(page, await enablePointerInput(page));
+			return {
+				page,
+				events
+			};
+		};
+		let { page, events } = await start();
+		const restart = async () => {
+			await browser?.close();
+			browser = void 0;
+			return start();
+		};
+		if (options.shots) mkdirSync(options.shots, { recursive: true });
+		for (const [index, path] of options.pages.entries()) {
+			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+			for (const width of options.widths) for (const scheme of options.schemes) {
+				const input = {
+					target,
+					path,
+					width,
+					scheme,
+					probe: scheme === options.schemes[0] ? probes[index] : void 0,
+					options
+				};
+				let { view, hung } = await checkView(page, events, input);
+				if (hung) {
+					log(`the browser did not answer at ${path} ${width} ${scheme}: the check starts a new browser and tries the view again`);
+					({page, events} = await restart());
+					const first = view.problems;
+					({view, hung} = await checkView(page, events, input));
+					view.retried = first;
+					if (hung) {
+						log(`the browser did not answer again at ${path} ${width} ${scheme}: the check starts a new browser`);
+						({page, events} = await restart());
+					}
+				}
+				views.push(view);
+				log(viewLine(view));
+			}
+		}
+		if (options.offline === true && server !== void 0) {
+			({page, events} = await restart());
+			const notReady = await offlineReady(page, homeUrl.href, options.timeoutMs);
+			await server.close();
+			await page.send("Network.emulateNetworkConditions", {
+				offline: true,
+				latency: 0,
+				downloadThroughput: -1,
+				uploadThroughput: -1
+			});
+			const width = options.widths[0] ?? 1280;
+			const scheme = options.schemes[0] ?? "light";
+			for (const path of options.pages) {
+				const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+				const view = notReady === void 0 ? (await checkView(page, events, {
+					target,
+					path,
+					width,
+					scheme,
+					probe: void 0,
+					options,
+					offline: true
+				})).view : {
+					page: path,
+					width,
+					scheme,
+					ok: false,
+					problems: [notReady],
+					offline: true
+				};
+				views.push(view);
+				log(viewLine(view));
+			}
+		}
+	} finally {
+		await browser?.close();
+		await server?.close();
+	}
+	const screens = screenBudgets.length === 0 ? void 0 : screenResults(screenBudgets, views);
+	for (const screen of screens ?? []) log(screenLine(screen));
+	const site = options.out === void 0 ? { url: homeUrl.href } : {
+		out: options.out,
+		base: options.base ?? "/",
+		headers: options.headers
+	};
+	const slowPhone = options.slowPhone === void 0 ? void 0 : await measureSlowPhone({
+		...options.slowPhone,
+		browser: executable,
+		site,
+		page: options.pages[0] ?? "/",
+		settleMs: options.settleMs,
+		timeoutMs: options.timeoutMs,
+		callMs: options.callMs,
+		log
+	});
+	const result = {
+		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
+		url: homeUrl.href,
+		browser: executable,
+		views,
+		...budgets === void 0 ? {} : { budgets },
+		...screens === void 0 ? {} : { screens },
+		...notFound === void 0 ? {} : { notFound },
+		...slowPhone === void 0 ? {} : { slowPhone }
+	};
+	if (options.shots) {
+		writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+		writeFileSync(join(options.shots, "summary.md"), summary(result));
+	}
+	return result;
+}
+/** This function gives the log line of a view. */
+function viewLine(view) {
+	const measure = view.measure ? ` scrollWidth=${view.measure.scrollWidth} innerWidth=${view.measure.innerWidth}` : "";
+	const probe = view.probe ? ` probe ${view.probe.filter((c) => c.ok).length}/${view.probe.length}` : "";
+	const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
+	const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
+	const notes = [
+		...reportedOnly(view).map(bareErrorProblem),
+		...wideReportedOnly(view).map(wideFontProblem),
+		...textReportedOnly(view),
+		...labelsReportedOnly(view)
+	].map((entry) => `\n  ~ report only: ${entry}`).join("");
+	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
+}
+/** The bare error texts of a view that are not problems of the view: the mode is report. */
+function reportedOnly(view) {
+	return (view.bareErrors ?? []).filter((entry) => !view.problems.includes(bareErrorProblem(entry)));
+}
+/** The width problems in a wide font of a view that are not problems of the view: the mode is report. */
+function wideReportedOnly(view) {
+	return (view.wideFont ?? []).filter((entry) => !view.problems.includes(wideFontProblem(entry)));
+}
+/** The problems of the text probe of a view that are not problems of the view: the mode is report. */
+function textReportedOnly(view) {
+	return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the label probe of a view that are not problems of the view: the mode is report. */
+function labelsReportedOnly(view) {
+	return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/**
+* This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
+* empty text when a worker controls the page, else the problem.
+*/
+function offlineReadyExpression(limitMs) {
+	return `(async () => {
+  if (!("serviceWorker" in navigator)) return "the browser has no service worker API";
+  const end = performance.now() + ${String(limitMs)};
+  const later = new Promise((done) => setTimeout(() => done(false), ${String(limitMs)}));
+  const ready = await Promise.race([navigator.serviceWorker.ready.then(() => true), later]);
+  if (!ready) return "no service worker of the site became active in ${String(limitMs)} ms: the site has no offline copy";
+  while (!navigator.serviceWorker.controller && performance.now() < end) await new Promise((done) => setTimeout(done, 50));
+  return navigator.serviceWorker.controller ? "" : "the service worker of the site did not take control of the page in ${String(limitMs)} ms";
+})()`;
+}
+/** This function opens the home page with the network on, and waits for its service worker. It gives the problem, or undefined. */
+async function offlineReady(page, home, timeoutMs) {
+	try {
+		const loaded = page.once("Page.loadEventFired", timeoutMs);
+		const navigation = await page.send("Page.navigate", { url: home });
+		if (navigation.errorText) return `the home page did not open before the network went off: ${navigation.errorText}`;
+		await loaded;
+		const problem = await page.evaluate(offlineReadyExpression(timeoutMs));
+		return problem === "" ? void 0 : problem;
+	} catch (error) {
+		return `the check did not see the service worker of the site: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+/**
+* A script that each page starts before its own scripts. A script or a style sheet that does not load fires `error` on its
+* element. This script writes that event as a console error. Thus a module script whose imports do not load is a problem too.
+* Such a script throws no exception. Its failed request can go to another origin, for example `node:perf_hooks` in a page bundle.
+*/
+const LOAD_WATCH = `addEventListener("error", (event) => {
+  const element = event.target;
+  if (!(element instanceof HTMLScriptElement || element instanceof HTMLLinkElement)) return;
+  console.error("failed to load " + element.tagName.toLowerCase() + ": " + (element.getAttribute("src") ?? element.getAttribute("href") ?? "(inline)"));
+}, true);`;
+/** This expression reads the pattern of the paths that other sites of the origin serve. An empty text means no pattern. */
+const OTHER_PATHS = `document.querySelector('meta[name="site-check-other-paths"]')?.content ?? ""`;
+function watch(page, origin) {
+	let problems = [];
+	let refused = [];
+	let documents = /* @__PURE__ */ new Map();
+	const urls = /* @__PURE__ */ new Map();
+	const own = (url) => {
+		try {
+			const parsed = new URL(url);
+			return parsed.origin === origin && parsed.pathname !== "/favicon.ico";
+		} catch {
+			return false;
+		}
+	};
+	page.on("Runtime.exceptionThrown", (params) => {
+		const details = params["exceptionDetails"];
+		problems.push(`exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`);
+	});
+	page.on("Runtime.consoleAPICalled", (params) => {
+		if (params["type"] !== "error" && params["type"] !== "assert") return;
+		const args = params["args"] ?? [];
+		problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+	});
+	page.on("Target.attachedToTarget", (params) => {
+		const sessionId = String(params["sessionId"]);
+		if (!(params["targetInfo"]?.type ?? "").endsWith("worker")) return;
+		Promise.all([page.send("Runtime.enable", {}, sessionId), page.send("Log.enable", {}, sessionId)]).catch(() => {});
+	});
+	page.on("Log.entryAdded", (params) => {
+		const entry = params["entry"];
+		if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
+	});
+	page.on("Network.requestWillBeSent", (params) => {
+		urls.set(String(params["requestId"]), String(params["request"].url));
+	});
+	page.on("Network.responseReceived", (params) => {
+		const response = params["response"];
+		if (response.status >= 400 && own(response.url)) refused.push(response);
+		if (params["type"] === "Document") {
+			const header = Object.entries(response.headers ?? {}).find(([name]) => name.toLowerCase() === FALLBACK_HEADER)?.[1];
+			documents.set(urls.get(String(params["requestId"])) ?? response.url, {
+				fromServiceWorker: response.fromServiceWorker === true,
+				fallback: header === "fallback"
+			});
+		}
+	});
+	page.on("Network.loadingFailed", (params) => {
+		const url = urls.get(String(params["requestId"])) ?? "";
+		if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push(`request failed (${String(params["errorText"])}): ${url}`);
+	});
+	return {
+		reset: () => {
+			problems = [];
+			refused = [];
+			documents = /* @__PURE__ */ new Map();
+		},
+		document: (url) => documents.get(url),
+		problems: (other) => {
+			const shown = refused.filter((response) => other?.test(new URL(response.url).pathname) !== true);
+			return [.../* @__PURE__ */ new Set([...problems, ...shown.map((response) => `HTTP ${response.status}: ${response.url}`)])];
+		}
+	};
+}
+/** The pointer input of each started page. A probe of a view uses it, and the end of the view resets it. */
+const pointers = /* @__PURE__ */ new WeakMap();
+async function checkView(page, events, input) {
+	const { target, path, width, scheme, probe, options } = input;
+	const view = {
+		page: path,
+		width,
+		scheme,
+		ok: false,
+		problems: [],
+		...input.offline === true ? { offline: true } : {}
+	};
+	let other;
+	let hung = false;
+	try {
+		await page.send("Emulation.setDeviceMetricsOverride", {
+			width,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: width < 768
+		});
+		await page.send("Emulation.setEmulatedMedia", { features: [{
+			name: "prefers-color-scheme",
+			value: scheme
+		}] });
+		events.reset();
+		const loaded = page.once("Page.loadEventFired", options.timeoutMs);
+		const navigation = await page.send("Page.navigate", { url: target });
+		if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
+		await loaded;
+		await page.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
+		await new Promise((done) => setTimeout(done, options.settleMs));
+		const islandMs = options.islandMs ?? 1e4;
+		const stuck = await page.evaluate(revealExpression(islandMs));
+		for (const island of stuck) view.problems.push(`an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
+		const pattern = await page.evaluate(OTHER_PATHS);
+		if (pattern !== "") other = new RegExp(pattern);
+		const measure = await page.evaluate(MEASURE);
+		view.measure = measure;
+		const fits = widthProblems(measure, width);
+		view.problems.push(...fits);
+		if (measure.text === 0) view.problems.push("the page shows no text");
+		const textMode = options.textLayout ?? "report";
+		if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = textLayoutProblems(await page.evaluate(TEXT_LAYOUT));
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the text probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.textLayout = found;
+				if (textMode === "fail") view.problems.push(...found);
+			}
+		}
+		const labelMode = options.labels ?? "report";
+		if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = (await page.evaluate(labelsExpression(options.labelsAccept))).map(labelProblem);
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the label probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.labels = found;
+				if (labelMode === "fail") view.problems.push(...found);
+			}
+		}
+		if (scheme === options.schemes[0] && input.offline !== true) try {
+			view.screen = await page.evaluate(SCREEN_COUNTS);
+		} catch (error) {
+			if (error instanceof NoReplyError) throw error;
+			if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		if (options.shots) {
+			const file = join(options.shots, `${pageSlug(path)}-${width}-${scheme}${input.offline === true ? "-offline" : ""}.png`);
+			const height = Math.min(Math.max(measure.height, 1), 8e3);
+			const shot = await page.send("Page.captureScreenshot", {
+				format: "png",
+				captureBeyondViewport: true,
+				clip: {
+					x: 0,
+					y: 0,
+					width,
+					height,
+					scale: 1
+				}
+			});
+			writeFileSync(file, Buffer.from(shot.data, "base64"));
+			view.shot = file;
+		}
+		if (probe !== void 0) {
+			let checks;
+			try {
+				checks = await page.evaluate(probeExpression(probe)) ?? [];
+			} finally {
+				await pointers.get(page)?.reset().catch(() => void 0);
+			}
+			view.probe = checks;
+			if (checks.length === 0) view.problems.push("the probe made no check");
+			for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
+		}
+		const bare = await page.evaluate(BARE_ERRORS);
+		if (bare.length > 0) {
+			view.bareErrors = bare;
+			if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+		}
+		const wideMode = options.wideFont ?? "report";
+		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+			await page.evaluate(WIDE_FONT);
+			const wide = widthProblems(await page.evaluate(MEASURE), width);
+			if (wide.length > 0) {
+				view.wideFont = wide;
+				if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+			}
+		}
+	} catch (error) {
+		hung = error instanceof NoReplyError;
+		view.problems.push(error instanceof Error ? error.message : String(error));
+	}
+	if (input.offline === true && view.problems.length === 0) view.problems.push(...offlineProblems(events.document(target)));
+	view.problems.push(...events.problems(other));
+	view.ok = view.problems.length === 0;
+	return {
+		view,
+		hung
+	};
+}
+/** This function gives the problems of the answer of a page with the network off. A page with no seen answer is a problem: the check cannot tell. */
+function offlineProblems(answer) {
+	if (answer === void 0) return ["the check saw no answer of the page, so it cannot tell if the service worker keeps the page"];
+	if (!answer.fromServiceWorker) return ["the service worker did not answer the page"];
+	if (answer.fallback) return ["the service worker does not keep the page: it gave the home page in its place"];
+	return [];
+}
+/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
+function cell(text) {
+	return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
+}
+/** This function gives the Markdown summary of a result, for the job summary of a workflow. */
+function summary(result) {
+	const failed = result.views.filter((view) => !view.ok);
+	const retried = result.views.filter((view) => view.ok && view.retried !== void 0);
+	const lines = [
+		`### Site check: ${result.ok ? "passed" : "failed"}`,
+		"",
+		`${result.views.length - failed.length} of ${result.views.length} views passed, at ${result.url}.` + (retried.length > 0 ? ` ${retried.length} of them passed only on a second try, after the browser did not answer.` : ""),
+		"",
+		"| Page | Width | Scheme | Result | Problems |",
+		"| --- | ---: | --- | --- | --- |",
+		...result.views.map((view) => `| \`${view.page}\`${view.offline ? " (offline)" : ""} | ${view.width} | ${view.scheme} | ${view.ok ? "pass" : "**fail**"}${view.retried ? " (retried)" : ""}${view.probe ? ` (probe ${view.probe.filter((c) => c.ok).length}/${view.probe.length})` : ""} | ${view.problems.map(cell).join("<br>")} |`),
+		""
+	];
+	const reported = result.views.filter((view) => reportedOnly(view).length > 0);
+	if (reported.length > 0) lines.push(`${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`, "", ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
+	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
+	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
+	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
+		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
+	}
+	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
+		const problems = screen.problems.length > 0 ? `<br>${screen.problems.map(cell).join("<br>")}` : "";
+		return `| \`${cell(screen.page)}\`${screen.exact ? " (exact)" : ""} | ${SCREEN_KINDS.map((kind) => screenCell(screen, kind)).join(" | ")} | ${screen.ok ? "pass" : "**fail**"}${problems} |`;
+	}), "");
+	if (result.budgets !== void 0 && result.budgets.length > 0) lines.push("| Size budget | Largest file | Gzip | Limit | Result |", "| --- | --- | ---: | ---: | --- |", ...result.budgets.map((budget) => {
+		const largest = budget.files[0];
+		const file = largest === void 0 ? "none" : `\`${cell(largest.file)}\``;
+		const problems = budget.problems.length > 0 ? `<br>${budget.problems.map(cell).join("<br>")}` : "";
+		return `| \`${cell(budget.pattern)}\` | ${file} | ${largest === void 0 ? "" : kilobytes(largest.gzip)} | ${kilobytes(budget.limit)} | ${budget.ok ? "pass" : "**fail**"}${problems} |`;
+	}), "");
+	if (result.slowPhone !== void 0) lines.push(...slowPhoneLines(result.slowPhone, cell));
+	return lines.join("\n");
+}
+const CHECK_HELP = `Usage: site-pages check (--out <dir> | --url <url>) [options]
+
+Opens the pages of the site in a headless Chromium at phone and desktop widths, in the light and
+the dark scheme, and fails when a page is wider than the screen, an element goes past the right
+edge, a text area hides its text, a box cuts text, a table goes out of view on a phone, a page
+shows no text, or on a console error, an exception, a failed request of the site, a script that
+does not load or a failed check of the probe. It reports each text past the left edge of the screen,
+each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
+scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
+to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
+
+Options:
+  --out <dir>          The built site folder. The check serves it at --base.
+  --url <url>          The URL of a live site home, in place of --out
+  --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
+  --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
+  --pages <paths>      The pages, from the site home, separated by commas (default: /)
+  --widths <px>        The widths, separated by commas (default: 360,400,1280)
+  --schemes <list>     light, dark or both (default: light,dark)
+  --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
+                       wait, until, $, $$, type and click, and with the trusted input mouse and
+                       touchscreen. It runs on the first page, in the first scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
+                       removes its types and its line export {}.
+  --page-probe <page>=<file>
+                       The probe of one page of --pages, for example /structures/=probe.ts. Give
+                       the option one time for each page. A page with no probe has none. The
+                       first page takes --probe or --page-probe, not both.
+  --shots <dir>        The folder for the screenshots, report.json and summary.md
+  --browser <file>     The Chromium executable (default: $SITE_CHECK_BROWSER, the Chromium of
+                       Playwright, else Chrome or Edge)
+  --settle <ms>        The wait after the load event (default: 1500)
+  --timeout <ms>       The time limit of a page load (default: 30000)
+  --call-limit <ms>    The time limit of one call of the browser, also of a probe (default: 60000).
+                       Give a larger limit to a probe that waits for a long job of the page.
+  --offline            Also opens each page with the network off, at the first width and scheme.
+                       A new browser opens the home page and waits for the service worker of the
+                       site. Then the check stops the server. A page fails when the worker does not
+                       answer it. It needs --out.
+  --budget <glob>=<size>
+                       A size budget of the files of --out, for example assets/*.js=280kB. A
+                       file of the glob fails the check when its gzip size is over the size. A
+                       glob with no file fails too. The unit is B, kB or MB (default kB). Give
+                       the option one time for each budget. It needs --out.
+  --header <name: value>
+                       A header that the server of --out adds to each file, for example
+                       "content-security-policy: default-src 'self'". Give the policy of the
+                       live host, so the check finds a page that the policy breaks. Give the
+                       option one time for each header. It needs --out. The field
+                       sitePages.headers of the package.json in the working folder gives
+                       headers too, as an object of names and values. --header replaces a
+                       header of the same name.
+  --bare-errors <mode> fail: an error text outside an error view fails the view. report: the
+                       check reports it only. Default: the field sitePages.bareErrors of the
+                       package.json in the working folder, else report.
+  --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
+                       DejaVu Sans) fails. report: the check reports it only. off: no such pass.
+                       Default: the field sitePages.wideFont of the package.json in the working
+                       folder, else report.
+  --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
+                       placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
+                       data-overlap-ok to a box whose text is meant to overlap. Default: the field
+                       sitePages.textLayout of the package.json in the working folder, else report.
+  --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
+                       view. report: the check reports it only. off: no such probe. Default: the
+                       field sitePages.labels of the package.json in the working folder, else
+                       report. The field sitePages.labelsAccept gives the accepted controls, each
+                       with a selector and a reason.
+  --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
+                       fails the check. report: the check reports it only. off: no such read.
+                       Default: the field sitePages.notFound of the package.json in the working
+                       folder, else report.
+  --screen-budget <page>=<counts>
+                       The budget of the first screen of one page of --pages: the view at the
+                       top of the page, before a scroll. For example
+                       /=words:1,controls:1,links:1,labels:15. The kinds are words, controls,
+                       links and labels (the words of aria-label, title, alt and text for
+                       screen readers only). A count over its limit at a width fails the check.
+                       Add ,exact to fail also under the limit, so the budget goes down with
+                       each gain. Give the option one time for each page. The field
+                       sitePages.screenBudget of the package.json in the working folder gives
+                       budgets too. --screen-budget replaces the budget of the same page.
+  --slow-phone <rounds>
+                       Also measures the first page on a phone with a slow network and a slow CPU
+                       (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
+                       the time from a press on a link to the next page. The rounds are an odd
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       Default: the field sitePages.slowPhone of the package.json in the working
+                       folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
+                       are names of performance marks of the page.
+  --help               Shows this text
+
+With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
+`;
+/** This function runs the `check` command with its arguments, without the word `check`. */
+async function runCheckCli(argv, io) {
+	let values;
+	try {
+		({values} = parseArgs({
+			args: [...argv],
+			allowPositionals: false,
+			options: {
+				out: { type: "string" },
+				url: { type: "string" },
+				repo: { type: "string" },
+				base: { type: "string" },
+				pages: { type: "string" },
+				widths: { type: "string" },
+				schemes: { type: "string" },
+				probe: { type: "string" },
+				"page-probe": {
+					type: "string",
+					multiple: true
+				},
+				shots: { type: "string" },
+				browser: { type: "string" },
+				settle: { type: "string" },
+				timeout: { type: "string" },
+				"call-limit": { type: "string" },
+				offline: { type: "boolean" },
+				budget: {
+					type: "string",
+					multiple: true
+				},
+				header: {
+					type: "string",
+					multiple: true
+				},
+				"bare-errors": { type: "string" },
+				"wide-font": { type: "string" },
+				"text-layout": { type: "string" },
+				labels: { type: "string" },
+				"not-found": { type: "string" },
+				"screen-budget": {
+					type: "string",
+					multiple: true
+				},
+				"slow-phone": { type: "string" },
+				help: { type: "boolean" }
+			}
+		}));
+	} catch (error) {
+		io.stderr(`site-pages check: ${error instanceof Error ? error.message : String(error)}\n\n${CHECK_HELP}`);
+		return 2;
+	}
+	if (values["help"]) {
+		io.stdout(CHECK_HELP);
+		return 0;
+	}
+	const usage = (message) => {
+		io.stderr(`site-pages check: ${message}\n\n${CHECK_HELP}`);
+		return 2;
+	};
+	const text = (key) => typeof values[key] === "string" ? values[key] : void 0;
+	const list = (key, fallback) => (text(key) ?? fallback).split(",").map((entry) => entry.trim()).filter(Boolean);
+	const out = text("out");
+	const url = text("url");
+	if (out === void 0 === (url === void 0)) return usage("give --out or --url, not both");
+	if (values["offline"] === true && out === void 0) return usage("--offline needs --out: the check stops the server of the folder to cut the network");
+	const budgets = [];
+	for (const entry of values["budget"] ?? []) {
+		const budget = parseBudget(entry);
+		if (budget instanceof Error) return usage(budget.message);
+		budgets.push(budget);
+	}
+	if (budgets.length > 0 && out === void 0) return usage("--budget needs --out: the check reads the files of the folder");
+	const given = {};
+	for (const entry of values["header"] ?? []) {
+		const header = parseHeader(entry);
+		if (header instanceof Error) return usage(header.message);
+		given[header[0]] = header[1];
+	}
+	if (Object.keys(given).length > 0 && out === void 0) return usage("--header needs --out: only the server of the folder sends it");
+	const configured = out === void 0 ? {} : readHeaders(io.cwd);
+	if (configured instanceof Error) return usage(configured.message);
+	const headers = {
+		...configured,
+		...given
+	};
+	const widths = list("widths", "360,400,1280").map(Number);
+	if (widths.length === 0 || widths.some((width) => !Number.isInteger(width) || width < 200 || width > 4e3)) return usage("--widths must be whole numbers from 200 to 4000");
+	const schemes = list("schemes", "light,dark");
+	if (schemes.length === 0 || schemes.some((scheme) => scheme !== "light" && scheme !== "dark")) return usage("--schemes must be light, dark or both");
+	const pages = list("pages", "/");
+	if (pages.length === 0) return usage("--pages has no page");
+	const notPath = pages.find((entry) => entry.includes(":") || entry.includes("\\"));
+	if (notPath !== void 0) return usage(`a page is a path from the site home, not "${notPath}" (in Git Bash, set MSYS_NO_PATHCONV=1)`);
+	const settleMs = Number(text("settle") ?? 1500);
+	const timeoutMs = Number(text("timeout") ?? 3e4);
+	if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
+	const callMs = Number(text("call-limit") ?? 6e4);
+	if (!Number.isSafeInteger(callMs) || callMs < 1) return usage("--call-limit must be a positive number of milliseconds");
+	let base = text("base");
+	if (out !== void 0 && base === void 0) {
+		const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
+		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
+		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
+	}
+	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	const at = (file) => isAbsolute(file) ? file : resolve(io.cwd, file);
+	/** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
+	const readProbe = (file) => {
+		let code;
+		try {
+			code = readFileSync(at(file), "utf8");
+		} catch (error) {
+			return /* @__PURE__ */ new Error(`the probe file ${file} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		if (!TYPESCRIPT_PROBE.test(file)) return code;
+		try {
+			return probeScript(code);
+		} catch (error) {
+			return /* @__PURE__ */ new Error(`the types of the probe file ${file} cannot be removed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	};
+	const probeFile = text("probe");
+	let probe;
+	if (probeFile !== void 0) {
+		const code = readProbe(probeFile);
+		if (code instanceof Error) return usage(code.message);
+		probe = code;
+	}
+	const probes = {};
+	for (const entry of values["page-probe"] ?? []) {
+		const split = entry.indexOf("=");
+		const page = entry.slice(0, split).trim();
+		const file = entry.slice(split + 1).trim();
+		if (split <= 0 || file === "") return usage(`--page-probe must be <page>=<file>, not "${entry}"`);
+		if (Object.hasOwn(probes, page)) return usage(`--page-probe gives two probes for the page ${page}`);
+		const code = readProbe(file);
+		if (code instanceof Error) return usage(code.message);
+		probes[page] = code;
+	}
+	try {
+		pageProbes({
+			pages,
+			probe,
+			probes
+		});
+	} catch (error) {
+		return usage(error instanceof Error ? error.message : String(error));
+	}
+	const bareErrors = text("bare-errors") ?? readBareErrorMode(io.cwd);
+	if (bareErrors instanceof Error) return usage(bareErrors.message);
+	if (!BARE_ERROR_MODES.includes(bareErrors)) return usage(`--bare-errors must be fail or report, not "${bareErrors}"`);
+	const wideFont = text("wide-font") ?? readWideFontMode(io.cwd);
+	if (wideFont instanceof Error) return usage(wideFont.message);
+	if (!WIDE_FONT_MODES.includes(wideFont)) return usage(`--wide-font must be fail, report or off, not "${wideFont}"`);
+	const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
+	if (textLayout instanceof Error) return usage(textLayout.message);
+	if (!TEXT_LAYOUT_MODES.includes(textLayout)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+	const labels = text("labels") ?? readLabelMode(io.cwd);
+	if (labels instanceof Error) return usage(labels.message);
+	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
+	const labelsAccept = readAcceptedLabels(io.cwd);
+	if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+	const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
+	if (notFound instanceof Error) return usage(notFound.message);
+	if (!NOT_FOUND_MODES.includes(notFound)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
+	const configuredScreens = readScreenBudgets(io.cwd);
+	if (configuredScreens instanceof Error) return usage(configuredScreens.message);
+	const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
+	const givenScreens = /* @__PURE__ */ new Set();
+	for (const entry of values["screen-budget"] ?? []) {
+		const budget = parseScreenBudget(entry);
+		if (budget instanceof Error) return usage(budget.message);
+		if (givenScreens.has(budget.page)) return usage(`--screen-budget gives two budgets for the page ${budget.page}`);
+		givenScreens.add(budget.page);
+		screenBudgets.set(budget.page, budget);
+	}
+	const unknownScreen = [...screenBudgets.keys()].find((entry) => !pages.includes(entry));
+	if (unknownScreen !== void 0) return usage(`the first-screen budget of ${unknownScreen} names a page that is not in --pages`);
+	const configuredSlow = readSlowPhone(io.cwd);
+	if (configuredSlow instanceof Error) return usage(configuredSlow.message);
+	const givenRounds = text("slow-phone");
+	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : slowPhoneOptions({
+		...configuredSlow,
+		rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds
+	}, "--slow-phone");
+	if (slowPhone instanceof Error) return usage(slowPhone.message);
+	const shots = text("shots");
+	const result = await checkSite({
+		out: out === void 0 ? void 0 : at(out),
+		base,
+		url,
+		pages,
+		widths,
+		schemes,
+		probe,
+		probes,
+		shots: shots === void 0 ? void 0 : at(shots),
+		browser: text("browser"),
+		settleMs,
+		timeoutMs,
+		callMs,
+		offline: values["offline"] === true,
+		budgets,
+		headers,
+		bareErrors,
+		wideFont,
+		textLayout,
+		labels,
+		labelsAccept,
+		notFound,
+		screenBudgets: [...screenBudgets.values()],
+		slowPhone,
+		log: (line) => io.stdout(`${line}\n`)
+	});
+	const failed = result.views.filter((view) => !view.ok).length;
+	const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
+	const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
+	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
+	io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
+	const step = io.env["GITHUB_STEP_SUMMARY"];
+	if (step) appendFileSync(step, summary(result));
+	return result.ok ? 0 : 1;
+}
+
+/**
+* The reader of the schedules of a workflow: each line `cron:`, and the largest gap between its starts.
+* The freshness gate and the rules of conventions use it.
+* This file imports nothing, so a change of the freshness gate does not change the build of a package that reads schedules.
+*/
+const DAY_MS$1 = 864e5;
+/** This function gives the values of one field of a cron line, or undefined for a form that it cannot read. */
+function cronValues(field, low, high) {
+	const values = /* @__PURE__ */ new Set();
+	for (const part of field.split(",")) {
+		const match = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/.exec(part);
+		if (match === null) return void 0;
+		const [, range = "", step = "1"] = match;
+		const [from = low, to = from] = range === "*" ? [low, high] : range.split("-").map(Number);
+		const by = Number(step);
+		if (by <= 0 || from < low || to > high || from > to) return void 0;
+		for (let value = from; value <= to; value += by) values.add(value);
+	}
+	return values;
+}
+/** This function gives the start of each day of a cron line, in a span of two years. It gives undefined for a line that it cannot read. */
+function cronDays(line, from, days) {
+	const fields = line.trim().split(/\s+/);
+	if (fields.length !== 5) return void 0;
+	const [minute = "", hour = "", dayOfMonth = "", month = "", dayOfWeek = ""] = fields;
+	const minutes = cronValues(minute, 0, 59);
+	const hours = cronValues(hour, 0, 23);
+	const monthDays = cronValues(dayOfMonth, 1, 31);
+	const months = cronValues(month, 1, 12);
+	const weekDays = cronValues(dayOfWeek, 0, 6);
+	if (minutes === void 0 || hours === void 0 || monthDays === void 0 || months === void 0 || weekDays === void 0) return void 0;
+	const firstTime = (Math.min(...hours) * 60 + Math.min(...minutes)) * 6e4;
+	const starts = [];
+	for (let day = 0; day < days; day += 1) {
+		const time = from + day * DAY_MS$1;
+		const date = new Date(time);
+		if (!months.has(date.getUTCMonth() + 1)) continue;
+		const onMonthDay = monthDays.has(date.getUTCDate());
+		const onWeekDay = weekDays.has(date.getUTCDay());
+		if (dayOfMonth !== "*" && dayOfWeek !== "*" ? onMonthDay || onWeekDay : onMonthDay && onWeekDay) starts.push(time + firstTime);
+	}
+	return starts;
+}
+/**
+* This function gives each line `cron:` of a workflow. It is the one reader of these lines: the freshness gate and the rule `runner-budget` of conventions use it.
+* It skips a comment line. It reads a quoted key, a list item, a quoted value and a comment at the end of the line.
+*/
+function cronLines(workflow) {
+	return workflow.split(/\r?\n/).flatMap((raw, index) => {
+		const text = raw.trim().replace(/^- */, "");
+		const key = [
+			"cron:",
+			"\"cron\":",
+			"'cron':"
+		].find((form) => text.startsWith(form));
+		if (key === void 0) return [];
+		const rest = text.slice(key.length);
+		const comment = rest.search(/\s#/);
+		const value = (comment >= 0 ? rest.slice(0, comment) : rest).trim();
+		const quote = value.charAt(0);
+		const quoted = value.length >= 2 && (quote === "\"" || quote === "'") && value.endsWith(quote);
+		return [{
+			line: index + 1,
+			cron: quoted ? value.slice(1, -1).trim() : value
+		}];
+	});
+}
+/**
+* This function gives the largest gap between the scheduled starts of a workflow, in days. The gap counts from the first start of a day.
+* It gives a text in place of the gap for a workflow with no schedule, and for a line that it cannot read. The text names the line, and the gate fails on it.
+*/
+function scheduleGapDays(workflow) {
+	const lines = cronLines(workflow).map((item) => item.cron);
+	if (lines.length === 0) return "the workflow has no line `cron:`";
+	const from = Date.UTC(2027, 0, 1);
+	const span = 731;
+	const starts = [];
+	for (const line of lines) {
+		const days = cronDays(line, from, span);
+		if (days === void 0) return `the gate cannot read the line \`cron: ${line}\``;
+		starts.push(...days);
+	}
+	if (starts.length < 2) return `the lines \`cron: ${lines.join("`, `cron: ")}\` give fewer than two starts in two years`;
+	starts.sort((a, b) => a - b);
+	let largest = 0;
+	for (let index = 1; index < starts.length; index += 1) largest = Math.max(largest, ((starts[index] ?? 0) - (starts[index - 1] ?? 0)) / DAY_MS$1);
+	return largest;
+}
+
+/**
+* The freshness gate of a measured page. A site keeps a file of data stamps.
+* Each stamp names the page, its runs, their dates and their engine versions.
+* The gate fails on a page with no versions or no run date, and on old data with no newer run in flight.
+* The gate also fails on a run behind the engines on npm, or behind a package of the repository at the build commit.
+*
+* Old data before the start of its limit gives a warning, and the gate fails on it from that start.
+* A page can hold a slow run in flight past the age limit while its jobs end, up to a cap. The gate reads the jobs from GitHub.
+* A study has an age limit and a scheduled workflow, or it says why it needs no limit. A page with a longer limit names the reason and the workflow.
+* This file imports only Node.js, the folder `data` and `schedule.ts`, so `reusable-pages.yml` starts it with no npm release of the package.
+*/
+/** The schema of a file of data stamps. */
+const DATA_STAMP_SCHEMA = "data-stamp/1";
+/** The largest age of the data of a page, in days, when no newer run is in flight. */
+const MAX_DATA_AGE_DAYS = 3;
+/** The most minor versions that an engine of a run can be behind npm at the start of the run. */
+const MAX_MINORS_BEHIND = 1;
+/** The longest limit of a page, in days, with no ruling for that site. */
+const MAX_LIMIT_DAYS_WITHOUT_RULING = 14;
+/** The longest limit of a study, in days, also with a ruling. A study over `MAX_LIMIT_DAYS_WITHOUT_RULING` also needs a ruling. */
+const MAX_STUDY_LIMIT_DAYS = 30;
+/** The last time at which a limit can start. A limit turns on at this time if its site did not turn it on before. */
+const LAST_LIMIT_START = "2026-12-07T00:00:00Z";
+/** The days after the commit that raised a package of the repository past the limit, before a fault. A rerun needs that time. */
+const VERSION_GRACE_DAYS = 3;
+/** The start of the version rule for an engine of the same repository. Before it, a break of that rule is a warning. */
+const WORKSPACE_RULE_START = "2026-11-30T00:00:00Z";
+/** The longest hold of a run in flight, in hours past the age limit of its page. With the default limit of 3 days, a hold ends at most 96 hours after the start of the run. */
+const MAX_HOLD_HOURS = 24;
+/** The largest gap with no end of a job, in hours, that a hold can permit. */
+const MAX_STALL_HOURS = 24;
+const DAY_MS = 864e5;
+const HOUR_MS = 36e5;
+/** The form of a full commit. */
+const FULL_COMMIT = /^[0-9a-f]{40}$/;
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+/** The form of a two-part image tag, for example `7.4`. A fixed study can name it, because no check compares the versions of a study. */
+const IMAGE_TAG = /^\d+\.\d+$/;
+/** This function gives the faults of one run of a stamp. */
+function runFaults(raw, at, study = false) {
+	const run = record(raw);
+	if (run === null) return [`${at}: a run is not an object.`];
+	const faults = [];
+	if (typeof run["id"] !== "string" || run["id"] === "") faults.push(`${at}: a run has no id.`);
+	const label = `${at}, run ${String(run["id"])}`;
+	if (typeof run["url"] !== "string" || !run["url"].startsWith("https://")) faults.push(`${label}: the run has no https link.`);
+	if (typeof run["date"] !== "string" || !Number.isFinite(Date.parse(run["date"]))) faults.push(`${label}: the run has no date.`);
+	if (run["method"] !== void 0 && (typeof run["method"] !== "string" || run["method"].trim() === "")) faults.push(`${label}: the method of the run is not text.`);
+	if (run["commit"] !== void 0 && (typeof run["commit"] !== "string" || !FULL_COMMIT.test(run["commit"]))) faults.push(`${label}: the commit of the run is not a full commit.`);
+	const engines = record(run["engines"]);
+	if (engines === null || Object.keys(engines).length === 0) return [...faults, `${label}: the run names no engine versions.`];
+	for (const [name, version] of Object.entries(engines)) if (!(typeof version === "string" && (parseVersion(version) !== null || study && IMAGE_TAG.test(version)))) faults.push(`${label}: the version of ${name} is not a version.`);
+	return faults;
+}
+/** This function gives the faults of the age limit of one page. */
+function limitFaults(raw, at, study) {
+	const limit = record(raw);
+	if (limit === null) return [`${at}: the limit is not an object.`];
+	const faults = [];
+	const days = limit["days"];
+	if (typeof days !== "number" || !Number.isFinite(days) || days <= 0) faults.push(`${at}: the limit has no count of days.`);
+	if (typeof limit["reason"] !== "string" || limit["reason"].trim() === "") faults.push(`${at}: the limit has no reason.`);
+	if (typeof limit["workflow"] !== "string" || limit["workflow"] === "") faults.push(`${at}: the limit names no workflow.`);
+	const ruling = limit["ruling"];
+	if (ruling !== void 0 && (typeof ruling !== "string" || !ruling.startsWith("https://"))) faults.push(`${at}: the ruling of the limit has no https link.`);
+	if (typeof days === "number" && days > 14 && ruling === void 0) faults.push(`${at}: a limit over ${14} days needs a ruling for this site.`);
+	if (study && typeof days === "number" && days > 30) faults.push(`${at}: the limit of a study is at most ${30} days.`);
+	const startsAt = limit["startsAt"];
+	if (startsAt !== void 0) {
+		if (typeof startsAt !== "string" || !Number.isFinite(Date.parse(startsAt))) faults.push(`${at}: the start of the limit has no date.`);
+		else if (Date.parse(startsAt) > Date.parse("2026-12-07T00:00:00Z")) faults.push(`${at}: the start of the limit is after ${LAST_LIMIT_START.slice(0, 10)}.`);
+	}
+	return faults;
+}
+/** This function gives the faults of the statements of a study with no age limit. */
+function noLimitFaults(raw, at) {
+	const statements = record(raw);
+	if (statements === null) return [`${at}: the field noLimit is not an object.`];
+	const faults = [];
+	const said = (value) => typeof value === "string" && value.trim() !== "";
+	if (!said(statements["reproduce"])) faults.push(`${at}: the field noLimit does not say why no run of the current code can reproduce the numbers.`);
+	if (!said(statements["today"])) faults.push(`${at}: the field noLimit does not say why the page claims nothing about today.`);
+	return faults;
+}
+/** This function gives the faults of the hold of a run in flight. The hold starts at the age limit of the page, `days` after the start of the run. */
+function holdFaults(raw, flight, days, at) {
+	const hold = record(raw);
+	if (hold === null) return [`${at}: the hold is not an object.`];
+	const faults = [];
+	const run = record(flight);
+	if (run === null) faults.push(`${at}: a hold needs a run in flight.`);
+	const until = hold["until"];
+	const end = typeof until === "string" ? Date.parse(until) : NaN;
+	if (!Number.isFinite(end)) faults.push(`${at}: the hold has no end time.`);
+	const limit = (run !== null && typeof run["date"] === "string" ? Date.parse(run["date"]) : NaN) + days * DAY_MS;
+	if (Number.isFinite(end) && Number.isFinite(limit) && end <= limit) faults.push(`${at}: the hold ends before the age limit of the run in flight, so it holds nothing.`);
+	if (Number.isFinite(end) && Number.isFinite(limit) && end - limit > 24 * HOUR_MS) faults.push(`${at}: the hold ends more than ${24} hours past the age limit of the run in flight.`);
+	const stall = hold["stallHours"];
+	if (typeof stall !== "number" || !Number.isFinite(stall) || stall <= 0 || stall > 24) faults.push(`${at}: the hold needs a count of stall hours above 0 and at most ${24}.`);
+	if (typeof hold["reason"] !== "string" || hold["reason"].trim() === "") faults.push(`${at}: the hold has no reason.`);
+	return faults;
+}
+/** This function gives the faults of the fields of a page that change the age rule. */
+function ageRuleFaults(page, at) {
+	const faults = [];
+	const study = page["study"];
+	if (study !== void 0 && study !== true) faults.push(`${at}: the field study is not true.`);
+	const limit = page["limit"];
+	const noLimit = page["noLimit"];
+	if (study === true && limit === void 0 && noLimit === void 0) faults.push(`${at}: a study needs a limit, or the field noLimit.`);
+	if (limit !== void 0 && noLimit !== void 0) faults.push(`${at}: a page has a limit or the field noLimit, not both.`);
+	if (study !== true && noLimit !== void 0) faults.push(`${at}: only a study has the field noLimit.`);
+	if (study === true && page["inFlight"] !== void 0) faults.push(`${at}: a study has no run in flight.`);
+	if (limit !== void 0) faults.push(...limitFaults(limit, at, study === true));
+	if (noLimit !== void 0) faults.push(...noLimitFaults(noLimit, at));
+	if (page["hold"] !== void 0) {
+		const own = record(limit)?.["days"];
+		faults.push(...holdFaults(page["hold"], page["inFlight"], typeof own === "number" ? own : 3, at));
+	}
+	return faults;
+}
+/**
+* This function reads the content of a file of data stamps. It gives each fault of the content, so a page with no versions
+* or no run date fails here.
+*/
+function parseDataStamps(raw) {
+	const file = record(raw);
+	if (file === null) return {
+		ok: false,
+		faults: ["The file is not an object."]
+	};
+	if (file["schema"] !== "data-stamp/1") return {
+		ok: false,
+		faults: [`The schema is not ${DATA_STAMP_SCHEMA}.`]
+	};
+	const pages = file["pages"];
+	if (!Array.isArray(pages) || pages.length === 0) return {
+		ok: false,
+		faults: ["The file has no pages."]
+	};
+	const faults = [];
+	for (const item of pages) {
+		const page = record(item);
+		if (page === null || typeof page["page"] !== "string" || page["page"] === "") {
+			faults.push("A stamp has no page.");
+			continue;
+		}
+		const at = page["page"];
+		const runs = page["runs"];
+		if (!Array.isArray(runs) || runs.length === 0) faults.push(`${at}: the page names no run.`);
+		else for (const run of runs) faults.push(...runFaults(run, at, page["study"] === true));
+		if (page["inFlight"] !== void 0) faults.push(...runFaults(page["inFlight"], `${at}, in flight`));
+		faults.push(...ageRuleFaults(page, at));
+	}
+	return faults.length > 0 ? {
+		ok: false,
+		faults
+	} : {
+		ok: true,
+		stamps: raw
+	};
+}
+/** This function gives the count of minor versions from `used` to `latest`. A newer major version counts as no limit. */
+function minorsBehind(used, latest) {
+	const a = parseVersion(used);
+	const b = parseVersion(latest);
+	if (a === null || b === null) return Number.POSITIVE_INFINITY;
+	if (a.major !== b.major) return b.major > a.major ? Number.POSITIVE_INFINITY : 0;
+	return Math.max(0, b.minor - a.minor);
+}
+/** This function gives the newest stable version of a package on npm at a time, or undefined when npm has none. */
+function latestAt(times, name, date) {
+	const limit = Date.parse(date);
+	return times.filter((t) => t.name === name && Date.parse(t.date) <= limit && parseVersion(t.version)?.prerelease.length === 0).map((t) => t.version).sort(compareVersions).at(-1);
+}
+const ageInDays = (date, now) => (now - Date.parse(date)) / DAY_MS;
+/** This function tells if a run uses a newer version of an engine than another run. */
+function hasNewerEngine(run, than) {
+	return Object.entries(run.engines).some(([name, version]) => {
+		const old = than.engines[name];
+		return old !== void 0 && compareVersions(version, old) > 0;
+	});
+}
+/** This function gives the newest run of a stamp: the run in flight, or else the run with the latest date. */
+function newestRun(stamp) {
+	return stamp.inFlight ?? [...stamp.runs].sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).at(-1);
+}
+/**
+* This function gives each engine of a run that is more than `maxMinorsBehind` behind its package in the repository. The
+* gate fails on a break `graceDays` after the commit that raised the package past the limit, and not before `startsAt`.
+*/
+function ownBreaks(run, workspace, maxMinorsBehind, graceDays, startsAt) {
+	const breaks = [];
+	for (const [name, version] of Object.entries(run.engines)) {
+		const history = Object.hasOwn(workspace, name) ? workspace[name] ?? [] : [];
+		const own = history[0];
+		if (own === void 0 || minorsBehind(version, own.version) <= maxMinorsBehind) continue;
+		let raised;
+		for (const entry of history) {
+			if (minorsBehind(version, entry.version) <= maxMinorsBehind) break;
+			raised = entry.since;
+			if (raised === void 0) break;
+		}
+		const start = Date.parse(startsAt);
+		const failsAt = raised === void 0 ? start : Math.max(start, Date.parse(raised) + graceDays * DAY_MS);
+		breaks.push({
+			name,
+			version,
+			own: own.version,
+			failsAt,
+			known: raised !== void 0
+		});
+	}
+	return breaks;
+}
+/**
+* This function gives the reason that a hold ends at a time, or undefined while the hold keeps the run in flight.
+* A run with no progress that the gate can read does not keep its hold.
+*/
+function holdEnd(hold, flight, progress, now) {
+	if (now > Date.parse(hold.until)) return `the hold ended at ${hold.until}`;
+	if (progress === void 0) return "the gate has no read of the progress of the run";
+	if (typeof progress === "string") return `the gate cannot read the progress of the run: ${progress}`;
+	if (progress.status === "completed" && progress.conclusion !== "success") return `the run ended with the result ${progress.conclusion ?? "unknown"}`;
+	const last = progress.lastJobEnd ?? flight.date;
+	if ((now - Date.parse(last)) / HOUR_MS > hold.stallHours) return `no job of the run ended in the last ${hold.stallHours} hours${progress.lastJobEnd === null ? "" : `, and the last job ended at ${last}`}`;
+}
+/**
+* This function applies the rules of the gate to the stamps.
+*
+* - The data of each page is at most `maxAgeDays` old, or a run on newer engines is in flight.
+* - The engines of the newest run are at most `maxMinorsBehind` behind npm at the start of that run.
+* - An engine that is a package of the repository is at most `maxMinorsBehind` behind its version at the build commit.
+*   The gate fails on a break `versionGraceDays` after the commit that raised the version, and not before `workspaceStartsAt`.
+*   Before that time, the break is a warning.
+* - A run in flight has the same age limit, so an old stamp does not hold the gate open.
+* - A page with its own limit uses that limit, and the schedule of its workflow meets the limit.
+* - A study has no limit of the engines, because it tells about the versions that it names.
+* - A study with a limit in force names the commit of each run. A study with no limit has no age rule.
+* - A limit with `startsAt` applies the age rule and the commit rule from that time. Before it, each break is a warning.
+*   The age is always the time of the check minus the date of the data. The schedule rule applies at once.
+* - A limit with `startsAt` applies the age rule and the commit rule from that time. The schedule rule applies at once.
+* - A hold keeps a slow run in flight past the age limit, to the end of the hold. A job of the run must end in each `stallHours`.
+*/
+function checkFreshness(stamps, options) {
+	const { times, maxAgeDays: defaultAge = 3, maxMinorsBehind = 1, schedules = {}, workspace = {} } = options;
+	const { versionGraceDays = 3, workspaceStartsAt = WORKSPACE_RULE_START } = options;
+	const now = Date.parse(options.now);
+	const faults = [];
+	const notRun = [];
+	const warnings = [];
+	for (const stamp of stamps.pages) {
+		for (const run of [...stamp.runs, ...stamp.inFlight === void 0 ? [] : [stamp.inFlight]]) if (ageInDays(run.date, now) < 0) faults.push(`${stamp.page}: the run ${run.id} has a date after the check.`);
+		if (stamp.study === true && stamp.limit === void 0) continue;
+		const maxAgeDays = stamp.limit?.days ?? defaultAge;
+		const startsAt = stamp.limit?.startsAt;
+		const inForce = startsAt === void 0 || Date.parse(startsAt) <= now;
+		const atStart = (text) => {
+			if (inForce) faults.push(text);
+			else warnings.push(`${text} The gate fails on it from ${String(startsAt)}.`);
+		};
+		if (stamp.limit !== void 0) {
+			const gap = schedules[stamp.limit.workflow];
+			if (gap === void 0 || typeof gap === "string") faults.push(`${stamp.page}: the limit of ${maxAgeDays} days has no schedule that the gate can read in ${stamp.limit.workflow}: ${gap ?? "the check has no read of this workflow"}.`);
+			else if (gap > maxAgeDays) faults.push(`${stamp.page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
+		}
+		const flight = stamp.inFlight;
+		const young = flight !== void 0 && ageInDays(flight.date, now) <= maxAgeDays;
+		const ended = flight === void 0 || stamp.hold === void 0 || young ? void 0 : holdEnd(stamp.hold, flight, options.progress?.[flight.id], now);
+		const flying = young || flight !== void 0 && stamp.hold !== void 0 && ended === void 0;
+		if (flight !== void 0 && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days${ended === void 0 ? "" : `, and its hold ends: ${ended}`}.`);
+		for (const run of stamp.runs) {
+			const age = ageInDays(run.date, now);
+			if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) atStart(`${stamp.page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`);
+		}
+		if (stamp.study === true) {
+			for (const run of stamp.runs) if (run.commit === void 0) atStart(`${stamp.page}: the run ${run.id} names no commit.`);
+			continue;
+		}
+		const newest = newestRun(stamp);
+		if (newest === void 0) continue;
+		for (const own of ownBreaks(newest, workspace, maxMinorsBehind, versionGraceDays, workspaceStartsAt)) {
+			const text = `${stamp.page}: the run ${newest.id} used ${own.name} ${own.version}, and the repository has ${own.own} at the build commit. The limit is ${maxMinorsBehind} minor version behind.`;
+			if (now < own.failsAt) warnings.push(`${text} The gate fails on it from ${new Date(own.failsAt).toISOString()}.`);
+			else if (own.known) faults.push(text);
+			else faults.push(`${text} The clone has no commit that tells when the version passed the limit, so the page has no grace.`);
+		}
+		for (const [name, version] of Object.entries(newest.engines)) {
+			if (Object.hasOwn(workspace, name)) continue;
+			const latest = latestAt(times, name, newest.date);
+			if (latest === void 0) notRun.push(`${stamp.page}: npm gives no version of ${name} at the start of the run ${newest.id}, and no package of the repository has that name.`);
+			else if (minorsBehind(version, latest) > maxMinorsBehind) faults.push(`${stamp.page}: the run ${newest.id} used ${name} ${version}, and npm had ${latest} at its start. The limit is ${maxMinorsBehind} minor version behind.`);
+		}
+	}
+	return {
+		faults,
+		notRun,
+		warnings
+	};
+}
+/**
+* This function gives one failing case for each page, from the stamps of the site itself. The case is the first time at
+* which the gate fails on the page. That time is one day after the limit of a run or of the run in flight. When the data is
+* old at the start of the limit, the time is that start. The age always counts from the date of the data. For a version
+* break of an engine of the same repository, the time is the end of its grace. With a hold, it is one hour after the end
+* of the hold at the latest.
+*
+* A study with no limit must fail before the date of its run. Stamps that pass and give a case with no fault tell that the
+* gate does not examine that page.
+*/
+function failingCases(stamps, options) {
+	return stamps.pages.map((stamp) => {
+		const only = {
+			schema: stamps.schema,
+			pages: [stamp]
+		};
+		const dates = [...stamp.runs, ...stamp.inFlight === void 0 ? [] : [stamp.inFlight]].map((run) => Date.parse(run.date));
+		const days = stamp.limit?.days ?? options.maxAgeDays ?? 3;
+		const from = Math.max(Date.parse(options.now), Date.parse(stamp.limit?.startsAt ?? options.now));
+		const newest = newestRun(stamp);
+		const graces = stamp.study === true || newest === void 0 ? [] : ownBreaks(newest, options.workspace ?? {}, options.maxMinorsBehind ?? 1, options.versionGraceDays ?? 3, options.workspaceStartsAt ?? "2026-11-30T00:00:00Z").map((one) => one.failsAt);
+		const held = stamp.hold === void 0 ? [] : [Date.parse(stamp.hold.until) + HOUR_MS];
+		const later = [
+			...dates.map((date) => date + (days + 1) * DAY_MS),
+			...graces,
+			...held
+		].filter((time) => time > from).sort((a, b) => a - b);
+		const candidates = stamp.study === true && stamp.limit === void 0 ? [Math.min(...dates) - DAY_MS] : [from, ...later];
+		let at = "";
+		for (const time of candidates) {
+			at = new Date(time).toISOString();
+			const [fault] = checkFreshness(only, {
+				...options,
+				now: at
+			}).faults;
+			if (fault !== void 0) return {
+				page: stamp.page,
+				at,
+				fault
+			};
+		}
+		return {
+			page: stamp.page,
+			at
+		};
+	});
+}
+/** The help of the command `site-pages freshness`. */
+const FRESHNESS_HELP = `Usage: site-pages freshness --stamps <file> [options]
+
+Examine the data stamps of the measured pages of a site.
+
+  --stamps <file>  The file of data stamps, schema ${DATA_STAMP_SCHEMA}. (necessary)
+  --now <time>     The ISO time of the check. The default is the time of the call.
+  --help           Show this text.
+
+The exit code is 0 when the stamps pass, 1 for a fault, and 2 for an incorrect command line.
+Stamps that pass also show one failing case for each page. A page with no failing case is a fault.
+An engine that is a package of the repository has its version from its package.json at the build commit, not from npm.
+A version break of such an engine warns until ${3} days after the commit that raised the version.
+That rule starts at ${WORKSPACE_RULE_START}. Before it, each break of that rule is a warning.
+Old data before the start of its limit gives a warning, and the gate fails on it from that start.
+`;
+/** This function gives the largest gap of the schedule in a workflow file. It gives a text for a file that it cannot read. */
+function readSchedule(path) {
+	try {
+		return scheduleGapDays(readFileSync(path, "utf8"));
+	} catch (error) {
+		return `the file cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+/** The form of the link of a GitHub Actions run. */
+const ACTIONS_RUN = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/?$/;
+/** This function reads the progress of a run in flight from GitHub. It gives a text when the link is not of a run, or when GitHub does not answer. */
+async function readProgress(run, token, fetcher) {
+	const match = ACTIONS_RUN.exec(run.url);
+	if (match === null) return `the link ${run.url} is not a GitHub Actions run`;
+	const [, owner = "", repo = "", runId = ""] = match;
+	const read = await githubRunProgress({
+		owner,
+		repo,
+		runId,
+		token,
+		...fetcher === void 0 ? {} : { fetch: fetcher }
+	});
+	return read.available ? {
+		status: read.status,
+		conclusion: read.conclusion,
+		lastJobEnd: read.lastJobEnd
+	} : read.reason;
+}
+/** This function is the command `site-pages freshness`. The `fetch` option is for a test. */
+async function runFreshnessCli(argv, io, fetcher) {
+	let values;
+	try {
+		({values} = parseArgs({
+			args: [...argv],
+			allowPositionals: false,
+			options: {
+				stamps: { type: "string" },
+				now: { type: "string" },
+				help: { type: "boolean" }
+			}
+		}));
+	} catch (error) {
+		io.stderr(`site-pages freshness: ${error instanceof Error ? error.message : String(error)}\n\n${FRESHNESS_HELP}`);
+		return 2;
+	}
+	if (values.help === true) {
+		io.stdout(FRESHNESS_HELP);
+		return 0;
+	}
+	if (values.stamps === void 0) {
+		io.stderr(`site-pages freshness: --stamps is necessary.\n\n${FRESHNESS_HELP}`);
+		return 2;
+	}
+	const path = isAbsolute(values.stamps) ? values.stamps : join(io.cwd, values.stamps);
+	let raw;
+	try {
+		raw = JSON.parse(readFileSync(path, "utf8"));
+	} catch (error) {
+		io.stderr(`site-pages freshness: the file ${values.stamps} cannot be read: ${error instanceof Error ? error.message : String(error)}\n`);
+		return 1;
+	}
+	const parsed = parseDataStamps(raw);
+	if (!parsed.ok) {
+		for (const fault of parsed.faults) io.stderr(`${fault}\n`);
+		return 1;
+	}
+	const workspace = workspaceVersions(io.cwd);
+	const engines = parsed.stamps.pages.filter((p) => p.study !== true).flatMap((p) => [...p.runs, ...p.inFlight === void 0 ? [] : [p.inFlight]]).flatMap((r) => Object.keys(r.engines)).filter((name) => !Object.hasOwn(workspace, name));
+	const schedules = {};
+	for (const page of parsed.stamps.pages) if (page.limit !== void 0) schedules[page.limit.workflow] = readSchedule(join(io.cwd, page.limit.workflow));
+	const npm = await npmPublishTimes({
+		packages: [...new Set(engines)],
+		...fetcher === void 0 ? {} : { fetch: fetcher }
+	});
+	const progress = {};
+	for (const page of parsed.stamps.pages) {
+		if (page.hold === void 0 || page.inFlight === void 0) continue;
+		const read = await readProgress(page.inFlight, io.env["GITHUB_TOKEN"], fetcher);
+		progress[page.inFlight.id] = read;
+		io.stdout(`Hold of the run ${page.inFlight.id} to ${page.hold.until}: ${typeof read === "string" ? `not read, ${read}` : `${read.status}, the last job ended at ${read.lastJobEnd ?? "no time"}`}.\n`);
+	}
+	const options = {
+		now: values.now ?? (/* @__PURE__ */ new Date()).toISOString(),
+		times: npm.times,
+		schedules,
+		workspace,
+		progress
+	};
+	const result = checkFreshness(parsed.stamps, options);
+	for (const problem of [...npm.problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
+	const warning = io.env["GITHUB_ACTIONS"] === "true" ? "::warning::" : "Warning: ";
+	for (const text of result.warnings) io.stdout(`${warning}${text}\n`);
+	for (const fault of result.faults) io.stderr(`${fault}\n`);
+	if (result.faults.length > 0) return 1;
+	io.stdout(`The data stamps of ${parsed.stamps.pages.length} ${parsed.stamps.pages.length === 1 ? "page" : "pages"} pass.\n`);
+	let held = true;
+	for (const { page, at, fault } of failingCases(parsed.stamps, options)) if (fault === void 0) {
+		io.stderr(`${page}: the gate does not fail at ${at}, so it does not hold this page.\n`);
+		held = false;
+	} else io.stdout(`Failing case at ${at}: ${fault}\n`);
+	return held ? 0 : 1;
+}
+
+/**
+* The navigation check of a site (`site-pages nav`). It opens the home page in a headless Chromium.
+* It follows the links that the browser shows, and counts the clicks from home to each page.
+* The check fails when a page of the sitemap is more than `maxClicks` clicks from home.
+* It also fails when a page has no visible link back to home, or when a link of the site opens a new tab.
+* A link to a missing page fails too.
+*
+* The check clicks each link to the Releases page and the Status page.
+* A single-page application can catch such a click and show its own page in place of the page of site-pages.
+* A page with the site bar fails when its own header shows a link of the bar again.
+* The rules are functions with no I/O, so the tests call them with no browser.
+*/
+/**
+* This function gives the no-reads of a crawl: the paths left in its queue, and each path of the sitemap that it did not
+* open. A crawl with an empty queue read each page that a link reaches, so it has no no-read.
+*/
+function navUnread(queue, pages, sitemap) {
+	if (queue.length === 0) return [];
+	const opened = new Set(pages.map((page) => page.path));
+	return [.../* @__PURE__ */ new Set([...queue, ...sitemap.filter((path) => !opened.has(path))])];
+}
+/** The phone width of the check of the way back. */
+const NAV_PHONE_WIDTH = 360;
+/** The desktop width of the crawl. */
+const NAV_DESKTOP_WIDTH = 1280;
+/**
+* This function gives the path of a URL from the site home, or undefined when the URL is not a page
+* of the site. A file with an extension other than `.html` is not a page. `index.html` is its folder.
+*/
+function sitePath(href, home) {
+	let url;
+	try {
+		url = new URL(href, home);
+	} catch {
+		return;
+	}
+	if (url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return void 0;
+	const path = url.pathname.slice(home.pathname.length).replace(/(^|\/)index\.html$/, "$1");
+	const last = path.split("/").at(-1) ?? "";
+	if (last.includes(".") && !last.endsWith(".html")) return void 0;
+	return path;
+}
+/** This function gives the paths of the `<loc>` entries of a sitemap that are pages of the site. */
+function sitemapPaths(xml, home) {
+	const paths = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => sitePath(match[1] ?? "", home));
+	return [...new Set(paths.filter((path) => path !== void 0))];
+}
+/** The name of a page in a message: its path, or "the home page". */
+const named = (path) => path === "" ? "the home page" : `/${path}`;
+/**
+* This function gives the visible links of the header of a page that go to the same URL as a link of the site bar.
+* A link to a part of the current page is not a repeat. A page with no bar has no repeat.
+*/
+function barRepeats(page) {
+	if (!page.bar) return [];
+	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
+	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
+}
+/** This function gives the problems of a crawl. It reads no file and opens no page. */
+function navProblems(result, home, options) {
+	const problems = [];
+	const byPath = new Map(result.pages.map((page) => [page.path, page]));
+	const unread = new Set(result.unread ?? []);
+	for (const path of result.sitemap) {
+		const page = byPath.get(path);
+		if (page === void 0 && unread.has(path)) continue;
+		if (page === void 0) problems.push(`${named(path)} is in the sitemap, and no chain of links from home reaches it`);
+		else if (page.clicks > options.maxClicks) problems.push(`${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
+	}
+	for (const page of result.pages) {
+		if (page.status >= 400) {
+			problems.push(`a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
+			continue;
+		}
+		if (page.path !== "") {
+			if (!page.links.some((link) => link.visible && sitePath(link.href, home) === "")) problems.push(`${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
+			else if (!page.homeAtPhone) problems.push(`${named(page.path)} shows no link back to home at ${360} px`);
+		}
+		if (options.requireBar && !page.bar) problems.push(`${named(page.path)} has no site bar`);
+		const repeats = barRepeats(page);
+		if (repeats.length > 0) {
+			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
+			problems.push(`the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
+		}
+		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) problems.push(`the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+	}
+	for (const click of result.clicks) if (click.landed !== click.to) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
+	else if (!click.shown) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
+	return [...new Set(problems)];
+}
+/**
+* The function that clicks the first link of the page to the path in its argument, in the same tab. It gives true when
+* the page has such a link. The path is an argument of the call, so it is not a part of the code.
+*/
+const CLICK_LINK = `function (pathname) {
+  const a = [...document.querySelectorAll("a[href]")].find((el) => new URL(el.getAttribute("href"), location.href).pathname === pathname);
+  if (a) { a.removeAttribute("target"); a.click(); }
+  return Boolean(a);
+}`;
+/** The expression that gives the links of the page and the marks of its header. */
+const NAV_SCAN = `(() => {
+  const shown = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return false;
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return false;
+    }
+    return box.right > 0 && box.left < innerWidth;
+  };
+  const here = new URL(location.href);
+  here.hash = "";
+  const place = (a) => a.closest("[data-site-bar]") ? "bar" : !a.closest("footer, [role=contentinfo]") && a.closest("header, nav, [role=banner], [role=navigation]") ? "header" : undefined;
+  const links = [...document.querySelectorAll("a[href]")].map((a) => {
+    const url = new URL(a.getAttribute("href"), location.href);
+    const full = url.href;
+    url.hash = "";
+    // A link with a fragment (also an empty one, "#") to the current page goes to a part of the page
+    const inPage = full !== url.href && url.href === here.href;
+    const text = (a.textContent || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
+    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
+  });
+  return { links, bar: document.querySelector("[data-site-bar]") !== null, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
+})()`;
+async function open(page, target, width, options) {
+	await page.send("Emulation.setDeviceMetricsOverride", {
+		width,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: width < 768
+	});
+	const loaded = page.once("Page.loadEventFired", options.timeoutMs);
+	if ((await page.send("Page.navigate", { url: target })).errorText) return {
+		status: 0,
+		scan: {
+			links: [],
+			bar: false,
+			spHeader: false,
+			path: ""
+		}
+	};
+	await loaded;
+	await new Promise((done) => setTimeout(done, options.settleMs));
+	return {
+		status: await documentStatus(target),
+		scan: await page.evaluate(NAV_SCAN)
+	};
+}
+/** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
+async function documentStatus(target) {
+	try {
+		const response = await fetch(target, { redirect: "follow" });
+		await response.body?.cancel();
+		return response.status;
+	} catch {
+		return 0;
+	}
+}
+async function shot(page, file, width) {
+	const height = Math.min(Math.max(await page.evaluate("document.documentElement.scrollHeight"), 1), 3e3);
+	const data = await page.send("Page.captureScreenshot", {
+		format: "png",
+		captureBeyondViewport: true,
+		clip: {
+			x: 0,
+			y: 0,
+			width,
+			height,
+			scale: 1
+		}
+	});
+	writeFileSync(file, Buffer.from(data.data, "base64"));
+}
+/**
+* This function makes the browser write the bar into each HTML document of the site, at the response stage of the
+* request. A response that is not HTML, or a redirect, goes on with no change.
+*/
+async function previewBar(page, home, bar) {
+	const fulfill = async (paused) => {
+		const status = paused.responseStatusCode ?? 200;
+		const headers = paused.responseHeaders ?? [];
+		if (!(headers.find((header) => header.name.toLowerCase() === "content-type")?.value ?? "").includes("text/html") || status >= 300 && status < 400) {
+			await page.send("Fetch.continueRequest", { requestId: paused.requestId });
+			return;
+		}
+		const body = await page.send("Fetch.getResponseBody", { requestId: paused.requestId });
+		const html = body.base64Encoded ? Buffer.from(body.body, "base64").toString("utf8") : body.body;
+		const next = injectBar(html, barHtml(bar, sitePath(paused.request.url, home) ?? ""));
+		await page.send("Fetch.fulfillRequest", {
+			requestId: paused.requestId,
+			responseCode: status,
+			responseHeaders: headers.filter((header) => !/^(content-length|content-encoding)$/i.test(header.name)),
+			body: Buffer.from(next, "utf8").toString("base64")
+		});
+	};
+	page.on("Fetch.requestPaused", (params) => {
+		const paused = params;
+		fulfill(paused).catch(() => page.send("Fetch.continueRequest", { requestId: paused.requestId }).catch(() => {}));
+	});
+	await page.send("Fetch.enable", { patterns: [{
+		urlPattern: `${home.origin}${home.pathname}*`,
+		resourceType: "Document",
+		requestStage: "Response"
+	}] });
+}
+/**
+* This function gives the repository of a site of GitHub Pages from the URL of its home, for example `owner/name`
+* for `https://owner.github.io/name/`. It gives undefined for a URL of another host.
+*/
+function repositoryOfUrl(url) {
+	let parsed;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return;
+	}
+	const owner = /^([a-z0-9-]+)\.github\.io$/i.exec(parsed.hostname)?.[1];
+	if (owner === void 0) return void 0;
+	return `${owner}/${parsed.pathname.split("/").filter(Boolean)[0] ?? `${owner}.github.io`}`;
+}
+/** This function crawls the site, clicks the links to the pages of site-pages, and gives the result. */
+async function crawlSite(options) {
+	const log = options.log ?? (() => {});
+	const executable = findBrowser(options.browser);
+	if (executable === void 0) throw new Error("no Chromium browser was found: give --browser, set SITE_CHECK_BROWSER, or install the Chromium of Playwright");
+	const server = options.out !== void 0 ? await serve(options.out, options.base ?? "/") : void 0;
+	const start = server?.url ?? options.url;
+	if (start === void 0) throw new Error("give out or url");
+	const home = new URL(start.endsWith("/") ? start : `${start}/`);
+	let browser;
+	const pages = [];
+	const clicks = [];
+	let sitemap = [];
+	let left = [];
+	try {
+		browser = await launch(executable);
+		const { page } = browser;
+		await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
+		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar);
+		try {
+			const response = await fetch(new URL("sitemap.xml", home));
+			if (response.ok) sitemap = sitemapPaths(await response.text(), home);
+		} catch {
+			sitemap = [];
+		}
+		if (options.shots) mkdirSync(options.shots, { recursive: true });
+		const queue = [{
+			path: "",
+			clicks: 0,
+			from: void 0
+		}];
+		const seen = /* @__PURE__ */ new Set([""]);
+		while (queue.length > 0 && pages.length < options.maxPages) {
+			const next = queue.shift();
+			if (next === void 0) break;
+			const target = new URL(next.path, home).href;
+			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
+			const homeAtPhone = (await open(page, target, 360, options)).scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const entry = {
+				path: next.path,
+				clicks: next.clicks,
+				status: desktop.status,
+				from: next.from,
+				links: desktop.scan.links,
+				homeAtPhone,
+				bar: desktop.scan.bar
+			};
+			pages.push(entry);
+			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
+			if (desktop.status >= 400) continue;
+			for (const link of desktop.scan.links) {
+				const path = sitePath(link.href, home);
+				if (path === void 0 || seen.has(path)) continue;
+				seen.add(path);
+				queue.push({
+					path,
+					clicks: next.clicks + 1,
+					from: next.path
+				});
+			}
+		}
+		left = queue.map((entry) => entry.path);
+		for (const from of pages.filter((entry) => entry.clicks <= 1 && entry.status < 400)) {
+			const targets = [...new Set(from.links.map((link) => sitePath(link.href, home)).filter((path) => path === "releases/" || path === "status/"))];
+			for (const to of targets) {
+				if (to === from.path) continue;
+				await open(page, new URL(from.path, home).href, NAV_DESKTOP_WIDTH, options);
+				const landed = page.once("Page.loadEventFired", options.timeoutMs).catch(() => void 0);
+				await page.call(CLICK_LINK, new URL(to, home).pathname);
+				await Promise.race([landed, new Promise((done) => setTimeout(done, 3e3))]);
+				await new Promise((done) => setTimeout(done, options.settleMs));
+				const scan = await page.evaluate(NAV_SCAN);
+				const click = {
+					from: from.path,
+					to,
+					landed: sitePath(new URL(scan.path, home).href, home) ?? scan.path,
+					shown: scan.spHeader || scan.bar
+				};
+				clicks.push(click);
+				log(`click ${named(from.path)} -> ${named(to)}: ${named(click.landed)}${click.shown ? "" : ", not the page of site-pages"}`);
+			}
+		}
+		if (options.shots) for (const path of options.shotPages) for (const width of [NAV_DESKTOP_WIDTH, 360]) {
+			const clean = path.replace(/^\/+/, "");
+			await open(page, new URL(clean, home).href, width, options);
+			await shot(page, join(options.shots, `${pageSlug(path)}-${width}.png`), width);
+		}
+	} finally {
+		await browser?.close();
+		await server?.close();
+	}
+	const unread = navUnread(left, pages, sitemap);
+	const problems = navProblems({
+		pages,
+		sitemap,
+		clicks,
+		unread
+	}, home, options);
+	const result = {
+		ok: problems.length === 0 && unread.length === 0,
+		home: home.href,
+		pages,
+		sitemap,
+		clicks,
+		problems,
+		unread
+	};
+	if (options.shots) {
+		writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+		writeFileSync(join(options.shots, "summary.md"), navSummary(result));
+	}
+	return result;
+}
+/** This function gives the text of the no-reads of a crawl, with their count and the first 10 paths. */
+function navUnreadText(result) {
+	const first = result.unread.slice(0, 10).map(named).join(", ");
+	const more = result.unread.length > 10 ? `, and ${String(result.unread.length - 10)} more` : "";
+	return `the crawl stopped at the limit of ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, so it did not read ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"}: ${first}${more}.`;
+}
+/** This function gives the summary of a crawl as Markdown. */
+function navSummary(result) {
+	const lines = [
+		`### Navigation of ${result.home}`,
+		"",
+		`${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"} opened, ${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`,
+		""
+	];
+	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
+	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
+	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
+	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
+	return `${lines.join("\n")}\n`;
+}
+const NAV_HELP = `Usage: site-pages nav (--out <dir> | --url <url>) [options]
+
+Opens the home page of the site in a headless Chromium and follows the links that the page shows,
+page by page. It fails when a page of sitemap.xml is more than --max-clicks clicks from home, when
+a page shows no link back to home at 1280 px or at 360 px, when a link of the site opens a new tab,
+or when a link goes to a missing page. It clicks each link to releases/ and status/, and fails when
+the page after the click does not have the header of site-pages.
+
+Options:
+  --out <dir>          The built site folder. The crawl serves it at --base.
+  --url <url>          The URL of a live site home, in place of --out
+  --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
+  --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
+  --max-clicks <n>     The largest number of clicks from home to a page (default: 2)
+  --max-pages <n>      The largest number of pages to open (default: 60)
+  --require-bar        Each page must have the shared site bar ([data-site-bar])
+  --preview-bar        The browser writes the shared site bar into each page of the site as it
+                       loads, with Releases and Status. Thus a live site shows the bar before its
+                       Pages workflow adds it. The repository comes from a github.io URL, or --repo.
+  --bar-pages <list>   The pages of the preview bar, as label=path pairs separated by commas
+  --bar-npm <name>     The npm name of the package, for the npm link of the preview bar
+  --shots <dir>        The folder for the screenshots, report.json and summary.md
+  --shot-pages <list>  The pages to take screenshots of, separated by commas (default: /,releases/,status/)
+  --browser <file>     The Chromium executable (default: $SITE_CHECK_BROWSER, the Chromium of
+                       Playwright, else Chrome or Edge)
+  --settle <ms>        The wait after the load event (default: 800)
+  --timeout <ms>       The time limit of a page load (default: 30000)
+  --help               Shows this text
+
+With $GITHUB_STEP_SUMMARY, the crawl adds its table to the job summary.
+`;
+/** This function starts the `nav` command with its arguments, without the word `nav`. */
+async function runNavCli(argv, io) {
+	let values;
+	try {
+		({values} = parseArgs({
+			args: [...argv],
+			allowPositionals: false,
+			options: {
+				out: { type: "string" },
+				url: { type: "string" },
+				repo: { type: "string" },
+				base: { type: "string" },
+				"max-clicks": { type: "string" },
+				"max-pages": { type: "string" },
+				"require-bar": { type: "boolean" },
+				"preview-bar": { type: "boolean" },
+				"bar-pages": { type: "string" },
+				"bar-npm": { type: "string" },
+				shots: { type: "string" },
+				"shot-pages": { type: "string" },
+				browser: { type: "string" },
+				settle: { type: "string" },
+				timeout: { type: "string" },
+				help: { type: "boolean" }
+			}
+		}));
+	} catch (error) {
+		io.stderr(`site-pages nav: ${error instanceof Error ? error.message : String(error)}\n\n${NAV_HELP}`);
+		return 2;
+	}
+	if (values["help"]) {
+		io.stdout(NAV_HELP);
+		return 0;
+	}
+	const usage = (message) => {
+		io.stderr(`site-pages nav: ${message}\n\n${NAV_HELP}`);
+		return 2;
+	};
+	const text = (key) => typeof values[key] === "string" ? values[key] : void 0;
+	const out = text("out");
+	const url = text("url");
+	if (out === void 0 === (url === void 0)) return usage("give --out or --url, not both");
+	const maxClicks = Number(text("max-clicks") ?? 2);
+	const maxPages = Number(text("max-pages") ?? 60);
+	if (!Number.isInteger(maxClicks) || maxClicks < 1 || !Number.isInteger(maxPages) || maxPages < 1) return usage("--max-clicks and --max-pages must be whole numbers of 1 or more");
+	const settleMs = Number(text("settle") ?? 800);
+	const timeoutMs = Number(text("timeout") ?? 3e4);
+	if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
+	const shotPages = (text("shot-pages") ?? "/,releases/,status/").split(",").map((entry) => entry.trim()).filter(Boolean);
+	const notPath = shotPages.find((entry) => entry.includes(":") || entry.includes("\\"));
+	if (notPath !== void 0) return usage(`a page is a path from the site home, not "${notPath}" (in Git Bash, set MSYS_NO_PATHCONV=1)`);
+	let base = text("base");
+	if (out !== void 0 && base === void 0) {
+		const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
+		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
+		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
+	}
+	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	let preview;
+	if (values["preview-bar"] === true) {
+		const repository = text("repo") ?? (url === void 0 ? io.env["GITHUB_REPOSITORY"] : repositoryOfUrl(url));
+		if (repository === void 0 || !repository.includes("/")) return usage("--preview-bar needs --repo for a site that is not on github.io");
+		const pages = parsePages(text("bar-pages") ?? "");
+		if (pages instanceof Error) return usage(pages.message);
+		const previewBase = base ?? (url === void 0 ? "/" : new URL(url.endsWith("/") ? url : `${url}/`).pathname);
+		const [owner = ""] = repository.split("/");
+		const ownerSite = repository.toLowerCase() === `${owner.toLowerCase()}/${owner.toLowerCase()}.github.io`;
+		preview = {
+			repository,
+			base: previewBase,
+			pages,
+			sitePages: true,
+			npm: text("bar-npm"),
+			portfolio: ownerSite ? void 0 : `https://${owner.toLowerCase()}.github.io/`
+		};
+	}
+	const shots = text("shots");
+	const result = await crawlSite({
+		out: out === void 0 ? void 0 : isAbsolute(out) ? out : resolve(io.cwd, out),
+		url,
+		base,
+		maxClicks,
+		maxPages,
+		requireBar: values["require-bar"] === true,
+		previewBar: preview,
+		shots: shots === void 0 ? void 0 : isAbsolute(shots) ? shots : resolve(io.cwd, shots),
+		shotPages,
+		browser: text("browser"),
+		settleMs,
+		timeoutMs,
+		log: (line) => io.stdout(`${line}\n`)
+	});
+	for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
+	if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
+	io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
+	const step = io.env["GITHUB_STEP_SUMMARY"];
+	if (step) appendFileSync(step, navSummary(result));
+	return result.ok ? 0 : 1;
+}
+
+const argv = process.argv.slice(2);
+const io = {
+	cwd: process.cwd(),
+	env: process.env,
+	stdout: (text) => process.stdout.write(text),
+	stderr: (text) => process.stderr.write(text)
+};
+(argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
+	process.exitCode = code;
+}, (error) => {
+	process.stderr.write(`site-pages: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
+	process.exitCode = 1;
+});
+
+export {  };

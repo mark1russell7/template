@@ -53,7 +53,9 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .release-tree
-          sparse-checkout: scripts/workflows/verified-tree.ts
+          sparse-checkout: |
+            scripts/workflows/verified-tree.ts
+            scripts/workflows/rest.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
       # The script is TypeScript with only the built-in modules of Node.js: no install, only type stripping

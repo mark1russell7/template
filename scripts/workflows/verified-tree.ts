@@ -70,6 +70,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { type ApiResponse, type Fetch, githubCall } from "./rest.ts";
 
 /** The pattern of a full commit sha. Each sha passes it before it goes into a URL or an output. */
 export const SHA: RegExp = /^[0-9a-f]{40}$/;
@@ -83,9 +84,6 @@ export const DEFAULT_JOBS: readonly string[] = ["CI OK"];
 /** The number of items on a page of a list of the API, and the most pages that the script reads. */
 const PER_PAGE = 100;
 const MAX_PAGES = 10;
-
-/** The longest time of one call of the API, in milliseconds. A call that takes longer is a no read. */
-const TIMEOUT_MS = 30_000;
 
 /** The reason codes. `passed` is the only reason of a yes. */
 export type Reason =
@@ -466,44 +464,16 @@ export function decide(facts: Facts): Step {
   return { kind: "verdict", verdict: { verified: true, reason: "passed", head, run } };
 }
 
-/** An answer of the REST API. */
-export interface ApiResponse {
-  /** The HTTP status, or 0 when the call failed with no answer. */
-  readonly status: number;
-  /** The parsed JSON body, or null when the body is empty or not JSON. */
-  readonly body: unknown;
-}
-
 /** The calls of the GitHub API that the script makes: GET only. The tests give a fake. */
 export interface Api {
   /** This function does not throw at any time. A failed call gives the status 0. */
   get(path: string): Promise<ApiResponse>;
 }
 
-/** A function with the shape of `fetch`, for the tests. */
-export type Fetch = (url: string, init: { method: "GET"; headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
-
-/** This function gives the API of GitHub on a fetch. The token goes only into the header `authorization`. */
+/** This function gives the API of GitHub on a fetch. A call that throws gives the status 0. */
 export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly token: string }): Api {
-  const headers: Record<string, string> = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
-  if (input.token !== "") headers["authorization"] = `Bearer ${input.token}`;
-  return {
-    async get(path) {
-      try {
-        const response = await fetcher(`${input.api}/${path}`, { method: "GET", headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
-        const text = await response.text();
-        let body: unknown = null;
-        try {
-          body = text === "" ? null : (JSON.parse(text) as unknown);
-        } catch {
-          body = null;
-        }
-        return { status: response.status, body };
-      } catch {
-        return { status: 0, body: null };
-      }
-    },
-  };
+  const call = githubCall(fetcher, input.token);
+  return { get: (path) => call("GET", `${input.api}/${path}`).catch((): ApiResponse => ({ status: 0, body: null })) };
 }
 
 /** This function gives an object of JSON, or null for each other value. */

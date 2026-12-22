@@ -191,7 +191,7 @@ test("the list of exceptions needs a repository, a reason and a last day", () =>
 
 test("the summary gives the gaps and the baselines of no-console", () => {
   const withConsole = pkg(FULL, { conventions: { rules: { "no-console": { baseline: 12, failFrom: "2026-12-23" } } } });
-  assert.deepEqual(consoleOptions(JSON.parse(withConsole) as Record<string, unknown>), { baseline: 12, failFrom: "2026-12-23", off: null, skip: null });
+  assert.deepEqual(consoleOptions(JSON.parse(withConsole) as Record<string, unknown>), { baseline: 12, failFrom: "2026-12-23", off: null, skip: null, page: null });
   const covered = judge(facts(withConsole, { "ci.yml": sharedCi(`  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml${PIN}\n`) }, { console: { count: 12, previous: 13 } }), DEFAULT, [], TODAY);
   const gap = judge(facts(pkg({}), {}, { repo: "o/gap", console: { count: 4, previous: null } }), DEFAULT, [], TODAY);
   const text = render([covered, gap], []).join("\n");
@@ -257,4 +257,13 @@ test("the counts of the last run come from its report, by repository in any case
   assert.deepEqual(consoleOptionsOf(pkg(FULL, { conventions: { rules: { "no-console": { options: { skip: ["lib/**"] } } } } }))?.skip, ["lib/**"]);
   assert.equal(consoleOptionsOf("not json"), null);
   assert.equal(consoleOptionsOf(null), null);
+});
+
+test("the count has no call that the option page gives to a browser page, until the count of the file changes", () => {
+  const text = 'export const WATCH = `console.error("failed to load");`;\n';
+  const page = consoleOptionsOf(pkg(FULL, { conventions: { rules: { "no-console": { baseline: 0, page: ["src/watch.ts 1 The page writes its failed loads."] } } } }))?.page ?? null;
+  const count = (source: string, entries: readonly string[] | null): number => consoleCount(["src/watch.ts"], () => source, null, entries);
+  assert.equal(count(text, null), 1);
+  assert.equal(count(text, page), 0);
+  assert.equal(count(text + text, page), 2);
 });

@@ -232,7 +232,7 @@ export async function devDependencyVersions(root: string = repoRoot(), cli: Mani
 type CueConfig = "node" | "node-cjs" | "ts" | "vite" | "react";
 
 /** The name of a preset: the value of `--preset`. */
-export type PresetName = "node" | "node-cjs" | "ts" | "vite" | "react" | "service" | "site" | "electron";
+export type PresetName = "node" | "node-cjs" | "ts" | "vite" | "react" | "service" | "site" | "docs" | "electron";
 
 /** A preset of a new package, as data. */
 export interface Preset {
@@ -255,12 +255,14 @@ export interface Preset {
   readonly commands?: boolean;
   /** The entry of the package in the lane file `mutation.json` at the root. The CLI keeps an entry that exists. */
   readonly mutation?: MutationLane;
+  /** The field `sideEffects` of the `package.json`. With `false`, a bundler can drop each file that nothing imports. */
+  readonly sideEffects?: false;
   /** These scripts go in the `package.json` of the package, after the scripts of each package. */
   readonly scripts?: Readonly<Record<string, string>>;
   /**
    * These folders of `src/presets` have the files of the package, at their paths in the package. They come after the
    * folders of the face (`withFace`), and a later folder replaces a file of an earlier one. The CLI replaces
-   * `{{name}}`, `{{scope}}` and `{{package}}` in each file, and removes the end `.tmpl` of a file name. Thus the
+   * `{{name}}`, `{{scope}}`, `{{owner}}` and `{{package}}` in each file, and removes the end `.tmpl` of a file name. Thus the
    * checks of the CLI do not examine that file.
    */
   readonly files?: readonly string[];
@@ -312,7 +314,23 @@ export function withAllowBuilds(text: string, allow: Readonly<Record<string, str
   return { text: `${body}\n# Packages allowed to run install scripts.\nallowBuilds:\n${entries.join("\n")}\n`, added };
 }
 
-/** The text of a new site (the preset `site`). */
+/** The GitHub owner of a new repository when no option names one. */
+export const DEFAULT_OWNER = "mark1russell7";
+
+/** The form of a GitHub owner: letters, digits and single hyphens inside, at most 39 characters. */
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+/**
+ * This function checks the name of a GitHub owner and gives it back.
+ *
+ * @throws Error when the name is not a valid owner
+ */
+export function checkOwner(owner: string): string {
+  if (!OWNER.test(owner)) throw new Error(`Invalid owner "${owner}". An owner has letters, digits and single hyphens, at most 39 characters.`);
+  return owner;
+}
+
+/** The text of a new site (the presets `site` and `docs`). */
 export interface SiteText {
   /** This one line tells what the project does. */
   readonly description?: string | undefined;
@@ -322,12 +340,16 @@ export interface SiteText {
 
 const escapeHtml = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-/** This function gives the words of the files of the preset `site`. A command must work today, so a repository with no package name gets `git clone`. */
-function siteWords(scope: string, { description, npm }: SiteText): Record<string, string> {
+/** This function gives the words of the files of the presets `site` and `docs`. A command must work today, so a repository with no package name gets `git clone`. */
+function siteWords(scope: string, { description, npm }: SiteText, owner: string): Record<string, string> {
   return {
+    owner,
+    ownerHost: owner.toLowerCase(),
     description: escapeHtml(description ?? `The project ${scope}.`),
+    // The same text as a string of TypeScript
+    descriptionText: JSON.stringify(description ?? `The project ${scope}.`),
     installTitle: npm ? "Install" : "Get the code",
-    install: npm ? `pnpm add ${npm}` : `git clone https://github.com/mark1russell7/${scope}.git`,
+    install: npm ? `pnpm add ${npm}` : `git clone https://github.com/${owner}/${scope}.git`,
     note: npm ? "This package has no release on npm yet. " : "",
     npm: npm ?? "",
   };
@@ -382,13 +404,44 @@ const LIBRARY = {
   mutation: LIBRARY_LANE,
 } satisfies Partial<Preset>;
 
+/**
+ * The build tools of a docs site: Vite, the MDX compiler with its plugins, and the browser that renders each page.
+ * The entry `/mdx` of site-pages imports none of them, so the site owns their versions.
+ */
+const DOCS_TOOLS: readonly string[] = [
+  "vite",
+  "@vitejs/plugin-react",
+  "@types/react",
+  "@types/react-dom",
+  "@mdx-js/rollup",
+  "@shikijs/rehype",
+  "shiki",
+  "rehype-autolink-headings",
+  "rehype-slug",
+  "remark-frontmatter",
+  "remark-gfm",
+  "playwright-core",
+];
+
+/**
+ * The parts of a library of ES modules: the parts of `LIBRARY` and the build for npm. The build has one file for each
+ * source file, and the package has no side effects. Thus a bundler drops each file that a user does not import.
+ */
+const BUILT_LIBRARY = {
+  ...LIBRARY,
+  install: { ...LIBRARY.install, devDependencies: ["tsdown"] },
+  scripts: { build: "tsdown" },
+  files: [...LIBRARY.files, "library-build"],
+  sideEffects: false,
+} satisfies Partial<Preset>;
+
 /** These are the presets of `pnpm package add`, by name. */
 export const PRESETS: Readonly<Record<PresetName, Preset>> = {
   // Each preset starts with the face of `withFace`: a first function, its procedure, their tests and the wraps gate.
-  // A library also has a command line, an MCP server and a mutation lane.
-  node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node", ...LIBRARY },
+  // A library also has a command line, an MCP server and a mutation lane. A library of ES modules has a build for npm.
+  node: { label: "node — Node.js library/CLI (ESM, NodeNext)", tsconfig: "node", ...BUILT_LIBRARY },
   "node-cjs": { label: "node-cjs — Node.js library (CJS)", tsconfig: "node-cjs", ...LIBRARY },
-  ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts", ...LIBRARY },
+  ts: { label: "ts — generic TS library (ESM)", tsconfig: "ts", ...BUILT_LIBRARY },
   // The vite and react presets reference types (vite/client, react-jsx) that only these packages provide. A page starts
   // with the telemetry of otel-ts: the context of each call, a logger and the record of each error.
   vite: {
@@ -426,6 +479,17 @@ export const PRESETS: Readonly<Record<PresetName, Preset>> = {
     scripts: { dev: "vite", build: "vite build" },
     files: ["site"],
     repoFiles: { ".github/workflows/pages.yml": "site-repo/pages.yml", ".github/site.json": "site-repo/site.json" },
+  },
+  // A docs site: MDX pages, a sidebar and a table of contents. The parts, the build tools and the styles come from the
+  // React kit of site-pages, so the package has only its pages, its layout and its colors.
+  docs: {
+    label: "docs — a React docs site with MDX pages (Vite)",
+    tsconfig: "react",
+    dependencies: BROWSER_TELEMETRY,
+    install: { dependencies: ["react", "react-dom", "@mark1russell7/site-pages"], devDependencies: DOCS_TOOLS },
+    scripts: { dev: "vite", build: "vite build" },
+    files: ["browser", "docs"],
+    repoFiles: { ".github/workflows/pages.yml": "site-repo/pages.yml", ".github/site.json": "docs-repo/site.json" },
   },
   // A desktop app: a main process with safe defaults, a preload script that gives the page only a message port, and a page.
   electron: {
@@ -485,14 +549,16 @@ async function filesOf(dir: string, prefix = ""): Promise<string[]> {
   return files;
 }
 
-function parseArgs(args: string[]): { name: string | undefined; preset: PresetName | undefined; site: SiteText } {
+function parseArgs(args: string[]): { name: string | undefined; preset: PresetName | undefined; site: SiteText; owner: string | undefined } {
   let name: string | undefined;
+  let owner: string | undefined;
   let preset: PresetName | undefined;
   let description: string | undefined;
   let npm: string | undefined;
   for (const a of args) {
     if (a.startsWith("--description=")) description = a.slice("--description=".length);
     else if (a.startsWith("--npm=")) npm = a.slice("--npm=".length);
+    else if (a.startsWith("--owner=")) owner = checkOwner(a.slice("--owner=".length));
     else if (a.startsWith("--preset=")) {
       const v = a.slice("--preset=".length);
       if (!isPresetName(v)) {
@@ -503,7 +569,7 @@ function parseArgs(args: string[]): { name: string | undefined; preset: PresetNa
       name = a;
     }
   }
-  return { name, preset, site: { description, npm } };
+  return { name, preset, site: { description, npm }, owner };
 }
 
 /** The result of `writePackage`: the folder of the new package and the `pnpm add` commands that its preset needs. */
@@ -524,6 +590,8 @@ export interface WriteOptions {
    * new repository uses it, because the stamp starts no `pnpm add` for the packages of the face.
    */
   readonly face?: boolean;
+  /** The GitHub owner of the repository. The files of the preset name it. The default is `DEFAULT_OWNER`. */
+  readonly owner?: string;
 }
 
 /**
@@ -549,6 +617,7 @@ export async function writePackage(
   if (!NAME_RE.test(name)) {
     throw new Error(`Invalid package name "${name}". Allowed: ^[a-z0-9][a-z0-9-]*$`);
   }
+  const owner = checkOwner(options.owner ?? DEFAULT_OWNER);
   const preset = options.face === false ? PRESETS[presetName] : withFace(PRESETS[presetName]);
   const dir = resolve(root, "packages", name);
   if (existsSync(dir)) {
@@ -560,7 +629,7 @@ export async function writePackage(
   const devDependencies = await devDependencyVersions(root, cli);
   await mkdir(resolve(dir, "src"), { recursive: true });
   try {
-    return await writeFiles({ root, dir, name, scope, packageName, preset, dependencies, devDependencies, site });
+    return await writeFiles({ root, dir, name, scope, packageName, preset, dependencies, devDependencies, site, owner });
   } catch (error) {
     // The folder is new (the check above), so a failed write removes it
     await rm(dir, { recursive: true, force: true });
@@ -579,13 +648,14 @@ interface NewPackage {
   readonly dependencies: Record<string, string> | undefined;
   readonly devDependencies: Record<string, string>;
   readonly site: SiteText;
+  readonly owner: string;
 }
 
 /** This function gives a text with each word of `words` in place of its `{{word}}`. */
 const fill = (text: string, words: Readonly<Record<string, string>>): string => text.replace(/\{\{(\w+)\}\}/g, (mark: string, word: string) => words[word] ?? mark);
 
 /** This function writes the files of a new package in its new folder (`writePackage`). */
-async function writeFiles({ root, dir, name, scope, packageName, preset, dependencies, devDependencies, site }: NewPackage): Promise<WrittenPackage> {
+async function writeFiles({ root, dir, name, scope, packageName, preset, dependencies, devDependencies, site, owner }: NewPackage): Promise<WrittenPackage> {
   const pkgJson = {
     $schema: "https://json.schemastore.org/package",
     name: packageName,
@@ -593,6 +663,7 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
     private: true,
     type: "module",
     main: "./src/index.ts",
+    ...(preset.sideEffects === undefined ? {} : { sideEffects: preset.sideEffects }),
     scripts: {
       test: "vitest run",
       "test:watch": "vitest",
@@ -612,7 +683,7 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
   await writeFile(resolve(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, 2) + "\n");
   await writeFile(resolve(dir, "tsconfig.test.json"), JSON.stringify(testTsconfig(preset.tsconfig), null, 2) + "\n");
 
-  const words: Readonly<Record<string, string>> = { ...siteWords(scope, site), name, scope, package: packageName };
+  const words: Readonly<Record<string, string>> = { ...siteWords(scope, site, owner), name, scope, package: packageName };
   for (const folder of preset.files ?? []) {
     const source = presetDir(folder);
     for (const file of await filesOf(source)) {
@@ -710,7 +781,7 @@ export async function addPackage(args: string[]): Promise<void> {
     preset = presetAnswer;
   }
 
-  const written = await writePackage(root, name, preset, cliManifest(), parsed.site);
+  const written = await writePackage(root, name, preset, cliManifest(), parsed.site, parsed.owner === undefined ? {} : { owner: parsed.owner });
   p.log.success(`Created packages/${name}/ with the preset ${preset} (cue ${PRESETS[preset].tsconfig}.json)`);
   for (const name of written.allowed) p.log.info(`pnpm-workspace.yaml: allowBuilds now names ${name}.`);
   for (const path of written.skipped) p.log.warn(`The CLI did not write ${path}. Do it by hand: the file exists, or the workflows pin no template commit.`);

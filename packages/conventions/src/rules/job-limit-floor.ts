@@ -51,7 +51,7 @@ export function raiseJobLimits(file: string, text: string, floor: number = JOB_L
   let after = text;
   for (const short of shortJobLimits(file, text, floor)) {
     const old = after.split(/\r?\n/)[short.line - 1] ?? "";
-    after = replaceLine(after, short.line, [old.replace(LIMIT_LINE, `$1${floor}$3`)]);
+    after = replaceLine(after, short.line, [old.replace(LIMIT_LINE, (_all, start: string, _minutes: string, end: string) => `${start}${floor}${end}`)]);
   }
   return after;
 }

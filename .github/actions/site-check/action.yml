@@ -60,8 +60,8 @@ runs:
       with:
         command: ${{ runner.temp }}/site-check-playwright/node_modules/.bin/playwright-core
         browsers: chromium
-    # The check starts from the source of the commit of this action (packages/site-pages/src/check imports only
-    # Node.js and packages/site-pages/src/data), so it needs no npm release of site-pages.
+    # The check starts from the bundle of site-pages at the commit of this action, so it needs no install and no npm
+    # release of site-pages.
     - name: Site check
       if: inputs.visual == 'true'
       shell: bash
@@ -74,7 +74,7 @@ runs:
         BARE: ${{ inputs.site-check-bare-errors }}
         WIDE: ${{ inputs.site-check-wide-font }}
       run: |
-        args=(--out "$OUT" --repo "$GITHUB_REPOSITORY" --shots "$RUNNER_TEMP/site-check")
+        args=(check --out "$OUT" --repo "$GITHUB_REPOSITORY" --shots "$RUNNER_TEMP/site-check")
         [ -z "$BARE" ] || args+=(--bare-errors "$BARE")
         [ -z "$WIDE" ] || args+=(--wide-font "$WIDE")
         [ -z "$BASE" ] || args+=(--base "$BASE")
@@ -95,7 +95,7 @@ runs:
               args+=(--probe "$item") ;;
           esac
         done
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/main.ts" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" "${args[@]}"
     # The crawl of the built site from its home. The pages of the bar must have the bar (--require-bar).
     - name: Site navigation
       if: inputs.nav == 'true'
@@ -108,7 +108,7 @@ runs:
         built=$(find "$OUT" -type f -name '*.html' | wc -l)
         args=(nav --out "$OUT" --repo "$GITHUB_REPOSITORY" --require-bar --max-pages "$(( built > 60 ? built : 60 ))" --shots "$RUNNER_TEMP/site-check/nav")
         [ -z "$BASE" ] || args+=(--base "$BASE")
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/main.ts" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" "${args[@]}"
     # The screenshots, report.json and summary.md, also of a failed check, for a review of the site.
     - name: Screenshots of the site check
       if: always()

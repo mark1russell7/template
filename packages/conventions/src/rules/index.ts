@@ -2,13 +2,16 @@
  * The list of the rules, in the order of the output.
  */
 import type { Rule } from "../rule.ts";
+import { releaseBreakMark } from "./release-break-mark.ts";
 import { changelogVersion } from "./changelog-version.ts";
 import { cuePreset } from "./cue-preset.ts";
 import { gateAfterCancel } from "./gate-after-cancel.ts";
 import { gateTrigger } from "./gate-trigger.ts";
+import { generatedFiles } from "./generated-files.ts";
 import { securityGate } from "./security-gate.ts";
 import { securityOneJob } from "./security-one-job.ts";
 import { summaryJobRule } from "./summary-job.ts";
+import { summaryCheckRequiredRule } from "./summary-check-required.ts";
 import { releaseModeRule } from "./release-mode.ts";
 import { callPermissions } from "./call-permissions.ts";
 import { setupCue } from "./setup-cue.ts";
@@ -16,6 +19,8 @@ import { setupPnpm } from "./setup-pnpm.ts";
 import { filteredInstall } from "./filtered-install.ts";
 import { sharedCi } from "./shared-ci.ts";
 import { serviceRunMain } from "./service-run-main.ts";
+import { contextRange } from "./context-range.ts";
+import { oneServer } from "./one-server.ts";
 import { otelOneContext, serviceOtel } from "./service-otel.ts";
 import { contextGated, telemetryTested } from "./telemetry-tested.ts";
 import { homeModule } from "./home-module.ts";
@@ -24,15 +29,18 @@ import { homeShape } from "./home-shape.ts";
 import { licenseFile } from "./license-file.ts";
 import { coverageProvider } from "./coverage-provider.ts";
 import { mainCheck } from "./main-check.ts";
+import { appBrowserTest, libraryMutated, packageTested } from "./minimum-checks.ts";
 import { mainRunsFinish } from "./main-runs-finish.ts";
 import { movedRepoCalls } from "./moved-repo-calls.ts";
 import { movedRepoNames } from "./moved-repo-names.ts";
+import { mutationPlan } from "./mutation-plan.ts";
 import { noBuildOutput } from "./no-build-output.ts";
 import { noConsole } from "./no-console.ts";
 import { noRawLoop } from "./no-raw-loop.ts";
 import { followHashRule } from "./follow-hash.ts";
 import { noLocalPaths } from "./no-local-paths.ts";
 import { packNoBuildinfo } from "./pack-no-buildinfo.ts";
+import { packSourceMaps } from "./pack-source-maps.ts";
 import { publishTextSafe } from "./publish-text-safe.ts";
 import { exportsRequire } from "./exports-require.ts";
 import { apiReportScript } from "./api-report-script.ts";
@@ -44,26 +52,33 @@ import { pinnedGitDeps } from "./pinned-git-deps.ts";
 import { pnpmYamlParses } from "./pnpm-yaml-parses.ts";
 import { pipeFails } from "./pipe-fails.ts";
 import { jobFails } from "./job-fails.ts";
+import { jobInstall } from "./job-install.ts";
 import { jobLimitFloor } from "./job-limit-floor.ts";
 import { playwrightInstall } from "./playwright-install.ts";
 import { pnpmInstall } from "./pnpm-install.ts";
 import { pushMainOnly } from "./push-main-only.ts";
 import { publishedMinor } from "./published-minor.ts";
 import { releaseFiles } from "./release-files.ts";
+import { renovateSchedule } from "./renovate-schedule.ts";
+import { replaceFunction } from "./replace-function.ts";
 import { requiredScripts } from "./required-scripts.ts";
 import { retiredFiles } from "./retired-files.ts";
+import { templateCurrent } from "./template-current.ts";
 import { roadmapParses } from "./roadmap-parses.ts";
 import { runnerBudget } from "./runner-budget.ts";
 import { runnerPeak } from "./runner-peak.ts";
+import { scheduleDispatch } from "./schedule-dispatch.ts";
 import { scheduleLiterals } from "./schedule-literals.ts";
 import { sharedDocs } from "./shared-docs.ts";
 import { sourceMain } from "./source-main.ts";
+import { testFilesRun } from "./test-files-run.ts";
 import { testPorts } from "./test-ports.ts";
 import { testsRequired } from "./tests-required.ts";
 import { tsconfigTest } from "./tsconfig-test.ts";
 import { typedFiles } from "./typed-files.ts";
 import { typedScripts } from "./typed-scripts.ts";
 import { trustPolicy } from "./trust-policy.ts";
+import { securityBumps } from "./security-bumps.ts";
 import { securityOverrides } from "./security-overrides.ts";
 import { unreleasedChange } from "./unreleased-change.ts";
 import { changesetsConfig } from "./changesets-config.ts";
@@ -77,20 +92,25 @@ export const RULES: readonly Rule[] = [
   gitPinOnNpm,
   workspaceProtocol,
   trustPolicy,
+  securityBumps,
   securityOverrides,
   sourceMain,
   serviceRunMain,
+  oneServer,
   serviceOtel,
   otelOneContext,
   telemetryTested,
   contextGated,
+  contextRange,
   tsconfigTest,
   cuePreset,
   requiredScripts,
   noBuildOutput,
+  generatedFiles,
   noLocalPaths,
   noConsole,
   noRawLoop,
+  replaceFunction,
   followHashRule,
   apiReportScript,
   releaseFiles,
@@ -99,11 +119,16 @@ export const RULES: readonly Rule[] = [
   versionTitle,
   publishedMinor,
   changelogVersion,
+  releaseBreakMark,
   typedScripts,
   typedFiles,
   mainCheck,
   testsRequired,
+  packageTested,
+  libraryMutated,
+  appBrowserTest,
   testPorts,
+  testFilesRun,
   roadmapParses,
   workflowParses,
   pnpmYamlParses,
@@ -113,12 +138,15 @@ export const RULES: readonly Rule[] = [
   pushMainOnly,
   pipeFails,
   jobFails,
+  jobInstall,
   jobLimitFloor,
   gateAfterCancel,
   gateTrigger,
+  mutationPlan,
   securityOneJob,
   securityGate,
   summaryJobRule,
+  summaryCheckRequiredRule,
   releaseModeRule,
   callPermissions,
   sharedCi,
@@ -130,12 +158,15 @@ export const RULES: readonly Rule[] = [
   movedRepoCalls,
   movedRepoNames,
   scheduleLiterals,
+  renovateSchedule,
+  scheduleDispatch,
   homePackage,
   homeShape,
   homeModule,
   licenseFile,
   coverageProvider,
   packNoBuildinfo,
+  packSourceMaps,
   publishTextSafe,
   exportsRequire,
   pagesSite,
@@ -143,8 +174,10 @@ export const RULES: readonly Rule[] = [
   pagesAfterRelease,
   sharedDocs,
   retiredFiles,
+  templateCurrent,
 ];
 
 export { publishedMinor };
-export { contextGated, otelOneContext, serviceOtel, telemetryTested };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, gitPinOnNpm, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe };
+export { appBrowserTest, libraryMutated, packageTested };
+export { contextGated, contextRange, oneServer, otelOneContext, serviceOtel, telemetryTested };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, testFilesRun, replaceFunction, templateCurrent };

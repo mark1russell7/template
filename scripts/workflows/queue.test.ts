@@ -8,8 +8,6 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   type Api,
-  type ApiResponse,
-  type Fetch,
   type Outcome,
   type PullRun,
   type PullState,
@@ -29,7 +27,9 @@ import {
   refusal,
   requiredChecks,
   summaryText,
+  RETRY_BUDGET_MS,
 } from "./queue.ts";
+import type { ApiResponse, Fetch } from "./rest.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repo = "owner/repo";
@@ -522,6 +522,82 @@ describe("queue: the step", () => {
     const { fetcher, requests } = repositoryFetch(500);
     assert.equal(await main(env(""), fetcher, async () => undefined), 1);
     assert.ok(requests.every((request) => request.startsWith("GET ")));
+  });
+
+  /** A fetch that gives `answer` for the first `count` requests that `match` takes, and then the answer of the repository. */
+  function busyFetch(match: (request: string) => boolean, count: number, answer: () => Awaited<ReturnType<Fetch>>): { fetcher: Fetch; requests: string[]; tries: () => number } {
+    const { fetcher, requests } = repositoryFetch();
+    let tries = 0;
+    const busy: Fetch = async (url, init) => {
+      if (!match(`${init.method} ${url}`)) return fetcher(url, init);
+      tries += 1;
+      return tries <= count ? answer() : fetcher(url, init);
+    };
+    return { fetcher: busy, requests, tries: () => tries };
+  }
+  const status = (code: number) => () => ({ status: code, text: async () => JSON.stringify({ message: "Gateway Timeout" }) });
+  const isGraphql = (request: string): boolean => request.endsWith("/graphql");
+
+  it("reads again one time when the GraphQL API gives HTTP 504 one time, and passes", async () => {
+    const slept: number[] = [];
+    const { fetcher, requests, tries } = busyFetch(isGraphql, 1, status(504));
+    assert.equal(await main(env(""), fetcher, async (ms) => void slept.push(ms)), 0);
+    assert.equal(tries(), 2);
+    assert.ok((slept[0] ?? 0) >= 1000 && (slept[0] ?? 0) <= 2000, String(slept[0]));
+    assert.ok(requests.some((request) => request.endsWith("/pulls/5/update-branch")));
+  });
+
+  it("fails with the same error after 4 answers of HTTP 504, and changes nothing", async () => {
+    const { fetcher, requests, tries } = busyFetch(isGraphql, 9, status(504));
+    assert.equal(await main(env(""), fetcher, async () => undefined), 1);
+    assert.equal(tries(), 4);
+    assert.ok(requests.every((request) => request.startsWith("GET ")));
+    const again = busyFetch(isGraphql, 9, status(504));
+    await assert.rejects(githubApi(again.fetcher, { api: "a", graphql: "https://api.example/graphql", token: "t" }, { sleep: async () => undefined }).graphql("{}", {}), /^Error: the GraphQL API gave HTTP 504: Gateway Timeout$/);
+  });
+
+  it("reads again after a network fault, and throws the fault of the last try", async () => {
+    const fault = (): never => {
+      throw new TypeError("fetch failed");
+    };
+    const { fetcher, tries } = busyFetch((request) => request.includes("/rules/branches/"), 3, fault);
+    assert.equal(await main(env(""), fetcher, async () => undefined), 0);
+    assert.equal(tries(), 4);
+    const notes: string[] = [];
+    const api = githubApi(async () => fault(), { api: "a", graphql: "g", token: "t" }, { sleep: async () => undefined, random: () => 1, note: (text) => notes.push(text) });
+    await assert.rejects(api.rest("GET", "x"), /fetch failed/);
+    assert.deepEqual(notes, [1000, 2500, 7500].map((ms, index) => `Try ${String(index + 1)} of 4 of GET a/x failed: fetch failed. The next try starts in ${String(ms)} ms.`));
+  });
+
+  it("gives one try to HTTP 404 and 500, to each write, and to no mutation", async () => {
+    for (const [method, code] of [["GET", 404], ["GET", 500], ["PUT", 504], ["POST", 502]] as const) {
+      let calls = 0;
+      const api = githubApi(async () => ({ status: ((calls += 1), code), text: async () => "" }), { api: "a", graphql: "g", token: "t" }, { sleep: async () => assert.fail("no pause") });
+      assert.equal((await api.rest(method, "x")).status, code);
+      assert.equal(calls, 1, `${method} ${String(code)}`);
+      await assert.rejects(api.graphql("mutation { x }", {}), /only reads/);
+    }
+  });
+
+  it("stops the new tries when the failed tries took the budget of the run", async () => {
+    let time = 0;
+    let calls = 0;
+    const api = githubApi(
+      async () => {
+        calls += 1;
+        time += 30_000;
+        throw new Error("The operation was aborted due to timeout");
+      },
+      { api: "a", graphql: "g", token: "t" },
+      { sleep: async (ms) => void (time += ms), now: () => time, random: () => 0 },
+    );
+    await assert.rejects(api.rest("GET", "x"), /aborted due to timeout/);
+    assert.equal(calls, 4);
+    // The budget, and one last try that it does not stop
+    assert.ok(time <= RETRY_BUDGET_MS + 30_000, String(time));
+    // The next read of the run gets its first try, and no other
+    await assert.rejects(api.rest("GET", "y"), /aborted due to timeout/);
+    assert.equal(calls, 5);
   });
 
   it("refuses a repository name or a wait that is not valid", async () => {

@@ -1,7 +1,9 @@
-// The script of the action coverage. It has two commands:
+// The script of the action coverage. It has three commands:
 //
 //   node coverage.ts packages <file>     reads the JSON of "pnpm ls -r --json --depth -1" from the file and gives the
 //                                        folder of each package whose test script starts Vitest, one on each line
+//   node coverage.ts command <dir>       gives the command of pnpm that starts the tests of the folder: "exec vitest run", or
+//                                        "run test" when the test script does work before Vitest
 //   node coverage.ts summary <floor> <dir>...
 //                                        reads <dir>/coverage/coverage-summary.json of each folder, gives a Markdown
 //                                        table, and exits with 1 when a folder has no summary or a value under the floor
@@ -43,6 +45,25 @@ export function vitestDirs(
     .filter((path) => /\bvitest\b/.test(testScriptOf(path) ?? ""))
     .map((path) => relative(root, path).replaceAll("\\", "/") || ".")
     .toSorted();
+}
+
+/**
+ * This function gives the arguments of pnpm that start the tests of a package. A test script can do work before its last
+ * command `vitest run`, for example write a file that the tests read. The action then starts the script itself, because
+ * pnpm adds the arguments of the coverage at its end. A script of a different form gives `vitest run` alone.
+ */
+export function testCommand(script: string | undefined): readonly string[] {
+  const parts = (script ?? "").split("&&").map((part) => part.trim());
+  const last = parts.pop() ?? "";
+  const chain = parts.length > 0 && !/[;|&]/.test([...parts, last].join(" "));
+  const work = chain && /^vitest run(?:\s|$)/.test(last) && !parts.some((part) => /\bvitest\b/.test(part));
+  return work ? ["run", "test"] : ["exec", "vitest", "run"];
+}
+
+/** This function gives the test script of the package in a folder, or undefined. */
+function testScriptOf(dir: string): string | undefined {
+  const file = resolve(dir, "package.json");
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { scripts?: { test?: string } }).scripts?.test : undefined;
 }
 
 const EXTENSIONS = ["ts", "mts", "cts", "js", "mjs", "cjs"];
@@ -95,11 +116,13 @@ function main(argv: readonly string[]): number {
     const [file] = rest;
     if (file === undefined) throw new Error('The command "packages" needs the file of the JSON of "pnpm ls".');
     const list: unknown = JSON.parse(readFileSync(file, "utf8"));
-    const testScriptOf = (dir: string): string | undefined => {
-      const file = resolve(dir, "package.json");
-      return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { scripts?: { test?: string } }).scripts?.test : undefined;
-    };
     for (const dir of vitestDirs(list, process.cwd(), testScriptOf, (dir) => declaresProjects(dir))) process.stdout.write(`${dir}\n`);
+    return 0;
+  }
+  if (command === "command") {
+    const [dir] = rest;
+    if (dir === undefined) throw new Error('The command "command" needs the folder of a package.');
+    process.stdout.write(`${testCommand(testScriptOf(dir)).join(" ")}\n`);
     return 0;
   }
   if (command === "summary") {
@@ -115,7 +138,7 @@ function main(argv: readonly string[]): number {
     for (const f of failures) process.stderr.write(`::error::${f}\n`);
     return failures.length > 0 ? 1 : 0;
   }
-  throw new Error(`Unknown command "${command ?? ""}". Use "packages" or "summary".`);
+  throw new Error(`Unknown command "${command ?? ""}". Use "packages", "command" or "summary".`);
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));

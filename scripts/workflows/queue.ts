@@ -22,6 +22,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { escapeMarkdown, escapeWorkflowData } from "@mark1russell7/text";
+import { type ApiResponse, type Fetch, githubCall, messageOf, readPages } from "./rest.ts";
 
 /** The merge state of a pull request whose branch does not have the newest commit of the base branch. */
 export const BEHIND = "BEHIND";
@@ -132,13 +133,6 @@ export function plan(pulls: readonly PullState[]): Action[] {
     });
 }
 
-/** An answer of the REST API. */
-export interface ApiResponse {
-  readonly status: number;
-  /** The parsed JSON body, or null when the body is empty or not JSON. */
-  readonly body: unknown;
-}
-
 /** The calls of the GitHub API that the queue makes. The tests give a fake. */
 export interface Api {
   rest(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<ApiResponse>;
@@ -146,33 +140,62 @@ export interface Api {
   graphql(query: string, variables: Readonly<Record<string, unknown>>): Promise<unknown>;
 }
 
-/** A function with the shape of `fetch`, for the tests. */
-export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text(): Promise<string> }>;
+/** The HTTP states of a server of GitHub that cannot answer at this time. The same read usually passes some seconds later. */
+const BUSY: ReadonlySet<number> = new Set([502, 503, 504]);
 
-/** This function gives the message of an answer of the API, for the summary. */
-export function messageOf(response: ApiResponse): string {
-  const message = (response.body as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? `HTTP ${String(response.status)}: ${message}` : `HTTP ${String(response.status)}`;
+/** The pauses before the second, the third and the fourth try of a read, in milliseconds. The jitter takes off up to one half. */
+export const READ_PAUSES_MS: readonly number[] = [2000, 5000, 15000];
+
+/** The time in milliseconds that all the failed tries and pauses of a run can take. The job has a limit of 10 minutes. */
+export const RETRY_BUDGET_MS = 120_000;
+
+/** The parts of the retries that a test gives. The defaults are the timer, the clock and the random numbers of Node.js. */
+export interface RetryParts {
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+  readonly now?: () => number;
+  /** This function gets one line for each new try. */
+  readonly note?: (text: string) => void;
 }
 
-/** This function gives the API of GitHub with a token, on a fetch. */
-export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly graphql: string; readonly token: string }): Api {
-  const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${input.token}`, "x-github-api-version": "2022-11-28", "content-type": "application/json" };
-  const call = async (method: string, url: string, body?: unknown): Promise<ApiResponse> => {
-    const response = await fetcher(url, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
-    const text = await response.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text === "" ? null : (JSON.parse(text) as unknown);
-    } catch {
-      parsed = null;
+/**
+ * This function gives the API of GitHub with a token, on a fetch. It tries a read again after HTTP 502, 503 or 504 and
+ * after a network fault: 3 more tries at most, with a jittered pause before each one. A write gets one try, because
+ * GitHub can do the write and lose the answer. The answer of the last try is the answer of the read.
+ *
+ * The loop is a local copy of `retry` of @mark1russell7/service, because the job of reusable-queue.yml installs only
+ * @mark1russell7/text. It ends when that job installs @mark1russell7/service.
+ */
+export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly graphql: string; readonly token: string }, parts: RetryParts = {}): Api {
+  const { sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)), random = Math.random, now = () => performance.now(), note = () => undefined } = parts;
+  let budget = RETRY_BUDGET_MS;
+  // Each call has its own time limit in githubCall, so a try that hangs ends as a network fault
+  const call = githubCall(fetcher, input.token);
+  /** This function reads, and tries again while GitHub is busy, inside the count of tries and the budget of the run. */
+  const readAgain = async (method: string, url: string, body?: unknown): Promise<ApiResponse> => {
+    for (let tries = 0; ; tries += 1) {
+      const start = now();
+      const result = await call(method, url, { body }).then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      );
+      if ("response" in result && !BUSY.has(result.response.status)) return result.response;
+      const pause = Math.round((READ_PAUSES_MS[tries] ?? 0) * (1 - random() / 2));
+      budget -= now() - start + pause;
+      if (tries >= READ_PAUSES_MS.length || budget < 0) {
+        if ("response" in result) return result.response;
+        throw result.error;
+      }
+      const why = "response" in result ? messageOf(result.response) : result.error instanceof Error ? result.error.message : String(result.error);
+      note(`Try ${String(tries + 1)} of ${String(READ_PAUSES_MS.length + 1)} of ${method} ${url} failed: ${why}. The next try starts in ${String(pause)} ms.`);
+      await sleep(pause);
     }
-    return { status: response.status, body: parsed };
   };
   return {
-    rest: (method, path, body) => call(method, `${input.api}/${path}`, body),
+    rest: (method, path, body) => (method === "GET" ? readAgain(method, `${input.api}/${path}`) : call(method, `${input.api}/${path}`, { body })),
     async graphql(query, variables) {
-      const response = await call("POST", input.graphql, { query, variables });
+      if (/^\s*mutation\b/.test(query)) throw new Error("the queue only reads with GraphQL: a mutation cannot have a second try");
+      const response = await readAgain("POST", input.graphql, { query, variables });
       const answer = response.body as { data?: unknown; errors?: readonly { message?: unknown }[] } | null;
       if (response.status !== 200) throw new Error(`the GraphQL API gave ${messageOf(response)}`);
       if (answer?.errors !== undefined && answer.errors.length > 0) throw new Error(`the GraphQL API gave errors: ${answer.errors.map((error) => String(error.message)).join("; ")}`);
@@ -262,14 +285,14 @@ export async function readSettledPulls(api: Api, repository: string, base: strin
 
 /** This function reads the rules that apply to a branch, page by page. */
 export async function readRules(api: Api, repository: string, branch: string): Promise<unknown[]> {
-  const rules: unknown[] = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const items = await read(api, `repos/${repository}/rules/branches/${encodeURIComponent(branch)}?per_page=100&page=${String(page)}`);
-    if (!Array.isArray(items)) throw new Error(`the rules of ${branch} are not a list`);
-    rules.push(...(items as unknown[]));
-    if (items.length < 100) return rules;
-  }
-  throw new Error(`the branch ${branch} has more than 2000 rules`);
+  return readPages((path) => read(api, path), `repos/${repository}/rules/branches/${encodeURIComponent(branch)}`, {
+    items: (body) => {
+      if (!Array.isArray(body)) throw new Error(`the rules of ${branch} are not a list`);
+      return body as unknown[];
+    },
+    pages: 20,
+    tooLong: `the branch ${branch} has more than 2000 rules`,
+  });
 }
 
 interface RunNode {
@@ -287,30 +310,28 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 /** This function reads the workflow runs of the event pull_request on a commit, page by page. A failed read throws. */
 export async function readPullRuns(api: Api, repository: string, sha: string): Promise<PullRun[]> {
-  const runs: PullRun[] = [];
-  for (let pageNumber = 1; pageNumber <= 10; pageNumber += 1) {
-    const body = (await read(api, `repos/${repository}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100&page=${String(pageNumber)}`)) as {
-      total_count?: number;
-      workflow_runs?: readonly RunNode[];
-    };
-    const list = body.workflow_runs ?? [];
-    for (const run of list) {
-      if (typeof run.id !== "number") continue;
-      runs.push({
-        id: run.id,
-        // A path can end with the ref of a called file, for example ".github/workflows/ci.yml@refs/heads/main"
-        path: text(run.path).replace(/@.*$/, ""),
-        headSha: text(run.head_sha),
-        headRepository: text(run.head_repository?.full_name),
-        event: text(run.event),
-        status: text(run.status),
-        conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
-        actor: text(run.actor?.login),
-      });
-    }
-    if (list.length < 100 || pageNumber * 100 >= (body.total_count ?? 0)) return runs;
-  }
-  throw new Error(`the commit ${short(sha)} has more than 1000 workflow runs`);
+  const nodes = await readPages((path) => read(api, path), `repos/${repository}/actions/runs?head_sha=${sha}&event=pull_request`, {
+    items: (body) => (body as { workflow_runs?: readonly RunNode[] } | null)?.workflow_runs ?? [],
+    pages: 10,
+    tooLong: `the commit ${short(sha)} has more than 1000 workflow runs`,
+  });
+  return nodes.flatMap((run) =>
+    typeof run.id !== "number"
+      ? []
+      : [
+          {
+            id: run.id,
+            // A path can end with the ref of a called file, for example ".github/workflows/ci.yml@refs/heads/main"
+            path: text(run.path).replace(/@.*$/, ""),
+            headSha: text(run.head_sha),
+            headRepository: text(run.head_repository?.full_name),
+            event: text(run.event),
+            status: text(run.status),
+            conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+            actor: text(run.actor?.login),
+          },
+        ],
+  );
 }
 
 /** The result of the queue for one queued pull request. */
@@ -566,7 +587,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch 
     return 1;
   }
   const apiUrl = env["GITHUB_API_URL"] ?? "https://api.github.com";
-  const api = githubApi(fetcher, { api: apiUrl, graphql: env["GITHUB_GRAPHQL_URL"] ?? `${apiUrl}/graphql`, token: env["GH_TOKEN"] ?? "" });
+  const api = githubApi(fetcher, { api: apiUrl, graphql: env["GITHUB_GRAPHQL_URL"] ?? `${apiUrl}/graphql`, token: env["GH_TOKEN"] ?? "" }, { sleep, note: (text) => console.log(`::notice title=Queue::${escapeWorkflowData(text)}`) });
   const timing: Timing = { sleep, stepMs: 5000, waitMs: Math.ceil(wait / 5) * 5000, reads: 6 };
   let report: Report;
   try {

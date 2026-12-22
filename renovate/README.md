@@ -28,7 +28,6 @@ These presets hold the shared Renovate settings of the repositories of mark1russ
   - The GitHub Actions (minor, patch, digest): one pull request. A major update gets a pull request of its own.
   - The Playwright packages and the Playwright image of a CI job (`mcr.microsoft.com/playwright`): one pull request. The two must have the same version, or the browser tests fail. Renovate pins the package to an exact version, so a lockfile refresh does not move it alone.
   - The shared workflows and actions of the template: no pull request. The release train moves these pins ("The pins of the template").
-  - The Claude Code CLI of a workflow (`CLAUDE_CODE_VERSION`): one pull request, "Claude Code CLI", for a review.
 - Renovate opens no pull request for a range in `peerDependencies`. It lists each new version on the Dependency Dashboard, and a person ticks it there or changes the range by hand. A range is a promise to the users.
 - Renovate does not change `.github/workflows/release.yml` or `scripts/release/`. These files change only from `~/git/template` (`RELEASING.md`).
 
@@ -51,19 +50,6 @@ uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<full commit SHA>
   - All the pins come in one pull request, "template workflows and actions" (branch `renovate/template-workflows`), on Monday before 06:00 (New York time).
   - A commit of a branch has no release date. Thus the rule sets no release-age wait. Without it, Renovate holds these updates with no end (`minimumReleaseAgeBehaviour` is `timestamp-required`).
 
-## The Claude Code CLI
-
-`reusable-ai-review.yml` installs the Claude Code CLI from npm at a fixed version:
-
-```yaml
-env:
-  CLAUDE_CODE_VERSION: 2.1.307
-```
-
-- A regex manager of `base` reads each line `CLAUDE_CODE_VERSION: <x.y.z>` in `.github/workflows/`. It gets the versions of `@anthropic-ai/claude-code` from npm.
-- The update comes in a pull request of its own, "Claude Code CLI", after the release-age wait of 3 days.
-- Renovate does not merge it, also with `default`. The CLI operates with the API key, so a person reviews each new version.
-
 ## Automerge
 
 With `default`, Renovate merges these updates when CI passes:
@@ -72,7 +58,7 @@ With `default`, Renovate merges these updates when CI passes:
 - the minor updates of the runtime and the development dependencies,
 - the minor and patch updates of pnpm, also in the field `packageManager`. The release check of a package ignores this field.
 
-It does not merge a major update, a minor update before 1.0.0, or an update of the Claude Code CLI. With `rangeStrategy` `update-lockfile`, a range that holds the new version stays the same, and only the lockfile changes.
+It does not merge a major update, or a minor update before 1.0.0. With `rangeStrategy` `update-lockfile`, a range that holds the new version stays the same, and only the lockfile changes.
 
 The minor, patch and digest updates of the GitHub Actions, with the pins of the template, get the label `train-merge`. The release train merges them when CI passes and no release of the repository is open. A workflow change during a release makes GitHub refuse its tag (HTTP 403).
 
@@ -90,7 +76,7 @@ If up-to-date branches are necessary in a repository, that repository changes th
 
 ## Lock file maintenance
 
-Each Monday before 06:00 (New York time), Renovate deletes the lockfile and makes it again with the package manager: one pull request, "Lock file maintenance". With `default`, Renovate merges it when CI passes.
+Each Monday before 06:00 (New York time), Renovate deletes the lockfile and makes it again with the package manager: one pull request, "Lock file maintenance". With `default`, Renovate merges it when CI passes, and the window ends at 11:00 ("The end of the window"). With `weekly`, the window ends at 06:00.
 
 - Most security advisories are for an indirect dependency, for example a dependency of a development tool. Renovate does not update an indirect dependency of a pnpm lockfile alone. A new lockfile takes the newest version in each range, and thus the fixed version.
 - The ranges in `package.json` stay the same. Only the lockfile changes.
@@ -102,12 +88,38 @@ Each Monday before 06:00 (New York time), Renovate deletes the lockfile and make
 
 The schedule gives the window when Renovate opens a pull request. With `updateNotScheduled` set to `false`, Renovate also rebases and updates an open pull request only in that window. A security update comes at any time.
 
+Each repository has one day in its own `renovate.json`, for example `"schedule": ["before 6am on tuesday"]`. The presets `default` and `base` have a daily schedule, so a repository with no day opens its updates each morning. The template sync of the release train gives each repository its day, and it spreads the CI load over the week. A new repository starts with Monday, from the `renovate.json` of the template. The rule `renovate-schedule` of the conventions check reports a repository with no day.
+
 The reason is the queue of the runners. On 2026-12-02, Renovate pushed to `metrograph-labs/capacity#68` 14 times in 2 days, outside the window of that repository (Tuesday). Each push started CI again. A push of a new lockfile also removed the PATCH that a release needed (refer to "The release check of a lockfile").
 
 The cost:
 
 - An open pull request that is behind `main` waits for the next window. The automerge rules merge only a branch that is up to date, so an update can wait up to one week.
 - A fix on `main` gets into a red pull request only in the next window.
+
+### The end of the window
+
+Renovate also merges only in the window. Outside it, Renovate stops at the branch before it tries the merge. An automerge thus needs two runs of Renovate in one window:
+
+1. The first run brings the branch up to date with `main`, and CI starts.
+2. A later run merges the branch, if CI passed and `main` did not move.
+
+When the window ends between the two runs, the branch waits for the next window. Then it is behind `main` again, and the two steps start again.
+
+The numbers of 2026-12-22, over the repositories that use these presets:
+
+- Renovate merged 22.6 pull requests each day before the window, and 5.1 each day in the second week with it. For the lockfile, the numbers are 7.3 and 0.4.
+- Renovate made 91 of its 93 merges after 12-03 before 06:00.
+- 69 pull requests with automerge had a green CI and no conflict, and stayed open. 67 of them were behind `main`.
+- Renovate pushed 33 of the 69 branches after 04:00. The time from the last push to the merge has a median of 85 minutes and a 90th percentile of 253 minutes.
+
+Thus the window of the lockfile ends at 11:00 with `automerge`. A branch that Renovate updates at 06:00 then has more than 253 minutes for its merge. The rule for an up-to-date branch stays, because a text merge of a lockfile can break `main`.
+
+A repository that sets its own `schedule` replaces the window of the npm groups. For that window, 11:00 is also the better end:
+
+```json
+{ "schedule": ["before 11am on wednesday"] }
+```
 
 ### The release check of a lockfile
 

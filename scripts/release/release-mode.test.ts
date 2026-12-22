@@ -23,6 +23,7 @@ interface Item {
   readonly permissions?: Readonly<Record<string, string>>;
   readonly steps?: readonly Item[];
   readonly with?: Readonly<Record<string, unknown>>;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** The parts of a workflow that the tests read. */
@@ -125,6 +126,17 @@ describe("reusable-release-build.yml in the two modes", () => {
   it("starts no step after the mode in the mode version: no install, no pack, no upload", () => {
     const version = steps.slice(modeIndex + 1).filter((step) => splitMode(step.if, "version").runs);
     assert.deepEqual(version.map(keyOf), []);
+  });
+
+  it("takes the input mode, auto by default, and gives it to mode.ts", () => {
+    // The default auto keeps the release of each caller that gives no input mode (mode.test.ts holds the decision).
+    const input = workflow("reusable-release-build.yml").on.workflow_call?.inputs?.["mode"];
+    assert.equal(input?.default, "auto");
+    assert.notEqual(input?.required, true);
+    assert.equal(steps[modeIndex]?.env?.["RELEASE_MODE"], "${{ inputs.mode }}");
+    // No other step reads the input: the conditions read only the output of the step mode.
+    const others = steps.filter((_, index) => index !== modeIndex).map((step) => JSON.stringify(step));
+    assert.deepEqual(others.filter((text) => text.includes("inputs.mode")), []);
   });
 
   it("gives the mode as an output of the workflow", () => {

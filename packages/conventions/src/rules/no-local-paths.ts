@@ -9,7 +9,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { delimiter, extname, join } from "node:path";
-import { rangeOf } from "../change.ts";
+import { commitsOf, rangeOf } from "../change.ts";
 import { lineNameHit, pathNameHit, PRIVATE_NAME_LIST, type PrivateNameList } from "../private-names.ts";
 import { pullRequestOfRun } from "../pull-request.ts";
 import { isCi, type Break, type Rule, type RuleContext } from "../rule.ts";
@@ -252,10 +252,8 @@ export function changeTexts(context: RuleContext): ChangeText[] {
   const texts: ChangeText[] = [];
   const range = rangeOf(context);
   if (!("skipped" in range)) {
-    const log = context.git(["log", "--no-merges", "--format=%H%x00%B%x1e", ...range.log]) ?? "";
-    for (const entry of log.split("\x1e")) {
-      const [sha, message] = entry.replace(/^\s+/, "").split("\0");
-      if (sha !== undefined && sha !== "" && message !== undefined) texts.push({ name: `commit ${sha.slice(0, 12)}`, text: message });
+    for (const commit of commitsOf(context, range) ?? []) {
+      if (commit.parents.length < 2) texts.push({ name: `commit ${commit.sha.slice(0, 12)}`, text: commit.message });
     }
   }
   // The pull request of the run: the event file, or the file of CONVENTIONS_PULL_REQUEST on a dispatched run. A file

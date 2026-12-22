@@ -8,7 +8,7 @@
  * fail it too. The command
  * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
  *
- * The text probe (`text-layout.ts`) reports text past the left edge of the screen and texts that overlap.
+ * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,13 +16,17 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
+import { enablePointerInput, type PointerInput } from "./input.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
+import { LABEL_MODES, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
+import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
+import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -88,16 +92,33 @@ export interface CheckOptions {
    */
   wideFont?: WideFontMode | undefined;
   /**
-   * What a text past the left edge of the screen, or a text on a text, does (`text-layout.ts`). `fail` fails the view.
+   * What a text past the left edge of the screen, a text on a text, or a cut placeholder does (`text-layout.ts`). `fail` fails the view.
    * `report`, the default, gives the problem in `textLayout` of the view, and the view does not fail. `off` skips the probe.
    */
   textLayout?: TextLayoutMode | undefined;
+  /**
+   * What a control does whose label leaves out its visible text (`labels.ts`). `fail` fails the view. `report`, the default,
+   * gives the problem in `labels` of the view, and the view does not fail. `off` skips the probe.
+   */
+  labels?: LabelMode | undefined;
+  /** The controls that the label probe accepts, each with its reason. */
+  labelsAccept?: readonly AcceptedLabel[] | undefined;
+  /**
+   * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
+   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
+   */
+  notFound?: NotFoundMode | undefined;
   /**
    * The budgets of the first screens (`screen.ts`). The check counts the words, controls, links and label words of the first
    * screen of each page, in the first scheme, at each width. A count over its limit fails the check. Each page of a budget must
    * be in `pages`.
    */
   screenBudgets?: readonly ScreenBudget[] | undefined;
+  /**
+   * The slow phone pass (`slow-phone.ts`). After the views, the check measures the first page on a phone with a slow network
+   * and a slow CPU. It measures the first paint and the time from a press to the next page. The times do not fail the check.
+   */
+  slowPhone?: SlowPhoneOptions | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -165,6 +186,8 @@ export interface ViewResult {
   wideFont?: string[] | undefined;
   /** The problems of the text probe of the view (`TEXT_LAYOUT`), in the first scheme and not offline. */
   textLayout?: string[] | undefined;
+  /** The controls of the view whose label leaves out the visible text (`labels.ts`), in the first scheme and not offline. */
+  labels?: string[] | undefined;
   /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
   screen?: ScreenMeasure | undefined;
 }
@@ -179,6 +202,10 @@ export interface CheckResult {
   budgets?: BudgetResult[] | undefined;
   /** The result of each budget of a first screen, when the options give budgets. */
   screens?: ScreenResult[] | undefined;
+  /** The result of the read of `404.html`, when `out` has the file. */
+  notFound?: NotFoundResult | undefined;
+  /** The times of the slow phone pass, when the options ask for it. */
+  slowPhone?: SlowPhoneResult | undefined;
 }
 
 /**
@@ -285,6 +312,8 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   const unknownPage = screenBudgets.find((budget) => !options.pages.includes(budget.page));
   if (unknownPage !== undefined) throw new Error(`the first-screen budget of ${unknownPage.page} names a page that the check does not open: give it in pages`);
   for (const budget of budgets ?? []) log(budgetLine(budget));
+  const notFound = options.out === undefined ? undefined : checkNotFound(options.out, options.notFound ?? "report");
+  for (const problem of notFound?.problems ?? []) log(notFound?.mode === "fail" ? `FAIL ${problem}` : `~ report only: ${problem}`);
   if (options.headers !== undefined && Object.keys(options.headers).length > 0 && options.out === undefined) throw new Error("headers need out: only the server of the folder sends them");
   const server = options.out !== undefined ? await serve(options.out, options.base ?? "/", options.headers) : undefined;
   const views: ViewResult[] = [];
@@ -296,7 +325,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
     homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
     const origin = homeUrl.origin;
     const start = async (): Promise<{ page: Page; events: Events }> => {
-      browser = await launch(executable, options.timeoutMs, options.callMs);
+      browser = await launch(executable, undefined, options.callMs);
       const { page } = browser;
       const events = watch(page, origin);
       await Promise.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("Network.enable"), page.send("Log.enable")]);
@@ -304,6 +333,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       await page.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: LOAD_WATCH });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: BARE_ERROR_WATCH });
+      pointers.set(page, await enablePointerInput(page));
       return { page, events };
     };
     let { page, events } = await start();
@@ -363,13 +393,17 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   }
   const screens = screenBudgets.length === 0 ? undefined : screenResults(screenBudgets, views);
   for (const screen of screens ?? []) log(screenLine(screen));
+  const site = options.out === undefined ? { url: homeUrl.href } : { out: options.out, base: options.base ?? "/", headers: options.headers };
+  const slowPhone = options.slowPhone === undefined ? undefined : await measureSlowPhone({ ...options.slowPhone, browser: executable, site, page: options.pages[0] ?? "/", settleMs: options.settleMs, timeoutMs: options.timeoutMs, callMs: options.callMs, log });
   const result: CheckResult = {
-    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok),
+    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
     url: homeUrl.href,
     browser: executable,
     views,
     ...(budgets === undefined ? {} : { budgets }),
     ...(screens === undefined ? {} : { screens }),
+    ...(notFound === undefined ? {} : { notFound }),
+    ...(slowPhone === undefined ? {} : { slowPhone }),
   };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
@@ -385,7 +419,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...labelsReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -402,6 +436,11 @@ function wideReportedOnly(view: ViewResult): string[] {
 /** The problems of the text probe of a view that are not problems of the view: the mode is report. */
 function textReportedOnly(view: ViewResult): string[] {
   return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The problems of the label probe of a view that are not problems of the view: the mode is report. */
+function labelsReportedOnly(view: ViewResult): string[] {
+  return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /**
@@ -543,6 +582,9 @@ interface ViewInput {
   offline?: boolean | undefined;
 }
 
+/** The pointer input of each started page. A probe of a view uses it, and the end of the view resets it. */
+const pointers = new WeakMap<Page, PointerInput>();
+
 async function checkView(page: Page, events: Events, input: ViewInput): Promise<{ view: ViewResult; hung: boolean }> {
   const { target, path, width, scheme, probe, options } = input;
   const view: ViewResult = { page: path, width, scheme, ok: false, problems: [], ...(input.offline === true ? { offline: true } : {}) };
@@ -585,6 +627,21 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         if (textMode === "fail") view.problems.push(...found);
       }
     }
+    // The label probe. A width can hide a text of a control, so each width counts. The scheme changes no label.
+    const labelMode = options.labels ?? "report";
+    if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+      let found: string[];
+      try {
+        found = (await page.evaluate<Label[]>(labelsExpression(options.labelsAccept))).map(labelProblem);
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`the label probe failed: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.labels = found;
+        if (labelMode === "fail") view.problems.push(...found);
+      }
+    }
     // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
     // A page with no budget gets its counts too, in report.json, so a site can choose its budget from them.
     if (scheme === options.schemes[0] && input.offline !== true) {
@@ -603,7 +660,13 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       view.shot = file;
     }
     if (probe !== undefined) {
-      const checks = (await page.evaluate<ProbeCheck[] | undefined>(probeExpression(probe))) ?? [];
+      let checks: ProbeCheck[];
+      try {
+        checks = (await page.evaluate<ProbeCheck[] | undefined>(probeExpression(probe))) ?? [];
+      } finally {
+        // A tap turns on the touch emulation. The next view must not keep it.
+        await pointers.get(page)?.reset().catch(() => undefined);
+      }
       view.probe = checks;
       if (checks.length === 0) view.problems.push("the probe made no check");
       for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
@@ -687,11 +750,24 @@ export function summary(result: CheckResult): string {
   const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
   if (texts.length > 0) {
     lines.push(
-      `${texts.length} of ${result.views.length} views have a text past the left edge of the screen, or a text on a text. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`,
+      `${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`,
       "",
       ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
     );
+  }
+  const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
+  if (labelled.length > 0) {
+    lines.push(
+      `${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`,
+      "",
+      ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
+      "",
+    );
+  }
+  if (result.notFound !== undefined && result.notFound.problems.length > 0) {
+    const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+    lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
   }
   if (result.screens !== undefined && result.screens.length > 0) {
     lines.push(
@@ -717,6 +793,7 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  if (result.slowPhone !== undefined) lines.push(...slowPhoneLines(result.slowPhone, cell));
   return lines.join("\n");
 }
 
@@ -734,8 +811,8 @@ Opens the pages of the site in a headless Chromium at phone and desktop widths, 
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
 edge, a text area hides its text, a box cuts text, a table goes out of view on a phone, a page
 shows no text, or on a console error, an exception, a failed request of the site, a script that
-does not load or a failed check of the probe. It reports each text past the left edge of the screen
-and each text on a text (see --text-layout). Add data-overflow-ok to a box that is meant to
+does not load or a failed check of the probe. It reports each text past the left edge of the screen,
+each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
 
@@ -748,8 +825,8 @@ Options:
   --widths <px>        The widths, separated by commas (default: 360,400,1280)
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
-                       wait, until, $, $$, type and click. It runs on the first page, in the first
-                       scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
+                       wait, until, $, $$, type and click, and with the trusted input mouse and
+                       touchscreen. It runs on the first page, in the first scheme, at each width. A .ts, .mts or .cts file is TypeScript: the check
                        removes its types and its line export {}.
   --page-probe <page>=<file>
                        The probe of one page of --pages, for example /structures/=probe.ts. Give
@@ -786,10 +863,19 @@ Options:
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
                        folder, else report.
-  --text-layout <mode> fail: a text that starts past the left edge of the screen, or two texts that overlap,
-                       fail the view. report: the check reports them only. off: no such probe. Add
+  --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
+                       placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
+                       view. report: the check reports it only. off: no such probe. Default: the
+                       field sitePages.labels of the package.json in the working folder, else
+                       report. The field sitePages.labelsAccept gives the accepted controls, each
+                       with a selector and a reason.
+  --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
+                       fails the check. report: the check reports it only. off: no such read.
+                       Default: the field sitePages.notFound of the package.json in the working
+                       folder, else report.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -800,6 +886,14 @@ Options:
                        each gain. Give the option one time for each page. The field
                        sitePages.screenBudget of the package.json in the working folder gives
                        budgets too. --screen-budget replaces the budget of the same page.
+  --slow-phone <rounds>
+                       Also measures the first page on a phone with a slow network and a slow CPU
+                       (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
+                       the time from a press on a link to the next page. The rounds are an odd
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       Default: the field sitePages.slowPhone of the package.json in the working
+                       folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
+                       are names of performance marks of the page.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
@@ -833,7 +927,10 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "bare-errors": { type: "string" },
         "wide-font": { type: "string" },
         "text-layout": { type: "string" },
+        labels: { type: "string" },
+        "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
+        "slow-phone": { type: "string" },
         help: { type: "boolean" },
       },
     }));
@@ -942,6 +1039,14 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
   if (textLayout instanceof Error) return usage(textLayout.message);
   if (!TEXT_LAYOUT_MODES.includes(textLayout as TextLayoutMode)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+  const labels = text("labels") ?? readLabelMode(io.cwd);
+  if (labels instanceof Error) return usage(labels.message);
+  if (!LABEL_MODES.includes(labels as LabelMode)) return usage(`--labels must be fail, report or off, not "${labels}"`);
+  const labelsAccept = readAcceptedLabels(io.cwd);
+  if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+  const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
+  if (notFound instanceof Error) return usage(notFound.message);
+  if (!NOT_FOUND_MODES.includes(notFound as NotFoundMode)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
   const configuredScreens = readScreenBudgets(io.cwd);
   if (configuredScreens instanceof Error) return usage(configuredScreens.message);
   const screenBudgets = new Map(configuredScreens.map((budget) => [budget.page, budget]));
@@ -955,6 +1060,11 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   }
   const unknownScreen = [...screenBudgets.keys()].find((entry) => !pages.includes(entry));
   if (unknownScreen !== undefined) return usage(`the first-screen budget of ${unknownScreen} names a page that is not in --pages`);
+  const configuredSlow = readSlowPhone(io.cwd);
+  if (configuredSlow instanceof Error) return usage(configuredSlow.message);
+  const givenRounds = text("slow-phone");
+  const slowPhone = givenRounds === undefined ? configuredSlow : givenRounds === "0" ? undefined : slowPhoneOptions({ ...configuredSlow, rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds }, "--slow-phone");
+  if (slowPhone instanceof Error) return usage(slowPhone.message);
   const shots = text("shots");
   const result = await checkSite({
     out: out === undefined ? undefined : at(out),
@@ -976,13 +1086,17 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     bareErrors: bareErrors as BareErrorMode,
     wideFont: wideFont as WideFontMode,
     textLayout: textLayout as TextLayoutMode,
+    labels: labels as LabelMode,
+    labelsAccept,
+    notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
+    slowPhone,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;
   const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
   const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "");
+  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
   io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];
   if (step) appendFileSync(step, summary(result));

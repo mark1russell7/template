@@ -18,7 +18,8 @@ inputs:
   new-packages:
     description: >-
       What a package that is not on npm gives, after the publish of the other packages. "error": the step fails.
-      "warning": the step gives a warning and does not fail.
+      "warning": the step gives a warning and does not fail. In the two cases, the step also skips each package that
+      depends on a skipped package, because npm cannot install it.
     default: error
 outputs:
   published:
@@ -56,6 +57,10 @@ runs:
     # The query string of each request goes around the cache of the registry. Without it, a package that the owner
     # bootstrapped some minutes before can still get a cached 404. The registry itself can also need some minutes for
     # a new package, so a 404 gets 5 more tries, 30 seconds apart, before the step counts the package as new.
+    # A package that is not on npm stops its dependents too, also the dependents of a dependent: npm cannot install a
+    # package whose dependency has no version there, and "latest" must not point at such a version (client 0.35.0 on
+    # 10-26). needs.txt names the dependencies, and packages.txt lists a dependency before its dependents. The next
+    # run publishes the skipped versions, after the owner bootstrapped the new package.
     # The output "published" tells the tag job which versions this run published. The trap writes it also when the
     # step stops with an error after some publishes.
     # Two runs can publish the same version: two merges a minute apart with no version change between them. The
@@ -93,6 +98,8 @@ runs:
         fi
         published=()
         superseded=()
+        # One line for each version that waits for the bootstrap of a dependency.
+        held=()
         # Also after an error: the tag job reads "published", and the summary tells each superseded version.
         finish() {
           echo "published=${published[*]}" >> "$GITHUB_OUTPUT"
@@ -101,6 +108,13 @@ runs:
               echo "### Versions that did not get the dist-tag latest"
               echo
               for line in "${superseded[@]}"; do echo "- $line"; done
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ ${#held[@]} -gt 0 ]; then
+            {
+              echo "### Versions that wait for a new package"
+              echo
+              for line in "${held[@]}"; do echo "- $line"; done
             } >> "$GITHUB_STEP_SUMMARY"
           fi
         }
@@ -143,17 +157,29 @@ runs:
             echo "::warning::npm did not serve $dependency ${run_version[$dependency]} in 20 looks. $1 goes to npm before it, so for some minutes an install of $1 can fail."
           done
         }
+        # The packages that npm cannot install after this run: each new package, and each dependent that the step skips.
+        declare -A not_on_npm=()
+        # Gives the dependencies of $1 in needs.txt that are in not_on_npm, with a space between them.
+        missing_needs() {
+          local dependency missing=()
+          [ -f release/needs.txt ] || return 0
+          for dependency in $(awk -v name="$1" '$1 == name { $1 = ""; print }' release/needs.txt); do
+            [ -z "${not_on_npm[$dependency]:-}" ] || missing+=("$dependency")
+          done
+          echo "${missing[*]}"
+        }
         new_packages=()
         while read -r name version file; do
           [ -n "$name" ] || continue
           for try in 1 2 3 4 5 6; do
             status=$(curl -sS -o packument.json -w '%{http_code}' "https://registry.npmjs.org/${name//\//%2f}?t=$(date +%s%N)")
             [ "$status" = "404" ] && [ "$try" != 6 ] || break
-            echo "The registry gives 404 for $name. The next look starts in 30 seconds."
-            sleep 30
+            echo "The registry gives 404 for $name. The next look starts in $poll_seconds seconds."
+            sleep "$poll_seconds"
           done
           if [ "$status" = "404" ]; then
             new_packages+=("$name")
+            not_on_npm[$name]=true
             continue
           elif [ "$status" != "200" ]; then
             echo "::error::The registry gave HTTP $status for $name."
@@ -161,6 +187,13 @@ runs:
           fi
           if node -e 'process.exit(require("./packument.json").versions?.[process.argv[1]] ? 0 : 1)' "$version"; then
             echo "$name $version is on npm."
+            continue
+          fi
+          missing=$(missing_needs "$name")
+          if [ -n "$missing" ]; then
+            echo "::warning::This run does not publish $name $version, because npm cannot install it: ${missing// /, } is not on npm."
+            held+=("\`$name@$version\`: needs ${missing// /, }")
+            not_on_npm[$name]=true
             continue
           fi
           if ! decision=$(node "$ACTION_PATH/dist-tag.ts" "$version" packument.json); then

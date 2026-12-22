@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cronLines } from "@mark1russell7/site-pages";
+import { ownerOf } from "../owners.ts";
 import { byCode } from "../workspace.ts";
 import { repositoryOfRemote, replaceLine, type Break, type Edit, type Rule } from "../rule.ts";
 import { WORKFLOW, indentOf, parseWorkflow, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
@@ -21,6 +22,20 @@ export function scheduleMinute(repository: string, file: string): number {
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return (hash % 59) + 1;
+}
+
+/** The `max-parallel` of a matrix when the owner of the repository is not in `OWNERS`, and the smallest limit that a share gives. */
+const SMALLEST_LIMIT = 3;
+
+/**
+ * This function gives the largest `max-parallel` of a matrix: `share` of the jobs that the plan of the owner runs at one time,
+ * rounded down. The limit is thus not a number that stays when the plan changes. The smallest limit is 3, and an owner that is not
+ * in `OWNERS` gets 3.
+ */
+export function matrixLimit(repository: string | undefined, share: number): number {
+  const jobs = ownerOf(repository?.split("/")[0] ?? "")?.jobs ?? 0;
+  // The margin keeps a product such as 0.15 × 60 at 9: a float can be just below it.
+  return Math.max(SMALLEST_LIMIT, Math.floor(jobs * share + 1e-9));
 }
 
 /** This function tells if a workflow is a shared workflow (`on: workflow_call`). Its caller gives the concurrency group. */
@@ -82,7 +97,7 @@ function matrixBreaks(file: string, text: string, workflow: ParsedWorkflow, limi
     const wanted = (line: number): string => `${" ".repeat(indentOf(originals[line - 1] ?? ""))}max-parallel: ${String(limit)}`;
     if (at === undefined) {
       const edits = block(matrix, "matrix") ? [{ file, before: text, after: replaceLine(text, strategy, [originals[strategy - 1] ?? "", wanted(matrix)]) }] : [];
-      breaks.push({ file, line: strategy, message: `${file}: a matrix has no max-parallel.`, edits });
+      breaks.push({ file, line: strategy, message: `${file}: a matrix has no max-parallel, and the most is ${String(limit)}.`, edits });
     } else if (job.maxParallel === null || job.maxParallel > limit) {
       const edits = block(at, "max-parallel") ? [{ file, before: text, after: replaceLine(text, at, [wanted(at)]) }] : [];
       const value = job.maxParallel === null ? "a max-parallel that is not a whole number of 1 or more" : `max-parallel ${String(job.maxParallel)}`;
@@ -132,17 +147,18 @@ function cronBreaks(file: string, text: string, minute: number): Break[] {
 
 export const runnerBudget: Rule = {
   id: "runner-budget",
-  title: "Each matrix has a max-parallel of 3 or less, each workflow has a concurrency group, and each schedule starts at the minute that the repository and the file give.",
+  title: "Each matrix has a max-parallel of at most its share of the runners, each workflow has a concurrency group, and each schedule starts at the minute that the repository and the file give.",
   reason:
-    "All repositories of the account share 40 runners, and heavy work keeps at most 28 of them. On 2026-10-30, a matrix with no max-parallel and the sync pull requests of about 20 repositories filled 39 of the 40 runners, with 88 jobs in the queue. Each repository copied the weekly scan at `23 5 * * 1`, so all scans started at the same minute. A workflow with no concurrency group starts a new run on each push, and the old runs keep their runners.",
-  fix: "Add `max-parallel: 3` (or less) under `strategy`. Add a concurrency group at the top of the workflow (`concurrency: { group: <name>-${{ github.event_name == 'pull_request' && github.ref || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }} }`), or in each job. Change the minute of each `cron` to the minute that the message gives; the hour and the days stay.",
+    "All repositories of an owner share the runners of its plan. A matrix gets a share of them, so that one run does not hold the runners of all other repositories. On 2026-10-30, a matrix with no max-parallel and the sync pull requests of about 20 repositories filled 39 of the 40 runners, with 88 jobs in the queue. Each repository copied the weekly scan at `23 5 * * 1`, so all scans started at the same minute. A workflow with no concurrency group starts a new run on each push, and the old runs keep their runners.",
+  fix: "Add a `max-parallel` under `strategy`, with the number of the message or less (3 is always allowed). Add a concurrency group at the top of the workflow (`concurrency: { group: <name>-${{ github.event_name == 'pull_request' && github.ref || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }} }`), or in each job. Change the minute of each `cron` to the minute that the message gives; the hour and the days stay.",
   sources: [{ repo: "private", rule: "runner-slots", doc: "a decision of 2026-10-30: the runner slots: a cap of 40, heavy work at most 28" }],
   options: {
-    maxParallel: { type: "number", default: 3, description: "The largest max-parallel of a matrix." },
+    maxParallel: { type: "number", default: 0, description: "A fixed largest max-parallel of a matrix. 0 takes it from matrixShare." },
+    matrixShare: { type: "number", default: 0.15, description: "The part of the runners of the owner that one matrix can hold: 6 of 40, 9 of 60. The smallest limit is 3." },
     minute: { type: "boolean", default: true, description: "When false, the rule does not examine the minute of the schedules." },
     grouped: {
       type: "strings",
-      default: ["reusable-ai-review.yml", "reusable-codex-review.yml"],
+      default: [],
       description: "The shared workflows that give a concurrency group in each of their jobs. A job that calls one needs no group of its own.",
     },
   },
@@ -153,7 +169,8 @@ export const runnerBudget: Rule = {
     if (workflows.length === 0) return { skipped: "the repository has no workflow" };
     const remote = context.git(["remote", "get-url", "origin"]);
     const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
-    const limit = Number(options["maxParallel"]);
+    const fixed = Number(options["maxParallel"]);
+    const limit = fixed > 0 ? fixed : matrixLimit(repository, Number(options["matrixShare"]));
     const grouped = Array.isArray(options["grouped"]) ? (options["grouped"] as readonly string[]) : [];
     const breaks: Break[] = [];
     for (const file of workflows) {

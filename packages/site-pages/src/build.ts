@@ -6,13 +6,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { countOf } from "@mark1russell7/text/english";
 import { headCommit, originRepository } from "./data/git.ts";
 import { KPI_FILE, KpiError, readKpi } from "./data/kpi.ts";
 import { changelogGateProblem, changelogReading } from "./data/changelog.ts";
 import { readChangelogFrom, readChangelogs, readReleases, ReleaseDataError } from "./data/releases.ts";
 import { readStatusBoard, RoadmapParseError } from "./data/status.ts";
 import type { Release, StatusBoardData } from "./data/types.ts";
-import { plural } from "./render/html.ts";
 import { renderReleasesPage } from "./render/releases.ts";
 import { renderStatusPage } from "./render/status.ts";
 import type { PageOptions } from "./render/theme.ts";
@@ -258,10 +258,10 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     });
     const open = result.status.items.filter((item) => item.statusClass !== "done").length;
     const github = result.status.github.available
-      ? `${plural(result.status.pullRequests.length, "open pull request")} and ${plural(result.status.issues.length, "open issue")}`
+      ? `${countOf(result.status.pullRequests.length, "open pull request")} and ${countOf(result.status.issues.length, "open issue")}`
       : "no GitHub data";
     io.stdout(
-      `site-pages: ${plural(result.releases.length, "release")}, ${plural(result.status.items.length, "roadmap item")} (${open} open), ${github}.\n` +
+      `site-pages: ${countOf(result.releases.length, "release")}, ${countOf(result.status.items.length, "roadmap item")} (${open} open), ${github}.\n` +
         result.files.map((file) => `  ${file}\n`).join(""),
     );
     return 0;

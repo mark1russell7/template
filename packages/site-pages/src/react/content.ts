@@ -5,6 +5,8 @@
  */
 import { isRecord } from "@mark1russell7/optional/read";
 
+export type { TocEntry } from "../mdx/toc.ts";
+
 /** The states of a page. A page with a problem in its frontmatter is a draft. */
 export type PageStatus = "draft" | "final";
 
@@ -21,13 +23,6 @@ export interface PageMeta {
   status?: PageStatus;
   /** The value `wide` gives the article the width of the table of contents too. */
   layout?: "wide";
-}
-
-/** One heading in the table of contents of a page. */
-export interface TocEntry {
-  readonly id: string;
-  readonly depth: 2 | 3;
-  readonly text: string;
 }
 
 /** One content file, as the content source of a site gives it to the registry. */
@@ -176,11 +171,14 @@ export function folderLabel(folder: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** This function gives the last part of a file path, or its folder for an index file. */
-function lastSegment(file: string): string {
+/**
+ * This function gives the title of a page with no valid title, from its file: `concepts/event-loop` gives `Event loop`, and
+ * `monitors/index` gives `Monitors`. The registry uses it. A build that reads the pages with no registry uses it too.
+ */
+export function fallbackTitle(file: string): string {
   const segments = file.split("/");
   const last = segments.at(-1) ?? file;
-  return last === "index" ? (segments.at(-2) ?? last) : last;
+  return folderLabel(last === "index" ? (segments.at(-2) ?? last) : last);
 }
 
 /** This function starts `load` one time and then gives the same promise. After a rejection, the next call tries again. */
@@ -242,7 +240,7 @@ export function createContentRegistry<M>(entries: readonly ContentEntry<M>[], op
       continue;
     }
     const sourcePath = `${sourceRoot}/${parsed.section}/${parsed.file}.mdx`;
-    const { meta, errors } = parsePageMeta(entry.frontmatter, folderLabel(lastSegment(parsed.file)));
+    const { meta, errors } = parsePageMeta(entry.frontmatter, fallbackTitle(parsed.file));
     for (const message of errors) problems.push({ sourcePath, message });
     const slug = slugOf(parsed.file);
     const page: ContentPage<M> = {

@@ -42,6 +42,7 @@ type DataRun: .#DataRun
 type DataStamps: .#DataStamps
 type DataStampsParse: .#DataStampsParse
 type FailingCase: .#FailingCase
+type FlightHold: .#FlightHold
 type FontPreloadOptions: .#FontPreloadOptions
 type FontPreloadPlugin: .#FontPreloadPlugin
 type FontPreloadTag: .#FontPreloadTag
@@ -55,6 +56,7 @@ type GitHubOptions: .#GitHubOptions
 type GitHubRelease: .#GitHubRelease
 type GitHubReleaseLag: .#GitHubReleaseLag
 type GitHubReleases: .#GitHubReleases
+type GitHubRunProgress: .#GitHubRunProgress
 HELP: .#HELP
 type HeadOptions: .#HeadOptions
 type HomeRouteOptions: .#HomeRouteOptions
@@ -73,12 +75,16 @@ LAST_LIMIT_START: .#LAST_LIMIT_START
 type Link: .#Link
 type LinkOptions: .#LinkOptions
 MAX_DATA_AGE_DAYS: .#MAX_DATA_AGE_DAYS
+MAX_HOLD_HOURS: .#MAX_HOLD_HOURS
 MAX_LIMIT_DAYS_WITHOUT_RULING: .#MAX_LIMIT_DAYS_WITHOUT_RULING
 MAX_MINORS_BEHIND: .#MAX_MINORS_BEHIND
+MAX_STALL_HOURS: .#MAX_STALL_HOURS
 MAX_STUDY_LIMIT_DAYS: .#MAX_STUDY_LIMIT_DAYS
 type MarkdownTable: .#MarkdownTable
 NPM_REGISTRY: .#NPM_REGISTRY
 type NoAgeLimit: .#NoAgeLimit
+type NotFoundMode: .#NotFoundMode
+type NotFoundResult: .#NotFoundResult
 type NpmOptions: .#NpmOptions
 type NpmPublishTimes: .#NpmPublishTimes
 type NpmVersionTime: .#NpmVersionTime
@@ -112,6 +118,7 @@ RELEASES_SCRIPT: .#RELEASES_SCRIPT
 REPLACE_TOKEN_COLORS_SOURCE: .#REPLACE_TOKEN_COLORS_SOURCE
 type ReadReleasesOptions: .#ReadReleasesOptions
 type ReadStatusBoardOptions: .#ReadStatusBoardOptions
+type RedirectAddresses: .#RedirectAddresses
 type Release: .#Release
 type ReleaseChange: .#ReleaseChange
 ReleaseDataError: .#ReleaseDataError
@@ -124,7 +131,9 @@ type ReleaseSources: .#ReleaseSources
 type ReleaseSummary: .#ReleaseSummary
 RoadmapParseError: .#RoadmapParseError
 type RouteKind: .#RouteKind
+type RouteRedirect: .#RouteRedirect
 type RouteUrlOptions: .#RouteUrlOptions
+type RunProgress: .#RunProgress
 SITE_ICON_HREF: .#SITE_ICON_HREF
 SITE_ICON_SVG: .#SITE_ICON_SVG
 STATUS_CLASSES: .#STATUS_CLASSES
@@ -159,6 +168,7 @@ type TitleFit: .#TitleFit
 UsageError: .#UsageError
 VERSION_GRACE_DAYS: .#VERSION_GRACE_DAYS
 WORKSPACE_RULE_START: .#WORKSPACE_RULE_START
+type WorkflowJobEnd: .#WorkflowJobEnd
 type WorkflowRunEnd: .#WorkflowRunEnd
 type WorkspaceVersion: .#WorkspaceVersion
 answerRequest: .#answerRequest
@@ -185,6 +195,7 @@ fileUrl: .#fileUrl
 firstSentence: .#firstSentence
 fitTitleFunction: .#fitTitleFunction
 fitTitleScript: .#fitTitleScript
+folderRedirects: .#folderRedirects
 fontFaces: .#fontFaces
 fontPreloadPlugin: .#fontPreloadPlugin
 gitTagDates: .#gitTagDates
@@ -192,9 +203,11 @@ githubGreenRun: .#githubGreenRun
 githubOpenWork: .#githubOpenWork
 githubReleaseLag: .#githubReleaseLag
 githubReleases: .#githubReleases
+githubRunProgress: .#githubRunProgress
 globFiles: .#globFiles
 greenRunOf: .#greenRunOf
 hasIconLink: .#hasIconLink
+hasNoindex: .#hasNoindex
 headCommit: .#headCommit
 headTags: .#headTags
 headingAnchor: .#headingAnchor
@@ -217,6 +230,7 @@ mergeReleases: .#mergeReleases
 minorsBehind: .#minorsBehind
 normalizeBase: .#normalizeBase
 notFoundHtml: .#notFoundHtml
+notFoundProblems: .#notFoundProblems
 npmPublishTimes: .#npmPublishTimes
 ogFontFaces: .#ogFontFaces
 ogImageFile: .#ogImageFile
@@ -240,6 +254,7 @@ readChangelogs: .#readChangelogs
 readKpi: .#readKpi
 readReleases: .#readReleases
 readStatusBoard: .#readStatusBoard
+redirectHtml: .#redirectHtml
 releaseBodyEntries: .#releaseBodyEntries
 releaseLagOf: .#releaseLagOf
 releaseReading: .#releaseReading
@@ -259,6 +274,7 @@ routeHtml: .#routeHtml
 routeKind: .#routeKind
 routeUrl: .#routeUrl
 runCli: .#runCli
+runProgressOf: .#runProgressOf
 safeUrl: .#safeUrl
 sectionLabel: .#sectionLabel
 sectionMarksBreak: .#sectionMarksBreak
@@ -290,7 +306,13 @@ Choice: ./chrome#Choice
 CopyTextOptions: ./chrome#CopyTextOptions
 OFFLINE_ATTRIBUTE: ./chrome#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: ./chrome#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: ./chrome#OFFLINE_FORGET_EVENT
+OFFLINE_FORGET_METRIC: ./chrome#OFFLINE_FORGET_METRIC
 OFFLINE_STATES: ./chrome#OFFLINE_STATES
+OfflineForgetAction: ./chrome#OfflineForgetAction
+OfflineForgetRecord: ./chrome#OfflineForgetRecord
+OfflineLogger: ./chrome#OfflineLogger
+OfflineMeter: ./chrome#OfflineMeter
 OfflineState: ./chrome#OfflineState
 RovingAxis: ./chrome#RovingAxis
 Segmented: ./chrome#Segmented
@@ -306,6 +328,8 @@ followingTheme: ./chrome#followingTheme
 h: ./chrome#h
 hashText: ./chrome#hashText
 nextTheme: ./chrome#nextTheme
+offlineForgetOf: ./chrome#offlineForgetOf
+offlineForgetTelemetry: ./chrome#offlineForgetTelemetry
 parseTheme: ./chrome#parseTheme
 rovingIndex: ./chrome#rovingIndex
 setThemeAttribute: ./chrome#setThemeAttribute
@@ -313,6 +337,7 @@ setupTheme: ./chrome#setupTheme
 showBuild: ./chrome#showBuild
 svg: ./chrome#svg
 watchOffline: ./chrome#watchOffline
+watchOfflineForget: ./chrome#watchOfflineForget
 
 ## ./demo (build/demo.d.ts): names
 
@@ -337,13 +362,16 @@ type ExplorerView: ./explorer#ExplorerView
 type HoldControl: ./explorer#HoldControl
 type HoldOption: ./explorer#HoldOption
 MAX_PANELS: ./explorer#MAX_PANELS
+MAX_SERIES: ./explorer#MAX_SERIES
 MAX_STEPS: ./explorer#MAX_STEPS
 MIN_STEPS: ./explorer#MIN_STEPS
 type NumberTable: ./explorer#NumberTable
+type PanelSeries: ./explorer#PanelSeries
 type PlainPoint: ./explorer#PlainPoint
 type PointsPanel: ./explorer#PointsPanel
 READ_BUDGET: ./explorer#READ_BUDGET
 SURFACE_BUDGET_MS: ./explorer#SURFACE_BUDGET_MS
+type SeriesPanel: ./explorer#SeriesPanel
 type SurfacePanel: ./explorer#SurfacePanel
 type ViewOptions: ./explorer#ViewOptions
 axisChoices: ./explorer#axisChoices
@@ -354,10 +382,12 @@ nextStepsCap: ./explorer#nextStepsCap
 numberTable: ./explorer#numberTable
 openRecord: ./explorer#openRecord
 planSteps: ./explorer#planSteps
+seriesChoices: ./explorer#seriesChoices
 setAxis: ./explorer#setAxis
 setFacet: ./explorer#setFacet
 setHold: ./explorer#setHold
 setMeasure: ./explorer#setMeasure
+setSeries: ./explorer#setSeries
 settle: ./explorer#settle
 viewOf: ./explorer#viewOf
 
@@ -408,13 +438,17 @@ themeScript: ./vite#themeScript
 CONTENT_HASH_HEADER: ./offline#CONTENT_HASH_HEADER
 FALLBACK_HEADER: ./offline#FALLBACK_HEADER
 FINAL_STATUSES: ./offline#FINAL_STATUSES
+FORGET_GRACE_MS: ./offline#FORGET_GRACE_MS
 GONE_STATUSES: ./offline#GONE_STATUSES
 MANIFEST_FILE: ./offline#MANIFEST_FILE
 MAX_FILE_BYTES: ./offline#MAX_FILE_BYTES
 OFFLINE_ATTRIBUTE: ./chrome#OFFLINE_ATTRIBUTE
 OFFLINE_EVENT: ./chrome#OFFLINE_EVENT
+OFFLINE_FORGET_EVENT: ./chrome#OFFLINE_FORGET_EVENT
 OFFLINE_STATES: ./chrome#OFFLINE_STATES
 type OfflineFile: ./offline#OfflineFile
+type OfflineForgetAction: ./chrome#OfflineForgetAction
+type OfflineForgetRecord: ./chrome#OfflineForgetRecord
 type OfflineIcon: ./offline#OfflineIcon
 type OfflineState: ./chrome#OfflineState
 PAGE_WAIT_MS: ./offline#PAGE_WAIT_MS
@@ -443,6 +477,7 @@ webManifest: ./offline#webManifest
 
 ## ./react (build/react/index.d.ts): names
 
+type AppMount: ./react#AppMount
 Callout: ./react#Callout
 type CalloutProps: ./react#CalloutProps
 type CalloutType: ./react#CalloutType
@@ -452,7 +487,13 @@ type ContentProblem: ./react#ContentProblem
 type ContentRegistry: ./react#ContentRegistry
 ContentRegistryProvider: ./react#ContentRegistryProvider
 type FrontmatterResult: ./react#FrontmatterResult
+HANDOFF_ID_PREFIX: ./react#HANDOFF_ID_PREFIX
+HANDOFF_MEASURE: ./react#HANDOFF_MEASURE
+type HandoffCause: ./react#HandoffCause
+type HandoffState: ./react#HandoffState
+type HandoffTimes: ./react#HandoffTimes
 LIGHT_THEME_COLORS: ./react#LIGHT_THEME_COLORS
+type MountAppOptions: ./react#MountAppOptions
 PageFooter: ./react#PageFooter
 type PageFooterProps: ./react#PageFooterProps
 type PageMeta: ./react#PageMeta
@@ -475,6 +516,7 @@ type SiteLinks: ./react#SiteLinks
 Tab: ./react#Tab
 type TabProps: ./react#TabProps
 TableOfContents: ./react#TableOfContents
+type TableOfContentsForm: ./react#TableOfContentsForm
 type TableOfContentsProps: ./react#TableOfContentsProps
 Tabs: ./react#Tabs
 type TabsProps: ./react#TabsProps
@@ -487,13 +529,19 @@ type TocEntry: ./react#TocEntry
 createBrowserPreferenceStore: ./react#createBrowserPreferenceStore
 createContentRegistry: ./react#createContentRegistry
 createMemoryPreferenceStore: ./react#createMemoryPreferenceStore
+fallbackTitle: ./react#fallbackTitle
+findCounterpart: ./react#findCounterpart
 folderLabel: ./react#folderLabel
+getHandoffState: ./react#getHandoffState
+mountApp: ./react#mountApp
 parseContentKey: ./react#parseContentKey
 parsePageMeta: ./react#parsePageMeta
 readThemeColors: ./react#readThemeColors
 resolveTheme: ./react#resolveTheme
+routePathOf: ./react#routePathOf
 seriesColor: ./react#seriesColor
 slugOf: ./react#slugOf
+subscribeHandoff: ./react#subscribeHandoff
 themeLabel: ./react#themeLabel
 useContentRegistry: ./react#useContentRegistry
 usePreferenceStore: ./react#usePreferenceStore
@@ -501,6 +549,52 @@ useSiteLinks: ./react#useSiteLinks
 useStoredFlag: ./react#useStoredFlag
 useTheme: ./react#useTheme
 useThemeColors: ./react#useThemeColors
+whenReady: ./react#whenReady
+
+## ./probe (build/probe.d.ts): names
+
+PointerTarget: ./probe#PointerTarget
+ProbeHelpers: ./probe#ProbeHelpers
+
+## ./mdx (build/mdx/index.d.ts): names
+
+CODE_LANGUAGES: ./mdx#CODE_LANGUAGES
+CODE_THEMES: ./mdx#CODE_THEMES
+FRONTMATTER_QUERY: ./mdx#FRONTMATTER_QUERY
+type MdxCompilerPlugin: ./mdx#MdxCompilerPlugin
+type MdxFrontmatterPlugin: ./mdx#MdxFrontmatterPlugin
+type MdxPagePlugin: ./mdx#MdxPagePlugin
+type MdxProcessor: ./mdx#MdxProcessor
+type ModuleCode: ./mdx#ModuleCode
+type PageText: ./mdx#PageText
+SEARCH_INDEX_ID: ./mdx#SEARCH_INDEX_ID
+type SearchEntry: ./mdx#SearchEntry
+type SearchHeading: ./mdx#SearchHeading
+type SearchIndex: ./mdx#SearchIndex
+type SearchIndexPlugin: ./mdx#SearchIndexPlugin
+type SearchLimits: ./mdx#SearchLimits
+type SearchPage: ./mdx#SearchPage
+type TocEntry: ./react#TocEntry
+type TreeNode: ./mdx#TreeNode
+type WatchContext: ./mdx#WatchContext
+collectToc: ./mdx#collectToc
+expressionText: ./mdx#expressionText
+extractFrontmatter: ./mdx#extractFrontmatter
+isFrontmatterRequest: ./mdx#isFrontmatterRequest
+isRawRequest: ./mdx#isRawRequest
+mdxFrontmatterPlugin: ./mdx#mdxFrontmatterPlugin
+mdxPagePlugin: ./mdx#mdxPagePlugin
+nodeText: ./mdx#nodeText
+pageText: ./mdx#pageText
+parseFenceMeta: ./mdx#parseFenceMeta
+readPageTrees: ./mdx#readPageTrees
+rehypeExportToc: ./mdx#rehypeExportToc
+remarkMermaid: ./mdx#remarkMermaid
+replaceMermaidFences: ./mdx#replaceMermaidFences
+searchEntry: ./mdx#searchEntry
+searchIndexPlugin: ./mdx#searchIndexPlugin
+searchText: ./mdx#searchText
+tocExportNode: ./mdx#tocExportNode
 
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
@@ -763,6 +857,13 @@ interface FailingCase {
   readonly fault?: string;
 }
 
+### .#FlightHold
+interface FlightHold {
+  readonly until: string;
+  readonly stallHours: number;
+  readonly reason: string;
+}
+
 ### .#FontPreloadOptions
 interface FontPreloadOptions {
   readonly name?: string | undefined;
@@ -815,13 +916,14 @@ interface FreshnessOptions {
   readonly workspace?: Readonly<Record<string, readonly WorkspaceVersion[]>>;
   readonly versionGraceDays?: number;
   readonly workspaceStartsAt?: string;
+  readonly progress?: Readonly<Record<string, RunProgress | string>>;
 }
 
 ### .#GITHUB_API
-export declare const GITHUB_API = "https://api.github.com";
+declare const GITHUB_API = "https://api.github.com";
 
 ### .#GITHUB_GRAPHQL
-export declare const GITHUB_GRAPHQL = "https://api.github.com/graphql";
+declare const GITHUB_GRAPHQL = "https://api.github.com/graphql";
 
 ### .#GitHubGreenRun
 type GitHubGreenRun = {
@@ -879,6 +981,14 @@ type GitHubReleases = {
   available: true;
   releases: GitHubRelease[];
 } | {
+  available: false;
+  reason: string;
+};
+
+### .#GitHubRunProgress
+type GitHubRunProgress = ({
+  available: true;
+} & RunProgress) | {
   available: false;
   reason: string;
 };
@@ -992,11 +1102,17 @@ interface LinkOptions {
 ### .#MAX_DATA_AGE_DAYS
 declare const MAX_DATA_AGE_DAYS = 3;
 
+### .#MAX_HOLD_HOURS
+declare const MAX_HOLD_HOURS = 24;
+
 ### .#MAX_LIMIT_DAYS_WITHOUT_RULING
 declare const MAX_LIMIT_DAYS_WITHOUT_RULING = 14;
 
 ### .#MAX_MINORS_BEHIND
 declare const MAX_MINORS_BEHIND = 1;
+
+### .#MAX_STALL_HOURS
+declare const MAX_STALL_HOURS = 24;
 
 ### .#MAX_STUDY_LIMIT_DAYS
 declare const MAX_STUDY_LIMIT_DAYS = 30;
@@ -1019,6 +1135,15 @@ export declare const NPM_REGISTRY = "https://registry.npmjs.org";
 interface NoAgeLimit {
   readonly reproduce: string;
   readonly today: string;
+}
+
+### .#NotFoundMode
+type NotFoundMode = "fail" | "report" | "off";
+
+### .#NotFoundResult
+interface NotFoundResult {
+  mode: "fail" | "report";
+  problems: string[];
 }
 
 ### .#NpmOptions
@@ -1124,6 +1249,7 @@ interface PageStamp {
   readonly page: string;
   readonly runs: readonly DataRun[];
   readonly inFlight?: DataRun;
+  readonly hold?: FlightHold;
   readonly study?: true;
   readonly limit?: DataLimit;
   readonly noLimit?: NoAgeLimit;
@@ -1276,6 +1402,12 @@ interface ReadStatusBoardOptions {
   generatedAt?: string | undefined;
 }
 
+### .#RedirectAddresses
+interface RedirectAddresses {
+  readonly href: string;
+  readonly canonical: string;
+}
+
 ### .#Release
 interface Release {
   version: string;
@@ -1356,9 +1488,22 @@ export declare class RoadmapParseError extends Error {}
 ### .#RouteKind
 type RouteKind = "home" | "article" | "page";
 
+### .#RouteRedirect
+interface RouteRedirect {
+  readonly path: string;
+  readonly target: Pick<StaticRoute, "path" | "title" | "heading">;
+}
+
 ### .#RouteUrlOptions
 interface RouteUrlOptions {
   readonly trailingSlash?: boolean | undefined;
+}
+
+### .#RunProgress
+interface RunProgress {
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly lastJobEnd: string | null;
 }
 
 ### .#SITE_ICON_HREF
@@ -1462,7 +1607,9 @@ interface StaticSiteOptions {
   readonly prerenderFallback?: PrerenderMode | undefined;
   readonly prerender?: StaticPrerenderOptions | undefined;
   readonly trailingSlash?: boolean | undefined;
+  readonly notFoundTitle?: string | undefined;
   notFound?(template: string): string;
+  readonly redirects?: boolean | ((result: StaticSiteResult) => readonly RouteRedirect[] | Promise<readonly RouteRedirect[]>) | undefined;
   readonly page?: PageHtmlOptions | undefined;
   readonly sitemap?: (SitemapOptions & {
     entries?(result: StaticSiteResult): readonly (string | SitemapEntry)[] | Promise<readonly (string | SitemapEntry)[]>;
@@ -1557,6 +1704,7 @@ interface TagVersion {
 interface TextLayout {
   under: string[];
   overlap: string[];
+  placeholder?: string[];
 }
 
 ### .#TimelineBand
@@ -1619,6 +1767,11 @@ declare const VERSION_GRACE_DAYS = 3;
 ### .#WORKSPACE_RULE_START
 declare const WORKSPACE_RULE_START = "2026-11-30T00:00:00Z";
 
+### .#WorkflowJobEnd
+interface WorkflowJobEnd {
+  readonly completed_at: string | null;
+}
+
 ### .#WorkflowRunEnd
 interface WorkflowRunEnd {
   readonly status: string;
@@ -1666,7 +1819,7 @@ export declare function changelogVersions(markdown: string): string[];
 declare function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck;
 
 ### .#checkStateOf
-export declare function checkStateOf(rollup: {
+declare function checkStateOf(rollup: {
   state?: string | null;
 } | null | undefined): CheckState;
 
@@ -1709,6 +1862,9 @@ export declare function fitTitleFunction(fit: TitleFit): string;
 ### .#fitTitleScript
 export declare function fitTitleScript(fit: TitleFit): string;
 
+### .#folderRedirects
+export declare function folderRedirects(routes: readonly StaticRoute[]): RouteRedirect[];
+
 ### .#fontFaces
 export declare function fontFaces(family: string, sources: readonly string[]): string;
 
@@ -1719,20 +1875,20 @@ export declare function fontPreloadPlugin(options?: FontPreloadOptions): FontPre
 export declare function gitTagDates(repoDir: string): TagDate[];
 
 ### .#githubGreenRun
-export declare function githubGreenRun(options: GitHubOptions & {
+declare function githubGreenRun(options: GitHubOptions & {
   workflow: string;
   endpoint?: string;
   limit?: number;
 }): Promise<GitHubGreenRun>;
 
 ### .#githubOpenWork
-export declare function githubOpenWork(options: GitHubOptions & {
+declare function githubOpenWork(options: GitHubOptions & {
   endpoint?: string;
   first?: number;
 }): Promise<GitHubOpenWork>;
 
 ### .#githubReleaseLag
-export declare function githubReleaseLag(options: GitHubOptions & {
+declare function githubReleaseLag(options: GitHubOptions & {
   tagPrefix: string;
   branch?: string;
   endpoint?: string;
@@ -1742,22 +1898,32 @@ export declare function githubReleaseLag(options: GitHubOptions & {
 }): Promise<GitHubReleaseLag>;
 
 ### .#githubReleases
-export declare function githubReleases(options: GitHubOptions & {
+declare function githubReleases(options: GitHubOptions & {
   endpoint?: string;
   maxPages?: number;
 }): Promise<GitHubReleases>;
+
+### .#githubRunProgress
+declare function githubRunProgress(options: GitHubOptions & {
+  runId: string;
+  endpoint?: string;
+  maxPages?: number;
+}): Promise<GitHubRunProgress>;
 
 ### .#globFiles
 export declare function globFiles(root: string, pattern: string): string[];
 
 ### .#greenRunOf
-export declare function greenRunOf(runs: readonly WorkflowRunEnd[]): {
+declare function greenRunOf(runs: readonly WorkflowRunEnd[]): {
   value: number;
   at: string;
 } | null;
 
 ### .#hasIconLink
 export declare function hasIconLink(html: string): boolean;
+
+### .#hasNoindex
+export declare function hasNoindex(html: string): boolean;
 
 ### .#headCommit
 export declare function headCommit(repoDir: string): string | null;
@@ -1828,6 +1994,9 @@ export declare function normalizeBase(value: string | undefined): string;
 ### .#notFoundHtml
 export declare function notFoundHtml(template: string, title: string): string;
 
+### .#notFoundProblems
+export declare function notFoundProblems(html: string, home: string | undefined): string[];
+
 ### .#npmPublishTimes
 export declare function npmPublishTimes(options: NpmOptions): Promise<NpmPublishTimes>;
 
@@ -1897,11 +2066,14 @@ export declare function readReleases(options: ReadReleasesOptions): Promise<Rele
 ### .#readStatusBoard
 export declare function readStatusBoard(options: ReadStatusBoardOptions): Promise<StatusBoardData>;
 
+### .#redirectHtml
+export declare function redirectHtml(target: RouteRedirect["target"], addresses: RedirectAddresses): string;
+
 ### .#releaseBodyEntries
 export declare function releaseBodyEntries(body: string): ChangelogEntry[];
 
 ### .#releaseLagOf
-export declare function releaseLagOf(oldest: string | undefined, now: string): number;
+declare function releaseLagOf(oldest: string | undefined, now: string): number;
 
 ### .#releaseReading
 export declare function releaseReading(listed: readonly string[], sources: ReleaseListSources, now?: number): ReleaseReading;
@@ -1953,6 +2125,12 @@ export declare function routeUrl(siteUrl: string, routePath: string, options?: R
 
 ### .#runCli
 export declare function runCli(argv: readonly string[], io: CliIo): Promise<number>;
+
+### .#runProgressOf
+declare function runProgressOf(run: {
+  readonly status: string;
+  readonly conclusion: string | null;
+}, jobs: readonly WorkflowJobEnd[]): RunProgress;
 
 ### .#safeUrl
 export declare function safeUrl(url: string): string | null;
@@ -2050,8 +2228,46 @@ declare const OFFLINE_ATTRIBUTE = "data-offline";
 ### ./chrome#OFFLINE_EVENT
 declare const OFFLINE_EVENT = "site-offline";
 
+### ./chrome#OFFLINE_FORGET_EVENT
+declare const OFFLINE_FORGET_EVENT = "site-offline-forget";
+
+### ./chrome#OFFLINE_FORGET_METRIC
+declare const OFFLINE_FORGET_METRIC = "site.offline.removals";
+
 ### ./chrome#OFFLINE_STATES
-declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"];
+declare const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed", "gone"];
+
+### ./chrome#OfflineForgetAction
+type OfflineForgetAction = "forget" | "retire" | "hold";
+
+### ./chrome#OfflineForgetRecord
+interface OfflineForgetRecord {
+  readonly type: typeof OFFLINE_FORGET_EVENT;
+  readonly action: OfflineForgetAction;
+  readonly scope: string;
+  readonly status?: number | undefined;
+  readonly caches: number;
+}
+
+### ./chrome#OfflineLogger
+interface OfflineLogger {
+  emit(record: {
+    severityNumber?: number;
+    severityText?: string;
+    body?: string;
+    attributes?: SignalAttributes;
+  }): void;
+}
+
+### ./chrome#OfflineMeter
+interface OfflineMeter {
+  createCounter(name: string, options?: {
+    description?: string;
+    unit?: string;
+  }): {
+    add(value: number, attributes?: SignalAttributes): void;
+  };
+}
 
 ### ./chrome#OfflineState
 type OfflineState = (typeof OFFLINE_STATES)[number];
@@ -2102,6 +2318,15 @@ declare function hashText(hash: string): string;
 ### ./chrome#nextTheme
 declare function nextTheme(storageKey: string): Theme;
 
+### ./chrome#offlineForgetOf
+declare function offlineForgetOf(value: unknown): OfflineForgetRecord | undefined;
+
+### ./chrome#offlineForgetTelemetry
+declare function offlineForgetTelemetry(telemetry: {
+  readonly logger: OfflineLogger;
+  readonly meter: OfflineMeter;
+}): (record: OfflineForgetRecord) => void;
+
 ### ./chrome#parseTheme
 declare function parseTheme(value: string | null | undefined): Theme;
 
@@ -2122,6 +2347,9 @@ declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Reado
 
 ### ./chrome#watchOffline
 declare function watchOffline(listener: (state: OfflineState) => void): () => void;
+
+### ./chrome#watchOfflineForget
+declare function watchOfflineForget(listener: (record: OfflineForgetRecord) => void): () => void;
 
 ### ./config#SITE_CONFIG_KEYS
 export declare const SITE_CONFIG_KEYS: { readonly [K in SiteConfigKey]: SiteConfigKeySpec<SiteConfig[K]>; };
@@ -2157,6 +2385,8 @@ export interface SiteConfig {
   readonly "site-check-playwright": string;
   readonly "playwright-browsers": string;
   readonly "playwright-command": string;
+  readonly artifacts: string;
+  readonly "artifacts-path": string;
   readonly "site-bar": boolean;
   readonly "site-bar-pages": string;
   readonly "site-bar-npm": string;
@@ -2179,6 +2409,7 @@ export type SiteConfigKey = keyof SiteConfig;
 export interface SiteConfigKeySpec<T> {
   readonly kind: SiteConfigKind;
   readonly default: T;
+  readonly fileOnly?: true;
 }
 
 ### ./config#SiteConfigKind
@@ -2263,7 +2494,7 @@ interface ExplorerOptions {
 }
 
 ### ./explorer#ExplorerPanel
-type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel;
+type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel | SeriesPanel;
 
 ### ./explorer#ExplorerState
 interface ExplorerState {
@@ -2271,6 +2502,7 @@ interface ExplorerState {
   readonly x: string;
   readonly y: string | null;
   readonly facet: string | null;
+  readonly series?: string | null;
   readonly hold: Readonly<Record<string, ResponseValue>>;
 }
 
@@ -2280,6 +2512,7 @@ interface ExplorerView {
   readonly x: AxisSpec;
   readonly y: AxisSpec | null;
   readonly panels: readonly ExplorerPanel[];
+  readonly seriesLabel: string;
   readonly log: boolean;
   readonly error: ResponseHeldOutError | null;
   readonly errorText: string;
@@ -2314,6 +2547,9 @@ interface HoldOption {
 ### ./explorer#MAX_PANELS
 export declare const MAX_PANELS = 8;
 
+### ./explorer#MAX_SERIES
+export declare const MAX_SERIES = 8;
+
 ### ./explorer#MAX_STEPS
 export declare const MAX_STEPS = 33;
 
@@ -2324,6 +2560,15 @@ export declare const MIN_STEPS = 5;
 interface NumberTable {
   readonly columns: readonly string[];
   readonly rows: readonly (readonly string[])[];
+}
+
+### ./explorer#PanelSeries
+interface PanelSeries {
+  readonly level: ResponseValue;
+  readonly name: string;
+  readonly slot: number;
+  readonly curve: readonly ResponseCurvePoint[];
+  readonly points: readonly PlainPoint[];
 }
 
 ### ./explorer#PlainPoint
@@ -2344,6 +2589,14 @@ export declare const READ_BUDGET = 4e5;
 
 ### ./explorer#SURFACE_BUDGET_MS
 export declare const SURFACE_BUDGET_MS = 50;
+
+### ./explorer#SeriesPanel
+interface SeriesPanel extends PanelBase {
+  readonly kind: "series";
+  readonly fitted: boolean;
+  readonly series: readonly PanelSeries[];
+  readonly clipped: number;
+}
 
 ### ./explorer#SurfacePanel
 interface SurfacePanel extends PanelBase {
@@ -2383,6 +2636,9 @@ export declare function openRecord(value: unknown): ParsedResponseRecord;
 ### ./explorer#planSteps
 export declare function planSteps(points: number, panels: number, continuous: number, levels: number, cap?: number): number;
 
+### ./explorer#seriesChoices
+export declare function seriesChoices(record: ResponseRecord, state: ExplorerState): readonly DimensionChoice[];
+
 ### ./explorer#setAxis
 export declare function setAxis(record: ResponseRecord, state: ExplorerState, slot: AxisSlot, id: string | null): ExplorerState;
 
@@ -2395,11 +2651,198 @@ export declare function setHold(record: ResponseRecord, state: ExplorerState, id
 ### ./explorer#setMeasure
 export declare function setMeasure(record: ResponseRecord, state: ExplorerState, measure: string): ExplorerState;
 
+### ./explorer#setSeries
+export declare function setSeries(record: ResponseRecord, state: ExplorerState, id: string | null): ExplorerState;
+
 ### ./explorer#settle
 export declare function settle(record: ResponseRecord, wanted?: Partial<ExplorerState>): ExplorerState;
 
 ### ./explorer#viewOf
 export declare function viewOf(record: ResponseRecord, state: ExplorerState, options?: ViewOptions): ExplorerView;
+
+### ./mdx#CODE_LANGUAGES
+export declare const CODE_LANGUAGES: readonly ["javascript", "typescript", "jsx", "tsx", "json", "bash", "shellscript", "html", "css", "yaml", "diff"];
+
+### ./mdx#CODE_THEMES
+export declare const CODE_THEMES: {
+  readonly light: "github-light-default";
+  readonly dark: "github-dark-default";
+};
+
+### ./mdx#FRONTMATTER_QUERY
+export declare const FRONTMATTER_QUERY = "frontmatter";
+
+### ./mdx#MdxCompilerPlugin
+interface MdxCompilerPlugin {
+  config?: ((config: never, env: never) => unknown) | undefined;
+  transform(code: string, id: string): Promise<{
+    readonly code: string;
+    readonly map?: unknown;
+  } | null | undefined>;
+}
+
+### ./mdx#MdxFrontmatterPlugin
+interface MdxFrontmatterPlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### ./mdx#MdxPagePlugin
+interface MdxPagePlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  config(config: unknown, env: unknown): void;
+  transform(code: string, id: string): Promise<{
+    code: string;
+    map?: string;
+  } | undefined>;
+}
+
+### ./mdx#MdxProcessor
+interface MdxProcessor {
+  process(file: {
+    value: string;
+    path: string;
+  }): PromiseLike<unknown>;
+}
+
+### ./mdx#ModuleCode
+interface ModuleCode {
+  readonly code: string;
+  readonly map: null;
+}
+
+### ./mdx#PageText
+interface PageText {
+  readonly prose: string;
+  readonly code: string;
+}
+
+### ./mdx#SEARCH_INDEX_ID
+export declare const SEARCH_INDEX_ID = "virtual:search-index";
+
+### ./mdx#SearchEntry
+interface SearchEntry extends SearchPage {
+  readonly headings: readonly SearchHeading[];
+  readonly text: string;
+}
+
+### ./mdx#SearchHeading
+interface SearchHeading {
+  readonly text: string;
+  readonly id: string;
+}
+
+### ./mdx#SearchIndex
+interface SearchIndex {
+  readonly entries: readonly SearchEntry[];
+  readonly files: readonly string[];
+}
+
+### ./mdx#SearchIndexPlugin
+interface SearchIndexPlugin {
+  readonly name: string;
+  configResolved(config: {
+    readonly root: string;
+  }): void;
+  resolveId(id: string): string | null;
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### ./mdx#SearchLimits
+interface SearchLimits {
+  readonly prose?: number | undefined;
+  readonly code?: number | undefined;
+}
+
+### ./mdx#SearchPage
+interface SearchPage {
+  readonly path: string;
+  readonly section: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+### ./mdx#TreeNode
+interface TreeNode {
+  type: string;
+  tagName?: string | undefined;
+  name?: string | null | undefined;
+  value?: unknown;
+  lang?: string | null | undefined;
+  meta?: string | null | undefined;
+  properties?: Record<string, unknown> | undefined;
+  attributes?: {
+    type: string;
+    name?: string | undefined;
+    value?: unknown;
+  }[] | undefined;
+  children?: TreeNode[] | undefined;
+  data?: unknown;
+}
+
+### ./mdx#WatchContext
+interface WatchContext {
+  addWatchFile(file: string): void;
+}
+
+### ./mdx#collectToc
+declare function collectToc(tree: TreeNode): TocEntry[];
+
+### ./mdx#expressionText
+declare function expressionText(node: TreeNode): string;
+
+### ./mdx#extractFrontmatter
+export declare function extractFrontmatter(source: string): Record<string, unknown>;
+
+### ./mdx#isFrontmatterRequest
+export declare function isFrontmatterRequest(id: string): boolean;
+
+### ./mdx#isRawRequest
+export declare function isRawRequest(id: string): boolean;
+
+### ./mdx#mdxFrontmatterPlugin
+export declare function mdxFrontmatterPlugin(): MdxFrontmatterPlugin;
+
+### ./mdx#mdxPagePlugin
+export declare function mdxPagePlugin(compiler: MdxCompilerPlugin): MdxPagePlugin;
+
+### ./mdx#nodeText
+declare function nodeText(node: TreeNode): string;
+
+### ./mdx#pageText
+export declare function pageText(tree: TreeNode): PageText;
+
+### ./mdx#parseFenceMeta
+export declare function parseFenceMeta(meta: string | null | undefined): Record<string, string>;
+
+### ./mdx#readPageTrees
+export declare function readPageTrees<T>(createProcessor: (lastRehypePlugin: () => (tree: TreeNode) => void) => MdxProcessor, sources: readonly {
+  readonly source: string;
+  readonly path: string;
+}[], read: (tree: TreeNode, index: number) => T): Promise<T[]>;
+
+### ./mdx#rehypeExportToc
+declare function rehypeExportToc(): (tree: TreeNode) => void;
+
+### ./mdx#remarkMermaid
+export declare function remarkMermaid(): (tree: TreeNode) => void;
+
+### ./mdx#replaceMermaidFences
+export declare function replaceMermaidFences(tree: TreeNode): void;
+
+### ./mdx#searchEntry
+export declare function searchEntry(page: SearchPage, tree: TreeNode, limits?: SearchLimits): SearchEntry;
+
+### ./mdx#searchIndexPlugin
+export declare function searchIndexPlugin(build: (root: string) => Promise<SearchIndex>): SearchIndexPlugin;
+
+### ./mdx#searchText
+export declare function searchText({ prose, code }: PageText, limits?: SearchLimits): string;
+
+### ./mdx#tocExportNode
+declare function tocExportNode(name: string, entries: readonly TocEntry[]): TreeNode;
 
 ### ./offline#CONTENT_HASH_HEADER
 export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";
@@ -2409,6 +2852,9 @@ export declare const FALLBACK_HEADER = "x-site-offline";
 
 ### ./offline#FINAL_STATUSES
 export declare const FINAL_STATUSES: readonly number[];
+
+### ./offline#FORGET_GRACE_MS
+export declare const FORGET_GRACE_MS: number;
 
 ### ./offline#GONE_STATUSES
 export declare const GONE_STATUSES: readonly number[];
@@ -2464,6 +2910,7 @@ interface ServiceWorkerInput {
   readonly urls: readonly string[];
   readonly pageWaitMs?: number | undefined;
   readonly hashes?: Readonly<Record<string, string>> | undefined;
+  readonly forgetGraceMs?: number | undefined;
 }
 
 ### ./offline#SiteOfflineConfig
@@ -2484,6 +2931,7 @@ interface SiteOfflineOptions {
   readonly manifest: WebManifestOptions | false;
   readonly maxFileBytes?: number | undefined;
   readonly pageWaitMs?: number | undefined;
+  readonly forgetGraceMs?: number | undefined;
   readonly exclude?: readonly RegExp[] | undefined;
   readonly onList?: ((list: PrecacheList & {
     readonly cache: string;
@@ -2582,6 +3030,40 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 ### ./offline#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
 
+### ./probe#PointerTarget
+export type PointerTarget = string | Element | {
+  readonly x: number;
+  readonly y: number;
+};
+
+### ./probe#ProbeHelpers
+export interface ProbeHelpers {
+  readonly check: (name: string, ok: unknown, detail?: unknown) => boolean;
+  readonly wait: (ms: number) => Promise<void>;
+  readonly until: <T>(fn: () => T | Promise<T>, ms?: number) => Promise<T>;
+  readonly $: <E extends Element = HTMLElement>(selector: string) => E | null;
+  readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
+  readonly type: (target: string | Element, text: string) => void;
+  readonly click: (target: string | Element) => void;
+  readonly mouse: {
+    readonly move: (target: PointerTarget) => Promise<void>;
+    readonly down: (target: PointerTarget) => Promise<void>;
+    readonly up: (target: PointerTarget) => Promise<void>;
+    readonly click: (target: PointerTarget) => Promise<void>;
+  };
+  readonly touchscreen: {
+    readonly tap: (target: PointerTarget) => Promise<void>;
+  };
+}
+
+### ./react#AppMount
+interface AppMount {
+  readonly element: HTMLElement;
+  readonly options: {
+    readonly identifierPrefix?: string;
+  };
+}
+
 ### ./react#Callout
 export declare function Callout({ type, title, children }: CalloutProps): ReactElement;
 
@@ -2641,8 +3123,33 @@ interface FrontmatterResult {
   readonly errors: readonly string[];
 }
 
+### ./react#HANDOFF_ID_PREFIX
+export declare const HANDOFF_ID_PREFIX = "app-";
+
+### ./react#HANDOFF_MEASURE
+export declare const HANDOFF_MEASURE = "site-pages:handoff";
+
+### ./react#HandoffCause
+type HandoffCause = "quiet" | "settled" | "timeout";
+
+### ./react#HandoffState
+type HandoffState = "none" | "pending" | "done";
+
+### ./react#HandoffTimes
+interface HandoffTimes {
+  readonly quietMs?: number;
+  readonly settleMs?: number;
+  readonly timeoutMs?: number;
+}
+
 ### ./react#LIGHT_THEME_COLORS
 export declare const LIGHT_THEME_COLORS: ThemeColors;
+
+### ./react#MountAppOptions
+interface MountAppOptions extends HandoffTimes {
+  readonly query?: string;
+  readonly loadingSelector?: string;
+}
 
 ### ./react#PageFooter
 export declare function PageFooter<M>({ page, editUrl }: PageFooterProps<M>): ReactElement;
@@ -2758,11 +3265,15 @@ interface TabProps {
 }
 
 ### ./react#TableOfContents
-export declare function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement;
+export declare function TableOfContents({ entries, form, className }: TableOfContentsProps): ReactElement;
+
+### ./react#TableOfContentsForm
+type TableOfContentsForm = "auto" | "column" | "box";
 
 ### ./react#TableOfContentsProps
 interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
+  readonly form?: TableOfContentsForm | undefined;
   readonly className?: string | undefined;
 }
 
@@ -2839,8 +3350,20 @@ export declare function createContentRegistry<M>(entries: readonly ContentEntry<
 ### ./react#createMemoryPreferenceStore
 export declare function createMemoryPreferenceStore(initial?: Readonly<Record<string, string>>): PreferenceStore;
 
+### ./react#fallbackTitle
+export declare function fallbackTitle(file: string): string;
+
+### ./react#findCounterpart
+export declare function findCounterpart(from: Element, to: Element, element: Element): HTMLElement | undefined;
+
 ### ./react#folderLabel
 export declare function folderLabel(folder: string): string;
+
+### ./react#getHandoffState
+export declare function getHandoffState(): HandoffState;
+
+### ./react#mountApp
+export declare function mountApp(container: HTMLElement, routePath: string, options?: MountAppOptions): AppMount;
 
 ### ./react#parseContentKey
 export declare function parseContentKey(key: string): {
@@ -2857,11 +3380,17 @@ export declare function readThemeColors(root?: Element): ThemeColors;
 ### ./react#resolveTheme
 export declare function resolveTheme(theme: Theme, systemPrefersDark: boolean): ResolvedTheme;
 
+### ./react#routePathOf
+export declare function routePathOf(pathname: string, baseUrl: string): string;
+
 ### ./react#seriesColor
 export declare function seriesColor(colors: ThemeColors, index: number): string;
 
 ### ./react#slugOf
 export declare function slugOf(file: string): string;
+
+### ./react#subscribeHandoff
+export declare function subscribeHandoff(listener: () => void): () => void;
 
 ### ./react#themeLabel
 export declare function themeLabel(theme: Theme): string;
@@ -2883,6 +3412,9 @@ export declare function useTheme(): ThemeValue;
 
 ### ./react#useThemeColors
 export declare function useThemeColors(): ThemeColors;
+
+### ./react#whenReady
+export declare function whenReady(root: HTMLElement, done: (cause: HandoffCause) => void, options?: HandoffTimes & Pick<MountAppOptions, "loadingSelector">): void;
 
 ### ./vite#RehypeNode
 export interface RehypeNode {

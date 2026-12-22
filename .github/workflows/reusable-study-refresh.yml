@@ -1,0 +1,403 @@
+# The shared refresh of a measured page (CI.md, "The study refresh"). A page that states a measured number needs a new
+# measurement each month. This workflow starts the command that writes the data of the page, checks the result, and
+# gives the change to a person: in a pull request, or in one open issue when GitHub does not let the run open one.
+#
+# The job refresh runs the code of the repository, so it gets only read permissions. The jobs after it run no code of
+# the repository, and each gets only its own permissions:
+#   branch    commits the data on the branch <branch>/<YYYY-MM> and pushes it        contents: write
+#   deliver   opens or updates the pull request, or the one issue of the refresh     pull-requests: write, issues: write
+#   ci        starts the CI workflow of the repository on the branch                 actions: write
+#   report    opens or updates one issue when a job of the run fails                 issues: write
+# The workflow never pushes to the base branch.
+#
+# A refresh gives no change, and the run fails, in each of these cases: the tree is not clean before the command, the
+# command changes a file outside paths, a data file says that its measurement is of a tree with changes ("dirty" is
+# not false), or the command changes no file.
+#
+# A repository calls it from its own scheduled workflow, and states the size of the run (CI.md):
+#
+#   on:
+#     schedule:
+#       - cron: "<minute> 6 2 * *"
+#     workflow_dispatch:
+#   permissions: {}
+#   concurrency:
+#     group: study-monthly
+#     cancel-in-progress: false
+#   env:
+#     STATED_JOBS: 3
+#     STATED_JOB_MINUTES: 30
+#     STATED_REASON: one measurement of the page and the checks of the site
+#   jobs:
+#     study:
+#       uses: mark1russell7/template/.github/workflows/reusable-study-refresh.yml@<commit> # main
+#       permissions:
+#         contents: write
+#         pull-requests: write
+#         issues: write
+#         actions: write
+#       with:
+#         refresh: pnpm --filter ./packages/site run study
+#         paths: |
+#           packages/site/data/
+name: Reusable study refresh
+
+on:
+  workflow_call:
+    inputs:
+      refresh:
+        description: >-
+          The command that measures again and writes the data files. bash starts it at the root of the repository. It gets
+          STUDY_COMMIT (the commit of the run), STUDY_STARTED (the start time in UTC), STUDY_DAY (the day of the start),
+          STUDY_ARTIFACTS (the folder of the downloaded artifacts) and STUDY_BODY (a file: its Markdown goes into the
+          text of the pull request or the issue).
+        type: string
+        required: true
+      paths:
+        description: >-
+          The files that the refresh can change, one on each line. A folder has a slash at its end. A change of a
+          different file fails the run.
+        type: string
+        required: true
+      check:
+        description: >-
+          The checks of the new data, as a bash command, for example the tests and the build of the site. No CI starts by
+          itself on the change, so give the checks here. Empty starts no check.
+        type: string
+        default: ""
+      artifacts:
+        description: >-
+          A name pattern of the artifacts of earlier jobs of the same run, for example "census-*". The job downloads them
+          to STUDY_ARTIFACTS before the command. Empty downloads nothing.
+        type: string
+        default: ""
+      branch:
+        description: The first part of the name of the branch. The month follows it, for example study/2026-01.
+        type: string
+        default: study
+      deliver:
+        description: >-
+          auto opens a pull request, and uses the issue when the settings of the repository refuse a pull request of
+          GitHub Actions. pull-request uses only the pull request. issue uses only the issue.
+        type: string
+        default: auto
+      ci-workflow:
+        description: >-
+          The file name of a workflow that the run starts on the branch, for example ci.yml. A push of the token of
+          GitHub Actions starts no workflow, but a workflow_dispatch does. Empty starts none.
+        type: string
+        default: ""
+      timeout-minutes:
+        description: The time limit of the job refresh.
+        type: number
+        default: 45
+      node-version:
+        description: The Node.js version.
+        type: string
+        default: "26"
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  refresh:
+    name: Write the data and check it
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      # A refresh or a site build can read the runs and the artifacts of the repository.
+      actions: read
+    outputs:
+      day: ${{ steps.start.outputs.day }}
+    env:
+      STUDY_COMMIT: ${{ github.sha }}
+      STUDY_ARTIFACTS: ${{ github.workspace }}/../study-artifacts
+      STUDY_BODY: ${{ github.workspace }}/../study-body.md
+    steps:
+      - name: The start of the run
+        id: start
+        run: |
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "STUDY_STARTED=$started" >> "$GITHUB_ENV"
+          echo "STUDY_DAY=${started:0:10}" >> "$GITHUB_ENV"
+          echo "day=${started:0:10}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - if: inputs.artifacts != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ inputs.artifacts }}
+          path: ${{ env.STUDY_ARTIFACTS }}
+      # A measurement of a tree with changes is not a measurement of the commit.
+      - name: The tree is clean
+        run: |
+          changes=$(git status --porcelain=v1 --untracked-files=all)
+          if [ -n "$changes" ]; then
+            echo "::error::The tree has changes before the refresh, so the data is not of the commit $STUDY_COMMIT."
+            echo "$changes"
+            exit 1
+          fi
+      - name: Refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH: ${{ inputs.refresh }}
+        run: bash -euo pipefail -c "$REFRESH"
+      - name: Check
+        if: inputs.check != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK: ${{ inputs.check }}
+        run: bash -euo pipefail -c "$CHECK"
+      - name: Make the change
+        env:
+          PATHS: ${{ inputs.paths }}
+          CHECK: ${{ inputs.check }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUT: ${{ runner.temp }}/study-data
+        run: |
+          # allowed <file>: the file is a line of PATHS, or it is in a folder of PATHS.
+          allowed() {
+            local entry
+            while IFS= read -r entry; do
+              entry="${entry#"${entry%%[![:space:]]*}"}"
+              entry="${entry%"${entry##*[![:space:]]}"}"
+              [ -n "$entry" ] || continue
+              if [ "$1" = "$entry" ] || [[ "$entry" == */ && "$1" == "$entry"* ]]; then return 0; fi
+            done <<< "$PATHS"
+            return 1
+          }
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::error::The refresh changed no file."
+            exit 1
+          fi
+          refused=0
+          while IFS= read -r -d '' file; do
+            if ! allowed "$file"; then
+              echo "::error::The refresh changed a file outside paths: $file"
+              refused=1
+            fi
+          done < <(git diff --cached --no-renames --name-only -z)
+          while IFS= read -r -d '' file; do
+            if jq -e 'type == "object" and has("dirty") and .dirty != false' "$file" > /dev/null 2>&1; then
+              echo "::error::The report $file is of a tree with changes, or of a tree with no git status."
+              refused=1
+            fi
+          done < <(git diff --cached --no-renames --diff-filter=d --name-only -z -- '*.json')
+          if [ "$refused" != 0 ]; then exit 1; fi
+          mkdir -p "$OUT"
+          git diff --cached --no-renames --binary > "$OUT/study.patch"
+          git diff --cached --stat
+          {
+            echo "The refresh measured the data again at the commit $STUDY_COMMIT."
+            echo
+            echo "- The run: $RUN_URL"
+            if [ -n "$CHECK" ]; then
+              echo "- The run checked the new data."
+            else
+              echo "- The run did not check the new data: the caller gives no check."
+            fi
+            if [ -s "$STUDY_BODY" ]; then
+              echo
+              cat "$STUDY_BODY"
+            fi
+          } > "$OUT/body.md"
+          cat "$OUT/body.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the change
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: study-data
+          path: ${{ runner.temp }}/study-data/
+          if-no-files-found: error
+          retention-days: 30
+
+  branch:
+    name: Push the branch
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      branch: ${{ steps.push.outputs.branch }}
+    steps:
+      # This job runs no code of the repository. The checkout keeps its token, for the push.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: study-data
+          path: ${{ runner.temp }}/study-data
+      - name: Commit the data and push the branch
+        id: push
+        env:
+          DAY: ${{ needs.refresh.outputs.day }}
+          PATHS: ${{ inputs.paths }}
+          PREFIX: ${{ inputs.branch }}
+          PATCH: ${{ runner.temp }}/study-data/study.patch
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ! [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::The day is not a day: $DAY"
+            exit 1
+          fi
+          # The code of the repository made the patch, so this job examines its paths again.
+          allowed() {
+            local entry
+            while IFS= read -r entry; do
+              entry="${entry#"${entry%%[![:space:]]*}"}"
+              entry="${entry%"${entry##*[![:space:]]}"}"
+              [ -n "$entry" ] || continue
+              if [ "$1" = "$entry" ] || [[ "$entry" == */ && "$1" == "$entry"* ]]; then return 0; fi
+            done <<< "$PATHS"
+            return 1
+          }
+          branch="$PREFIX/${DAY:0:7}"
+          git switch -q -c "$branch"
+          git apply --index "$PATCH"
+          while IFS= read -r -d '' file; do
+            if ! allowed "$file"; then
+              echo "::error::The patch changes a file outside paths: $file"
+              exit 1
+            fi
+          done < <(git diff --cached --no-renames --name-only -z)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "study: the data of $DAY" -m "The run measured the data again: $RUN_URL"
+          # The branch belongs to this workflow: a second run in the same month replaces it.
+          git push --force origin "HEAD:refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+  deliver:
+    name: Open or update the pull request or the issue
+    needs: [refresh, branch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: study-data
+          path: ${{ runner.temp }}/study-data
+      - name: Open or update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.ref_name }}
+          HEAD: ${{ needs.branch.outputs.branch }}
+          PREFIX: ${{ inputs.branch }}
+          DAY: ${{ needs.refresh.outputs.day }}
+          DELIVER: ${{ inputs.deliver }}
+          BODY: ${{ runner.temp }}/study-data/body.md
+          SERVER: ${{ github.server_url }}
+        run: |
+          case "$DELIVER" in
+            auto | pull-request | issue) ;;
+            *) echo "::error::The input deliver is auto, pull-request or issue, not \"$DELIVER\"."; exit 1 ;;
+          esac
+          title="study: the data of $DAY"
+          compare="$SERVER/$REPO/compare/$BASE...$HEAD?expand=1"
+          if [ "$DELIVER" != issue ]; then
+            number=$(gh pr list -R "$REPO" --head "$HEAD" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              gh pr edit "$number" -R "$REPO" --title "$title" --body-file "$BODY"
+              echo "The run updated the pull request #$number." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if url=$(gh pr create -R "$REPO" --base "$BASE" --head "$HEAD" --title "$title" --body-file "$BODY" 2> "$RUNNER_TEMP/error.txt"); then
+              echo "The run opened the pull request $url." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/error.txt"
+            # Only the setting "Allow GitHub Actions to create and approve pull requests" leads to the issue. Each other
+            # error is a fault of the run.
+            if [ "$DELIVER" = pull-request ] || ! grep -q "not permitted to create or approve pull requests" "$RUNNER_TEMP/error.txt"; then
+              echo "::error::GitHub refused the pull request. The branch is on GitHub: $compare"
+              exit 1
+            fi
+          fi
+          # One open issue for each study: the mark in its text names the study, so a second run finds it.
+          mark="<!-- study-refresh: $PREFIX -->"
+          {
+            echo "The branch \`$HEAD\` has the data of the run of $DAY. Open the pull request from it: $compare"
+            echo
+            echo "A person opens it, so that CI starts on it. Read the change, wait for the checks and merge it. Then close this issue."
+            echo
+            cat "$BODY"
+            echo
+            echo "$mark"
+          } > "$RUNNER_TEMP/issue.md"
+          gh label create study-refresh -R "$REPO" --color 0E8A16 --description "New measured data waits on a branch" --force
+          number=$(gh issue list -R "$REPO" --label study-refresh --state open --limit 100 --json number,body | jq -r --arg mark "$mark" '[.[] | select(.body | contains($mark))][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" -R "$REPO" --title "$title is on $HEAD" --body-file "$RUNNER_TEMP/issue.md"
+            echo "The run updated the issue #$number: $compare" >> "$GITHUB_STEP_SUMMARY"
+          else
+            url=$(gh issue create -R "$REPO" --label study-refresh --title "$title is on $HEAD" --body-file "$RUNNER_TEMP/issue.md")
+            echo "The run opened the issue $url: $compare" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  ci:
+    name: Start CI on the branch
+    needs: [branch, deliver]
+    if: inputs.ci-workflow != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Start the workflow on the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ needs.branch.outputs.branch }}
+          WORKFLOW: ${{ inputs.ci-workflow }}
+        run: |
+          gh workflow run "$WORKFLOW" -R "$REPO" --ref "$HEAD"
+          echo "The run started $WORKFLOW on $HEAD." >> "$GITHUB_STEP_SUMMARY"
+
+  # A page with an age limit stops its deploys when the data is old. The issue tells a person on the day of the failure.
+  report:
+    name: Report a failed run
+    needs: [refresh, branch, deliver, ci]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue of the failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PREFIX: ${{ inputs.branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mark="<!-- study-refresh-failed: $PREFIX -->"
+          {
+            echo "The run $RUN_URL failed, so the measured data is not new. Correct the failure, or start the run again. Then close this issue."
+            echo
+            echo "$mark"
+          } > "$RUNNER_TEMP/failed.md"
+          gh label create study-refresh-failed -R "$REPO" --color B60205 --description "A refresh of measured data failed" --force
+          number=$(gh issue list -R "$REPO" --label study-refresh-failed --state open --limit 100 --json number,body | jq -r --arg mark "$mark" '[.[] | select(.body | contains($mark))][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" -R "$REPO" --body-file "$RUNNER_TEMP/failed.md"
+          else
+            gh issue create -R "$REPO" --label study-refresh-failed --title "The study refresh failed" --body-file "$RUNNER_TEMP/failed.md"
+          fi

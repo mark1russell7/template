@@ -1,12 +1,22 @@
 // Tests of the rules of the changeset check (.github/actions/changeset-check/check.ts).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  DEFAULT_IGNORE,
   type EvaluateInput,
+  changelogHasVersion,
   evaluate,
   globToRegExp,
+  handVersionErrors,
+  main,
   packageJsonChanged,
   packageJsonReleaseOnly,
+  packageSelfVersioned,
   parseChangeset,
 } from "../../.github/actions/changeset-check/check.ts";
 
@@ -241,6 +251,21 @@ test("globToRegExp matches folders with **", () => {
   assert.ok(globToRegExp("bench/**").test("bench/run.ts"));
 });
 
+test("globToRegExp has the syntax of the shared glob package: groups and sets", () => {
+  assert.ok(globToRegExp("{bench,docs}/**").test("docs/a/b.ts"));
+  assert.ok(!globToRegExp("{bench,docs}/**").test("src/a.ts"));
+  assert.ok(globToRegExp("src/[ab].ts").test("src/b.ts"));
+  // The index of a list.map() does not go to the options of the glob package
+  assert.deepEqual(["a/*", "b/*"].map(globToRegExp).map((re) => re.test("b/.x")), [false, true]);
+});
+
+test("a glob with a group in the input ignore needs no changeset", () => {
+  const packages = [{ name: "@x/a", dir: "packages/a", version: "0.1.0", private: false }];
+  const changedFiles = ["packages/a/bench/run.ts", "packages/a/docs/x.ts"];
+  assert.equal(evaluate({ packages, changedFiles, changesets: [] }).errors.length, 1);
+  assert.deepEqual(evaluate({ packages, changedFiles, changesets: [], ignore: [...DEFAULT_IGNORE, "{bench,docs}/**"] }).errors, []);
+});
+
 test("in a fixed group, a changeset of one member covers the other changed members, with a note", () => {
   const group = [
     { name: "@g/one", dir: "packages/one", version: "0.38.0", private: false },
@@ -281,4 +306,226 @@ test("a changeset that names an ignored and a released package fails, as alerts 
   // With the default (private packages are versioned), the changeset is not "only ignored".
   const versioned = evaluate({ ...input, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
   assert.doesNotMatch(versioned.errors.join(" "), /names only packages/);
+});
+
+test("a version set by hand fails while a changeset of the package waits, also by its fixed group", () => {
+  const versions = [{ name: "@x/a", before: "0.4.1", after: "0.4.2" }];
+  const waiting = [{ file: ".changeset/one.md", releases: { "@x/a": "minor" as const } }];
+  const errors = handVersionErrors(versions, waiting);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? "", /^@x\/a: .*0\.4\.1 to 0\.4\.2 by hand.*\.changeset\/one\.md/);
+  assert.deepEqual(handVersionErrors(versions, [{ file: ".changeset/b.md", releases: { "@x/b": "minor" } }]), []);
+  assert.equal(handVersionErrors(versions, [{ file: ".changeset/b.md", releases: { "@x/b": "minor" } }], [["@x/a", "@x/b"]]).length, 1);
+  assert.deepEqual(handVersionErrors(versions, []), []);
+});
+
+const CHECK = fileURLToPath(new URL("../../.github/actions/changeset-check/check.ts", import.meta.url));
+
+/** The functions of a test repository: git, a commit on a branch, and the check of the branch "pr" against main. */
+interface TestRepository {
+  readonly git: (...args: string[]) => string;
+  readonly commit: (branch: string, files: Readonly<Record<string, string | undefined>>) => void;
+  readonly check: (env?: Readonly<Record<string, string>>) => { readonly status: number | null; readonly out: string };
+}
+
+function repository(t: TestContext): TestRepository {
+  const root = mkdtempSync(join(tmpdir(), "changeset-check-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "start");
+  return {
+    git,
+    commit: (branch, files) => {
+      git("checkout", "-q", branch);
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        if (text === undefined) rmSync(join(root, file));
+        else writeFileSync(join(root, file), text);
+      }
+      git("add", "-A");
+      git("commit", "-q", "-m", "change");
+    },
+    check: (env = {}) => {
+      const { GITHUB_STEP_SUMMARY: _summary, ...rest } = process.env;
+      const shas = { BASE_SHA: git("rev-parse", "main"), HEAD_SHA: git("rev-parse", "pr"), HEAD_REF: "pr" };
+      const run = spawnSync(process.execPath, [CHECK], { cwd: root, encoding: "utf8", env: { ...rest, ...shas, ...env } });
+      return { status: run.status, out: `${run.stdout}${run.stderr}` };
+    },
+  };
+}
+
+const manifest = (version: string): string => JSON.stringify({ name: "@x/a", version, main: "index.js" });
+const BREAKING = '---\n"@x/a": minor\n---\n\nA break.\n';
+const CONFIG = { ".changeset/config.json": "{}" };
+
+test("the check fails a patch by hand with a waiting changeset, also with the label no-changeset", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), ".changeset/break.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.4.2") });
+  const labelled = check({ LABELS: '["no-changeset"]' });
+  assert.equal(labelled.status, 1, labelled.out);
+  assert.match(labelled.out, /::error::@x\/a: .*0\.4\.1 to 0\.4\.2 by hand/);
+  // The version pull request of changesets has its own branch name.
+  assert.equal(check({ HEAD_REF: "changeset-release/main" }).status, 0);
+  // The mode "pre" keeps a consumed changeset, and pre.json names it.
+  commit("pr", { ".changeset/pre.json": '{"mode":"pre","tag":"next","changesets":["break"]}' });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 0);
+});
+
+test("the check fails a version by hand when main gets the changeset after the branch started", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1") });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.4.2") });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 0);
+  commit("main", { ".changeset/break.md": BREAKING });
+  assert.equal(check({ LABELS: '["no-changeset"]' }).status, 1);
+});
+
+test("a pull request that consumes the changesets passes, and so does an old branch after a release of main", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), ".changeset/break.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.5.0"), ".changeset/break.md": undefined });
+  const consumed = check();
+  assert.equal(consumed.status, 0, consumed.out);
+  // The branch starts again from main, and main then releases: the branch did not set the version.
+  git("checkout", "-q", "main");
+  git("branch", "-f", "pr", "main");
+  commit("pr", { "packages/a/package.json": manifest("0.4.1").replace("index.js", "main.js"), ".changeset/own.md": BREAKING });
+  commit("main", { "packages/a/package.json": manifest("0.5.0"), ".changeset/break.md": undefined });
+  const old = check();
+  assert.equal(old.status, 0, old.out);
+});
+
+// A pull request that carries its own version: "changeset version" runs inside it, so the diff has no changeset file.
+const own = (extra: Partial<EvaluateInput> = {}): EvaluateInput => ({
+  packages,
+  changedFiles: ["packages/a/src/index.ts", "packages/a/package.json", "packages/a/CHANGELOG.md"],
+  packageJsonChanges: { "packages/a/package.json": true },
+  releaseOnly: { "packages/a/package.json": true },
+  selfVersioned: { "packages/a/package.json": true },
+  changesets: [],
+  ...extra,
+});
+
+test("a pull request with its own version bump and CHANGELOG entry passes with no changeset and no label", () => {
+  const r = evaluate(own());
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.rows, []);
+  assert.match(r.notes.join(" "), /carries its own version for @x\/a/);
+});
+
+test("a version bump with no CHANGELOG entry still fails", () => {
+  const r = evaluate(own({ selfVersioned: { "packages/a/package.json": false } }));
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0] ?? "", /@x\/a/);
+});
+
+test("the own version of one package does not cover the changes of another", () => {
+  const r = evaluate(own({ changedFiles: ["packages/a/src/index.ts", "packages/a/package.json", "packages/b/src/index.ts"] }));
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0] ?? "", /@x\/b/);
+  assert.doesNotMatch(r.errors[0] ?? "", /@x\/a/);
+});
+
+test("the order of the changed files does not change the result", () => {
+  const r = evaluate(own({ changedFiles: ["packages/a/package.json", "packages/a/src/index.ts"] }));
+  assert.deepEqual(r.errors, []);
+});
+
+test("changelogHasVersion reads the heading of the version, not a text that holds it", () => {
+  assert.equal(changelogHasVersion("# @x/a\n\n## 0.4.2\n\n- x\n", "0.4.2"), true);
+  assert.equal(changelogHasVersion("## v0.4.2\n", "0.4.2"), true);
+  assert.equal(changelogHasVersion("## [0.4.2] - 2026-12-21\n", "0.4.2"), true);
+  assert.equal(changelogHasVersion("## 0.4.20\n", "0.4.2"), false);
+  assert.equal(changelogHasVersion("## 0x4x2\n", "0.4.2"), false);
+  assert.equal(changelogHasVersion("- see 0.4.2\n### 0.4.2\n", "0.4.2"), false);
+  assert.equal(changelogHasVersion("## 1.0.0-rc.1\n", "1.0.0-rc.1"), true);
+  assert.equal(changelogHasVersion(undefined, "0.4.2"), false);
+  assert.equal(changelogHasVersion("## \n", ""), false);
+});
+
+test("packageSelfVersioned needs a new version, a release-only change and a new CHANGELOG entry", () => {
+  const internal = new Set(["@x/a", "@x/b"]);
+  const before = { name: "@x/a", version: "0.4.1", dependencies: { "@x/b": "^1.0.0" } };
+  const after = { name: "@x/a", version: "0.4.2", dependencies: { "@x/b": "^1.2.0" } };
+  const log0 = "# @x/a\n\n## 0.4.1\n";
+  const log1 = "# @x/a\n\n## 0.4.2\n\n- x\n\n## 0.4.1\n";
+  assert.equal(packageSelfVersioned(before, after, internal, log0, log1), true);
+  assert.equal(packageSelfVersioned(before, after, internal, log0, log0), false, "no entry");
+  assert.equal(packageSelfVersioned(before, after, internal, log1, log1), false, "the entry is not new");
+  assert.equal(packageSelfVersioned(before, after, internal, undefined, undefined), false, "no CHANGELOG");
+  assert.equal(packageSelfVersioned(before, { ...after, version: "0.4.1" }, internal, log0, log1), false, "same version");
+  assert.equal(packageSelfVersioned(before, { ...after, main: "x.js" }, internal, log0, log1), false, "more than a release");
+  assert.equal(packageSelfVersioned(undefined, after, internal, log0, log1), false, "a new package");
+});
+
+test("the own version of a package keeps the other rules: a changeset of an unknown package still fails", () => {
+  const r = evaluate(own({ changesets: [{ file: ".changeset/x.md", releases: { "@x/zzz": "patch" } }] }));
+  assert.match(r.errors.join(" "), /@x\/zzz/);
+});
+
+// main() on a real git repository: a base commit, and a head commit with the version and the CHANGELOG entry.
+function runMain(headFiles: Readonly<Record<string, string>>, labels: readonly string[] = []): number {
+  const dir = mkdtempSync(join(tmpdir(), "changeset-check-"));
+  const git = (...args: string[]): string => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+  const write = (files: Readonly<Record<string, string>>): void => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    git("add", "-A");
+  };
+  const previous = process.cwd();
+  try {
+    git("init", "-q");
+    write({
+      ".changeset/config.json": "{}",
+      "package.json": JSON.stringify({ name: "root", private: true }),
+      "packages/a/package.json": JSON.stringify({ name: "@x/a", version: "0.4.1" }),
+      "packages/a/CHANGELOG.md": "# @x/a\n\n## 0.4.1\n",
+      "packages/a/src/index.ts": "export const a = 1;\n",
+    });
+    git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD").trim();
+    write(headFiles);
+    git("commit", "-q", "-m", "head");
+    const head = git("rev-parse", "HEAD").trim();
+    process.chdir(dir);
+    const stdout = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (() => true) as typeof process.stdout.write;
+    try {
+      return main({ BASE_SHA: base, HEAD_SHA: head, LABELS: JSON.stringify(labels) });
+    } finally {
+      process.stdout.write = stdout;
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("main: a pull request with its own version, a changed file and a CHANGELOG entry passes with no label", () => {
+  const code = runMain({
+    "packages/a/src/index.ts": "export const a = 2;\n",
+    "packages/a/package.json": JSON.stringify({ name: "@x/a", version: "0.4.2" }),
+    "packages/a/CHANGELOG.md": "# @x/a\n\n## 0.4.2\n\n- a is 2\n\n## 0.4.1\n",
+  });
+  assert.equal(code, 0);
+});
+
+test("main: a version bump with no CHANGELOG entry still fails", () => {
+  const code = runMain({
+    "packages/a/src/index.ts": "export const a = 2;\n",
+    "packages/a/package.json": JSON.stringify({ name: "@x/a", version: "0.4.2" }),
+  });
+  assert.equal(code, 1);
+});
+
+test("main: a changed file with no version bump still fails", () => {
+  assert.equal(runMain({ "packages/a/src/index.ts": "export const a = 2;\n" }), 1);
 });

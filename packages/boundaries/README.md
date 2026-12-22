@@ -14,6 +14,7 @@ This package gives the import boundaries of a pnpm workspace as a [dependency-cr
 | `run-time-import-of-a-dev-dependency` | A source file imports an npm package that is only in `devDependencies`. An install with `--prod` does not have the package. |
 | `run-time-import-of-a-dev-workspace-package-in-<package>` | A source file imports a workspace package that is only in `devDependencies` of its package. An install with `--prod` does not link it. |
 | `no-import-cycle` | A file of a package imports itself through other files, also through a type-only import. The option `cycles` sets its severity. |
+| `dependency-on-a-less-strict-space-<packages>` | A package imports a package whose space lacks a guard of this repository, and no vet permits the version. This rule is only on with the option `spaces`. |
 
 A type-only import is a boundary too. Tests, the helpers of the tests, fixtures and declaration files are not part of a boundary.
 
@@ -65,6 +66,7 @@ Add the script `"check:boundaries": "depcruise --config .dependency-cruiser.ts p
 | `sourceFolders` | `["src"]` | The source folders of each package. The rules of the dev dependencies examine their files. `[]` turns off these rules. |
 | `bundled` | each package with a config file of a bundler | The names of the packages whose build holds each import. The rules of the dev dependencies do not examine them. |
 | `cycles` | `"warn"` | The severity of `no-import-cycle`: `"error"`, `"warn"` or `"off"`. |
+| `spaces` | none | The spaces of the packages, and the vets of their versions. Refer to [Spaces](#spaces). |
 | `forbidden` | none | More rules of the repository, after the rules of the boundaries. |
 | `options` | the default options | More options of dependency-cruiser. They replace the default options that have the same key. |
 
@@ -88,6 +90,27 @@ module.exports = boundaries(__dirname, {
 });
 ```
 
+## Spaces
+
+A space is a set of packages with the same guards: the checks that each change passes before the merge. A space is at least as strict as a second space when it has each guard of the second. The rules let a package import a package of a space that is at least as strict. For a less strict space, the import needs a vet: a record of the guards that ran on one exact version.
+
+```ts
+const config: Config = boundaries(import.meta.dirname, {
+  spaces: {
+    space: "core",
+    guards: { core: ["ci", "security"], lab: ["ci"] },
+    packages: { "@x/*": "core", "@lab/*": "lab", stray: null },
+    vets: [{ package: "@lab/a", version: "1.0.0", integrity: "sha512-...", guards: ["security"] }],
+  },
+});
+```
+
+- `packages` gives the space of a name, or of a pattern with a `*` at its end. The most exact key applies. `null` is no space, so the package has no guard.
+- The rules do not examine a package that no key names. To examine each npm package, add the key `"*": null`.
+- A vet permits a version when its name, its version and its `integrity` agree with `pnpm-lock.yaml`. One vet must have each missing guard.
+- With two versions of a package in the lockfile, each version needs a vet. With no lockfile, or for a version with no hash, no vet applies.
+- The check reads no network. The owner of the spaces gives the data.
+
 ## The default options
 
 - `doNotFollow`: `node_modules` and the build folders of each package (`buildFolders`). An import of a different package stops at its entry, for example `packages/b/dist/index.js`. The analysis does not go into the imports of that built file. It also does not start from the files of a build folder.
@@ -100,6 +123,10 @@ To change a default option, give the option in `options`. For example, `options:
 ## The parser
 
 dependency-cruiser reads TypeScript with the TypeScript compiler of the repository only for TypeScript 2 to 6. With TypeScript 7, or with no TypeScript, `boundaries()` sets the parser `swc` when `@swc/core` is installed. Without `@swc/core`, dependency-cruiser reads only JavaScript. For a check of built JavaScript, set `buildFolders: []`.
+
+## Changes in 0.4.1
+
+- The new option `spaces` refuses an import from a less strict space. A config without the option gives the same rules as before.
 
 ## Changes in 0.4.0
 
@@ -137,4 +164,6 @@ These changes can give different results than 0.1.0:
 - `workspaceScopes(packages, scopes)` gives the scopes of `unknown-workspace-package`.
 - `declaredDependencies(manifest)` gives the names in the dependency fields of a `package.json`.
 - `devOnlyDependencies(manifest)` gives the names that are only in `devDependencies` of a `package.json`.
+- `lessStrictPackages(policy, locked)` gives the package keys that need a vet, the missing guards and the names that a vet permits.
+- `lockedVersions(yaml)` gives the name, the version and the hash of each package in a `pnpm-lock.yaml`.
 - `defaultOptions(root, { packages, buildFolders })`, `doNotFollowPaths(packages, buildFolders)` and `parserOptions(root)` give the default options.

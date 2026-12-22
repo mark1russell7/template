@@ -1,6 +1,6 @@
 // Each rule on fixture repositories: a case that passes and a case that breaks.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
@@ -8,9 +8,9 @@ import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { authorOf, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
-import { minuteField } from "./rules/runner-budget.ts";
+import { matrixLimit, minuteField } from "./rules/runner-budget.ts";
 import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
@@ -29,7 +29,23 @@ function fixture(files: Record<string, unknown>): string {
   return root;
 }
 
-const { commitAll, git, stageAll } = repos;
+const { commitAll, git } = repos;
+
+/**
+ * This function puts each file of `root` in the index. These cases read only the names of `git ls-files`, so the
+ * repositories with the same names and the same `.gitignore` share one index, with one start of git.
+ */
+function stageAll(root: string): void {
+  if (existsSync(join(root, ".git"))) return repos.stageAll(root);
+  const names = readdirSync(root, { recursive: true, encoding: "utf8" }).sort();
+  const ignores = names.filter((name) => basename(name) === ".gitignore").map((name) => readFileSync(join(root, name), "utf8"));
+  const index = repos.shared(JSON.stringify(["index", names, ignores]), () => {
+    const built = repos.copy(root);
+    repos.stageAll(built);
+    return built;
+  });
+  cpSync(join(index, ".git"), join(root, ".git"), { recursive: true });
+}
 
 /** This function starts one rule on `root`, and gives its result. */
 function rule(root: string, id: string, options: Omit<CheckOptions, "root" | "only"> = {}): RuleResult {
@@ -216,13 +232,21 @@ describe("tsconfig-test", () => {
     expect(hasTests(["packages/a/src/x.test.ts"], "packages/a")).toBe(true);
     expect(hasTests(["src/__tests__/x.ts", "README.md"], "")).toBe(true);
     expect(hasTests(["test/x.spec.mjs"], "")).toBe(true);
+    expect(hasTests(["src/x.unit.ts"], "")).toBe(true);
+    expect(hasTests(["src/unit.ts", "src/x.units.ts"], "")).toBe(false);
     expect(hasTests(["packages/b/src/x.test.ts", "packages/a/src/x.ts"], "packages/a")).toBe(false);
     expect(hasTests(["test/api/public-api.txt"], "")).toBe(false);
   });
 
+  it("reports a package whose only test files are `*.unit.ts`", () => {
+    const root = fixture({ "package.json": { name: "one" }, "tsconfig.json": {}, "src/index.ts": "export {};\n", "src/index.unit.ts": "export {};\n" });
+    stageAll(root);
+    expect(rule(root, "tsconfig-test").breaks.map((item) => item.file)).toEqual(["tsconfig.test.json"]);
+  });
+
   it("finds a test file as the old regular expression did, in linear time", () => {
-    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|__tests__\/.+)$/;
-    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
+    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec|unit)\.[cm]?[jt]sx?|__tests__\/.+)$/;
+    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "x.unit.ts", "a/b.unit.mts", ".unit.ts", "unit.ts", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
     for (const path of paths) expect(hasTests([path], ""), path).toBe(old.test(path));
     const start = performance.now();
     expect(hasTests([`${"/".repeat(100_000)}x.test.tss`, `${"a.".repeat(100_000)}`], "")).toBe(false);
@@ -620,6 +644,28 @@ describe("typed-files", () => {
     expect(rule(none, "typed-files").breaks.map((item) => item.message)).toEqual([expect.stringMatching(/No typecheck script names a tsconfig/), "src/a.ts is in no tsconfig that a typecheck script examines."]);
   });
 
+  it("gives the same files with one compiler for all the configs as tsc gives for each config", async () => {
+    const { findCompiler, listFiles, listPrograms } = await import("./rules/typed-files.ts");
+    const root = fixture({
+      "one/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["src"] },
+      "one/src/a.ts": 'export { b } from "../../lib/b.js";\n',
+      "lib/b.ts": "export const b = 1;\n",
+      "two/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["*.ts"] },
+      "two/c.ts": "export const c = 1;\n",
+      "bad/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["none"] },
+    });
+    const compiler = findCompiler(root);
+    if (compiler === undefined) throw new Error("no compiler");
+    const configs = ["one", "two", "bad"].map((name) => join(root, name, "tsconfig.json"));
+    const plain = (listed: ReturnType<typeof listFiles>): unknown => ("files" in listed ? { files: [...listed.files].map((file) => file.replaceAll("\\", "/")).sort() } : listed);
+    const each = configs.map((config) => [config, plain(listFiles(compiler.tsc, config))]);
+    expect([...listPrograms(compiler, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    // A compiler with no such interface: each config goes to tsc
+    const old = { ...compiler, require: (() => { throw new Error("no entry"); }) as unknown as NodeJS.Require };
+    expect([...listPrograms(old, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    expect(JSON.stringify(each[2])).toContain("TS18003");
+  });
+
   it("follows the scripts that a typecheck starts in the same package, and not those of other packages", async () => {
     const { scriptsOf } = await import("./index.ts");
     const scripts = { typecheck: "pnpm -r run typecheck && pnpm run typecheck:scripts", "typecheck:scripts": "tsc -p tsconfig.scripts.json && npm run loop", loop: "pnpm typecheck" };
@@ -755,6 +801,41 @@ describe("no-console", () => {
       "src/index.html:8 diagnostic",
       "src/index.html:9 diagnostic",
     ]);
+  });
+
+  // The site check writes the failed loads of a page to the console of the page, and it reads that console.
+  it("lets a file keep the console calls of a browser page, and fails when their count changes", () => {
+    const page = (entry: string): RuleResult => {
+      const root = fixture({
+        "package.json": { name: "one", conventions: { rules: { "no-console": { baseline: 0, page: [entry], reason: "the calls of the page" } } } },
+        "src/watch.ts": 'export const WATCH = `\n  console.error("failed to load");\n  console.warn("slow");\n`;\n',
+      });
+      stageAll(root);
+      return rule(root, "no-console", { today: "2027-02-01" });
+    };
+    expect(page("src/watch.ts 2 The page writes its failed loads.")).toMatchObject({ status: "pass", breaks: [] });
+    // The message of the changed count is the one break: the calls of the file do not go to the baseline too.
+    const more = page("src/watch.ts 1 The page writes its failed loads.");
+    expect(more.status).toBe("break");
+    expect(more.breaks).toEqual([
+      { file: "package.json", line: 8, message: "src/watch.ts has 2 console calls, and no-console.page gives it 1. Make sure that a browser page runs each call, then correct the count." },
+    ]);
+  });
+
+  it("refuses an entry of the option page with no reason, no count, no call or a second entry of its file", () => {
+    const watch = consoleBreaks("src/watch.ts", 'console.error("a");\nconsole.warn("b");\n');
+    const other = consoleBreaks("src/lib.ts", "console.log(1);\n");
+    const apply = (...entries: string[]): string[] => applyPageCalls(entries, new Map([["src/watch.ts", watch], ["src/lib.ts", other]])).map((item) => `${item.file} ${item.message}`);
+    const lib = `src/lib.ts ${String(other[0]?.message)}`;
+    expect(apply()).toHaveLength(3);
+    expect(apply("src/watch.ts 2 The page writes.")).toEqual([lib]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/gone.ts 1 An old page.")).toEqual([lib, "package.json src/gone.ts has no console call, and no-console.page gives it 1. Remove the entry."]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/watch.ts 2 Again.")).toEqual([lib, "package.json The option no-console.page has more than one entry for src/watch.ts. Write one entry with the full count."]);
+    for (const entry of ["src/watch.ts 2", "src/watch.ts The page writes.", "src/watch.ts 0 The page writes."]) {
+      const messages = apply(entry);
+      expect(messages, entry).toHaveLength(4);
+      expect(messages[3], entry).toContain('is not "<file> <count> <reason>"');
+    }
   });
 
   it("passes a repository with no call in its sources", () => {
@@ -904,14 +985,32 @@ describe("runner-budget", () => {
     ];
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": scan.join("\n") });
     stageAll(root);
-    expect(show(root)).toEqual([
-      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel.",
+    const { breaks } = rule(root, "runner-budget", { env });
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
+      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel, and the most is 3.",
       ".github/workflows/scan.yml:12: .github/workflows/scan.yml: a matrix has max-parallel 8, and the most is 3.",
       ".github/workflows/scan.yml:6: .github/workflows/scan.yml: the job a has no concurrency group, and the workflow has none.",
       ".github/workflows/scan.yml:11: .github/workflows/scan.yml: the job b has no concurrency group, and the workflow has none.",
       `.github/workflows/scan.yml:3: .github/workflows/scan.yml: the schedule "${String(other)} 5 * * 1" starts at minute ${String(other)}, and the minute of this repository and file is ${String(minute)}.`,
     ]);
-    expect(rule(root, "runner-budget", { env }).breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+    expect(breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+  });
+
+  it("gives each owner a limit from its runners, and at least 3", () => {
+    expect([matrixLimit("mark1russell7/a", 0.15), matrixLimit("Metrograph-Labs/a", 0.15)]).toEqual([6, 9]);
+    expect([matrixLimit("mark1russell7/a", 0.01), matrixLimit("o/a", 0.15), matrixLimit(undefined, 0.15)]).toEqual([3, 3, 3]);
+  });
+
+  it("takes the limit of a matrix from the owner of the repository, and a fixed maxParallel goes first", () => {
+    const matrix = (most: number): string => `on: push\nconcurrency: a\njobs:\n  a:\n    strategy:\n      max-parallel: ${String(most)}\n      matrix:\n        node: [24, 26]\n    runs-on: ubuntu-latest\n`;
+    const files = Object.fromEntries([6, 7, 9, 10].map((most) => [`.github/workflows/m${String(most)}.yml`, matrix(most)]));
+    const breaks = (root: string, owner: string): string[] => rule(root, "runner-budget", { env: { GITHUB_REPOSITORY: `${owner}/one` } }).breaks.map((item) => item.message.replace(/^.*a matrix has /, "")).sort();
+    const root = fixture({ "package.json": { name: "one" }, ...files });
+    stageAll(root);
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 6.", "max-parallel 7, and the most is 6.", "max-parallel 9, and the most is 6."]);
+    expect(breaks(root, "metrograph-labs")).toEqual(["max-parallel 10, and the most is 9."]);
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "runner-budget": { maxParallel: 9, reason: "a test" } } } }));
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 9."]);
   });
 
   it("lets a schedule start more than once in each hour, at equal steps from the minute", () => {
@@ -941,13 +1040,14 @@ describe("runner-budget", () => {
   });
 
   it("lets a job call a shared workflow of grouped, and examines the jobs of that workflow", () => {
-    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-ai-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
+    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
     const shared = "on:\n  workflow_call:\njobs:\n  review:\n    concurrency:\n      group: r\n    runs-on: ubuntu-latest\n  post:\n    runs-on: ubuntu-latest\n";
-    const root = fixture({ "package.json": { name: "one" }, ".github/workflows/ai.yml": caller, ".github/workflows/reusable-ai-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
+    const grouped = { conventions: { rules: { "runner-budget": { grouped: ["reusable-review.yml"], reason: "the shared review gives a group in each job" } } } };
+    const root = fixture({ "package.json": { name: "one", ...grouped }, ".github/workflows/review-caller.yml": caller, ".github/workflows/reusable-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
     stageAll(root);
     expect(show(root)).toEqual([
-      ".github/workflows/ai.yml:5: .github/workflows/ai.yml: the job other has no concurrency group, and the workflow has none.",
-      ".github/workflows/reusable-ai-review.yml:8: .github/workflows/reusable-ai-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/reusable-review.yml:8: .github/workflows/reusable-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/review-caller.yml:5: .github/workflows/review-caller.yml: the job other has no concurrency group, and the workflow has none.",
     ]);
   });
 
@@ -1547,9 +1647,10 @@ describe("unreleased-change", () => {
     return { lookup, asked };
   }
   /** A workspace with one published package `@x/a` at `version`, committed and tagged `base`. The option sets the mode. */
-  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict = true): string {
-    const conventions = strict ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version" } } } } : {};
-    const root = workspace(conventions, {
+  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict: boolean | Record<string, unknown> = true): string {
+    const more = typeof strict === "object" ? strict : {};
+    const conventions = strict !== false ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version", ...more } } } } : {};
+    const files = {
       "packages/a/package.json": { name: "@x/a", version, ...manifest },
       "packages/a/src/index.ts": "export const a = 1;\n",
       "packages/a/src/index.test.ts": "test\n",
@@ -1557,19 +1658,22 @@ describe("unreleased-change", () => {
       "packages/b/package.json": { name: "@x/b", private: true, version: "1.0.0" },
       "packages/b/src/index.ts": "export const b = 1;\n",
       ...extra,
+    };
+    // The cases with the same files share one repository, and each case gets a copy
+    return repos.shared(JSON.stringify([conventions, files]), () => {
+      const root = workspace(conventions, files);
+      commitAll(root);
+      git(root, "tag", "base");
+      return root;
     });
-    commitAll(root);
-    git(root, "tag", "base");
-    return root;
   }
   /** This function writes each file and commits the change. */
   function change(root: string, files: Record<string, unknown>, message = "change"): void {
-    for (const [file, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
-    }
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", message);
+    // A change of files that exist needs no git add: one start of git in place of two
+    const known = Object.keys(files).length > 0 && Object.keys(files).every((file) => existsSync(join(root, file)));
+    repos.write(root, files);
+    if (!known) git(root, "add", "-A");
+    git(root, "commit", "-q", known ? "-am" : "-m", message);
   }
   /** This function starts the rule with a fake registry. */
   const check = (root: string, answers: Record<string, Fake>, options: Omit<CheckOptions, "root" | "only" | "rules"> = { base: "base" }): RuleResult =>
@@ -1667,6 +1771,47 @@ describe("unreleased-change", () => {
       const packed = repo("1.0.0", { "packages/a/cli/run.sh": "1\n" }, { files: ["schema"], bin: { run: "./cli/run.sh" } });
       change(packed, { "packages/a/cli/run.sh": "2\n" });
       expect(check(packed, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining("The change ships packages/a/cli/run.sh.")]);
+    });
+
+    it("counts the files that the include of the tsconfig names as inputs of a build output", () => {
+      const files = { "packages/a/web/page.vue": "<p/>\n", "packages/a/go/go.mod": "module a\n", "packages/a/assets/a.css": "a {}\n", "packages/a/assets/skip.txt": "x\n" };
+      const tsconfig = { "packages/a/tsconfig.json": '{\n  // comment\n  "include": ["web", "./assets/*.css", "../outside/**", "!src/x"],\n}\n' };
+      // Without an include, the vue file is not an input
+      const bare = repo("1.0.0", files, { files: ["build"] });
+      change(bare, { "packages/a/web/page.vue": "<b/>\n", "packages/a/assets/a.css": "b {}\n" });
+      expect(check(bare, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A folder, a glob and a path with ./ ship. A file that the include does not name, and a path outside the package, do not ship
+      for (const file of ["packages/a/web/page.vue", "packages/a/assets/a.css"]) {
+        const root = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+        change(root, { [file]: "changed\n" });
+        expect(check(root, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining(`The change ships ${file}.`)]);
+      }
+      const other = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+      change(other, { "packages/a/go/go.mod": "module b\n", "packages/a/assets/skip.txt": "y\n" });
+      expect(check(other, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A tracked field files lists its own entries: the include does not add files
+      const tracked = repo("1.0.0", { ...files, ...tsconfig }, { files: ["go"] });
+      change(tracked, { "packages/a/web/page.vue": "<b/>\n" });
+      expect(check(tracked, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+    });
+
+    it("adds the globs of alsoUnshipped to the default list, and unshipped replaces the default list", () => {
+      const files = { "packages/a/src/gen/x.ts": "1\n" };
+      // alsoUnshipped keeps the defaults: the generated folder and the Markdown file do not ship, a source file does
+      const more = { alsoUnshipped: ["src/gen/**"] };
+      const added = repo("1.0.0", files, {}, more);
+      change(added, { "packages/a/src/gen/x.ts": "2\n", "packages/a/README.md": "# b\n", "packages/a/src/index.test.ts": "2\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      change(added, { "packages/a/src/index.ts": "export const a = 2;\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // Without the option, the generated folder ships
+      const plain = repo("1.0.0", files);
+      change(plain, { "packages/a/src/gen/x.ts": "2\n" });
+      expect(check(plain, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // unshipped replaces the defaults: the Markdown file ships again
+      const replaced = repo("1.0.0", files, {}, { unshipped: ["src/gen/**"] });
+      change(replaced, { "packages/a/README.md": "# b\n" });
+      expect(check(replaced, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
     });
 
     it("skips a Changesets repository, a placeholder version, a registry error and a run with no change", () => {
@@ -1896,6 +2041,67 @@ describe("changelog-version", () => {
       "packages/b/CHANGELOG.md": log("0.9.0"),
     });
     expect(rule(root, "changelog-version").breaks.map((b) => b.file)).toEqual(["packages/a/CHANGELOG.md"]);
+  });
+});
+
+describe("release-break-mark", () => {
+  const ID = "release-break-mark";
+  const MARK = "### Breaking\n\n- 1234567: The export `old` is gone.\n";
+  const section = (version: string, body = "- 1234567: A change.\n"): string => `## ${version}\n\n${body}\n`;
+  const log = (...sections: string[]): string => `# Changelog\n\n${sections.join("")}`;
+  const one = (changelog: string | undefined, options: Record<string, unknown> = {}, version = "0.5.0"): string =>
+    fixture({ "package.json": { name: "@x/a", version, conventions: { rules: { [ID]: options } } }, ...(changelog === undefined ? {} : { "CHANGELOG.md": changelog }) });
+
+  it("skips a repository with no changelog", () => {
+    expect(rule(one(undefined), ID).status).toBe("skipped");
+  });
+
+  it("breaks on the newest section that is a break by the version rule and has no mark, with its line", () => {
+    const result = rule(one(log(section("0.5.0"), section("0.4.1"), section("0.4.0"))), ID);
+    expect(result.status).toBe("break");
+    expect(result.breaks).toHaveLength(1);
+    expect(result.breaks[0]?.file).toBe("CHANGELOG.md");
+    expect(result.breaks[0]?.line).toBe(3);
+    expect(result.breaks[0]?.message).toContain("section 0.5.0 is a break by the version rule");
+  });
+
+  it("passes a section with either of the two marks, and a release that is no break", () => {
+    expect(rule(one(log(section("0.5.0", MARK), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.5.0", "- 1234567: The release has breaking changes: `old` is gone.\n"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.4.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("1.2.0"), section("1.1.0"), section("1.0.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("2.0.0"), section("1.0.0"))), ID).status).toBe("break");
+  });
+
+  it("reads only the newest section with no option from, so an old section needs no rewrite", () => {
+    const old = log(section("0.5.0", MARK), section("0.4.0"), section("0.3.0"), section("0.2.0"));
+    expect(rule(one(old), ID).breaks).toEqual([]);
+    const result = rule(one(old, { from: "0.3.0", reason: "the gate starts at 0.3.0" }), ID);
+    expect(result.breaks.map((b) => b.message.match(/section (\S+)/)?.[1])).toEqual(["0.4.0", "0.3.0"]);
+  });
+
+  it("gives a skip for an option from that is not a version, and ignores a pre-release", () => {
+    expect(rule(one(log(section("0.5.0")), { from: "next", reason: "a test" }), ID).status).toBe("skipped");
+    expect(rule(one(log(section("0.5.0-rc.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+  });
+
+  it("with fixedGroup, passes a section with only dependency lines or PATCH changes", () => {
+    const deps = log(section("0.5.0", "### Patch Changes\n\n- Updated dependencies [abc1234]\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(deps), ID).status).toBe("break");
+    expect(rule(one(deps, { fixedGroup: true, reason: "one fixed group" }), ID).breaks).toEqual([]);
+    const minor = log(section("0.5.0", "### Minor Changes\n\n- 1234567: A new export.\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(minor, { fixedGroup: true, reason: "one fixed group" }), ID).status).toBe("break");
+  });
+
+  it("warns before its day failsFrom, and reads the changelog of each public package of a workspace", () => {
+    const root = workspace({}, {
+      "packages/a/package.json": { name: "@x/a", version: "0.2.0" },
+      "packages/a/CHANGELOG.md": log(section("0.2.0"), section("0.1.0")),
+      "packages/b/package.json": { name: "@x/b", version: "0.9.0", private: true },
+      "packages/b/CHANGELOG.md": log(section("0.9.0"), section("0.8.0")),
+    });
+    expect(rule(root, ID).breaks.map((b) => b.file)).toEqual(["packages/a/CHANGELOG.md"]);
+    expect(rule(root, ID, { today: "2026-12-21" }).status).toBe("warn");
   });
 });
 

@@ -1,8 +1,9 @@
 // The configuration, the output and the bin on fixture repositories.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
+import { builtOutputGlobs } from "./built-output.ts";
 import { parseConfig, RULES, runChecks, runCli, summaryMarkdown, type CliIo } from "./index.ts";
 
 const repos = gitFixtures("conventions-run-");
@@ -13,6 +14,25 @@ function fixture(files: Record<string, unknown>): string {
   const root = repos.folder();
   repos.write(root, files);
   return root;
+}
+
+/** The first commit of the shared repository of `builtChange`. */
+let builtBase = "";
+/**
+ * A repository with `dist/old.js` in its first commit, and a change that adds `dist/x.js` and `new.mjs`. The rule reads the
+ * configuration from the work tree, so the cases share the two commits, and each case writes its own `files`.
+ */
+function builtChange(files: Record<string, unknown>): { root: string; base: string } {
+  const root = repos.shared("built change", () => {
+    const built = fixture({ "package.json": { name: "root", private: true }, "tsconfig.json": {}, "dist/old.js": "export {};\n" });
+    repos.commitAll(built, "base");
+    builtBase = repos.commitOf(built);
+    repos.write(built, { "dist/x.js": "export const built = 1;\n", "new.mjs": "export const script = 1;\n" });
+    repos.commitAll(built, "change");
+    return built;
+  });
+  repos.write(root, files);
+  return { root, base: builtBase };
 }
 
 /** A workspace with one package that breaks the rule tsconfig-test. */
@@ -95,7 +115,7 @@ describe("the configuration", () => {
     const base = repos.commitOf(root);
     // Each file has its own text, so git does not pair two files of the same text as a rename
     writeFileSync(join(root, "scripts/new.mjs"), "export const added = 1;\n");
-    repos.git(root, "mv", "scripts/moved.mjs", "scripts/renamed.mjs");
+    renameSync(join(root, "scripts/moved.mjs"), join(root, "scripts/renamed.mjs"));
     repos.git(root, "add", ".");
     repos.git(root, "commit", "-q", "-m", "change");
     const rule = runChecks({ root, only: ["typed-scripts"], base }).rules[0];
@@ -108,16 +128,47 @@ describe("the configuration", () => {
 
   it("ignores build output in `generated`, also a file that the change adds", () => {
     const conventions = { rules: { "typed-scripts": { generated: ["dist/**"], reason: "tsc -b writes dist/ from src/" } } };
-    const root = fixture({ "package.json": { name: "root", private: true, conventions }, "dist/old.js": "export {};\n" });
-    repos.commitAll(root, "base");
-    const base = repos.commitOf(root);
-    writeFileSync(join(root, "dist/new.js"), "export const added = 1;\n");
-    writeFileSync(join(root, "new.mjs"), "export const script = 1;\n");
-    repos.git(root, "add", ".");
-    repos.git(root, "commit", "-q", "-m", "change");
+    const { root, base } = builtChange({ "package.json": { name: "root", private: true, conventions } });
     const rule = runChecks({ root, only: ["typed-scripts"], base }).rules[0];
     expect(rule?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
     expect(rule).toMatchObject({ status: "break", ignored: 2 });
+  });
+
+  describe("build output that a tsconfig declares", () => {
+    /** A repository with a committed `dist/`, and a change that adds `dist/x.js` and `new.mjs`. */
+    function withChange(files: Record<string, unknown>): ReturnType<typeof runChecks>["rules"][number] | undefined {
+      const { root, base } = builtChange(files);
+      return runChecks({ root, only: ["typed-scripts"], base }).rules[0];
+    }
+    const ignoreDist = { rules: { "typed-scripts": { ignore: ["dist/**"], reason: "dist is in git" } } };
+
+    it("does not report a new file of the outDir, with `ignore` or with no line", () => {
+      const tsconfig = { compilerOptions: { outDir: "dist" } };
+      const ignored = withChange({ "package.json": { name: "root", private: true, conventions: ignoreDist }, "tsconfig.json": tsconfig });
+      expect(ignored?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
+      const bare = withChange({ "package.json": { name: "root", private: true }, "tsconfig.json": tsconfig });
+      expect(bare?.breaks.map((item) => item.file)).toEqual(["new.mjs"]);
+    });
+
+    it("finds the outDir of a package, of a build config and of a config that it extends", () => {
+      const root = fixture({
+        "package.json": { name: "root", private: true },
+        "base.json": { compilerOptions: { outDir: "./out" } },
+        "packages/a/tsconfig.build.json": { extends: "../../base.json" },
+        "packages/b/tsconfig.json": { compilerOptions: { outDir: "${configDir}/lib" } },
+        "packages/c/tsconfig.json": { compilerOptions: { outDir: "dist", noEmit: true } },
+        "packages/d/tsconfig.json": { compilerOptions: { outDir: "../../.." } },
+      });
+      const globs = builtOutputGlobs({ root, gitFiles: () => ["base.json", "packages/a/tsconfig.build.json", "packages/b/tsconfig.json", "packages/c/tsconfig.json", "packages/d/tsconfig.json"] });
+      expect(globs).toEqual(["out/**", "packages/b/lib/**"]);
+    });
+
+    it("names `generated` when the repository declares no build to the folder", () => {
+      const rule = withChange({ "package.json": { name: "root", private: true, conventions: ignoreDist } });
+      expect(rule?.breaks.map((item) => item.file)).toEqual(["dist/x.js", "new.mjs"]);
+      expect(rule?.breaks[0]?.message).toMatch(/put its glob in `generated`, not in `ignore`\.$/);
+      expect(rule?.breaks[1]?.message).not.toMatch(/generated/);
+    });
   });
 
   it("reports an entry of `generated` that matches no break, and `generated` without a reason", () => {
@@ -190,8 +241,8 @@ describe("the bin", () => {
   });
 
   it("shows no read in the text, the summary and an annotation in CI, and nothing more in a local run", () => {
-    const root = fixture({ "package.json": { name: "one" }, "notes.md": "clean\n" });
-    repos.stageAll(root);
+    // Any repository with clean files serves this case, so it takes the shared one
+    const { root } = builtChange({ "package.json": { name: "one" } });
     const reason = "CI gives no CONVENTIONS_PRIVATE_PATTERNS, so the rule did not look for private names. It looked only for home folders and the patterns of its options.";
     const summary = join(root, "..", `summary-${String(fixtures++)}.md`);
     const { code, stdout } = cli(root, ["check", "--rule", "no-local-paths"], { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summary });

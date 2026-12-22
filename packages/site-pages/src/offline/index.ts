@@ -16,6 +16,7 @@ export {
   contentHashes,
   FALLBACK_HEADER,
   FINAL_STATUSES,
+  FORGET_GRACE_MS,
   GONE_STATUSES,
   MANIFEST_FILE,
   MAX_FILE_BYTES,
@@ -38,4 +39,4 @@ export {
   type WebManifest,
   type WebManifestOptions,
 } from "./shell.ts";
-export { OFFLINE_ATTRIBUTE, OFFLINE_EVENT, OFFLINE_STATES, type OfflineState } from "../chrome.ts";
+export { OFFLINE_ATTRIBUTE, OFFLINE_EVENT, OFFLINE_FORGET_EVENT, OFFLINE_STATES, type OfflineForgetAction, type OfflineForgetRecord, type OfflineState } from "../chrome.ts";
