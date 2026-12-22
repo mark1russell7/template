@@ -19,6 +19,7 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | `pass-stamp` | Keeps a pass of a timed gate, keyed by the stamp of its inputs. The mode `check` hashes each tree entry that the patterns of `paths` keep, with the meaning of `on.pull_request.paths` (the module `changes/patterns.jq`). A `pull_request` run hashes the merge commit and its base. The stamp also holds the lines of `extra`. A cache entry of a passed run with the same stamp gives `hit=true` and its `run`. Then the job `changes` gives `match=false` and the output `pass`, and the gate does not run. The summary job keeps a pass with the mode `save`, after `gate-summary`. Each fault gives no stamp, so a fault skips no gate. Give each input of the timed code: the code, the lock file, the workflow and the limits. |
 | `gate-summary` | The step of a summary job `<Name> OK`. It passes when each job passed, or when `changes` found no file of the gate and the gate jobs were skipped. When the job `changes` gives the output `pass` (from `pass-stamp`), the verdict names that run as the cause of the skip. A skip of a job of `last-result` reads the last result of its check on the commit. |
 | `gate-record` | Keeps the records of a speed gate (`gate-run/1` of `@mark1russell7/rigor-bench`). The mode `start` sets `GATE_RECORD_DIR` to an empty folder. The mode `upload` puts the records of the folder into an artifact whose name starts with `gate-run`, also when the gate blocks (`CI.md`, "The records of a gate run"). A job with no record uploads nothing and gives a notice. |
+| `upload-retry` | Uploads an artifact with `actions/upload-artifact`, in 3 tries. The first two failures do not fail the job: the step waits (`wait-seconds`, 15, then 3 times as long), warns and tries again. The third failure fails the step. The output `tries` is 1, 2 or 3. `overwrite` is `false` by default, so two jobs with one artifact name do not delete the records of each other. |
 | `site-config` | Reads `.github/site.json`, the one home of the values of the site, and gives them as JSON (`CI.md`, "The site config"). A repository with no file gets the inputs of the workflow. A file and a site input together fail. |
 | `pages-build` | Builds the site from the JSON of `site-config`: the install, the build, the pages of `site-pages`, the site bar, the scroll cue, the site check and the upload. `reusable-pages.yml` and `reusable-pages-check.yml` use it. |
 | `site-check` | Checks a built site in a browser at each width and scheme, and uploads the screenshots. `reusable-pages.yml` uses it. A site with its own Pages workflow uses it before the upload of the Pages artifact. |
@@ -103,6 +104,19 @@ A self-hosted Linux runner can have a user with no passwordless sudo. The step s
 - When a package is missing, `best-effort` starts each browser. When each one starts, the output `packages` is `missing`.
 - A read that fails gives no list, and the step handles it as a missing package.
 - The cache of these runs has a key of its own, because it holds no `.deb` files.
+
+A long timed job uses `upload-retry` for its records. A network fault of the artifact service then does not lose the measured work:
+
+```yaml
+      - name: The records of the run
+        if: ${{ !cancelled() }}
+        uses: mark1russell7/template/.github/actions/upload-retry@<commit> # main
+        with:
+          name: lab-${{ matrix.plan }}-${{ matrix.run }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lab-records
+          # Only this job uses the name, so a try can replace what an earlier try left behind.
+          overwrite: true
+```
 
 ## Add the pages to a site
 
