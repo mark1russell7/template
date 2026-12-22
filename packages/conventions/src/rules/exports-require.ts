@@ -2,6 +2,7 @@
  * The rule `exports-require`: each entry of the published `exports` that resolves for `import` also resolves for
  * `require`. A conditional entry with `import` has a `default` (or a `require`).
  */
+import { escapeRegExp } from "@mark1russell7/text";
 import { keyLine, lineOf, rootAndCodePackages, type Break, type Manifest, type PackageInfo, type Rule } from "../rule.ts";
 
 /** The conditions of an ES module import in Node. Node also adds `default`. */
@@ -103,7 +104,7 @@ export function withDefault(pkg: PackageInfo, objectPath: readonly ExportKey[], 
   (object as Record<string, unknown>)["default"] = target;
   const wanted = JSON.stringify(expected);
   const eol = pkg.text.includes("\r\n") ? "\r\n" : "\n";
-  const member = new RegExp(`"import"\\s*:\\s*${JSON.stringify(target).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g");
+  const member = new RegExp(`"import"\\s*:\\s*${escapeRegExp(JSON.stringify(target))}`, "g");
   for (const match of pkg.text.matchAll(member)) {
     const start = match.index ?? 0;
     const end = objectEnd(pkg.text, start + match[0].length);

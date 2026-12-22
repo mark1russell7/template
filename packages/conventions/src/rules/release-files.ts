@@ -2,12 +2,10 @@
  * The rule `release-files`: a pull request changes a file of the release flow only with a reason
  * that everyone can see.
  */
+import { escapeRegExp } from "@mark1russell7/text";
 import { rangeOf } from "../change.ts";
 import { pullRequestOfRun } from "../pull-request.ts";
 import { matchesAny, type Break, type Rule } from "../rule.ts";
-
-/** This function escapes the special characters of a regular expression. */
-const escape = (text: string): string => text.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&");
 
 export const releaseFiles: Rule = {
   id: "release-files",
@@ -41,7 +39,7 @@ export const releaseFiles: Rule = {
       .filter((file) => file !== "" && matchesAny(file, globs));
     if (changed.length === 0) return [];
     const trailer = typeof options["trailer"] === "string" ? options["trailer"] : "Release-Edit";
-    const line = new RegExp(`^${escape(trailer)}:[ \\t]*\\S`, "im");
+    const line = new RegExp(`^${escapeRegExp(trailer)}:[ \\t]*\\S`, "im");
     // The pull request of the run: the event file, or the file of CONVENTIONS_PULL_REQUEST on a dispatched run
     const pullRequest = pullRequestOfRun(context.env) ?? {};
     if (line.test(pullRequest.body ?? "")) return [];

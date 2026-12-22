@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { execSync } from "node:child_process";
 import * as p from "@clack/prompts";
+import { escapeAttribute } from "@mark1russell7/text";
 import { cliManifest, presetDir, repoRoot, type Manifest } from "../../paths.ts";
 
 /**
@@ -320,12 +321,10 @@ export interface SiteText {
   readonly npm?: string | undefined;
 }
 
-const escapeHtml = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-
 /** This function gives the words of the files of the preset `site`. A command must work today, so a repository with no package name gets `git clone`. */
 function siteWords(scope: string, { description, npm }: SiteText): Record<string, string> {
   return {
-    description: escapeHtml(description ?? `The project ${scope}.`),
+    description: escapeAttribute(description ?? `The project ${scope}.`),
     installTitle: npm ? "Install" : "Get the code",
     install: npm ? `pnpm add ${npm}` : `git clone https://github.com/mark1russell7/${scope}.git`,
     note: npm ? "This package has no release on npm yet. " : "",

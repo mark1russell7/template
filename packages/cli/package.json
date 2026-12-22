@@ -47,7 +47,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@clack/prompts": "^1.8.1"
+    "@clack/prompts": "^1.8.1",
+    "@mark1russell7/text": "^0.0.40"
   },
   "devDependencies": {
     "@grafana/faro-web-sdk": "^2.13.0",

@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
+import { escapeRegExp } from "@mark1russell7/text";
 
 /** A rule of dependency-cruiser (the `forbidden` list). The package does not depend on the types of dependency-cruiser. */
 export interface Rule {
@@ -96,8 +97,6 @@ export interface BoundaryOptions {
   options?: Record<string, unknown>;
 }
 
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** The default build folders of a package. */
 const BUILD_FOLDERS = ["dist", "build"];
 
@@ -132,7 +131,7 @@ export function testFolders(packages: Pick<WorkspacePackage, "dir">[] = []): str
     // A package folder at the root has no "/" before its name, so the pattern does not match it.
     if (cut > 0 && TEST_FOLDER_NAMES.includes(dir.slice(cut + 1))) parents.add(dir.slice(0, cut));
   }
-  const skips = [...parents].sort().map((parent) => `(?<!^${escape(parent)})`).join("");
+  const skips = [...parents].sort().map((parent) => `(?<!^${escapeRegExp(parent)})`).join("");
   return `${skips}/(${TEST_FOLDER_NAMES.join("|")})/`;
 }
 
@@ -252,12 +251,12 @@ function exportTargets(value: unknown, out: string[] = []): string[] {
 export function entryPattern(dir: string, target: string): string {
   const path = posix.normalize(posix.join(dir, target.replace(/^\.\//, "")));
   const stem = path.replace(/\.d\.[cm]?ts$|\.[cm]?[jt]sx?$/, "");
-  const source = stem.split("*").map(escape).join(".*");
+  const source = stem.split("*").map(escapeRegExp).join(".*");
   // A flat list, because dependency-cruiser refuses a RegExp with nested quantifiers (safe-regex).
   return `^${source}(${EXTENSIONS})?$`;
 }
 
-const EXTENSIONS = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".d.ts", ".d.mts", ".d.cts"].map(escape).join("|");
+const EXTENSIONS = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".d.ts", ".d.mts", ".d.cts"].map(escapeRegExp).join("|");
 
 /** The entries of a package.json: the files that other packages can import. */
 export function packageEntries(dir: string, manifest: Record<string, unknown>): string[] {
@@ -332,10 +331,10 @@ export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" 
 /** The rules of the boundaries for a list of packages. `boundaries()` reads the list from the workspace. */
 export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = {}): Rule[] {
   const why = (text: string): string => (opts.reference ? `${opts.reference} ${text}` : text);
-  const anyPackage = packages.map((p) => `^${escape(p.dir)}/`);
+  const anyPackage = packages.map((p) => `^${escapeRegExp(p.dir)}/`);
   const rules: Rule[] = [];
   for (const pkg of packages) {
-    const own = `^${escape(pkg.dir)}/`;
+    const own = `^${escapeRegExp(pkg.dir)}/`;
     const others = anyPackage.filter((path) => path !== own);
     if (others.length > 0) {
       rules.push({
@@ -356,7 +355,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       to: pkg.entries.length > 0 ? { path: own, pathNot: pkg.entries } : { path: own },
     });
   }
-  const names = packages.map((p) => escape(p.name));
+  const names = packages.map((p) => escapeRegExp(p.name));
   if (names.length > 0) {
     rules.push({
       name: "not-a-declared-export",
@@ -370,7 +369,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
   if (scopes.length > 0) {
     const inScope = (name: string): boolean => scopes.some((scope) => name.startsWith(`${scope}/`));
     const declared = [...packages.flatMap((p) => p.dependencies ?? []), ...(opts.dependencies ?? [])];
-    const known = [...new Set([...packages.map((p) => p.name), ...declared].filter(inScope))].sort().map(escape);
+    const known = [...new Set([...packages.map((p) => p.name), ...declared].filter(inScope))].sort().map(escapeRegExp);
     rules.push({
       name: "unknown-workspace-package",
       severity: "error",
@@ -378,11 +377,11 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
         `An import names a package of the scope ${scopes.join(", ")}, but the import does not resolve. The name is not a package of this workspace and not a declared dependency. Correct the name, or add the package.`,
       ),
       from: {},
-      to: { path: `^(${scopes.map(escape).join("|")})/`, ...(known.length > 0 ? { pathNot: `^(${known.join("|")})(/|$)` } : {}), couldNotResolve: true },
+      to: { path: `^(${scopes.map(escapeRegExp).join("|")})/`, ...(known.length > 0 ? { pathNot: `^(${known.join("|")})(/|$)` } : {}), couldNotResolve: true },
     });
   }
   const bundled = opts.bundled ?? packages.filter((p) => p.bundled === true).map((p) => p.name);
-  const run = packages.filter((p) => !bundled.includes(p.name) && p.dir !== "" && p.dir !== ".").map((p) => escape(p.dir));
+  const run = packages.filter((p) => !bundled.includes(p.name) && p.dir !== "" && p.dir !== ".").map((p) => escapeRegExp(p.dir));
   const sources = (opts.sourceFolders ?? SOURCE_FOLDERS).map((folder) => folder.replace(/^\.\//, "").replace(/\/$/, "")).filter((folder) => folder !== "");
   if (run.length > 0 && sources.length > 0) {
     rules.push({
@@ -391,14 +390,14 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       comment: why(
         "A source file imports a package that is only in devDependencies. An install with --prod does not have it, so the import fails at run time. Move the package to dependencies, or import only its types.",
       ),
-      from: { path: `^(${run.join("|")})/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
+      from: { path: `^(${run.join("|")})/(${sources.map(escapeRegExp).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
       // A package in devDependencies and in one more field (a peer, for example) is not only a dev dependency.
       to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only", "npm", "npm-peer", "npm-optional"] },
     });
     // A workspace package resolves to its folder, not into node_modules, so the npm types do not show it. A rule for each package finds it.
     for (const pkg of packages.filter((p) => !bundled.includes(p.name) && p.dir !== "" && p.dir !== ".")) {
       const devOnly = new Set(pkg.devOnly ?? []);
-      const targets = packages.filter((p) => p !== pkg && devOnly.has(p.name)).map((p) => `^${escape(p.dir)}/`);
+      const targets = packages.filter((p) => p !== pkg && devOnly.has(p.name)).map((p) => `^${escapeRegExp(p.dir)}/`);
       if (targets.length === 0) continue;
       rules.push({
         name: `run-time-import-of-a-dev-workspace-package-in-${slug(pkg.name)}`,
@@ -406,7 +405,7 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
         comment: why(
           `A source file of ${pkg.name} imports a workspace package that is only in its devDependencies. An install with --prod does not link it, so the import fails at run time. Move the package to dependencies, or import only its types.`,
         ),
-        from: { path: `^${escape(pkg.dir)}/(${sources.map(escape).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
+        from: { path: `^${escapeRegExp(pkg.dir)}/(${sources.map(escapeRegExp).join("|")})/`, pathNot: [TEST_FILES, testFolders(packages)] },
         to: { path: targets, dependencyTypesNot: ["type-only"] },
       });
     }
@@ -418,8 +417,8 @@ export function boundaryRules(packages: WorkspacePackage[], opts: RuleOptions = 
       name: `import-of-the-app-${slug(app.name)}`,
       severity: "error",
       comment: why(`A package imports the app ${app.name}. An app is a leaf: no other package imports it. Move the shared code to a library package.`),
-      from: { pathNot: `^${escape(app.dir)}/` },
-      to: { path: `^${escape(app.dir)}/` },
+      from: { pathNot: `^${escapeRegExp(app.dir)}/` },
+      to: { path: `^${escapeRegExp(app.dir)}/` },
     });
   }
   const cycles = opts.cycles ?? "warn";
@@ -478,7 +477,7 @@ export function doNotFollowPaths(packages: Pick<WorkspacePackage, "dir">[], buil
   const paths = ["(^|/)node_modules/"];
   const dirs = packages.map((p) => p.dir).filter((dir) => dir !== "" && dir !== ".");
   const folders = buildFolders.map((folder) => folder.replace(/^\.\//, "").replace(/\/$/, "")).filter((folder) => folder !== "");
-  if (dirs.length > 0 && folders.length > 0) paths.push(`^(${dirs.map(escape).join("|")})/(${folders.map(escape).join("|")})/`);
+  if (dirs.length > 0 && folders.length > 0) paths.push(`^(${dirs.map(escapeRegExp).join("|")})/(${folders.map(escapeRegExp).join("|")})/`);
   return paths;
 }
 

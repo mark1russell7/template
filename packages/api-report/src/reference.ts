@@ -4,6 +4,7 @@
  * declarations, so this page has the same text as the report in each build. A model can also give the doc
  * comments.
  */
+import { escapeRegExp } from "@mark1russell7/text";
 import { apiModel, type ApiModel, type ApiName } from "./model.ts";
 import type { FrontmatterValue } from "./page.ts";
 
@@ -58,7 +59,7 @@ function withExportNames(code: string, items: readonly ApiName[]): string {
   for (const item of items) {
     const local = localName(item);
     if (!BUNDLER_NAME.test(local) || item.name.includes(".") || item.kind !== "declaration") continue;
-    const word = new RegExp(`(?<![\\w$])${local.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\w$])`, "g");
+    const word = new RegExp(`(?<![\\w$])${escapeRegExp(local)}(?![\\w$])`, "g");
     text = text.replace(word, () => item.name);
   }
   return text;
