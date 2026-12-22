@@ -79,6 +79,8 @@ MAX_STUDY_LIMIT_DAYS: build/chunks/freshness.d.ts#MAX_STUDY_LIMIT_DAYS
 type MarkdownTable: build/index.d.ts#MarkdownTable
 NPM_REGISTRY: build/index.d.ts#NPM_REGISTRY
 type NoAgeLimit: build/chunks/freshness.d.ts#NoAgeLimit
+type NotFoundMode: build/index.d.ts#NotFoundMode
+type NotFoundResult: build/index.d.ts#NotFoundResult
 type NpmOptions: build/index.d.ts#NpmOptions
 type NpmPublishTimes: build/chunks/freshness.d.ts#NpmPublishTimes
 type NpmVersionTime: build/chunks/freshness.d.ts#NpmVersionTime
@@ -112,6 +114,7 @@ RELEASES_SCRIPT: build/index.d.ts#RELEASES_SCRIPT
 REPLACE_TOKEN_COLORS_SOURCE: build/index.d.ts#REPLACE_TOKEN_COLORS_SOURCE
 type ReadReleasesOptions: build/index.d.ts#ReadReleasesOptions
 type ReadStatusBoardOptions: build/index.d.ts#ReadStatusBoardOptions
+type RedirectAddresses: build/index.d.ts#RedirectAddresses
 type Release: build/chunks/freshness.d.ts#Release
 type ReleaseChange: build/chunks/freshness.d.ts#ReleaseChange
 ReleaseDataError: build/index.d.ts#ReleaseDataError
@@ -124,6 +127,7 @@ type ReleaseSources: build/index.d.ts#ReleaseSources
 type ReleaseSummary: build/index.d.ts#ReleaseSummary
 RoadmapParseError: build/index.d.ts#RoadmapParseError
 type RouteKind: build/index.d.ts#RouteKind
+type RouteRedirect: build/index.d.ts#RouteRedirect
 type RouteUrlOptions: build/index.d.ts#RouteUrlOptions
 SITE_ICON_HREF: build/index.d.ts#SITE_ICON_HREF
 SITE_ICON_SVG: build/index.d.ts#SITE_ICON_SVG
@@ -185,6 +189,7 @@ fileUrl: build/index.d.ts#fileUrl
 firstSentence: build/index.d.ts#firstSentence
 fitTitleFunction: build/index.d.ts#fitTitleFunction
 fitTitleScript: build/index.d.ts#fitTitleScript
+folderRedirects: build/index.d.ts#folderRedirects
 fontFaces: build/index.d.ts#fontFaces
 fontPreloadPlugin: build/index.d.ts#fontPreloadPlugin
 gitTagDates: build/index.d.ts#gitTagDates
@@ -195,6 +200,7 @@ githubReleases: build/index.d.ts#githubReleases
 globFiles: build/index.d.ts#globFiles
 greenRunOf: build/index.d.ts#greenRunOf
 hasIconLink: build/index.d.ts#hasIconLink
+hasNoindex: build/index.d.ts#hasNoindex
 headCommit: build/index.d.ts#headCommit
 headTags: build/index.d.ts#headTags
 headingAnchor: build/index.d.ts#headingAnchor
@@ -217,6 +223,7 @@ mergeReleases: build/index.d.ts#mergeReleases
 minorsBehind: build/chunks/freshness.d.ts#minorsBehind
 normalizeBase: build/index.d.ts#normalizeBase
 notFoundHtml: build/index.d.ts#notFoundHtml
+notFoundProblems: build/index.d.ts#notFoundProblems
 npmPublishTimes: build/index.d.ts#npmPublishTimes
 ogFontFaces: build/index.d.ts#ogFontFaces
 ogImageFile: build/index.d.ts#ogImageFile
@@ -240,6 +247,7 @@ readChangelogs: build/index.d.ts#readChangelogs
 readKpi: build/chunks/freshness.d.ts#readKpi
 readReleases: build/index.d.ts#readReleases
 readStatusBoard: build/index.d.ts#readStatusBoard
+redirectHtml: build/index.d.ts#redirectHtml
 releaseBodyEntries: build/index.d.ts#releaseBodyEntries
 releaseLagOf: build/index.d.ts#releaseLagOf
 releaseReading: build/index.d.ts#releaseReading
@@ -475,6 +483,7 @@ type SiteLinks: build/react/index.d.ts#SiteLinks
 Tab: build/react/index.d.ts#Tab
 type TabProps: build/react/index.d.ts#TabProps
 TableOfContents: build/react/index.d.ts#TableOfContents
+type TableOfContentsForm: build/react/index.d.ts#TableOfContentsForm
 type TableOfContentsProps: build/react/index.d.ts#TableOfContentsProps
 Tabs: build/react/index.d.ts#Tabs
 type TabsProps: build/react/index.d.ts#TabsProps
@@ -483,10 +492,11 @@ ThemeProvider: build/react/index.d.ts#ThemeProvider
 type ThemeProviderProps: build/react/index.d.ts#ThemeProviderProps
 ThemeToggle: build/react/index.d.ts#ThemeToggle
 type ThemeValue: build/react/index.d.ts#ThemeValue
-type TocEntry: build/react/index.d.ts#TocEntry
+type TocEntry: build/chunks/toc.d.ts#TocEntry
 createBrowserPreferenceStore: build/react/index.d.ts#createBrowserPreferenceStore
 createContentRegistry: build/react/index.d.ts#createContentRegistry
 createMemoryPreferenceStore: build/react/index.d.ts#createMemoryPreferenceStore
+fallbackTitle: build/react/index.d.ts#fallbackTitle
 folderLabel: build/react/index.d.ts#folderLabel
 parseContentKey: build/react/index.d.ts#parseContentKey
 parsePageMeta: build/react/index.d.ts#parsePageMeta
@@ -501,6 +511,46 @@ useSiteLinks: build/react/index.d.ts#useSiteLinks
 useStoredFlag: build/react/index.d.ts#useStoredFlag
 useTheme: build/react/index.d.ts#useTheme
 useThemeColors: build/react/index.d.ts#useThemeColors
+
+## ./mdx (build/mdx/index.d.ts): names
+
+CODE_LANGUAGES: build/mdx/index.d.ts#CODE_LANGUAGES
+CODE_THEMES: build/mdx/index.d.ts#CODE_THEMES
+FRONTMATTER_QUERY: build/mdx/index.d.ts#FRONTMATTER_QUERY
+type MdxCompilerPlugin: build/mdx/index.d.ts#MdxCompilerPlugin
+type MdxFrontmatterPlugin: build/mdx/index.d.ts#MdxFrontmatterPlugin
+type MdxPagePlugin: build/mdx/index.d.ts#MdxPagePlugin
+type MdxProcessor: build/mdx/index.d.ts#MdxProcessor
+type ModuleCode: build/mdx/index.d.ts#ModuleCode
+type PageText: build/mdx/index.d.ts#PageText
+SEARCH_INDEX_ID: build/mdx/index.d.ts#SEARCH_INDEX_ID
+type SearchEntry: build/mdx/index.d.ts#SearchEntry
+type SearchHeading: build/mdx/index.d.ts#SearchHeading
+type SearchIndex: build/mdx/index.d.ts#SearchIndex
+type SearchIndexPlugin: build/mdx/index.d.ts#SearchIndexPlugin
+type SearchLimits: build/mdx/index.d.ts#SearchLimits
+type SearchPage: build/mdx/index.d.ts#SearchPage
+type TocEntry: build/chunks/toc.d.ts#TocEntry
+type TreeNode: build/chunks/toc.d.ts#TreeNode
+type WatchContext: build/mdx/index.d.ts#WatchContext
+collectToc: build/chunks/toc.d.ts#collectToc
+expressionText: build/chunks/toc.d.ts#expressionText
+extractFrontmatter: build/mdx/index.d.ts#extractFrontmatter
+isFrontmatterRequest: build/mdx/index.d.ts#isFrontmatterRequest
+isRawRequest: build/mdx/index.d.ts#isRawRequest
+mdxFrontmatterPlugin: build/mdx/index.d.ts#mdxFrontmatterPlugin
+mdxPagePlugin: build/mdx/index.d.ts#mdxPagePlugin
+nodeText: build/chunks/toc.d.ts#nodeText
+pageText: build/mdx/index.d.ts#pageText
+parseFenceMeta: build/mdx/index.d.ts#parseFenceMeta
+readPageTrees: build/mdx/index.d.ts#readPageTrees
+rehypeExportToc: build/chunks/toc.d.ts#rehypeExportToc
+remarkMermaid: build/mdx/index.d.ts#remarkMermaid
+replaceMermaidFences: build/mdx/index.d.ts#replaceMermaidFences
+searchEntry: build/mdx/index.d.ts#searchEntry
+searchIndexPlugin: build/mdx/index.d.ts#searchIndexPlugin
+searchText: build/mdx/index.d.ts#searchText
+tocExportNode: build/chunks/toc.d.ts#tocExportNode
 
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
@@ -970,6 +1020,46 @@ declare function readKpi(text: string, now?: number): KpiFile;
 
 ### build/chunks/freshness.d.ts#writeKpi
 declare function writeKpi(out: string, input: KpiInput, now?: number): string;
+
+### build/chunks/toc.d.ts#TocEntry
+interface TocEntry {
+  readonly id: string;
+  readonly depth: 2 | 3;
+  readonly text: string;
+}
+
+### build/chunks/toc.d.ts#TreeNode
+interface TreeNode {
+  type: string;
+  tagName?: string | undefined;
+  name?: string | null | undefined;
+  value?: unknown;
+  lang?: string | null | undefined;
+  meta?: string | null | undefined;
+  properties?: Record<string, unknown> | undefined;
+  attributes?: {
+    type: string;
+    name?: string | undefined;
+    value?: unknown;
+  }[] | undefined;
+  children?: TreeNode[] | undefined;
+  data?: unknown;
+}
+
+### build/chunks/toc.d.ts#collectToc
+declare function collectToc(tree: TreeNode): TocEntry[];
+
+### build/chunks/toc.d.ts#expressionText
+declare function expressionText(node: TreeNode): string;
+
+### build/chunks/toc.d.ts#nodeText
+declare function nodeText(node: TreeNode): string;
+
+### build/chunks/toc.d.ts#rehypeExportToc
+declare function rehypeExportToc(): (tree: TreeNode) => void;
+
+### build/chunks/toc.d.ts#tocExportNode
+declare function tocExportNode(name: string, entries: readonly TocEntry[]): TreeNode;
 
 ### build/config/site-config.d.ts#SITE_CONFIG_KEYS
 export declare const SITE_CONFIG_KEYS: { readonly [K in SiteConfigKey]: SiteConfigKeySpec<SiteConfig[K]>; };
@@ -1518,6 +1608,15 @@ interface MarkdownTable {
 ### build/index.d.ts#NPM_REGISTRY
 export declare const NPM_REGISTRY = "https://registry.npmjs.org";
 
+### build/index.d.ts#NotFoundMode
+type NotFoundMode = "fail" | "report" | "off";
+
+### build/index.d.ts#NotFoundResult
+interface NotFoundResult {
+  mode: "fail" | "report";
+  problems: string[];
+}
+
 ### build/index.d.ts#NpmOptions
 interface NpmOptions {
   packages: readonly string[];
@@ -1744,6 +1843,12 @@ interface ReadStatusBoardOptions {
   generatedAt?: string | undefined;
 }
 
+### build/index.d.ts#RedirectAddresses
+interface RedirectAddresses {
+  readonly href: string;
+  readonly canonical: string;
+}
+
 ### build/index.d.ts#ReleaseDataError
 export declare class ReleaseDataError extends Error {}
 
@@ -1804,6 +1909,12 @@ export declare class RoadmapParseError extends Error {}
 
 ### build/index.d.ts#RouteKind
 type RouteKind = "home" | "article" | "page";
+
+### build/index.d.ts#RouteRedirect
+interface RouteRedirect {
+  readonly path: string;
+  readonly target: Pick<StaticRoute, "path" | "title" | "heading">;
+}
 
 ### build/index.d.ts#RouteUrlOptions
 interface RouteUrlOptions {
@@ -1911,7 +2022,9 @@ interface StaticSiteOptions {
   readonly prerenderFallback?: PrerenderMode | undefined;
   readonly prerender?: StaticPrerenderOptions | undefined;
   readonly trailingSlash?: boolean | undefined;
+  readonly notFoundTitle?: string | undefined;
   notFound?(template: string): string;
+  readonly redirects?: boolean | ((result: StaticSiteResult) => readonly RouteRedirect[] | Promise<readonly RouteRedirect[]>) | undefined;
   readonly page?: PageHtmlOptions | undefined;
   readonly sitemap?: (SitemapOptions & {
     entries?(result: StaticSiteResult): readonly (string | SitemapEntry)[] | Promise<readonly (string | SitemapEntry)[]>;
@@ -2117,6 +2230,9 @@ export declare function fitTitleFunction(fit: TitleFit): string;
 ### build/index.d.ts#fitTitleScript
 export declare function fitTitleScript(fit: TitleFit): string;
 
+### build/index.d.ts#folderRedirects
+export declare function folderRedirects(routes: readonly StaticRoute[]): RouteRedirect[];
+
 ### build/index.d.ts#fontFaces
 export declare function fontFaces(family: string, sources: readonly string[]): string;
 
@@ -2166,6 +2282,9 @@ export declare function greenRunOf(runs: readonly WorkflowRunEnd[]): {
 
 ### build/index.d.ts#hasIconLink
 export declare function hasIconLink(html: string): boolean;
+
+### build/index.d.ts#hasNoindex
+export declare function hasNoindex(html: string): boolean;
 
 ### build/index.d.ts#headCommit
 export declare function headCommit(repoDir: string): string | null;
@@ -2220,6 +2339,9 @@ export declare function normalizeBase(value: string | undefined): string;
 
 ### build/index.d.ts#notFoundHtml
 export declare function notFoundHtml(template: string, title: string): string;
+
+### build/index.d.ts#notFoundProblems
+export declare function notFoundProblems(html: string, home: string | undefined): string[];
 
 ### build/index.d.ts#npmPublishTimes
 export declare function npmPublishTimes(options: NpmOptions): Promise<NpmPublishTimes>;
@@ -2283,6 +2405,9 @@ export declare function readReleases(options: ReadReleasesOptions): Promise<Rele
 
 ### build/index.d.ts#readStatusBoard
 export declare function readStatusBoard(options: ReadStatusBoardOptions): Promise<StatusBoardData>;
+
+### build/index.d.ts#redirectHtml
+export declare function redirectHtml(target: RouteRedirect["target"], addresses: RedirectAddresses): string;
 
 ### build/index.d.ts#releaseBodyEntries
 export declare function releaseBodyEntries(body: string): ChangelogEntry[];
@@ -2400,6 +2525,157 @@ export declare function versionOfTag(tag: string): TagVersion | null;
 
 ### build/index.d.ts#woff2Source
 export declare function woff2Source(bytes: Uint8Array): string;
+
+### build/mdx/index.d.ts#CODE_LANGUAGES
+export declare const CODE_LANGUAGES: readonly ["javascript", "typescript", "jsx", "tsx", "json", "bash", "shellscript", "html", "css", "yaml", "diff"];
+
+### build/mdx/index.d.ts#CODE_THEMES
+export declare const CODE_THEMES: {
+  readonly light: "github-light-default";
+  readonly dark: "github-dark-default";
+};
+
+### build/mdx/index.d.ts#FRONTMATTER_QUERY
+export declare const FRONTMATTER_QUERY = "frontmatter";
+
+### build/mdx/index.d.ts#MdxCompilerPlugin
+interface MdxCompilerPlugin {
+  config?: ((config: never, env: never) => unknown) | undefined;
+  transform(code: string, id: string): Promise<{
+    readonly code: string;
+    readonly map?: unknown;
+  } | null | undefined>;
+}
+
+### build/mdx/index.d.ts#MdxFrontmatterPlugin
+interface MdxFrontmatterPlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### build/mdx/index.d.ts#MdxPagePlugin
+interface MdxPagePlugin {
+  readonly name: string;
+  readonly enforce: "pre";
+  config(config: unknown, env: unknown): void;
+  transform(code: string, id: string): Promise<{
+    code: string;
+    map?: string;
+  } | undefined>;
+}
+
+### build/mdx/index.d.ts#MdxProcessor
+interface MdxProcessor {
+  process(file: {
+    value: string;
+    path: string;
+  }): PromiseLike<unknown>;
+}
+
+### build/mdx/index.d.ts#ModuleCode
+interface ModuleCode {
+  readonly code: string;
+  readonly map: null;
+}
+
+### build/mdx/index.d.ts#PageText
+interface PageText {
+  readonly prose: string;
+  readonly code: string;
+}
+
+### build/mdx/index.d.ts#SEARCH_INDEX_ID
+export declare const SEARCH_INDEX_ID = "virtual:search-index";
+
+### build/mdx/index.d.ts#SearchEntry
+interface SearchEntry extends SearchPage {
+  readonly headings: readonly SearchHeading[];
+  readonly text: string;
+}
+
+### build/mdx/index.d.ts#SearchHeading
+interface SearchHeading {
+  readonly text: string;
+  readonly id: string;
+}
+
+### build/mdx/index.d.ts#SearchIndex
+interface SearchIndex {
+  readonly entries: readonly SearchEntry[];
+  readonly files: readonly string[];
+}
+
+### build/mdx/index.d.ts#SearchIndexPlugin
+interface SearchIndexPlugin {
+  readonly name: string;
+  configResolved(config: {
+    readonly root: string;
+  }): void;
+  resolveId(id: string): string | null;
+  load(this: WatchContext, id: string): Promise<ModuleCode | null>;
+}
+
+### build/mdx/index.d.ts#SearchLimits
+interface SearchLimits {
+  readonly prose?: number | undefined;
+  readonly code?: number | undefined;
+}
+
+### build/mdx/index.d.ts#SearchPage
+interface SearchPage {
+  readonly path: string;
+  readonly section: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+### build/mdx/index.d.ts#WatchContext
+interface WatchContext {
+  addWatchFile(file: string): void;
+}
+
+### build/mdx/index.d.ts#extractFrontmatter
+export declare function extractFrontmatter(source: string): Record<string, unknown>;
+
+### build/mdx/index.d.ts#isFrontmatterRequest
+export declare function isFrontmatterRequest(id: string): boolean;
+
+### build/mdx/index.d.ts#isRawRequest
+export declare function isRawRequest(id: string): boolean;
+
+### build/mdx/index.d.ts#mdxFrontmatterPlugin
+export declare function mdxFrontmatterPlugin(): MdxFrontmatterPlugin;
+
+### build/mdx/index.d.ts#mdxPagePlugin
+export declare function mdxPagePlugin(compiler: MdxCompilerPlugin): MdxPagePlugin;
+
+### build/mdx/index.d.ts#pageText
+export declare function pageText(tree: TreeNode): PageText;
+
+### build/mdx/index.d.ts#parseFenceMeta
+export declare function parseFenceMeta(meta: string | null | undefined): Record<string, string>;
+
+### build/mdx/index.d.ts#readPageTrees
+export declare function readPageTrees<T>(createProcessor: (lastRehypePlugin: () => (tree: TreeNode) => void) => MdxProcessor, sources: readonly {
+  readonly source: string;
+  readonly path: string;
+}[], read: (tree: TreeNode, index: number) => T): Promise<T[]>;
+
+### build/mdx/index.d.ts#remarkMermaid
+export declare function remarkMermaid(): (tree: TreeNode) => void;
+
+### build/mdx/index.d.ts#replaceMermaidFences
+export declare function replaceMermaidFences(tree: TreeNode): void;
+
+### build/mdx/index.d.ts#searchEntry
+export declare function searchEntry(page: SearchPage, tree: TreeNode, limits?: SearchLimits): SearchEntry;
+
+### build/mdx/index.d.ts#searchIndexPlugin
+export declare function searchIndexPlugin(build: (root: string) => Promise<SearchIndex>): SearchIndexPlugin;
+
+### build/mdx/index.d.ts#searchText
+export declare function searchText({ prose, code }: PageText, limits?: SearchLimits): string;
 
 ### build/offline/index.d.ts#CONTENT_HASH_HEADER
 export declare const CONTENT_HASH_HEADER = "x-site-offline-hash";
@@ -2758,11 +3034,15 @@ interface TabProps {
 }
 
 ### build/react/index.d.ts#TableOfContents
-export declare function TableOfContents({ entries, className }: TableOfContentsProps): ReactElement;
+export declare function TableOfContents({ entries, form, className }: TableOfContentsProps): ReactElement;
+
+### build/react/index.d.ts#TableOfContentsForm
+type TableOfContentsForm = "auto" | "column" | "box";
 
 ### build/react/index.d.ts#TableOfContentsProps
 interface TableOfContentsProps {
   readonly entries: readonly TocEntry[];
+  readonly form?: TableOfContentsForm | undefined;
   readonly className?: string | undefined;
 }
 
@@ -2823,13 +3103,6 @@ interface ThemeValue {
   readonly setTheme: (theme: Theme) => void;
 }
 
-### build/react/index.d.ts#TocEntry
-interface TocEntry {
-  readonly id: string;
-  readonly depth: 2 | 3;
-  readonly text: string;
-}
-
 ### build/react/index.d.ts#createBrowserPreferenceStore
 export declare function createBrowserPreferenceStore(getStorage?: () => Storage | undefined): PreferenceStore;
 
@@ -2838,6 +3111,9 @@ export declare function createContentRegistry<M>(entries: readonly ContentEntry<
 
 ### build/react/index.d.ts#createMemoryPreferenceStore
 export declare function createMemoryPreferenceStore(initial?: Readonly<Record<string, string>>): PreferenceStore;
+
+### build/react/index.d.ts#fallbackTitle
+export declare function fallbackTitle(file: string): string;
 
 ### build/react/index.d.ts#folderLabel
 export declare function folderLabel(folder: string): string;

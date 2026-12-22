@@ -4,6 +4,9 @@
  * any entries. The module of a page is a type parameter: an MDX site gives its compiled modules.
  */
 import { isRecord } from "@mark1russell7/optional/read";
+import type { TocEntry } from "../mdx/toc.ts";
+
+export type { TocEntry } from "../mdx/toc.ts";
 
 /** The states of a page. A page with a problem in its frontmatter is a draft. */
 export type PageStatus = "draft" | "final";
@@ -21,13 +24,6 @@ export interface PageMeta {
   status?: PageStatus;
   /** The value `wide` gives the article the width of the table of contents too. */
   layout?: "wide";
-}
-
-/** One heading in the table of contents of a page. */
-export interface TocEntry {
-  readonly id: string;
-  readonly depth: 2 | 3;
-  readonly text: string;
 }
 
 /** One content file, as the content source of a site gives it to the registry. */

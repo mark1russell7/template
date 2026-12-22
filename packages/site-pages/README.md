@@ -996,6 +996,42 @@ Each optional property of a part and of a provider also takes `undefined`. Thus 
 
 The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
 
+## The MDX pages of a docs site
+
+The entry `@mark1russell7/site-pages/mdx` has the build tools of MDX pages for `vite.config.ts`. It imports no Vite, no MDX and no unified. The site gives its own compiler, so the site owns the versions.
+
+```ts
+import { createProcessor } from "@mdx-js/mdx";
+import mdx from "@mdx-js/rollup";
+import rehypeSlug from "rehype-slug";
+import remarkFrontmatter from "remark-frontmatter";
+import { mdxFrontmatterPlugin, mdxPagePlugin, readPageTrees, rehypeExportToc, remarkMermaid, searchEntry, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
+
+const remarkPlugins = [remarkFrontmatter, remarkMermaid];
+
+export const plugins = [
+  mdxFrontmatterPlugin(),
+  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins: [rehypeSlug, rehypeExportToc] })),
+  searchIndexPlugin(async (root) => {
+    const pages = await readContent(root); // The content files of the site.
+    const createTreeReader = (last) => createProcessor({ remarkPlugins, rehypePlugins: [rehypeSlug, last] });
+    const entries = await readPageTrees(createTreeReader, pages, (tree, index) => searchEntry(pages[index], tree));
+    return { entries, files: pages.map((page) => page.path) };
+  }),
+];
+```
+
+| Export | What it does |
+| --- | --- |
+| `mdxFrontmatterPlugin()` | Serves `page.mdx?frontmatter`: a small module with only the frontmatter. A registry imports it, so each page stays in its own chunk. |
+| `mdxPagePlugin(compiler)` | Gives each `.mdx` file to the compiler of the site. It leaves out `?frontmatter` and `?raw`. |
+| `extractFrontmatter(source)`, `isFrontmatterRequest(id)`, `isRawRequest(id)` | Read the YAML block of a source, and know the two requests. |
+| `rehypeExportToc()`, `collectToc(tree)`, `tocExportNode(name, entries)` | Export the `h2` and `h3` headings of a page as `toc`. `TableOfContents` of the React kit shows them. |
+| `remarkMermaid()`, `replaceMermaidFences(tree)`, `parseFenceMeta(meta)` | Change a `mermaid` code fence into the component `Mermaid` of the site. |
+| `searchIndexPlugin(build)` | Serves `virtual:search-index`: the title, the headings and the text of each page. |
+| `searchEntry(page, tree, limits)`, `pageText(tree)`, `searchText(text, limits)`, `readPageTrees(createProcessor, sources, read)` | Make the entry of a page from its HTML tree, so the headings have the `id` values of the page. |
+| `CODE_THEMES`, `CODE_LANGUAGES` | Give the light and dark themes and the languages of the code blocks to Shiki. |
+
 ## The response explorer
 
 The entry `@mark1russell7/site-pages/explorer` shows a measured response in the browser. A visitor chooses a measure, varies one or two dimensions, and holds or facets the others. The view shows the measured points, the fitted curve or surface, and its held-out error in plain words. The record has the format `response-records/1` of `@mark1russell7/rigor-statistics`.
