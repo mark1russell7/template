@@ -30,6 +30,7 @@
     "src/security-one-job.test.ts": 20,
     "src/select-lockfile.test.ts": 40,
     "src/select.test.ts": 20,
+    "src/one-server.test.ts": 20,
     "src/service-run-main.test.ts": 20,
     "src/setup-pnpm.test.ts": 20,
     "src/summary-check-required.test.ts": 50,

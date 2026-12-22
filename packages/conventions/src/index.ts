@@ -87,6 +87,7 @@ export {
   securityGate,
   securityOneJob,
   serviceRunMain,
+  oneServer,
   serviceOtel,
   otelOneContext,
   telemetryTested,
@@ -211,6 +212,7 @@ export { callPermissionsRule } from "./rules/call-permissions.ts";
 export { SECURITY_FILE, isSecurityGate, securityWorkflow } from "./rules/security-gate.ts";
 export { SECURITY_SCAN_COMMIT, SECURITY_SCAN_INPUTS, SECURITY_TIMEOUT_MINUTES, securityCallers, withOneJob, type SecurityCaller } from "./rules/security-one-job.ts";
 export { SERVICE_PACKAGE, isServerPackage, runCalls } from "./rules/service-run-main.ts";
+export { SERVER_FRAMEWORKS, serverParts, type ServerPart } from "./rules/one-server.ts";
 export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-otel.ts";
 export { maskText, rawLoopBreaks, rawLoops, type RawLoop, type RawLoopKind } from "./rules/no-raw-loop.ts";
 export { replaceCalls, type ReplaceCall } from "./rules/replace-function.ts";
