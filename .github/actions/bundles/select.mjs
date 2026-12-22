@@ -6191,6 +6191,76 @@ function toolJobs(deps) {
 }
 
 /**
+* The text scans of the test selection. The texts are the files of any repository, so each scan takes a time in
+* proportion to the length of its text. A regular expression with two repeats that can share a character does not:
+* its time grows with the square of the length on some texts.
+*/
+/** A run of the characters of a name. It has one repeat, so a scan reads each character one time. */
+const NAME_RUN = /[\w.@$+-]+/g;
+/** The start of a type import or a type export, up to the first space after the word `type`. */
+const TYPE_HEAD = /^[ \t]*(?:import|export)[ \t]+type[ \t]/gm;
+/** A character that ends an extension. */
+const NOT_EXTENSION = /[^A-Za-z0-9]/;
+/** This function gives the name token of a run: from its first character that is not a dot to the end of its last extension. */
+function tokenOf(run) {
+	let from = 0;
+	while (run.charAt(from) === ".") from += 1;
+	for (let dot = run.lastIndexOf("."); dot > from; dot = run.lastIndexOf(".", dot - 1)) {
+		const next = run.charAt(dot + 1);
+		if (next === "" || NOT_EXTENSION.test(next)) continue;
+		const size = run.slice(dot + 1).search(NOT_EXTENSION);
+		return run.slice(from, size < 0 ? run.length : dot + 1 + size);
+	}
+}
+/** This function gives the name tokens of a text: each token is one segment of a path with an extension, for example `a.test.ts`. */
+function nameTokens(text) {
+	const out = [];
+	for (const [run] of text.matchAll(NAME_RUN)) {
+		const token = tokenOf(run);
+		if (token !== void 0) out.push(token);
+	}
+	return out;
+}
+/** This function gives the end of the statement whose module name starts at the quote, or -1 when the name has no end. */
+function endOfModule(text, quote) {
+	let end = quote + 1;
+	while (end < text.length && !"\"'\n".includes(text.charAt(end))) end += 1;
+	if (end === quote + 1 || end === text.length || text.charAt(end) === "\n") return -1;
+	return text.charAt(end + 1) === ";" ? end + 2 : end + 1;
+}
+/**
+* This function removes the type imports and the type exports from a code text: `import type { A } from "./a.js"`.
+* The first quote after the start of the statement opens the name of the module, and the word `from` is before it.
+*/
+function withoutTypeImports(text) {
+	let out = "";
+	let kept = 0;
+	const head = new RegExp(TYPE_HEAD);
+	for (let match = head.exec(text); match !== null; match = head.exec(text)) {
+		const body = head.lastIndex;
+		const size = text.slice(body).search(/[;'"]/);
+		if (size < 0) break;
+		const stop = body + size;
+		head.lastIndex = stop;
+		if (text.charAt(stop) === ";") continue;
+		let word = stop;
+		while (word > body && " 	".includes(text.charAt(word - 1))) word -= 1;
+		if (word - 4 < body || !text.startsWith("from", word - 4)) continue;
+		const end = endOfModule(text, stop);
+		if (end < 0) continue;
+		out += text.slice(kept, match.index);
+		kept = end;
+		head.lastIndex = end;
+	}
+	return out + text.slice(kept);
+}
+/** This function gives an address without its query and its fragment. */
+function withoutQuery(address) {
+	const at = address.search(/[?#]/);
+	return at < 0 ? address : address.slice(0, at);
+}
+
+/**
 * The traced inputs of the tests: the files that a test file reads at run time. The import graph does not have them, for
 * example a fixture with a computed name. A tracer in the test runner writes one record `test-inputs/1` for each process
 * of a full run on the default branch. `selectTests` adds these files to the inputs of the test.
@@ -6350,12 +6420,10 @@ function namesOf(path) {
 	const stem = base.slice(0, base.length - ext.length);
 	return [base, ...(swap[ext] ?? []).map((other) => stem + other)];
 }
-/** A name token in a text: one segment of a path, with an extension. */
-const NAME_TOKEN = /[\w@$+-][\w.@$+-]*\.[A-Za-z0-9]+/g;
 /** This function gives each name in a text. A token `a.b.ts` also gives `b.ts`, so a prefix does not hide a name. */
 function namesIn(text) {
 	const names = /* @__PURE__ */ new Set();
-	for (const [token] of text.matchAll(NAME_TOKEN)) {
+	for (const token of nameTokens(text)) {
 		let at = 0;
 		while (at >= 0) {
 			const name = token.slice(at);
@@ -6368,12 +6436,10 @@ function namesIn(text) {
 }
 /** A string literal of code: in quotes, or the start of a template literal before its first `${`. */
 const LITERAL = /"([^"\n\\]{1,300})"|'([^'\n\\]{1,300})'|`([^`\n\\$]{1,300})/g;
-/** A type import or a type export from a module: `import type { A } from "./a.js"`. */
-const TYPE_IMPORT = /^[ \t]*(?:import|export)[ \t]+type[ \t]+[^;'"]*?from[ \t]*["'][^"'\n]+["'];?/gm;
 /** This function gives each string literal of a code text. */
 function literalsIn(text) {
 	const out = [];
-	const code = text.replace(TYPE_IMPORT, "").split("\n").filter((line) => !/^\s*(?:\/\/|\/\*|\*)/.test(line)).join("\n");
+	const code = withoutTypeImports(text).split("\n").filter((line) => !/^\s*(?:\/\/|\/\*|\*)/.test(line)).join("\n");
 	for (const match of code.matchAll(LITERAL)) {
 		const value = match[1] ?? match[2] ?? match[3];
 		if (value !== void 0) out.push(value);
@@ -6401,7 +6467,7 @@ function pageLoads(text, page, path) {
 	const names = namesOf(path);
 	const dir = posix.dirname(page);
 	for (const match of text.matchAll(PAGE_LOAD)) {
-		const address = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").replace(/[?#].*$/, "");
+		const address = withoutQuery(match[1] ?? match[2] ?? match[3] ?? match[4] ?? "");
 		if (/^[a-z][\w+.-]*:/i.test(address) || address === "") continue;
 		if (address.startsWith("/")) {
 			if (names.some((name) => namesIn(address).has(name))) return true;
@@ -6490,7 +6556,7 @@ function braceNames(list, side) {
 }
 /** This function gives the re-exports of a module text, or `undefined` when the text re-exports nothing. */
 function barrelOf(text) {
-	const code = text.replace(TYPE_IMPORT, "");
+	const code = withoutTypeImports(text);
 	const sources = /* @__PURE__ */ new Map();
 	const all = [];
 	const local = /* @__PURE__ */ new Set();
@@ -6511,7 +6577,7 @@ function barrelOf(text) {
 }
 /** This function gives the named imports of a code text: the specifier and the imported names of each. */
 function namedImports(text) {
-	return [...text.replace(TYPE_IMPORT, "").matchAll(NAMED_IMPORT)].map((match) => ({
+	return [...withoutTypeImports(text).matchAll(NAMED_IMPORT)].map((match) => ({
 		spec: match[2] ?? "",
 		names: braceNames(match[1] ?? "", "from")
 	}));
@@ -6549,7 +6615,7 @@ function buildReferences(input, isInert, isConfig = () => false) {
 		else set.add(reader);
 	};
 	const place = (candidate, reader, relative) => {
-		const clean = candidate.replace(/[?#].*$/, "").replace(/\/+$/, "");
+		const clean = trimEndSlashes(withoutQuery(candidate));
 		if (clean === "" || clean === ".") return;
 		const source = clean.replace(/\.([cm]?)js(x?)$/, ".$1ts$2");
 		const file = [...["", ...IMPORT_EXTENSIONS].map((ext) => clean + ext), source].find((item) => files.has(item));
@@ -6638,14 +6704,14 @@ function buildReferences(input, isInert, isConfig = () => false) {
 			else narrow.set(file, /* @__PURE__ */ new Set([...narrow.get(file) ?? [], ...sources]));
 		}
 		for (const file of wide) narrow.delete(file);
-		const rest = narrow.size === 0 ? text : text.replace(TYPE_IMPORT, "").replace(NAMED_IMPORT, (statement, _list, spec) => {
+		const rest = narrow.size === 0 ? text : withoutTypeImports(text).replace(NAMED_IMPORT, (statement, _list, spec) => {
 			const file = fileOf(spec, dir);
 			return file !== void 0 && narrow.has(file) ? "" : statement;
 		});
 		hits = /* @__PURE__ */ new Set();
 		for (const literal of literalsIn(rest)) {
 			const value = literal.trim();
-			if (value.startsWith("/") && value.length > 1 && !value.startsWith("//")) add(addresses, value.replace(/[?#].*$/, ""), reader);
+			if (value.startsWith("/") && value.length > 1 && !value.startsWith("//")) add(addresses, withoutQuery(value), reader);
 			if (spawns) for (const file of commands.get(value) ?? []) add(paths, file, reader);
 			if (/^\.{1,2}(?:\/\.{1,2})*\/?$/.test(value)) {
 				if (walks) add(folders, "", reader);

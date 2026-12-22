@@ -25,7 +25,8 @@
  */
 import { posix } from "node:path";
 import { globToRegExp } from "@mark1russell7/files/glob";
-import { byCode } from "./workspace.ts";
+import { byCode, trimEndSlashes } from "./workspace.ts";
+import { nameTokens, withoutQuery, withoutTypeImports } from "./select-text.ts";
 import { type TracedInputs, changedLists } from "./select-traced.ts";
 
 /** A code file: TypeScript or JavaScript. */
@@ -191,13 +192,10 @@ export function namesOf(path: string): string[] {
   return [base, ...(swap[ext] ?? []).map((other) => stem + other)];
 }
 
-/** A name token in a text: one segment of a path, with an extension. */
-const NAME_TOKEN = /[\w@$+-][\w.@$+-]*\.[A-Za-z0-9]+/g;
-
 /** This function gives each name in a text. A token `a.b.ts` also gives `b.ts`, so a prefix does not hide a name. */
 export function namesIn(text: string): Set<string> {
   const names = new Set<string>();
-  for (const [token] of text.matchAll(NAME_TOKEN)) {
+  for (const token of nameTokens(text)) {
     let at = 0;
     while (at >= 0) {
       const name = token.slice(at);
@@ -212,16 +210,12 @@ export function namesIn(text: string): Set<string> {
 /** A string literal of code: in quotes, or the start of a template literal before its first `${`. */
 const LITERAL = /"([^"\n\\]{1,300})"|'([^'\n\\]{1,300})'|`([^`\n\\$]{1,300})/g;
 
-/** A type import or a type export from a module: `import type { A } from "./a.js"`. */
-const TYPE_IMPORT = /^[ \t]*(?:import|export)[ \t]+type[ \t]+[^;'"]*?from[ \t]*["'][^"'\n]+["'];?/gm;
-
 /** This function gives each string literal of a code text. */
 export function literalsIn(text: string): string[] {
   const out: string[] = [];
   // A line of a comment (a line that starts with `//`, `/*` or `*`) holds words, not literals. A type import loads nothing:
   // the strip of the types removes it.
-  const code = text
-    .replace(TYPE_IMPORT, "")
+  const code = withoutTypeImports(text)
     .split("\n")
     .filter((line) => !/^\s*(?:\/\/|\/\*|\*)/.test(line))
     .join("\n");
@@ -258,7 +252,7 @@ export function pageLoads(text: string, page: string, path: string): boolean {
   const names = namesOf(path);
   const dir = posix.dirname(page);
   for (const match of text.matchAll(PAGE_LOAD)) {
-    const address = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? "").replace(/[?#].*$/, "");
+    const address = withoutQuery(match[1] ?? match[2] ?? match[3] ?? match[4] ?? "");
     if (/^[a-z][\w+.-]*:/i.test(address) || address === "") continue;
     if (address.startsWith("/")) {
       if (names.some((name) => namesIn(address).has(name))) return true;
@@ -351,7 +345,7 @@ export interface Barrel {
 
 /** This function gives the re-exports of a module text, or `undefined` when the text re-exports nothing. */
 export function barrelOf(text: string): Barrel | undefined {
-  const code = text.replace(TYPE_IMPORT, "");
+  const code = withoutTypeImports(text);
   const sources = new Map<string, string>();
   const all: string[] = [];
   const local = new Set<string>();
@@ -369,7 +363,7 @@ export function barrelOf(text: string): Barrel | undefined {
 
 /** This function gives the named imports of a code text: the specifier and the imported names of each. */
 export function namedImports(text: string): { spec: string; names: string[] }[] {
-  const code = text.replace(TYPE_IMPORT, "");
+  const code = withoutTypeImports(text);
   return [...code.matchAll(NAMED_IMPORT)].map((match) => ({ spec: match[2] ?? "", names: braceNames(match[1] ?? "", "from") }));
 }
 
@@ -434,7 +428,7 @@ export function buildReferences(
   // This places a candidate path: a file (with an extension that an import can omit), a folder, and the index file of a
   // folder of a relative import.
   const place = (candidate: string, reader: string, relative: boolean): void => {
-    const clean = candidate.replace(/[?#].*$/, "").replace(/\/+$/, "");
+    const clean = trimEndSlashes(withoutQuery(candidate));
     if (clean === "" || clean === ".") return;
     // An import of TypeScript source names its `.js` file.
     const source = clean.replace(/\.([cm]?)js(x?)$/,".$1ts$2");
@@ -529,14 +523,14 @@ export function buildReferences(
     const rest =
       narrow.size === 0
         ? text
-        : text.replace(TYPE_IMPORT, "").replace(NAMED_IMPORT, (statement: string, _list: string, spec: string) => {
+        : withoutTypeImports(text).replace(NAMED_IMPORT, (statement: string, _list: string, spec: string) => {
             const file = fileOf(spec, dir);
             return file !== undefined && narrow.has(file) ? "" : statement;
           });
     hits = new Set();
     for (const literal of literalsIn(rest)) {
       const value = literal.trim();
-      if (value.startsWith("/") && value.length > 1 && !value.startsWith("//")) add(addresses, value.replace(/[?#].*$/, ""), reader);
+      if (value.startsWith("/") && value.length > 1 && !value.startsWith("//")) add(addresses, withoutQuery(value), reader);
       if (spawns) for (const file of commands.get(value) ?? []) add(paths, file, reader);
       if (/^\.{1,2}(?:\/\.{1,2})*\/?$/.test(value)) {
         // Only the own folder and parent folders: a join of more such paths can go higher. A walker with such a path can
