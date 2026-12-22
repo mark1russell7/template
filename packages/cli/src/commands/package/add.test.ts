@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -192,7 +192,7 @@ describe("writePackage", () => {
   });
 
   it("writes the telemetry entry of the presets vite and react, on the ranges of the telemetry of the CLI", async () => {
-    for (const preset of ["vite", "react"] as const) {
+    for (const preset of ["vite", "react", "docs"] as const) {
       const written = await writePackage(repo(), "web", preset, cli);
       const manifest = json(join(written.dir, "package.json"));
       expect(manifest["dependencies"], preset).toEqual(Object.fromEntries(BROWSER_TELEMETRY.map((name) => [name, "^1.0.0"])));
@@ -360,11 +360,79 @@ describe("withAllowBuilds", () => {
   });
 });
 
+describe("the preset docs", () => {
+  const write = async (): Promise<string> => {
+    const { dir } = await writePackage(repo(), "docs", "docs", cli, { description: 'A "small" <tool>.' });
+    return dir;
+  };
+
+  it("fills each word, and gives the description to the page as HTML and to the app as a string", async () => {
+    const dir = await write();
+    for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+      if (statSync(join(dir, file)).isFile()) expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\{\{\w+\}\}/);
+    }
+    expect(readFileSync(join(dir, "index.html"), "utf8")).toContain('content="A &quot;small&quot; &lt;tool&gt;."');
+    expect(readFileSync(join(dir, "src", "site.ts"), "utf8")).toContain('SITE_DESCRIPTION = "A \\"small\\" <tool>.";');
+  });
+
+  it("imports the parts of the kit and has no copy of a part", async () => {
+    const dir = await write();
+    // Each file of the preset, with no file of the face and of the telemetry. A copy of a kit part needs a new file here.
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/"));
+    expect(files.filter((file) => /\.(tsx|css|mdx)$/.test(file)).sort()).toEqual(["content/docs/guide/start.mdx", "content/docs/index.mdx", "src/App.tsx", "src/main.tsx", "src/style.css"]);
+    const app = readFileSync(join(dir, "src", "App.tsx"), "utf8");
+    const kit = /import \{([^}]*)\} from "@mark1russell7\/site-pages\/react";/.exec(app)?.[1] ?? "";
+    for (const part of ["Callout", "PageFooter", "SectionSidebar", "TableOfContents", "Tabs", "ThemeToggle", "ThemeProvider"]) {
+      expect(kit, part).toMatch(new RegExp(`\\b${part},`));
+      expect(app, part).not.toMatch(new RegExp(`(?:function|const) ${part}\\b`));
+    }
+    expect(readFileSync(join(dir, "src", "style.css"), "utf8")).not.toContain(".sp-");
+    const config = readFileSync(join(dir, "vite.config.ts"), "utf8");
+    expect(config).toContain('from "@mark1russell7/site-pages/mdx";');
+    expect(config).toContain("staticSitePlugin({");
+  });
+
+  it("installs each package that its files import", async () => {
+    const root = repo();
+    const { dir, install } = await writePackage(root, "docs", "docs", cli);
+    const manifest = json(join(dir, "package.json"));
+    const names = new Set([
+      ...Object.keys((manifest["dependencies"] ?? {}) as object),
+      ...Object.keys((manifest["devDependencies"] ?? {}) as object),
+      ...install.join(" ").split(" ").map((spec) => spec.replace(/(?<=.)@.*$/, "")),
+    ]);
+    for (const file of ["vite.config.ts", "content.config.ts", "src/main.tsx", "src/App.tsx", "src/registry.ts"]) {
+      const imports = [...readFileSync(join(dir, file), "utf8").matchAll(/(?:from |import |import\()"([^".][^"]*)"/g)].map((match) => match[1] ?? "");
+      expect(imports.length, file).toBeGreaterThan(0);
+      for (const name of imports) {
+        if (name.startsWith("node:")) continue;
+        expect(names, `${file} ${name}`).toContain(name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/"));
+      }
+    }
+  });
+
+  it("writes a site config that fails a build with no browser, and that checks the pages of the preset", async () => {
+    const root = repo();
+    mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(root, ".github", "workflows", "ci.yml"), `jobs:\n  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@${"0".repeat(40)} # main\n`);
+    const { skipped } = await writePackage(root, "docs", "docs", cli);
+    expect(skipped).toEqual([]);
+    const site = json(join(root, ".github", "site.json"));
+    expect(site).toMatchObject({ build: "pnpm --filter @demo/docs run build", out: "packages/docs/dist", env: { SITE_BASE: "/{repo}", SITE_PRERENDER: "1" } });
+    expect(site["site-check-pages"]).toBe("/,/docs/,/docs/guide/start/,/releases/,/status/");
+  });
+});
+
+/** These presets have no job in the matrix yet, each with its reason. Remove an entry when the matrix gets the preset. */
+const NO_JOB_YET: Readonly<Record<string, string>> = {
+  docs: "The preset installs the entry /mdx of @mark1russell7/site-pages from npm. The release of that entry comes first.",
+};
+
 describe("the presets in CI", () => {
-  it("each preset is in the matrix of the job presets of ci.yml", () => {
+  it("each preset is in the matrix of the job presets of ci.yml, or has a reason", () => {
     const workflow = readFileSync(resolve(here, "..", "..", "..", "..", "..", ".github", "workflows", "ci.yml"), "utf8");
     const matrix = /^\s*preset:\s*\[([^\]]*)\]/m.exec(workflow)?.[1];
-    expect(matrix?.split(",").map((name) => name.trim())).toEqual(Object.keys(PRESETS));
+    expect(matrix?.split(",").map((name) => name.trim())).toEqual(Object.keys(PRESETS).filter((name) => !(name in NO_JOB_YET)));
   });
 });
 

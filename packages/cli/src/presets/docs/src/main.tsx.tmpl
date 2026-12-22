@@ -1,0 +1,37 @@
+import "@mark1russell7/site-pages/react.css";
+import "@mark1russell7/site-pages/scroll-cue.css";
+import "./style.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
+import { pageAt } from "./registry.ts";
+import { sitePath } from "./site.ts";
+
+/** This function shows the page of the address. The module of the page loads before the first render, so the HTML of the build stays until then. */
+async function start(root: HTMLElement): Promise<void> {
+  const path = sitePath(window.location.pathname, import.meta.env.BASE_URL);
+  const page = pageAt(path);
+  const module = await page?.load();
+  createRoot(root).render(
+    <StrictMode>
+      <App path={path} page={page} module={module} />
+    </StrictMode>,
+  );
+}
+
+/** This function makes the record of a failed start. It shows the record when the build gave the page no HTML. */
+async function showFailure(root: HTMLElement, error: unknown): Promise<void> {
+  const [{ reportFailure }, { errorView }] = await Promise.all([import("./page-telemetry.ts"), import("@mark1russell7/otel-ts/error-view")]);
+  const record = reportFailure(error, "{{name}}.page.start");
+  if (root.childElementCount > 0) return;
+  root.append(errorView(record, { retry: true, summary: "The page did not load." }));
+  root.addEventListener("otel-error-retry", () => window.location.reload());
+}
+
+// The telemetry starts only with an address, so a site with no collector loads no code of it.
+const endpoint: unknown = import.meta.env["VITE_OTLP_ENDPOINT"];
+if (typeof endpoint === "string" && endpoint !== "") void import("./page-telemetry.ts").then(({ startTelemetry }) => startTelemetry(endpoint));
+
+const root = document.getElementById("root");
+if (root === null) throw new Error('index.html needs an element with the id "root".');
+start(root).catch((error: unknown) => showFailure(root, error));
