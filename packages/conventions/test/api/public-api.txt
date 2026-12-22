@@ -85,6 +85,7 @@ type ParsedJob: .#ParsedJob
 type ParsedStep: .#ParsedStep
 type ParsedWorkflow: .#ParsedWorkflow
 type PathFilter: .#PathFilter
+type PathsOfCommit: .#PathsOfCommit
 type PeakOptions: .#PeakOptions
 type PortHit: .#PortHit
 type PrePushArgs: .#PrePushArgs
@@ -93,6 +94,7 @@ type PrivateNameList: .#PrivateNameList
 PrivateNameListError: .#PrivateNameListError
 type PrivatePattern: .#PrivatePattern
 type PrivateSources: .#PrivateSources
+type ProseStep: .#ProseStep
 REAL_COMPARE: .#REAL_COMPARE
 RETIRED_FILES: .#RETIRED_FILES
 RULES: .#RULES
@@ -127,6 +129,7 @@ TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
 TRAIN_SCOPES: .#TRAIN_SCOPES
 type TextBreakOptions: .#TextBreakOptions
+type TipsOfPush: .#TipsOfPush
 type TriggerFilters: .#TriggerFilters
 UNKNOWN_MATRIX_JOBS: .#UNKNOWN_MATRIX_JOBS
 UNSHIPPED_FILES: .#UNSHIPPED_FILES
@@ -342,6 +345,7 @@ spansOf: .#spansOf
 specifiersOf: .#specifiersOf
 startsOnPullRequest: .#startsOnPullRequest
 startsTests: .#startsTests
+steLint: .#steLint
 summaryJob: .#summaryJob
 summaryJobRule: .#summaryJobRule
 summaryMarkdown: .#summaryMarkdown
@@ -850,6 +854,9 @@ interface PathFilter {
   readonly key: string;
 }
 
+### .#PathsOfCommit
+type PathsOfCommit = (sha: string) => readonly string[] | undefined;
+
 ### .#PeakOptions
 interface PeakOptions {
   readonly burst: number;
@@ -884,6 +891,7 @@ interface PrePushOptions {
   readonly root: string;
   readonly git: (args: readonly string[]) => string | undefined;
   readonly readFile?: (path: string) => string;
+  readonly proseStep?: ProseStep;
 }
 
 ### .#PrivateNameList
@@ -910,6 +918,9 @@ interface PrivateSources {
   readonly names?: PrivateNameList;
   readonly patterns?: readonly PrivatePattern[];
 }
+
+### .#ProseStep
+type ProseStep = (options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit) => number;
 
 ### .#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
@@ -970,6 +981,7 @@ interface Rule {
   check(context: RuleContext, options: Options): RuleOutcome;
   warnOnly?(options: Options): string | undefined;
   decide?(options: Options, state: RuleState): string | undefined;
+  summary?(options: Options, state: RuleState): readonly Break[];
   noRead?(context: RuleContext, options: Options): string | undefined;
 }
 
@@ -1092,6 +1104,9 @@ interface TextBreakOptions {
   readonly path?: string;
   readonly isPath?: boolean;
 }
+
+### .#TipsOfPush
+type TipsOfPush = () => ReadonlyMap<string, readonly string[]> | undefined;
 
 ### .#TriggerFilters
 type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
@@ -1704,7 +1719,7 @@ export declare function runGit(root: string, args: readonly string[]): string | 
 export declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
 
 ### .#runPrePushArgs
-export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">): number;
+export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">, proseStep?: ProseStep): number;
 
 ### .#runnerBudget
 export declare const runnerBudget: Rule;
@@ -1789,6 +1804,9 @@ export declare function startsOnPullRequest(text: string): boolean;
 
 ### .#startsTests
 export declare function startsTests(line: string): boolean;
+
+### .#steLint
+export declare function steLint(options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit, loadSteLint?: (root: string) => unknown): number;
 
 ### .#summaryJob
 export declare function summaryJob(s: SummaryJob): string[];
