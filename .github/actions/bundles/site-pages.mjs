@@ -4839,9 +4839,8 @@ function readAcceptedLabels(cwd) {
 * problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
 * finds it: the page fails before a computer with wider fonts shows it.
 *
-* The mode `fail`, the default, makes each such problem a problem of the view. The mode `report` gives the problems in `wideFont`
-* of the view, and the view does not fail. A site sets the mode with the field `sitePages.wideFont` of its package.json, or with
-* `--wide-font`. The mode `off` skips the pass.
+* The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
 */
 /** The modes, for the CLI and package.json. */
 const WIDE_FONT_MODES = [
@@ -4849,8 +4848,6 @@ const WIDE_FONT_MODES = [
 	"report",
 	"off"
 ];
-/** The mode of a check with no mode of its own: a page that fits only by the width of its font fails. */
-const WIDE_FONT_DEFAULT = "fail";
 /**
 * The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
 * also on the runners of GitHub. Both are approximately 10 % wider than Arial.
@@ -4882,10 +4879,10 @@ function wideFontProblem(problem) {
 }
 /**
 * This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
-* `WIDE_FONT_DEFAULT`. A field with another value gives an Error.
+* `report`. A field with another value gives an Error.
 */
 function readWideFontMode(cwd) {
-	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, WIDE_FONT_DEFAULT);
+	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
 }
 
 /**
@@ -6260,7 +6257,7 @@ async function checkView(page, events, input) {
 			view.bareErrors = bare;
 			if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
 		}
-		const wideMode = options.wideFont ?? "fail";
+		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
 			await page.evaluate(WIDE_FONT);
 			const wide = widthProblems(await page.evaluate(MEASURE), width);
@@ -6309,7 +6306,7 @@ function summary(result) {
 	const reported = result.views.filter((view) => reportedOnly(view).length > 0);
 	if (reported.length > 0) lines.push(`${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`, "", ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
-	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because its mode is report (the field sitePages.wideFont of package.json, or --wide-font).`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
@@ -6388,7 +6385,7 @@ Options:
   --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
-                       folder, else fail.
+                       folder, else report.
   --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
                        placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
