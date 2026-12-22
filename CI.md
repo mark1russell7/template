@@ -967,7 +967,7 @@ jobs:
       plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}
 ```
 
-The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green.
+The job `mutation` has no `if`. An `if` with the output `match` skips the plan, and then a new source file in no part merges green. The conventions rule `mutation-plan` finds such an `if` in each caller.
 
 A mutation run is long. Thus a repository starts it from a scheduled workflow, not from each pull request. The workflow states its size in its `env`. A check compares the real run with these values:
 
