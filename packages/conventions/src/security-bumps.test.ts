@@ -98,8 +98,9 @@ describe("a bump in pnpm-lock.yaml", () => {
     expect(reasons(pnpm(pnpmLock({ specifier: "'catalog:'", extra: catalog("7.0.6", "7.0.6") })))).toBe('the catalog "default" asks for 7.0.6');
   });
 
-  it("gives no plan for a lockfile with no bad version", () => {
-    for (const version of [GOOD, "7.1.0", "8.0.0", "6.0.6"]) expect(pnpm(pnpmLock({ direct: version, used: version, blocks: [version] }))).toEqual({ kind: "none" });
+  it("gives a plan only for a version below the first one with no advisory", () => {
+    for (const version of ["7.1.0", "7.0.0"]) expect(pnpm(pnpmLock({ direct: version, used: version, blocks: [version] })).kind).toBe("bump");
+    for (const version of [GOOD, "7.1.1", "8.0.0", "6.0.6"]) expect(pnpm(pnpmLock({ direct: version, used: version, blocks: [version] }))).toEqual({ kind: "none" });
   });
 
   it("does not take a version that a parent, an importer or an override refuses", () => {
@@ -202,7 +203,7 @@ describe("the rule security-bumps", () => {
       ["pnpm-lock.yaml", 1],
       ["package-lock.json", 1],
     ]);
-    expect(breaks[0]?.message).toContain("cross-spawn 7.0.6 (GHSA-3xgq-45jq-v275, GHSA-ghv9-86vm-4v8m)");
+    expect(breaks[0]?.message).toContain("cross-spawn 7.0.6 (GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh, GHSA-ghv9-86vm-4v8m, GHSA-3xgq-45jj-v275)");
     const after = parse(breaks[0]?.edits?.[0]?.after ?? "") as { packages: Record<string, unknown> };
     expect(Object.keys(after.packages)).toContain(`cross-spawn@${GOOD}`);
   });

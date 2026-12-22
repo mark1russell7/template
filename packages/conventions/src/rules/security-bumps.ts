@@ -18,14 +18,14 @@ export const SHARED_BUMPS: readonly SharedBump[] = [
   {
     name: "cross-spawn",
     from: "7.0.0",
-    fixed: "7.1.0",
+    fixed: "7.1.1",
     target: {
       version: "7.1.2",
       integrity: "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
       engines: { node: ">= 8" },
       dependencies: { "path-key": "^3.1.0", "shebang-command": "^2.0.0", which: "^2.0.1" },
     },
-    advisories: ["GHSA-3xgq-45jq-v275", "GHSA-ghv9-86vm-4v8m"],
+    advisories: ["GHSA-w3gc-668g-rf8f", "GHSA-m6qr-m48x-3xhh", "GHSA-ghv9-86vm-4v8m", "GHSA-3xgq-45jj-v275"],
   },
 ];
 
