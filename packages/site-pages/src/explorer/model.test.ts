@@ -17,8 +17,10 @@ import {
   holdControls,
   levelForm,
   linePath,
+  markPath,
   MAX_CHIPS,
   MAX_PANELS,
+  MAX_SERIES,
   MAX_STEPS,
   MAX_STOPS,
   MIN_STEPS,
@@ -29,10 +31,14 @@ import {
   placeOn,
   planSteps,
   READ_BUDGET,
+  seriesChoices,
+  seriesMark,
+  seriesText,
   setAxis,
   setFacet,
   setHold,
   setMeasure,
+  setSeries,
   settle,
   stopsOf,
   toleranceOf,
@@ -40,7 +46,9 @@ import {
   veilOf,
   viewOf,
   type CurvePanel,
+  type ExplorerPanel,
   type ExplorerState,
+  type SeriesPanel,
   type SurfacePanel,
 } from "./model.ts";
 
@@ -255,10 +263,11 @@ describe("the choices of the controls", () => {
     const queue = [start];
     while (queue.length > 0) {
       const at = queue.pop() as ExplorerState;
-      const next: ExplorerState[] = [setAxis(record, at, "y", null), setFacet(record, at, null)];
+      const next: ExplorerState[] = [setAxis(record, at, "y", null), setFacet(record, at, null), setSeries(record, at, null)];
       for (const m of record.measures) next.push(setMeasure(record, at, m.id));
       for (const slot of ["x", "y"] as const) for (const c of axisChoices(record, at, slot)) if (!c.disabled) next.push(setAxis(record, at, slot, c.id));
       for (const c of facetChoices(record, at)) if (!c.disabled) next.push(setFacet(record, at, c.id));
+      for (const c of seriesChoices(record, at)) if (!c.disabled) next.push(setSeries(record, at, c.id));
       for (const c of holdControls(record, at)) for (const o of c.options.slice(0, 2)) if (!o.disabled) next.push(setHold(record, at, c.id, o.value));
       for (const reached of next) {
         const key = JSON.stringify(reached);
@@ -276,6 +285,8 @@ describe("the choices of the controls", () => {
     expect(states.length).toBeGreaterThan(200);
     expect(states.some((s) => s.x === "depth" && s.y !== null)).toBe(true);
     expect(states.some((s) => s.x === "strategy" && s.facet === "mode")).toBe(true);
+    expect(states.some((s) => s.series === "strategy" && s.facet === "width")).toBe(true);
+    expect(states.some((s) => s.series === "mode")).toBe(true);
     for (const reached of states) {
       const view = viewOf(record, reached, { stepsCap: MIN_STEPS });
       expect(view.problem, JSON.stringify(reached)).toBe("");
@@ -438,6 +449,127 @@ describe("viewOf", () => {
     const view = viewOf(bare, settle(bare, { facet: "strategy", hold: { width: 0 } }));
     expect(view.panels.every((p) => p.kind === "points")).toBe(true);
     expect(view.panels).toHaveLength(3);
+  });
+});
+
+/** This function gives the only panel of a view with series. */
+function seriesPanel(panels: readonly ExplorerPanel[]): SeriesPanel {
+  const [panel] = panels;
+  if (panel?.kind !== "series" || panels.length !== 1) throw new Error("The view has no one panel with series.");
+  return panel;
+}
+
+describe("the series of one chart", () => {
+  const state = settle(record, { series: "strategy", hold: { strategy: "plain" } });
+  const reason = (id: string, at: ExplorerState): string => seriesChoices(record, at).find((c) => c.id === id)?.reason ?? "";
+
+  it("gives one line for each level, with the curve and the points of the view that holds the level", () => {
+    const view = viewOf(record, state);
+    const panel = seriesPanel(view.panels);
+    expect(view.seriesLabel).toBe("Strategy");
+    expect(panel.series.map((line) => [line.name, line.slot])).toEqual([["plain", 0], ["deep", 1], ["moded", 2]]);
+    for (const line of panel.series) {
+      const alone = viewOf(record, settle(record, { hold: { ...state.hold, strategy: line.level } })).panels[0] as CurvePanel;
+      expect(line.curve).toEqual(alone.slice.curve);
+      expect(line.points.map((p) => [p.id, p.at[0], p.value])).toEqual(alone.slice.points.map((p) => [p.id, p.at, p.value]));
+      expect(line.points.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("has no control for the compared dimension, and it keeps the controls of its conditional dimensions open", () => {
+    const controls = holdControls(record, state);
+    expect(controls.map((c) => c.id)).toEqual(["width", "depth", "mode"]);
+    expect(controls.every((c) => c.applies)).toBe(true);
+  });
+
+  it("compares only the levels that the axis needs, and a series keeps its slot", () => {
+    const wide = JSON.parse(JSON.stringify(data())) as { dimensions: { id: string; when?: { levels: string[] } }[]; points: { values: Record<string, unknown> }[] };
+    const depth = wide.dimensions.find((d) => d.id === "depth") as { when: { levels: string[] } };
+    depth.when.levels = ["deep", "moded"];
+    for (const point of wide.points) if (point.values["strategy"] === "moded") point.values["depth"] = 2;
+    const both = fitResponse(wide as unknown as ResponseData, { log: ["time"] });
+    const view = viewOf(both, settle(both, { x: "depth", series: "strategy" }));
+    expect(seriesPanel(view.panels).series.map((line) => [line.name, line.slot])).toEqual([["deep", 1], ["moded", 2]]);
+  });
+
+  it("goes with panels of an other dimension, and all the lines share the value axis", () => {
+    const view = viewOf(record, settle(record, { series: "strategy", facet: "width" }));
+    expect(view.panels.map((p) => p.kind)).toEqual(["series", "series", "series"]);
+    const [low, high] = valueRange(view);
+    const fitted = view.panels.flatMap((p) => (p.kind === "series" ? p.series.flatMap((line) => line.curve.flatMap((c) => [c.low, c.high])) : []));
+    expect(low).toBeLessThan(Math.min(...fitted));
+    expect(high).toBeGreaterThan(Math.max(...fitted));
+  });
+
+  it("counts each series in the plan of the steps", () => {
+    const many: ResponseRecord = { ...record, points: Array.from({ length: 40 }, () => record.points).flat() };
+    const three = viewOf(many, settle(many, { series: "strategy" }));
+    expect(three.steps).toBe(planSteps(many.points.length, 3, 1, 1));
+    expect(three.steps).toBeLessThan(MAX_STEPS);
+  });
+
+  it("tells why it refuses a dimension", () => {
+    expect(reason("size", state)).toBe("It is on an axis");
+    expect(reason("width", state)).toBe("Its values are an order and not names, so use panels");
+    expect(reason("mode", settle(record, { hold: { strategy: "plain" } }))).toBe("It applies only when Strategy is moded");
+    expect(reason("strategy", settle(record, { facet: "strategy" }))).toBe("It is in panels");
+    expect(reason("mode", settle(record, { facet: "strategy" }))).toBe("It needs Strategy held");
+    expect(reason("strategy", settle(record, { facet: "mode", hold: { strategy: "moded" } }))).toBe("Mode needs it held");
+    expect(reason("strategy", settle(record, { x: "size", y: "width" }))).toBe("A surface shows one combination");
+    expect(reason("strategy", settle(record, { x: "depth" }))).toBe("It has one value here");
+    expect(facetChoices(record, state).find((c) => c.id === "strategy")?.reason).toBe("One chart compares it");
+    expect(facetChoices(record, settle(record, { series: "strategy", hold: { strategy: "moded" } })).find((c) => c.id === "mode")?.reason).toBe("It needs Strategy held");
+    expect(facetChoices(record, settle(record, { series: "mode", hold: { strategy: "moded" } })).find((c) => c.id === "strategy")?.reason).toBe("Mode needs it held");
+    const wide = JSON.parse(JSON.stringify(record)) as ResponseRecord;
+    (wide.dimensions[0] as unknown as { levels: string[] }).levels = Array.from({ length: MAX_SERIES + 1 }, (_, i) => `l${i}`);
+    expect(seriesChoices(wide, settle(wide, {})).find((c) => c.id === "strategy")?.reason).toBe("It has 9 levels, and a chart compares 8 or fewer");
+  });
+
+  it("does not take a refused dimension, and an axis takes the dimension from the series", () => {
+    expect(setSeries(record, state, "width")).toBe(state);
+    expect(setSeries(record, state, null).series).toBeNull();
+    expect(setAxis(record, state, "x", "strategy")).toMatchObject({ x: "strategy", series: null });
+    expect(setAxis(record, state, "y", "width")).toMatchObject({ y: "width", series: null });
+    expect(settle(record, { series: "unknown" }).series).toBeNull();
+  });
+
+  it("gives the numbers of each place together, and the text of a place names each series", () => {
+    const view = viewOf(record, state, { stepsCap: 5 });
+    const panel = seriesPanel(view.panels);
+    const table = numberTable(view, panel);
+    expect(table.columns).toEqual(["Size (mm)", "Strategy", "Fitted", "Low", "High", "Distance"]);
+    expect(table.rows).toHaveLength(15);
+    expect(table.rows.slice(0, 4).map((row) => row.slice(0, 2))).toEqual([["1", "plain"], ["1", "deep"], ["1", "moded"], [table.rows[3]?.[0], "plain"]]);
+    const text = seriesText(view.x, panel, 0);
+    expect(text).toMatch(/^Size \(mm\) 1: plain [\d.]+ \([\d.]+ to [\d.]+\), deep .*, moded .*\.$/);
+    expect(seriesText(view.x, panel, 99)).toBe("");
+  });
+
+  it("gives only the points of each series for a measure with no model", () => {
+    const bare: ResponseRecord = { ...record, models: [] };
+    const view = viewOf(bare, settle(bare, { series: "strategy", hold: { width: 0, depth: 2, mode: "fast" } }));
+    const panel = seriesPanel(view.panels);
+    expect(panel.fitted).toBe(false);
+    expect(panel.series.map((line) => [line.curve.length, line.points.length])).toEqual([[0, 9], [0, 9], [0, 9]]);
+    const table = numberTable(view, panel);
+    expect(table.columns).toEqual(["Size (mm)", "Strategy", "Measured"]);
+    expect(table.rows).toHaveLength(27);
+  });
+
+  it("adds the places that a range moved in each series", () => {
+    const limited = { ...record, measures: record.measures.map((m) => (m.id === "score" ? { ...m, range: [10, 11] as const } : m)) } as ResponseRecord;
+    const view = viewOf(limited, settle(limited, { series: "strategy" }));
+    const panel = seriesPanel(view.panels);
+    const moved = panel.series.reduce((sum, line) => sum + line.curve.filter((c) => c.clipped === true).length, 0);
+    expect(moved).toBeGreaterThan(0);
+    expect(panel.clipped).toBe(moved);
+    expect(view.rangeText).toContain(`At ${moved} places`);
+  });
+
+  it("names each of the 8 slots by its form with no color", () => {
+    const marks = Array.from({ length: MAX_SERIES }, (_, slot) => JSON.stringify(seriesMark(slot)));
+    expect(new Set(marks).size).toBe(MAX_SERIES);
+    for (const shape of ["circle", "square", "triangle", "diamond"] as const) expect(markPath(shape, [10, 10], 3.5)).toMatch(/^M[^a-zLN]+.*Z$/);
   });
 });
 

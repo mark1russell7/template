@@ -35,6 +35,14 @@
   --rx-seq-6: #1c5cab;
   --rx-seq-7: #104281;
   --rx-seq-8: #0d366b;
+  --rx-cat-0: #257de0;
+  --rx-cat-1: #f47230;
+  --rx-cat-2: #00b894;
+  --rx-cat-3: #f2a600;
+  --rx-cat-4: #ee7fac;
+  --rx-cat-5: #008a17;
+  --rx-cat-6: #6a4ce2;
+  --rx-cat-7: #ec4647;
   --rx-on-light: #0d2240;
   --rx-on-dark: #f4f8fe;
   display: grid;
@@ -64,6 +72,14 @@
     --rx-seq-6: #86b6ef;
     --rx-seq-7: #b7d3f6;
     --rx-seq-8: #cde2fb;
+    --rx-cat-0: #338ced;
+    --rx-cat-1: #e76624;
+    --rx-cat-2: #00a888;
+    --rx-cat-3: #d28e05;
+    --rx-cat-4: #e24d8b;
+    --rx-cat-5: #0aac23;
+    --rx-cat-6: #9887ef;
+    --rx-cat-7: #eb6263;
     --rx-on-light: #f4f8fe;
     --rx-on-dark: #0d2240;
   }
@@ -87,6 +103,14 @@
   --rx-seq-6: #86b6ef;
   --rx-seq-7: #b7d3f6;
   --rx-seq-8: #cde2fb;
+  --rx-cat-0: #338ced;
+  --rx-cat-1: #e76624;
+  --rx-cat-2: #00a888;
+  --rx-cat-3: #d28e05;
+  --rx-cat-4: #e24d8b;
+  --rx-cat-5: #0aac23;
+  --rx-cat-6: #9887ef;
+  --rx-cat-7: #eb6263;
   --rx-on-light: #f4f8fe;
   --rx-on-dark: #0d2240;
 }
@@ -143,15 +167,31 @@
 .rx-axis-name { fill: var(--rx-muted); font-size: 12px; }
 .rx-axis { stroke: var(--rx-muted); stroke-width: 1; }
 .rx-grid { stroke: var(--rx-rule); stroke-width: 1; }
-.rx-line { fill: none; stroke: var(--rx-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.rx-band-stop { stop-color: var(--rx-accent); }
+/* A series sets --rx-key and --rx-dash. The only line of a chart has the accent color and no dash. */
+.rx-line { fill: none; stroke: var(--rx-key, var(--rx-accent)); stroke-dasharray: var(--rx-dash, none); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rx-band-stop { stop-color: var(--rx-key, var(--rx-accent)); }
 .rx-band { fill-opacity: 0.28; stroke: none; }
-.rx-whisker { fill: var(--rx-accent); }
+.rx-whisker { fill: var(--rx-key, var(--rx-accent)); }
+/* Eight bands can lie on each other, so the band of a series is weaker than the band of the only line. */
+/* The mark of a level is too short for a dash. */
+.rx-whisker + .rx-line { stroke-dasharray: none; }
+[class^="rx-k"] > .rx-band { fill-opacity: 0.1; }
+.rx-point { fill: var(--rx-key); fill-opacity: 0.8; stroke: var(--rx-surface); stroke-width: 1; }
+.rx-point-open { fill: var(--rx-surface); stroke: var(--rx-key); stroke-width: 1.5; }
+/* The order of the colors keeps two adjacent series apart for each kind of color vision. The dash and the form of the points name a series with no color. */
+.rx-k0 { --rx-key: var(--rx-cat-0); --rx-dash: none; }
+.rx-k1 { --rx-key: var(--rx-cat-1); --rx-dash: 8 4; }
+.rx-k2 { --rx-key: var(--rx-cat-2); --rx-dash: 2 4; }
+.rx-k3 { --rx-key: var(--rx-cat-3); --rx-dash: 10 3 2 3; }
+.rx-k4 { --rx-key: var(--rx-cat-4); --rx-dash: 5 3; }
+.rx-k5 { --rx-key: var(--rx-cat-5); --rx-dash: 12 5; }
+.rx-k6 { --rx-key: var(--rx-cat-6); --rx-dash: 1 5 6 5; }
+.rx-k7 { --rx-key: var(--rx-cat-7); --rx-dash: 14 3 2 3 2 3; }
 .rx-dot { fill: var(--rx-ink); fill-opacity: 0.6; stroke: var(--rx-surface); stroke-width: 1; }
 .rx-dot-heat { fill: var(--rx-surface); fill-opacity: 0.9; stroke: var(--rx-ink); }
 .rx-ring-dot { stroke: var(--rx-surface); stroke-width: 2; }
 .rx-cursor { stroke: var(--rx-muted); stroke-width: 1; stroke-dasharray: 3 3; }
-.rx-ring { fill: var(--rx-surface); stroke: var(--rx-accent); stroke-width: 2; }
+.rx-ring { fill: var(--rx-surface); stroke: var(--rx-key, var(--rx-accent)); stroke-width: 2; }
 .rx-cell-cursor { fill: none; stroke: var(--rx-ink); stroke-width: 2; }
 .rx-veil { fill: var(--rx-veil); }
 .rx-cell-text { pointer-events: none; }
@@ -170,6 +210,8 @@
 /* The legend and the readout */
 .rx-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0; font-size: 0.82rem; color: var(--rx-muted); }
 .rx-key { display: inline-flex; align-items: center; gap: 0.35rem; font-variant-numeric: tabular-nums; }
+.rx-series { list-style: none; padding: 0; color: var(--rx-ink); }
+.rx-key-mark { flex: none; }
 .rx-mark { display: inline-block; flex: none; width: 1.1rem; }
 .rx-mark-line { height: 2px; background: var(--rx-accent); }
 .rx-mark-band { height: 0.7rem; background: var(--rx-accent); opacity: 0.28; border-radius: 2px; }

@@ -337,13 +337,16 @@ type ExplorerView: ./explorer#ExplorerView
 type HoldControl: ./explorer#HoldControl
 type HoldOption: ./explorer#HoldOption
 MAX_PANELS: ./explorer#MAX_PANELS
+MAX_SERIES: ./explorer#MAX_SERIES
 MAX_STEPS: ./explorer#MAX_STEPS
 MIN_STEPS: ./explorer#MIN_STEPS
 type NumberTable: ./explorer#NumberTable
+type PanelSeries: ./explorer#PanelSeries
 type PlainPoint: ./explorer#PlainPoint
 type PointsPanel: ./explorer#PointsPanel
 READ_BUDGET: ./explorer#READ_BUDGET
 SURFACE_BUDGET_MS: ./explorer#SURFACE_BUDGET_MS
+type SeriesPanel: ./explorer#SeriesPanel
 type SurfacePanel: ./explorer#SurfacePanel
 type ViewOptions: ./explorer#ViewOptions
 axisChoices: ./explorer#axisChoices
@@ -354,10 +357,12 @@ nextStepsCap: ./explorer#nextStepsCap
 numberTable: ./explorer#numberTable
 openRecord: ./explorer#openRecord
 planSteps: ./explorer#planSteps
+seriesChoices: ./explorer#seriesChoices
 setAxis: ./explorer#setAxis
 setFacet: ./explorer#setFacet
 setHold: ./explorer#setHold
 setMeasure: ./explorer#setMeasure
+setSeries: ./explorer#setSeries
 settle: ./explorer#settle
 viewOf: ./explorer#viewOf
 
@@ -501,6 +506,10 @@ useSiteLinks: ./react#useSiteLinks
 useStoredFlag: ./react#useStoredFlag
 useTheme: ./react#useTheme
 useThemeColors: ./react#useThemeColors
+
+## ./probe (build/probe.d.ts): names
+
+ProbeHelpers: ./probe#ProbeHelpers
 
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
@@ -2263,7 +2272,7 @@ interface ExplorerOptions {
 }
 
 ### ./explorer#ExplorerPanel
-type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel;
+type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel | SeriesPanel;
 
 ### ./explorer#ExplorerState
 interface ExplorerState {
@@ -2271,6 +2280,7 @@ interface ExplorerState {
   readonly x: string;
   readonly y: string | null;
   readonly facet: string | null;
+  readonly series?: string | null;
   readonly hold: Readonly<Record<string, ResponseValue>>;
 }
 
@@ -2280,6 +2290,7 @@ interface ExplorerView {
   readonly x: AxisSpec;
   readonly y: AxisSpec | null;
   readonly panels: readonly ExplorerPanel[];
+  readonly seriesLabel: string;
   readonly log: boolean;
   readonly error: ResponseHeldOutError | null;
   readonly errorText: string;
@@ -2314,6 +2325,9 @@ interface HoldOption {
 ### ./explorer#MAX_PANELS
 export declare const MAX_PANELS = 8;
 
+### ./explorer#MAX_SERIES
+export declare const MAX_SERIES = 8;
+
 ### ./explorer#MAX_STEPS
 export declare const MAX_STEPS = 33;
 
@@ -2324,6 +2338,15 @@ export declare const MIN_STEPS = 5;
 interface NumberTable {
   readonly columns: readonly string[];
   readonly rows: readonly (readonly string[])[];
+}
+
+### ./explorer#PanelSeries
+interface PanelSeries {
+  readonly level: ResponseValue;
+  readonly name: string;
+  readonly slot: number;
+  readonly curve: readonly ResponseCurvePoint[];
+  readonly points: readonly PlainPoint[];
 }
 
 ### ./explorer#PlainPoint
@@ -2344,6 +2367,14 @@ export declare const READ_BUDGET = 4e5;
 
 ### ./explorer#SURFACE_BUDGET_MS
 export declare const SURFACE_BUDGET_MS = 50;
+
+### ./explorer#SeriesPanel
+interface SeriesPanel extends PanelBase {
+  readonly kind: "series";
+  readonly fitted: boolean;
+  readonly series: readonly PanelSeries[];
+  readonly clipped: number;
+}
 
 ### ./explorer#SurfacePanel
 interface SurfacePanel extends PanelBase {
@@ -2383,6 +2414,9 @@ export declare function openRecord(value: unknown): ParsedResponseRecord;
 ### ./explorer#planSteps
 export declare function planSteps(points: number, panels: number, continuous: number, levels: number, cap?: number): number;
 
+### ./explorer#seriesChoices
+export declare function seriesChoices(record: ResponseRecord, state: ExplorerState): readonly DimensionChoice[];
+
 ### ./explorer#setAxis
 export declare function setAxis(record: ResponseRecord, state: ExplorerState, slot: AxisSlot, id: string | null): ExplorerState;
 
@@ -2394,6 +2428,9 @@ export declare function setHold(record: ResponseRecord, state: ExplorerState, id
 
 ### ./explorer#setMeasure
 export declare function setMeasure(record: ResponseRecord, state: ExplorerState, measure: string): ExplorerState;
+
+### ./explorer#setSeries
+export declare function setSeries(record: ResponseRecord, state: ExplorerState, id: string | null): ExplorerState;
 
 ### ./explorer#settle
 export declare function settle(record: ResponseRecord, wanted?: Partial<ExplorerState>): ExplorerState;
@@ -2581,6 +2618,17 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 
 ### ./offline#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
+
+### ./probe#ProbeHelpers
+export interface ProbeHelpers {
+  readonly check: (name: string, ok: unknown, detail?: unknown) => boolean;
+  readonly wait: (ms: number) => Promise<void>;
+  readonly until: <T>(fn: () => T | Promise<T>, ms?: number) => Promise<T>;
+  readonly $: <E extends Element = HTMLElement>(selector: string) => E | null;
+  readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
+  readonly type: (target: string | Element, text: string) => void;
+  readonly click: (target: string | Element) => void;
+}
 
 ### ./react#Callout
 export declare function Callout({ type, title, children }: CalloutProps): ReactElement;

@@ -3,9 +3,10 @@
  * selected version. The build renders the HTML, and one small inline module adds the interactions.
  */
 
+import { countOf, listOf } from "@mark1russell7/text/english";
 import type { Release, ReleaseChange, ReleaseKind } from "../data/types.ts";
 import { longDate, shortDate } from "./dates.ts";
-import { escapeHtml, inlineMarkdown, link, listText, plural } from "./html.ts";
+import { escapeHtml, inlineMarkdown, link } from "./html.ts";
 import { pageShell, type PageOptions } from "./theme.ts";
 import { laneCenter, oldestFirst, releaseSummary, timelineLayout, type TimelineLayout } from "./timeline.ts";
 
@@ -42,11 +43,11 @@ export function releasesLead(releases: readonly Release[]): string {
   const range = shortDate(summary.first) === shortDate(summary.last) && sameYear ? `on ${dayWithYear(summary.last)}` : `from ${from} to ${dayWithYear(summary.last)}`;
   if (summary.versions === 1) return `1 version, the first release, ${range}.`;
   const kinds = [
-    summary.major > 0 ? plural(summary.major, "MAJOR release") : "",
-    summary.minor > 0 ? plural(summary.minor, "MINOR release") : "",
-    summary.patch > 0 ? plural(summary.patch, "PATCH release") : "",
+    summary.major > 0 ? countOf(summary.major, "MAJOR release") : "",
+    summary.minor > 0 ? countOf(summary.minor, "MINOR release") : "",
+    summary.patch > 0 ? countOf(summary.patch, "PATCH release") : "",
   ].filter(Boolean);
-  return `${plural(summary.versions, "version")} ${range}. ${listText(kinds)} came after the first release.`;
+  return `${countOf(summary.versions, "version")} ${range}. ${listOf(kinds)} came after the first release.`;
 }
 
 /** The shape of a mark. The first release is a diamond, a MAJOR is a large dot, a MINOR is a dot and a PATCH is a ring. */
@@ -75,7 +76,7 @@ function timelineSvg(releases: readonly Release[], width: number, selected: stri
   for (const band of layout.bands) {
     const middle = (band.x0 + band.x1) / 2;
     const room = band.x1 - band.x0;
-    const count = band.empty ? "no release" : plural(band.count, "release");
+    const count = band.empty ? "no release" : countOf(band.count, "release");
     parts.push(`<g${band.empty ? ' class="sp-empty-band"' : ""}>`);
     if (band.empty) parts.push(`<rect class="sp-gap" x="${fixed(band.x0)}" y="${plotTop}" width="${fixed(room)}" height="${plotBottom - plotTop}"/>`);
     parts.push(`<line class="sp-grid" x1="${fixed(band.x0)}" x2="${fixed(band.x0)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
@@ -95,7 +96,7 @@ function timelineSvg(releases: readonly Release[], width: number, selected: stri
   const marks = layout.marks.map((mark) => {
     const { release } = mark;
     const on = release.version === selected;
-    const label = `${release.version}, ${KIND_INFO[release.kind].word}, ${shortDate(release.date)}, ${plural(release.changes.length, "change")}`;
+    const label = `${release.version}, ${KIND_INFO[release.kind].word}, ${shortDate(release.date)}, ${countOf(release.changes.length, "change")}`;
     return (
       `<g class="sp-mark sp-kind-${release.kind}${on ? " sp-selected" : ""}" data-sp-mark data-version="${escapeHtml(release.version)}"` +
       ` data-x="${fixed(mark.x)}" data-half="${fixed(mark.half)}" transform="translate(${fixed(mark.x)} ${fixed(laneCenter(layout, mark.lane))})"` +
@@ -105,7 +106,7 @@ function timelineSvg(releases: readonly Release[], width: number, selected: stri
       `<text class="sp-label" y="-3" text-anchor="middle">${escapeHtml(release.version)}</text></g>`
     );
   });
-  const name = `The release timeline, ${plural(layout.marks.length, "version")}. The arrow keys move between the versions.`;
+  const name = `The release timeline, ${countOf(layout.marks.length, "version")}. The arrow keys move between the versions.`;
   return (
     `<svg class="sp-timeline" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="group" aria-label="${escapeHtml(name)}">` +
     `${axis}${marks.join("")}</svg>`
@@ -168,8 +169,8 @@ function details(release: Release, index: number, selected: boolean, repository:
   } else {
     const packages = new Set(release.changes.flatMap((change) => change.packages)).size;
     const count = packages > 0
-      ? `${plural(release.changes.length, "change")} in ${plural(packages, "package")}. The changes with the most packages come first.`
-      : `${plural(release.changes.length, "change")}.`;
+      ? `${countOf(release.changes.length, "change")} in ${countOf(packages, "package")}. The changes with the most packages come first.`
+      : `${countOf(release.changes.length, "change")}.`;
     const listId = `c${index}`;
     const items = release.changes.map((change, position) => changeItem(change, position, repository, scope, ids));
     const all = release.changes.length > FIRST_CHANGES ? toggleButton(listId, `Show all ${release.changes.length} changes`, "Show fewer changes") : "";
