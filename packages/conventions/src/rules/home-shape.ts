@@ -143,7 +143,10 @@ export function shapeMessage(name: string, file: string, line: number, shape: Ho
   return `${name} at ${file}:${line} contains the body of ${shape.name} of ${shape.pkg}. Import ${shape.name} from ${shape.pkg}.`;
 }
 
-/** This function gives the names `<base>:<path>` of the code files at the start of the change: each file with an added line, and each file before a change. */
+/**
+ * This function gives the names `<base>:<path>` of the code files at the start of the change. They are each file with an
+ * added line, and each file before a change.
+ */
 function shownAtBase(context: RuleContext): string[] {
   const range = rangeOf(context);
   if ("skipped" in range) return [];

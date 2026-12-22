@@ -94,10 +94,10 @@ const isBump = (value: string): value is Bump => (BUMPS as readonly string[]).in
 
 /**
  * The glob function of @mark1russell7/files, from the bundle beside this file: the action starts with no install. The
- * function takes only the glob, so that list.map(globToRegExp) does not give the index as the options of the home.
+ * type has only the glob, thus list.map(globToRegExp) is permitted: the home reads no option from the index of a list.
  * The scripts mode.ts and check-plan.ts of scripts/release import it from this file.
  */
-export const globToRegExp = (glob: string): RegExp => homeGlob(glob);
+export const globToRegExp: (glob: string) => RegExp = homeGlob;
 
 /**
  * The packages of a changeset file: { name: bump }. An empty front matter is a changeset with no release. The empty
