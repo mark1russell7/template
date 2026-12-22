@@ -679,6 +679,30 @@ describe("no-console", () => {
     expect(rule(withOptions({ fail: true }), "no-console", { today: "2026-11-25" }).status).toBe("break");
   });
 
+  // A repository with its build output in git: 45 calls in dist/ and 8 in the sources.
+  it("counts only the calls left after ignore and generated", () => {
+    const calls = (count: number): string => "console.log(1);\n".repeat(count);
+    const build = (options: Record<string, unknown>, sources = 8): RuleResult => {
+      const root = fixture({
+        "package.json": { name: "one", conventions: { rules: { "no-console": { baseline: 8, ...options, reason: "dist is build output" } } } },
+        "dist/index.js": calls(45),
+        "src/lib.ts": calls(sources),
+      });
+      commitAll(root);
+      return rule(root, "no-console", { today: "2026-11-25" });
+    };
+    for (const options of [{ ignore: ["dist/**"] }, { generated: ["dist/**"] }]) {
+      const result = build(options);
+      expect(result.breaks.map((item) => item.file), JSON.stringify(options)).toEqual(Array.from({ length: 8 }, () => "src/lib.ts"));
+      expect(result.status).toBe("warn");
+      expect(result.ignored).toBe(45);
+    }
+    const above = build({ ignore: ["dist/**"] }, 9);
+    expect(above.status).toBe("break");
+    expect(above.breaks[0]?.message).toContain("The sources have 9 console calls, more than the baseline 8");
+    expect(build({}).breaks[0]?.message).toContain("The sources have 53 console calls");
+  });
+
   it("decides from the options, the count and the day", () => {
     expect(consoleGate({}, 0, "2027-02-01")).toEqual({ fails: false, summary: false, why: "" });
     expect(consoleGate({ baseline: 2 }, 0, "2026-11-25")).toMatchObject({ fails: true, summary: true });
