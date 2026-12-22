@@ -4,6 +4,7 @@
  * does not stop the build.
  */
 
+import { isGlob, matchesGlob } from "@mark1russell7/files/glob";
 import type { BoardIssue, BoardPullRequest, CheckState, GitHubOpenWork, GitHubRelease, GitHubReleases } from "./types.ts";
 
 /** The GraphQL endpoint of GitHub. */
@@ -293,9 +294,11 @@ function filePaths(files: readonly unknown[]): string[] {
 }
 
 /**
- * This function tells if a file is in the entries of the option `paths` of `githubReleaseLag`. An entry is a file or a folder of
- * the repository, and an entry that starts with `!` takes its files out. The last entry that matches a file decides, as in a
- * `.gitignore` file. A file that no entry matches is not in the paths.
+ * This function tells if a file is in the entries of the option `paths` of `githubReleaseLag`. An entry is a file, a folder or a
+ * glob of the repository, and an entry that starts with `!` takes its files out. A glob has the syntax of `matchesGlob` of
+ * `@mark1russell7/files/glob`. It matches a file when it matches the path of the file or the path of a folder above it, as a
+ * folder entry does. The last entry that matches a file decides, as in a `.gitignore` file. A file that no entry matches is not
+ * in the paths.
  */
 function inPaths(paths: readonly string[], file: string): boolean {
   let found = false;
@@ -303,9 +306,15 @@ function inPaths(paths: readonly string[], file: string): boolean {
     const out = entry.startsWith("!");
     const raw = (out ? entry.slice(1) : entry).replace(/^(?:\.\/|\/)+/, "").replace(/\/+$/, "");
     const path = raw === "." ? "" : raw;
-    if (path === "" || file === path || file.startsWith(`${path}/`)) found = !out;
+    if (path === "" || file === path || file.startsWith(`${path}/`) || (isGlob(path) && inFolderOrFile(path, file))) found = !out;
   }
   return found;
+}
+
+/** This function tells if the glob matches the path of `file` or the path of a folder above `file`. */
+function inFolderOrFile(glob: string, file: string): boolean {
+  const parts = file.split("/");
+  return parts.some((_, index) => matchesGlob(parts.slice(0, index + 1).join("/"), glob));
 }
 
 /**
