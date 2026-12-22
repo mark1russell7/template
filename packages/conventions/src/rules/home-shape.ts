@@ -5,7 +5,7 @@
 import { containsShape, functionsOf, type FunctionShape } from "@mark1russell7/code-shape";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addedLines, rangeOf } from "../change.ts";
+import { addedLines, pathsBefore, rangeOf } from "../change.ts";
 import { HOME_SHAPES } from "../home-shapes.ts";
 import { HOMES, type Home } from "../map.ts";
 import { showFiles, type Break, type Rule, type RuleContext } from "../rule.ts";
@@ -114,13 +114,14 @@ export function isMoved(name: string, shape: HomeShape, before: readonly BaseFun
   return before.some((fn) => same(fn) && !after(fn.file).some(same));
 }
 
+/** This function tells if the rule reads the functions of a file: a code file that is not a test or generated. */
+const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
+
 /** This function gives the functions at the base of each file of code that the change removes, renames or changes. */
 function baseFunctionsOf(context: RuleContext): readonly BaseFunction[] {
   const range = rangeOf(context);
   if ("skipped" in range) return [];
-  // With no search for renames, a renamed file is a removed file and an added file
-  const out = context.git(["diff", "--name-only", "--no-renames", "--diff-filter=DM", ...range.diff]);
-  const files = (out ?? "").split(/\r?\n/).filter((file) => CODE_FILE.test(file) && !SKIPPED_FILE.test(file));
+  const files = pathsBefore(context, range).filter(isExamined);
   const texts = showFiles(context, files.map((file) => `${range.ends[0]}:${file}`));
   return files.flatMap((file, index) => {
     const text = texts[index];
@@ -140,6 +141,14 @@ function readText(root: string, file: string): string | undefined {
 /** This function gives the message of a break. */
 export function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string {
   return `${name} at ${file}:${line} contains the body of ${shape.name} of ${shape.pkg}. Import ${shape.name} from ${shape.pkg}.`;
+}
+
+/** This function gives the names `<base>:<path>` of the code files at the start of the change: each file with an added line, and each file before a change. */
+function shownAtBase(context: RuleContext): string[] {
+  const range = rangeOf(context);
+  if ("skipped" in range) return [];
+  const files = new Set([...(addedLines(context)?.keys() ?? []), ...pathsBefore(context, range)]);
+  return [...files].filter(isExamined).map((file) => `${range.ends[0]}:${file}`);
 }
 
 export const homeShape: Rule = {
@@ -171,6 +180,7 @@ export const homeShape: Rule = {
   warnOnly(options) {
     return options["level"] === "fail" ? undefined : "The rule warns until a measure of its breaks over the repositories (the option level is warn).";
   },
+  shows: (context, options) => (options["scope"] === "change" ? shownAtBase(context) : []),
   check(context, options) {
     const scope = options["scope"];
     if (scope !== "change" && scope !== "all") throw new Error(`The option scope is "change" or "all", not ${JSON.stringify(scope)}.`);
@@ -195,7 +205,7 @@ export const homeShape: Rule = {
       if (tracked === undefined) return { skipped: "the root is not in a git repository" };
       files = tracked;
     }
-    files = files.filter((path) => CODE_FILE.test(path) && !SKIPPED_FILE.test(path)).sort(byCode);
+    files = files.filter(isExamined).sort(byCode);
     // The text of each file at the base: a function that contains the same home body there is a copy that exists.
     const before = base === undefined ? files.map(() => undefined) : showFiles(context, files.map((file) => `${base}:${file}`));
     // Only a match needs the functions of the other files of the change, so the rule reads them at the first match

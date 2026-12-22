@@ -744,6 +744,7 @@ A run of the queue does these steps (`scripts/workflows/queue.ts`):
 - One run at a time operates in a repository (`cancel-in-progress: false`). GitHub keeps only the newest run that waits. Each run reads all the pull requests, so the newest run does the work of a cancelled run.
 - A refused update (HTTP 422, for example a merge conflict) skips only that pull request, with a warning. Each other pull request gets its turn. A pull request with a merge conflict (`DIRTY`) waits for a person.
 - The job fails for a different failure of an update, for a failed read and for a held run that approve and rerun both refuse. It also fails when a head does not change in the wait time. It also fails when GitHub makes no `pull_request` run on a new head in the wait time.
+- The queue tries a read again after HTTP 502, 503 or 504 and after a network fault. It makes 3 more tries at most, with a pause of up to 2 s, 5 s and 15 s. All the failed tries of a run take 2 minutes at most. Each new try shows as a notice of the run. A write gets one try.
 - A failed read of the rules or of the pull requests changes nothing and fails the job.
 - GitHub can make a run after the end of the wait. That run stays held until the next run of the queue starts it (step 6).
 - With strict off, GitHub merges a pull request that is behind. Then no pull request is `BEHIND`, and the queue updates no branch. Set strict in the ruleset to use the queue.

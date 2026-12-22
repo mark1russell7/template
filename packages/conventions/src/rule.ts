@@ -99,7 +99,7 @@ export interface RuleContext {
   readonly today?: string;
   /** This function gives the files that git tracks, relative to the root, or undefined when the root is not in a git repository. */
   gitFiles(): readonly string[] | undefined;
-  /** This function starts git in the root, and gives its output, or undefined when git fails. A context of createContext starts git one time for each list of arguments. */
+  /** This function starts git in the root, and gives its output, or undefined when git fails. A context of createContext starts git one time for each list of arguments. It answers some questions from the files of the git folder, with no start. */
   git(args: readonly string[]): string | undefined;
   /**
    * This function gives the text of the file of each `<commit>:<path>` (as `git show` does), or undefined for each one
@@ -148,6 +148,11 @@ export interface Rule {
    */
   readonly failsFrom?: string;
   check(context: RuleContext, options: Options): RuleOutcome;
+  /**
+   * This function gives the names `<commit>:<path>` of the files at a commit that `check` reads with showFiles. The
+   * runner reads the files of all the rules in one start of git, before the first rule.
+   */
+  shows?(context: RuleContext, options: Options): readonly string[];
   /**
    * This function gives a reason when the breaks of the rule are only warnings with these options. An example is a
    * rule that warns until a repository sets an option. It gives undefined when a break fails the check. With no function, a

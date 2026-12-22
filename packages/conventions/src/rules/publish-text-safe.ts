@@ -63,20 +63,27 @@ export const ATTACK_SHAPES: readonly AttackShape[] = Object.freeze([
   { id: "sql-drop", what: "a SQL DROP after a semicolon", pattern: /;\s*drop\s+(?:table|database)\b/i, seen: null },
 ]);
 
-/** A line of a text with the shape of an attack: the line (from 1), the shape and the matched text. */
+/** A line of a text with the shape of an attack: the line (from 1), the shape and the matched text. The text has no part of a token. */
 export interface AttackLine {
   readonly line: number;
   readonly shape: AttackShape;
   readonly text: string;
 }
 
+/**
+ * This function gives the first match of an attack shape in a line or a string, or `undefined`. It reads the text with
+ * each token as `[secret]`. A match of the raw text can end inside a token, and a part of a token has no shape for a
+ * later redaction. A match that needs the text of a token gives no attack: the token is a break of its own.
+ */
+const attackIn = (text: string, shape: AttackShape): string | undefined => shape.pattern.exec(redactSecretShapes(text))?.[0];
+
 /** This function gives each line of `text` with the shape of an attack, one time for each shape, in the order of the lines. */
 export function attackLines(text: string, shapes: readonly AttackShape[] = ATTACK_SHAPES): AttackLine[] {
   const found: AttackLine[] = [];
   text.split(/\r?\n/).forEach((line, index) => {
     for (const shape of shapes) {
-      const match = shape.pattern.exec(line);
-      if (match !== null) found.push({ line: index + 1, shape, text: match[0] });
+      const match = attackIn(line, shape);
+      if (match !== undefined) found.push({ line: index + 1, shape, text: match });
     }
   });
   return found;
@@ -125,9 +132,9 @@ const README = /^readme(?:\.[\w-]+)?$/i;
 
 /**
  * This function gives a text with each token of a known service as `[secret]`. A break message holds a matched text
- * and the keys of a path. A token can be in each of them: in the span of `sql-tautology`, in a key, or in the key of
- * a parent. Each part goes through this function before its cut to 60 characters. A token that the cut divides has
- * no shape for a later pass. Each finished message goes through it again.
+ * and the keys of a path. A token can be in a key, or in the key of a parent. Each part goes through this function
+ * before its cut to 60 characters. A token that the cut divides has no shape for a later pass. Each finished message
+ * goes through it again.
  */
 const secretFree = (text: string): string => redactSecretShapes(text);
 
@@ -251,9 +258,12 @@ export const publishTextSafe: Rule = {
         done.add(once);
         const shape = byId.get(match.shape);
         const value = stringAt(pkg.manifest, match.path, match.inKey);
+        const attack = value === undefined || shape === undefined ? undefined : attackIn(value, shape);
+        // The match needs the text of a token: the break of the token below covers the string
+        if (value !== undefined && shape !== undefined && attack === undefined) continue;
         const line = pathLine(pkg.text, match.path, match.inKey ? undefined : value);
         const what = shape === undefined ? `the shape ${match.shape}` : `${shape.what} (${shape.id})`;
-        const has = value === undefined ? `${what}, in a text that the rule cannot read` : `${shown(value.slice(match.start, match.end))}, ${what}`;
+        const has = attack === undefined ? `${what}, in a text that the rule cannot read` : `${shown(attack)}, ${what}`;
         push({
           file: pkg.file,
           ...(line === undefined ? {} : { line }),

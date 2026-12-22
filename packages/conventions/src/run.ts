@@ -12,6 +12,7 @@ import { MOVES, parseMove, type RepoMove } from "./moves.ts";
 import { findHomes, HOMES, mapMarkdown, mapText, mergeHomes, readOverlay, type Home } from "./map.ts";
 import { parseConfig, type ConventionsConfig } from "./config.ts";
 import type { CliIo } from "./io.ts";
+import { gitFromFiles } from "./git-files.ts";
 import { steLint } from "./pre-push-ste.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
@@ -78,6 +79,29 @@ export function readConfig(root: string, rules: readonly Rule[] = RULES): Conven
   return parseConfig((JSON.parse(readFileSync(file, "utf8")) as Manifest)["conventions"], rules);
 }
 
+/** This function gives the output of git, from the files of the git folder when they have the answer. Else it starts git. */
+function askGit(root: string, args: readonly string[]): string | undefined {
+  const answer = gitFromFiles(root, args);
+  return answer === undefined ? runGit(root, args) : answer.out;
+}
+
+/**
+ * This function reads the files at a commit of all the rules that start, in one start of git. A rule that throws here
+ * throws again in its check, and the check then gives the error.
+ */
+function readShown(context: RuleContext, rules: readonly Rule[], config: ConventionsConfig): void {
+  const specs = rules.flatMap((rule) => {
+    const ruleConfig = config.rules[rule.id];
+    if (rule.shows === undefined || ruleConfig?.off !== undefined) return [];
+    try {
+      return rule.shows(context, ruleConfig?.options ?? {});
+    } catch {
+      return [];
+    }
+  });
+  if (specs.length > 0) context.gitShow?.(specs);
+}
+
 /** This function gives the facts of the repository at `root` that the rules read. */
 export function createContext(root: string, config: ConventionsConfig, options: Pick<CheckOptions, "base" | "env" | "today"> = {}): RuleContext {
   const rootPackage = readPackage(root, root);
@@ -106,11 +130,12 @@ export function createContext(root: string, config: ConventionsConfig, options: 
     },
     git(args) {
       const key = args.join("\0");
-      if (!outputs.has(key)) outputs.set(key, runGit(root, args));
+      if (!outputs.has(key)) outputs.set(key, askGit(root, args));
       return outputs.get(key);
     },
     gitShow(specs) {
       const missing = [...new Set(specs.filter((spec) => !shown.has(spec)))];
+      if (missing.length === 0) return specs.map((spec) => shown.get(spec));
       const texts = runGitShow(root, missing);
       missing.forEach((spec, index) => shown.set(spec, texts[index]));
       return specs.map((spec) => shown.get(spec));
@@ -131,8 +156,9 @@ export function runChecks(options: CheckOptions): CheckResult {
   const context = createContext(root, config, options);
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   const results: RuleResult[] = [];
-  for (const rule of rules) {
-    if (options.only !== undefined && options.only.length > 0 && !options.only.includes(rule.id)) continue;
+  const started = rules.filter((rule) => options.only === undefined || options.only.length === 0 || options.only.includes(rule.id));
+  readShown(context, started, config);
+  for (const rule of started) {
     const ruleConfig = config.rules[rule.id] ?? { ignore: [], options: {} };
     const base = { id: rule.id, title: rule.title, fix: rule.fix };
     if (ruleConfig.off !== undefined) {
@@ -406,9 +432,9 @@ with a reason, and sets the options of a rule with a reason:
  */
 export function localBase(root: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
   if (env["CI"] !== undefined || env["GITHUB_ACTIONS"] !== undefined) return undefined;
-  const head = runGit(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
+  const head = askGit(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
   for (const ref of [head, "origin/main", "origin/master"]) {
-    if (ref !== undefined && ref !== "" && runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== undefined) return ref;
+    if (ref !== undefined && ref !== "" && askGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== undefined) return ref;
   }
   return undefined;
 }

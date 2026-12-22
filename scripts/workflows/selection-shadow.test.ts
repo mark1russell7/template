@@ -21,7 +21,7 @@ const SITE: Selection = select({
     { id: "site", name: "site", private: true, deps: [] },
   ],
 });
-const TESTS: Selection = { ...SITE, tests: { everything: false, because: { kind: "files" }, count: 4, selected: [{ path: "site/src/page.test.ts", via: "site/src/page.ts" }] } };
+const TESTS: Selection = { ...SITE, tests: { everything: false, because: { kind: "files" }, count: 4, selected: [{ path: "site/src/page.test.ts", via: "site/src/page.ts" }], scans: [] } };
 const CHECKS = record({ steps: [{ name: "Scripts", cls: "other", ms: 100_000, parts: [{ script: "test", cls: "test", ms: 80_000 }] }] });
 
 test("failedTests reads the failed files of Vitest and of node --test, with the package of pnpm -r", () => {
@@ -60,7 +60,7 @@ test("a failed test file that the selection skips is a miss, and a selected one 
 });
 
 test("a selection of everything has no miss and saves nothing", () => {
-  const everything = { ...TESTS, tests: { everything: true, because: { kind: "global" as const, files: ["vitest.config.ts"] }, count: 4, selected: [] } };
+  const everything = { ...TESTS, tests: { everything: true, because: { kind: "global" as const, files: ["vitest.config.ts"] }, count: 4, selected: [], scans: [] } };
   const shadow = shadowRecord(ABOUT, everything, [{ ...CHECKS, conclusion: "failure" }], new Map([[1, ["src/x.test.ts"]]]));
   assert.deepEqual([shadow.testMs, shadow.misses], [0, []]);
 });

@@ -140,13 +140,62 @@ export interface Api {
   graphql(query: string, variables: Readonly<Record<string, unknown>>): Promise<unknown>;
 }
 
-/** This function gives the API of GitHub with a token, on a fetch. */
-export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly graphql: string; readonly token: string }): Api {
+/** The HTTP states of a server of GitHub that cannot answer at this time. The same read usually passes some seconds later. */
+const BUSY: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/** The pauses before the second, the third and the fourth try of a read, in milliseconds. The jitter takes off up to one half. */
+export const READ_PAUSES_MS: readonly number[] = [2000, 5000, 15000];
+
+/** The time in milliseconds that all the failed tries and pauses of a run can take. The job has a limit of 10 minutes. */
+export const RETRY_BUDGET_MS = 120_000;
+
+/** The parts of the retries that a test gives. The defaults are the timer, the clock and the random numbers of Node.js. */
+export interface RetryParts {
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+  readonly now?: () => number;
+  /** This function gets one line for each new try. */
+  readonly note?: (text: string) => void;
+}
+
+/**
+ * This function gives the API of GitHub with a token, on a fetch. It tries a read again after HTTP 502, 503 or 504 and
+ * after a network fault: 3 more tries at most, with a jittered pause before each one. A write gets one try, because
+ * GitHub can do the write and lose the answer. The answer of the last try is the answer of the read.
+ *
+ * The loop is a local copy of `retry` of @mark1russell7/service, because the job of reusable-queue.yml installs only
+ * @mark1russell7/text. It ends when that job installs @mark1russell7/service.
+ */
+export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly graphql: string; readonly token: string }, parts: RetryParts = {}): Api {
+  const { sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)), random = Math.random, now = () => performance.now(), note = () => undefined } = parts;
+  let budget = RETRY_BUDGET_MS;
+  // Each call has its own time limit in githubCall, so a try that hangs ends as a network fault
   const call = githubCall(fetcher, input.token);
+  /** This function reads, and tries again while GitHub is busy, inside the count of tries and the budget of the run. */
+  const readAgain = async (method: string, url: string, body?: unknown): Promise<ApiResponse> => {
+    for (let tries = 0; ; tries += 1) {
+      const start = now();
+      const result = await call(method, url, { body }).then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      );
+      if ("response" in result && !BUSY.has(result.response.status)) return result.response;
+      const pause = Math.round((READ_PAUSES_MS[tries] ?? 0) * (1 - random() / 2));
+      budget -= now() - start + pause;
+      if (tries >= READ_PAUSES_MS.length || budget < 0) {
+        if ("response" in result) return result.response;
+        throw result.error;
+      }
+      const why = "response" in result ? messageOf(result.response) : result.error instanceof Error ? result.error.message : String(result.error);
+      note(`Try ${String(tries + 1)} of ${String(READ_PAUSES_MS.length + 1)} of ${method} ${url} failed: ${why}. The next try starts in ${String(pause)} ms.`);
+      await sleep(pause);
+    }
+  };
   return {
-    rest: (method, path, body) => call(method, `${input.api}/${path}`, { body }),
+    rest: (method, path, body) => (method === "GET" ? readAgain(method, `${input.api}/${path}`) : call(method, `${input.api}/${path}`, { body })),
     async graphql(query, variables) {
-      const response = await call("POST", input.graphql, { body: { query, variables } });
+      if (/^\s*mutation\b/.test(query)) throw new Error("the queue only reads with GraphQL: a mutation cannot have a second try");
+      const response = await readAgain("POST", input.graphql, { query, variables });
       const answer = response.body as { data?: unknown; errors?: readonly { message?: unknown }[] } | null;
       if (response.status !== 200) throw new Error(`the GraphQL API gave ${messageOf(response)}`);
       if (answer?.errors !== undefined && answer.errors.length > 0) throw new Error(`the GraphQL API gave errors: ${answer.errors.map((error) => String(error.message)).join("; ")}`);
@@ -538,7 +587,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, fetcher: Fetch 
     return 1;
   }
   const apiUrl = env["GITHUB_API_URL"] ?? "https://api.github.com";
-  const api = githubApi(fetcher, { api: apiUrl, graphql: env["GITHUB_GRAPHQL_URL"] ?? `${apiUrl}/graphql`, token: env["GH_TOKEN"] ?? "" });
+  const api = githubApi(fetcher, { api: apiUrl, graphql: env["GITHUB_GRAPHQL_URL"] ?? `${apiUrl}/graphql`, token: env["GH_TOKEN"] ?? "" }, { sleep, note: (text) => console.log(`::notice title=Queue::${escapeWorkflowData(text)}`) });
   const timing: Timing = { sleep, stepMs: 5000, waitMs: Math.ceil(wait / 5) * 5000, reads: 6 };
   let report: Report;
   try {

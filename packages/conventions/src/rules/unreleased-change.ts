@@ -2,10 +2,10 @@
  * The rule `unreleased-change`: a change does not set a version that npm has. With the option `versionEachChange`, a
  * change of the files that a published package ships also raises its version. Else the release skips the change.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { rangeOf } from "../change.ts";
+import { changedPaths, forkOf, rangeOf, type Range } from "../change.ts";
+import { fetchTexts } from "../fetch-texts.ts";
 import { cleanPath, hasFile, lineOf, matchesAny, readJsonc, showFiles, versionedPackages, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
 
 /**
@@ -68,40 +68,38 @@ export function tsconfigInputs(file: string): readonly string[] {
 /** The fields of `package.json` that change what the package gives to a user. A change of the dependencies is not here. */
 export const SHIPPED_FIELDS: readonly string[] = ["main", "module", "types", "typings", "exports", "imports", "bin", "files", "type", "publishConfig", "sideEffects", "browser"];
 
-/** The script that `npmLookup` starts in a child process of Node, so that the rule stays synchronous. */
-const LOOKUP_SCRIPT = `
-const [registry, ...names] = process.argv.slice(1);
-let base = registry;
-while (base.endsWith("/")) base = base.slice(0, -1);
-Promise.all(names.map(async (name) => {
-  try {
-    const response = await fetch(base + "/" + name.replace("/", "%2f"), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-    if (response.status === 404) return [name, { versions: [] }];
-    if (!response.ok) return [name, { error: "HTTP " + response.status }];
-    const data = await response.json();
-    const times = Object.fromEntries(Object.entries(data.time ?? {}).filter(([key]) => key !== "created" && key !== "modified"));
-    return [name, { versions: [...new Set([...Object.keys(data.versions ?? {}), ...Object.keys(times)])], times, latest: data["dist-tags"]?.latest }];
-  } catch (error) {
-    return [name, { error: String(error && error.message ? error.message : error) }];
-  }
-})).then((entries) => process.stdout.write(JSON.stringify(Object.fromEntries(entries))));
-`;
+/** The fields of a document of the registry that the rule reads. */
+interface RegistryDocument {
+  readonly versions?: Readonly<Record<string, unknown>>;
+  readonly time?: Readonly<Record<string, string>>;
+  readonly "dist-tags"?: { readonly latest?: string };
+}
 
 /**
- * This function asks the registry for the versions of each package, in one child process of Node. A version that npm
- * removed stays in the answer, because npm does not accept it again.
+ * This function asks the registry for the versions of each package, with no child process. A version that npm removed
+ * stays in the answer, because npm does not accept it again.
  */
 export const npmLookup: RegistryLookup = (names, registry) => {
-  const fail = (error: string): ReadonlyMap<string, RegistryAnswer> => new Map(names.map((name) => [name, { error }]));
-  if (names.length === 0) return new Map();
-  const result = spawnSync(process.execPath, ["-e", LOOKUP_SCRIPT, registry, ...names], { encoding: "utf8", timeout: 60_000, windowsHide: true });
-  if (result.error !== undefined || result.status !== 0) return fail(result.error?.message ?? `the lookup ended with exit code ${String(result.status)}`);
-  try {
-    const answers = JSON.parse(result.stdout) as Record<string, RegistryAnswer>;
-    return new Map(names.map((name) => [name, answers[name] ?? { error: "no answer" }]));
-  } catch {
-    return fail("the lookup gave no JSON");
-  }
+  let base = registry;
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  const urlOf = (name: string): string => `${base}/${name.replaceAll("/", "%2f")}`;
+  const answers = fetchTexts(names.map(urlOf), { timeoutMs: 20_000, headers: { accept: "application/json" } });
+  return new Map(
+    names.map((name): [string, RegistryAnswer] => {
+      const answer = answers.get(urlOf(name)) ?? { error: "no answer" };
+      if ("error" in answer) return [name, answer];
+      if (answer.status === 404) return [name, { versions: [] }];
+      if (answer.status < 200 || answer.status > 299) return [name, { error: `HTTP ${String(answer.status)}` }];
+      try {
+        const data = JSON.parse(answer.text) as RegistryDocument;
+        const times = Object.fromEntries(Object.entries(data.time ?? {}).filter(([key]) => key !== "created" && key !== "modified"));
+        const latest = data["dist-tags"]?.latest;
+        return [name, { versions: [...new Set([...Object.keys(data.versions ?? {}), ...Object.keys(times)])], times, ...(latest === undefined ? {} : { latest }) }];
+      } catch {
+        return [name, { error: "the registry gave no JSON" }];
+      }
+    }),
+  );
 };
 
 /** This function gives the strings of a field of `package.json` that is a list of strings. */
@@ -192,6 +190,34 @@ function shippedFiles(pkg: PackageInfo, changed: readonly string[], before: Mani
   return files;
 }
 
+/** A change of published packages, and the commits whose manifests the rule reads. */
+interface PublishedChange {
+  readonly published: readonly PackageInfo[];
+  readonly range: Range;
+  /** True when the change is a push. */
+  readonly push: boolean;
+  /**
+   * The start of the commits of the change itself: the merge base, or the commit before a push. The version of the merge
+   * commit is not the version of the change, because the base branch can change it too.
+   */
+  readonly fork: string | undefined;
+  /** The names `<commit>:<path>` of the manifest of each package at each commit that the rule reads. */
+  readonly specs: readonly string[];
+}
+
+/** This function gives the change of the published packages, or the reason why there is none. */
+function publishedChange(context: RuleContext): PublishedChange | { readonly skipped: string } {
+  if (hasFile(context.root, ".changeset/config.json")) return { skipped: "the repository uses Changesets: the changesets raise the versions, and the changeset check examines them" };
+  const published = versionedPackages(context).filter((pkg) => !isPlaceholder(String(pkg.manifest["version"])));
+  if (published.length === 0) return { skipped: "the repository has no published package with a release version" };
+  const range = rangeOf(context, { push: true });
+  if ("skipped" in range) return range;
+  const push = context.base === undefined && context.env["GITHUB_EVENT_NAME"] === "push";
+  const fork = push ? range.ends[0] : forkOf(context, range);
+  const refs = [...new Set([range.ends[0], range.ends[1], ...(fork === undefined ? [] : [fork])])].filter((ref) => ref !== "HEAD");
+  return { published, range, push, fork, specs: published.flatMap((pkg) => refs.map((ref) => `${ref}:${pkg.file}`)) };
+}
+
 /** This function makes the rule with the registry lookup `lookup`. The tests give a fake lookup. */
 export function unreleasedChangeRule(lookup: RegistryLookup = npmLookup): Rule {
   return {
@@ -229,33 +255,27 @@ export function unreleasedChangeRule(lookup: RegistryLookup = npmLookup): Rule {
       },
       registry: { type: "string", default: NPM_REGISTRY, description: "The URL of the registry that has the versions." },
     },
+    shows(context) {
+      const change = publishedChange(context);
+      return "skipped" in change ? [] : change.specs;
+    },
     check(context, options) {
-      if (hasFile(context.root, ".changeset/config.json")) return { skipped: "the repository uses Changesets: the changesets raise the versions, and the changeset check examines them" };
-      const published = versionedPackages(context).filter((pkg) => !isPlaceholder(String(pkg.manifest["version"])));
-      if (published.length === 0) return { skipped: "the repository has no published package with a release version" };
-      const range = rangeOf(context, { push: true });
-      if ("skipped" in range) return range;
+      const change = publishedChange(context);
+      if ("skipped" in change) return change;
+      const { published, range, push, fork, specs } = change;
       const strict = options["versionEachChange"] === true;
-      const push = context.base === undefined && context.env["GITHUB_EVENT_NAME"] === "push";
-      const out = strict ? context.git(["diff", "--name-only", "--no-renames", ...range.diff]) : "";
-      if (out === undefined) return { skipped: "git cannot give the changed files of the change" };
-      const changed = out.split(/\r?\n/).filter((file) => file !== "");
+      const changed = strict ? changedPaths(context, range) : [];
+      if (changed === undefined) return { skipped: "git cannot give the changed files of the change" };
       const listOf = (name: string, fallback: readonly string[]): readonly string[] => (Array.isArray(options[name]) ? (options[name] as readonly string[]) : fallback);
       // The option `alsoUnshipped` adds to the list, and the option `unshipped` replaces the default list
       const unshipped = [...listOf("unshipped", UNSHIPPED_FILES), ...listOf("alsoUnshipped", [])];
       const fields = Array.isArray(options["fields"]) ? (options["fields"] as readonly string[]) : SHIPPED_FIELDS;
       const registry = typeof options["registry"] === "string" ? options["registry"] : NPM_REGISTRY;
-      // The commits of the change itself go from the merge base to the head of the change. A push starts at the commit
-      // before it. The version of the merge commit is not the version of the change: the base branch can change it too.
-      const fork = push ? range.ends[0] : context.git(["merge-base", ...range.ends])?.trim();
       const notes: string[] = [];
       if (fork === undefined) notes.push(`the checkout does not have the merge base of ${range.ends.join(" and ")}, so the rule cannot tell if the change sets a version`);
-      // One start of git reads the manifest of each package at each commit of the range and at the merge base.
-      const refs = [...new Set([range.ends[0], range.ends[1], ...(fork === undefined ? [] : [fork])])].filter((ref) => ref !== "HEAD");
-      const specs = published.flatMap((pkg) => refs.map((ref) => `${ref}:${pkg.file}`));
       const shown = showFiles(context, specs);
       const texts = new Map(specs.map((spec, index) => [spec, shown[index]] as const));
-      const manifestAt = (ref: string, pkg: PackageInfo): Manifest | undefined => (ref === "HEAD" ? pkg.manifest : parseManifest(texts.has(`${ref}:${pkg.file}`) ? texts.get(`${ref}:${pkg.file}`) : context.git(["show", `${ref}:${pkg.file}`])));
+      const manifestAt = (ref: string, pkg: PackageInfo): Manifest | undefined => (ref === "HEAD" ? pkg.manifest : parseManifest(texts.get(`${ref}:${pkg.file}`)));
       const versionOf = (manifest: Manifest | undefined): string | undefined => (typeof manifest?.["version"] === "string" ? manifest["version"] : undefined);
 
       const candidates: Candidate[] = [];

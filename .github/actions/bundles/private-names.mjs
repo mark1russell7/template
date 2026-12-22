@@ -486,6 +486,57 @@ function pullRequestOfRun(env) {
 * The change that a check examines: the option `--base`, the merge commit of a pull request, or a push to the default
 * branch. The rule release-files reads its changed files, and the runner reads the files that it adds.
 */
+/**
+* The arguments of the one `git log` of a check. Each rule reads the commits of the change with these arguments, so a
+* context of createContext starts git one time for all of them. The files of a commit are its files against its first
+* parent, also for a merge commit, and a renamed file gives its two names.
+*/
+const LOG = [
+	"-c",
+	"core.quotePath=false",
+	"log",
+	"--no-renames",
+	"--name-only",
+	"--diff-merges=first-parent",
+	"--format=%x1e%H%x00%P%x00%s%x00%B%x00"
+];
+/** The parsed outputs of git of each context. More than 10 rules read the same output, and a diff can have many lines. */
+const parsedOf = /* @__PURE__ */ new WeakMap();
+/** This function starts git with `args` and gives the parsed output, one time for each context. It gives undefined when git fails. */
+function readOnce(context, args, parse) {
+	let cache = parsedOf.get(context);
+	if (cache === void 0) parsedOf.set(context, cache = /* @__PURE__ */ new Map());
+	const key = args.join("\0");
+	if (!cache.has(key)) {
+		const out = context.git(args);
+		cache.set(key, out === void 0 ? void 0 : parse(out));
+	}
+	return cache.get(key);
+}
+/** This function reads the output of `git log` with the arguments `LOG`. */
+function parseLog(out) {
+	return out.split("").slice(1).map((record) => {
+		const [sha = "", parents = "", subject = "", message = "", names = ""] = record.split("\0");
+		return {
+			sha,
+			parents: parents.split(" ").filter((parent) => parent !== ""),
+			subject,
+			message,
+			files: names.split(/\r?\n/).filter((name) => name !== "")
+		};
+	});
+}
+/** This function gives the commits of a range (the field `log`), the newest first, or undefined when git cannot give them. */
+function commitsOf(context, range) {
+	return readOnce(context, [...LOG, ...range.log], parseLog);
+}
+/** This function tells if git has each commit of a range. The log of the range fails when a commit is missing. */
+const hasRange = (context, range, commit) => commitsOf(context, range) !== void 0 || context.git([
+	"rev-parse",
+	"--verify",
+	"--quiet",
+	`${commit}^{commit}`
+]) !== void 0;
 /** This function gives the range of the commits of a push to the default branch, from the event file of GitHub Actions. */
 function pushRange(context) {
 	const file = context.env["GITHUB_EVENT_PATH"];
@@ -500,17 +551,13 @@ function pushRange(context) {
 	if (typeof branch !== "string" || event.ref !== `refs/heads/${branch}`) return { skipped: "the push is not to the default branch: the pull request of the branch has the change" };
 	const before = typeof event.before === "string" ? event.before : "";
 	if (!/^[0-9a-f]{40,64}$/.test(before) || /^0+$/.test(before)) return { skipped: "the push has no commit before it" };
-	if (context.git([
-		"rev-parse",
-		"--verify",
-		"--quiet",
-		`${before}^{commit}`
-	]) === void 0) return { skipped: `the checkout does not have ${before}, the commit before the push: fetch it, or set fetch-depth to 0` };
-	return {
+	const range = {
 		diff: [before, "HEAD"],
 		log: [`${before}..HEAD`],
 		ends: [before, "HEAD"]
 	};
+	if (!hasRange(context, range, before)) return { skipped: `the checkout does not have ${before}, the commit before the push: fetch it, or set fetch-depth to 0` };
+	return range;
 }
 /**
 * This function gives the range of the change: the option `--base`, or the merge commit of a pull request. With the
@@ -518,38 +565,31 @@ function pushRange(context) {
 */
 function rangeOf(context, options = {}) {
 	if (context.base !== void 0) {
-		if (context.git([
-			"rev-parse",
-			"--verify",
-			"--quiet",
-			`${context.base}^{commit}`
-		]) === void 0) return { skipped: `git does not know the base ${context.base}` };
-		return {
+		const range = {
 			diff: [`${context.base}...HEAD`],
 			log: [`${context.base}..HEAD`],
 			ends: [context.base, "HEAD"]
 		};
+		return hasRange(context, range, context.base) ? range : { skipped: `git does not know the base ${context.base}` };
 	}
 	const event = context.env["GITHUB_EVENT_NAME"];
 	if (event === "push" && options.push === true) return pushRange(context);
 	if (event !== "pull_request" && event !== "pull_request_target") return { skipped: "no base: the rule runs on a pull request, or with --base <ref>" };
-	if ((context.git([
+	const range = {
+		diff: ["HEAD^1", "HEAD"],
+		log: ["HEAD^1..HEAD"],
+		ends: ["HEAD^1", "HEAD^2"]
+	};
+	const commits = commitsOf(context, range);
+	if ((commits === void 0 ? context.git([
 		"rev-list",
 		"--parents",
 		"-n",
 		"1",
 		"HEAD"
-	])?.trim().split(/\s+/) ?? []).length !== 3) return { skipped: "HEAD is not the merge commit of the pull request" };
-	if (context.git([
-		"cat-file",
-		"-e",
-		"HEAD^1^{commit}"
-	]) === void 0) return { skipped: "the checkout has no parent of HEAD: set fetch-depth to 2 or more" };
-	return {
-		diff: ["HEAD^1", "HEAD"],
-		log: ["HEAD^1..HEAD"],
-		ends: ["HEAD^1", "HEAD^2"]
-	};
+	])?.trim().split(/\s+/).slice(1) ?? [] : commits[0]?.parents ?? []).length !== 2) return { skipped: "HEAD is not the merge commit of the pull request" };
+	if (commits === void 0) return { skipped: "the checkout has no parent of HEAD: set fetch-depth to 2 or more" };
+	return range;
 }
 
 /**
@@ -726,19 +766,10 @@ function changeTexts(context) {
 	const texts = [];
 	const range = rangeOf(context);
 	if (!("skipped" in range)) {
-		const log = context.git([
-			"log",
-			"--no-merges",
-			"--format=%H%x00%B%x1e",
-			...range.log
-		]) ?? "";
-		for (const entry of log.split("")) {
-			const [sha, message] = entry.replace(/^\s+/, "").split("\0");
-			if (sha !== void 0 && sha !== "" && message !== void 0) texts.push({
-				name: `commit ${sha.slice(0, 12)}`,
-				text: message
-			});
-		}
+		for (const commit of commitsOf(context, range) ?? []) if (commit.parents.length < 2) texts.push({
+			name: `commit ${commit.sha.slice(0, 12)}`,
+			text: commit.message
+		});
 	}
 	const pullRequest = pullRequestOfRun(context.env);
 	if (pullRequest?.title !== void 0) texts.push({

@@ -628,6 +628,28 @@ describe("typed-files", () => {
     expect(rule(none, "typed-files").breaks.map((item) => item.message)).toEqual([expect.stringMatching(/No typecheck script names a tsconfig/), "src/a.ts is in no tsconfig that a typecheck script examines."]);
   });
 
+  it("gives the same files with one compiler for all the configs as tsc gives for each config", async () => {
+    const { findCompiler, listFiles, listPrograms } = await import("./rules/typed-files.ts");
+    const root = fixture({
+      "one/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["src"] },
+      "one/src/a.ts": 'export { b } from "../../lib/b.js";\n',
+      "lib/b.ts": "export const b = 1;\n",
+      "two/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["*.ts"] },
+      "two/c.ts": "export const c = 1;\n",
+      "bad/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["none"] },
+    });
+    const compiler = findCompiler(root);
+    if (compiler === undefined) throw new Error("no compiler");
+    const configs = ["one", "two", "bad"].map((name) => join(root, name, "tsconfig.json"));
+    const plain = (listed: ReturnType<typeof listFiles>): unknown => ("files" in listed ? { files: [...listed.files].map((file) => file.replaceAll("\\", "/")).sort() } : listed);
+    const each = configs.map((config) => [config, plain(listFiles(compiler.tsc, config))]);
+    expect([...listPrograms(compiler, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    // A compiler with no such interface: each config goes to tsc
+    const old = { ...compiler, require: (() => { throw new Error("no entry"); }) as unknown as NodeJS.Require };
+    expect([...listPrograms(old, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    expect(JSON.stringify(each[2])).toContain("TS18003");
+  });
+
   it("follows the scripts that a typecheck starts in the same package, and not those of other packages", async () => {
     const { scriptsOf } = await import("./index.ts");
     const scripts = { typecheck: "pnpm -r run typecheck && pnpm run typecheck:scripts", "typecheck:scripts": "tsc -p tsconfig.scripts.json && npm run loop", loop: "pnpm typecheck" };

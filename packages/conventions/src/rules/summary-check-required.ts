@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { rangeOf } from "../change.ts";
+import { changedPaths, rangeOf } from "../change.ts";
 import { OPTIONAL, SUMMARY, missingChecks } from "../summary-checks.ts";
 import { byCode } from "../workspace.ts";
 import type { Break, Options, Rule, RuleContext } from "../rule.ts";
@@ -114,11 +114,8 @@ function workflowsOf(context: RuleContext): readonly Wanted[] | undefined {
   // A pull request warns for the workflows that it changes. Without a known change, the rule reads each workflow.
   const range = rangeOf(context);
   if (!("skipped" in range)) {
-    const out = context.git(["diff", "--name-only", "--no-renames", ...range.diff]);
-    if (out !== undefined) {
-      const changed = new Set(out.split(/\r?\n/).filter((file) => file !== ""));
-      names = names.filter((file) => changed.has(file));
-    }
+    const changed = changedPaths(context, range);
+    if (changed !== undefined) names = names.filter((file) => changed.includes(file));
   }
   const wanted: Wanted[] = [];
   for (const file of names.sort(byCode)) {

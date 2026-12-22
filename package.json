@@ -79,6 +79,12 @@
         ],
         "reason": "The script build:actions of conventions makes these bundles from TypeScript source that the rules examine. The script check:actions examines that each bundle is current."
       },
+      "replace-function": {
+        "generated": [
+          ".github/actions/bundles/*.mjs"
+        ],
+        "reason": "The script build:actions of conventions makes these bundles from TypeScript source that the rules examine. The script check:actions examines that each bundle is current."
+      },
       "no-console": {
         "baseline": 3,
         "reason": "The action scripts write to process.stdout and process.stderr: they run on a runner with no packages. The 3 calls left are in strings of browser page code (the load watch of the site check, its copy in the bundle site-pages.mjs, and the offline shell), and they wait for a rule change."

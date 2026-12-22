@@ -121,6 +121,7 @@ type RawLoopKind: .#RawLoopKind
 type RecordFile: .#RecordFile
 type RegistryAnswer: .#RegistryAnswer
 type RegistryLookup: .#RegistryLookup
+type ReplaceCall: .#ReplaceCall
 type RepoRef: .#RepoRef
 type RetiredFile: .#RetiredFile
 type Rule: .#Rule
@@ -341,6 +342,8 @@ registryFaults: .#registryFaults
 releaseFiles: .#releaseFiles
 releaseModeRule: .#releaseModeRule
 releaseNotes: .#releaseNotes
+replaceCalls: .#replaceCalls
+replaceFunction: .#replaceFunction
 replaceLine: .#replaceLine
 repoKeyer: .#repoKeyer
 repoOf: .#repoOf
@@ -1222,6 +1225,13 @@ type RegistryAnswer = {
 ### .#RegistryLookup
 type RegistryLookup = (names: readonly string[], registry: string) => ReadonlyMap<string, RegistryAnswer>;
 
+### .#ReplaceCall
+interface ReplaceCall {
+  readonly line: number;
+  readonly method: "replace" | "replaceAll";
+  readonly argument: string;
+}
+
 ### .#RepoRef
 export interface RepoRef {
   readonly owner: string;
@@ -1246,6 +1256,7 @@ interface Rule {
   readonly changeScoped?: boolean;
   readonly failsFrom?: string;
   check(context: RuleContext, options: Options): RuleOutcome;
+  shows?(context: RuleContext, options: Options): readonly string[];
   warnOnly?(options: Options): string | undefined;
   decide?(options: Options, state: RuleState): string | undefined;
   summary?(options: Options, state: RuleState): readonly Break[];
@@ -1763,7 +1774,9 @@ export declare function mapMarkdown(homes?: readonly Home[]): string;
 export declare function mapText(homes: readonly Home[]): string;
 
 ### .#maskText
-export declare function maskText(text: string): string;
+export declare function maskText(text: string, options?: {
+  readonly expressions?: boolean;
+}): string;
 
 ### .#matchesAny
 export declare function matchesAny(path: string, globs: readonly string[]): boolean;
@@ -2025,6 +2038,12 @@ export declare const releaseModeRule: Rule;
 
 ### .#releaseNotes
 export declare function releaseNotes(name: string, version: string, changelog: string | undefined): string;
+
+### .#replaceCalls
+export declare function replaceCalls(text: string): ReplaceCall[];
+
+### .#replaceFunction
+export declare const replaceFunction: Rule;
 
 ### .#replaceLine
 export declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
