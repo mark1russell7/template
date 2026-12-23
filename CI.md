@@ -281,6 +281,34 @@ A run from `workflow_dispatch` on the default branch is the same as a run from a
 
 A run from `workflow_dispatch` on another branch examines the open pull request of that branch (refer to the next section). A branch with no open pull request gives a notice. Then the run examines no change, as a run on the default branch.
 
+### A draft pull request of a private repository
+
+A private repository pays for the minutes of each job. A draft gets many pushes, and GitHub does not merge a draft. Thus a draft of a private repository starts no job, and the run starts when the pull request becomes ready for review. The rule `draft-skips-ci` of `@mark1russell7/conventions` finds a workflow with a different form, and `pnpm exec conventions fix` writes the change:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<commit>
+
+  ci-ok:
+    name: CI OK
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [ci]
+```
+
+- Keep the type `ready_for_review`. With no such type, no run starts when the draft becomes ready. GitHub counts the check of a skipped job as a pass, so the pull request can then merge with no test.
+- A summary job with `!cancelled()` starts after a skipped job. Thus it has the draft condition too. A job with `needs` and no status function is skipped with its need.
+- An event with no pull request (`push`, `schedule`, `workflow_dispatch`) has no draft, so each job starts. A person can thus start a run on a draft from the Actions tab.
+- The condition is in the workflow of the caller, not in `reusable-ci.yml`. A shared workflow cannot give its caller the type `ready_for_review`, and the summary job is a job of the caller.
+- The rule reads the visibility from the event file of the run. On a computer there is no event file, so set the option `visibility` to `private` before `conventions fix`.
+- A public repository does not pay for its minutes, so the rule skips it.
+
 ### A dispatched run of a pull request
 
 A run from `workflow_dispatch` on a branch has no pull request in its event. The owner can start `ci.yml` on the branch of the pull request (`workflow_dispatch`, from the Actions tab of the repository). The job `pull` of `reusable-ci.yml` finds the pull request of the run (`.github/actions/pull-of-run`):

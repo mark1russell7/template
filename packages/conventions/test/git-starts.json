@@ -3,6 +3,7 @@
   "files": {
     "src/call-permissions.test.ts": 20,
     "src/change.test.ts": 40,
+    "src/draft-skips-ci.test.ts": 30,
     "src/filtered-install.test.ts": 20,
     "src/fix.test.ts": 60,
     "src/generated-files.test.ts": 50,
