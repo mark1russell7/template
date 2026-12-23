@@ -207,6 +207,7 @@ export { SUMMARY_GATES, addSummaryJob, hasSummaryJob, startsOnPullRequest } from
 export { PNPM_INSTALL_COMMIT, useInstallAction, type InstallFix } from "./rules/pnpm-install.ts";
 export { JOB_LIMIT_FLOOR_MINUTES } from "./rules/job-limit-floor.ts";
 export { LOOK_ALIKE_WORDS, looksLikeTest } from "./rules/test-files-run.ts";
+export { portPicks, type PortPick } from "./rules/port-picks.ts";
 export { PORT_SHAPES, portHits, testPortBreaks, type PortHit } from "./rules/test-ports.ts";
 export { addReleaseMode, callsReleaseBuild, hasReleaseMode } from "./rules/release-mode.ts";
 export { callPermissionsRule } from "./rules/call-permissions.ts";
