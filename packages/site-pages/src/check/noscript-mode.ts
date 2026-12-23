@@ -1,7 +1,7 @@
 /**
  * The modes and the floor of the text for a reader with no script (`noscript.ts`). The measure needs the package
- * `@mark1russell7/text`. The site audit starts the check from its source with no install, so `check.ts` imports only this
- * file, and the command `site-pages` gives it the measure.
+ * `@mark1russell7/text`, and the site audit starts the check from its source with no install. Thus `check.ts` imports only
+ * this file, and the command `site-pages` gives it the measure.
  *
  * The mode `report` gives the problems in `noScript` of the view, and the view does not fail. The mode `fail` fails the view, and
  * the mode `off` skips the read. The command has the default `report` before the day `NO_SCRIPT_FAILS_FROM`, and `fail` from that
