@@ -735,6 +735,17 @@ The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a
 - The lockfile is an input by the resolved dependencies of the packages that the test loads.
 - The caller declares the environment, for example the version of Node.js and the system. A fact that is not in the declaration is not in the key.
 
+#### The store of the results
+
+The same entry has a store of the results by their keys, in the format `test-results/1`. At this time no job reads or writes it.
+
+- `resultsOfRun` gives the store of one run, and `joinResults` joins stores. The order of the runs does not change the result.
+- `knownPasses` gives each test with a known pass. A key with a pass and a failure is not a known pass. Its test is flaky, or the key does not have one of its inputs.
+- A pass ends at the age limit of the caller, because the environment can have a change that the caller does not declare.
+- `resultShadow` compares the store with a run that started each test. It gives the time that a skip saves, and each miss: a test that failed and that had a known pass.
+- The read fails open. A store that is not in the format has no results, so each test runs.
+- A run that a stranger can change must not write the store. Take only the results of trusted runs.
+
 ### The script selection
 
 A git hook can start the checks of CI before a push, and only the checks that the push can break. The function `selectScripts` of the entry `@mark1russell7/conventions/select` gives them. The scripts are data of the caller:

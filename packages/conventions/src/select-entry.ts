@@ -5,6 +5,7 @@
 export * from "./select.ts";
 export * from "./select-keys.ts";
 export * from "./select-lockfile.ts";
+export * from "./select-results.ts";
 export * from "./select-scripts.ts";
 export * from "./select-tests.ts";
 export * from "./select-traced.ts";
