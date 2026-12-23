@@ -489,6 +489,9 @@ AffectedPackage: ./select#AffectedPackage
 Barrel: ./select#Barrel
 BumpedPackage: ./select#BumpedPackage
 CODE_FILE: ./select#CODE_FILE
+ChangeCause: ./select#ChangeCause
+ChangeReads: ./select#ChangeReads
+ChangeRule: ./select#ChangeRule
 ChangedFile: ./select#ChangedFile
 DATA_FILE: ./select#DATA_FILE
 DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
@@ -536,15 +539,19 @@ TestKeyInput: ./select#TestKeyInput
 TestPackage: ./select#TestPackage
 TestRules: ./select#TestRules
 TestSelectInput: ./select#TestSelectInput
+TextChange: ./select#TextChange
 ToolFile: ./select#ToolFile
 TracedInputs: ./select#TracedInputs
 WALKS: ./select#WALKS
 WorkflowClosure: ./select#WorkflowClosure
 WorkspacePackage: ./select#WorkspacePackage
+addedLines: ./select#addedLines
 addressReaders: ./select#addressReaders
 affectedPackages: ./select#affectedPackages
 barrelOf: ./select#barrelOf
 buildReferences: ./select#buildReferences
+changeCause: ./select#changeCause
+changeReads: ./select#changeReads
 changedLists: ./select#changedLists
 dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
@@ -563,6 +570,8 @@ pageAddress: ./select#pageAddress
 pageLoads: ./select#pageLoads
 parseRoutes: ./select#parseRoutes
 parseTraced: ./select#parseTraced
+pullRequestChange: ./select#pullRequestChange
+pullRequestSkip: ./select#pullRequestSkip
 readJobRules: ./select#readJobRules
 readTraced: ./select#readTraced
 readWorkspace: ./select#readWorkspace
@@ -2486,6 +2495,28 @@ export interface BumpedPackage {
 ### ./select#CODE_FILE
 export declare const CODE_FILE: RegExp;
 
+### ./select#ChangeCause
+export interface ChangeCause {
+  readonly because: string;
+  readonly kind: "path" | "line";
+  readonly text: string;
+}
+
+### ./select#ChangeReads
+export interface ChangeReads {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly readFile: (path: string) => string;
+  readonly git: (args: readonly string[]) => string;
+}
+
+### ./select#ChangeRule
+export interface ChangeRule {
+  readonly paths?: readonly string[];
+  readonly not?: readonly string[];
+  readonly added?: RegExp;
+  readonly because: string;
+}
+
 ### ./select#ChangedFile
 export interface ChangedFile {
   readonly path: string;
@@ -2818,6 +2849,12 @@ export interface TestSelectInput {
   readonly refs?: References;
 }
 
+### ./select#TextChange
+export interface TextChange {
+  readonly paths: readonly string[];
+  readonly added: readonly string[];
+}
+
 ### ./select#ToolFile
 export interface ToolFile extends FileReason {
   readonly jobs: readonly string[];
@@ -2846,6 +2883,9 @@ export interface WorkspacePackage {
   readonly deps: readonly string[];
 }
 
+### ./select#addedLines
+export declare function addedLines(diff: string): string[];
+
 ### ./select#addressReaders
 export declare function addressReaders(address: string, refs: References): Set<string>;
 
@@ -2857,6 +2897,12 @@ export declare function barrelOf(text: string): Barrel | undefined;
 
 ### ./select#buildReferences
 export declare function buildReferences(input: Pick<TestSelectInput, "paths" | "texts" | "packages">, isInert: (path: string) => boolean, isConfig?: (path: string) => boolean): References;
+
+### ./select#changeCause
+export declare function changeCause(rules: readonly ChangeRule[], change: TextChange): ChangeCause | null;
+
+### ./select#changeReads
+export declare function changeReads(root?: string): ChangeReads;
 
 ### ./select#changedLists
 export declare function changedLists(changes: Iterable<{
@@ -2917,6 +2963,12 @@ export declare function parseRoutes(lines: readonly string[]): PageRoute[];
 
 ### ./select#parseTraced
 export declare function parseTraced(records: Iterable<string>): Map<string, TracedInputs>;
+
+### ./select#pullRequestChange
+export declare function pullRequestChange(reads?: ChangeReads): TextChange | null;
+
+### ./select#pullRequestSkip
+export declare function pullRequestSkip(rules: readonly ChangeRule[], reads?: ChangeReads): string | false;
 
 ### ./select#readJobRules
 export declare function readJobRules(text: string): JobRule[];
