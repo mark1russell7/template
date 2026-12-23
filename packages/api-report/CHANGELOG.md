@@ -1,5 +1,64 @@
 # @mark1russell7/api-report
 
+## 0.7.0
+
+### Minor Changes
+
+- c6ecd3b: `globToRegExp` is the function of `@mark1russell7/files`, and the package has no copy of its own. A glob of a rule, of `pnpm-workspace.yaml` or of `globFolders` can have a set (`[ab]`) and nested groups. Breaking: `[` and `]` were text before, and a `{` with no `}` threw an error. With this version, that `{` is text.
+
+### Patch Changes
+
+- c6ecd3b: The report writes each integer literal of a declaration in decimal digits. A new declaration emitter prints `154857853` as `0x93af17d`, and the check no longer fails for that change of form. A change of the value still changes the report.
+- c6ecd3b: The command `api-report semver` checks that the version bump of each package fits the change of its public API. A TypeScript check of each changed export tells a break from a change that fits. The functions `classifyReports`, `fitChanges`, `apiLevel` and `checkBump` give the same steps in code.
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [3299b63]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+- Updated dependencies [c6ecd3b]
+  - @mark1russell7/conventions@0.72.0
+
 ## 0.6.0
 
 ### Minor Changes

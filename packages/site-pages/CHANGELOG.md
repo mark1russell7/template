@@ -1,5 +1,47 @@
 # @mark1russell7/site-pages
 
+## 0.10.0
+
+### Minor Changes
+
+- c6ecd3b: The offline worker tells the page when it removes the offline copy. It does not remove the copy at the first final status of the home page. The worker posts a record for each removal (`forget` and `retire`) and for each kept copy (`hold`) to the open pages. The register script sends it as the event `site-offline-forget` and sets the new state `gone`. `watchOfflineForget` and `offlineForgetTelemetry` of the `chrome` entry read the record and write a log record and the counter `site.offline.removals`. A short 404 of the home page, for example during a deploy, only notes its time. The next final status of the home page, after `forgetGraceMs`, removes the copy. The default `FORGET_GRACE_MS` is 10 minutes. Give `forgetGraceMs: 0` to `siteOffline` or `serviceWorkerSource` for the old behavior.
+- c6ecd3b: The probe of `site-pages check` has trusted pointer input: `mouse.move`, `mouse.down`, `mouse.up`, `mouse.click` and `touchscreen.tap`. The browser gets the events as the mouse or the finger of a person. Thus a click moves the focus, and a press on an element that another element covers fails. The page also has the focus emulation, so a bug of the focus fails the check.
+- c6ecd3b: The page of an unknown path and the pages of folders, for a site of static routes.
+  
+  - `staticSite` writes `404.html` with its own title and `noindex`. Before, the file was a copy of `index.html`, so a search engine could index each wrong address as the home page. The option `notFoundTitle` sets the title. This changes a default, thus the version is a MINOR.
+  - The option `redirects` of `staticSite` writes a redirect page for each folder with no page. Thus `/docs/guide/` opens the first page of the folder. `folderRedirects` and `redirectHtml` give the same as plain functions.
+  - `site-pages check` reads `404.html`. It reports a file with no `noindex` and a file with the title of the home page. The field `sitePages.notFound` or the option `--not-found` makes the report a failure (`fail`) or stops it (`off`).
+
+### Patch Changes
+
+- c6ecd3b: The commands `site-pages cue` and `site-pages bar` read the CSP `meta` of a page. They add the `sha256` hash of each inline style and script that they write to its policy. Before, a page with a policy of hashes only refused the scroll cue and the site bar, so the site check failed.
+- c6ecd3b: The response explorer compares the levels of one categorical dimension in one chart, for example the strategies of a benchmark. The control "Compare" and the field `series` of the state choose the dimension.
+  
+  - Each level has a line with its band, its own color, its own dash and its own form of the measured points. The legend names them.
+  - The cursor reads all the series at one place, and the table of numbers puts the rows of one place together.
+  - New exports: `seriesChoices`, `setSeries`, `MAX_SERIES` and the types `SeriesPanel` and `PanelSeries`. A view has a panel of the kind `series` only when the state has the field `series`.
+- c6ecd3b: The freshness gate can hold a slow run in flight past the age limit of its page, while the jobs of the run end. The new field `hold` of a stamp gives the end, the stall hours and the reason. The hold ends at most 24 hours past the limit. It ends at once when the run fails, or when the gate cannot read the run. New exports: `FlightHold`, `MAX_HOLD_HOURS`, `MAX_STALL_HOURS`, `githubRunProgress` and `runProgressOf`.
+- c6ecd3b: The command `site-pages check` finds each control whose label leaves out its visible text, by the rule `label-content-name-mismatch` of axe-core 4.14. By default, it only reports them. The field `sitePages.labels` or the option `--labels fail` makes them fail the check. The field `sitePages.labelsAccept` gives the accepted controls, each with a selector and a reason.
+- c6ecd3b: The entry `/react` has `mountApp()`: the change from the prerendered HTML of a page to the live app, with no flash. The app renders into a hidden element, and that element shows when the page is ready. The page keeps its scroll position and its focus. New exports: `mountApp`, `routePathOf`, `whenReady`, `getHandoffState`, `subscribeHandoff`, `findCounterpart`, `HANDOFF_ID_PREFIX` and `HANDOFF_MEASURE`.
+- c6ecd3b: The new entry `/probe` has the types of the helpers that the site check gives to a probe. The helpers are `check`, `wait`, `until`, `$`, `$$`, `type` and `click`. A TypeScript probe takes them with one line, `declare const { check, until }: ProbeHelpers;`, and keeps no copy of the types.
+- c6ecd3b: The new rule `replace-function` finds a `replace` or `replaceAll` whose second argument is a data value. A data value with `$&` or `$'` puts a part of the input in the output. Give a function in its place: `text.replace(mark, () => value)`. The breaks are warnings until 2027-01-12. The build steps of `site-pages` give functions too, so a data stamp or a repository name with a `$` stays as it is. `maskText` reads a template in a template correctly, and its new option `expressions` keeps the code in each `${}`.
+- c6ecd3b: One look for the shared parts of a site. The colors of `shell.css` are the colors of the releases page, the status page and `react.css`. Before, the home page had a warm background and the pages next to it had a cool one.
+  
+  - `shell.css`: the links have the color `--link`, the theme button has a look, and a paragraph has at most `--measure`. A wide code block scrolls in its box. These rules use `:where()`, so each rule of a site wins.
+  - `demo.css`: the demo has the background of a surface, and its title is one step below the titles of the page. The cards go side by side where they fit. A chosen button keeps its width, so the buttons after it do not move.
+  - The releases page: the timeline of a phone shows the days that fit. Before, it showed no day when no label was as narrow as its band.
+  - The status page: the columns of all the groups are on the same lines.
+  - On a touch screen, each control has a height of 44 px, and an input has 16 px text, so the browser does not zoom in.
+  
+  PATCH: new tokens and rules before 1.0.0, and no change of a class name or of an export.
+- c6ecd3b: The text probe of `site-pages check` finds a third fault: a placeholder that is wider than its field. The visitor then sees only the start of the hint. The field `placeholder` of `TextLayout` gives each one with the two widths. The mode is `sitePages.textLayout`, as for the other two faults, and the default only reports. A field with `text-overflow: ellipsis` or `data-overflow-ok` does not count.
+- c6ecd3b: The browser launch of the check takes its wait from one setting, `SITE_CHECK_LAUNCH_MS` (30 seconds by default). A start with no DevTools port tries one more time with a new profile folder, and a second start with no port still fails. The error of a launch has the last lines that the browser wrote.
+- c6ecd3b: The site config has two new keys: `artifacts` and `artifacts-path`. With them, the build of the site gets the artifacts of earlier jobs of the same run. The type `SiteConfigKeySpec` has the new optional field `fileOnly`.
+- c6ecd3b: The shared actions of a Pages build start one bundle of the bin `site-pages`, with each npm package in it. Before, they started the source with no install, so the source of the bin had no npm import. The counts and the lists of the Releases page and the Status page come from `@mark1russell7/text`. A count of 1,000 or more has the digit groups of English.
+- c6ecd3b: The new entry `@mark1russell7/site-pages/mdx` has the build tools of the MDX pages of a docs site. It has the `?frontmatter` modules, the wrapper of the MDX compiler, the export of the table of contents, the Mermaid fences and the search index. The entry has no dependency on Vite, MDX or unified: the site gives its own compiler. The package has the new dependency `yaml`.
+- c6ecd3b: The React kit: `TableOfContents` takes a `form`. The form `column` is a column at each width, and the form `box` is a box with two columns of links. The default `auto` keeps the look of before. The kit also exports `fallbackTitle`, the title of a page with no title, for a build that reads the content files with no registry.
+- c6ecd3b: `site-pages check` can measure the first page on a slow phone. It gives the first paint, the time from a press on a link to the next page, and the performance marks of the page. Set `sitePages.slowPhone` in `package.json`, or give `--slow-phone <rounds>`. The times do not fail the check. The level is PATCH: before 1.0.0, a new option that is off by default raises PATCH.
+
 ## 0.9.9
 
 ### Patch Changes
