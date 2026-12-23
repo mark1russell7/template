@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.73.0
+
+### Minor Changes
+
+- 1277091: The entry `/select` has the new function `pullRequestSkip`. One slow test tells what it reads as rules. A pull request that changes none of these inputs skips the test. A rule has globs of paths or a pattern of an added line. The parts `changeCause`, `addedLines`, `pullRequestChange` and `changeReads` are exports too.
+
 ## 0.72.1
 
 ### Patch Changes
