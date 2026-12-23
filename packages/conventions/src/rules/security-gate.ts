@@ -44,6 +44,8 @@ const STANDARD: readonly string[] = [
   "# CodeQL, in one job. A pull request fails only for a new finding at or above high.",
   "# Other repositories use mark1russell7/template/.github/actions/security-scan@<commit> # main",
   "name: Security",
+  "# The API gives no action of a run (opened, edited, synchronize), so the title gives it. Another event keeps its own title.",
+  "run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}",
   "",
   "on:",
   "  pull_request:",
