@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
 import { WORKFLOW, applySplices, childIndent, childKeys, indentOf, keyValue, parseWorkflow, workflowLines, type ParsedJob, type Splice } from "../workflow.ts";
+import { mayRun, type KnownContext } from "../workflow-expression.ts";
 import { repositoryIsPublic } from "./license-file.ts";
 import { filtersOf, readTriggers } from "./push-main-only.ts";
 
@@ -19,20 +20,18 @@ const DEFAULT_TYPES: readonly string[] = ["opened", "synchronize", "reopened"];
 /** The condition of a job that skips a draft. An event with no pull request gives no value, so the job starts. */
 const NOT_DRAFT = "!github.event.pull_request.draft";
 
-/** A condition that is false for a draft. */
-const SKIPS_DRAFT = /!\s*github\.event\.pull_request\.draft\b|github\.event\.pull_request\.draft\s*(?:==\s*false|!=\s*true)\b/;
-
 /** A status function that starts a job after a skipped need. */
 const AFTER_SKIP = /\b(?:always|cancelled|failure)\s*\(/;
 
-/** A comparison of the name of the event with one text. */
-const EVENT_NAME = /github\.event_name\s*(==|!=)\s*'([^']*)'/g;
-
-/** This function tells if a condition is false for each event `pull_request`: `github.event_name == 'push'`, with no other way in. */
-function notOnPullRequest(condition: string): boolean {
-  if (condition.includes("||")) return false;
-  return [...condition.matchAll(EVENT_NAME)].some(([, sign, event]) => (sign === "==" ? event !== "pull_request" : event === "pull_request"));
-}
+/**
+ * The values of a draft pull request whose earlier jobs are all skipped. A skipped job has the result `skipped` and no
+ * output, and GitHub reads a missing output as an empty text.
+ */
+const onDraft: KnownContext = (path) => {
+  if (path === "github.event.pull_request.draft") return true;
+  if (/^needs\.[^.*]+\.result$/.test(path)) return "skipped";
+  return /^needs\.[^.*]+\.outputs\.[^.*]+$/.test(path) ? "" : undefined;
+};
 
 /** The facts of a workflow that a draft starts. */
 export interface DraftFindings {
@@ -65,7 +64,7 @@ export function draftFindings(file: string, text: string): DraftFindings | undef
     // Each need is skipped for a draft, or it is in the list and gets the condition. So a job with a need is skipped,
     // but a status function starts it after a skipped need.
     if (needs.length > 0 && !AFTER_SKIP.test(job.if)) return;
-    if (!SKIPS_DRAFT.test(job.if) && !notOnPullRequest(job.if)) jobs.add(job);
+    if (mayRun(job.if, "pull_request", undefined, onDraft)) jobs.add(job);
   };
   parsed.jobs.forEach(visit);
   return { jobs: parsed.jobs.filter((job) => jobs.has(job)), noReady: !types.includes(READY) };

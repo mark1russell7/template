@@ -83,6 +83,16 @@ describe("the reader of expressions", () => {
     expect(mayRun("github.event_name == 'push' && failure()", "pull_request")).toBe(false);
   });
 
+  it("decides an unknown side with the other side, and reads the values that the caller knows", () => {
+    expect(mayRun("github.actor == 'a' && github.event_name == 'push'", "pull_request")).toBe(false);
+    expect(evaluateExpression("github.actor == 'a' || github.event_name == 'push'", "push")?.truthy).toBe(true);
+    expect(mayRun("!github.event.pull_request.draft", "pull_request")).toBe(true);
+    const known = (path: string): boolean | undefined => (path === "github.event.pull_request.draft" ? true : undefined);
+    expect(mayRun("!github.event.pull_request.draft", "pull_request", undefined, known)).toBe(false);
+    expect(mayRun("github.event.pull_request['draft'] == false", "pull_request", undefined, known)).toBe(false);
+    expect(mayRun("github.event.pull_request.draft", "pull_request", undefined, known)).toBe(true);
+  });
+
   it("tells if a job can run in the repository, and keeps the job when it does not know the repository", () => {
     const only = "github.repository == 'o/template' && github.event_name == 'pull_request'";
     expect(mayRun(only, "pull_request", "o/template")).toBe(true);

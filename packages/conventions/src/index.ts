@@ -192,7 +192,7 @@ export {
   type PeakOptions,
   type WorkflowPeak,
 } from "./rules/runner-peak.ts";
-export { evaluateExpression, groupParts, mayRun, type ExpressionValue, type RunPart } from "./workflow-expression.ts";
+export { evaluateExpression, groupParts, mayRun, type ExpressionValue, type KnownContext, type RunPart } from "./workflow-expression.ts";
 export { declaredName, messageOf, repoOf, reposOf, signaturesOf } from "./rules/home-package.ts";
 export { moduleMessage, modulesOf, moduleUses, type HomeModule, type ModuleUse } from "./rules/home-module.ts";
 export { HOME_EXPORTS } from "./home-exports.ts";

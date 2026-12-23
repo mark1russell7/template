@@ -5,6 +5,7 @@
  * (`!`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`), the brackets and the calls of the functions of GitHub. It also knows
  * the steps after a value (`.name`, `.*`, `[index]`). It does not know the value of a context, except `github.event_name`, and if
  * `github.head_ref` is empty. With the repository `owner/name`, it also knows `github.repository` and `github.repository_owner`.
+ * A caller can tell more values with {@link KnownContext}.
  *
  * The add-on `@mark1russell7/workflow-github` of the coeval repository has the full parser of this grammar. This reader
  * stays here until the grammar is a light profile of the syntax kit of coeval (its roadmap row W8). Until then, a parity test
@@ -24,6 +25,12 @@ export interface ExpressionValue {
   /** The text of a value that the reader knows, for `==` and `!=`. */
   readonly text?: string;
 }
+
+/**
+ * The values that the caller knows, for example the draft state of the pull request. The function takes the path of a
+ * context in lower case with dots (`github.event.pull_request.draft`). It gives undefined for a path that the caller does not know.
+ */
+export type KnownContext = (path: string) => string | boolean | undefined;
 
 /** The events of a pull request: `github.head_ref` is not empty only on these. */
 const PULL_REQUEST_EVENTS: ReadonlySet<string> = new Set(["pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment"]);
@@ -45,8 +52,10 @@ function partOf(path: string): RunPart {
 }
 
 /** This function gives the value of a context path on the event, in the repository `owner/name` when the caller knows it. */
-function contextValue(path: string, event: string, repository: string | undefined): ExpressionValue {
+function contextValue(path: string, event: string, repository: string | undefined, known: KnownContext | undefined): ExpressionValue {
   const name = path.toLowerCase();
+  const told = known?.(name);
+  if (told !== undefined) return literal(String(told), told !== false && told !== "");
   if (name === "github.event_name") return literal(event, event !== "");
   if (repository !== undefined && name === "github.repository") return literal(repository, repository !== "");
   if (repository !== undefined && name === "github.repository_owner") return literal(repository.split("/")[0] ?? "", repository !== "");
@@ -94,9 +103,10 @@ const pathOf = (name: string): string =>
 
 /**
  * This function reads an expression on the event. It gives undefined when the expression does not parse. With `repository`
- * (`owner/name`), a comparison with `github.repository` or `github.repository_owner` has a known value.
+ * (`owner/name`), a comparison with `github.repository` or `github.repository_owner` has a known value. With `known`, the
+ * reader also uses the values that the caller knows.
  */
-export function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined {
+export function evaluateExpression(body: string, event: string, repository?: string, known?: KnownContext): ExpressionValue | undefined {
   const tokens = tokensOf(body);
   if (tokens === undefined || tokens.length === 0) return undefined;
   let at = 0;
@@ -138,7 +148,7 @@ export function evaluateExpression(body: string, event: string, repository?: str
     const name = token.text.toLowerCase();
     if (name === "true" || name === "false") return literal(name, name === "true");
     if (name === "null") return literal("", false);
-    if (!take("(")) return contextValue(pathOf(token.text), event, repository);
+    if (!take("(")) return contextValue(pathOf(token.text), event, repository, known);
     if (!GITHUB_FUNCTIONS.has(name)) return undefined;
     const args: ExpressionValue[] = [];
     if (!take(")")) {
@@ -179,7 +189,8 @@ export function evaluateExpression(body: string, event: string, repository?: str
     while (left !== undefined && take("&&")) {
       const right = compare();
       if (right === undefined) return undefined;
-      left = left.truthy === false ? left : left.truthy === true ? right : union(left, right);
+      // A false right side makes the value false, also with an unknown left side
+      left = left.truthy === false ? left : left.truthy === true ? right : { ...union(left, right), truthy: right.truthy === false ? false : undefined };
     }
     return left;
   };
@@ -188,7 +199,7 @@ export function evaluateExpression(body: string, event: string, repository?: str
     while (left !== undefined && take("||")) {
       const right = and();
       if (right === undefined) return undefined;
-      left = left.truthy === true ? left : left.truthy === false ? right : union(left, right);
+      left = left.truthy === true ? left : left.truthy === false ? right : { ...union(left, right), truthy: right.truthy === true ? true : undefined };
     }
     return left;
   };
@@ -228,12 +239,12 @@ export function groupParts(group: string, event: string, repository?: string): R
 /**
  * This function tells if a job with the condition `condition` (an `if`, with or with no `${{ }}`) can run on the event.
  * It is false only when the condition is false on each run of the event. With `repository` (`owner/name`), a job that runs
- * only in a different repository cannot run.
+ * only in a different repository cannot run. With `known`, the function also uses the values that the caller knows.
  */
-export function mayRun(condition: string, event: string, repository?: string): boolean {
+export function mayRun(condition: string, event: string, repository?: string, known?: KnownContext): boolean {
   const text = condition.trim();
   if (text === "") return true;
   const whole = /^\$\{\{([\s\S]*)\}\}$/.exec(text);
-  const value = evaluateExpression(whole ? (whole[1] ?? "") : text, event, repository);
+  const value = evaluateExpression(whole ? (whole[1] ?? "") : text, event, repository, known);
   return value?.truthy !== false;
 }

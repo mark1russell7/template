@@ -98,6 +98,15 @@ describe("the jobs that a draft starts", () => {
     expect(found(only("github.event_name == 'push'"))?.jobs).toEqual([]);
     expect(found(only("github.event_name == 'push' || github.actor == 'a'"))?.jobs).toEqual(["a"]);
     expect(found(only("github.event_name == 'pull_request'"))?.jobs).toEqual(["a"]);
+    expect(found(only("github.actor == 'a' && (github.event_name == 'push' || inputs.gate == 'a')"))?.jobs).toEqual(["a"]);
+    expect(found(only("github.event_name == 'push' && (github.actor == 'a' || github.actor == 'b')"))?.jobs).toEqual([]);
+  });
+
+  it("reads the result and the outputs of a skipped need", () => {
+    const after = (condition: string): string => workflow(["on:", "  pull_request:", TYPES], { first: [GUARD], last: ["    needs: [first]", `    if: ${condition}`] });
+    expect(found(after("${{ always() && (needs.first.result != 'skipped' || needs['first'].result == 'failure') }}"))?.jobs).toEqual([]);
+    expect(found(after("${{ !cancelled() && needs.first.outputs.match == 'true' }}"))?.jobs).toEqual([]);
+    expect(found(after("${{ always() && needs.first.result == 'skipped' }}"))?.jobs).toEqual(["last"]);
   });
 
   it("leaves a workflow that no push to a pull request starts", () => {
@@ -170,6 +179,7 @@ const CONDITIONS = [
   "github.event_name != 'pull_request'",
   "${{ !github.event.pull_request.draft }}",
   "${{ always() && github.actor == 'a' }}",
+  "${{ github.actor == 'a' && github.event_name != 'pull_request' }}",
 ];
 
 it("the fix stops each job of a draft, and changes no job of another event", () => {
