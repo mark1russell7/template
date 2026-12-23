@@ -299,6 +299,20 @@ npm asks for the 2FA. The script opens the npm page in the browser. Confirm with
 
 npm asks for each change. In those 5 minutes, the page confirms without a new key tap. The script accepts more than one repository folder.
 
+## The sequence of the publishes
+
+The action `npm-publish` publishes a package only after each package that it depends on. The file `needs.txt` of the artifact `release` names these dependencies.
+
+- A package waits only for its own dependencies of the same run, until npm serves them. The waits of different packages overlap.
+- A package that npm does not know gets 6 looks in 150 seconds. All such packages use the same 150 seconds.
+- A release with its own pack script can have no `needs.txt`. Then each package waits for the result of all packages before it in `packages.txt`. The step does not wait until npm serves a dependency.
+
+## A release that stops at its time limit
+
+The step `npm-publish` stops before GitHub stops the job. The input `time-limit-minutes` sets the time. The step then fails, and its log and the summary of the run list the packages that are left. The job `tag` makes the tags of the versions that the step published.
+
+Start the failed jobs of the run again. The step skips each version that is on npm, so the second start publishes only the packages that are left.
+
 ## A publish that npm refuses
 
 The action `npm-publish` gives a hint for two failures of the trusted publisher. The hints do not change the result of the step.
