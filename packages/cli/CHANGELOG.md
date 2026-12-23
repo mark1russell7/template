@@ -1,5 +1,11 @@
 # @mark1russell7/template-cli
 
+## 0.2.2
+
+### Patch Changes
+
+- 2da8ef6: The README tells how CI holds the wraps gate of a new package. An export with no procedure fails the gate, and `pnpm wraps` gives it a procedure. An export that takes a function fails the gate while it has no list entry.
+
 ## 0.2.1
 
 ### Patch Changes
