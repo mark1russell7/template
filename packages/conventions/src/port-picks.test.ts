@@ -12,6 +12,9 @@ afterAll(() => repos.remove());
 /** The start of a marker. This file has no marker of its own, so the text is in two parts. */
 const MARKER = ["//", "test-ports:"].join(" ");
 
+/** An old shape of the rule, a port from the process ID. The text is in two parts, so this file has no such line. */
+const OLD_SHAPE = ["const port = process.pid", "% 1000;\n"].join(" ");
+
 /** The repository of each set of files, so that the checks of more days share it. */
 const roots = new Map<string, string>();
 
@@ -356,7 +359,7 @@ describe("the rule test-ports on a pick of a free port", () => {
   });
 
   it("does not move the day of the old shapes", () => {
-    const files = { ...OLD_FILES, "src/a.test.ts": "server.listen(process.pid % 1000 + port);\n" };
+    const files = { ...OLD_FILES, "src/a.test.ts": OLD_SHAPE };
     const before = check(files, "2027-01-01");
     expect(before.status).toBe("warn");
     expect(before.note).toContain("fails from 2027-01-02");
