@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
-import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
+import { cell, checkSite, cutProblems, noScriptFloor, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut, type Measure } from "./measure.ts";
 import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
@@ -82,6 +82,10 @@ beforeAll(() => {
   write("policy-worker/index.html", page(`<h1>Worker</h1><p>A page whose worker gets a data URL and catches the refusal.</p><script>new Worker("../worker.js");</script>`));
   write("worker.js", `fetch("data:text/plain,x").catch(() => {});`);
   write("live-cue/index.html", page(`<h1>Live cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation-name:fades;animation-timeline:scroll(self inline)}}</style>`));
+  // An app that writes all its text with a script: the browser shows the text, but the HTML that the server sent has none.
+  write("script-app/index.html", page(`<div id="root"></div><script>document.getElementById("root").innerHTML = "<h1>App</h1><p>" + "A line of the app. ".repeat(20) + "</p>";</script>`));
+  write("static-text/index.html", page(`<h1>Static</h1><p>${"A line of the page. ".repeat(12)}</p><noscript>Turn on JavaScript</noscript>`));
+  write("noscript-text/index.html", page(`<noscript><h1>No script</h1><p>${"Turn on JavaScript to see this page. ".repeat(8)}</p></noscript><div id="root"></div>`));
   write("other-sites-bad/index.html", page(`<h1>Other sites</h1>`, `<meta name="site-check-other-paths" content="(">`));
   write("module/index.html", page(`<h1>Module</h1><p>A module script that imports a Node.js module</p><script type="module" src="page.js"></script>`));
   write("module/page.js", `import "node:perf_hooks";\ndocument.querySelector("p").textContent = "ran";`);
@@ -394,6 +398,19 @@ describe("pageProbes", () => {
   });
 });
 
+describe("noScriptFloor", () => {
+  it("reads a whole number, 0 and off", () => {
+    expect([noScriptFloor(undefined), noScriptFloor("120"), noScriptFloor(" 0 "), noScriptFloor("off")]).toEqual([undefined, 120, 0, false]);
+  });
+  it("gives an Error with the reason for a value that is not a whole number or off", () => {
+    for (const value of ["", "-1", "1.5", "2e3", "ten", "OFF", "99999999999999999999"]) {
+      const floor = noScriptFloor(value);
+      expect(floor, value).toBeInstanceOf(Error);
+      expect(floor instanceof Error ? floor.message : "", value).toContain("--no-script-chars must be a whole number of characters or off");
+    }
+  });
+});
+
 describe("runCheckCli", () => {
   const io = () => {
     const out: string[] = [];
@@ -404,9 +421,10 @@ describe("runCheckCli", () => {
     const run = io();
     expect(await runCheckCli(["--help"], run.io)).toBe(0);
     expect(run.out.join("")).toContain("Usage: site-pages check");
+    expect(run.out.join("")).toContain("--no-script-chars <n|off>");
   });
   it("refuses a wrong command line with code 2", async () => {
-    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--nope"]]) {
+    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--url", "http://x/", "--no-script-chars", "some"], ["--url", "http://x/", "--no-script", "warn"], ["--nope"]]) {
       const run = io();
       expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
       expect(run.err.join("")).toContain("site-pages check:");
@@ -514,8 +532,36 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     schemes: ["light", "dark"],
     settleMs: 100,
     timeoutMs: 30_000,
+    // The pages of these tests are short. Only the test of the floor of text reads their HTML.
+    noScriptChars: false,
     ...extra,
   });
+
+  it("fails the first view of a page whose HTML, with no script, has no h1 or too little text", async () => {
+    const result = await checkSite(options(["/script-app/", "/static-text/", "/noscript-text/"], { widths: [360, 1280], schemes: ["light"], noScript: "fail", noScriptChars: undefined }));
+    const at = (page: string) => result.views.filter((view) => view.page === page).map((view) => view.problems);
+    const noH1 = "with no script, the HTML of the page has no h1. Put the title of the page in an h1 of the HTML.";
+    const short = "with no script, the HTML of the page has 0 characters of text, less than 200. Put the main text of the page in its HTML.";
+    // The browser shows the text of the app, so only the read of the HTML fails, and only in the first view of the page.
+    expect(at("/script-app/")).toEqual([[noH1, short], []]);
+    expect(at("/static-text/")).toEqual([[], []]);
+    // The text in noscript does not count.
+    expect(at("/noscript-text/")[0]).toEqual(expect.arrayContaining([noH1, short]));
+    expect(at("/noscript-text/")[1]).not.toContain(noH1);
+    expect(result.ok).toBe(false);
+  }, 120_000);
+
+  it("only reports the same page by default, one time for each page, and does not read the HTML with off", async () => {
+    const lines: string[] = [];
+    const extra: Partial<CheckOptions> = { widths: [360, 1280], schemes: ["light"], noScriptChars: undefined, log: (line) => void lines.push(line) };
+    const result = await checkSite(options(["/script-app/", "/static-text/"], extra));
+    expect(result.ok).toBe(true);
+    expect(result.views.map((view) => view.noScript?.length)).toEqual([2, undefined, undefined, undefined]);
+    expect(lines.join("\n")).toContain("~ report only: with no script, the HTML of the page has no h1.");
+    expect(summary(result)).toContain("The HTML of 1 page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From 2027-01-15");
+    const off = await checkSite(options(["/script-app/"], { ...extra, noScript: "off" }));
+    expect(off.views.every((view) => view.noScript === undefined)).toBe(true);
+  }, 120_000);
 
   it("fails a table with the class of the cue when the served CSS gives no cue, and passes a clean copy", async () => {
     const result = await checkSite(options(["/dead-cue/", "/live-cue/"], { widths: [360], schemes: ["light"] }));
@@ -580,7 +626,9 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   }, 60_000);
 
   it("passes a view whose page hangs only at the first try, and marks it as retried", async () => {
-    // The first answer gives a page that blocks itself after its load. Each later answer gives a good page.
+    // The first answer gives a page that blocks itself after its load. Each later answer gives a good page. The check
+    // does not read the HTML (noScriptChars: false): that read also comes after the load, so the first call that waits
+    // is then Network.getResponseBody or Runtime.evaluate, by a race.
     let answers = 0;
     const server = createServer((request, response) => {
       if (request.url !== "/") {
@@ -595,7 +643,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
       const lines: string[] = [];
-      const result = await checkSite({ url, pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 30_000, callMs: 2_000, log: (line) => lines.push(line) });
+      const result = await checkSite({ url, pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 30_000, callMs: 2_000, noScriptChars: false, log: (line) => lines.push(line) });
       expect(result.ok).toBe(true);
       expect(result.views).toHaveLength(1);
       expect(result.views[0]).toMatchObject({ page: "/", width: 360, ok: true, problems: [] });

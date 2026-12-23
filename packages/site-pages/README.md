@@ -77,6 +77,14 @@ A view fails for each of these problems:
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
+The first view of each page also reads the HTML that the server sent, before any script started. The check reports an HTML with no `h1`. It also reports an HTML with less than 200 characters of text (`NO_SCRIPT_MIN_CHARS`). The text in `head`, `script`, `style`, `template` and `noscript` does not count.
+
+A search robot, a link preview and a reader app often start no script. An app that writes all its text with a script gives them an empty page. To correct it, put the title in an `h1` and a short text in the HTML of the page. The app can replace them when it starts. `noScriptText` and `noScriptProblems` give the same measure with no browser.
+
+The option `--no-script-chars <n|off>` changes the floor. With `0`, only the rule of the `h1` stays. With `off`, the check does not read the HTML.
+
+From 2027-01-15, the first view of such a page fails. To choose the mode, set `sitePages.noScript` in `package.json` to `"fail"`, `"report"` or `"off"`, or give `--no-script <mode>`.
+
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
 
 ```text

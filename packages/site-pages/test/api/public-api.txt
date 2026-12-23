@@ -82,8 +82,12 @@ MAX_MINORS_BEHIND: .#MAX_MINORS_BEHIND
 MAX_STALL_HOURS: .#MAX_STALL_HOURS
 MAX_STUDY_LIMIT_DAYS: .#MAX_STUDY_LIMIT_DAYS
 type MarkdownTable: .#MarkdownTable
+NO_SCRIPT_FAILS_FROM: .#NO_SCRIPT_FAILS_FROM
+NO_SCRIPT_MIN_CHARS: .#NO_SCRIPT_MIN_CHARS
 NPM_REGISTRY: .#NPM_REGISTRY
 type NoAgeLimit: .#NoAgeLimit
+type NoScriptMode: .#NoScriptMode
+type NoScriptText: .#NoScriptText
 type NotFoundMode: .#NotFoundMode
 type NotFoundResult: .#NotFoundResult
 type NpmOptions: .#NpmOptions
@@ -229,6 +233,8 @@ longDate: .#longDate
 markdownTables: .#markdownTables
 mergeReleases: .#mergeReleases
 minorsBehind: .#minorsBehind
+noScriptProblems: .#noScriptProblems
+noScriptText: .#noScriptText
 normalizeBase: .#normalizeBase
 notFoundHtml: .#notFoundHtml
 notFoundProblems: .#notFoundProblems
@@ -1176,6 +1182,12 @@ interface MarkdownTable {
   }>;
 }
 
+### .#NO_SCRIPT_FAILS_FROM
+export declare const NO_SCRIPT_FAILS_FROM = "2027-01-15";
+
+### .#NO_SCRIPT_MIN_CHARS
+export declare const NO_SCRIPT_MIN_CHARS = 200;
+
 ### .#NPM_REGISTRY
 export declare const NPM_REGISTRY = "https://registry.npmjs.org";
 
@@ -1183,6 +1195,15 @@ export declare const NPM_REGISTRY = "https://registry.npmjs.org";
 interface NoAgeLimit {
   readonly reproduce: string;
   readonly today: string;
+}
+
+### .#NoScriptMode
+type NoScriptMode = "fail" | "report" | "off";
+
+### .#NoScriptText
+interface NoScriptText {
+  readonly h1: boolean;
+  readonly chars: number;
 }
 
 ### .#NotFoundMode
@@ -2035,6 +2056,12 @@ export declare function mergeReleases(sources: ReleaseSources): Release[];
 
 ### .#minorsBehind
 declare function minorsBehind(used: string, latest: string): number;
+
+### .#noScriptProblems
+export declare function noScriptProblems(html: string, minChars?: number): string[];
+
+### .#noScriptText
+export declare function noScriptText(html: string): NoScriptText;
 
 ### .#normalizeBase
 export declare function normalizeBase(value: string | undefined): string;
