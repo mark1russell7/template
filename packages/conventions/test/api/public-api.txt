@@ -352,6 +352,7 @@ readJsonc: .#readJsonc
 readOverlay: .#readOverlay
 readWorkflow: .#readWorkflow
 registryFaults: .#registryFaults
+releaseCheckInCi: .#releaseCheckInCi
 releaseFiles: .#releaseFiles
 releaseModeRule: .#releaseModeRule
 releaseNotes: .#releaseNotes
@@ -2105,6 +2106,8 @@ export declare function readWorkflow(file: string, text: string): Workflow;
 
 ### .#registryFaults
 export declare function registryFaults(files: readonly GeneratedFile[], facts: GeneratedFacts): GeneratedFault[];
+### .#releaseCheckInCi
+export declare const releaseCheckInCi: Rule;
 
 ### .#releaseFiles
 export declare const releaseFiles: Rule;

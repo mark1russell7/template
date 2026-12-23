@@ -76,6 +76,7 @@ export {
   pnpmInstall,
   publishTextSafe,
   pushMainOnly,
+  releaseCheckInCi,
   releaseFiles,
   replaceFunction,
   requiredScripts,
