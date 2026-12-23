@@ -292,6 +292,7 @@ describe("verified tree: the rules", () => {
     { name: "another pull request of the head branch, opened one second after the run", change: (w) => void w.headPulls.push(otherPull({ state: "open", created_at: "2026-11-16T09:00:01Z", closed_at: null })) },
     { name: "a run made in the second of the open of the pull request", change: (w) => (w.headPulls = [pullBody({ created_at: MADE })]) },
     { name: "a newer run on the head commit from a different branch that failed", change: (w) => void w.runs.push(runBody({ id: 7002, run_number: 11, head_branch: "copy", conclusion: "failure" })) },
+    { name: "a merge commit of the head", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })) },
     { name: "a run made in the second before the second of the merge", change: (w) => (w.runs = [runBody({ created_at: "2026-11-16T09:59:59.999Z" })]) },
     { name: "a rerun after the merge of a run made before it (created_at decides, not run_started_at)", change: (w) => (w.runs = [runBody({ run_attempt: 3, run_started_at: "2026-11-16T11:00:00Z" })]) },
   ];
@@ -302,8 +303,12 @@ describe("verified tree: the rules", () => {
   }
 
   const no: { readonly name: string; readonly change: (w: World) => void; readonly reason: Reason; readonly over?: Partial<Facts> }[] = [
-    { name: "a commit with two parents (a merge commit)", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })), reason: "not-one-parent" },
-    { name: "a commit with no parent", change: (w) => (w.commit = commitBody(C, { parents: [] })), reason: "not-one-parent" },
+    { name: "a merge commit of a commit that is not the head", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: OTHER }] })), reason: "merge-not-of-head" },
+    { name: "a merge commit with its parents in the other order", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: H }, { sha: P }] })), reason: "merge-not-of-head" },
+    { name: "a merge commit with a different tree", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }], commit: { tree: { sha: "e".repeat(40) } } })), reason: "tree-differs" },
+    { name: "a merge commit of a head that is behind the first parent", change: (w) => ((w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })), (w.compare = { status: "diverged", ahead_by: 2, behind_by: 3, merge_base_commit: { sha: "e".repeat(40) } })), reason: "head-behind-parent" },
+    { name: "a commit with three parents", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }, { sha: OTHER }] })), reason: "parent-count" },
+    { name: "a commit with no parent", change: (w) => (w.commit = commitBody(C, { parents: [] })), reason: "parent-count" },
     { name: "no pull request", change: (w) => (w.pulls = []), reason: "no-pull" },
     { name: "only an open pull request", change: (w) => (w.pulls = [pullBody({ state: "open", merged_at: null, merge_commit_sha: C })]), reason: "no-pull" },
     { name: "a merged pull request with a different merge commit", change: (w) => (w.pulls = [pullBody({ merge_commit_sha: "9".repeat(40) })]), reason: "no-pull" },

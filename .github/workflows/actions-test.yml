@@ -38,7 +38,8 @@
 #   rigs            reusable-rigs.yml checks the rig records of wirelab, a source of the map of rigor, on its default
 #                   branch. The file is the same as the source, so the check holds with no change.
 #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
-#                   pull request run is a merge with two parents, so its answer is no with the reason not-one-parent.
+#                   pull request run is the merge commit of a pull request that is still open, so its answer is no with
+#                   the reason no-pull.
 #   release-check   The action release-check on a test repository of each case (release-check/fixture.ts): a shipped
 #                   change at a version on npm fails and names the package and the file. The same files pass, a greater
 #                   version passes, no published package passes with a notice, and Changesets pass only with a changeset.
@@ -970,7 +971,7 @@ jobs:
       pull-requests: read
 
   # The outputs of release-tree get to a later job. Each answer of a run is a fixed value of the script, and a pull
-  # request run gives no, because its commit is the merge of the base into the head.
+  # request run gives no, because its commit is the merge commit of a pull request that did not merge.
   release-tree-check:
     needs: release-tree
     runs-on: ubuntu-latest
@@ -987,7 +988,7 @@ jobs:
           [ "$VERIFIED" = true ] || [ "$VERIFIED" = false ]
           [[ "$REASON" =~ ^[a-z]+(-[a-z]+)*$ ]]
           if [ "$VERIFIED" = true ]; then [ "$REASON" = passed ]; fi
-          if [ "$EVENT" = pull_request ]; then [ "$VERIFIED" = false ] && [ "$REASON" = not-one-parent ]; fi
+          if [ "$EVENT" = pull_request ]; then [ "$VERIFIED" = false ] && [ "$REASON" = no-pull ]; fi
 
   # The action release-check on a test repository of each case (release-check/fixture.ts). Each case runs the action
   # with continue-on-error, and the next step asserts its outcome, its message and its outputs. Thus a case with an

@@ -792,10 +792,10 @@ The script writes `verified=true` or `verified=false`, and `reason=<code>`, to `
 
 The answer is yes only when each rule holds. Each rule that fails has its own reason code. The cheap rules come first:
 
-1. The commit has exactly one parent (`not-one-parent`).
-2. Exactly one merged pull request has this commit as its merge commit (`no-pull`, `many-pulls`). Its base is the default branch (`pull-base-not-default`). Its head is a branch of the same repository (`pull-head-fork`).
+1. The commit has one parent, or it is a merge commit with two parents (`parent-count`).
+2. Exactly one merged pull request has this commit as its merge commit (`no-pull`, `many-pulls`). Its base is the default branch (`pull-base-not-default`). Its head is a branch of the same repository (`pull-head-fork`). The second parent of a merge commit is that head (`merge-not-of-head`).
 3. The tree of the commit is the tree of the head of the pull request (`tree-differs`).
-4. The parent of the commit is the head, or an ancestor of the head (`head-behind-parent`). The compare of the parent and the head gives `behind_by` 0.
+4. The first parent of the commit is the head, or an ancestor of the head (`head-behind-parent`). The compare of the parent and the head gives `behind_by` 0.
    Rules 3 and 4 have a second way, for a head that is behind `main`. See the text after this list.
 5. Of the runs of the workflow with the event `pull_request` on the head commit, the newest run passed. Each run must be from the head branch of the same repository. Its status is `completed` (`run-not-completed`), and its conclusion is `success` (`run-not-success`). The newest run has the highest `run_number`, then the highest `run_attempt`. With no such run, the answer is no (`no-run`).
 6. GitHub made the newest run before the merge (`run-after-merge`). Its `created_at` is at least one second before `merged_at`.
@@ -826,9 +826,10 @@ The rules prove that CI tested the tree of the release:
 - A workflow with the type `closed` can make a run after the close of a pull request. That pull request keeps the head of its close. Thus the check of the head commit in rule 7 stops that run.
 - Rule 8: no base change came after the run. Thus the base of the run is the base of the merge, the default branch. A stacked pull request that GitHub retargeted before its newest run is a yes.
 - Rule 6: the run is older than the merge. Thus the base commit is a commit of `main` before the merge.
-- `main` only moves forward. Thus that base commit is the parent of the release commit, or an ancestor of the parent.
-- Rule 4 makes the parent an ancestor of the head. Thus the base commit is also an ancestor of the head.
+- `main` only moves forward. Thus that base commit is the first parent of the release commit, or an ancestor of it.
+- Rule 4 makes the first parent an ancestor of the head. Thus the base commit is also an ancestor of the head.
 - The merge of an ancestor into the head gives the tree of the head. Rule 3 makes that tree the tree of the release commit.
+- A merge commit has the same proof, because its second parent is the head. A merge of a different commit can hold a change with no run.
 - The second way needs no such step. The run tested the merge commit, and its tree is the tree of the release commit.
 
 Each HTTP error, each missing or malformed field and each fact that the script cannot read gives `verified=false`. Its reason starts with `no-read-`. A no read is not a pass at any time.
