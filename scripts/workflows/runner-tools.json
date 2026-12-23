@@ -218,6 +218,12 @@
         "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
       },
       {
+        "file": ".github/actions/nightly-tick/action.yml",
+        "step": "tick",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
         "file": ".github/workflows/reusable-ci.yml",
         "step": "window",
         "tool": "gh",
