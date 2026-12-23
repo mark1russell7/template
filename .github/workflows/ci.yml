@@ -58,6 +58,9 @@ jobs:
       # preset that fails does not stop the next one. The new package changes the lockfile, so an install comes after it.
       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
       # Then the step resets the tree and tries again. Each other fault fails the preset at once.
+      # The last check of a preset is its wraps gate. The gate must fail on an export with no procedure, and `pnpm wraps`
+      # gives that export its procedure. The gate must also fail on an export that cannot be a procedure and has no entry
+      # in the list. The exit code 1 is a gate that finds a fault. The code 2 is a gate that cannot start, so it is a fault here.
       - name: Each preset makes a package that passes its typecheck and its tests
         env:
           ARGS: --no-frozen-lockfile
@@ -76,6 +79,20 @@ jobs:
             done
             return 1
           }
+          refuses() {
+            code=0
+            "$@" || code=$?
+            if [ "$code" != 1 ]; then echo "::error title=presets::The wraps gate ended with $code, not 1: $*"; return 1; fi
+          }
+          gate() {
+            folder="packages/demo-$1"
+            printf '\nexport function shout(text: string): string {\n  return text.toUpperCase();\n}\n' >> "$folder/src/index.ts"
+            refuses pnpm --dir "$folder" exec procedures-wraps check || return 1
+            pnpm --dir "$folder" wraps || return 1
+            grep -q '"shout"' "$folder/src/manifest.ts" || return 1
+            printf '\nexport function each(run: () => void): void {\n  run();\n}\n' >> "$folder/src/index.ts"
+            refuses pnpm --dir "$folder" wraps
+          }
           failed=""
           for preset in $PRESETS; do
             echo "::group::$preset"
@@ -83,6 +100,7 @@ jobs:
               && node .github/actions/pnpm-install/install.ts \
               && pnpm --filter "@template/demo-$preset" typecheck \
               && pnpm --filter "@template/demo-$preset" test \
+              && gate "$preset" \
               || failed="$failed $preset"
             echo "::endgroup::"
           done

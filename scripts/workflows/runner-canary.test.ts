@@ -2,7 +2,7 @@
 // the compare of two runs and the arguments of the command line. The tests read no run of GitHub.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareRuns, imageOf, legName, readOptions, reportText, type JobRead } from "./runner-canary.ts";
+import { compareRuns, imageOf, imagesOf, legName, readOptions, reportText, sameImageText, type JobRead } from "./runner-canary.ts";
 
 const LABELS = ["ubuntu-latest", "ubuntu-26.04"];
 
@@ -132,5 +132,23 @@ describe("runner-canary: the arguments", () => {
     assert.throws(() => readOptions(["--repo", "a/b", "--run", "1", "--canary", "x; rm"]), /--canary needs a runner label/);
     assert.throws(() => readOptions([...ok, "--workflow", "../x.yml"]), /--workflow needs a workflow file/);
     assert.throws(() => readOptions([...ok.slice(0, 4), "--canary", "ubuntu-latest"]), /with itself/);
+  });
+});
+
+describe("runner-canary: a canary with the image of ubuntu-latest", () => {
+  const jobs = (...images: (string | undefined)[]): JobRead[] => images.map((image, at) => ({ name: `job ${at}`, conclusion: "success", steps: [], ...(image === undefined ? {} : { image }) }));
+  const text = (canary: JobRead[], latest: JobRead[]) => sameImageText({ label: "ubuntu-26.04", images: imagesOf(canary) }, { label: "ubuntu-latest", images: imagesOf(latest) });
+
+  it("tells that the canary tests no new image, in the report too", () => {
+    const same = text(jobs("ubuntu-26.04", "ubuntu-26.04"), jobs("ubuntu-26.04", undefined));
+    assert.match(same ?? "", /gives the image ubuntu-26\.04, the same image as ubuntu-latest\. The canary tests no new image\./);
+    assert.ok(reportText([], { label: "ubuntu-26.04", images: ["ubuntu-26.04"] }, "ubuntu-latest", same).includes(same ?? "-"));
+  });
+
+  it("gives no text for another image or for an unknown image, so a failed read hides nothing", () => {
+    assert.equal(text(jobs("ubuntu-26.04"), jobs("ubuntu-24.04")), undefined);
+    assert.equal(text(jobs(undefined), jobs("ubuntu-24.04")), undefined);
+    assert.equal(text(jobs("ubuntu-26.04"), jobs(undefined)), undefined);
+    assert.equal(text(jobs(undefined), jobs(undefined)), undefined);
   });
 });

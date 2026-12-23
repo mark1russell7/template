@@ -126,17 +126,24 @@ describe("the rule summary-check-required", () => {
   });
 
   it("does not warn for an optional check (a speed gate), and names it as not required when another check warns", () => {
-    const optional = Object.keys(OPTIONAL["mark1russell7/sqlite"] ?? {})[0];
-    expect(optional).toBe("Compare OK");
-    const only = repository({ [CI]: workflow(["CI OK", "Compare OK"]) });
-    const env = { GITHUB_REPOSITORY: "mark1russell7/sqlite" };
+    const optional = Object.keys(OPTIONAL["mark1russell7/algebra"] ?? {})[0];
+    expect(optional).toBe("Bench integer OK");
+    const only = repository({ [CI]: workflow(["CI OK", "Bench integer OK"]) });
+    const env = { GITHUB_REPOSITORY: "mark1russell7/algebra" };
     expect(check(only, summaryCheckRequired(reader({ branch: "main", required: ["CI OK"] }).read), { env }).status).toBe("pass");
-    const both = repository({ [CI]: workflow(["CI OK", "Compare OK", "Extra OK"]) });
+    const both = repository({ [CI]: workflow(["CI OK", "Bench integer OK", "Extra OK"]) });
     const result = check(both, summaryCheckRequired(reader({ branch: "main", required: ["CI OK"] }).read), { env });
     expect(result.status).toBe("warn");
     expect(result.breaks).toHaveLength(1);
     expect(result.breaks[0]?.message).toContain('The summary check "Extra OK"');
-    expect(result.breaks[0]?.message).toContain("Not required, by OPTIONAL: Compare OK (a timed comparison of stores).");
+    expect(result.breaks[0]?.message).toContain("Not required, by OPTIONAL: Bench integer OK (a speed gate).");
+  });
+
+  it("warns for the check Compare OK of sqlite, because it fails only when the compare cannot end", () => {
+    const root = repository({ [CI]: workflow(["CI OK", "Compare OK"]) });
+    const result = check(root, summaryCheckRequired(reader({ branch: "main", required: ["CI OK"] }).read), { env: { GITHUB_REPOSITORY: "mark1russell7/sqlite" } });
+    expect(result.status).toBe("warn");
+    expect(result.breaks.map((item) => item.message).join(" ")).toContain('The summary check "Compare OK"');
   });
 
   it("gives a no read, not a pass, when the rules cannot be read", () => {

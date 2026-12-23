@@ -10,6 +10,9 @@
  *
  * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
  * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+ *
+ * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
+ * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +21,7 @@ import { parseArgs } from "node:util";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { enablePointerInput, type PointerInput } from "./input.ts";
+import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, NO_SCRIPT_MODES, readNoScriptMode, type NoScriptMeasure, type NoScriptMode } from "./noscript-mode.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
@@ -126,6 +130,21 @@ export interface CheckOptions {
    * and a slow CPU. It measures the first paint and the time from a press to the next page. The times do not fail the check.
    */
   slowPhone?: SlowPhoneOptions | undefined;
+  /**
+   * What an HTML with no `h1` or with too little text for a reader with no script does (`noscript.ts`). `fail` fails the first view
+   * of the page. `report`, the default, gives the problems in `noScript` of that view, and the view does not fail. `off` skips the read.
+   */
+  noScript?: NoScriptMode | undefined;
+  /**
+   * The least number of characters of text in the HTML of each page, with no script. The default is `NO_SCRIPT_MIN_CHARS`.
+   * The value 0 turns off this floor, but not the rule of the `h1`. The value `false` turns off the read of the HTML.
+   */
+  noScriptChars?: number | false | undefined;
+  /**
+   * The measure of the HTML: `noScriptProblems` of `noscript.ts`. It needs an npm package, so a start from the source with no
+   * install has none. The check then does not read the HTML, and its log tells it.
+   */
+  noScriptProblems?: NoScriptMeasure | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -193,6 +212,8 @@ export interface ViewResult {
   wideFont?: string[] | undefined;
   /** The problems of the text probe of the view (`TEXT_LAYOUT`), in the first scheme and not offline. */
   textLayout?: string[] | undefined;
+  /** The problems of the HTML that the server sent, for a reader with no script (`noScriptProblems`), in the first view of a page. */
+  noScript?: string[] | undefined;
   /** The problem of the main element of the view (`MAIN_TEXT`), in the first scheme and not offline. */
   mainText?: string[] | undefined;
   /** The controls of the view whose label leaves out the visible text (`labels.ts`), in the first scheme and not offline. */
@@ -352,12 +373,19 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       return start();
     };
     if (options.shots) mkdirSync(options.shots, { recursive: true });
+    if (options.noScriptProblems === undefined && options.noScriptChars !== false && options.noScript !== "off") {
+      log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
+    }
     for (const [index, path] of options.pages.entries()) {
       const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
       for (const width of options.widths) {
         for (const scheme of options.schemes) {
           const probe = scheme === options.schemes[0] ? probes[index] : undefined;
-          const input: ViewInput = { target, path, width, scheme, probe, options };
+          // Only the first view of a page reads its HTML, so that the summary gives each problem of the HTML one time.
+          const first = width === options.widths[0] && scheme === options.schemes[0];
+          const floor = options.noScriptChars ?? NO_SCRIPT_MIN_CHARS;
+          const noScriptChars = first && floor !== false && options.noScript !== "off" && options.noScriptProblems !== undefined ? floor : undefined;
+          const input: ViewInput = { target, path, width, scheme, probe, noScriptChars, options };
           let { view, hung } = await checkView(page, events, input);
           // A page that does not answer can hold the browser. The check tries the view again in a new browser.
           // Then one hang of the browser does not fail a deploy, and a page that hangs each time fails.
@@ -390,7 +418,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
         const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
         const view: ViewResult =
           notReady === undefined
-            ? (await checkView(page, events, { target, path, width, scheme, probe: undefined, options, offline: true })).view
+            ? (await checkView(page, events, { target, path, width, scheme, probe: undefined, noScriptChars: undefined, options, offline: true })).view
             : { page: path, width, scheme, ok: false, problems: [notReady], offline: true };
         views.push(view);
         log(viewLine(view));
@@ -428,7 +456,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...labelsReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -450,6 +478,11 @@ function textReportedOnly(view: ViewResult): string[] {
 /** The problem of the main element of a view that is not a problem of the view: the mode is report. */
 function mainReportedOnly(view: ViewResult): string[] {
   return (view.mainText ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The problems of the HTML for a reader with no script that are not problems of the view: the mode is report. */
+function noScriptReportedOnly(view: ViewResult): string[] {
+  return (view.noScript ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
@@ -487,6 +520,16 @@ async function offlineReady(page: Page, home: string, timeoutMs: number): Promis
   } catch (error) {
     return `the check did not see the service worker of the site: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/**
+ * This function gives the HTML that the server sent for the document of a navigation, before any script changed it.
+ * The request of a navigation has the id of its loader. A page that the function cannot read gives an error, not a pass.
+ */
+async function documentHtml(page: Page, loaderId: string | undefined): Promise<string> {
+  if (loaderId === undefined) throw new Error("the navigation has no loader");
+  const { body, base64Encoded } = (await page.send("Network.getResponseBody", { requestId: loaderId })) as { body: string; base64Encoded: boolean };
+  return base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
 }
 
 /**
@@ -591,6 +634,8 @@ interface ViewInput {
   scheme: "light" | "dark";
   /** The code of the probe of this view, or undefined for no probe. */
   probe: string | undefined;
+  /** The floor of text of the HTML of the page (`noScriptProblems`), or undefined when this view does not read the HTML. */
+  noScriptChars: number | undefined;
   options: CheckOptions;
   /** True for a view with the network off. */
   offline?: boolean | undefined;
@@ -609,11 +654,24 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     events.reset();
     const loaded = page.once("Page.loadEventFired", options.timeoutMs);
-    const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string };
+    const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string; loaderId?: string };
     if (navigation.errorText) {
       throw new Error(`the page did not open: ${navigation.errorText}`);
     }
     await loaded;
+    if (input.noScriptChars !== undefined && options.noScriptProblems !== undefined) {
+      let found: string[];
+      try {
+        found = options.noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`with no script, the HTML of the page cannot be read: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.noScript = found;
+        if (options.noScript === "fail") view.problems.push(...found);
+      }
+    }
     await page.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
     await new Promise((done) => setTimeout(done, options.settleMs));
     const islandMs = options.islandMs ?? ISLAND_LIMIT_MS;
@@ -788,6 +846,15 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  const scriptOnly = result.views.filter((view) => noScriptReportedOnly(view).length > 0);
+  if (scriptOnly.length > 0) {
+    lines.push(
+      `The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`,
+      "",
+      ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)),
+      "",
+    );
+  }
   const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
   if (labelled.length > 0) {
     lines.push(
@@ -835,9 +902,11 @@ export interface CheckIo {
   env: NodeJS.ProcessEnv;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  /** The measure of the HTML for a reader with no script. The command `site-pages` gives it, and a start with no install has none. */
+  noScriptProblems?: NoScriptMeasure | undefined;
 }
 
-export const CHECK_HELP = `Usage: site-pages check (--out <dir> | --url <url>) [options]
+export const CHECK_HELP: string = `Usage: site-pages check (--out <dir> | --url <url>) [options]
 
 Opens the pages of the site in a headless Chromium at phone and desktop widths, in the light and
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
@@ -847,6 +916,11 @@ does not load or a failed check of the probe. It reports each text past the left
 each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
+
+The check also reads the HTML that the server sent for each page, before any script started. It finds
+a page whose HTML has no h1, or less than 200 characters of text outside the head, script, style,
+template and noscript elements. A search robot or a reader app that starts no script reads only
+that text. The check reports such a page, and it fails the page from ${NO_SCRIPT_FAILS_FROM} (see --no-script).
 
 Options:
   --out <dir>          The built site folder. The check serves it at --base.
@@ -929,10 +1003,31 @@ Options:
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
+  --no-script <mode>   fail: a page whose HTML has no h1 or too little text for a reader with no script fails its first
+                       view. report: the check reports it only. off: the check does not read the HTML. Default: the
+                       field sitePages.noScript of the package.json in the working folder, else report before
+                       ${NO_SCRIPT_FAILS_FROM} and fail from that day.
+  --no-script-chars <n|off>
+                       The least characters of text in the HTML of each page (default: 200). With 0,
+                       only the rule of the h1 stays. With off, the check does not read the HTML.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
 `;
+
+/**
+ * This function reads the value of `--no-script-chars`. The result is the option `noScriptChars` of `checkSite`.
+ * The word `off` gives `false`. A whole number from 0 gives that number. No value gives undefined, the default floor.
+ * A different value gives an Error with the reason.
+ */
+export function noScriptFloor(value: string | undefined): number | false | undefined | Error {
+  if (value === undefined) return undefined;
+  const word = value.trim();
+  if (word === "off") return false;
+  const chars = /^\d+$/.test(word) ? Number(word) : Number.NaN;
+  if (!Number.isSafeInteger(chars)) return new Error(`--no-script-chars must be a whole number of characters or off, not "${value}"`);
+  return chars;
+}
 
 /** This function runs the `check` command with its arguments, without the word `check`. */
 export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise<number> {
@@ -967,6 +1062,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         "slow-phone": { type: "string" },
+        "no-script": { type: "string" },
+        "no-script-chars": { type: "string" },
         help: { type: "boolean" },
       },
     }));
@@ -1020,6 +1117,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
   const callMs = Number(text("call-limit") ?? CALL_LIMIT_MS);
   if (!Number.isSafeInteger(callMs) || callMs < 1) return usage("--call-limit must be a positive number of milliseconds");
+  const floor = noScriptFloor(text("no-script-chars"));
+  if (floor instanceof Error) return usage(floor.message);
   let base = text("base");
   if (out !== undefined && base === undefined) {
     const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
@@ -1078,6 +1177,10 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const mainText = text("main-text") ?? readMainTextMode(io.cwd);
   if (mainText instanceof Error) return usage(mainText.message);
   if (!MAIN_TEXT_MODES.includes(mainText as MainTextMode)) return usage(`--main-text must be fail, report or off, not "${mainText}"`);
+  const noScript = text("no-script") ?? readNoScriptMode(io.cwd);
+  if (noScript instanceof Error) return usage(noScript.message);
+  if (!NO_SCRIPT_MODES.includes(noScript as NoScriptMode)) return usage(`--no-script must be fail, report or off, not "${noScript}"`);
+  if (text("no-script") === "fail" && io.noScriptProblems === undefined) return usage("--no-script fail needs the command site-pages: this start has no measure of the text");
   const labels = text("labels") ?? readLabelMode(io.cwd);
   if (labels instanceof Error) return usage(labels.message);
   if (!LABEL_MODES.includes(labels as LabelMode)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -1131,6 +1234,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
     slowPhone,
+    noScript: noScript as NoScriptMode,
+    noScriptChars: floor,
+    noScriptProblems: io.noScriptProblems,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;

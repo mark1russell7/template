@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,8 +54,18 @@ describe("cli.ts, the bin site-pages", () => {
   it("reaches the text package and the glob entry of the files package, which a start from the source with no install cannot find", () => {
     const { files, outside } = reachable("cli.ts");
     expect(files).toEqual(expect.arrayContaining(["cli.ts", "build.ts", "render/releases.ts", "render/status.ts"]));
-    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english", "@mark1russell7/files/glob"]);
+    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english", "@mark1russell7/files/glob", "@mark1russell7/text/html"]);
   });
+
+  it("gives the check its measure of the text for a reader with no script, and the start with no install has none", () => {
+    // The browser does not exist, so the check stops after it reads its options.
+    const start = (...command: string[]) => spawnSync(process.execPath, [...command, "--url", "http://127.0.0.1:9/", "--no-script", "fail", "--browser", join(SRC, "no-such-browser")], { encoding: "utf8", timeout: 30_000 });
+    const [installed, source] = [start(join(SRC, "cli.ts"), "check"), start(join(SRC, "check/main.ts"))];
+    expect(installed.status, installed.stderr).toBe(1);
+    expect(installed.stderr).toContain("no-such-browser");
+    expect(source.status, source.stderr).toBe(2);
+    expect(source.stderr).toContain("--no-script fail needs the command site-pages");
+  }, 60_000);
 
   it("finds an npm import and a dynamic import, and keeps a type import out", () => {
     const source = ['import { a } from "./a.ts";', 'import type { B } from "../b.ts";', "import {", "  c,", '} from "@scope/c";', 'export { d } from "./d.ts";', 'const e = await import("e");'];

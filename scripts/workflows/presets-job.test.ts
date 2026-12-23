@@ -1,5 +1,5 @@
 // Tests of the loop of the job presets of ci.yml: it tests each preset, also after a failure of one, and it tries again
-// after a registry lag. The loop starts with a fake pnpm, git, node and sleep first on the PATH.
+// after a registry lag. It also checks that the wraps gate of each package fails on an export with no procedure. The loop starts with a fake pnpm, git, node and sleep first on the PATH.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,9 +14,18 @@ const presets = (/\n {6}PRESETS: (.+)\n/u.exec(ci)?.[1] ?? "").split(" ");
 const temp = mkdtempSync(join(tmpdir(), "presets-job-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
 
-// pnpm fails for the call in FAIL. For the call in LAG, it fails one time with the error of a registry lag.
+// pnpm fails for the call in FAIL. For the call in LAG, it fails one time with the error of a registry lag. The add makes
+// the entry of the package. The gate fails with 1 on `shout` before `wraps` writes it to the manifest, and on `each`. The
+// variable GATE gives the gate another exit code: 0 is a gate that sees nothing, and 2 is a gate that cannot start.
 const PNPM = `#!/usr/bin/env bash
 echo "pnpm $*" >> "$CALLS"
+if [ "$1 $2" = "package add" ]; then mkdir -p "packages/$3/src"; echo "export const a = 1;" > "packages/$3/src/index.ts"; fi
+if [ "$1" = "--dir" ]; then
+  if [ "$*" = "$BROKEN" ]; then exit "$GATE"; fi
+  if [ "$3" = wraps ]; then sed -n 's/^export function \\([a-z]*\\)(text.*/"\\1"/p' "$2/src/index.ts" > "$2/src/manifest.ts"; if grep -q "function each" "$2/src/index.ts"; then exit 1; fi; exit 0; fi
+  if grep -q '"shout"' "$2/src/manifest.ts" 2>/dev/null; then exit 0; fi
+  exit 1
+fi
 if [ "$*" = "$LAG" ] && [ "$(grep -cx "pnpm $*" "$CALLS")" = 1 ]; then echo ERR_PNPM_FETCH_404; exit 1; fi
 if [ "$*" = "$FAIL" ]; then exit 1; fi
 `;
@@ -33,16 +42,19 @@ function start(env: Readonly<Record<string, string>>): { status: number | null; 
   const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
     cwd: folder,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", ...env },
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", BROKEN: "", GATE: "", ...env },
   });
   return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8").trim().split("\n") };
 }
 
-/** The three calls of a preset that passes. */
+/** The calls of a preset that passes: the add, the two checks and the three calls of the wraps gate. */
 const passed = (preset: string): string[] => [
   `pnpm package add demo-${preset} --preset=${preset}`,
   `pnpm --filter @template/demo-${preset} typecheck`,
   `pnpm --filter @template/demo-${preset} test`,
+  `pnpm --dir packages/demo-${preset} exec procedures-wraps check`,
+  `pnpm --dir packages/demo-${preset} wraps`,
+  `pnpm --dir packages/demo-${preset} wraps`,
 ];
 
 describe("the loop of the job presets", { skip: process.platform === "win32" && process.env["CI"] === undefined ? "needs a POSIX bash" : false }, () => {
@@ -58,6 +70,20 @@ describe("the loop of the job presets", { skip: process.platform === "win32" && 
     assert.equal(status, 1);
     assert.match(output, /^::error title=presets::These presets failed: ts$/mu);
     assert.deepEqual(calls, presets.flatMap((preset) => (preset === "ts" ? passed(preset).slice(0, 2) : passed(preset))));
+  });
+
+  it("fails the preset when its wraps gate passes an export with no procedure, or cannot start", () => {
+    const check = "--dir packages/demo-ts exec procedures-wraps check";
+    for (const code of ["0", "2"]) {
+      const { status, output, calls } = start({ BROKEN: check, GATE: code });
+      assert.equal(status, 1, output);
+      assert.match(output, new RegExp(`^::error title=presets::The wraps gate ended with ${code}, not 1: pnpm ${check}$`, "mu"));
+      assert.match(output, /^::error title=presets::These presets failed: ts$/mu);
+      assert.deepEqual(calls, presets.flatMap((preset) => (preset === "ts" ? passed(preset).slice(0, 4) : passed(preset))));
+    }
+    // `pnpm wraps` with no fault for the export `each`: the gate does not ask for the list entry
+    const { status, output } = start({ BROKEN: "--dir packages/demo-vite wraps", GATE: "0" });
+    assert.equal(status, 1, output);
   });
 
   it("tries the add again after a registry lag, and not after another failure", () => {

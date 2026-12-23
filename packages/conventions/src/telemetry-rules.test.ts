@@ -22,13 +22,15 @@ const GATE_TEST = 'import { propagationGate } from "@mark1russell7/rigor-testkit
 /** A day after the day failsFrom of the rule context-gated, so a break fails. */
 const GATE_DAY = "2027-01-12";
 
-/** This function makes a git repository of one package with the manifest and the files, and gives its root. */
+/** This function gives the root of a git repository of one package. The cases with the same manifest and files share it. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
-  const root = repos.folder();
-  writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  repos.write(root, files);
-  repos.stageAll(root);
-  return root;
+  return repos.shared(JSON.stringify([manifest, files]), () => {
+    const root = repos.folder();
+    writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    repos.write(root, files);
+    repos.stageAll(root);
+    return root;
+  });
 }
 
 function check(root: string, id: string, today = TODAY): RuleResult {
@@ -96,6 +98,19 @@ describe("the rule context-gated", () => {
 
   it("does not examine a package that is not a server, also with procedures", () => {
     expect(check(repository(PROCEDURES, { "src/index.ts": "export const a = 1;\n" }), "context-gated", GATE_DAY).status).toBe("pass");
+  });
+
+  it("is a ratchet with the option known: a listed package passes with no gate, and fails when it has one", () => {
+    const manifest = (name: string): string => `${JSON.stringify({ ...SERVER, name }, null, 2)}\n`;
+    const root = repository(withKnown({ name: "root", private: true }, "context-gated", ["bare ref-1", "gated ref-2"]), {
+      "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+      "packages/bare/package.json": manifest("bare"),
+      "packages/bare/src/main.ts": MAIN,
+      "packages/gated/package.json": manifest("gated"),
+      "packages/gated/src/main.ts": MAIN,
+      "packages/gated/src/context.test.ts": GATE_TEST,
+    });
+    expect(check(root, "context-gated", GATE_DAY).breaks.map((each) => each.message)).toEqual(["gated now passes context-gated. Remove its entry from context-gated.known, and close ref-2."]);
   });
 
   it("passes the gate of the preset service, so a new service holds the rule", () => {

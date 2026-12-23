@@ -31,6 +31,7 @@ The start of otel-ts copies the keys of the context to each span and each log re
 2. Do not give a start `contextAttributes: false`. Then the spans and the log records get no keys.
 3. Write log records through `diagnostics()` of `@mark1russell7/otel-ts/log`. Do not use `console`: a console line has no context.
 4. Keep the test `src/context-gate.test.ts` of the preset `service`. It runs the propagation gate of `@mark1russell7/rigor-testkit/propagation`.
+5. In that test, start the service outside the context of the client. A service that starts inside it gets the context without the headers. Then the gate passes with a fault.
 
 ## The checks
 
