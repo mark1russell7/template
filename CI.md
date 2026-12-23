@@ -85,12 +85,14 @@ With `coverage: true`, the job `coverage` starts `vitest run` with coverage in e
 - The summary gives the time of the job and its limit. A time above 80 % of the limit gives a warning.
 - The workflow `limit-audit.yml` of the template finds each job of a default branch that stopped at its time limit. It examines the runs of the last 24 hours of each public repository, each day.
 - The audit finds a job that reached its `timeout-minutes`, a step of the job `coverage` that stopped at the deadline, and the warning above 80 %.
+- The audit also reads the limit of each job of `ci.yml` from the workflow files. A job that took more than 70 % of its limit in one of the 3 newest runs fails the audit. Make the job faster, or divide it: a higher limit only moves the day of the stop.
+- The summary names each job whose limit the audit cannot read, for example a limit from a matrix.
 - The scheduled run fails when the audit cannot read a repository. The summary has a table of the jobs, and the artifact `limit-audit` has `limit-audit.json`.
 - Until the day `FAILS_FROM` of the workflow (2026-11-23), a job that stopped at a limit gives a warning. From that day, it fails the run.
 - A job at its limit whose steps all ended a minute or more before the job ended is a job that GitHub did not end. The audit puts it in its own table, with the stall of each repository, and it does not fail the run. A longer `timeout-minutes` does not help this job. `limit-audit.json` has the stall of each job (`stallMs`) and of each repository (`stallMsByRepo`).
 
 - The summary of the job gets a table: the statements, branches, functions and lines of each package.
-- The artifact `coverage` has `coverage-summary.json` and `coverage-final.json` of each package.
+- The artifact `coverage` has `coverage-summary.json` and `coverage-final.json` of each package, below the path of the package.
 - A package with no summary fails the step. Its tests failed, or it does not have `@vitest/coverage-v8`.
 - A package whose tests fail also fails the step, after the summary. The thresholds of its Vitest config can cause this. The message names the package and the exit code.
 - With `coverage-floor`, a package with a measure under the floor fails the step. The message names the package and the measure.
