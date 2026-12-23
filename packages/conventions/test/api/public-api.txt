@@ -291,6 +291,7 @@ noBuildOutput: .#noBuildOutput
 noConsole: .#noConsole
 noLocalPaths: .#noLocalPaths
 noRawLoop: .#noRawLoop
+noStrayLockfiles: .#noStrayLockfiles
 npmDrift: .#npmDrift
 npmLookup: .#npmLookup
 npmManifests: .#npmManifests
@@ -1943,6 +1944,9 @@ export declare const noLocalPaths: Rule;
 
 ### .#noRawLoop
 export declare const noRawLoop: Rule;
+
+### .#noStrayLockfiles
+export declare const noStrayLockfiles: Rule;
 
 ### .#npmDrift
 export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];

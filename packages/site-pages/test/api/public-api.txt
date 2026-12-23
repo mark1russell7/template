@@ -10,6 +10,7 @@ ATKINSON_FAMILIES: .#ATKINSON_FAMILIES
 ATKINSON_FONT_FILES: .#ATKINSON_FONT_FILES
 ATKINSON_PRELOADS: .#ATKINSON_PRELOADS
 BASE_CSS: .#BASE_CSS
+type BaseCheck: .#BaseCheck
 type BoardIssue: .#BoardIssue
 type BoardItem: .#BoardItem
 type BoardPullRequest: .#BoardPullRequest
@@ -28,6 +29,7 @@ type ChangelogFileFault: .#ChangelogFileFault
 type ChangelogReading: .#ChangelogReading
 type ChangelogSection: .#ChangelogSection
 type ChangelogSource: .#ChangelogSource
+type CheckSide: .#CheckSide
 type CheckState: .#CheckState
 type CliIo: .#CliIo
 type ColorToken: .#ColorToken
@@ -185,6 +187,7 @@ changelogFaults: .#changelogFaults
 changelogGateProblem: .#changelogGateProblem
 changelogReading: .#changelogReading
 changelogVersions: .#changelogVersions
+checkAgainstBase: .#checkAgainstBase
 checkFreshness: .#checkFreshness
 checkStateOf: .#checkStateOf
 classCounts: .#classCounts
@@ -682,6 +685,11 @@ export declare const ATKINSON_PRELOADS: readonly RegExp[];
 ### .#BASE_CSS
 export declare const BASE_CSS: string;
 
+### .#BaseCheck
+interface BaseCheck extends FreshnessCheck {
+  readonly kept: readonly string[];
+}
+
 ### .#BoardIssue
 interface BoardIssue {
   number: number;
@@ -822,6 +830,12 @@ interface ChangelogSource {
   name: string;
   file: string;
   markdown: string;
+}
+
+### .#CheckSide
+interface CheckSide {
+  readonly stamps: DataStamps;
+  readonly options: FreshnessOptions;
 }
 
 ### .#CheckState
@@ -1883,6 +1897,9 @@ export declare function changelogReading(changelogs: readonly {
 
 ### .#changelogVersions
 export declare function changelogVersions(markdown: string): string[];
+
+### .#checkAgainstBase
+declare function checkAgainstBase(change: CheckSide, base: CheckSide): BaseCheck;
 
 ### .#checkFreshness
 declare function checkFreshness(stamps: DataStamps, options: FreshnessOptions): FreshnessCheck;
