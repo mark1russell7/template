@@ -280,14 +280,24 @@ describe("the choices of the controls", () => {
     return [...seen.values()];
   }
 
-  it("offers no combination that a view refuses", () => {
-    const states = reachable(state);
-    expect(states.length).toBeGreaterThan(200);
-    expect(states.some((s) => s.x === "depth" && s.y !== null)).toBe(true);
-    expect(states.some((s) => s.x === "strategy" && s.facet === "mode")).toBe(true);
-    expect(states.some((s) => s.series === "strategy" && s.facet === "width")).toBe(true);
-    expect(states.some((s) => s.series === "mode")).toBe(true);
-    for (const reached of states) {
+  let found: ExplorerState[] | undefined;
+  /** This function gives the reachable states. The first call finds them, and the other tests use the same list. */
+  const states = (): ExplorerState[] => (found ??= reachable(state));
+
+  it("reaches the combinations of each control", () => {
+    expect(states().length).toBeGreaterThan(200);
+    expect(states().some((s) => s.x === "depth" && s.y !== null)).toBe(true);
+    expect(states().some((s) => s.x === "strategy" && s.facet === "mode")).toBe(true);
+    expect(states().some((s) => s.series === "strategy" && s.facet === "width")).toBe(true);
+    expect(states().some((s) => s.series === "mode")).toBe(true);
+  });
+
+  // Each state is in one part, by its index. Thus the parts together read all states, and each part stays far below the time limit of a test.
+  const PARTS = 8;
+  it.each(Array.from({ length: PARTS }, (_, part) => part))("offers no combination that a view refuses, part %i of the states", (part) => {
+    const mine = states().filter((_, index) => index % PARTS === part);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const reached of mine) {
       const view = viewOf(record, reached, { stepsCap: MIN_STEPS });
       expect(view.problem, JSON.stringify(reached)).toBe("");
       expect(view.panels.length).toBeGreaterThan(0);
