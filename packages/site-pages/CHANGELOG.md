@@ -1,5 +1,16 @@
 # @mark1russell7/site-pages
 
+## 0.10.1
+
+### Patch Changes
+
+- c1e330a: A measure of `kpi.json` can give the reason that it has no target, in the new field `noTarget`. The Status page shows the reason. With `requireTargets: true` in the input of `siteKpi`, a measure with no target and no reason stops the build.
+- c1e330a: The command `site-pages check` finds a page that shows no `main` element, or a `main` element with no text. By default, it only reports the page. The field `sitePages.mainText` or the option `--main-text fail` makes it fail the check. The mode `off` skips the probe.
+- c1e330a: The new entry `./bench-chart` draws a paired bench. `benchChartHtml` gives the HTML of a `paired-chart/1` document of `@mark1russell7/rigor-bench`: the interval of each case, the zone of `same`, the A/A pair and the verdict. Its style is in `./bench-chart.css`.
+- c1e330a: The option `paths` of `githubReleaseLag` takes globs. An entry can be a file, a folder or a glob, for example `packages/*/src` or `!packages/*/src/**/*.test.ts`, with the syntax of `matchesGlob` of `@mark1russell7/files/glob`. So a repository can count only the files that npm ships, from the field `files` of each package. An entry with no glob character reads as before.
+- c1e330a: New entry `@mark1russell7/site-pages/served-data` for a site that serves files of a data branch. `overlayFolder` puts a file of the branch on the committed file only when its record is later. `readServedSet` reads each served file through the reader of the page, so the build fails before the page gets a file that it cannot read. `servedSetTelemetry` writes the result as log records and a metric.
+- c1e330a: The site check stops its browser at each end of its process: an uncaught error, `process.exit`, `SIGINT`, `SIGTERM` and `SIGHUP`. A browser that refuses `SIGTERM` for 5 seconds gets `SIGKILL`. Before, such a browser stayed after the check and kept its memory.
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,5 +1,43 @@
 # @mark1russell7/conventions
 
+## 0.74.0
+
+### Minor Changes
+
+- c1e330a: The entry `/select` has a store of test results by their keys, in the format `test-results/1`. `resultsOfRun`, `joinResults` and `pruneResults` make it, and `resultsText` and `readResults` write and read it. `knownPasses` gives each test that has a pass with the same inputs. `resultShadow` compares the store with a run that started each test, and gives each miss.
+
+### Patch Changes
+
+- c1e330a: The new rule `dispatch-check-name` finds a gate whose run by hand can leave work out and still give the check `<Name> OK`. The newest check of a name decides for the ruleset, so such a run can replace a full run. `conventions fix` gives the summary job a name that depends on the run. The rule warns until 2027-01-11.
+  
+  - `parseWorkflow` gives the inputs of `workflow_dispatch` (`dispatchInputs`).
+  - The rules `summary-check-required`, `summary-job` and `gate-after-cancel` read a check name that an expression gives.
+  - `evaluateExpression` gives the answer of `contains`, `startsWith` and `endsWith` for two known texts. One false side makes `&&` false, and one true side makes `||` true.
+- c1e330a: The new rule `draft-skips-ci` finds a workflow of a private repository that starts a job for a draft pull request. It also finds a workflow with no type `ready_for_review`. A private repository pays for the minutes of each job, and GitHub does not merge a draft. `conventions fix` writes the types and the conditions. The rule skips a public repository. The option `visibility` tells the visibility on a computer. The rule warns first, and it fails from 2027-01-15.
+  
+  The functions `evaluateExpression` and `mayRun` take the values that the caller knows (`KnownContext`). They also decide `unknown && false` and `unknown || true`.
+- c1e330a: The escapes of regular expressions, workflow commands and HTML come from `@mark1russell7/text`, and the local copies go away. Each output stays the same, with one exception: a new site of `template-cli` also escapes a `'` in its description, as `&#39;`. The build of `boundaries` holds the function in the bundle, so its CommonJS entry needs no ES module.
+- 90db954: The job of the home indexes wrote `home-exports.ts` and `home-shapes.ts` again from the latest version of each home on npm.
+- c1e330a: The new rule `lock-in-gate-paths` finds a gate whose paths have no `pnpm-lock.yaml`. A dependency update changes the lock file, so it skips such a gate, and the summary check passes with no run. The rule reads the input `paths` of the actions `changes` and `pass-stamp`. `conventions fix` adds the lock file at the end of a block text. The rule warns until 2027-01-11.
+- c1e330a: The rule `main-runs-finish` reads a workflow that starts on `schedule`. A scheduled run is a run of the default branch, and `cancel-in-progress: true` lets a run by hand or the next scheduled run cancel it. The fix writes the condition that cancels only the run of a pull request. The rule does not examine the concurrency group of such a workflow. A break of a workflow that starts only on `schedule` is a warning until 2027-01-11.
+- 3f80411: The rule `test-ports` finds the pick of a free port. A function listens on port 0, reads the port, closes the server and gives the port away. Another process can take the port before the later server listens.
+  
+  - The rule reads the syntax tree and no name of a helper. It reads each script that git keeps, because such a helper is often not in a test file.
+  - An import of `get-port`, `get-port-please`, `portfinder`, `detect-port` or `find-free-port` is a pick too.
+  - A test that needs a port with no server keeps its helper with a comment `test-ports: <reason>` on the line of the close.
+  - A pick is a warning until 2027-01-13. The day of the other shapes does not change.
+  - The new export `portPicks` gives the picks of one script.
+  
+  PATCH: a new check that warns first, before 1.0.0.
+- c1e330a: The new rule `release-check-in-ci`: a public repository that publishes a package starts the release check on each pull request.
+  
+  A repository with a `release.yml` and a published package has the check on a pull request. It calls `reusable-ci.yml`, or it uses the action `release-check` in a job. The input `release-check: false` is a break. The rule warns until 2027-01-12. PATCH: a new rule that warns first, before 1.0.0.
+- c1e330a: The file that the fix of `security-gate` writes has a run title. The title of a run on a pull request names the action of the event (opened, edited, synchronize), because the API does not give it.
+- c1e330a: Two new rules find a green run that did no work. Each rule warns until 2027-01-11.
+  
+  - `skip-says-why` finds a job that a green run can skip with no word in a step summary. The cause of the skip is an output, an input of a called workflow or a variable.
+  - `window-gate` finds a workflow that follows a run and takes the records of a time window. The correct read is by the id or the commit of the run.
+
 ## 0.73.0
 
 ### Minor Changes

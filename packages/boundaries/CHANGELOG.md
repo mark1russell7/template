@@ -1,5 +1,11 @@
 # @mark1russell7/boundaries
 
+## 0.4.3
+
+### Patch Changes
+
+- c1e330a: The escapes of regular expressions, workflow commands and HTML come from `@mark1russell7/text`, and the local copies go away. Each output stays the same, with one exception: a new site of `template-cli` also escapes a `'` in its description, as `&#39;`. The build of `boundaries` holds the function in the bundle, so its CommonJS entry needs no ES module.
+
 ## 0.4.2
 
 ### Patch Changes
