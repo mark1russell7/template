@@ -244,6 +244,14 @@ GitHub Pages serves `404.html` for each unknown path. With `--out`, the check re
 
 By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
 
+### A new check warns first
+
+A new version of this package reaches a repository through an update pull request. A new check that fails at once blocks that pull request. Thus each new check of `site-pages check` and `site-pages nav` has a day `failsFrom` in `check-days.ts`, at least 14 days after its release.
+
+- Before that day, a problem of the check is a warning. The log, `summary.md` and the field `warnings` of `report.json` show it with its day.
+- From that day, the problem fails the check.
+- A check with a mode field stays a choice of the site, and it needs no day.
+
 ### The text probe in another gate
 
 A screenshot gate that does not use `site-pages check` can use the same probe. The root of the package gives the page expression `TEXT_LAYOUT` and the function `textLayoutProblems`:

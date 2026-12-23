@@ -19,6 +19,7 @@ import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } fro
 import { enablePointerInput, type PointerInput } from "./input.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
+import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
@@ -33,7 +34,7 @@ import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, scre
 export const PHONE_WIDTH = 768;
 
 /** The options of `checkSite`. */
-export interface CheckOptions {
+export interface CheckOptions extends CheckDays {
   /** The built site folder. Give `out` or `url`. */
   out?: string | undefined;
   /** The path of the site home, for `out`, for example `/client/`. */
@@ -172,6 +173,8 @@ export interface ViewResult {
   ok: boolean;
   /** What failed. */
   problems: string[];
+  /** The problems of a check before its day `failsFrom` (`check-days.ts`). They do not fail the view. */
+  warnings?: string[] | undefined;
   measure?: Measure | undefined;
   probe?: ProbeCheck[] | undefined;
   /** The file of the screenshot. */
@@ -419,7 +422,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...labelsReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...labelsReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -493,7 +496,7 @@ const OTHER_PATHS = `document.querySelector('meta[name="site-check-other-paths"]
 interface Events {
   reset(): void;
   /** This function gives the problems. A refused request to a path that `other` matches is not a problem. */
-  problems(other?: RegExp): string[];
+  problems(other?: RegExp): Finding[];
   /** This function gives the last answer of a document with the given request URL, since the last `reset`. */
   document(url: string): DocumentAnswer | undefined;
 }
@@ -505,7 +508,7 @@ interface DocumentAnswer {
 }
 
 function watch(page: Page, origin: string): Events {
-  let problems: string[] = [];
+  let problems: Finding[] = [];
   let refused: { url: string; status: number }[] = [];
   let documents = new Map<string, DocumentAnswer>();
   const urls = new Map<string, string>();
@@ -520,12 +523,12 @@ function watch(page: Page, origin: string): Events {
   };
   page.on("Runtime.exceptionThrown", (params) => {
     const details = params["exceptionDetails"] as { text?: string; exception?: { description?: string } };
-    problems.push(`exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`);
+    problems.push({ id: "exception", text: `exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}` });
   });
   page.on("Runtime.consoleAPICalled", (params) => {
     if (params["type"] !== "error" && params["type"] !== "assert") return;
     const args = (params["args"] as { value?: unknown; description?: string }[]) ?? [];
-    problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+    problems.push({ id: "console-error", text: `console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}` });
   });
   page.on("Target.attachedToTarget", (params) => {
     const sessionId = String(params["sessionId"]);
@@ -538,7 +541,7 @@ function watch(page: Page, origin: string): Events {
   // A page that catches the refused request throws nothing, so this entry is the only sign of the fault.
   page.on("Log.entryAdded", (params) => {
     const entry = params["entry"] as { source?: string; level?: string; text?: string };
-    if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
+    if (entry.source === "security" && entry.level === "error") problems.push({ id: "security", text: `security: ${(entry.text ?? "").slice(0, 300)}` });
   });
   page.on("Network.requestWillBeSent", (params) => {
     urls.set(String(params["requestId"]), String((params["request"] as { url: string }).url));
@@ -554,7 +557,7 @@ function watch(page: Page, origin: string): Events {
   page.on("Network.loadingFailed", (params) => {
     const url = urls.get(String(params["requestId"])) ?? "";
     // A script of any origin counts: without it, the page does not work.
-    if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push(`request failed (${String(params["errorText"])}): ${url}`);
+    if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push({ id: "request-failed", text: `request failed (${String(params["errorText"])}): ${url}` });
   });
   return {
     reset: () => {
@@ -565,7 +568,7 @@ function watch(page: Page, origin: string): Events {
     document: (url) => documents.get(url),
     problems: (other) => {
       const shown = refused.filter((response) => other?.test(new URL(response.url).pathname) !== true);
-      return [...new Set([...problems, ...shown.map((response) => `HTTP ${response.status}: ${response.url}`)])];
+      return [...problems, ...shown.map((response): Finding => ({ id: "http-status", text: `HTTP ${response.status}: ${response.url}` }))];
     },
   };
 }
@@ -588,6 +591,11 @@ const pointers = new WeakMap<Page, PointerInput>();
 async function checkView(page: Page, events: Events, input: ViewInput): Promise<{ view: ViewResult; hung: boolean }> {
   const { target, path, width, scheme, probe, options } = input;
   const view: ViewResult = { page: path, width, scheme, ok: false, problems: [], ...(input.offline === true ? { offline: true } : {}) };
+  const findings: Finding[] = [];
+  // Each problem of a view goes through this function with the id of its check, so a new check can warn first
+  const add = (id: CheckId, ...texts: readonly string[]): void => {
+    for (const text of texts) findings.push({ id, text });
+  };
   let other: RegExp | undefined;
   let hung = false;
   try {
@@ -604,14 +612,14 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     await new Promise((done) => setTimeout(done, options.settleMs));
     const islandMs = options.islandMs ?? ISLAND_LIMIT_MS;
     const stuck = await page.evaluate<string[]>(revealExpression(islandMs));
-    for (const island of stuck) view.problems.push(`an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
+    for (const island of stuck) add("island", `an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
     const pattern = await page.evaluate<string>(OTHER_PATHS);
     if (pattern !== "") other = new RegExp(pattern);
     const measure = await page.evaluate<Measure>(MEASURE);
     view.measure = measure;
     const fits = widthProblems(measure, width);
-    view.problems.push(...fits);
-    if (measure.text === 0) view.problems.push("the page shows no text");
+    add("width", ...fits);
+    if (measure.text === 0) add("text-shown", "the page shows no text");
     // The text probe, also before the probe of the site changes the page. The places of texts do not depend on the scheme.
     const textMode = options.textLayout ?? "report";
     if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
@@ -624,7 +632,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       }
       if (found.length > 0) {
         view.textLayout = found;
-        if (textMode === "fail") view.problems.push(...found);
+        if (textMode === "fail") add("text-layout", ...found);
       }
     }
     // The label probe. A width can hide a text of a control, so each width counts. The scheme changes no label.
@@ -639,7 +647,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       }
       if (found.length > 0) {
         view.labels = found;
-        if (labelMode === "fail") view.problems.push(...found);
+        if (labelMode === "fail") add("labels", ...found);
       }
     }
     // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
@@ -649,7 +657,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         view.screen = await page.evaluate<ScreenMeasure>(SCREEN_COUNTS);
       } catch (error) {
         if (error instanceof NoReplyError) throw error;
-        if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+        if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) add("first-screen", `the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (options.shots) {
@@ -668,14 +676,14 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         await pointers.get(page)?.reset().catch(() => undefined);
       }
       view.probe = checks;
-      if (checks.length === 0) view.problems.push("the probe made no check");
-      for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
+      if (checks.length === 0) add("probe", "the probe made no check");
+      for (const check of checks.filter((entry) => !entry.ok)) add("probe", `probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
     }
     // After the probe, so a text that an action of the probe shows counts too
     const bare = await page.evaluate<string[]>(BARE_ERRORS);
     if (bare.length > 0) {
       view.bareErrors = bare;
-      if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+      if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
     }
     // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
     // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
@@ -685,16 +693,19 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       const wide = widthProblems(await page.evaluate<Measure>(MEASURE), width);
       if (wide.length > 0) {
         view.wideFont = wide;
-        if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+        if (wideMode === "fail") add("wide-font", ...wide.map(wideFontProblem));
       }
     }
   } catch (error) {
     hung = error instanceof NoReplyError;
-    view.problems.push(error instanceof Error ? error.message : String(error));
+    add("page-opens", error instanceof Error ? error.message : String(error));
   }
-  if (input.offline === true && view.problems.length === 0) view.problems.push(...offlineProblems(events.document(target)));
-  view.problems.push(...events.problems(other));
-  view.ok = view.problems.length === 0;
+  if (input.offline === true && findings.length === 0) add("offline", ...offlineProblems(events.document(target)));
+  findings.push(...events.problems(other));
+  const { problems, warnings } = splitFindings(findings, options);
+  view.problems = problems;
+  if (warnings.length > 0) view.warnings = warnings;
+  view.ok = problems.length === 0;
   return { view, hung };
 }
 
@@ -762,6 +773,15 @@ export function summary(result: CheckResult): string {
       `${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`,
       "",
       ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
+  if (warned.length > 0) {
+    lines.push(
+      `${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`,
+      "",
+      ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
     );
   }
