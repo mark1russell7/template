@@ -126,6 +126,8 @@ The secret `CONVENTIONS_PRIVATE_NAMES` is optional. It has the JSON text of a pr
 - With no secret, the step writes a `::warning` and a line of the job summary that tell "no read" and the reason. It does not fail. A pull request from a fork or from Dependabot gets no secret.
 - A different run with no pull request, for example a run by hand on a branch with no pull request, does not start the step.
 - The step comes before the install. It starts no command of the repository and no code of an installed package. A pull request of Renovate is not from a fork, so it gets the secret. A changed dependency cannot read the list.
+- Each git start of the bundle has `-c core.hooksPath=/dev/null -c diff.external= -c core.fsmonitor=false`. Each command that gives a patch also has `--no-ext-diff --no-textconv`.
+- Thus a git configuration starts no command: no hook, no external diff, no textconv driver and no file system monitor. A test of `pre-push.test.ts` sets each one, and fails when one starts.
 - The test `scripts/workflows/private-names.test.ts` starts the step on a fixture with installed packages. It fails when the step starts `pnpm`, `npx`, `npm`, a bin or a package of the fixture.
 
 A caller gives the secret by name, or with `secrets: inherit`:
