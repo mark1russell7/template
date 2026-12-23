@@ -643,7 +643,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "withRepair", tokens: ["{","...","$id",",","$id",":","(","$id",")","=>","$id","(","$id",",","$id",".","$id","(","$id",")",",","$id",")",".","$id","}"] },
     { name: "withStableOrder", tokens: ["{","...","$id",",","$id",":","(","$id",")","=>","$id","(","$id",",","(","$id",")","=>","$id",".","$id","(","$id",")",")","}"] },
   ] },
-  "@mark1russell7/integer": { version: "0.1.2", functions: [
+  "@mark1russell7/integer": { version: "0.1.3", functions: [
     { name: "checkLedger", from: "@mark1russell7/integer/unit-fractions", tokens: ["const","$id","=","$id","(","$id",",","{","$id",":","$num",",","$id",":","$num","}",")","$id",".","$id","(","$id",")","return","$id",".","$id","(",")"] },
     { name: "compareEventually", from: "@mark1russell7/integer/unit-fractions", tokens: ["const","$id","=","$id","(","$id",",","$id",")","const","$id","=","$id","[","$id",".","$id","-","$num","]","return","$id","===","void","$num","?","$num",":","$id",">","$big","?","$num",":","-","$num"] },
     { name: "evaluate", from: "@mark1russell7/integer/unit-fractions", tokens: ["let","$id","=","$big","for","(","let","$id","=","$id",".","$id","-","$num","$id",">=","$num","$id","-=","$num",")","$id","=","$id","*","$id","+","(","$id","[","$id","]","??","$big",")","return","$id"] },
@@ -726,7 +726,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "verdictsOf", tokens: ["$id",".","$id","(","$id",".","$id","(","(","$id",")","=>","[","$id",".","$id",",","$id",".","$id","]",")",")"] },
     { name: "ztunnelEnvArgs", tokens: ["[","$str",",","$str",",","$str",",","$str",",","$str",",","...","$id",".","$id","(","$id",")",".","$id","(",")",".","$id","(","(","$id",")","=>","$id","?","`","${","$id","}","`",":","`","${","$id","}","${","$id","[","$id","]","}","`",")","]"] },
   ] },
-  "@mark1russell7/lag": { version: "0.6.1", functions: [
+  "@mark1russell7/lag": { version: "0.6.2", functions: [
     { name: "activeSpanName", from: "@mark1russell7/lag/async-context", tokens: ["(",")","=>","{","const","$id","=","$id",".","$id",".","$id","(",")","?.","$id","return","typeof","$id","===","$str","?","$id",":","$id","}"] },
     { name: "beatingSetTimeout", tokens: ["(","$id",",","$id",")","=>","$id","(","(",")","=>","{","$id",".","$id","(",")","$id","(",")","}",",","$id",")"] },
     { name: "callbackSourceKind", from: "@mark1russell7/lag/async-context", tokens: ["const","$id","=","$id",".","$id","(","$id",")","if","(","$id",")","return","$id","if","(","$id",".","$id","(","$str",")","||","$re",".","$id","(","$id",")",")","return","$str","if","(","$re",".","$id","(","$id",")",")","return","$str","return","$str"] },
@@ -746,7 +746,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "watchEventLoop", from: "@mark1russell7/lag/node", tokens: ["if","(","$id","===","$id",")","return","$id","(","$str",",","$id",",","$id",")","return","$id","(","$str",",","$id",",","$id",")"] },
     { name: "withEventContext", tokens: ["{","$id",":","(","$id",",","$id",",","...","$id",")","=>","$id",".","$id","(","$id",",","{","...","$id","(",")",",","...","$id","}",",","...","$id",")","}"] },
   ] },
-  "@mark1russell7/lag-hud": { version: "0.4.2", functions: [
+  "@mark1russell7/lag-hud": { version: "0.4.3", functions: [
     { name: "lagHudText", tokens: ["const","$id","=","$id",".","$id","(",")","return","[","$id",",","...","$id",".","$id","===","$num","?","[","$str","]",":","$id",".","$id","(","$id",")","]",".","$id","(","$str",")"] },
   ] },
   "@mark1russell7/layout-contract": { version: "0.13.3", functions: [
@@ -797,7 +797,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "walkCells", tokens: ["if","(","$id",".","$id","[","$id","]","===","$num",")","return","[","]","const","$id","=","[","]","for","(","let","$id","=","$id","$id","!==","-","$num","$id","=","$id",".","$id","[","$id","]",")","$id",".","$id","(","$id",")","return","$id",".","$id","(",")"] },
     { name: "withOrbits", tokens: ["const","{","$id",":","$id",",","...","$id","}","=","$id","return","{","...","$id",",","$id",":","$id",".","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","void","$num","?","{","...","$id",",","$id","}",":","$id",")","}"] },
   ] },
-  "@mark1russell7/linear": { version: "0.1.6", functions: [
+  "@mark1russell7/linear": { version: "0.1.7", functions: [
     { name: "columnsOf", tokens: ["const","$id","=","$id","[","$num","]","?.","$id","??","$num","for","(","const","$id","of","$id",")","if","(","$id",".","$id","!==","$id",")","throw","new","$id","(","`","${","$id",".","$id","}","${","$id","}","`",")","return","$id"] },
     { name: "rref", tokens: ["const","$id","=","$id","(","$id",")","const","$id","=","$id",".","$id","(","(","$id",")","=>","[","...","$id","]",")","return","{","$id",":","$id",",","$id",":","$id","(","$id",",","$id",")","}"] },
     { name: "transpose", tokens: ["const","$id","=","[","]","for","(","let","$id","=","$num","$id","<","$id","$id","++",")","$id",".","$id","(","$id",".","$id","(","(","$id",")","=>","$id","[","$id","]",")",")","return","$id"] },
@@ -861,7 +861,8 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "widen", tokens: ["$id","(","[","...","$id",".","$id",",","...","$id","]",",","{","$id",":","$id",".","$id","}",")"] },
     { name: "wifiSignalOf", tokens: ["if","(","$id",".","$id","!==","$str",")","return","void","$num","if","(","$id",".","$id","!==","void","$num",")","return","$id",".","$id","return","$id",".","$id","===","void","$num","?","void","$num",":","$id",".","$id","/","$num","-","$num"] },
   ] },
-  "@mark1russell7/ontology": { version: "0.3.2", functions: [
+  "@mark1russell7/ontology": { version: "0.3.3", functions: [
+    { name: "datastoreRecordJsonSchemas", from: "@mark1russell7/ontology/datastore", tokens: ["const","$id","=","(","$id",")","=>","$id",".","$id","(","$id",".","$id","(","$id",")",")","return","{","$id",":","$id","(","$id",".","$id",")",",","$id",":","$id","(","$id",".","$id",")",",","$id",":","$id","(","$id",".","$id",")","}"] },
     { name: "endsOf", tokens: ["[","{","$id",":","$id",".","$id",",","$id",":","$id",".","$id","}",",","...","$id",".","$id","??","[","]","]",".","$id","(","(","$id",")","=>","$id",".","$id",".","$id",">","$num","&&","$id",".","$id",".","$id",">","$num",")"] },
     { name: "keyedRelationId", tokens: ["`","${","$id","}","${","$id","(","$id",".","$id","(","$id",")",")","}","`"] },
     { name: "kindsAt", tokens: ["[","...","new","$id","(","$id","(","$id",")",".","$id","(","(","$id",")","=>","$id","[","$id","]",")",")","]"] },
@@ -1087,7 +1088,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "treemapStrip", tokens: ["const","$id","=","$id",".","$id","??","$bool","return","$id","(","$id",",","$id",",","(","$id",",","$id",")","=>","$id","(","$id",",","$id",",","$id",")",")"] },
     { name: "unsupportedOf", tokens: ["for","(","const","$id","of","$id",".","$id","(","$id",")",")","{","const","$id","=","$id","[","$id","]","if","(","$id","===","void","$num",")","continue","if","(","!","$id","[","$id","]",".","$id","(","$id",")",")","return","{","$id",",","$id","}","}"] },
   ] },
-  "@mark1russell7/predicates": { version: "0.1.6", functions: [
+  "@mark1russell7/predicates": { version: "0.1.7", functions: [
     { name: "incircle", tokens: ["$id","(","$id","(","$id",",","$id",",","$id",",","$id",",","$id",",","$id",",","$id",",","$id",")",")"] },
     { name: "orient2d", tokens: ["$id","(","$id","(","$id",",","$id",",","$id",",","$id",",","$id",",","$id",")",")"] },
   ] },
@@ -1100,7 +1101,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "unbounded", tokens: ["(","{","$id",":","$str",",","$id",":","$id","(","$id",")",".","$id","}",")"] },
     { name: "unitSchema", from: "@mark1russell7/quantity/schema", tokens: ["$id",".","$id","(",")",".","$id","(","$id","(","$id","(","$id",")",")",")",".","$id","(","{","$id",":","$id","(","$id","(","$id",")",")","}",")"] },
   ] },
-  "@mark1russell7/rational": { version: "0.1.5", functions: [
+  "@mark1russell7/rational": { version: "0.1.6", functions: [
     { name: "abs", tokens: ["$id",".","$id","<","$big","?","$id","(","-","$id",".","$id",",","$id",".","$id",")",":","$id"] },
     { name: "add", tokens: ["$id","(","$id",".","$id","*","$id",".","$id","+","$id",".","$id","*","$id",".","$id",",","$id",".","$id","*","$id",".","$id",")"] },
     { name: "compare", tokens: ["const","$id","=","$id",".","$id","*","$id",".","$id","const","$id","=","$id",".","$id","*","$id",".","$id","return","$id","<","$id","?","-","$num",":","$id",">","$id","?","$num",":","$num"] },
@@ -1277,7 +1278,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "resolvePolicy", tokens: ["const","{","$id",",","$id","}","=","$id","(","$id",",","$id",")","if","(","$id","===","void","$num",")","throw","new","$id","(","$id",".","$id","(","$str",")",")","return","$id"] },
     { name: "sizeQuantile", tokens: ["if","(","typeof","$id","===","$str",")","return","$id","return","$id","(","$id",",","$id","(","$id",")",")",".","$id","(","$id",")"] },
   ] },
-  "@mark1russell7/service": { version: "0.14.0", functions: [
+  "@mark1russell7/service": { version: "0.14.1", functions: [
     { name: "askSwap", from: "@mark1russell7/service/handover", tokens: ["$id",".","$id","?.","(","{","$id",":","$str",",","$id",":","$str",",","$id","}",")","??","$bool"] },
     { name: "commandName", from: "@mark1russell7/service/redis", tokens: ["const","$id","=","$id",".","$id","(",")","if","(","(","$id","===","$str","||","$id","===","$str","||","$id","===","$str",")","&&","typeof","$id","[","$num","]","===","$str",")","return","`","${","$id","}","${","$id","[","$num","]",".","$id","(",")","}","`","return","$id"] },
     { name: "cooperativeAbortAt", tokens: ["const","$id","=","$id",".","$id","===","$str","?","$id",".","$id",":","$id","(","$id",",","$str",")","return","$id",".","$id","(","$id","-","$id",",","$id","===","$str","?","$num",":","$id","/","$num",")"] },
@@ -1392,7 +1393,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "splitLayout", tokens: ["{","$id",":","{","$id",":","$id",".","$id","*","$id",",","$id",":","$id",".","$id","}",",","$id",":","{","$id",":","$id",".","$id","*","(","$num","-","$id",")",",","$id",":","$id",".","$id","}","}"] },
     { name: "validate", from: "@mark1russell7/splay/catalog", tokens: ["const","$id","=","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$id",")","if","(","$id","===","$id",")","return","[","$id","(","[","]",",","`","${","$id","}","`",")","]","return","$id","(","$id",",","$id",",","$id",",","$id",")"] },
   ] },
-  "@mark1russell7/sqlite": { version: "0.10.5", functions: [
+  "@mark1russell7/sqlite": { version: "0.10.6", functions: [
     { name: "checkIntegrityInBackground", tokens: ["if","(","$id",".","$id","===","$str",")","return","$id","(","$id",",","$id",",","(",")","=>","void","$num",")","return","$id","(","$id",",","$id",",","(",")","=>","void","$num",")"] },
     { name: "confineToFile", tokens: ["const","$id","=","$id","if","(","typeof","$id",".","$id","!==","$str",")","throw","new","$id","(",")","$id",".","$id","(","$id",")"] },
     { name: "hasNoopCheckpoint", tokens: ["const","$id","=","$id",".","$id","(","$str",")",".","$id","(",")","const","$id","=","$id","(","$id","(","$id","?.","$id","??","$str",")",",","$id",")","return","$id","!==","void","$num","&&","$id",">=","$num"] },
@@ -1556,7 +1557,7 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "wordBreaks", from: "@mark1russell7/typeset/segmentation", tokens: ["const","$id","=","$id",".","$id","(","$id",".","$id","(","$id",")",",","(","$id",")","=>","$id",".","$id",")",".","$id","(","$num",")","if","(","$id",".","$id",">","$num",")","$id",".","$id","(","$id",".","$id",")","return","$id"] },
     { name: "worstRatio", from: "@mark1russell7/typeset/breaking", tokens: ["$id",".","$id","(","$num",",","...","$id","(","$id",",","$id",",","$id",")",".","$id","(","$id",".","$id",")",")"] },
   ] },
-  "@mark1russell7/vex": { version: "0.22.1", functions: [
+  "@mark1russell7/vex": { version: "0.22.2", functions: [
     { name: "addrExprs", tokens: ["(","$id","??","[","]",")",".","$id","(","(","$id",")","=>","$id","(","$id",")","??","[","]",")"] },
     { name: "asList", tokens: ["$id","(","$id",")","?","$id",":","$id",".","$id","(","$id",")","?","$id","(","$id",",","$id",")",":","void","$num"] },
     { name: "cell", tokens: ["$id","(","$id",")","?","$id","(","$id",",","$id",")",":","$id","(","$str",",","$id","(","$id",".","$id","(","$num",",","$num",")",",","$id","(","$id",",","[","]",")",",","$id",")",",","$id","(","{","$id",":","$bool","}",")",")"] },
@@ -1593,11 +1594,11 @@ export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; re
     { name: "vexList", tokens: ["$id",".","$id","(","{","$id",":","$str",",","$id",":","$id",".","$id","(","[","...","$id","]",")","}",")"] },
     { name: "worstRow", tokens: ["$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str",")","??","$id",".","$id","(","(","$id",")","=>","$id",".","$id","===","$str",")","??","(","$id",".","$id","===","$num","?","$id","[","$num","]",":","void","$num",")"] },
   ] },
-  "@mark1russell7/vex-compiler": { version: "0.22.1", functions: [
+  "@mark1russell7/vex-compiler": { version: "0.22.2", functions: [
     { name: "emitModule", from: "@mark1russell7/vex-compiler/module", tokens: ["if","(","$id",".","$id","===","$str",")","return","$id","(","(",")","=>","$id","(","$id",",","$id",")",")","return","$id","(","$id",",","(","$id",")","=>","$id","(","(","$id",")","=>","$id","(","$id",",","$id",",","$id",",","$id",")",")",")"] },
     { name: "emitSheetModule", from: "@mark1russell7/vex-compiler/module", tokens: ["$id","(","$id",",","(","$id",")","=>","$id","(","(","$id",")","=>","$id","(","$id",",","$id",",","$id",",","$id",")",")",")"] },
   ] },
-  "@mark1russell7/vex-domains": { version: "0.22.1", functions: [
+  "@mark1russell7/vex-domains": { version: "0.22.2", functions: [
     { name: "isQuantityValue", from: "@mark1russell7/vex-domains/quantity", tokens: ["$id","(","$id",")","&&","$id",".","$id","(","$id",")",".","$id","===","$num","&&","typeof","$id",".","$id","===","$str","&&","typeof","$id",".","$id","===","$str","&&","$id","(","$id",".","$id",")"] },
   ] },
   "@mark1russell7/visuals": { version: "0.7.1", functions: [
