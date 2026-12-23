@@ -132,16 +132,6 @@ jobs:
           RELEASE_REPO: ${{ github.workspace }}
           RELEASE_MODE: ${{ inputs.mode }}
         run: node "$RUNNER_TEMP/release-template/scripts/release/mode.ts"
-      - name: Jobs that this mode skips
-        if: ${{ !cancelled() && steps.mode.outputs.mode != '' }}
-        shell: bash
-        env:
-          MODE: ${{ steps.mode.outputs.mode }}
-        run: |
-          # The jobs are in the release.yml of the caller, and a skip there gives a green run
-          if [ "$MODE" = version ]; then why="- \`publish\` and \`tag\`: changesets wait, so the job version opens the version pull request first."
-          else why="- \`version\`: no changeset waits. The job runs only for a drift (RELEASING.md, Drift)."; fi
-          printf '### Skipped jobs\n\nThe release mode is `%s`.\n\n%s\n' "$MODE" "$why" >> "$GITHUB_STEP_SUMMARY"
       # The pnpm version comes from "packageManager" in package.json
       - if: steps.mode.outputs.mode == 'publish'
         uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main

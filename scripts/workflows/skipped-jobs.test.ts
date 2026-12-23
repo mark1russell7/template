@@ -56,11 +56,6 @@ describe("the step summary names each skipped job", { skip: !hasBash && process.
     assert.match(summaryOf("reusable-security.yml", "The job osv-scanner does not run", { JOB: "osv-scanner" }), /- `osv-scanner`: the input osv is false\./u);
   });
 
-  it("reusable-release-build.yml: names the jobs that the release mode skips", () => {
-    assert.match(summaryOf("reusable-release-build.yml", "Jobs that this mode skips", { MODE: "version" }), /The release mode is `version`\.\n\n- `publish` and `tag`: changesets wait/u);
-    assert.match(summaryOf("reusable-release-build.yml", "Jobs that this mode skips", { MODE: "publish" }), /- `version`: no changeset waits\./u);
-  });
-
   it("reusable-study-refresh.yml: names ci", () => {
     assert.match(summaryOf("reusable-study-refresh.yml", "The job ci does not run", { JOB: "ci" }), /- `ci`: the input ci-workflow is empty/u);
   });
