@@ -73,6 +73,7 @@ A view fails for each of these problems:
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
+- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text.
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
@@ -823,7 +824,7 @@ Two functions read a measure from GitHub at the build. Each result has the `at` 
 | Function | Measure |
 | --- | --- |
 | `githubGreenRun({ owner, repo, token, workflow })` | The scheduled runs of a workflow that passed in a row, from the newest run |
-| `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. The last entry that matches a file decides. |
+| `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. An entry is a file, a folder or a glob (the syntax of `matchesGlob` of `@mark1russell7/files/glob`, for example `"!packages/*/src/**/*.test.ts"`). The last entry that matches a file decides. |
 | `githubRunProgress({ owner, repo, token, runId })` | The state of one run and the time of the newest end of its jobs. The rule `hold` of the freshness gate reads it. |
 
 ## The shell of a site
@@ -982,6 +983,26 @@ The command `site-pages check --out <dir> --offline` is the gate of the offline 
 - Each problem of a usual view, for example a request that fails.
 
 The option `--offline` needs `--out`, because the check stops the server of the folder to cut the network.
+
+## The served data of a site
+
+Some sites keep measured data on a data branch. The Pages build puts those files on the committed files. A test reads only the committed copy, so a page can get a file that its reader does not accept. The entry `@mark1russell7/site-pages/served-data` finds that in the build, before the deploy.
+
+```ts
+import { overlayFolder, readDataFolder, readServedSet, servedSetLines, throwingReader } from "@mark1russell7/site-pages/served-data";
+
+// parseTimes is the parser that the page uses.
+const overlay = overlayFolder("data-branch/data", "public/data");
+const served = readServedSet(readDataFolder("public/data"), { "times.json": throwingReader(parseTimes) });
+process.stdout.write([...overlay.lines, ...overlay.faults, ...servedSetLines(served), ""].join("\n"));
+if (overlay.faults.length + served.faults.length > 0) process.exitCode = 1;
+```
+
+- `overlayFolder` copies a file of the data branch only when its record is later than the committed record. A tie keeps the committed file. The time comes from the list `origin` of the file: `[{ "date": "2026-11-05", "run": 123 }]`. For another form, give a function `timeOf`. When a file has no time that reads, the function copies nothing and gives a fault.
+- `readServedSet` reads each file through its reader. A file that is missing and a file with no reader are faults too. Use the same parser as the page, because a second parser can accept a file that the page does not.
+- `jsonReader` makes a reader from a decoder or a schema check of `@mark1russell7/optional`. `throwingReader` makes a reader from a parser that throws. When the error has a list `faults` of fields and reasons, each one is a fault.
+- `servedSetLines` gives one line for the faults of one form, with their count. After a fault, the last line tells the order of the steps for a new field.
+- `servedSetTelemetry` writes one error record for each fault, and the metric `site.served_data.files` with the result `read` or `fault`. Give it the logger and the meter of `@mark1russell7/otel-ts`.
 
 ## The static files of a docs site
 

@@ -4608,8 +4608,8 @@ async function serve(root, base, headers = {}, options = {}) {
 
 /**
 * The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
-* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`) and the
-* text probe (`textLayout`) use it.
+* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`), the
+* text probe (`textLayout`) and the probe of the main element (`mainText`) use it.
 */
 /**
 * This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
@@ -4883,6 +4883,37 @@ function wideFontProblem(problem) {
 */
 function readWideFontMode(cwd) {
 	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+}
+
+/**
+* The probe of the main element of the site check. A page with a header and an empty `<main>` shows text, so the check of the text of
+* the page passes. This probe finds such a page, for example when the script of its content did not start.
+*
+* The mode `report`, the default, gives the problem in `mainText` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.mainText` of its package.json, or with `--main-text fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const MAIN_TEXT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/**
+* This expression counts the main elements of the page and the characters of their text. An element that the page hides does
+* not count, because the browser gives the text of a hidden element too.
+*/
+const MAIN_TEXT = `(() => {
+  const shown = [...document.querySelectorAll('main, [role="main"]')].filter((e) => e.checkVisibility());
+  return { shown: shown.length, text: shown.reduce((sum, e) => sum + e.innerText.trim().length, 0) };
+})()`;
+/** This function gives the problem of the main element of a page: no such element, or one with no text. */
+function mainTextProblems({ shown, text }) {
+	if (shown === 0) return ["the page shows no main element"];
+	return text === 0 ? ["the main element shows no text"] : [];
+}
+/** This function reads the field `sitePages.mainText` of the package.json in `cwd`. */
+function readMainTextMode(cwd) {
+	return readModeField(cwd, "mainText", MAIN_TEXT_MODES, "report");
 }
 
 /**
@@ -5767,6 +5798,7 @@ function screenLine(result) {
 * fail it too. The command
 * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
 *
+* The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
 */
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -6026,6 +6058,7 @@ function viewLine(view) {
 		...reportedOnly(view).map(bareErrorProblem),
 		...wideReportedOnly(view).map(wideFontProblem),
 		...textReportedOnly(view),
+		...mainReportedOnly(view),
 		...labelsReportedOnly(view)
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
@@ -6041,6 +6074,10 @@ function wideReportedOnly(view) {
 /** The problems of the text probe of a view that are not problems of the view: the mode is report. */
 function textReportedOnly(view) {
 	return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problem of the main element of a view that is not a problem of the view: the mode is report. */
+function mainReportedOnly(view) {
+	return (view.mainText ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view) {
@@ -6204,6 +6241,14 @@ async function checkView(page, events, input) {
 				if (textMode === "fail") view.problems.push(...found);
 			}
 		}
+		const mainMode = options.mainText ?? "report";
+		if (mainMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			const found = mainTextProblems(await page.evaluate(MAIN_TEXT));
+			if (found.length > 0) {
+				view.mainText = found;
+				if (mainMode === "fail") view.problems.push(...found);
+			}
+		}
 		const labelMode = options.labels ?? "report";
 		if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
 			let found;
@@ -6309,6 +6354,8 @@ function summary(result) {
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const mains = result.views.filter((view) => mainReportedOnly(view).length > 0);
+	if (mains.length > 0) lines.push(`${mains.length} of ${result.views.length} views show no main element, or one with no text. The check does not fail, because package.json has no field sitePages.mainText with the value fail.`, "", ...new Set(mains.flatMap((view) => mainReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
@@ -6390,6 +6437,9 @@ Options:
                        placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --main-text <mode>   fail: a page with no main element, or with a main element that shows no text, fails the view.
+                       report: the check reports it only. off: no such probe. Default: the field
+                       sitePages.mainText of the package.json in the working folder, else report.
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
                        view. report: the check reports it only. off: no such probe. Default: the
                        field sitePages.labels of the package.json in the working folder, else
@@ -6458,6 +6508,7 @@ async function runCheckCli(argv, io) {
 				"bare-errors": { type: "string" },
 				"wide-font": { type: "string" },
 				"text-layout": { type: "string" },
+				"main-text": { type: "string" },
 				labels: { type: "string" },
 				"not-found": { type: "string" },
 				"screen-budget": {
@@ -6578,6 +6629,9 @@ async function runCheckCli(argv, io) {
 	const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
 	if (textLayout instanceof Error) return usage(textLayout.message);
 	if (!TEXT_LAYOUT_MODES.includes(textLayout)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+	const mainText = text("main-text") ?? readMainTextMode(io.cwd);
+	if (mainText instanceof Error) return usage(mainText.message);
+	if (!MAIN_TEXT_MODES.includes(mainText)) return usage(`--main-text must be fail, report or off, not "${mainText}"`);
 	const labels = text("labels") ?? readLabelMode(io.cwd);
 	if (labels instanceof Error) return usage(labels.message);
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -6628,6 +6682,7 @@ async function runCheckCli(argv, io) {
 		bareErrors,
 		wideFont,
 		textLayout,
+		mainText,
 		labels,
 		labelsAccept,
 		notFound,

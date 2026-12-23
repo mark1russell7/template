@@ -66,7 +66,13 @@ describe("summaryChecksOf", () => {
     expect(summaryChecksOf(workflow(["Release OK"], "on: workflow_dispatch"))).toEqual([]);
   });
 
-  it("does not read a name with an expression, a name of another form, or a job with no name", () => {
+  it("reads the check that an expression gives for a full run", () => {
+    expect(summaryChecksOf(workflow(["${{ inputs.only != '' && 'Cells part' || 'Cells OK' }}"])).map((check) => check.name)).toEqual(["Cells OK"]);
+    // Two checks in one expression, or a text next to the expression, is not one check
+    expect(summaryChecksOf(workflow(["${{ inputs.only != '' && 'Part OK' || 'Cells OK' }}", "${{ inputs.only || 'Cells OK' }} two"]))).toEqual([]);
+  });
+
+  it("does not read a name with another expression, a name of another form, or a job with no name", () => {
     expect(summaryChecksOf(workflow(["${{ matrix.os }} OK", "ok", "lower OK", "Two  OK"]))).toEqual([]);
     expect(summaryChecksOf("on: pull_request\njobs:\n  ci-ok:\n    runs-on: x\n")).toEqual([]);
   });

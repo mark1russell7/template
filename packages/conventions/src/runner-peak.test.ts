@@ -39,6 +39,12 @@ describe("the reader of expressions", () => {
     expect(evaluateExpression("github.event_name != 'push'", "push")?.truthy).toBe(false);
     expect(evaluateExpression("!(github.event_name == 'push') && true", "push")?.truthy).toBe(false);
     expect(evaluateExpression("contains(github.ref, 'main')", "push")?.truthy).toBeUndefined();
+    // Two known texts have a known answer, and one side can decide a condition whose other side is not known
+    expect(evaluateExpression("contains('checks e2e', 'E2E')", "push")?.truthy).toBe(true);
+    expect(evaluateExpression("startsWith('checks', 'e2e') || endsWith('checks', 'x')", "push")?.truthy).toBe(false);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' && github.event_name == 'schedule'", "push")?.truthy).toBe(false);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' || github.event_name == 'push'", "push")?.truthy).toBe(true);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' && github.event_name == 'push'", "push")?.truthy).toBeUndefined();
     expect(evaluateExpression("github.event_name == 'push' &&", "push")).toBeUndefined();
     expect(evaluateExpression("'it''s' == 'it''s'", "push")?.truthy).toBe(true);
   });

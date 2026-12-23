@@ -109,7 +109,9 @@ describe("the action pages-build", () => {
 describe("reusable-pages-check.yml", () => {
   it("builds the site with the same shared checkout and the same two actions as the deploy", () => {
     // The deploy also gives the old inputs to site-config. The check reads only the file.
-    const deploy = sharedSteps(jobOf(pages, "build")).map((step) => {
+    // The step for the job indexnow is only in the deploy, because the check has no such job.
+    const steps = sharedSteps(jobOf(pages, "build")).filter((step) => step.label !== "The job indexnow does not run");
+    const deploy = steps.map((step) => {
       const { inputs: _inputs, ...rest } = step.with;
       return { ...step, with: rest };
     });

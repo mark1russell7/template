@@ -151,6 +151,12 @@ export function evaluateExpression(body: string, event: string, repository?: str
     }
     const parts = new Set(args.flatMap((arg) => [...arg.parts]));
     if (name === "format" || name === "join" || name === "tojson") return { parts, truthy: name === "format" ? undefined : true };
+    const [first, second] = [args[0]?.text?.toLowerCase(), args[1]?.text?.toLowerCase()];
+    // GitHub compares two texts with no case. A list from fromJSON has no text here, so its result is not known
+    if (first !== undefined && second !== undefined && (name === "contains" || name === "startswith" || name === "endswith")) {
+      const holds = name === "contains" ? first.includes(second) : name === "startswith" ? first.startsWith(second) : first.endsWith(second);
+      return literal(String(holds), holds);
+    }
     if (name === "contains" || name === "startswith" || name === "endswith" || name === "always" || name === "success" || name === "failure" || name === "cancelled") return unknownBool;
     return { parts, truthy: undefined };
   };
@@ -179,7 +185,7 @@ export function evaluateExpression(body: string, event: string, repository?: str
     while (left !== undefined && take("&&")) {
       const right = compare();
       if (right === undefined) return undefined;
-      left = left.truthy === false ? left : left.truthy === true ? right : union(left, right);
+      left = left.truthy === false ? left : left.truthy === true ? right : { ...union(left, right), truthy: right.truthy === false ? false : undefined };
     }
     return left;
   };
@@ -188,7 +194,7 @@ export function evaluateExpression(body: string, event: string, repository?: str
     while (left !== undefined && take("||")) {
       const right = and();
       if (right === undefined) return undefined;
-      left = left.truthy === true ? left : left.truthy === false ? right : union(left, right);
+      left = left.truthy === true ? left : left.truthy === false ? right : { ...union(left, right), truthy: right.truthy === true ? true : undefined };
     }
     return left;
   };

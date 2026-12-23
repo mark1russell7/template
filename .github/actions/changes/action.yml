@@ -134,3 +134,13 @@ runs:
         match=$(jq -L "$GITHUB_ACTION_PATH" -R -s -r --arg paths "$PATHS" --arg ignore "$IGNORE" -f "$GITHUB_ACTION_PATH/match.jq" files)
         echo "$count files. Match: $match."
         echo "match=$match" >> "$GITHUB_OUTPUT"
+        # A run with skipped jobs is green. The summary of the run gives the reason of the skip.
+        if [ "$match" = false ]; then
+          {
+            echo "### Skipped jobs"
+            echo
+            echo "The jobs that need a match of the job \`${GITHUB_JOB:-changes}\` did not run. Reason: the change has $count files, and no file matches the paths:"
+            echo
+            printf '%s\n' "$PATHS" | sed -n 's/^[[:space:]]*\([^[:space:]].*\)$/    \1/p'
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        fi

@@ -389,6 +389,39 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
   });
 }
 
+/** A function that runs the GitHub CLI with an argument list and gives its output. It throws when the CLI fails. */
+export type GhRunner = (args: readonly string[], token: string) => string;
+
+const runGh: GhRunner = (args, token) =>
+  execFileSync("gh", [...args], { encoding: "utf8", env: { ...process.env, GH_TOKEN: token }, timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
+
+/** The labels of a pull request, and where they come from. The warning is set when the live read failed. */
+export interface LabelRead {
+  readonly labels: readonly string[];
+  readonly source: "live" | "event";
+  readonly warning?: string | undefined;
+}
+
+/**
+ * This function gives the labels of the pull request. It reads them with the GitHub API at run time, because the
+ * event payload of a rerun is old and a label does not start a run. When the call has no pull request number or
+ * no token, or the read fails, it uses the labels of the event (LABELS) and it sets a warning for a failed read.
+ */
+export function resolveLabels(env: Readonly<Record<string, string | undefined>>, run: GhRunner = runGh): LabelRead {
+  const eventLabels = JSON.parse(env["LABELS"] || "[]") as string[];
+  const number = env["PULL_NUMBER"];
+  const repository = env["REPOSITORY"];
+  const token = env["GH_TOKEN"];
+  if (!number || !repository || !token) return { labels: eventLabels, source: "event" };
+  try {
+    const out = run(["api", "--paginate", `repos/${repository}/issues/${number}/labels?per_page=100`, "--jq", ".[].name"], token);
+    return { labels: out.split("\n").map((line) => line.trim()).filter(Boolean), source: "live" };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    return { labels: eventLabels, source: "event", warning: `The live read of the labels failed (${reason}). The check uses the labels of the event, which a rerun does not update.` };
+  }
+}
+
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 function readTextAt(ref: string, path: string): string | undefined {
@@ -492,6 +525,8 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   const changesets = csFiles.map((file) => readChangeset(head, file));
   const fixed = (config["fixed"] as string[][] | undefined) ?? [];
   const headRef = env["HEAD_REF"] ?? "";
+  const read = resolveLabels(env);
+  if (read.warning) process.stdout.write(`::warning::${read.warning}\n`);
   const extra = (env["IGNORE"] ?? "").split(/\s+/).filter(Boolean);
   const result = evaluate({
     packages,
@@ -502,7 +537,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     consumedChangesets,
     changesets,
     headRef,
-    labels: JSON.parse(env["LABELS"] || "[]") as string[],
+    labels: read.labels,
     ignore: [...DEFAULT_IGNORE, ...extra],
     fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
@@ -516,7 +551,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
 
   const summary: string[] = [];
   if (result.skipped) {
-    summary.push(`### Changesets\n\nThe check skips ${result.skipped}.`);
+    summary.push(`### Changesets\n\nThe check skips ${result.skipped}. Labels read from ${read.source === "live" ? "the API" : "the event"}.`);
     process.stdout.write(`The check skips ${result.skipped}.\n`);
   } else {
     summary.push("### Changesets", "", "| Package | Changed | Changeset |", "|---|---|---|");

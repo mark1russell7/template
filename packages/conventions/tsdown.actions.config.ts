@@ -50,7 +50,7 @@ export default [
   bundle("private-names", "src/private-names-main.ts", ["@mark1russell7/files"]),
   bundle("files", "src/files-bundle.ts", ["@mark1russell7/files"], { outDir: "changeset-check", types: true }),
   // The bin site-pages. The bundle has the text of scroll-cue.css, because its folder has no styles.
-  bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/text"], {
+  bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/files", "@mark1russell7/text"], {
     from: "site-pages",
     define: { __SCROLL_CUE_CSS__: JSON.stringify(readFileSync(new URL("../site-pages/styles/scroll-cue.css", import.meta.url), "utf8")) },
   }),
