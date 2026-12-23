@@ -39,11 +39,14 @@ export interface ChangeCause {
   readonly text: string;
 }
 
-/** The reads of a run: its environment, a file and git. A test gives its own. */
+/** The two forms of the diff of a change: the paths with a NUL after each, and the changed lines with no context. */
+export type DiffForm = "paths" | "lines";
+
+/** The reads of a run: its environment, a file and the diff of the merge commit. A test gives its own. */
 export interface ChangeReads {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly readFile: (path: string) => string;
-  readonly git: (args: readonly string[]) => string;
+  readonly diff: (form: DiffForm) => string;
 }
 
 /** The first line of a hunk, with the counts of its old lines and its new lines. A count of 1 is not in the text. */
@@ -89,12 +92,15 @@ export function changeCause(rules: readonly ChangeRule[], change: TextChange): C
   return null;
 }
 
+/** The arguments of git for each form. They are fixed, so no text of a caller gets to the command line of git. */
+const DIFF_ARGS: Readonly<Record<DiffForm, readonly string[]>> = { paths: ["--name-only", "-z"], lines: ["-U0"] };
+
 /** This function gives the real reads of a run, with git in the folder `root`. */
 export function changeReads(root: string = process.cwd()): ChangeReads {
   return {
     env: process.env,
     readFile: (path) => readFileSync(path, "utf8"),
-    git: (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }),
+    diff: (form) => execFileSync("git", ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", ...(form === "paths" ? DIFF_ARGS.paths : DIFF_ARGS.lines), "HEAD^1", "HEAD"], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }),
   };
 }
 
@@ -106,11 +112,10 @@ export function changeReads(root: string = process.cwd()): ChangeReads {
 export function pullRequestChange(reads: ChangeReads = changeReads()): TextChange | null {
   const event = reads.env["GITHUB_EVENT_PATH"];
   if (reads.env["GITHUB_EVENT_NAME"] !== "pull_request" || !event) return null;
-  const diff = (...form: string[]): string => reads.git(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", ...form, "HEAD^1", "HEAD"]);
   try {
     const payload: unknown = JSON.parse(reads.readFile(event));
     if (!isObject(payload) || !isObject(payload["pull_request"])) return null;
-    return { paths: diff("--name-only", "-z").split("\0").filter((path) => path !== ""), added: addedLines(diff("-U0")) };
+    return { paths: reads.diff("paths").split("\0").filter((path) => path !== ""), added: addedLines(reads.diff("lines")) };
   } catch {
     return null;
   }

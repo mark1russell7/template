@@ -60,10 +60,10 @@ describe("addedLines", () => {
 });
 
 /** The reads of a pull request run. Each test changes a part of them. */
-const reads = (change: Partial<ChangeReads> & { paths?: string; diff?: string } = {}): ChangeReads => ({
+const reads = (change: Partial<Omit<ChangeReads, "diff">> & { paths?: string; lines?: string; diff?: ChangeReads["diff"] } = {}): ChangeReads => ({
   env: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "event.json" },
   readFile: () => '{"pull_request":{"number":7}}',
-  git: (args) => (args.includes("--name-only") ? (change.paths ?? "docs/a.md\0") : (change.diff ?? "")),
+  diff: (form) => (form === "paths" ? (change.paths ?? "docs/a.md\0") : (change.lines ?? "")),
   ...change,
 });
 
@@ -74,7 +74,7 @@ describe("pullRequestSkip", () => {
 
   it("starts the test for a path and for an added line of a rule", () => {
     expect(pullRequestSkip(RULES, reads({ paths: "docs/a.md\0a b/package.json\0" }))).toBe(false);
-    expect(pullRequestSkip(RULES, reads({ paths: "packages/a/x.ts\0", diff: '@@ -0,0 +1 @@\n+export * from "../b.ts";\n' }))).toBe(false);
+    expect(pullRequestSkip(RULES, reads({ paths: "packages/a/x.ts\0", lines: '@@ -0,0 +1 @@\n+export * from "../b.ts";\n' }))).toBe(false);
   });
 
   it("starts the test in each run with no pull request", () => {
@@ -85,7 +85,7 @@ describe("pullRequestSkip", () => {
     const stop = (): string => {
       throw new Error("no answer");
     };
-    for (const change of [{ git: stop }, { readFile: stop }, { readFile: () => "no json" }, { readFile: () => "{}" }, { readFile: () => "null" }]) expect(pullRequestSkip(RULES, reads(change))).toBe(false);
+    for (const change of [{ diff: stop }, { readFile: stop }, { readFile: () => "no json" }, { readFile: () => "{}" }, { readFile: () => "null" }]) expect(pullRequestSkip(RULES, reads(change))).toBe(false);
   });
 
   it("throws for a bad list also in a run with no pull request", () => {

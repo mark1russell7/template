@@ -496,6 +496,7 @@ ChangedFile: ./select#ChangedFile
 DATA_FILE: ./select#DATA_FILE
 DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
 DEFAULT_TEST_GLOBS: ./select#DEFAULT_TEST_GLOBS
+DiffForm: ./select#DiffForm
 FileReason: ./select#FileReason
 GLOBAL_FILES: ./select#GLOBAL_FILES
 GitSelectInput: ./select#GitSelectInput
@@ -2506,7 +2507,7 @@ export interface ChangeCause {
 export interface ChangeReads {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly readFile: (path: string) => string;
-  readonly git: (args: readonly string[]) => string;
+  readonly diff: (form: DiffForm) => string;
 }
 
 ### ./select#ChangeRule
@@ -2531,6 +2532,9 @@ export declare const DEFAULT_INERT_GLOBS: readonly string[];
 
 ### ./select#DEFAULT_TEST_GLOBS
 export declare const DEFAULT_TEST_GLOBS: readonly string[];
+
+### ./select#DiffForm
+export type DiffForm = "paths" | "lines";
 
 ### ./select#FileReason
 export interface FileReason {
