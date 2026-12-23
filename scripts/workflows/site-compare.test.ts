@@ -1,11 +1,12 @@
 // Tests of the compare of the site check (scripts/workflows/site-compare.ts, CI.md "The compare of the site check").
 // Start them with "pnpm test:workflows". The tests give reports and files as data, so they use no network and no browser.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type CheckReport, annotations, checkCalls, confirmed, fails, newProblems, outcome, siteTarget, summaryLines } from "./site-compare.ts";
+import { type CheckReport, annotations, checkCalls, checkSeconds, confirmed, fails, LIMITS, lateOutcome, newProblems, outcome, runCheck, siteTarget, summaryLines } from "./site-compare.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -194,5 +195,63 @@ describe("the shards", () => {
     const count = Number(/--shards (\d+)/.exec(text)?.[1]);
     assert.ok(matrix !== undefined && matrix.length > 0);
     assert.deepEqual(matrix, [...Array(count).keys()]);
+  });
+});
+
+describe("the time limits of the compare", () => {
+  const target = { repo: "r", url: "https://o.github.io/r/", pages: "", widths: "" };
+
+  it("stops a check that hangs and refuses SIGTERM, and gives no report for it", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
+    const folder = mkdtempSync(join(tmpdir(), "site-compare-limit-"));
+    try {
+      const source = join(folder, "packages/site-pages/src/check");
+      mkdirSync(source, { recursive: true });
+      // The report is there, but the check does not end: a part of a report is no report
+      writeFileSync(join(source, "main.ts"), [
+        'import { writeFileSync } from "node:fs";',
+        'writeFileSync(process.argv[process.argv.indexOf("--shots") + 1] + "/report.json", JSON.stringify({ views: [] }));',
+        'process.on("SIGTERM", () => {});',
+        "setTimeout(() => {}, 60_000);",
+        "",
+      ].join("\n"));
+      const began = Date.now();
+      assert.equal(runCheck(folder, target, join(folder, "shots"), 1, 1), undefined);
+      assert.ok(Date.now() - began < 30_000);
+      assert.match(readFileSync(join(folder, "shots/check.log"), "utf8"), /The check did not end in 1 s, so the compare stopped it\./);
+      // A check with no time left does not start
+      assert.equal(runCheck(folder, target, join(folder, "none"), 0, 1), undefined);
+      assert.match(readFileSync(join(folder, "none/check.log"), "utf8"), /No time was left for the check, so it did not start\./);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("gives a check the smallest of its limit, the rest of its site and the rest of its shard", () => {
+    assert.equal(checkSeconds(0, 0, 0), LIMITS.check);
+    assert.equal(checkSeconds((LIMITS.site - 60) * 1000, 0, 0), 60);
+    assert.equal(checkSeconds((LIMITS.shard - 30) * 1000, (LIMITS.shard - 40) * 1000, 0), 30);
+    assert.equal(checkSeconds((LIMITS.shard + 30) * 1000, LIMITS.shard * 1000, 0), 0);
+  });
+
+  it("fails with the name of the site when the shard has no time left, and keeps each other outcome", () => {
+    const unread = outcome("r", {});
+    assert.deepEqual(lateOutcome(unread, 1), unread);
+    const late = lateOutcome(unread, 0);
+    assert.ok(fails(late));
+    assert.match(annotations([late])[0] ?? "", /^::error title=Site check compare::r: the time of the shard ended/);
+    const same = outcome("r", { base: { views: [] }, next: { views: [] } });
+    assert.deepEqual(lateOutcome(same, 0), same);
+    // The second pair had no time, so the new problem is not a warning only
+    const view = { page: "/", width: 360, scheme: "light" };
+    const once = outcome("r", { base: { views: [{ ...view, problems: [] }] }, next: { views: [{ ...view, problems: ["x"] }] } }, {});
+    assert.equal(once.kind, "once");
+    assert.ok(!fails(lateOutcome(once, 1)));
+    assert.ok(fails(lateOutcome(once, 0)));
+  });
+
+  it("ends the shard before the limit of the job compare", () => {
+    const text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../.github/workflows/site-audit.yml"), "utf8");
+    const job = text.slice(text.indexOf("\n  compare:\n"), text.indexOf("\n  site-audit-ok:\n"));
+    assert.ok(LIMITS.shard + LIMITS.stop <= (Number(/timeout-minutes: (\d+)/.exec(job)?.[1]) - 5) * 60);
   });
 });
