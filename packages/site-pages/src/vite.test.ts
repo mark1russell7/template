@@ -6,7 +6,7 @@ import { build as viteBuild, resolveConfig, type InlineConfig, type Plugin, type
 import { applyTheme } from "./chrome.ts";
 import { iconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import type { DataStamps } from "./check/freshness.ts";
-import { buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
+import { buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, type SiteKpiInput, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
 
 // The compiler examines this line: Vite accepts the plugin without a cast.
 const asVitePlugin = (options: Parameters<typeof siteShell>[0]): Plugin => siteShell(options);
@@ -202,6 +202,15 @@ describe("siteShell in a real Vite", () => {
   it("stops the build when the data is not correct", async () => {
     const plugins = [asViteKpi({ ...KPI, measures: [] }, { GITHUB_SHA: COMMIT })];
     await expect(viteBuild(config({ plugins, build: { write: false } }))).rejects.toThrow("The file has no measures.");
+  });
+
+  it("stops the build at a measure with no target and no reason, when the project asks for it", async () => {
+    const strict = (measures: SiteKpiInput["measures"]) => viteBuild(config({ plugins: [asViteKpi({ ...KPI, measures, requireTargets: true }, { GITHUB_SHA: COMMIT })], build: { write: false } }));
+    await expect(strict(KPI.measures)).rejects.toThrow("Measure 0 (cases) has no target.");
+    const result = (await strict([{ id: "cases", value: 12, noTarget: "It is a control." }])) as Rolldown.RolldownOutput;
+    const file = result.output.find((item) => item.fileName === "kpi.json") as Rolldown.OutputAsset;
+    // The rule of the project is not data, so the file does not have it.
+    expect(JSON.parse(String(file.source))).toEqual({ format: "kpi/1", ...KPI, measures: [{ id: "cases", value: 12, noTarget: "It is a control." }], commit: COMMIT });
   });
 });
 

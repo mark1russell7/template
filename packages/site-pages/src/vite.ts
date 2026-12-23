@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import type { BuildInfo } from "./chrome.ts";
 import { parseDataStamps, type DataStamps } from "./check/freshness.ts";
 import { git, headCommit } from "./data/git.ts";
-import { KPI_FILE, kpiFile, kpiText, type KpiInput } from "./data/kpi.ts";
+import { KPI_FILE, kpiFile, kpiText, type KpiInput, type KpiRules } from "./data/kpi.ts";
 import { renderDataStamp } from "./render/data-stamp.ts";
 import { hasIconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import { normalizeBase } from "./site/site-url.ts";
@@ -76,8 +76,11 @@ export interface SiteShellPlugin {
   transformIndexHtml(html?: string): (SiteShellTag | SiteShellIconTag)[];
 }
 
-/** The input of `siteKpi`. Without a commit, the plugin takes `GITHUB_SHA`, else the head of the repository. */
-export type SiteKpiInput = Omit<KpiInput, "commit"> & { readonly commit?: string | undefined };
+/**
+ * The input of `siteKpi`: the data and the rules of the project. Without a commit, the plugin takes `GITHUB_SHA`, else the head of the repository.
+ * With `requireTargets`, a measure with no target and no reason stops the build.
+ */
+export type SiteKpiInput = Omit<KpiInput, "commit"> & KpiRules & { readonly commit?: string | undefined };
 
 /** The part of the context of a Rollup hook that `siteKpi` uses. */
 export interface SiteKpiContext {
@@ -102,9 +105,9 @@ export function siteKpi(input: SiteKpiInput | (() => SiteKpiInput), env: SiteEnv
     name: "site-pages-kpi",
     apply: "build",
     generateBundle() {
-      const data = typeof input === "function" ? input() : input;
+      const { requireTargets, ...data } = typeof input === "function" ? input() : input;
       const commit = data.commit ?? env["GITHUB_SHA"] ?? headCommit(process.cwd()) ?? "";
-      this.emitFile({ type: "asset", fileName: KPI_FILE, source: kpiText(kpiFile({ ...data, commit })) });
+      this.emitFile({ type: "asset", fileName: KPI_FILE, source: kpiText(kpiFile({ ...data, commit }, undefined, { requireTargets })) });
     },
   };
 }
