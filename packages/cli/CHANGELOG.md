@@ -1,5 +1,17 @@
 # @mark1russell7/template-cli
 
+## 0.2.0
+
+### Minor Changes
+
+- c6ecd3b: `writePackage` takes an `owner` option (the default is `mark1russell7`), and the command `package add` takes `--owner=<owner>`. The files of the preset `site` and the Pages workflow name that owner, not a fixed one.
+
+### Patch Changes
+
+- c6ecd3b: The new preset `docs` makes a React docs site with MDX pages. The page parts, their styles and the build tools come from `@mark1russell7/site-pages`. Thus a new docs site has no copy of them. The package has its pages, its layout, its colors and its tests. The CLI also writes the Pages workflow and the site config.
+- c6ecd3b: The presets `node` and `ts` of `package add` write a build for npm: `tsdown.config.ts`, the script `build` and `sideEffects: false`. The build has one file for each source file (`unbundle: true`), so a bundler drops each file that a user does not import. In a library of 48 source files, a bundle of one small function went from 731 to 337 bytes with esbuild.
+- c6ecd3b: The Pages workflow of a new site repository gives `issues: write` to the shared workflow. A failed run on the default branch then opens an issue, or updates the open one.
+
 ## 0.1.18
 
 ### Patch Changes
