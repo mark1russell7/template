@@ -1,0 +1,14 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 9f02d69..fb9e754 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -39,7 +39,8 @@ name: Release
+ on:
+   push:
+     branches: [main]
+-    paths: ["packages/*/package.json"]
++    # .changeset/*.md: the merge of a changeset opens or updates the version pull request
++    paths: ["packages/*/package.json", ".changeset/*.md"]
+   workflow_dispatch:
+ 
+ permissions: {}
