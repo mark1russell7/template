@@ -42,6 +42,13 @@ runs:
   # of a scan has "!cancelled()" in its condition, so a scan runs also when an earlier scan failed. A step also
   # needs the steps before it in its own scan, so a scan stops at its first failed step, as a job does.
   steps:
+    # A runner of GitHub has a Node.js. An own runner can have none, so the action sets one up there.
+    - if: runner.environment == 'self-hosted'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
+
     # In a private repository with no GitHub Advanced Security, the dependency review and code scanning refuse the
     # run. The value "auto" of an input runs its part only in a public repository (choice.ts). "true" and "false" keep
     # their meaning. The last step gives a warning for each scan that "auto" skips, so a skip does not look like a pass.

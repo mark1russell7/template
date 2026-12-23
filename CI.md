@@ -566,6 +566,7 @@ Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `
 - The condition `if` of a step with `runner.os` or `matrix.os` removes the other OS.
 - The data file `scripts/workflows/runner-tools.json` lists the tools of each image. They come from the readme of the image in `actions/runner-images`, and from its base system.
 - A `uses` step puts tools on the `PATH` for the later steps. For example, `setup-node` gives `node` and `npm`, `setup-pnpm` gives `pnpm`, and `setup-cue` gives `cue`.
+- The list `own` of the data file has the tools that an own runner needs (refer to "Own runners"). It has no `gh`, no Node.js and no `sudo`. The check applies it to each action, and to each job whose `runs-on` reads the input `runners`.
 - A call in a branch of one OS is an exception in the data, with its reason. An example is `cygpath` in the Windows branch of `setup-cue`.
 - The test `scripts/workflows/runner-tools.test.ts` starts the check on the template in `pnpm test`. It also fails on the action `setup-cue` of commit `5adf787`.
 - Each Monday, the workflow `runner-tools.yml` compares the data file with the current readme of each image. A line that a readme drops fails the run.
@@ -587,7 +588,7 @@ The variable `CI_RUNNERS` then has a value, for example `{"ubuntu-latest": ["sel
 - The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the checks that the ruleset needs stay the same.
 - A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus your computers get no code from outside.
 - An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
-- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
+- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, jq, tar and a home folder that the job can write. It needs no `gh` and no Node.js: the actions read the API with the function `github_read` (`.github/actions/README.md`). No step uses sudo.
 - The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
 
 #### The run label

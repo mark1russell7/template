@@ -22,6 +22,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # A runner of GitHub has a Node.js. An own runner can have none, and then the action sets one up. A Node.js on the PATH
+    # stays, because the later steps of the job use it.
+    - id: node
+      name: Look for Node.js
+      shell: bash
+      run: if command -v node > /dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.node.outputs.found == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
     - id: ref
       name: Build and deploy
       shell: bash
@@ -31,12 +42,49 @@ runs:
         PENDING: ${{ inputs.pending }}
         REF: ${{ github.action_path }}/ref.ts
       # The script reads the event file itself, so no field of the event goes through an expression.
-      # Node 22.18 and later run TypeScript with no build. The ubuntu-latest image has such a Node.
+      # Node 22.18 and later run TypeScript with no build.
       # GitHub can give a short 5xx (HTTP 502 on 2026-12-06). So the read tries 3 times, then fails closed.
       run: |
+        # The arguments of "gh api". With no gh on the runner, curl and jq do the read, and a failed read gives no output.
+        # Each shared action has the same text of this function (github-read.test.ts).
+        github_read() (
+          if command -v gh > /dev/null 2>&1; then gh api "$@"; exit; fi
+          api="${GITHUB_API_URL:-https://api.github.com}" all=false path="" filter="."
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --paginate) all=true ;;
+              --jq) filter="${2:?github_read: --jq has no filter}"; shift ;;
+              -*) echo "github_read: the option $1 is not known" >&2; exit 2 ;;
+              *) path="$1" ;;
+            esac
+            shift
+          done
+          url="$api/${path:?github_read: the call has no path}"
+          : "${GH_TOKEN:?github_read: the token is empty}"
+          dir=$(mktemp -d) || exit 1
+          trap 'rm -rf "$dir"' EXIT
+          while [ -n "$url" ]; do
+            # The token goes to curl on the standard input, because each process can read the arguments of a program
+            code=$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl --config - --silent --show-error --location \
+              --connect-timeout 10 --max-time 60 --retry 3 --retry-max-time 60 --header "Accept: application/vnd.github+json" \
+              --header "X-GitHub-Api-Version: 2022-11-28" --dump-header "$dir/headers" --output "$dir/body" --write-out '%{http_code}' "$url") || exit 1
+            if [ "$code" != 200 ]; then
+              echo "HTTP $code: $(jq -r '.message // empty' "$dir/body" 2> /dev/null) ($url)" >&2
+              exit 1
+            fi
+            jq -r -c "$filter" "$dir/body" >> "$dir/out" || exit 1
+            [ "$all" = true ] || break
+            url=$(tr -d '\r' < "$dir/headers" | sed -nE 's/^link:.*<([^>]+)>; rel="next".*/\1/Ip' | tail -n 1)
+            case "$url" in
+              "" | "$api"/*) ;;
+              *) echo "github_read: the next page $url is not a page of $api" >&2; exit 1 ;;
+            esac
+          done
+          cat "$dir/out"
+        )
         DEFAULT_BRANCH=""
         for try in 1 2 3; do
-          DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch) && break
+          DEFAULT_BRANCH=$(github_read "repos/$GITHUB_REPOSITORY" --jq .default_branch) && break
           DEFAULT_BRANCH=""
           [ "$try" = 3 ] || sleep $((try * 10))
         done
