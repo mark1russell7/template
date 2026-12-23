@@ -1,5 +1,5 @@
 {
-  "$comment": "The tools that each runner image promises, for the check scripts/workflows/runner-tools.ts. 'documented' and 'apt' have the names of the readme lines of actions/runner-images: the weekly compare reads each name in the current readme. 'base' has the tools of the base system, which the readme does not name. 'gives' has the tools that a uses step puts on the PATH. Each exception has its reason.",
+  "$comment": "The tools that each runner image promises, for the check scripts/workflows/runner-tools.ts. 'documented' and 'apt' have the names of the readme lines of actions/runner-images: the weekly compare reads each name in the current readme. 'base' has the tools of the base system, which the readme does not name. 'gives' has the tools that a uses step puts on the PATH. 'own' has the tools of an own runner (CI.md, 'Own runners'), which has no gh, no Node and no sudo. Each exception has its reason.",
   "images": {
     "Linux": {
       "label": "ubuntu-latest",
@@ -123,8 +123,18 @@
   "outside": {
     "stamp-gate": {
       "os": ["Linux"],
-      "given": ["pnpm", "pnpx"],
-      "note": "The caller installs the head with pnpm before the action (the input install-outcome), so pnpm is on the PATH."
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The caller sets up Node.js and installs the head with pnpm before the action (the input install-outcome), so both are on the PATH."
+    },
+    "flip-tests": {
+      "os": ["Linux"],
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The action starts the checks of the caller, so the caller sets up Node.js and installs its dependencies before the action."
+    },
+    "repeat-tests": {
+      "os": ["Linux"],
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The action starts the test files of the caller, so the caller sets up Node.js and installs its dependencies before the action."
     }
   },
   "exceptions": [
@@ -149,5 +159,112 @@
       "os": ["Windows"],
       "note": "The step calls shasum only when `command -v sha256sum` finds no sha256sum. Git for Windows has sha256sum."
     }
-  ]
+  ],
+  "own": {
+    "note": "The image of a one-job runner of runner-dispatch (GUEST_PACKAGES): Debian with these packages and the essential packages. Another own runner needs the same tools.",
+    "packages": {
+      "bash": ["bash"],
+      "dash": ["dash", "sh"],
+      "coreutils": ["base64", "basename", "cat", "chmod", "cp", "cut", "date", "dirname", "du", "env", "head", "id", "ln", "ls", "md5sum", "mkdir", "mktemp", "mv", "nice", "nohup", "nproc", "od", "paste", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha256sum", "sha512sum", "sleep", "sort", "stat", "tail", "tee", "timeout", "touch", "tr", "uname", "uniq", "wc"],
+      "findutils": ["find", "xargs"],
+      "diffutils": ["cmp", "diff"],
+      "sed": ["sed"],
+      "grep": ["grep"],
+      "mawk": ["awk"],
+      "gzip": ["gunzip", "gzip"],
+      "tar": ["tar"],
+      "dpkg": ["dpkg", "dpkg-query"],
+      "perl": ["perl", "shasum"],
+      "openssl": ["openssl"],
+      "curl": ["curl"],
+      "git": ["git"],
+      "jq": ["jq"],
+      "unzip": ["unzip"],
+      "zip": ["zip"],
+      "xz-utils": ["xz"],
+      "zstd": ["zstd"],
+      "python3": ["python3"],
+      "xvfb": ["Xvfb", "xvfb-run"]
+    },
+    "exceptions": [
+      {
+        "file": ".github/actions/changes/action.yml",
+        "step": "match",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/green-main/action.yml",
+        "step": "find",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/release-check/action.yml",
+        "step": "Changed paths of the pull request",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/gate-summary/action.yml",
+        "step": "Each job of the gate passed",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/build-ref/action.yml",
+        "step": "ref",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/workflows/reusable-ci.yml",
+        "step": "window",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/upload-retry/action.yml",
+        "step": "wait_second",
+        "tool": "node",
+        "note": "The step calls node in an `if`. With no Node.js, the other branch waits with no line in the summary."
+      },
+      {
+        "file": ".github/actions/upload-retry/action.yml",
+        "step": "wait_third",
+        "tool": "node",
+        "note": "The step calls node in an `if`. With no Node.js, the other branch waits with no line in the summary."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "sudo",
+        "tool": "sudo",
+        "note": "The step calls sudo in an `if`. With no sudo, its output sudo is false."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Keep the downloaded system packages for the cache",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Check that apt has an Ubuntu archive",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Set aside the apt sources that the browsers do not need",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Put back the apt sources that were set aside",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      }
+    ]
+  }
 }

@@ -568,6 +568,7 @@ Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `
 - The condition `if` of a step with `runner.os` or `matrix.os` removes the other OS.
 - The data file `scripts/workflows/runner-tools.json` lists the tools of each image. They come from the readme of the image in `actions/runner-images`, and from its base system.
 - A `uses` step puts tools on the `PATH` for the later steps. For example, `setup-node` gives `node` and `npm`, `setup-pnpm` gives `pnpm`, and `setup-cue` gives `cue`.
+- The list `own` of the data file has the tools that an own runner needs (refer to "Own runners"). It has no `gh`, no Node.js and no `sudo`. The check applies it to each action, and to each job whose `runs-on` reads the input `runners`.
 - A call in a branch of one OS is an exception in the data, with its reason. An example is `cygpath` in the Windows branch of `setup-cue`.
 - The test `scripts/workflows/runner-tools.test.ts` starts the check on the template in `pnpm test`. It also fails on the action `setup-cue` of commit `5adf787`.
 - Each Monday, the workflow `runner-tools.yml` compares the data file with the current readme of each image. A line that a readme drops fails the run.
@@ -589,7 +590,7 @@ The variable `CI_RUNNERS` then has a value, for example `{"ubuntu-latest": ["sel
 - The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the checks that the ruleset needs stay the same.
 - A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus your computers get no code from outside.
 - An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
-- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
+- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, jq, tar and a home folder that the job can write. It needs no `gh` and no Node.js: the actions read the API with the function `github_read` (`.github/actions/README.md`). No step uses sudo.
 - The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
 
 #### The run label
@@ -1485,6 +1486,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
 - The job `nav` of the audit starts `site-pages nav` on each site. Its artifact `site-nav` has the screenshots, `report.json` of each site and `nav.json`.
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
+- Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.
+- A shard of the job `nav` stops after 40 minutes, before the job limit of 45 minutes. The step names each site that had no time left.
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
@@ -1513,6 +1516,7 @@ A change of the site check can fail a page that passed before. The site sees the
 - The script cannot read a site when its config gives an error or when the check of the base gives no report.
 - A site with a report of the base and no report of the pull request fails.
 - A site with no site check is out of scope, because no change of the check fails its deploy. The probes of the sites are not part of the compare.
+- One check has a limit of 15 minutes, and all checks of a site have 30 minutes. A shard stops after 80 minutes, before the job limit. A site with no time left fails with its name.
 - The job has 4 shards. Two shards start at one time, after the job `nav`. One check of all sites is approximately 1000 views, or 65 minutes.
 - The artifact `site-compare-<shard>` has `compare-<shard>.json`, and the report and the log of each check. Only a site with a new problem keeps its screenshots.
 

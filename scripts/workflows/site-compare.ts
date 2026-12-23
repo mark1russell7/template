@@ -273,14 +273,42 @@ export async function readSite(owner: string, repo: string, token: string, fetch
   return { url: url.endsWith("/") ? url : `${url}/`, files: { config, workflows } };
 }
 
-/** This function starts one site check, and gives its report, or undefined when it gives none. */
-function runCheck(checkout: string, target: SiteTarget, shots: string): CheckReport | undefined {
+/**
+ * The time limits in seconds: one check, all checks of one site, all sites of a shard, and the wait between `SIGTERM` and
+ * `SIGKILL`. The shard ends before the job `compare` does, so a check that stands still gives a result with its site.
+ */
+export const LIMITS = { check: 900, site: 1800, shard: 4800, stop: 30 } as const;
+
+/** This function gives the seconds that a check can take at the time `now`, from the starts of its site and its shard in milliseconds. */
+export function checkSeconds(now: number, siteStart: number, shardStart: number): number {
+  const rest = Math.min(LIMITS.site - (now - siteStart) / 1000, LIMITS.shard - (now - shardStart) / 1000);
+  return Math.max(0, Math.min(LIMITS.check, Math.floor(rest)));
+}
+
+/**
+ * This function gives the reason of a no read of a site when the shard has no time left (`left` in seconds). The same applies
+ * to a new problem of one pair, because the second pair had no time to confirm it. Without this change, that problem passes.
+ */
+export function lateOutcome(each: SiteOutcome, left: number): SiteOutcome {
+  if (left > 0 || (each.kind !== "unread" && each.kind !== "once")) return each;
+  return { repo: each.repo, kind: "next-unread", reason: `the time of the shard ended (${String(LIMITS.shard / 60)} minutes), so the compare of it is not complete` };
+}
+
+/** This function starts one site check, and gives its report, or undefined when it gives none in `seconds`. */
+export function runCheck(checkout: string, target: SiteTarget, shots: string, seconds: number, stop: number = LIMITS.stop): CheckReport | undefined {
   mkdirSync(shots, { recursive: true });
+  if (seconds <= 0) {
+    writeFileSync(join(shots, "check.log"), "No time was left for the check, so it did not start.\n");
+    return undefined;
+  }
   const args = [join(checkout, "packages/site-pages/src/check/main.ts"), "--url", target.url, "--shots", shots, "--timeout", "45000"];
   if (target.pages !== "") args.push("--pages", target.pages);
   if (target.widths !== "") args.push("--widths", target.widths);
-  const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 15 * 60_000, maxBuffer: 1 << 26 });
-  writeFileSync(join(shots, "check.log"), `${result.stdout ?? ""}${result.stderr ?? ""}\nexit ${String(result.status)}\n`);
+  // The time limit of spawnSync sends one signal and then waits with no limit. The command timeout also sends SIGKILL, to the browser too
+  const result = spawnSync("timeout", ["-k", String(stop), String(seconds), process.execPath, ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const late = result.status === 124 || result.status === 137 || result.signal === "SIGKILL";
+  writeFileSync(join(shots, "check.log"), `${result.stdout ?? ""}${result.stderr ?? ""}\nexit ${String(result.status)}\n${late ? `The check did not end in ${String(seconds)} s, so the compare stopped it.\n` : ""}`);
+  if (late) return undefined;
   // Exit code 2 is a wrong command line: that check read no page
   const file = join(shots, "report.json");
   if (result.status === 2 || !existsSync(file)) return undefined;
@@ -291,18 +319,24 @@ function runCheck(checkout: string, target: SiteTarget, shots: string): CheckRep
 export interface CompareSteps {
   /** This function reads the home and the site config files of a site. */
   readonly read: (owner: string, repo: string) => Promise<{ url: string; files: SiteFiles }>;
-  /** This function starts the check of the base or of the pull request on a site, and gives its report, or undefined when it gives none. */
-  readonly check: (side: "base" | "next", target: SiteTarget, round: number) => CheckReport | undefined;
+  /** This function starts the check of the base or of the pull request on a site, and gives its report, or undefined when it gives none in `seconds`. */
+  readonly check: (side: "base" | "next", target: SiteTarget, round: number, seconds: number) => CheckReport | undefined;
   /** This function receives the outcome of each site with a site check, after its checks. */
   readonly done?: (result: SiteOutcome, target: SiteTarget) => void;
+  /** This function gives the time in milliseconds. The default is the clock of the machine. */
+  readonly now?: () => number;
 }
 
 /**
  * This function compares the check of the base and the check of the pull request on each site, in the order of the
  * list. It reads the site config of each site before the first check. A check blocks the script for minutes, and a
  * fetch after it can use a connection that the server closed in that time. Before this order, every second read failed.
+ *
+ * The time of the shard starts before the reads, and the time of a site starts at its first check (`LIMITS`).
  */
 export async function compareSites(sites: readonly string[], owners: Readonly<Record<string, string>>, steps: CompareSteps): Promise<SiteOutcome[]> {
+  const now = steps.now ?? Date.now;
+  const shardStart = now();
   const targets: { repo: string; target: SiteTargetResult }[] = [];
   for (const repo of sites) {
     const owner = owners[repo];
@@ -325,10 +359,12 @@ export async function compareSites(sites: readonly string[], owners: Readonly<Re
       outcomes.push("error" in target ? { repo, kind: "unread", reason: target.error } : { repo, kind: "off", reason: target.off });
       continue;
     }
-    const pair = (round: number): Pair => ({ base: steps.check("base", target, round), next: steps.check("next", target, round) });
+    const siteStart = now();
+    const seconds = (): number => checkSeconds(now(), siteStart, shardStart);
+    const pair = (round: number): Pair => ({ base: steps.check("base", target, round, seconds()), next: steps.check("next", target, round, seconds()) });
     const first = pair(1);
     const once = outcome(repo, first);
-    const result = once.kind === "once" ? outcome(repo, first, pair(2)) : once;
+    const result = lateOutcome(once.kind === "once" ? outcome(repo, first, pair(2)) : once, Math.floor(LIMITS.shard - (now() - shardStart) / 1000));
     outcomes.push(result);
     steps.done?.(result, target);
   }
@@ -356,7 +392,7 @@ async function main(): Promise<number> {
   const sites = shardOf(JSON.parse(values.sites ?? "[]") as string[], shard, shards);
   const outcomes = await compareSites(sites, owners, {
     read: (owner, repo) => readSite(owner, repo, token),
-    check: (side, target, round) => runCheck(side === "base" ? base : next, target, join(out, target.repo, `${side}-${String(round)}`)),
+    check: (side, target, round, seconds) => runCheck(side === "base" ? base : next, target, join(out, target.repo, `${side}-${String(round)}`), seconds),
     done: (result, target) => {
       // The screenshots stay only for a site with a new problem, so the artifact stays small
       if (result.kind === "same") dropShots(join(out, target.repo));

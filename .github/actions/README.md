@@ -37,6 +37,17 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 
 The folder `clock-forward` holds no action. Its file `clock.ts` is the clock of `reusable-clock-forward.yml` (`CI.md`, "The clock-forward run").
 
+An own runner can have no `gh` (`CI.md`, "Own runners"). So each action that reads the GitHub API in bash has the shell function `github_read`. The function takes the arguments of `gh api`. It uses `gh` when the runner has it, and `curl` with `jq` when not:
+
+```bash
+files=$(github_read --paginate "repos/$REPO/pulls/$NUMBER/files?per_page=100" --jq '.[].filename')
+```
+
+- A failed read gives an exit code that is not 0 and no output, also when a later page fails. The token comes from `GH_TOKEN`.
+- The function is in the `run` block of each step, because the rule `typed-scripts` refuses a new shell file. The test `github-read.test.ts` holds all copies to the same text. Copy the function from `changes/action.yml`.
+
+The actions `build-ref`, `deploy-retry`, `give-way`, `security-scan` and `site-config` start a script with Node.js. Each one installs Node.js only when the runner has none, and `security-scan` installs it on each own runner.
+
 A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
 
 ```yaml

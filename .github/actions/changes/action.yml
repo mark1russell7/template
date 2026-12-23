@@ -46,7 +46,7 @@ outputs:
 runs:
   using: composite
   steps:
-    # .github/actions/changes.test.ts starts this script with a fake gh.
+    # .github/actions/changes.test.ts starts this script with a fake gh, and github-read.test.ts with no gh.
     - id: match
       name: The files of the gate
       shell: bash
@@ -62,13 +62,50 @@ runs:
         PUSH_FILES: ${{ inputs.push-files }}
         VERSION_BUMPS: ${{ inputs.version-bumps }}
       run: |
+        # The arguments of "gh api". With no gh on the runner, curl and jq do the read, and a failed read gives no output.
+        # Each shared action has the same text of this function (github-read.test.ts).
+        github_read() (
+          if command -v gh > /dev/null 2>&1; then gh api "$@"; exit; fi
+          api="${GITHUB_API_URL:-https://api.github.com}" all=false path="" filter="."
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --paginate) all=true ;;
+              --jq) filter="${2:?github_read: --jq has no filter}"; shift ;;
+              -*) echo "github_read: the option $1 is not known" >&2; exit 2 ;;
+              *) path="$1" ;;
+            esac
+            shift
+          done
+          url="$api/${path:?github_read: the call has no path}"
+          : "${GH_TOKEN:?github_read: the token is empty}"
+          dir=$(mktemp -d) || exit 1
+          trap 'rm -rf "$dir"' EXIT
+          while [ -n "$url" ]; do
+            # The token goes to curl on the standard input, because each process can read the arguments of a program
+            code=$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl --config - --silent --show-error --location \
+              --connect-timeout 10 --max-time 60 --retry 3 --retry-max-time 60 --header "Accept: application/vnd.github+json" \
+              --header "X-GitHub-Api-Version: 2022-11-28" --dump-header "$dir/headers" --output "$dir/body" --write-out '%{http_code}' "$url") || exit 1
+            if [ "$code" != 200 ]; then
+              echo "HTTP $code: $(jq -r '.message // empty' "$dir/body" 2> /dev/null) ($url)" >&2
+              exit 1
+            fi
+            jq -r -c "$filter" "$dir/body" >> "$dir/out" || exit 1
+            [ "$all" = true ] || break
+            url=$(tr -d '\r' < "$dir/headers" | sed -nE 's/^link:.*<([^>]+)>; rel="next".*/\1/Ip' | tail -n 1)
+            case "$url" in
+              "" | "$api"/*) ;;
+              *) echo "github_read: the next page $url is not a page of $api" >&2; exit 1 ;;
+            esac
+          done
+          cat "$dir/out"
+        )
         # The gate runs, and the log gives the reason.
         gate_runs() {
           echo "$1 So the gate runs."
           echo "match=true" >> "$GITHUB_OUTPUT"
           exit 0
         }
-        head_of() { gh api "repos/$GITHUB_REPOSITORY/pulls/$1" --jq '.head.sha'; }
+        head_of() { github_read "repos/$GITHUB_REPOSITORY/pulls/$1" --jq '.head.sha'; }
         # The filter of each file of the API: its name, and the old name of a moved file. A package.json whose only
         # changed lines are one line "version" out and one line "version" in gives "version-bump <name>". A file with no
         # patch, for example a large file, counts as a change of more than the version.
@@ -100,14 +137,14 @@ runs:
         fi
         if [ -n "$change" ]; then
           # The first lines give the cases that the files cannot decide. GitHub gives at most 300 files of a comparison.
-          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
+          github_read "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
             --jq "(if .status != \"ahead\" then \"not-ahead \" + .status else empty end), (if ((.files // []) | length) >= 300 then \"files-limit\" else empty end), ((.files // [])[] | $FILE)" > files \
             || gate_runs "The read of the files of the $change failed."
           status=$(sed -n 's/^not-ahead //p' files)
           [ -z "$status" ] || gate_runs "The commit of the run is not ahead of the commit before the $change (status \"$status\"), for example after a forced push."
           ! grep -qx files-limit files || gate_runs "The $change has 300 files or more, the limit of the API."
         # The new and the old name of each file. GitHub gives at most 3000 files of a pull request.
-        elif ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq ".[] | $FILE" > files; then
+        elif ! github_read --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq ".[] | $FILE" > files; then
           # A pull_request run fails, so a person starts it again. A run of a different event runs the gate.
           [ "$dispatched" = false ] || gate_runs "The read of the files of #$NUMBER failed."
           exit 1

@@ -389,11 +389,27 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
   });
 }
 
-/** A function that runs the GitHub CLI with an argument list and gives its output. It throws when the CLI fails. */
+/** A function that reads the GitHub API with the argument list of the GitHub CLI and gives its output. It throws for a failed read. */
 export type GhRunner = (args: readonly string[], token: string) => string;
 
-const runGh: GhRunner = (args, token) =>
-  execFileSync("gh", [...args], { encoding: "utf8", env: { ...process.env, GH_TOKEN: token }, timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
+// An own runner can have no gh. Then curl reads the labels, with the token on its standard input and not in its arguments.
+// GitHub holds at most 100 labels for each pull request, so one page has all of them.
+function labelsWithCurl(path: string, token: string): string {
+  const args = ["--config", "-", "--silent", "--show-error", "--fail", "--location", "--connect-timeout", "10", "--max-time", "20", "--header", "Accept: application/vnd.github+json", "--header", "X-GitHub-Api-Version: 2022-11-28", `${process.env["GITHUB_API_URL"] ?? "https://api.github.com"}/${path}`];
+  const body = execFileSync("curl", args, { encoding: "utf8", input: `header = "Authorization: Bearer ${token}"\n`, timeout: 30_000, stdio: ["pipe", "pipe", "pipe"] });
+  return (JSON.parse(body) as readonly { readonly name: string }[]).map((label) => label.name).join("\n");
+}
+
+const runGh: GhRunner = (args, token) => {
+  try {
+    return execFileSync("gh", [...args], { encoding: "utf8", env: { ...process.env, GH_TOKEN: token }, timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    // Only a runner with no gh takes the other way. A failed read of gh stays a failed read.
+    const path = args.find((arg) => arg.startsWith("repos/"));
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || path === undefined) throw error;
+    return labelsWithCurl(path, token);
+  }
+};
 
 /** The labels of a pull request, and where they come from. The warning is set when the live read failed. */
 export interface LabelRead {
