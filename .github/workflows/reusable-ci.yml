@@ -790,6 +790,28 @@ jobs:
           fi
       # The step "Private names of the change" has continue-on-error, so that a break does not stop the install and the
       # scripts. This step fails the job when that step fails. The log of that step shows each place.
+      - name: Jobs that this run skips
+        if: ${{ !cancelled() && strategy.job-index == 0 }}
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          PULL: ${{ github.event_name == 'pull_request' || needs.pull.outputs.found == 'true' }}
+          WINDOW: ${{ github.event_name == 'pull_request' && inputs.release-window }}
+          CHANGE: ${{ inputs.changesets || inputs.release-check && (!github.event.repository.private || inputs.release-check-private) }}
+          COVERAGE: ${{ inputs.coverage }}
+          COVERAGE_ON_MAIN: ${{ inputs.coverage-on-main }}
+          SELECTION: ${{ github.event_name == 'pull_request' && inputs.selection-skip && vars.CI_SELECTION != 'shadow' && vars.CI_SELECTION != 'off' }}
+        run: |
+          # A green run looks the same with and without these jobs (skip-says-why)
+          skipped=()
+          [ "$PULL" = true ] || skipped+=("- \`release-check\`: the run has no pull request.")
+          if [ "$PULL" = true ] && [ "$WINDOW" != true ] && [ "$CHANGE" != true ]; then skipped+=("- \`release-check\`: the inputs changesets, release-check and release-window turn it off, or the repository is private."); fi
+          if [ "$COVERAGE" != true ]; then
+            if [ "$COVERAGE_ON_MAIN" = true ]; then skipped+=("- \`coverage\`: it runs only for a push to the default branch of a public repository (the input coverage-on-main).")
+            else skipped+=("- \`coverage\`: the inputs coverage and coverage-on-main turn it off."); fi
+          fi
+          [ "$SELECTION" = true ] || skipped+=("- \`selection\`: it runs only for a pull request with the input selection-skip.")
+          if [ "${#skipped[@]}" -gt 0 ]; then { echo "### Skipped jobs"; echo; printf '%s\n' "${skipped[@]}"; } >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Private names result
         if: ${{ !cancelled() && steps.private-names.outcome == 'failure' }}
         run: |

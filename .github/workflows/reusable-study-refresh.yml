@@ -351,6 +351,13 @@ jobs:
             url=$(gh issue create -R "$REPO" --label study-refresh --title "$title is on $HEAD" --body-file "$RUNNER_TEMP/issue.md")
             echo "The run opened the issue $url: $compare" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: The job ci does not run
+        if: ${{ inputs.ci-workflow == '' }}
+        shell: bash
+        env:
+          JOB: ci
+        run: |
+          printf '### Skipped jobs\n\n- `%s`: the input ci-workflow is empty, so this run starts no CI on the branch.\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
 
   ci:
     name: Start CI on the branch

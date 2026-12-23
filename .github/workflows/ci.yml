@@ -2,6 +2,8 @@
 # with its default inputs: it runs each standard script that package.json has (format:check,
 # typecheck, lint, check:conventions, test, build in each package that has it, check:boundaries, check:api and lint:ste).
 name: CI
+# The API gives no action of a run (opened, edited, synchronize), so the title gives it. Another event keeps its own title.
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   push:

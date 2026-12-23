@@ -85,6 +85,7 @@ jobs:
           fi
           echo "Targets: $(wc -l < targets.txt)" >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/- /' targets.txt >> "$GITHUB_STEP_SUMMARY"
+          [ -s targets.txt ] || echo "The job \`adopt\` does not run, because each repository has Changesets." >> "$GITHUB_STEP_SUMMARY"
           echo "repositories=$(jq -R -s -c 'split("\n") | map(select(. != ""))' targets.txt)" >> "$GITHUB_OUTPUT"
 
   adopt:

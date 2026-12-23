@@ -277,6 +277,20 @@ jobs:
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+      - name: Jobs that this run skips
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          CODEQL: ${{ inputs.codeql }}
+          REVIEW: ${{ inputs.dependency-review }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # A green run looks the same with and without these jobs (skip-says-why)
+          skipped=()
+          [ "$CODEQL" = true ] || skipped+=("- \`codeql\`: the input codeql is false.")
+          if [ "$REVIEW" != true ]; then skipped+=("- \`dependency-review\`: the input dependency-review is false.")
+          elif [ "$EVENT" != pull_request ]; then skipped+=("- \`dependency-review\`: the event is $EVENT, not pull_request."); fi
+          if [ "${#skipped[@]}" -gt 0 ]; then { echo "### Skipped jobs"; echo; printf '%s\n' "${skipped[@]}"; } >> "$GITHUB_STEP_SUMMARY"; fi
 
   codeql:
     if: inputs.codeql
@@ -302,6 +316,14 @@ jobs:
           persist-credentials: false
           # On a pull request, the checkout is the merge commit. Its first parent is the base.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+
+      - name: The job osv-scanner does not run
+        if: ${{ !inputs.osv }}
+        shell: bash
+        env:
+          JOB: osv-scanner
+        run: |
+          printf '### Skipped jobs\n\n- `%s`: the input osv is false.\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
 
       # CodeQL fails for a language with no source files, so the job skips such a language
       - name: Languages
