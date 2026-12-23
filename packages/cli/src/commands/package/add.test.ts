@@ -298,6 +298,16 @@ function entryPeers(readme: string, entry: string): string[] {
   return [...(row.split("|")[2] ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? "");
 }
 
+describe("the description of the preset site", () => {
+  it("escapes the characters of HTML in the text and in the attribute", async () => {
+    const written = await writePackage(repo(), "site", "site", cli, { description: `"A" & <b> isn't $& {{name}}` });
+    const html = readFileSync(join(written.dir, "index.html"), "utf8");
+    const escaped = "&quot;A&quot; &amp; &lt;b&gt; isn&#39;t $&amp; {{name}}";
+    expect(html).toContain(`<meta name="description" content="${escaped}">`);
+    expect(html).toContain(`<p class="lead">${escaped}</p>`);
+  });
+});
+
 describe("the telemetry of the preset service", () => {
   const otel = manifestOf(installed("@mark1russell7/otel-ts"));
   const service = manifestOf(installed("@mark1russell7/service"));
