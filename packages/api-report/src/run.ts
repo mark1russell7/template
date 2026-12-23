@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { unifiedDiff } from "./diff.ts";
 import { byCode, relativePath, type Manifest } from "./entries.ts";
+import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId } from "./failures.ts";
 import { pageFaults, type ApiPage, type FrontmatterValue } from "./page.ts";
 import { apiModel } from "./model.ts";
 import { referencePage } from "./reference.ts";
@@ -46,7 +47,7 @@ export interface ApiReportConfig {
 export type Mode = "check" | "update";
 
 /** The options of `runReports`. */
-export interface RunOptions extends ApiReportConfig {
+export interface RunOptions extends ApiReportConfig, FailureDays {
   readonly mode: Mode;
   /** The root of the repository. */
   readonly root: string;
@@ -72,6 +73,8 @@ export interface PackageResult {
   readonly error?: string;
   /** The faults of the hand-written pages of this package against its report. */
   readonly pageFaults?: readonly string[];
+  /** The failures that only warn until their day (`failsFrom` of `FAILURE_KINDS`). They do not fail the command. */
+  readonly warnings?: readonly string[];
   /** The pages of each export that the command `update` wrote. */
   readonly writtenPages?: readonly string[];
 }
@@ -174,16 +177,32 @@ function textOf(file: string): string | undefined {
   return existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n") : undefined;
 }
 
+/** A fault of a page, with the kind of the failure. */
+interface PageFault {
+  readonly id: FailureId;
+  readonly text: string;
+}
+
 /** This function gives the faults of the pages of one package. A file that does not exist is a fault, and so is a page of each export that differs from the report. */
-function faultsOfPages(root: string, entry: ApiPage, report: DocumentedReport, packageName: string): string[] {
+function faultsOfPages(root: string, entry: ApiPage, report: DocumentedReport, packageName: string): PageFault[] {
   const missing = entry.pages.filter((page) => !existsSync(resolve(root, page)));
-  if (missing.length > 0) return missing.map((page) => `${page}: the page does not exist.`);
-  const faults: string[] = [];
+  if (missing.length > 0) return missing.map((page) => ({ id: "page-missing", text: `${page}: the page does not exist.` }));
+  const faults: PageFault[] = [];
   if (entry.reference !== undefined && textOf(resolve(root, entry.reference)) !== referenceOf(entry, report, packageName)) {
-    faults.push(`${entry.reference}: the page differs from the report. Start the command update, and commit the page.`);
+    faults.push({ id: "page-reference", text: `${entry.reference}: the page differs from the report. Start the command update, and commit the page.` });
   }
   const pages = entry.pages.map((page) => readFileSync(resolve(root, page), "utf8"));
-  return [...faults, ...pageFaults(report.text, packageName, pages, entry.except, entry.reference !== undefined)];
+  const names = pageFaults(report.text, packageName, pages, entry.except, entry.reference !== undefined);
+  return [...faults, ...names.map((text): PageFault => ({ id: "page-names", text }))];
+}
+
+/** This function gives the kind of the failure of a package by its status. It gives undefined when the status is not a failure of the command. */
+function failureOf(status: PackageResult["status"], mode: Mode): FailureId | undefined {
+  if (status === "error") return "package-error";
+  if (mode === "update") return undefined;
+  if (status === "changed") return "report-changed";
+  if (status === "new") return "report-missing";
+  return status === "stale" ? "report-stale" : undefined;
 }
 
 /** This function gives the page of each export of one package. With the field `docs`, the page also has the doc comments. */
@@ -278,9 +297,15 @@ export function runReports(options: RunOptions): RunResult {
     const { text } = documented;
     const ownPages = (options.pages ?? []).filter((entry) => resolve(root, entry.package) === folder);
     const written = options.mode === "update" ? ownPages.flatMap((entry) => writeReference(root, entry, documented, manifest.name ?? "")) : [];
-    const faults = ownPages.flatMap((entry) => faultsOfPages(root, entry, documented, manifest.name ?? ""));
+    const found = options.mode === "check" ? ownPages.flatMap((entry) => faultsOfPages(root, entry, documented, manifest.name ?? "")) : [];
+    const faults = found.filter((fault) => warnsUntil(fault.id, options) === undefined).map((fault) => fault.text);
+    const warnings = found.flatMap((fault) => {
+      const day = warnsUntil(fault.id, options);
+      return day === undefined ? [] : [warningText(fault.text, day)];
+    });
     const onPages = {
-      ...(options.mode === "check" && faults.length > 0 ? { pageFaults: faults } : {}),
+      ...(faults.length > 0 ? { pageFaults: faults } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
       ...(written.length > 0 ? { writtenPages: written } : {}),
     };
     if (current === text) {
@@ -311,10 +336,16 @@ export function runReports(options: RunOptions): RunResult {
       results.push({ folder: ".", file: report, status: "error", error: "no package. The command read the globs of the workspace, or a package.json file in the root." });
     }
   }
-  const failed = results.some(
-    (result) => (result.pageFaults?.length ?? 0) > 0 || result.status === "error" || (options.mode === "check" && (result.status === "changed" || result.status === "new" || result.status === "stale")),
-  );
-  return { mode: options.mode, packages: results, failed };
+  let failed = false;
+  const packages = results.map((result): PackageResult => {
+    if ((result.pageFaults?.length ?? 0) > 0) failed = true;
+    const id = failureOf(result.status, options.mode);
+    if (id === undefined) return result;
+    const day = warnsUntil(id, options);
+    if (day === undefined) failed = true;
+    return day === undefined ? result : { ...result, warnings: [warningText((options.kinds ?? FAILURE_KINDS)[id].title, day), ...(result.warnings ?? [])] };
+  });
+  return { mode: options.mode, packages, failed };
 }
 
 /** The most lines of the diff of one package in the output. */
@@ -346,6 +377,7 @@ export function formatResult(result: RunResult, tool: string = DEFAULT_TOOL): st
   for (const item of result.packages) {
     if ((item.pageFaults?.length ?? 0) > 0) out.push(`The page of the API of ${item.folder} differs from its report:`, ...(item.pageFaults ?? []).map((fault) => `  ${fault}`));
   }
+  list("Warnings", result.packages.filter((item) => (item.warnings?.length ?? 0) > 0), (item) => `${item.folder}: ${(item.warnings ?? []).join(" ")}`);
   let text = `${out.join("\n")}\n`;
   if (!update) {
     for (const item of by("changed")) text += `\n${shortDiff(item.diff ?? "")}`;
@@ -361,11 +393,12 @@ export function summaryMarkdown(result: RunResult): string {
   const changed = result.packages.filter((item) => item.status === "changed" || item.status === "new");
   const other = result.packages.filter((item) => item.status === "stale" || item.status === "error");
   const pages = result.packages.flatMap((item) => (item.pageFaults ?? []).map((fault) => `- \`${item.folder}\`: ${fault}`));
-  if (changed.length === 0 && other.length === 0 && pages.length === 0) return "";
+  const warnings = result.packages.flatMap((item) => (item.warnings ?? []).map((warning) => `- Warning: \`${item.folder}\`: ${warning}`));
+  if (changed.length === 0 && other.length === 0 && pages.length === 0 && warnings.length === 0) return "";
   const out = ["### Public API reports", ""];
   for (const item of changed) out.push(`<details><summary><code>${item.file}</code> (${item.status})</summary>`, "", "```diff", shortDiff(item.diff ?? "").replace(/\n$/, ""), "```", "", "</details>", "");
   for (const item of other) out.push(`- \`${item.file}\`: ${item.status === "stale" ? "a report of a package that the command does not read" : (item.error ?? "error")}`);
-  out.push(...pages);
+  out.push(...pages, ...warnings);
   return `${out.join("\n")}\n`;
 }
 

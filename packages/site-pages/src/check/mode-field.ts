@@ -1,7 +1,8 @@
 /**
  * The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
- * folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`), the
- * text probe (`textLayout`) and the probe of the main element (`mainText`) use it.
+ * folder, with a closed set of values. Its users are the bare error texts (`bareErrors`), the wide-font
+ * pass (`wideFont`) and the text probe (`textLayout`). The probe of the main element (`mainText`) and the text with no script
+ * (`noScript`) use it too.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

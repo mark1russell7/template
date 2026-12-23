@@ -1,6 +1,6 @@
 // Tests of the check of the runner tools (runner-tools.ts): the OS set of a job and of a step, the tools of earlier
 // steps and of callers, the fixture of setup-cue at 5adf787 (unzip on Windows), the gate on the template itself, the
-// exceptions of the data, and the compare with the readme of each image.
+// exceptions of the data, the list of an own runner, and the compare with the readme of each image.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import {
   main,
   osOfIf,
   osOfJob,
+  ownTools,
   readAction,
   readData,
   readmeNames,
@@ -136,6 +137,38 @@ describe("the check", () => {
           `the exception ${exception.tool} of ${exception.file} step ${exception.step} hides no call on ${os}`,
         );
       }
+      assert.ok(exception.note.length > 20);
+    }
+  });
+});
+
+describe("an own runner", () => {
+  const action = (run: string): string => `name: x\nruns:\n  using: composite\n  steps:\n    - id: s\n      shell: bash\n      run: |\n${run.replace(/^/gm, "        ")}\n`;
+  const calls = (repo: Repo): unknown[][] => checkRepo(DATA, repo).map((each) => [each.file, each.line, each.tool, each.own]);
+
+  it("has no gh, no Node and no sudo, and has the tools that each action can use", () => {
+    const tools = ownTools(DATA);
+    for (const tool of ["gh", "node", "npm", "npx", "pnpm", "sudo", "yq", "docker"]) assert.ok(!tools.has(tool), tool);
+    for (const tool of ["bash", "git", "curl", "jq", "tar", "sed"]) assert.ok(tools.has(tool), tool);
+  });
+
+  it("fails on an action with gh, as the action changes had on 2026-12-23", () => {
+    assert.deepEqual(calls(repoOf({}, { changes: action('head=$(gh api "repos/x" --jq .sha)') })), [[".github/actions/changes/action.yml", 8, "gh", true]]);
+    const [finding] = checkRepo(DATA, repoOf({}, { changes: action("gh api x") }));
+    assert.match(findingText(DATA, finding!), /changes\/action\.yml:8: the step "s" calls gh, and an own runner does not have it/);
+  });
+
+  it("fails on a job that reads the input runners, and not on a job that stays on a runner of GitHub", () => {
+    const job = (runsOn: string): string => ["on: push", "jobs:", "  a:", `    runs-on: ${runsOn}`, "    steps:", "      - run: gh api x", ""].join("\n");
+    assert.deepEqual(calls(repoOf({ "ci.yml": job("${{ fromJSON(inputs.runners || '{}')['ubuntu-latest'] || 'ubuntu-latest' }}") }, {})), [[".github/workflows/ci.yml", 6, "gh", true]]);
+    assert.deepEqual(calls(repoOf({ "ci.yml": job("ubuntu-latest") }, {})), []);
+  });
+
+  it("keeps each exception of the list only while it hides a call", () => {
+    const repo = readRepo(ROOT);
+    for (const exception of DATA.own.exceptions) {
+      const without: RunnerTools = { ...DATA, own: { ...DATA.own, exceptions: DATA.own.exceptions.filter((each) => each !== exception) } };
+      assert.ok(checkRepo(without, repo).some((each) => each.own && each.file === exception.file && each.tool === exception.tool), `the exception ${exception.tool} of ${exception.file} step ${exception.step} hides no call`);
       assert.ok(exception.note.length > 20);
     }
   });

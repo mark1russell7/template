@@ -90,6 +90,7 @@ runs:
           echo "::endgroup::"
         done
         echo "stopped=${stopped[*]}" >> "$GITHUB_OUTPUT"
+        node "$SCRIPT" collect "$RUNNER_TEMP/coverage-reports" "${dirs[@]}"
         summary=0
         node "$SCRIPT" summary "$FLOOR" "${dirs[@]}" >> "$GITHUB_STEP_SUMMARY" 2> >(sed "s/^::error::/::$level::/" >&2) || summary=$?
         for f in "${failed[@]}"; do echo "::$level::The tests with coverage failed in $f."; done
@@ -99,9 +100,7 @@ runs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: coverage
-        path: |
-          ${{ inputs.working-directory }}/**/coverage/coverage-summary.json
-          ${{ inputs.working-directory }}/**/coverage/coverage-final.json
-          !${{ inputs.working-directory }}/**/node_modules/**
+        # One folder with only the reports. A glob of the workspace opens each folder of node_modules.
+        path: ${{ runner.temp }}/coverage-reports
         if-no-files-found: warn
         retention-days: 14

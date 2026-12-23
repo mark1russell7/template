@@ -94,7 +94,8 @@ test("the job nav of site-audit.yml runs one job for each shard of the job sites
 });
 
 // The step of the job nav, started as the runner starts it, with a fake crawl first on the PATH. The fake crawl writes a
-// report and exits 0, exits 1 with a report for a site with problems, and exits 2 with no report for a broken site.
+// report and exits 0, exits 1 with a report for a site with problems, and exits 2 with no report for a broken site. The
+// crawl of the site hangs waits, and the crawl of the site deaf also refuses SIGTERM, as a program whose event loop stands still.
 const STEP = runBlock(workflow, "      - name: The navigation of the sites of shard ${{ matrix.shard.name }}\n");
 const folder = mkdtempSync(join(tmpdir(), "site-nav-step-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -110,8 +111,11 @@ writeFileSync(
     "  shift",
     "done",
     'echo "$url$bar" >> "$CALLS"',
+    'mkdir -p "$shots"',
     'case "$url" in',
     "  */broken/) exit 2 ;;",
+    "  */hangs/) sleep 30 ;;",
+    "  */deaf/) trap '' TERM; for _ in {1..150}; do sleep 0.2; done ;;",
     "  */problems/) echo '{}' > \"$shots/report.json\"; exit 1 ;;",
     "  *) echo '{}' > \"$shots/report.json\" ;;",
     "esac",
@@ -120,7 +124,7 @@ writeFileSync(
 );
 chmodSync(join(bin, "node"), 0o755);
 
-function navStep(name: string, sites: readonly string[], bar: string, urls?: string): { status: number | null; summary: string; calls: string[] } {
+function navStep(name: string, sites: readonly string[], bar: string, urls?: string, limits: Readonly<Record<string, string>> = {}): { status: number | null; summary: string; calls: string[]; errors: string[] } {
   const work = join(folder, name);
   mkdirSync(work);
   const summary = join(work, "summary.md");
@@ -140,9 +144,15 @@ function navStep(name: string, sites: readonly string[], bar: string, urls?: str
       SITES: sites.join(" "),
       URLS: urls ?? sites.map((site) => `https://o.github.io/${site}/`).join(" "),
       BAR: bar,
+      CRAWL_LIMIT: "600",
+      SITE_LIMIT: "720",
+      SHARD_LIMIT: "2400",
+      STOP_LIMIT: "30",
+      ...limits,
     },
   });
-  return { status: result.status, summary: readFileSync(summary, "utf8"), calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean) };
+  const errors = result.stdout.split("\n").filter((line) => line.startsWith("::error "));
+  return { status: result.status, summary: readFileSync(summary, "utf8"), calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean), errors };
 }
 
 test("the nav step crawls each site after a failed one, names each failed site in the summary, and fails", () => {
@@ -171,3 +181,59 @@ test("the nav step fails with no crawl when the counts of the sites and of the a
   }
 });
 
+// Before 2026-12-23, only the limit of the job ended such a shard, after 45 minutes and with no name of a site.
+test("the nav step stops a crawl that hangs or that refuses SIGTERM, names its site, and crawls the next site", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
+  const { status, summary, calls, errors } = navStep("hangs", ["a", "hangs", "deaf", "c"], "", undefined, { CRAWL_LIMIT: "1", STOP_LIMIT: "1" });
+  assert.equal(status, 1);
+  assert.equal(summary, "Shard 1 of 2: 2 of 4 sites gave no report: hangs deaf\n");
+  assert.deepEqual(calls.map((call) => call.replace("https://o.github.io/", "")), ["a/", "hangs/", "deaf/", "c/"]);
+  assert.deepEqual(errors, ["hangs", "deaf"].map((site) => `::error title=Site navigation%3A time limit::${site}: the crawl did not end in 1 s, so the step stopped it.`));
+});
+
+test("the nav step names each site that has no time left in the shard, and does not start its crawl", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
+  const { status, summary, calls, errors } = navStep("late", ["hangs", "c", "d"], "true", undefined, { SHARD_LIMIT: "1", STOP_LIMIT: "1" });
+  assert.equal(status, 1);
+  assert.equal(summary, "Shard 1 of 2: 3 of 3 sites gave no report: hangs c d\n");
+  assert.deepEqual(calls, ["https://o.github.io/hangs/"]);
+  assert.deepEqual(errors.slice(1), ["c", "d"].map((site) => `::error title=Site navigation%3A time limit::${site}: no time was left for the crawl, so it did not start.`));
+});
+
+/** The step of the job audit up to its summary script, started with the fake check. */
+const AUDIT = runBlock(workflow, "      - name: Site audit\n");
+
+test("the audit step stops the check of a site that hangs, names it, and checks the next site", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
+  const loop = AUDIT.slice(0, AUDIT.indexOf("node --input-type=module"));
+  assert.ok(loop.length > 0 && loop.length < AUDIT.length);
+  const work = join(folder, "audit");
+  mkdirSync(work);
+  writeFileSync(join(work, "audit-sites.txt"), "a\ndeaf\nc\n");
+  writeFileSync(join(work, "calls.txt"), "");
+  const start = (limits: Readonly<Record<string, string>>): { broken: string | undefined; codes: string; errors: string[] } => {
+    rmSync(join(work, "site-audit"), { recursive: true, force: true });
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", `${loop}\necho "broken=$broken"`], {
+      cwd: work,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: work, CALLS: join(work, "calls.txt"), WIDTHS: "360", OWNERS: '{"a":"o","deaf":"o","c":"o"}', ...limits },
+    });
+    return { broken: /broken=(\d)/.exec(result.stdout)?.[1], codes: readFileSync(join(work, "site-audit/codes.txt"), "utf8"), errors: result.stdout.split("\n").filter((line) => line.startsWith("::error ")) };
+  };
+  const one = start({ SITE_LIMIT: "1", AUDIT_LIMIT: "2100", STOP_LIMIT: "1" });
+  assert.equal(one.broken, "1");
+  assert.deepEqual(one.errors, ["::error title=Site audit%3A time limit::deaf: the check did not end in 1 s, so the step stopped it."]);
+  assert.deepEqual(one.codes.trim().split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")), ["a 0", "deaf 124", "c 0"]);
+  const late = start({ SITE_LIMIT: "300", AUDIT_LIMIT: "0", STOP_LIMIT: "1" });
+  assert.equal(late.broken, "1");
+  assert.deepEqual(late.errors, ["a", "deaf", "c"].map((site) => `::error title=Site audit%3A time limit::${site}: no time was left for the check, so it did not start.`));
+});
+
+test("the limits of the steps end before the limit of their job, so a red result always names the site", () => {
+  const job = (from: string, to: string): string => workflow.slice(workflow.indexOf(`\n  ${from}:\n`), workflow.indexOf(`\n  ${to}:\n`));
+  const value = (part: string, key: string): number => Number(new RegExp(`\\n +${key}: "?(\\d+)"?\\n`).exec(part)?.[1]);
+  const nav = job("nav", "nav-report");
+  const audit = job("audit", "nav");
+  // The steps before the crawl take approximately 2 minutes
+  assert.ok(value(nav, "SHARD_LIMIT") + value(nav, "STOP_LIMIT") <= (value(nav, "timeout-minutes") - 4) * 60);
+  assert.ok(value(audit, "AUDIT_LIMIT") + value(audit, "STOP_LIMIT") <= (value(audit, "timeout-minutes") - 4) * 60);
+  assert.ok(value(nav, "CRAWL_LIMIT") <= 600);
+  assert.ok(value(nav, "SITE_LIMIT") <= 2 * value(nav, "CRAWL_LIMIT"));
+});

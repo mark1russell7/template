@@ -77,6 +77,14 @@ A view fails for each of these problems:
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
+The first view of each page also reads the HTML that the server sent, before any script started. The check reports an HTML with no `h1`. It also reports an HTML with less than 200 characters of text (`NO_SCRIPT_MIN_CHARS`). The text in `head`, `script`, `style`, `template` and `noscript` does not count.
+
+A search robot, a link preview and a reader app often start no script. An app that writes all its text with a script gives them an empty page. To correct it, put the title in an `h1` and a short text in the HTML of the page. The app can replace them when it starts. `noScriptText` and `noScriptProblems` give the same measure with no browser.
+
+The option `--no-script-chars <n|off>` changes the floor. With `0`, only the rule of the `h1` stays. With `off`, the check does not read the HTML.
+
+From 2027-01-15, the first view of such a page fails. To choose the mode, set `sitePages.noScript` in `package.json` to `"fail"`, `"report"` or `"off"`, or give `--no-script <mode>`.
+
 The text of the problem has the element, the box, the two widths, the width of the view and the start of the text. For example:
 
 ```text
@@ -244,6 +252,14 @@ GitHub Pages serves `404.html` for each unknown path. With `--out`, the check re
 - The page has no title, or it has the title of the home page.
 
 By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+
+### A new check warns first
+
+A new version of this package reaches a repository through an update pull request. A new check that fails at once blocks that pull request. Thus each new check of `site-pages check` and `site-pages nav` has a day `failsFrom` in `check-days.ts`, at least 14 days after its release.
+
+- Before that day, a problem of the check is a warning. The log, `summary.md` and the field `warnings` of `report.json` show it with its day.
+- From that day, the problem fails the check.
+- A check with a mode field stays a choice of the site, and it needs no day.
 
 ### The text probe in another gate
 
@@ -857,7 +873,7 @@ Two functions read a measure from GitHub at the build. Each result has the `at` 
 
 The shell is the part of a page that is not its content. The package has two parts of the shell, and each part is optional.
 
-The entry `@mark1russell7/site-pages/vite` is for `vite.config.ts`. The plugin `siteShell` sets `base` from `SITE_BASE`, sets `build.target` to `es2022`, defines `__BUILD__`, and adds the theme script to the `head` of each HTML page.
+The entry `@mark1russell7/site-pages/vite` is for `vite.config.ts`. The plugin `siteShell` sets `base` from `SITE_BASE`, sets `build.target` to `es2022`, defines `__BUILD__`, and adds the theme script to the `head` of each HTML page. A built page with a Content Security Policy in a `meta` gets the `sha256` hash of that script in its policy.
 
 The plugin also adds an icon link to each HTML page with no icon link. Without an icon link, the browser asks for `/favicon.ico`. A project site on GitHub Pages has no such file, so the console shows a 404 error. The option `icon` sets the `href` of the icon. The value `false` adds no icon.
 

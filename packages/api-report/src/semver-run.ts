@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { reportFolders } from "@mark1russell7/conventions/workspace";
 import { relativePath, type Manifest } from "./entries.ts";
+import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId } from "./failures.ts";
 import type { CliIo } from "./run.ts";
 import { apiLevel, bumpOf, changesetBumps, checkBump, classifyReports, fitChanges, largerBump, type ApiChange, type BumpCheck, type FitResult, type Typecheck, type TypeDiagnostic } from "./semver.ts";
 
@@ -17,7 +18,7 @@ import { apiLevel, bumpOf, changesetBumps, checkBump, classifyReports, fitChange
 export type GitRead = (args: readonly string[]) => string | undefined;
 
 /** The options of `runSemver`. */
-export interface SemverOptions {
+export interface SemverOptions extends FailureDays {
   /** The root of the repository. */
   readonly root: string;
   /** The base commit or branch, for example `origin/main`. The command compares the head with the merge base of this commit and `HEAD`. */
@@ -48,13 +49,15 @@ export interface SemverPackage {
   readonly fits?: readonly FitResult[];
   readonly check?: BumpCheck;
   readonly error?: string;
+  /** The failure of the package that only warns until its day (`failsFrom` of `FAILURE_KINDS`). It does not fail the command. */
+  readonly warning?: string;
 }
 
 /** The result of `runSemver`. */
 export interface SemverResult {
   readonly base: string;
   readonly packages: readonly SemverPackage[];
-  /** True when a package has the status `fail` or `error`. */
+  /** True when a package has the status `fail` or `error`, and its failure is not a warning. */
   readonly failed: boolean;
 }
 
@@ -142,6 +145,19 @@ function changesetsOf(root: string): string[] | undefined {
     .map((name) => readFileSync(join(folder, name), "utf8"));
 }
 
+/** This function gives the result of the packages. A failure before its day `failsFrom` gets the field `warning`, and it does not fail the command. */
+function semverResult(base: string, packages: readonly SemverPackage[], days: FailureDays): SemverResult {
+  let failed = false;
+  const checked = packages.map((item): SemverPackage => {
+    const id: FailureId | undefined = item.status === "fail" ? "bump-too-small" : item.status === "error" ? "bump-error" : undefined;
+    if (id === undefined) return item;
+    const day = warnsUntil(id, days);
+    if (day === undefined) failed = true;
+    return day === undefined ? item : { ...item, warning: warningText((days.kinds ?? FAILURE_KINDS)[id].title, day) };
+  });
+  return { base, packages: checked, failed };
+}
+
 /**
  * This function checks each package with a report. The bump of a package is the bump of its version from
  * the merge base to the head. In a repository with Changesets, the largest bump of its changesets also counts.
@@ -153,7 +169,7 @@ export function runSemver(options: SemverOptions): SemverResult {
   const reportPath = (options.report ?? "test/api/public-api.txt").replaceAll("\\", "/").replace(/^\.\//, "");
   const mergeBase = git(["merge-base", options.base, "HEAD"])?.trim();
   if (mergeBase === undefined || mergeBase === "") {
-    return { base: options.base, packages: [{ folder: ".", name: "", status: "error", error: `git finds no merge base of ${options.base} and HEAD. Fetch the base branch with its history.` }], failed: true };
+    return semverResult(options.base, [{ folder: ".", name: "", status: "error", error: `git finds no merge base of ${options.base} and HEAD. Fetch the base branch with its history.` }], options);
   }
   const folders = options.folders !== undefined && options.folders.length > 0 ? options.folders.map((folder) => resolve(root, folder)) : reportFolders(root, options.packages);
   const changesets = changesetsOf(root);
@@ -190,7 +206,7 @@ export function runSemver(options: SemverOptions): SemverResult {
       packages.push({ folder: shown, name, status: "error", error: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { base: options.base, packages, failed: packages.some((item) => item.status === "fail" || item.status === "error") };
+  return semverResult(options.base, packages, options);
 }
 
 /** This function gives the name of an export in the output: the name, and the entry when it is not the root entry. */
@@ -205,6 +221,7 @@ export function formatSemver(result: SemverResult): string {
   const out: string[] = [];
   for (const item of result.packages) {
     const label = item.name === "" ? item.folder : `${item.name} (${item.folder})`;
+    if (item.warning !== undefined) out.push(`${label}: warning: ${item.warning}`);
     if (item.status === "skip") continue;
     if (item.status === "new") {
       out.push(`${label}: no report at the base, so no old API to check.`);

@@ -8,6 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { permitInlineInPage } from "./bar/csp.ts";
 import type { BuildInfo } from "./chrome.ts";
 import { parseDataStamps, type DataStamps } from "./check/freshness.ts";
 import { git, headCommit } from "./data/git.ts";
@@ -68,12 +69,20 @@ export interface SiteShellIconTag {
   readonly injectTo: "head";
 }
 
+/** The part of a built file that `siteShell` reads and changes. An HTML page is an asset with a text. */
+export interface SiteShellFile {
+  readonly type: "asset" | "chunk";
+  source?: string | Uint8Array;
+}
+
 /** The Vite plugin that `siteShell` gives. */
 export interface SiteShellPlugin {
   readonly name: string;
   config(config: SiteShellConfigInput): SiteShellConfig;
   /** This function gives the tags of the page `html`: the theme script, and the icon link when the page has no icon link. */
   transformIndexHtml(html?: string): (SiteShellTag | SiteShellIconTag)[];
+  /** This hook adds the hash of the theme script to the CSP `meta` of each built page that has one. It starts after Vite wrote the pages. */
+  readonly generateBundle: { readonly order: "post"; handler(options: unknown, files: Readonly<Record<string, SiteShellFile>>): void };
 }
 
 /**
@@ -251,13 +260,14 @@ function versionIn(file: string): string | undefined {
 }
 
 /**
- * This function makes the Vite plugin of a site. The plugin does these five operations:
+ * This function makes the Vite plugin of a site. The plugin does these six operations:
  *
  * - It sets `base` from `SITE_BASE`.
  * - It sets `build.target` to `es2022`.
  * - It defines `__BUILD__`, the value that `showBuild` shows.
  * - It adds `themeScript` to the `head` of each HTML page.
  * - It adds an icon link to the `head` of each HTML page with no icon link. Without it, the browser asks for `/favicon.ico`.
+ * - It adds the hash of the theme script to the policy of each built page with a CSP `meta`. Thus such a page needs no `'unsafe-inline'`.
  *
  * A `base` or a `build.target` in the config of the site has priority. The other values of `build`
  * and `define` in that config stay, because Vite merges them.
@@ -279,6 +289,16 @@ export function siteShell(options: SiteShellOptions): SiteShellPlugin {
       const icon = options.icon ?? SITE_ICON_HREF;
       if (icon !== false && !hasIconLink(html)) tags.push({ tag: "link", attrs: { rel: "icon", href: icon }, injectTo: "head" });
       return tags;
+    },
+    generateBundle: {
+      order: "post",
+      handler(_options, files) {
+        const script = themeScript(options.themeKey);
+        for (const [name, file] of Object.entries(files)) {
+          if (file.type !== "asset" || !name.endsWith(".html") || typeof file.source !== "string" || !file.source.includes(script)) continue;
+          file.source = permitInlineInPage(file.source, { scripts: [script] });
+        }
+      },
     },
   };
 }

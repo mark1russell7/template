@@ -448,7 +448,7 @@ function cueAttributes(attributes) {
 	return `${next} ${CUE_ATTRIBUTE}`;
 }
 /** The text of these elements is not HTML, so the step does not change it. */
-const RAW_TEXT = /<(script|style|textarea)\b[\s\S]*?<\/\1\s*>/gi;
+const RAW_TEXT$1 = /<(script|style|textarea)\b[\s\S]*?<\/\1\s*>/gi;
 /** A script element that can make a code block: each script, but not a JSON data block. */
 const PAGE_SCRIPT = /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:ld\+)?json)[^>]*>/i;
 /**
@@ -469,7 +469,7 @@ function injectCue(html, css) {
 	});
 	let out = "";
 	let at = 0;
-	for (const raw of source.matchAll(RAW_TEXT)) {
+	for (const raw of source.matchAll(RAW_TEXT$1)) {
 		out += edit(source.slice(at, raw.index)) + raw[0];
 		at = raw.index + raw[0].length;
 	}
@@ -2629,12 +2629,165 @@ function dayRange(start, end) {
 	return first.getUTCMonth() === last.getUTCMonth() ? `${shortDate(start)}–${last.getUTCDate()}` : `${shortDate(start)}–${shortDate(end)}`;
 }
 
+/** The elements that the scan skips by default. A script and a style hold code, not text, and a template is not on the page. */
+const HTML_SKIP = Object.freeze([
+	"script",
+	"style",
+	"template"
+]);
 /**
-* The icon of a site page.
-*
-* A page with no icon link makes the browser ask for `/favicon.ico`. A project site on GitHub Pages has no such file.
-* Thus the console of each page shows a 404 error, and a check of the page errors counts it.
+* The elements whose content has no tags. A "<" in a script, a title or a text area does not start a tag. The content of
+* such an element that the scan does not skip is text.
 */
+const RAW_TEXT = [
+	"script",
+	"style",
+	"title",
+	"textarea",
+	"xmp",
+	"iframe",
+	"noembed",
+	"noframes"
+];
+/** This function tells if a character is white space in HTML: space, tab, line feed, form feed or carriage return. */
+const isSpace = (char) => char === " " || char === "	" || char === "\n" || char === "\f" || char === "\r";
+/** This function tells if a character ends the name of a tag: white space, "/", ">" or the end of the HTML. */
+const endsName = (char) => char === "" || char === "/" || char === ">" || isSpace(char);
+/**
+* This function gives a search in a source. A text that is not after a position is not after a later position either. Thus
+* the search keeps each failure and does not do it again, and a scan with many searches stays linear.
+*/
+function searchIn(source) {
+	const missing = /* @__PURE__ */ new Map();
+	return (needle, from) => {
+		const least = missing.get(needle);
+		if (least !== void 0 && from >= least) return -1;
+		const index = source.indexOf(needle, from);
+		if (index === -1) missing.set(needle, from);
+		return index;
+	};
+}
+/** This function reads the start tag at `lt`. It gives undefined for a tag with no ">" after it. */
+function readTag(html, lower, lt) {
+	let at = lt + 1;
+	while (!endsName(lower.charAt(at))) at += 1;
+	const name = lower.slice(lt + 1, at);
+	const attributes = /* @__PURE__ */ new Map();
+	while (at < lower.length) {
+		const char = lower.charAt(at);
+		if (char === ">") return {
+			element: {
+				name,
+				attributes: Object.fromEntries(attributes),
+				start: lt
+			},
+			end: at + 1
+		};
+		if (char === "/" || isSpace(char)) {
+			at += 1;
+			continue;
+		}
+		const from = at;
+		at += 1;
+		while (!endsName(lower.charAt(at)) && lower.charAt(at) !== "=") at += 1;
+		const key = lower.slice(from, at);
+		let value = "";
+		let next = at;
+		while (isSpace(lower.charAt(next))) next += 1;
+		if (lower.charAt(next) === "=") {
+			next += 1;
+			while (isSpace(lower.charAt(next))) next += 1;
+			const quote = lower.charAt(next);
+			if (quote === "\"" || quote === "'") {
+				const close = lower.indexOf(quote, next + 1);
+				if (close === -1) return void 0;
+				value = html.slice(next + 1, close);
+				at = close + 1;
+			} else {
+				at = next;
+				while (at < lower.length && lower.charAt(at) !== ">" && !isSpace(lower.charAt(at))) at += 1;
+				value = html.slice(next, at);
+			}
+		}
+		if (!attributes.has(key)) attributes.set(key, value);
+	}
+}
+/**
+* This function gives the start and the end of the end tag of `name` at or after `from`, or undefined. The name of the end
+* tag ends at white space, "/" or ">", and the tag ends at the next ">".
+*/
+function endTagOf(lower, name, from, search) {
+	const needle = `</${name}`;
+	for (let start = search(needle, from); start !== -1; start = search(needle, start + 1)) {
+		if (!endsName(lower.charAt(start + needle.length)) || lower.charAt(start + needle.length) === "") continue;
+		const gt = search(">", start + needle.length);
+		return gt === -1 ? void 0 : {
+			start,
+			end: gt + 1
+		};
+	}
+}
+/**
+* This function scans HTML for its text and its start tags, from the left to the right, in one pass.
+*
+* - A comment, a tag, a doctype and a processing instruction give no text. Each gives one space.
+* - The content of an element of `skip`, to its end tag, gives no text and no element.
+* - The content of a script, a style, a title or a text area that the scan does not skip is text with no tags.
+* - A "<" starts a tag only before a letter, "/", "!" or "?", as in HTML. Each other "<" is text, as in `1 < 2`.
+* - A comment or a skipped element with no end is text, and the scan continues in it. A tag with no ">" ends the scan,
+*   and the rest of the HTML is text.
+*
+* @param html - The HTML, a document or a part of one.
+* @param options - The elements to skip. The default is `HTML_SKIP`.
+* @returns The text and the start tags.
+*/
+function scanHtml(html, options = {}) {
+	const skip = new Set((options.skip ?? HTML_SKIP).map((name) => name.toLowerCase()));
+	const lower = html.replace(/[A-Z]+/g, (upper) => upper.toLowerCase());
+	const search = searchIn(lower);
+	const unclosed = /* @__PURE__ */ new Set();
+	const parts = [];
+	const elements = [];
+	let at = 0;
+	for (let lt = search("<", 0); lt !== -1; lt = search("<", Math.max(at, lt + 1))) {
+		const next = lower.charAt(lt + 1);
+		let end;
+		if (lower.startsWith("<!--", lt)) {
+			const close = search("-->", lt + 2);
+			if (close === -1) continue;
+			end = close + 3;
+		} else if (next === "/" || next === "!" || next === "?") {
+			const gt = search(">", lt + 2);
+			if (gt === -1) break;
+			end = gt + 1;
+		} else if (next >= "a" && next <= "z") {
+			const tag = readTag(html, lower, lt);
+			if (tag === void 0) break;
+			elements.push(tag.element);
+			end = tag.end;
+			const { name } = tag.element;
+			const skipped = skip.has(name);
+			if ((skipped || RAW_TEXT.includes(name)) && !unclosed.has(name)) {
+				const close = endTagOf(lower, name, end, search);
+				if (close === void 0) unclosed.add(name);
+				else {
+					parts.push(html.slice(at, lt), " ");
+					if (!skipped) parts.push(html.slice(end, close.start), " ");
+					at = close.end;
+					continue;
+				}
+			}
+		} else continue;
+		parts.push(html.slice(at, lt), " ");
+		at = end;
+	}
+	parts.push(html.slice(at));
+	return {
+		text: parts.join(""),
+		elements
+	};
+}
+
 /**
 * The `href` of the default icon: a data URL of `SITE_ICON_SVG`. The icon needs no file and no request.
 *
@@ -4475,6 +4628,52 @@ ${code}
 }
 
 /**
+* The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
+* folder, with a closed set of values. Its users are the bare error texts (`bareErrors`), the wide-font
+* pass (`wideFont`) and the text probe (`textLayout`). The probe of the main element (`mainText`) and the text with no script
+* (`noScript`) use it too.
+*/
+/**
+* This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
+* gives `fallback`. A value that is not one of `modes` gives an Error.
+*/
+function readModeField(cwd, field, modes, fallback) {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+	} catch {
+		return fallback;
+	}
+	const pages = typeof manifest === "object" && manifest !== null ? manifest.sitePages : void 0;
+	const value = typeof pages === "object" && pages !== null ? pages[field] : void 0;
+	if (value === void 0) return fallback;
+	const words = modes.length === 2 ? modes.join(" or ") : `${modes.slice(0, -1).join(", ")} or ${String(modes.at(-1))}`;
+	return modes.includes(value) ? value : /* @__PURE__ */ new Error(`the field sitePages.${field} of package.json must be ${words}, not ${JSON.stringify(value)}`);
+}
+
+/**
+* The modes and the floor of the text for a reader with no script (`noscript.ts`). The measure needs the package
+* `@mark1russell7/text`, and the site audit starts the check from its source with no install. Thus `check.ts` imports only
+* this file, and the command `site-pages` gives it the measure.
+*
+* The mode `report` gives the problems in `noScript` of the view, and the view does not fail. The mode `fail` fails the view, and
+* the mode `off` skips the read. The command has the default `report` before the day `NO_SCRIPT_FAILS_FROM`, and `fail` from that
+* day. A site chooses its mode with the field `sitePages.noScript` of its package.json, or with `--no-script`.
+*/
+/** The modes, for the CLI and package.json. */
+const NO_SCRIPT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The first day, in UTC, on which the command fails such a page. It applies to a site that gives no mode. */
+const NO_SCRIPT_FAILS_FROM = "2027-01-15";
+/** This function reads the field `sitePages.noScript` of the package.json in `cwd`. No field gives the default of the day `now`. */
+function readNoScriptMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "noScript", NO_SCRIPT_MODES, now.toISOString().slice(0, 10) < "2027-01-15" ? "report" : "fail");
+}
+
+/**
 * The probe of `site-pages check` in TypeScript. A probe source can be TypeScript, so the typecheck of the site examines it.
 * The check removes its types before it runs the probe, so a site needs no build step for its probe.
 */
@@ -4496,6 +4695,51 @@ function probeScript(source) {
 * This file is in the folder of the check, because the site-pages action starts the check from a sparse checkout of this folder.
 */
 const FALLBACK_HEADER = "x-site-offline";
+
+/** Each check of the two commands. Each problem of a command names one of these ids. */
+const CHECKS = {
+	"page-opens": { title: "The page does not open, or the browser does not answer." },
+	island: { title: "An island of the page does not start." },
+	width: { title: "The page is wider than the screen, or a box cuts its content." },
+	"text-shown": { title: "The page shows no text." },
+	"text-layout": { title: "A text is past the left edge, on a text, or cut." },
+	"main-text": { title: "The page shows no main element, or its main element shows no text." },
+	"no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
+	labels: { title: "The label of a control leaves out its visible text." },
+	"first-screen": { title: "The count of the first screen failed." },
+	probe: { title: "A check of the probe of the site failed." },
+	"bare-errors": { title: "The page shows an error text outside an error view." },
+	"wide-font": { title: "The page fits only by the width of its fonts." },
+	offline: { title: "The service worker does not keep the page." },
+	exception: { title: "The page has an exception that no code catches." },
+	"console-error": { title: "The page writes a console error." },
+	security: { title: "The browser refuses a part of the page by a security rule." },
+	"request-failed": { title: "A request of the page failed." },
+	"http-status": { title: "A request of the page gets an error status." },
+	"nav-reach": { title: "No chain of links from home reaches a page of the sitemap." },
+	"nav-clicks": { title: "A page is too many clicks from home." },
+	"nav-status": { title: "A link goes to a page with an error status." },
+	"nav-home": { title: "A page shows no link back to home." },
+	"nav-bar": { title: "A page has no site bar." },
+	"nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
+	"nav-new-tab": { title: "A link of the site opens a new tab." },
+	"nav-click": { title: "A click on a link does not show its page." }
+};
+/** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
+function splitFindings(findings, days = {}) {
+	const today = days.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+	const problems = /* @__PURE__ */ new Set();
+	const warnings = /* @__PURE__ */ new Set();
+	for (const { id, text } of findings) {
+		const { failsFrom } = (days.checks ?? CHECKS)[id];
+		if (failsFrom !== void 0 && today < failsFrom) warnings.add(`${text} (a warning: the check ${id} fails from ${failsFrom})`);
+		else problems.add(text);
+	}
+	return {
+		problems: [...problems],
+		warnings: [...warnings]
+	};
+}
 
 /**
 * The size budgets of `site-pages check`. A budget is a glob of the files of the built site and a limit of the gzip size of each
@@ -4694,29 +4938,6 @@ async function serve(root, base, headers = {}, options = {}) {
 			server.closeAllConnections();
 		})
 	};
-}
-
-/**
-* The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
-* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`), the
-* text probe (`textLayout`) and the probe of the main element (`mainText`) use it.
-*/
-/**
-* This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
-* gives `fallback`. A value that is not one of `modes` gives an Error.
-*/
-function readModeField(cwd, field, modes, fallback) {
-	let manifest;
-	try {
-		manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-	} catch {
-		return fallback;
-	}
-	const pages = typeof manifest === "object" && manifest !== null ? manifest.sitePages : void 0;
-	const value = typeof pages === "object" && pages !== null ? pages[field] : void 0;
-	if (value === void 0) return fallback;
-	const words = modes.length === 2 ? modes.join(" or ") : `${modes.slice(0, -1).join(", ")} or ${String(modes.at(-1))}`;
-	return modes.includes(value) ? value : /* @__PURE__ */ new Error(`the field sitePages.${field} of package.json must be ${words}, not ${JSON.stringify(value)}`);
 }
 
 /**
@@ -5890,6 +6111,9 @@ function screenLine(result) {
 *
 * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+*
+* The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
+* an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
 */
 /** A view narrower than this width in CSS pixels is a phone. */
 const PHONE_WIDTH = 768;
@@ -6040,15 +6264,20 @@ async function checkSite(options) {
 			return start();
 		};
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
+		if (options.noScriptProblems === void 0 && options.noScriptChars !== false && options.noScript !== "off") log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
 		for (const [index, path] of options.pages.entries()) {
 			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
 			for (const width of options.widths) for (const scheme of options.schemes) {
+				const probe = scheme === options.schemes[0] ? probes[index] : void 0;
+				const first = width === options.widths[0] && scheme === options.schemes[0];
+				const floor = options.noScriptChars ?? 200;
 				const input = {
 					target,
 					path,
 					width,
 					scheme,
-					probe: scheme === options.schemes[0] ? probes[index] : void 0,
+					probe,
+					noScriptChars: first && floor !== false && options.noScript !== "off" && options.noScriptProblems !== void 0 ? floor : void 0,
 					options
 				};
 				let { view, hung } = await checkView(page, events, input);
@@ -6087,6 +6316,7 @@ async function checkSite(options) {
 					width,
 					scheme,
 					probe: void 0,
+					noScriptChars: void 0,
 					options,
 					offline: true
 				})).view : {
@@ -6149,7 +6379,9 @@ function viewLine(view) {
 		...wideReportedOnly(view).map(wideFontProblem),
 		...textReportedOnly(view),
 		...mainReportedOnly(view),
-		...labelsReportedOnly(view)
+		...noScriptReportedOnly(view),
+		...labelsReportedOnly(view),
+		...view.warnings ?? []
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
@@ -6168,6 +6400,10 @@ function textReportedOnly(view) {
 /** The problem of the main element of a view that is not a problem of the view: the mode is report. */
 function mainReportedOnly(view) {
 	return (view.mainText ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the HTML for a reader with no script that are not problems of the view: the mode is report. */
+function noScriptReportedOnly(view) {
+	return (view.noScript ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view) {
@@ -6202,6 +6438,15 @@ async function offlineReady(page, home, timeoutMs) {
 	}
 }
 /**
+* This function gives the HTML that the server sent for the document of a navigation, before any script changed it.
+* The request of a navigation has the id of its loader. A page that the function cannot read gives an error, not a pass.
+*/
+async function documentHtml(page, loaderId) {
+	if (loaderId === void 0) throw new Error("the navigation has no loader");
+	const { body, base64Encoded } = await page.send("Network.getResponseBody", { requestId: loaderId });
+	return base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
+}
+/**
 * A script that each page starts before its own scripts. A script or a style sheet that does not load fires `error` on its
 * element. This script writes that event as a console error. Thus a module script whose imports do not load is a problem too.
 * Such a script throws no exception. Its failed request can go to another origin, for example `node:perf_hooks` in a page bundle.
@@ -6228,12 +6473,18 @@ function watch(page, origin) {
 	};
 	page.on("Runtime.exceptionThrown", (params) => {
 		const details = params["exceptionDetails"];
-		problems.push(`exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`);
+		problems.push({
+			id: "exception",
+			text: `exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`
+		});
 	});
 	page.on("Runtime.consoleAPICalled", (params) => {
 		if (params["type"] !== "error" && params["type"] !== "assert") return;
 		const args = params["args"] ?? [];
-		problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+		problems.push({
+			id: "console-error",
+			text: `console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`
+		});
 	});
 	page.on("Target.attachedToTarget", (params) => {
 		const sessionId = String(params["sessionId"]);
@@ -6242,7 +6493,10 @@ function watch(page, origin) {
 	});
 	page.on("Log.entryAdded", (params) => {
 		const entry = params["entry"];
-		if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
+		if (entry.source === "security" && entry.level === "error") problems.push({
+			id: "security",
+			text: `security: ${(entry.text ?? "").slice(0, 300)}`
+		});
 	});
 	page.on("Network.requestWillBeSent", (params) => {
 		urls.set(String(params["requestId"]), String(params["request"].url));
@@ -6260,7 +6514,10 @@ function watch(page, origin) {
 	});
 	page.on("Network.loadingFailed", (params) => {
 		const url = urls.get(String(params["requestId"])) ?? "";
-		if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push(`request failed (${String(params["errorText"])}): ${url}`);
+		if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push({
+			id: "request-failed",
+			text: `request failed (${String(params["errorText"])}): ${url}`
+		});
 	});
 	return {
 		reset: () => {
@@ -6271,7 +6528,10 @@ function watch(page, origin) {
 		document: (url) => documents.get(url),
 		problems: (other) => {
 			const shown = refused.filter((response) => other?.test(new URL(response.url).pathname) !== true);
-			return [.../* @__PURE__ */ new Set([...problems, ...shown.map((response) => `HTTP ${response.status}: ${response.url}`)])];
+			return [...problems, ...shown.map((response) => ({
+				id: "http-status",
+				text: `HTTP ${response.status}: ${response.url}`
+			}))];
 		}
 	};
 }
@@ -6286,6 +6546,13 @@ async function checkView(page, events, input) {
 		ok: false,
 		problems: [],
 		...input.offline === true ? { offline: true } : {}
+	};
+	const findings = [];
+	const add = (id, ...texts) => {
+		for (const text of texts) findings.push({
+			id,
+			text
+		});
 	};
 	let other;
 	let hung = false;
@@ -6305,18 +6572,31 @@ async function checkView(page, events, input) {
 		const navigation = await page.send("Page.navigate", { url: target });
 		if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
 		await loaded;
+		if (input.noScriptChars !== void 0 && options.noScriptProblems !== void 0) {
+			let found;
+			try {
+				found = options.noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`with no script, the HTML of the page cannot be read: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.noScript = found;
+				if (options.noScript === "fail") add("no-script", ...found);
+			}
+		}
 		await page.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
 		await new Promise((done) => setTimeout(done, options.settleMs));
 		const islandMs = options.islandMs ?? 1e4;
 		const stuck = await page.evaluate(revealExpression(islandMs));
-		for (const island of stuck) view.problems.push(`an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
+		for (const island of stuck) add("island", `an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
 		const pattern = await page.evaluate(OTHER_PATHS);
 		if (pattern !== "") other = new RegExp(pattern);
 		const measure = await page.evaluate(MEASURE);
 		view.measure = measure;
 		const fits = widthProblems(measure, width);
-		view.problems.push(...fits);
-		if (measure.text === 0) view.problems.push("the page shows no text");
+		add("width", ...fits);
+		if (measure.text === 0) add("text-shown", "the page shows no text");
 		const textMode = options.textLayout ?? "report";
 		if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
 			let found;
@@ -6328,7 +6608,7 @@ async function checkView(page, events, input) {
 			}
 			if (found.length > 0) {
 				view.textLayout = found;
-				if (textMode === "fail") view.problems.push(...found);
+				if (textMode === "fail") add("text-layout", ...found);
 			}
 		}
 		const mainMode = options.mainText ?? "report";
@@ -6336,7 +6616,7 @@ async function checkView(page, events, input) {
 			const found = mainTextProblems(await page.evaluate(MAIN_TEXT));
 			if (found.length > 0) {
 				view.mainText = found;
-				if (mainMode === "fail") view.problems.push(...found);
+				if (mainMode === "fail") add("main-text", ...found);
 			}
 		}
 		const labelMode = options.labels ?? "report";
@@ -6350,14 +6630,14 @@ async function checkView(page, events, input) {
 			}
 			if (found.length > 0) {
 				view.labels = found;
-				if (labelMode === "fail") view.problems.push(...found);
+				if (labelMode === "fail") add("labels", ...found);
 			}
 		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
 			if (error instanceof NoReplyError) throw error;
-			if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+			if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) add("first-screen", `the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		if (options.shots) {
 			const file = join(options.shots, `${pageSlug(path)}-${width}-${scheme}${input.offline === true ? "-offline" : ""}.png`);
@@ -6384,13 +6664,13 @@ async function checkView(page, events, input) {
 				await pointers.get(page)?.reset().catch(() => void 0);
 			}
 			view.probe = checks;
-			if (checks.length === 0) view.problems.push("the probe made no check");
-			for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
+			if (checks.length === 0) add("probe", "the probe made no check");
+			for (const check of checks.filter((entry) => !entry.ok)) add("probe", `probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
 		}
 		const bare = await page.evaluate(BARE_ERRORS);
 		if (bare.length > 0) {
 			view.bareErrors = bare;
-			if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+			if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
 		}
 		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
@@ -6398,16 +6678,19 @@ async function checkView(page, events, input) {
 			const wide = widthProblems(await page.evaluate(MEASURE), width);
 			if (wide.length > 0) {
 				view.wideFont = wide;
-				if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+				if (wideMode === "fail") add("wide-font", ...wide.map(wideFontProblem));
 			}
 		}
 	} catch (error) {
 		hung = error instanceof NoReplyError;
-		view.problems.push(error instanceof Error ? error.message : String(error));
+		add("page-opens", error instanceof Error ? error.message : String(error));
 	}
-	if (input.offline === true && view.problems.length === 0) view.problems.push(...offlineProblems(events.document(target)));
-	view.problems.push(...events.problems(other));
-	view.ok = view.problems.length === 0;
+	if (input.offline === true && findings.length === 0) add("offline", ...offlineProblems(events.document(target)));
+	findings.push(...events.problems(other));
+	const { problems, warnings } = splitFindings(findings, options);
+	view.problems = problems;
+	if (warnings.length > 0) view.warnings = warnings;
+	view.ok = problems.length === 0;
 	return {
 		view,
 		hung
@@ -6446,8 +6729,12 @@ function summary(result) {
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const mains = result.views.filter((view) => mainReportedOnly(view).length > 0);
 	if (mains.length > 0) lines.push(`${mains.length} of ${result.views.length} views show no main element, or one with no text. The check does not fail, because package.json has no field sitePages.mainText with the value fail.`, "", ...new Set(mains.flatMap((view) => mainReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const scriptOnly = result.views.filter((view) => noScriptReportedOnly(view).length > 0);
+	if (scriptOnly.length > 0) lines.push(`The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`, "", ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
+	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
 		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
 		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
@@ -6475,6 +6762,11 @@ does not load or a failed check of the probe. It reports each text past the left
 each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
+
+The check also reads the HTML that the server sent for each page, before any script started. It finds
+a page whose HTML has no h1, or less than 200 characters of text outside the head, script, style,
+template and noscript elements. A search robot or a reader app that starts no script reads only
+that text. The check reports such a page, and it fails the page from ${NO_SCRIPT_FAILS_FROM} (see --no-script).
 
 Options:
   --out <dir>          The built site folder. The check serves it at --base.
@@ -6557,10 +6849,30 @@ Options:
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
+  --no-script <mode>   fail: a page whose HTML has no h1 or too little text for a reader with no script fails its first
+                       view. report: the check reports it only. off: the check does not read the HTML. Default: the
+                       field sitePages.noScript of the package.json in the working folder, else report before
+                       ${NO_SCRIPT_FAILS_FROM} and fail from that day.
+  --no-script-chars <n|off>
+                       The least characters of text in the HTML of each page (default: 200). With 0,
+                       only the rule of the h1 stays. With off, the check does not read the HTML.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
 `;
+/**
+* This function reads the value of `--no-script-chars`. The result is the option `noScriptChars` of `checkSite`.
+* The word `off` gives `false`. A whole number from 0 gives that number. No value gives undefined, the default floor.
+* A different value gives an Error with the reason.
+*/
+function noScriptFloor(value) {
+	if (value === void 0) return void 0;
+	const word = value.trim();
+	if (word === "off") return false;
+	const chars = /^\d+$/.test(word) ? Number(word) : NaN;
+	if (!Number.isSafeInteger(chars)) return /* @__PURE__ */ new Error(`--no-script-chars must be a whole number of characters or off, not "${value}"`);
+	return chars;
+}
 /** This function runs the `check` command with its arguments, without the word `check`. */
 async function runCheckCli(argv, io) {
 	let values;
@@ -6606,6 +6918,8 @@ async function runCheckCli(argv, io) {
 					multiple: true
 				},
 				"slow-phone": { type: "string" },
+				"no-script": { type: "string" },
+				"no-script-chars": { type: "string" },
 				help: { type: "boolean" }
 			}
 		}));
@@ -6660,6 +6974,8 @@ async function runCheckCli(argv, io) {
 	if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
 	const callMs = Number(text("call-limit") ?? 6e4);
 	if (!Number.isSafeInteger(callMs) || callMs < 1) return usage("--call-limit must be a positive number of milliseconds");
+	const floor = noScriptFloor(text("no-script-chars"));
+	if (floor instanceof Error) return usage(floor.message);
 	let base = text("base");
 	if (out !== void 0 && base === void 0) {
 		const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
@@ -6722,6 +7038,10 @@ async function runCheckCli(argv, io) {
 	const mainText = text("main-text") ?? readMainTextMode(io.cwd);
 	if (mainText instanceof Error) return usage(mainText.message);
 	if (!MAIN_TEXT_MODES.includes(mainText)) return usage(`--main-text must be fail, report or off, not "${mainText}"`);
+	const noScript = text("no-script") ?? readNoScriptMode(io.cwd);
+	if (noScript instanceof Error) return usage(noScript.message);
+	if (!NO_SCRIPT_MODES.includes(noScript)) return usage(`--no-script must be fail, report or off, not "${noScript}"`);
+	if (text("no-script") === "fail" && io.noScriptProblems === void 0) return usage("--no-script fail needs the command site-pages: this start has no measure of the text");
 	const labels = text("labels") ?? readLabelMode(io.cwd);
 	if (labels instanceof Error) return usage(labels.message);
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -6778,6 +7098,9 @@ async function runCheckCli(argv, io) {
 		notFound,
 		screenBudgets: [...screenBudgets.values()],
 		slowPhone,
+		noScript,
+		noScriptChars: floor,
+		noScriptProblems: io.noScriptProblems,
 		log: (line) => io.stdout(`${line}\n`)
 	});
 	const failed = result.views.filter((view) => !view.ok).length;
@@ -7403,37 +7726,41 @@ function barRepeats(page) {
 	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
 	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
 }
-/** This function gives the problems of a crawl. It reads no file and opens no page. */
-function navProblems(result, home, options) {
+/** This function gives the problems of a crawl, each with the id of its check. */
+function navFindings(result, home, options) {
 	const problems = [];
+	const add = (id, text) => void problems.push({
+		id,
+		text
+	});
 	const byPath = new Map(result.pages.map((page) => [page.path, page]));
 	const unread = new Set(result.unread ?? []);
 	for (const path of result.sitemap) {
 		const page = byPath.get(path);
 		if (page === void 0 && unread.has(path)) continue;
-		if (page === void 0) problems.push(`${named(path)} is in the sitemap, and no chain of links from home reaches it`);
-		else if (page.clicks > options.maxClicks) problems.push(`${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
+		if (page === void 0) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
+		else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
 	}
 	for (const page of result.pages) {
 		if (page.status >= 400) {
-			problems.push(`a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
+			add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
 			continue;
 		}
 		if (page.path !== "") {
-			if (!page.links.some((link) => link.visible && sitePath(link.href, home) === "")) problems.push(`${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
-			else if (!page.homeAtPhone) problems.push(`${named(page.path)} shows no link back to home at ${360} px`);
+			if (!page.links.some((link) => link.visible && sitePath(link.href, home) === "")) add("nav-home", `${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
+			else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${360} px`);
 		}
-		if (options.requireBar && !page.bar) problems.push(`${named(page.path)} has no site bar`);
+		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
 		const repeats = barRepeats(page);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
-			problems.push(`the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
+			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
 		}
-		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) problems.push(`the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
 	}
-	for (const click of result.clicks) if (click.landed !== click.to) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
-	else if (!click.shown) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
-	return [...new Set(problems)];
+	for (const click of result.clicks) if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
+	else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
+	return problems;
 }
 /**
 * The function that clicks the first link of the page to the path in its argument, in the same tab. It gives true when
@@ -7657,12 +7984,12 @@ async function crawlSite(options) {
 		await server?.close();
 	}
 	const unread = navUnread(left, pages, sitemap);
-	const problems = navProblems({
+	const { problems, warnings } = splitFindings(navFindings({
 		pages,
 		sitemap,
 		clicks,
 		unread
-	}, home, options);
+	}, home, options), options);
 	const result = {
 		ok: problems.length === 0 && unread.length === 0,
 		home: home.href,
@@ -7670,6 +7997,7 @@ async function crawlSite(options) {
 		sitemap,
 		clicks,
 		problems,
+		...warnings.length > 0 ? { warnings } : {},
 		unread
 	};
 	if (options.shots) {
@@ -7694,6 +8022,7 @@ function navSummary(result) {
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
+	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
 	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
 	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
 	return `${lines.join("\n")}\n`;
@@ -7822,6 +8151,7 @@ async function runNavCli(argv, io) {
 		log: (line) => io.stdout(`${line}\n`)
 	});
 	for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
+	for (const warning of result.warnings ?? []) io.stdout(`WARN ${warning}\n`);
 	if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
 	io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];
@@ -7829,12 +8159,56 @@ async function runNavCli(argv, io) {
 	return result.ok ? 0 : 1;
 }
 
+/**
+* The floor of text for a reader with no script. A search robot, a link preview and a reader app read the HTML of a page,
+* and many of them start no script. An app that writes all its text with a script gives them an empty page.
+*
+* The site check reads the HTML of each page and finds a page with no `h1` or with less than `NO_SCRIPT_MIN_CHARS` characters of text.
+*
+* The functions of the measure have no I/O, so the tests call them with no browser. The scan of the HTML is `scanHtml` of `@mark1russell7/text`.
+* The modes are in `noscript-mode.ts`, with no npm import.
+* The scan is linear in the length of the HTML. Thus a page with many starts of a comment and no end does not stop the check.
+*/
+/**
+* The elements whose content does not count. The head is not on the page. A script and a template show no text. The text in
+* `noscript` is often only "Turn on JavaScript", so it does not count either.
+*/
+const NOT_TEXT = [
+	"head",
+	"script",
+	"style",
+	"template",
+	"noscript"
+];
+/**
+* This function gives the `h1` and the number of characters of text of an HTML document, with no script. The scan of the
+* HTML is `scanHtml` of `@mark1russell7/text`, with the elements of `NOT_TEXT` skipped. Thus a ">" in a quoted value of
+* an attribute does not end its tag.
+*/
+function noScriptText(html) {
+	const { text, elements } = scanHtml(html, { skip: NOT_TEXT });
+	const plain = text.replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, "x").replace(/\s+/g, " ").trim();
+	return {
+		h1: elements.some((element) => element.name === "h1"),
+		chars: [...plain].length
+	};
+}
+/** This function gives the problems of the floor of text of an HTML document. An empty list means that the document passes. */
+function noScriptProblems(html, minChars = 200) {
+	const { h1, chars } = noScriptText(html);
+	const problems = [];
+	if (!h1) problems.push("with no script, the HTML of the page has no h1. Put the title of the page in an h1 of the HTML.");
+	if (chars < minChars) problems.push(`with no script, the HTML of the page has ${String(chars)} characters of text, less than ${String(minChars)}. Put the main text of the page in its HTML.`);
+	return problems;
+}
+
 const argv = process.argv.slice(2);
 const io = {
 	cwd: process.cwd(),
 	env: process.env,
 	stdout: (text) => process.stdout.write(text),
-	stderr: (text) => process.stderr.write(text)
+	stderr: (text) => process.stderr.write(text),
+	noScriptProblems
 };
 (argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
 	process.exitCode = code;

@@ -85,12 +85,14 @@ With `coverage: true`, the job `coverage` starts `vitest run` with coverage in e
 - The summary gives the time of the job and its limit. A time above 80 % of the limit gives a warning.
 - The workflow `limit-audit.yml` of the template finds each job of a default branch that stopped at its time limit. It examines the runs of the last 24 hours of each public repository, each day.
 - The audit finds a job that reached its `timeout-minutes`, a step of the job `coverage` that stopped at the deadline, and the warning above 80 %.
+- The audit also reads the limit of each job of `ci.yml` from the workflow files. A job that took more than 70 % of its limit in one of the 3 newest runs fails the audit. Make the job faster, or divide it: a higher limit only moves the day of the stop.
+- The summary names each job whose limit the audit cannot read, for example a limit from a matrix.
 - The scheduled run fails when the audit cannot read a repository. The summary has a table of the jobs, and the artifact `limit-audit` has `limit-audit.json`.
 - Until the day `FAILS_FROM` of the workflow (2026-11-23), a job that stopped at a limit gives a warning. From that day, it fails the run.
 - A job at its limit whose steps all ended a minute or more before the job ended is a job that GitHub did not end. The audit puts it in its own table, with the stall of each repository, and it does not fail the run. A longer `timeout-minutes` does not help this job. `limit-audit.json` has the stall of each job (`stallMs`) and of each repository (`stallMsByRepo`).
 
 - The summary of the job gets a table: the statements, branches, functions and lines of each package.
-- The artifact `coverage` has `coverage-summary.json` and `coverage-final.json` of each package.
+- The artifact `coverage` has `coverage-summary.json` and `coverage-final.json` of each package, below the path of the package.
 - A package with no summary fails the step. Its tests failed, or it does not have `@vitest/coverage-v8`.
 - A package whose tests fail also fails the step, after the summary. The thresholds of its Vitest config can cause this. The message names the package and the exit code.
 - With `coverage-floor`, a package with a measure under the floor fails the step. The message names the package and the measure.
@@ -548,10 +550,10 @@ The action `changes` skips a whole gate job when no file of the gate changes. A 
 
 The shared workflows run on `ubuntu-latest`. GitHub moves this label to a new image of Ubuntu from time to time. The issue [actions/runner-images 14748](https://github.com/actions/runner-images/issues/14748) gave the move to Ubuntu 26.04 (the plan was the weeks from 2026-10-19 to 2026-11-19). A job log shows the image in the group `Runner Image`, for example `Image: ubuntu-26.04`.
 
-**The choice: `ubuntu-latest`, with a canary, and no pinned label.** A pinned label (`ubuntu-24.04`) does not remove the move. GitHub removes an old image later, and each repository then fails on its removal, at a day that GitHub chooses. The label `ubuntu-latest` moves at a day that GitHub announces, and the canary shows each break before that day. A job pins a label only when it needs a package of one image. That job names its reason in a comment, and it names the issue or the date that ends the pin.
+**The choice: `ubuntu-latest`, with a canary, and no pinned label.** A pinned label (`ubuntu-24.04`) does not remove the move. GitHub removes an old image later, and each repository then fails on its removal, at a day that GitHub chooses. The label `ubuntu-latest` moves at a day that GitHub announces, and the canary shows each break before that day. A job pins a label only when it needs a package of one image. That job names its reason in a comment, and it names the issue or the date that ends the pin. A pinned label also changes the name of each check, for example `checks (ubuntu-latest, node 26)`, and a ruleset needs that name.
 
 - **The canary.** The workflow `runner-canary.yml` starts the CI matrix (`reusable-ci.yml`) each week on the label of the next image. The label comes from the repository variable `RUNNER_CANARY_LABEL`, or from the input `label` of a run by hand. With no label, no image is ahead of `ubuntu-latest`, and the run ends with a notice. Set the variable when the issue of the runner images announces the next image. Clear it after the move.
-- **The report.** The job `report` of the canary starts `scripts/workflows/runner-canary.ts`. The script compares each job and each step of the canary with the same job and step of the CI run on the same commit. It names each difference in the summary and in an error annotation, and the job fails. A step that fails on both images is not a difference of the image. A job of the CI that is not a leg of the runner matrix is not part of the compare.
+- **The report.** The job `report` of the canary starts `scripts/workflows/runner-canary.ts`. The script compares each job and each step of the canary with the same job and step of the CI run on the same commit. It names each difference in the summary and in an error annotation, and the job fails. A step that fails on both images is not a difference of the image. A job of the CI that is not a leg of the runner matrix is not part of the compare. When the label of the canary gives the image of `ubuntu-latest`, the canary tests no new image. The report then has a notice.
 - **The browser setup.** The action `setup-playwright` reads the image from `/etc/os-release`. It stops at once, with the fix, when its Playwright version does not know the image (`FIRST_VERSION_OF_HOST`). The key of its cache holds the image (`ImageOS`), so a cache of one image does not restore on another image.
 
   The mode `fonts` of `install.ts` gives the font packages of the image (`FONTS_OF_HOST`). The test of `actions-test.yml` removes one of them. An image with no list stops with its name, and the list of another image does not replace it.
@@ -566,6 +568,7 @@ Each bash step of an action or a workflow calls tools. On 2026-12-12 the image `
 - The condition `if` of a step with `runner.os` or `matrix.os` removes the other OS.
 - The data file `scripts/workflows/runner-tools.json` lists the tools of each image. They come from the readme of the image in `actions/runner-images`, and from its base system.
 - A `uses` step puts tools on the `PATH` for the later steps. For example, `setup-node` gives `node` and `npm`, `setup-pnpm` gives `pnpm`, and `setup-cue` gives `cue`.
+- The list `own` of the data file has the tools that an own runner needs (refer to "Own runners"). It has no `gh`, no Node.js and no `sudo`. The check applies it to each action, and to each job whose `runs-on` reads the input `runners`.
 - A call in a branch of one OS is an exception in the data, with its reason. An example is `cygpath` in the Windows branch of `setup-cue`.
 - The test `scripts/workflows/runner-tools.test.ts` starts the check on the template in `pnpm test`. It also fails on the action `setup-cue` of commit `5adf787`.
 - Each Monday, the workflow `runner-tools.yml` compares the data file with the current readme of each image. A line that a readme drops fails the run.
@@ -587,7 +590,7 @@ The variable `CI_RUNNERS` then has a value, for example `{"ubuntu-latest": ["sel
 - The names of the checks do not change, for example `checks (ubuntu-latest, node 26)`. Thus the checks that the ruleset needs stay the same.
 - A pull request from a different repository, for example a fork, runs on the runners of GitHub, also when the input is set. Thus your computers get no code from outside.
 - An empty value or a missing variable keeps each job on the runners of GitHub. Thus the variable is also the switch back: delete it, and the next jobs go to GitHub.
-- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, tar and a home folder that the job can write. No step uses sudo.
+- The jobs install Node.js and pnpm with their actions. The own runner needs bash, git, curl, jq, tar and a home folder that the job can write. It needs no `gh` and no Node.js: the actions read the API with the function `github_read` (`.github/actions/README.md`). No step uses sudo.
 - The minutes of an own runner are free. A private repository then pays only for the jobs that stay on GitHub.
 
 #### The run label
@@ -1483,6 +1486,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
 - The job `nav` of the audit starts `site-pages nav` on each site. Its artifact `site-nav` has the screenshots, `report.json` of each site and `nav.json`.
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
+- Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.
+- A shard of the job `nav` stops after 40 minutes, before the job limit of 45 minutes. The step names each site that had no time left.
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
@@ -1503,11 +1508,15 @@ A change of the site check can fail a page that passed before. The site sees the
 - The job starts on a pull request that changes `packages/site-pages/src/check`, `bar`, `render/html.ts`, `scripts/workflows/site-compare.ts` or `site-audit.yml`.
 - For each public site with a site check, `scripts/workflows/site-compare.ts` reads the pages and the widths of its site config.
 - The config is `.github/site.json`, the inputs of the call of `reusable-pages.yml` without `deploy: false`, or the inputs of the action `site-check`.
+- The script reads the config of each site of its shard before the first check. A read after a long check can fail on a closed connection.
 - The script starts the check of the base and the check of the pull request on the live pages. Then it compares the problems of each view.
 - A view is a page at one width in one color scheme. A problem that only the new check finds is a new problem.
 - A site with a new problem gets a second pair of checks. Only a new problem of both pairs fails the job. A problem of one pair is a warning.
-- A site with no report of the base is a no read, with a warning. A site with a report of the base and no report of the pull request fails.
+- A site that the script cannot read fails the job, because a no read is not a pass at any time. The summary names each such site with its error.
+- The script cannot read a site when its config gives an error or when the check of the base gives no report.
+- A site with a report of the base and no report of the pull request fails.
 - A site with no site check is out of scope, because no change of the check fails its deploy. The probes of the sites are not part of the compare.
+- One check has a limit of 15 minutes, and all checks of a site have 30 minutes. A shard stops after 80 minutes, before the job limit. A site with no time left fails with its name.
 - The job has 4 shards. Two shards start at one time, after the job `nav`. One check of all sites is approximately 1000 views, or 65 minutes.
 - The artifact `site-compare-<shard>` has `compare-<shard>.json`, and the report and the log of each check. Only a site with a new problem keeps its screenshots.
 

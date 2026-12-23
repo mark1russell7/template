@@ -162,11 +162,16 @@ jobs:
         env:
           LIST: ${{ needs.sites.outputs.list }}
         run: jq -r '.[]' <<< "$LIST" > "$RUNNER_TEMP/audit-sites.txt"
+      # The limits are in seconds. The check of one site takes approximately 30 s, and AUDIT_LIMIT ends before the job does.
+      # So a check that stands still gives a red result with the name of its site, and not only the end of the job.
       - name: Site audit
         shell: bash
         env:
           OWNERS: ${{ needs.sites.outputs.owners }}
           WIDTHS: ${{ inputs.widths || '360,1280' }}
+          SITE_LIMIT: "300"
+          AUDIT_LIMIT: "2100"
+          STOP_LIMIT: "30"
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/site-audit"
@@ -176,11 +181,25 @@ jobs:
             [ -n "$repo" ] || continue
             owner="$(jq -r --arg repo "$repo" '.[$repo] | ascii_downcase' <<< "$OWNERS")"
             if [ "${repo,,}" = "$owner.github.io" ]; then url="https://$owner.github.io/"; else url="https://$owner.github.io/$repo/"; fi
-            # The shell of the step has -e: a failed site must not end the loop.
+            limit=$((AUDIT_LIMIT - SECONDS))
+            [ "$limit" -le "$SITE_LIMIT" ] || limit=$SITE_LIMIT
+            if [ "$limit" -le 0 ]; then
+              echo "::error title=Site audit%3A time limit::$repo: no time was left for the check, so it did not start."
+              echo "$repo 124 $url" >> "$out/codes.txt"
+              broken=1
+              continue
+            fi
+            # The shell of the step has -e: a failed site must not end the loop. The check ignores the input, which has the
+            # other sites. After STOP_LIMIT, a check that does not end at SIGTERM gets SIGKILL (exit code 137).
             code=0
-            node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --shots "$out/$repo" --timeout 45000 > "$out/$repo.log" 2>&1 || code=$?
+            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --shots "$out/$repo" --timeout 45000 < /dev/null > "$out/$repo.log" 2>&1 || code=$?
+            [ "$code" -ne 137 ] || code=124
             echo "$repo $code $url" >> "$out/codes.txt"
             echo "$repo: exit $code, $(tail -1 "$out/$repo.log")"
+            if [ "$code" -eq 124 ]; then
+              echo "::error title=Site audit%3A time limit::$repo: the check did not end in $limit s, so the step stopped it."
+              broken=1
+            fi
             # Exit code 2 is a wrong command line: the audit itself is wrong, not the site.
             [ "$code" -ne 2 ] || broken=1
           done < "$RUNNER_TEMP/audit-sites.txt"
@@ -195,7 +214,8 @@ jobs:
             const file = join(out, repo, "report.json");
             const report = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
             const views = report?.views ?? [];
-            const problems = [...new Set(views.flatMap((view) => view.problems))];
+            const late = code === "124" ? ["the check did not end in its time, or it had no time to start"] : [];
+            const problems = [...new Set([...late, ...views.flatMap((view) => view.problems)])];
             const gaps = report === null ? [] : scrollGaps(report);
             return { repo, url, code: Number(code), ok: report?.ok ?? false, views: views.length, failed: views.filter((view) => !view.ok).length, problems, gaps };
           });
@@ -270,6 +290,9 @@ jobs:
       # the bar that the Pages workflow writes into each page: the screenshots show the bar on the live site, and the crawl
       # tells which problems the bar solves. A failed site does not stop the loop. After the last site, the step names each
       # failed site in the summary and fails (site-list.test.ts starts this step with a fake crawl).
+      # The limits are in seconds: each crawl, the two crawls of a site, and all sites of the shard. In the runs of
+      # 2026-12-23, the longest site took 6.6 minutes and the longest shard 18 minutes. SHARD_LIMIT ends before the job does.
+      # So a crawl that stands still gives a red result with the name of its site, and not only the end of the job.
       - name: The navigation of the sites of shard ${{ matrix.shard.name }}
         shell: bash
         env:
@@ -277,6 +300,10 @@ jobs:
           SITES: ${{ join(matrix.shard.sites, ' ') }}
           URLS: ${{ join(matrix.shard.urls, ' ') }}
           BAR: ${{ github.event_name == 'pull_request' || inputs.preview-bar }}
+          CRAWL_LIMIT: "600"
+          SITE_LIMIT: "720"
+          SHARD_LIMIT: "2400"
+          STOP_LIMIT: "30"
         run: |
           set -uo pipefail
           # A name of a repository and an address of a site have no space.
@@ -288,16 +315,30 @@ jobs:
           fi
           failed=()
           # One crawl: the folder of its report, its name in a message, and the other options of the command. Exit code 1
-          # is a site with problems, and the audit is a report. Exit code 2, a crawl longer than 10 minutes (exit code
-          # 124) or no report is a failed audit.
+          # is a site with problems, and the audit is a report. Exit code 2, a crawl that does not end in its time (exit
+          # code 124) or no report is a failed audit. After STOP_LIMIT, a crawl that does not end at SIGTERM gets SIGKILL
+          # (exit code 137).
           crawl() {
-            local out="$1" what="$2" code=0
+            local out="$1" what="$2" code=0 limit="$CRAWL_LIMIT" left
             shift 2
             mkdir -p "$out"
-            timeout 10m node packages/site-pages/src/check/main.ts nav --url "$url" --shots "$out" --timeout 45000 "$@" < /dev/null > "$out/nav.log" 2>&1 || code=$?
+            for left in $((site_end - SECONDS)) $((SHARD_LIMIT - SECONDS)); do
+              [ "$limit" -le "$left" ] || limit="$left"
+            done
+            if [ "$limit" -le 0 ]; then
+              echo "124 $url" > "$out/code.txt"
+              echo "::error title=Site navigation%3A time limit::$repo: no time was left for $what, so it did not start."
+              return 1
+            fi
+            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts nav --url "$url" --shots "$out" --timeout 45000 "$@" < /dev/null > "$out/nav.log" 2>&1 || code=$?
+            [ "$code" -ne 137 ] || code=124
             cat "$out/nav.log"
             echo "$code $url" > "$out/code.txt"
-            if [ "$code" -eq 2 ] || [ "$code" -eq 124 ] || [ ! -f "$out/report.json" ]; then
+            if [ "$code" -eq 124 ]; then
+              echo "::error title=Site navigation%3A time limit::$repo: $what did not end in $limit s, so the step stopped it."
+              return 1
+            fi
+            if [ "$code" -eq 2 ] || [ ! -f "$out/report.json" ]; then
               echo "::error title=Site navigation%3A no report::$repo: $what gave exit code $code and no report."
               return 1
             fi
@@ -306,6 +347,7 @@ jobs:
           for at in "${!sites[@]}"; do
             repo="${sites[$at]}"
             url="${urls[$at]}"
+            site_end=$((SECONDS + SITE_LIMIT))
             echo "::group::$repo"
             if ! crawl "$RUNNER_TEMP/site-nav/$repo" "the crawl"; then
               failed+=("$repo")

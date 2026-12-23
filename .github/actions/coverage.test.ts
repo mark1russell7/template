@@ -1,7 +1,7 @@
 // Tests coverage.ts of the action coverage: the list of the packages with Vitest, the table and the floor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
@@ -179,11 +179,11 @@ describe("coverage: the command of the tests", () => {
 });
 
 describe("coverage: the step", { skip: process.platform === "win32" }, () => {
-  const action = parse(readFileSync(join(import.meta.dirname, "coverage", "action.yml"), "utf8")) as { runs: { steps: { id?: string; run?: string }[] } };
+  const action = parse(readFileSync(join(import.meta.dirname, "coverage", "action.yml"), "utf8")) as { runs: { steps: { id?: string; run?: string; with?: { path?: string } }[] } };
   const step = action.runs.steps.find((each) => each.id === "coverage")?.run ?? "";
 
   /** This function starts the step with a false pnpm. The tests of each package fail, as at a time limit. */
-  const start = (strict: string): { status: number | null; calls: string[]; summary: string } => {
+  const start = (strict: string): { status: number | null; calls: string[]; summary: string; reports: string[] } => {
     const root = mkdtempSync(join(tmpdir(), "coverage-step-"));
     try {
       const packages = { "packages/a": "vitest run", "packages/b": "pnpm run table && vitest run" };
@@ -221,7 +221,7 @@ exit 1
         },
       });
       const read = (name: string): string => (existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8") : "");
-      return { status: run.status, calls: read("calls.txt").trim().split("\n"), summary: read("summary.md") };
+      return { status: run.status, calls: read("calls.txt").trim().split("\n"), summary: read("summary.md"), reports: existsSync(join(root, "coverage-reports")) ? readdirSync(join(root, "coverage-reports"), { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".json")).toSorted() : [] };
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -241,5 +241,16 @@ exit 1
     assert.equal(status, 1);
     assert.equal(calls.some((call) => call.includes("reportOnFailure")), false);
     assert.match(summary, /\| packages\/a \| - \|/);
+  });
+
+  it("puts the reports in one folder with the path of each package, so the artifact keeps its layout", () => {
+    assert.deepEqual(start("false").reports, ["packages/a/coverage/coverage-summary.json", "packages/b/coverage/coverage-summary.json"]);
+  });
+
+  // The upload action opens each folder below a glob, also the folders that a line with "!" excludes. In a workspace
+  // of 103 packages, the search for **/coverage/coverage-*.json in node_modules took 15 to 18 minutes.
+  it("uploads that folder, with no search of the workspace", () => {
+    const paths = action.runs.steps.flatMap((each) => each.with?.path ?? []);
+    assert.deepEqual(paths, ["${{ runner.temp }}/coverage-reports"]);
   });
 });

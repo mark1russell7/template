@@ -23,6 +23,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # A runner of GitHub has a Node.js. An own runner can have none, and then the action sets one up. A Node.js on the PATH
+    # stays, because the later steps of the job use it.
+    - id: node
+      name: Look for Node.js
+      shell: bash
+      run: if command -v node > /dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.node.outputs.found == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
     - id: config
       name: Site config
       shell: bash
@@ -32,5 +43,5 @@ runs:
         INPUTS: ${{ inputs.inputs }}
         # The action is .github/actions/site-config of the checkout of the template, so the script is three folders up.
         SCRIPT: ${{ github.action_path }}/../../../packages/site-pages/src/config/main.ts
-      # Node 22.18 and later run TypeScript with no build. The ubuntu-latest image has such a Node.
+      # Node 22.18 and later run TypeScript with no build
       run: node "$SCRIPT"

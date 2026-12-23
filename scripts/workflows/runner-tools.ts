@@ -9,6 +9,10 @@
 // The command check reads the repository and fails with each step, tool and OS off the list. The command compare reads
 // the current readme of each runner image (from GitHub, or from a folder), and fails when a line of the list is not in
 // the readme any more. The list is the data file runner-tools.json.
+//
+// An own runner has fewer tools than an image of GitHub: no gh and no Node (CI.md, "Own runners"). On 2026-12-23 the
+// action changes stopped there, because it called gh. The command check compares each action, and each job that reads the
+// input runners, also with the list "own" of the data file.
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +50,14 @@ export interface Exception {
   readonly note: string;
 }
 
+/** The list of an own runner: the tools of each Debian package of its image, and the calls off the list that the data keeps. */
+export interface OwnList {
+  readonly note: string;
+  /** The tools of each package, by the name of the package. */
+  readonly packages: Readonly<Record<string, readonly string[]>>;
+  readonly exceptions: readonly Omit<Exception, "os">[];
+}
+
 /** The data file runner-tools.json. */
 export interface RunnerTools {
   readonly images: Readonly<Record<Os, ImageList>>;
@@ -56,6 +68,7 @@ export interface RunnerTools {
   /** The callers in other repositories of an action: their OS set, and the tools that they put on the PATH before the action. */
   readonly outside: Readonly<Record<string, { readonly os: readonly Os[]; readonly given: readonly string[]; readonly note: string }>>;
   readonly exceptions: readonly Exception[];
+  readonly own: OwnList;
 }
 
 /** A step of a workflow job or of a composite action. */
@@ -77,6 +90,8 @@ export interface Step {
 export interface Job {
   readonly id: string;
   readonly os: readonly Os[];
+  /** The job reads its runner from the input `runners`, so it can run on an own runner. */
+  readonly own: boolean;
   readonly shell?: string;
   readonly steps: readonly Step[];
 }
@@ -92,6 +107,8 @@ export interface Context {
   readonly os: Os;
   readonly given: readonly string[];
   readonly via: string;
+  /** The place can be an own runner. An action can be there for each caller, also one in another repository. */
+  readonly own: boolean;
 }
 
 /** A tool that a step calls and that the image of an OS does not promise. */
@@ -102,6 +119,8 @@ export interface Finding {
   readonly tool: string;
   readonly os: Os;
   readonly via: readonly string[];
+  /** The tool is not on the list of an own runner. */
+  readonly own?: true;
 }
 
 /** This function gives the OS of a runner label, for example `windows-latest` gives `Windows`. */
@@ -221,7 +240,8 @@ export function readWorkflow(text: string): Job[] {
     const matrix = job.getIn(["strategy", "matrix", "os"]);
     const os = osOfJob(isSeq(runsOn) || isMap(runsOn) ? runsOn.toJSON() : runsOn, isSeq(matrix) ? matrix.toJSON() : matrix);
     const shell = defaultShell(job) ?? topShell;
-    return [{ id: String(pair.key.value), os, ...(shell === undefined ? {} : { shell }), steps: stepsOf(job.get("steps", true), lines) }];
+    const own = /\binputs\.runners\b/.test(isSeq(runsOn) || isMap(runsOn) ? JSON.stringify(runsOn.toJSON()) : String(runsOn));
+    return [{ id: String(pair.key.value), os, own, ...(shell === undefined ? {} : { shell }), steps: stepsOf(job.get("steps", true), lines) }];
   });
 }
 
@@ -283,6 +303,11 @@ export function imageTools(data: RunnerTools, os: Os): Set<string> {
   return tools;
 }
 
+/** This function gives the tools of an own runner. */
+export function ownTools(data: RunnerTools): Set<string> {
+  return new Set(Object.values(data.own.packages).flat());
+}
+
 /** This function gives the tools that an action puts on the PATH: the data, or the tools of its own `uses` steps. */
 function givesOf(data: RunnerTools, repo: Repo, action: string, seen: Set<string> = new Set()): string[] {
   const listed = data.gives[action];
@@ -312,7 +337,8 @@ function walk(data: RunnerTools, repo: Repo, file: string, steps: readonly Step[
     if (step.uses !== "") {
       if (step.local) {
         const list = calls.get(step.uses) ?? [];
-        list.push({ os: context.os, given: [...given].sort(), via: context.via });
+        // Each caller of an action can be on an own runner, also when the job of the template is not
+        list.push({ os: context.os, given: [...given].sort(), via: context.via, own: context.os === "Linux" });
         calls.set(step.uses, list);
       }
       for (const tool of givesOf(data, repo, step.uses)) given.add(tool);
@@ -329,7 +355,7 @@ export function actionContexts(data: RunnerTools, repo: Repo): { readonly visits
   const calls = new Map<string, Context[]>();
   for (const workflow of repo.workflows) {
     for (const job of workflow.jobs) {
-      for (const os of job.os) walk(data, repo, workflow.file, job.steps, { os, given: [], via: `${workflow.file} job ${job.id}` }, job.shell, visits, calls);
+      for (const os of job.os) walk(data, repo, workflow.file, job.steps, { os, given: [], via: `${workflow.file} job ${job.id}`, own: job.own && os === "Linux" }, job.shell, visits, calls);
     }
   }
   // The actions call each other: walk each action with each new context until no context is new
@@ -364,7 +390,7 @@ export function actionContexts(data: RunnerTools, repo: Repo): { readonly visits
     if (contexts.has(name)) continue;
     const outside = data.outside[name];
     for (const os of outside?.os ?? data.uncalled) {
-      const context = { os, given: [...(outside?.given ?? [])], via: outside === undefined ? "no caller in the repository" : "the callers in other repositories" };
+      const context = { os, given: [...(outside?.given ?? [])], via: outside === undefined ? "no caller in the repository" : "the callers in other repositories", own: os === "Linux" };
       contexts.set(name, [...(contexts.get(name) ?? []), context]);
       walk(data, repo, action.file, action.steps, context, undefined, visits, calls);
     }
@@ -372,8 +398,9 @@ export function actionContexts(data: RunnerTools, repo: Repo): { readonly visits
   return { visits, contexts };
 }
 
-/** This function gives each tool that a step calls and that its OS and its earlier steps do not give. */
+/** This function gives each tool that a step calls and that its OS, or an own runner, and its earlier steps do not give. */
 export function checkRepo(data: RunnerTools, repo: Repo): Finding[] {
+  const onOwn = ownTools(data);
   const images = new Map(ALL_OS.map((os) => [os, imageTools(data, os)] as const));
   const findings = new Map<string, Finding>();
   for (const visit of actionContexts(data, repo).visits) {
@@ -382,12 +409,17 @@ export function checkRepo(data: RunnerTools, repo: Repo): Finding[] {
     for (const call of parsed.calls) {
       const tool = call.word;
       if (BASH_BUILTINS.has(tool) || tool.includes("/") || tool.includes("\\")) continue;
-      if (image.has(tool) || visit.available.has(tool)) continue;
-      if (data.exceptions.some((each) => each.file === visit.file && each.step === visit.step.label && each.tool === tool && each.os.includes(visit.context.os))) continue;
-      const key = `${visit.file}\n${visit.step.label}\n${tool}\n${visit.context.os}`;
-      const known = findings.get(key);
-      const via = [...new Set([...(known?.via ?? []), ...visit.context.via.split("; ")])].sort();
-      findings.set(key, { file: visit.file, line: known?.line ?? visit.step.runLine + call.line - 1, step: visit.step.label, tool, os: visit.context.os, via });
+      if (visit.available.has(tool)) continue;
+      const isException = (each: Omit<Exception, "os">): boolean => each.file === visit.file && each.step === visit.step.label && each.tool === tool;
+      const add = (own: boolean): void => {
+        const key = `${visit.file}\n${visit.step.label}\n${tool}\n${visit.context.os}\n${String(own)}`;
+        const known = findings.get(key);
+        const via = [...new Set([...(known?.via ?? []), ...visit.context.via.split("; ")])].sort();
+        findings.set(key, { file: visit.file, line: known?.line ?? visit.step.runLine + call.line - 1, step: visit.step.label, tool, os: visit.context.os, via, ...(own ? { own } : {}) });
+      };
+      if (!image.has(tool)) {
+        if (!data.exceptions.some((each) => isException(each) && each.os.includes(visit.context.os))) add(false);
+      } else if (visit.context.own && !onOwn.has(tool) && !data.own.exceptions.some(isException)) add(true);
     }
   }
   return [...findings.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.tool.localeCompare(b.tool) || a.os.localeCompare(b.os));
@@ -395,6 +427,7 @@ export function checkRepo(data: RunnerTools, repo: Repo): Finding[] {
 
 /** This function gives the text of a finding for a person. */
 export function findingText(data: RunnerTools, finding: Finding): string {
+  if (finding.own) return `${finding.file}:${finding.line}: the step "${finding.step}" calls ${finding.tool}, and an own runner does not have it (CI.md, "Own runners"). The step runs there for ${finding.via.join("; ")}.`;
   return `${finding.file}:${finding.line}: the step "${finding.step}" calls ${finding.tool}, and the ${finding.os} image (${data.images[finding.os].label}) does not promise it. The step runs there for ${finding.via.join("; ")}.`;
 }
 

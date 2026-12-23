@@ -53,6 +53,10 @@ describe("OPTIONAL", () => {
       }
     }
   });
+
+  it("keeps the check of the store comparison of sqlite required, because no measured time fails it", () => {
+    assert.deepEqual(missingChecks(new Set(["CI OK", "Compare OK"]), ["CI OK"], OPTIONAL["mark1russell7/sqlite"]).missing, ["Compare OK"]);
+  });
 });
 
 describe("checkReport", () => {

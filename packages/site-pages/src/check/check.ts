@@ -10,6 +10,9 @@
  *
  * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
  * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+ *
+ * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
+ * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
  */
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,8 +21,10 @@ import { parseArgs } from "node:util";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { enablePointerInput, type PointerInput } from "./input.ts";
+import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, NO_SCRIPT_MODES, readNoScriptMode, type NoScriptMeasure, type NoScriptMode } from "./noscript-mode.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
+import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
@@ -35,7 +40,7 @@ import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, scre
 export const PHONE_WIDTH = 768;
 
 /** The options of `checkSite`. */
-export interface CheckOptions {
+export interface CheckOptions extends CheckDays {
   /** The built site folder. Give `out` or `url`. */
   out?: string | undefined;
   /** The path of the site home, for `out`, for example `/client/`. */
@@ -126,6 +131,21 @@ export interface CheckOptions {
    * and a slow CPU. It measures the first paint and the time from a press to the next page. The times do not fail the check.
    */
   slowPhone?: SlowPhoneOptions | undefined;
+  /**
+   * What an HTML with no `h1` or with too little text for a reader with no script does (`noscript.ts`). `fail` fails the first view
+   * of the page. `report`, the default, gives the problems in `noScript` of that view, and the view does not fail. `off` skips the read.
+   */
+  noScript?: NoScriptMode | undefined;
+  /**
+   * The least number of characters of text in the HTML of each page, with no script. The default is `NO_SCRIPT_MIN_CHARS`.
+   * The value 0 turns off this floor, but not the rule of the `h1`. The value `false` turns off the read of the HTML.
+   */
+  noScriptChars?: number | false | undefined;
+  /**
+   * The measure of the HTML: `noScriptProblems` of `noscript.ts`. It needs an npm package, so a start from the source with no
+   * install has none. The check then does not read the HTML, and its log tells it.
+   */
+  noScriptProblems?: NoScriptMeasure | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -179,6 +199,8 @@ export interface ViewResult {
   ok: boolean;
   /** What failed. */
   problems: string[];
+  /** The problems of a check before its day `failsFrom` (`check-days.ts`). They do not fail the view. */
+  warnings?: string[] | undefined;
   measure?: Measure | undefined;
   probe?: ProbeCheck[] | undefined;
   /** The file of the screenshot. */
@@ -193,6 +215,8 @@ export interface ViewResult {
   wideFont?: string[] | undefined;
   /** The problems of the text probe of the view (`TEXT_LAYOUT`), in the first scheme and not offline. */
   textLayout?: string[] | undefined;
+  /** The problems of the HTML that the server sent, for a reader with no script (`noScriptProblems`), in the first view of a page. */
+  noScript?: string[] | undefined;
   /** The problem of the main element of the view (`MAIN_TEXT`), in the first scheme and not offline. */
   mainText?: string[] | undefined;
   /** The controls of the view whose label leaves out the visible text (`labels.ts`), in the first scheme and not offline. */
@@ -352,12 +376,19 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       return start();
     };
     if (options.shots) mkdirSync(options.shots, { recursive: true });
+    if (options.noScriptProblems === undefined && options.noScriptChars !== false && options.noScript !== "off") {
+      log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
+    }
     for (const [index, path] of options.pages.entries()) {
       const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
       for (const width of options.widths) {
         for (const scheme of options.schemes) {
           const probe = scheme === options.schemes[0] ? probes[index] : undefined;
-          const input: ViewInput = { target, path, width, scheme, probe, options };
+          // Only the first view of a page reads its HTML, so that the summary gives each problem of the HTML one time.
+          const first = width === options.widths[0] && scheme === options.schemes[0];
+          const floor = options.noScriptChars ?? NO_SCRIPT_MIN_CHARS;
+          const noScriptChars = first && floor !== false && options.noScript !== "off" && options.noScriptProblems !== undefined ? floor : undefined;
+          const input: ViewInput = { target, path, width, scheme, probe, noScriptChars, options };
           let { view, hung } = await checkView(page, events, input);
           // A page that does not answer can hold the browser. The check tries the view again in a new browser.
           // Then one hang of the browser does not fail a deploy, and a page that hangs each time fails.
@@ -390,7 +421,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
         const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
         const view: ViewResult =
           notReady === undefined
-            ? (await checkView(page, events, { target, path, width, scheme, probe: undefined, options, offline: true })).view
+            ? (await checkView(page, events, { target, path, width, scheme, probe: undefined, noScriptChars: undefined, options, offline: true })).view
             : { page: path, width, scheme, ok: false, problems: [notReady], offline: true };
         views.push(view);
         log(viewLine(view));
@@ -428,7 +459,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...labelsReportedOnly(view)].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -450,6 +481,11 @@ function textReportedOnly(view: ViewResult): string[] {
 /** The problem of the main element of a view that is not a problem of the view: the mode is report. */
 function mainReportedOnly(view: ViewResult): string[] {
   return (view.mainText ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The problems of the HTML for a reader with no script that are not problems of the view: the mode is report. */
+function noScriptReportedOnly(view: ViewResult): string[] {
+  return (view.noScript ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
@@ -490,6 +526,16 @@ async function offlineReady(page: Page, home: string, timeoutMs: number): Promis
 }
 
 /**
+ * This function gives the HTML that the server sent for the document of a navigation, before any script changed it.
+ * The request of a navigation has the id of its loader. A page that the function cannot read gives an error, not a pass.
+ */
+async function documentHtml(page: Page, loaderId: string | undefined): Promise<string> {
+  if (loaderId === undefined) throw new Error("the navigation has no loader");
+  const { body, base64Encoded } = (await page.send("Network.getResponseBody", { requestId: loaderId })) as { body: string; base64Encoded: boolean };
+  return base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body;
+}
+
+/**
  * A script that each page starts before its own scripts. A script or a style sheet that does not load fires `error` on its
  * element. This script writes that event as a console error. Thus a module script whose imports do not load is a problem too.
  * Such a script throws no exception. Its failed request can go to another origin, for example `node:perf_hooks` in a page bundle.
@@ -507,7 +553,7 @@ const OTHER_PATHS = `document.querySelector('meta[name="site-check-other-paths"]
 interface Events {
   reset(): void;
   /** This function gives the problems. A refused request to a path that `other` matches is not a problem. */
-  problems(other?: RegExp): string[];
+  problems(other?: RegExp): Finding[];
   /** This function gives the last answer of a document with the given request URL, since the last `reset`. */
   document(url: string): DocumentAnswer | undefined;
 }
@@ -519,7 +565,7 @@ interface DocumentAnswer {
 }
 
 function watch(page: Page, origin: string): Events {
-  let problems: string[] = [];
+  let problems: Finding[] = [];
   let refused: { url: string; status: number }[] = [];
   let documents = new Map<string, DocumentAnswer>();
   const urls = new Map<string, string>();
@@ -534,12 +580,12 @@ function watch(page: Page, origin: string): Events {
   };
   page.on("Runtime.exceptionThrown", (params) => {
     const details = params["exceptionDetails"] as { text?: string; exception?: { description?: string } };
-    problems.push(`exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`);
+    problems.push({ id: "exception", text: `exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}` });
   });
   page.on("Runtime.consoleAPICalled", (params) => {
     if (params["type"] !== "error" && params["type"] !== "assert") return;
     const args = (params["args"] as { value?: unknown; description?: string }[]) ?? [];
-    problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+    problems.push({ id: "console-error", text: `console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}` });
   });
   page.on("Target.attachedToTarget", (params) => {
     const sessionId = String(params["sessionId"]);
@@ -552,7 +598,7 @@ function watch(page: Page, origin: string): Events {
   // A page that catches the refused request throws nothing, so this entry is the only sign of the fault.
   page.on("Log.entryAdded", (params) => {
     const entry = params["entry"] as { source?: string; level?: string; text?: string };
-    if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
+    if (entry.source === "security" && entry.level === "error") problems.push({ id: "security", text: `security: ${(entry.text ?? "").slice(0, 300)}` });
   });
   page.on("Network.requestWillBeSent", (params) => {
     urls.set(String(params["requestId"]), String((params["request"] as { url: string }).url));
@@ -568,7 +614,7 @@ function watch(page: Page, origin: string): Events {
   page.on("Network.loadingFailed", (params) => {
     const url = urls.get(String(params["requestId"])) ?? "";
     // A script of any origin counts: without it, the page does not work.
-    if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push(`request failed (${String(params["errorText"])}): ${url}`);
+    if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push({ id: "request-failed", text: `request failed (${String(params["errorText"])}): ${url}` });
   });
   return {
     reset: () => {
@@ -579,7 +625,7 @@ function watch(page: Page, origin: string): Events {
     document: (url) => documents.get(url),
     problems: (other) => {
       const shown = refused.filter((response) => other?.test(new URL(response.url).pathname) !== true);
-      return [...new Set([...problems, ...shown.map((response) => `HTTP ${response.status}: ${response.url}`)])];
+      return [...problems, ...shown.map((response): Finding => ({ id: "http-status", text: `HTTP ${response.status}: ${response.url}` }))];
     },
   };
 }
@@ -591,6 +637,8 @@ interface ViewInput {
   scheme: "light" | "dark";
   /** The code of the probe of this view, or undefined for no probe. */
   probe: string | undefined;
+  /** The floor of text of the HTML of the page (`noScriptProblems`), or undefined when this view does not read the HTML. */
+  noScriptChars: number | undefined;
   options: CheckOptions;
   /** True for a view with the network off. */
   offline?: boolean | undefined;
@@ -602,6 +650,11 @@ const pointers = new WeakMap<Page, PointerInput>();
 async function checkView(page: Page, events: Events, input: ViewInput): Promise<{ view: ViewResult; hung: boolean }> {
   const { target, path, width, scheme, probe, options } = input;
   const view: ViewResult = { page: path, width, scheme, ok: false, problems: [], ...(input.offline === true ? { offline: true } : {}) };
+  const findings: Finding[] = [];
+  // Each problem of a view goes through this function with the id of its check, so a new check can warn first
+  const add = (id: CheckId, ...texts: readonly string[]): void => {
+    for (const text of texts) findings.push({ id, text });
+  };
   let other: RegExp | undefined;
   let hung = false;
   try {
@@ -609,23 +662,36 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     events.reset();
     const loaded = page.once("Page.loadEventFired", options.timeoutMs);
-    const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string };
+    const navigation = (await page.send("Page.navigate", { url: target })) as { errorText?: string; loaderId?: string };
     if (navigation.errorText) {
       throw new Error(`the page did not open: ${navigation.errorText}`);
     }
     await loaded;
+    if (input.noScriptChars !== undefined && options.noScriptProblems !== undefined) {
+      let found: string[];
+      try {
+        found = options.noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`with no script, the HTML of the page cannot be read: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.noScript = found;
+        if (options.noScript === "fail") add("no-script", ...found);
+      }
+    }
     await page.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
     await new Promise((done) => setTimeout(done, options.settleMs));
     const islandMs = options.islandMs ?? ISLAND_LIMIT_MS;
     const stuck = await page.evaluate<string[]>(revealExpression(islandMs));
-    for (const island of stuck) view.problems.push(`an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
+    for (const island of stuck) add("island", `an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
     const pattern = await page.evaluate<string>(OTHER_PATHS);
     if (pattern !== "") other = new RegExp(pattern);
     const measure = await page.evaluate<Measure>(MEASURE);
     view.measure = measure;
     const fits = widthProblems(measure, width);
-    view.problems.push(...fits);
-    if (measure.text === 0) view.problems.push("the page shows no text");
+    add("width", ...fits);
+    if (measure.text === 0) add("text-shown", "the page shows no text");
     // The text probe, also before the probe of the site changes the page. The places of texts do not depend on the scheme.
     const textMode = options.textLayout ?? "report";
     if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
@@ -638,7 +704,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       }
       if (found.length > 0) {
         view.textLayout = found;
-        if (textMode === "fail") view.problems.push(...found);
+        if (textMode === "fail") add("text-layout", ...found);
       }
     }
     // The probe of the main element, also before the probe of the site. A width can hide the element, and the scheme cannot.
@@ -647,7 +713,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       const found = mainTextProblems(await page.evaluate<MainText>(MAIN_TEXT));
       if (found.length > 0) {
         view.mainText = found;
-        if (mainMode === "fail") view.problems.push(...found);
+        if (mainMode === "fail") add("main-text", ...found);
       }
     }
     // The label probe. A width can hide a text of a control, so each width counts. The scheme changes no label.
@@ -662,7 +728,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       }
       if (found.length > 0) {
         view.labels = found;
-        if (labelMode === "fail") view.problems.push(...found);
+        if (labelMode === "fail") add("labels", ...found);
       }
     }
     // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
@@ -672,7 +738,7 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         view.screen = await page.evaluate<ScreenMeasure>(SCREEN_COUNTS);
       } catch (error) {
         if (error instanceof NoReplyError) throw error;
-        if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+        if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) add("first-screen", `the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (options.shots) {
@@ -691,14 +757,14 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         await pointers.get(page)?.reset().catch(() => undefined);
       }
       view.probe = checks;
-      if (checks.length === 0) view.problems.push("the probe made no check");
-      for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
+      if (checks.length === 0) add("probe", "the probe made no check");
+      for (const check of checks.filter((entry) => !entry.ok)) add("probe", `probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
     }
     // After the probe, so a text that an action of the probe shows counts too
     const bare = await page.evaluate<string[]>(BARE_ERRORS);
     if (bare.length > 0) {
       view.bareErrors = bare;
-      if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+      if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
     }
     // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
     // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
@@ -708,16 +774,19 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       const wide = widthProblems(await page.evaluate<Measure>(MEASURE), width);
       if (wide.length > 0) {
         view.wideFont = wide;
-        if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+        if (wideMode === "fail") add("wide-font", ...wide.map(wideFontProblem));
       }
     }
   } catch (error) {
     hung = error instanceof NoReplyError;
-    view.problems.push(error instanceof Error ? error.message : String(error));
+    add("page-opens", error instanceof Error ? error.message : String(error));
   }
-  if (input.offline === true && view.problems.length === 0) view.problems.push(...offlineProblems(events.document(target)));
-  view.problems.push(...events.problems(other));
-  view.ok = view.problems.length === 0;
+  if (input.offline === true && findings.length === 0) add("offline", ...offlineProblems(events.document(target)));
+  findings.push(...events.problems(other));
+  const { problems, warnings } = splitFindings(findings, options);
+  view.problems = problems;
+  if (warnings.length > 0) view.warnings = warnings;
+  view.ok = problems.length === 0;
   return { view, hung };
 }
 
@@ -788,12 +857,30 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  const scriptOnly = result.views.filter((view) => noScriptReportedOnly(view).length > 0);
+  if (scriptOnly.length > 0) {
+    lines.push(
+      `The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`,
+      "",
+      ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)),
+      "",
+    );
+  }
   const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
   if (labelled.length > 0) {
     lines.push(
       `${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`,
       "",
       ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
+  if (warned.length > 0) {
+    lines.push(
+      `${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`,
+      "",
+      ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
     );
   }
@@ -835,9 +922,11 @@ export interface CheckIo {
   env: NodeJS.ProcessEnv;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  /** The measure of the HTML for a reader with no script. The command `site-pages` gives it, and a start with no install has none. */
+  noScriptProblems?: NoScriptMeasure | undefined;
 }
 
-export const CHECK_HELP = `Usage: site-pages check (--out <dir> | --url <url>) [options]
+export const CHECK_HELP: string = `Usage: site-pages check (--out <dir> | --url <url>) [options]
 
 Opens the pages of the site in a headless Chromium at phone and desktop widths, in the light and
 the dark scheme, and fails when a page is wider than the screen, an element goes past the right
@@ -847,6 +936,11 @@ does not load or a failed check of the probe. It reports each text past the left
 each text on a text and each placeholder that its field cuts (see --text-layout). Add data-overflow-ok to a box that is meant to
 scroll or to clip. It reports each text with the shape of an error, for example "TypeError: Failed
 to fetch", that a page shows outside an error view (<otel-error> or [data-error-view]).
+
+The check also reads the HTML that the server sent for each page, before any script started. It finds
+a page whose HTML has no h1, or less than 200 characters of text outside the head, script, style,
+template and noscript elements. A search robot or a reader app that starts no script reads only
+that text. The check reports such a page, and it fails the page from ${NO_SCRIPT_FAILS_FROM} (see --no-script).
 
 Options:
   --out <dir>          The built site folder. The check serves it at --base.
@@ -929,10 +1023,31 @@ Options:
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
+  --no-script <mode>   fail: a page whose HTML has no h1 or too little text for a reader with no script fails its first
+                       view. report: the check reports it only. off: the check does not read the HTML. Default: the
+                       field sitePages.noScript of the package.json in the working folder, else report before
+                       ${NO_SCRIPT_FAILS_FROM} and fail from that day.
+  --no-script-chars <n|off>
+                       The least characters of text in the HTML of each page (default: 200). With 0,
+                       only the rule of the h1 stays. With off, the check does not read the HTML.
   --help               Shows this text
 
 With $GITHUB_STEP_SUMMARY, the check adds its table to the job summary.
 `;
+
+/**
+ * This function reads the value of `--no-script-chars`. The result is the option `noScriptChars` of `checkSite`.
+ * The word `off` gives `false`. A whole number from 0 gives that number. No value gives undefined, the default floor.
+ * A different value gives an Error with the reason.
+ */
+export function noScriptFloor(value: string | undefined): number | false | undefined | Error {
+  if (value === undefined) return undefined;
+  const word = value.trim();
+  if (word === "off") return false;
+  const chars = /^\d+$/.test(word) ? Number(word) : Number.NaN;
+  if (!Number.isSafeInteger(chars)) return new Error(`--no-script-chars must be a whole number of characters or off, not "${value}"`);
+  return chars;
+}
 
 /** This function runs the `check` command with its arguments, without the word `check`. */
 export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise<number> {
@@ -967,6 +1082,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         "slow-phone": { type: "string" },
+        "no-script": { type: "string" },
+        "no-script-chars": { type: "string" },
         help: { type: "boolean" },
       },
     }));
@@ -1020,6 +1137,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
   const callMs = Number(text("call-limit") ?? CALL_LIMIT_MS);
   if (!Number.isSafeInteger(callMs) || callMs < 1) return usage("--call-limit must be a positive number of milliseconds");
+  const floor = noScriptFloor(text("no-script-chars"));
+  if (floor instanceof Error) return usage(floor.message);
   let base = text("base");
   if (out !== undefined && base === undefined) {
     const name = (text("repo") ?? io.env["GITHUB_REPOSITORY"] ?? "").split("/")[1];
@@ -1078,6 +1197,10 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const mainText = text("main-text") ?? readMainTextMode(io.cwd);
   if (mainText instanceof Error) return usage(mainText.message);
   if (!MAIN_TEXT_MODES.includes(mainText as MainTextMode)) return usage(`--main-text must be fail, report or off, not "${mainText}"`);
+  const noScript = text("no-script") ?? readNoScriptMode(io.cwd);
+  if (noScript instanceof Error) return usage(noScript.message);
+  if (!NO_SCRIPT_MODES.includes(noScript as NoScriptMode)) return usage(`--no-script must be fail, report or off, not "${noScript}"`);
+  if (text("no-script") === "fail" && io.noScriptProblems === undefined) return usage("--no-script fail needs the command site-pages: this start has no measure of the text");
   const labels = text("labels") ?? readLabelMode(io.cwd);
   if (labels instanceof Error) return usage(labels.message);
   if (!LABEL_MODES.includes(labels as LabelMode)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -1131,6 +1254,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
     slowPhone,
+    noScript: noScript as NoScriptMode,
+    noScriptChars: floor,
+    noScriptProblems: io.noScriptProblems,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;

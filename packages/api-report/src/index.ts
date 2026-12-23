@@ -35,6 +35,7 @@ export {
   type EntryFile,
   type Manifest,
 } from "./entries.ts";
+export { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId, type FailureKind, type FailureKinds } from "./failures.ts";
 export { apiModel, packageModel, type ApiDeclaration, type ApiEntry, type ApiModel, type ApiName, type ApiNameKind } from "./model.ts";
 export { pageFaults, reportEntries, type ApiPage, type FrontmatterValue } from "./page.ts";
 export { referencePage } from "./reference.ts";

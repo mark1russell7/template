@@ -111,6 +111,14 @@ In GitHub Actions, `check` also writes the diff to the summary of the run (`GITH
 | `--unique-names` | A declaration that the bundler renamed with `$` and a number is an error. Refer to [A name with a number](#a-name-with-a-number). |
 | `<package folder>` | Only these packages. A named private package also gets a report. |
 
+## A new failure warns first
+
+A new version of this package reaches a repository through an update pull request. A new failure that stops the command at once blocks that pull request. Thus each new kind of failure in `FAILURE_KINDS` has a day `failsFrom`, at least 14 days after its release.
+
+- Before that day, the failure is a warning. The output and the summary show it with its day, and the exit code is 0.
+- From that day, the failure gives the exit code 1.
+- A test holds the rule: a new kind with no day fails it.
+
 ## The semver gate
 
 The command `api-report semver` compares the report at the base of a pull request with the report at the head. Then it checks that the version bump fits the change of the API:

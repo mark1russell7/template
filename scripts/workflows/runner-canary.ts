@@ -95,10 +95,24 @@ export function compareRuns(latest: readonly JobRead[], canary: readonly JobRead
   return differences;
 }
 
-/** This function gives the report of the compare as Markdown, for the summary of the run. */
-export function reportText(differences: readonly Difference[], canary: { readonly label: string; readonly images: readonly string[] }, latestLabel: string): string {
+/** This function gives the images that the logs of the jobs name, each one time. */
+export function imagesOf(jobs: readonly JobRead[]): string[] {
+  return [...new Set(jobs.flatMap((job) => (job.image === undefined ? [] : [job.image])))];
+}
+
+/**
+ * This function gives a text when the label of the canary gives the image of ubuntu-latest: the canary then tests no new
+ * image. It gives `undefined` when an image is unknown, so a log with no image line gives no false text.
+ */
+export function sameImageText(canary: { readonly label: string; readonly images: readonly string[] }, latest: { readonly label: string; readonly images: readonly string[] }): string | undefined {
+  if (canary.images.length === 0 || latest.images.length === 0 || !canary.images.every((image) => latest.images.includes(image))) return undefined;
+  return `The label ${canary.label} gives the image ${canary.images.join(", ")}, the same image as ${latest.label}. The canary tests no new image. Set the variable RUNNER_CANARY_LABEL to the label of the next image, or clear it.`;
+}
+
+/** This function gives the report of the compare as Markdown, for the summary of the run. The text `same` is the text of {@link sameImageText}. */
+export function reportText(differences: readonly Difference[], canary: { readonly label: string; readonly images: readonly string[] }, latestLabel: string, same?: string): string {
   const images = canary.images.length === 0 ? "no image line in the logs" : canary.images.join(", ");
-  const head = `## Runner canary: ${canary.label} against ${latestLabel}\n\nImage of the canary: ${images}.\n\n`;
+  const head = `## Runner canary: ${canary.label} against ${latestLabel}\n\nImage of the canary: ${images}.\n\n${same === undefined ? "" : `${same}\n\n`}`;
   if (differences.length === 0) return `${head}No difference: each job of the canary ended as the same job on ${latestLabel}.\n`;
   const rows = differences.map((d) => `| ${d.job} | ${d.step ?? "(whole job)"} | ${d.latest} | ${d.canary} |`);
   return `${head}${differences.length} differences:\n\n| Job | Step | ${latestLabel} | ${canary.label} |\n|---|---|---|---|\n${rows.join("\n")}\n`;
@@ -185,9 +199,11 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
     }
     const [canary, latest] = [await readJobs(gh, options.repo, options.run, options.prefix), await readJobs(gh, options.repo, other)];
     const differences = compareRuns(latest, canary, [options.latest, options.canary]);
-    const images = [...new Set(canary.flatMap((job) => (job.image === undefined ? [] : [job.image])))];
-    const report = reportText(differences, { label: options.canary, images }, options.latest);
+    const next = { label: options.canary, images: imagesOf(canary) };
+    const same = sameImageText(next, { label: options.latest, images: imagesOf(latest) });
+    const report = reportText(differences, next, options.latest, same);
     console.log(report);
+    if (same !== undefined) console.log(`::notice title=Runner canary::${same}`);
     if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], report);
     for (const d of differences) console.log(`::error title=Runner canary::${d.job}${d.step === undefined ? "" : `, step "${d.step}"`}: ${options.latest} ${d.latest}, ${options.canary} ${d.canary}`);
     process.exitCode = differences.length === 0 ? 0 : 1;
