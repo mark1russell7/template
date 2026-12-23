@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.72.1
+
+### Patch Changes
+
+- f92fd3f: The job of the home indexes wrote `home-exports.ts` and `home-shapes.ts` again from the latest version of each home on npm.
+
 ## 0.72.0
 
 ### Minor Changes
