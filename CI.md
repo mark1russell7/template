@@ -1185,6 +1185,7 @@ Most repositories need no inputs. A repository with more release steps uses thes
 | `reusable-release-build.yml` | `after-pack` | (empty) | A command after `pack.ts` and `tags.ts`, before the upload of the artifacts. |
 | `npm-publish` | `new-packages` | `error` | `warning`: a package that is not on npm gives a warning, and the step does not fail. With each value, the step also skips the dependents of that package. |
 | `npm-publish` | `node-version` | `26` | The Node.js version of npm. |
+| `npm-publish` | `time-limit-minutes` | `17` | The time after which the step starts no publish and no wait (`RELEASING.md`, "A release that stops at its time limit"). Set it 3 minutes below `timeout-minutes` of the job. |
 | `reusable-release-tag.yml` | `published` | (empty) | The versions that the job `publish` published. |
 
 The command `after-pack` operates in the build job, with `contents: read` only:
