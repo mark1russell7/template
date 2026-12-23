@@ -784,6 +784,30 @@ show();
 
 The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The demo has the background `--surface`, and the class `sp-cards` puts its cards side by side where they fit. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
 
+## The chart of a paired bench
+
+A page that claims a speed shows its measurement. The entry `@mark1russell7/site-pages/bench-chart` draws a paired bench: the times of a baseline and of a candidate in the same rounds. The function `pairedChart` of `@mark1russell7/rigor-bench` gives its input, the document `paired-chart/1`.
+
+| Function | Operation |
+| --- | --- |
+| `benchChartHtml(chart, options)` | Gives the HTML of the chart. The options are the `title` and the names `a` and `b` of the two arms. |
+| `ratioText(ratio)` | Gives the text of a ratio, for example `1.032×`. |
+| `axisRatios(domain)` | Gives the ratios of the axis marks. |
+
+```ts
+import "@mark1russell7/site-pages/bench-chart.css";
+import { benchChartHtml, type BenchChart } from "@mark1russell7/site-pages/bench-chart";
+import record from "./bench/parse.json";
+
+document.querySelector("#speed")!.innerHTML = benchChartHtml(record as BenchChart, { title: "Parse time", a: "1.4", b: "1.5" });
+```
+
+Each row is one case with its interval on a log axis. The shaded zone is the zone where the verdict is `same`. The rows of the A/A pair show the noise of the machine.
+
+The document holds each interval and the verdict, so the chart always agrees with the gate of the bench. The numbers are also in the table, thus the chart needs no color and no pointer. It has no script and no inline style. The function gives a string, so a build step can also write the chart into a static page.
+
+The function throws for a document with a different schema, and for a ratio that is not a finite number above 0.
+
 ## The measures of a site
 
 The file `kpi.json` at the root of a site holds the measures of the project, in the format `kpi/1`. A reader outside the site takes the numbers from this file.

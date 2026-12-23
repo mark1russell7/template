@@ -392,6 +392,18 @@ setSeries: ./explorer#setSeries
 settle: ./explorer#settle
 viewOf: ./explorer#viewOf
 
+## ./bench-chart (build/bench-chart/index.d.ts): names
+
+BenchChart: ./bench-chart#BenchChart
+BenchChartOptions: ./bench-chart#BenchChartOptions
+BenchChartPoint: ./bench-chart#BenchChartPoint
+BenchChartRow: ./bench-chart#BenchChartRow
+BenchOutcome: ./bench-chart#BenchOutcome
+RatioRange: ./bench-chart#RatioRange
+axisRatios: ./bench-chart#axisRatios
+benchChartHtml: ./bench-chart#benchChartHtml
+ratioText: ./bench-chart#ratioText
+
 ## ./config (build/config/site-config.d.ts): names
 
 SITE_CONFIG_KEYS: ./config#SITE_CONFIG_KEYS
@@ -636,6 +648,10 @@ file ./explorer.css: styles/explorer.css
 ## ./demo.css: no declaration file for ./styles/demo.css
 
 file ./demo.css: styles/demo.css
+
+## ./bench-chart.css: no declaration file for ./styles/bench-chart.css
+
+file ./bench-chart.css: styles/bench-chart.css
 
 ## ./react.css: no declaration file for ./styles/react.css
 
@@ -2225,6 +2241,66 @@ export declare function woff2Source(bytes: Uint8Array): string;
 
 ### .#writeKpi
 declare function writeKpi(out: string, input: KpiInput, now?: number, rules?: KpiRules): string;
+
+### ./bench-chart#BenchChart
+export interface BenchChart {
+  readonly schema: "paired-chart/1";
+  readonly level: number;
+  readonly candidate: readonly BenchChartRow[];
+  readonly aa: readonly BenchChartRow[];
+  readonly verdict: {
+    readonly outcome: BenchOutcome;
+    readonly reason: string;
+    readonly interval?: RatioRange & {
+      readonly ratio: number;
+    };
+  };
+  readonly same?: RatioRange;
+  readonly limit?: number;
+  readonly domain: RatioRange;
+}
+
+### ./bench-chart#BenchChartOptions
+export interface BenchChartOptions {
+  readonly title?: string;
+  readonly a?: string;
+  readonly b?: string;
+}
+
+### ./bench-chart#BenchChartPoint
+export interface BenchChartPoint {
+  readonly round: number;
+  readonly first: "a" | "b";
+  readonly ratio: number;
+}
+
+### ./bench-chart#BenchChartRow
+export interface BenchChartRow extends RatioRange {
+  readonly case: string;
+  readonly ratio: number;
+  readonly coverage: number;
+  readonly a: number;
+  readonly b: number;
+  readonly points: readonly BenchChartPoint[];
+}
+
+### ./bench-chart#BenchOutcome
+export type BenchOutcome = "faster" | "slower" | "same" | "cannot decide";
+
+### ./bench-chart#RatioRange
+export interface RatioRange {
+  readonly low: number;
+  readonly high: number;
+}
+
+### ./bench-chart#axisRatios
+export declare function axisRatios(domain: RatioRange): number[];
+
+### ./bench-chart#benchChartHtml
+export declare function benchChartHtml(chart: BenchChart, options?: BenchChartOptions): string;
+
+### ./bench-chart#ratioText
+export declare function ratioText(ratio: number): string;
 
 ### ./chrome#AttributeValue
 type AttributeValue = string | number | boolean | null | undefined;
