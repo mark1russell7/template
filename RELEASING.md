@@ -205,6 +205,8 @@ The mode needs three parts of the `release.yml` of the template. They are the ca
       pull-requests: write
 ```
 
+Without the entry `.changeset/*.md`, the merge of a changeset starts no run. The conventions rule `release-mode` finds each push filter that leaves the changesets out, and `conventions fix` adds the entry.
+
 Without the job `version`, a run in the mode `version` opens no pull request. Without the conditions, its job `publish` fails, because the build uploads no tarballs.
 
 ## Only a commit on main

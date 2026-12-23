@@ -1,6 +1,6 @@
 # Proposal: refresh the version pull request on each merge
 
-This note is a proposal of 2026-12-23. No file of the release changes with it. The owner of the releases decides.
+This note is a proposal of 2026-12-23. No workflow of the release changes with it. The owner of the releases decides.
 
 ## What goes wrong
 
@@ -25,7 +25,7 @@ The same filter has a worse case. The step "The commit is the head of main" of `
 
 The filter of that repository is `paths: ["packages/*/package.json"]`. It has no `.changeset/*.md`, so a merge with only a changeset starts no run. Two merges of 2026-12-23 show it.
 
-The rule `release-mode` of the conventions adds the changeset path to an older filter. It knows only a filter that has the root `package.json`. So it gives no finding for this repository.
+The rule `release-mode` of the conventions adds the changeset path to an older filter. Before 2026-12-23, it knew only a filter that has the root `package.json`. So it gave no finding for this repository.
 
 Two other causes are not true. No commit message had a skip mark. A push with more than 300 files still starts the run, because `.changeset/` sorts first.
 
@@ -84,33 +84,11 @@ Another repository calls `mark1russell7/template/.github/workflows/reusable-rele
 +    paths: ["package.json", "packages/*/package.json", ".changeset/*.md", "pnpm-lock.yaml"]
 ```
 
+The patch in `notes/release-path-filter/` adds only `.changeset/*.md`. That entry is sufficient for a merge with a changeset.
+
 ### 3. The rule finds the older filter
 
-```diff
-diff --git a/packages/conventions/src/rules/release-mode.ts b/packages/conventions/src/rules/release-mode.ts
-index efc56b5..4537057 100644
---- a/packages/conventions/src/rules/release-mode.ts
-+++ b/packages/conventions/src/rules/release-mode.ts
-@@ -133,13 +133,14 @@ const PATHS_FLOW = /^( {4}paths:[ \t]*\[)([^\]]*)(\][ \t]*(#.*)?)$/u;
- const PATHS_BLOCK = /^ {4}paths:\s*(#.*)?$/u;
- 
- /**
-- * This function tells if path items are the filter of the template: the root package.json, and no changeset path. A
-+ * This function tells if path items are the filter of the template: the root package.json or the package.json of each
-+ * package, and no changeset path. A
-  * different filter (for example only packages/client/package.json, with its own gate of the version) is the own model of
-  * its repository, and does not change.
-  */
- function isTemplateFilter(items: readonly string[]): boolean {
-   const paths = items.map((item) => item.trim().replace(/^-\s*/u, "").replace(/^["']|["']$/gu, ""));
--  return paths.includes("package.json") && !paths.some((path) => path.startsWith(".changeset/"));
-+  return (paths.includes("package.json") || paths.includes("packages/*/package.json")) && !paths.some((path) => path.startsWith(".changeset/"));
- }
- 
- /**
-```
-
-A filter that names one package stays as it is, because that repository has its own gate. The change needs a test with the filter `packages/*/package.json`, and a patch changeset of `@mark1russell7/conventions`.
+The rule `release-mode` now does this. It reads each path filter of `on.push` in a repository with `.changeset/config.json`. A filter that leaves the changesets out gives a warning, and it fails the check from 2027-01-18. The list of the repositories and the patch are in `notes/release-path-filter/`.
 
 ## The costs and the risks
 
@@ -122,5 +100,4 @@ A filter that names one package stays as it is, because that repository has its 
 ## What was tested
 
 - The conventions rules and the tools check accept the new workflow.
-- The tests of the rule `release-mode` pass with the patch of the rule.
 - The new workflow did not run on GitHub.
