@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { barHtml, injectBar, parsePages, type BarOptions } from "../bar/bar.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
 import { cell, PHONE_WIDTH, pageSlug, type CheckIo } from "./check.ts";
+import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
 import { serve } from "./serve.ts";
 
 /** One link of a page, as the browser shows it. */
@@ -69,7 +70,7 @@ export interface NavClick {
 }
 
 /** The options of `crawlSite`. */
-export interface NavOptions {
+export interface NavOptions extends CheckDays {
   /** The built site folder. The crawl serves it at `base`. */
   readonly out?: string | undefined;
   /** The URL of a live site home, in place of `out`. */
@@ -106,6 +107,8 @@ export interface NavResult {
   readonly sitemap: readonly string[];
   readonly clicks: readonly NavClick[];
   readonly problems: readonly string[];
+  /** The problems of a check before its day `failsFrom` (`check-days.ts`). They do not fail the crawl. */
+  readonly warnings?: readonly string[] | undefined;
   /**
    * The paths that the crawl did not open, because it stopped at the limit `maxPages`. A path of this list is a no-read: the
    * crawl does not know its problems. A result with a no-read is not `ok`.
@@ -166,44 +169,50 @@ export function barRepeats(page: Pick<NavPage, "bar" | "links">): NavLink[] {
 }
 
 /** This function gives the problems of a crawl. It reads no file and opens no page. */
-export function navProblems(result: Pick<NavResult, "pages" | "sitemap" | "clicks"> & { readonly unread?: readonly string[] }, home: URL, options: Pick<NavOptions, "maxClicks" | "requireBar">): string[] {
-  const problems: string[] = [];
+export function navProblems(...input: Parameters<typeof navFindings>): string[] {
+  return [...new Set(navFindings(...input).map((finding) => finding.text))];
+}
+
+/** This function gives the problems of a crawl, each with the id of its check. */
+export function navFindings(result: Pick<NavResult, "pages" | "sitemap" | "clicks"> & { readonly unread?: readonly string[] }, home: URL, options: Pick<NavOptions, "maxClicks" | "requireBar">): Finding[] {
+  const problems: Finding[] = [];
+  const add = (id: CheckId, text: string): void => void problems.push({ id, text });
   const byPath = new Map(result.pages.map((page) => [page.path, page]));
   const unread = new Set(result.unread ?? []);
   for (const path of result.sitemap) {
     const page = byPath.get(path);
     // A page that the crawl did not open is a no-read, not a problem (refer to `navUnread`)
     if (page === undefined && unread.has(path)) continue;
-    if (page === undefined) problems.push(`${named(path)} is in the sitemap, and no chain of links from home reaches it`);
-    else if (page.clicks > options.maxClicks) problems.push(`${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
+    if (page === undefined) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
+    else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
   }
   for (const page of result.pages) {
     if (page.status >= 400) {
-      problems.push(`a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
+      add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
       continue;
     }
     if (page.path !== "") {
       const back = page.links.some((link) => link.visible && sitePath(link.href, home) === "");
-      if (!back) problems.push(`${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
-      else if (!page.homeAtPhone) problems.push(`${named(page.path)} shows no link back to home at ${NAV_PHONE_WIDTH} px`);
+      if (!back) add("nav-home", `${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
+      else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${NAV_PHONE_WIDTH} px`);
     }
-    if (options.requireBar && !page.bar) problems.push(`${named(page.path)} has no site bar`);
+    if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
     const repeats = barRepeats(page);
     if (repeats.length > 0) {
       const texts = repeats.map((link) => `"${link.text}"`).join(", ");
-      problems.push(`the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
+      add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
     }
     for (const link of page.links) {
       if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== undefined) {
-        problems.push(`the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+        add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
       }
     }
   }
   for (const click of result.clicks) {
-    if (click.landed !== click.to) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
-    else if (!click.shown) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
+    if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
+    else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
   }
-  return [...new Set(problems)];
+  return problems;
 }
 
 /**
@@ -411,8 +420,8 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     await server?.close();
   }
   const unread = navUnread(left, pages, sitemap);
-  const problems = navProblems({ pages, sitemap, clicks, unread }, home, options);
-  const result: NavResult = { ok: problems.length === 0 && unread.length === 0, home: home.href, pages, sitemap, clicks, problems, unread };
+  const { problems, warnings } = splitFindings(navFindings({ pages, sitemap, clicks, unread }, home, options), options);
+  const result: NavResult = { ok: problems.length === 0 && unread.length === 0, home: home.href, pages, sitemap, clicks, problems, ...(warnings.length > 0 ? { warnings } : {}), unread };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
     writeFileSync(join(options.shots, "summary.md"), navSummary(result));
@@ -432,6 +441,7 @@ export function navSummary(result: NavResult): string {
   const lines = [`### Navigation of ${result.home}`, "", `${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"} opened, ${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`, ""];
   if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
   for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
+  for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
   lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
   for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
   return `${lines.join("\n")}\n`;
@@ -555,6 +565,7 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
     log: (line) => io.stdout(`${line}\n`),
   });
   for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
+  for (const warning of result.warnings ?? []) io.stdout(`WARN ${warning}\n`);
   if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
   io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];

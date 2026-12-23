@@ -27,7 +27,12 @@ type DeclarationKind: .#DeclarationKind
 type DiffLine: .#DiffLine
 type Entry: .#Entry
 type EntryFile: .#EntryFile
+FAILURE_KINDS: .#FAILURE_KINDS
 FIT_FILES: .#FIT_FILES
+type FailureDays: .#FailureDays
+type FailureId: .#FailureId
+type FailureKind: .#FailureKind
+type FailureKinds: .#FailureKinds
 type FitProgram: .#FitProgram
 type FitResult: .#FitResult
 type FitStubs: .#FitStubs
@@ -101,6 +106,8 @@ targetOf: .#targetOf
 tscTypecheck: .#tscTypecheck
 typeParametersOf: .#typeParametersOf
 unifiedDiff: .#unifiedDiff
+warningText: .#warningText
+warnsUntil: .#warnsUntil
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 
 ## bin: 1 commands
@@ -256,12 +263,33 @@ interface EntryFile {
   readonly path: string;
 }
 
+### .#FAILURE_KINDS
+export declare const FAILURE_KINDS: FailureKinds;
+
 ### .#FIT_FILES
 export declare const FIT_FILES: {
   readonly old: "old.ts";
   readonly new: "new.ts";
   readonly stubs: "stubs.d.ts";
 };
+
+### .#FailureDays
+interface FailureDays {
+  readonly today?: string;
+  readonly kinds?: FailureKinds;
+}
+
+### .#FailureId
+type FailureId = "report-changed" | "report-missing" | "report-stale" | "package-error" | "page-missing" | "page-reference" | "page-names" | "bump-too-small" | "bump-error";
+
+### .#FailureKind
+interface FailureKind {
+  readonly title: string;
+  readonly failsFrom?: string;
+}
+
+### .#FailureKinds
+type FailureKinds = Readonly<Record<FailureId, FailureKind>>;
 
 ### .#FitProgram
 interface FitProgram {
@@ -346,6 +374,7 @@ interface PackageResult {
   readonly diff?: string;
   readonly error?: string;
   readonly pageFaults?: readonly string[];
+  readonly warnings?: readonly string[];
   readonly writtenPages?: readonly string[];
 }
 
@@ -369,7 +398,7 @@ interface ReportOptions {
 }
 
 ### .#RunOptions
-interface RunOptions extends ApiReportConfig {
+interface RunOptions extends ApiReportConfig, FailureDays {
   readonly mode: Mode;
   readonly root: string;
   readonly folders?: readonly string[];
@@ -386,7 +415,7 @@ interface RunResult {
 export declare const SEMVER_USAGE: string;
 
 ### .#SemverOptions
-interface SemverOptions {
+interface SemverOptions extends FailureDays {
   readonly root: string;
   readonly base: string;
   readonly packages?: readonly string[];
@@ -405,6 +434,7 @@ interface SemverPackage {
   readonly fits?: readonly FitResult[];
   readonly check?: BumpCheck;
   readonly error?: string;
+  readonly warning?: string;
 }
 
 ### .#SemverResult
@@ -572,3 +602,9 @@ export declare function typeParametersOf(text: string, name: string): {
 
 ### .#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;
+
+### .#warningText
+export declare const warningText: (text: string, failsFrom: string) => string;
+
+### .#warnsUntil
+export declare function warnsUntil(id: FailureId, days?: FailureDays): string | undefined;

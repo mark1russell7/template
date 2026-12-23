@@ -4696,6 +4696,51 @@ function probeScript(source) {
 */
 const FALLBACK_HEADER = "x-site-offline";
 
+/** Each check of the two commands. Each problem of a command names one of these ids. */
+const CHECKS = {
+	"page-opens": { title: "The page does not open, or the browser does not answer." },
+	island: { title: "An island of the page does not start." },
+	width: { title: "The page is wider than the screen, or a box cuts its content." },
+	"text-shown": { title: "The page shows no text." },
+	"text-layout": { title: "A text is past the left edge, on a text, or cut." },
+	"main-text": { title: "The page shows no main element, or its main element shows no text." },
+	"no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
+	labels: { title: "The label of a control leaves out its visible text." },
+	"first-screen": { title: "The count of the first screen failed." },
+	probe: { title: "A check of the probe of the site failed." },
+	"bare-errors": { title: "The page shows an error text outside an error view." },
+	"wide-font": { title: "The page fits only by the width of its fonts." },
+	offline: { title: "The service worker does not keep the page." },
+	exception: { title: "The page has an exception that no code catches." },
+	"console-error": { title: "The page writes a console error." },
+	security: { title: "The browser refuses a part of the page by a security rule." },
+	"request-failed": { title: "A request of the page failed." },
+	"http-status": { title: "A request of the page gets an error status." },
+	"nav-reach": { title: "No chain of links from home reaches a page of the sitemap." },
+	"nav-clicks": { title: "A page is too many clicks from home." },
+	"nav-status": { title: "A link goes to a page with an error status." },
+	"nav-home": { title: "A page shows no link back to home." },
+	"nav-bar": { title: "A page has no site bar." },
+	"nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
+	"nav-new-tab": { title: "A link of the site opens a new tab." },
+	"nav-click": { title: "A click on a link does not show its page." }
+};
+/** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
+function splitFindings(findings, days = {}) {
+	const today = days.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+	const problems = /* @__PURE__ */ new Set();
+	const warnings = /* @__PURE__ */ new Set();
+	for (const { id, text } of findings) {
+		const { failsFrom } = (days.checks ?? CHECKS)[id];
+		if (failsFrom !== void 0 && today < failsFrom) warnings.add(`${text} (a warning: the check ${id} fails from ${failsFrom})`);
+		else problems.add(text);
+	}
+	return {
+		problems: [...problems],
+		warnings: [...warnings]
+	};
+}
+
 /**
 * The size budgets of `site-pages check`. A budget is a glob of the files of the built site and a limit of the gzip size of each
 * file. A file over its limit fails the check. A budget with no file fails too, so a new file name does not escape its limit.
@@ -6335,7 +6380,8 @@ function viewLine(view) {
 		...textReportedOnly(view),
 		...mainReportedOnly(view),
 		...noScriptReportedOnly(view),
-		...labelsReportedOnly(view)
+		...labelsReportedOnly(view),
+		...view.warnings ?? []
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
@@ -6427,12 +6473,18 @@ function watch(page, origin) {
 	};
 	page.on("Runtime.exceptionThrown", (params) => {
 		const details = params["exceptionDetails"];
-		problems.push(`exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`);
+		problems.push({
+			id: "exception",
+			text: `exception: ${(details.exception?.description ?? details.text ?? "").split("\n")[0]}`
+		});
 	});
 	page.on("Runtime.consoleAPICalled", (params) => {
 		if (params["type"] !== "error" && params["type"] !== "assert") return;
 		const args = params["args"] ?? [];
-		problems.push(`console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`);
+		problems.push({
+			id: "console-error",
+			text: `console.error: ${args.map((arg) => String(arg.value ?? arg.description ?? "")).join(" ").slice(0, 300)}`
+		});
 	});
 	page.on("Target.attachedToTarget", (params) => {
 		const sessionId = String(params["sessionId"]);
@@ -6441,7 +6493,10 @@ function watch(page, origin) {
 	});
 	page.on("Log.entryAdded", (params) => {
 		const entry = params["entry"];
-		if (entry.source === "security" && entry.level === "error") problems.push(`security: ${(entry.text ?? "").slice(0, 300)}`);
+		if (entry.source === "security" && entry.level === "error") problems.push({
+			id: "security",
+			text: `security: ${(entry.text ?? "").slice(0, 300)}`
+		});
 	});
 	page.on("Network.requestWillBeSent", (params) => {
 		urls.set(String(params["requestId"]), String(params["request"].url));
@@ -6459,7 +6514,10 @@ function watch(page, origin) {
 	});
 	page.on("Network.loadingFailed", (params) => {
 		const url = urls.get(String(params["requestId"])) ?? "";
-		if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push(`request failed (${String(params["errorText"])}): ${url}`);
+		if ((own(url) || params["type"] === "Script") && params["canceled"] !== true) problems.push({
+			id: "request-failed",
+			text: `request failed (${String(params["errorText"])}): ${url}`
+		});
 	});
 	return {
 		reset: () => {
@@ -6470,7 +6528,10 @@ function watch(page, origin) {
 		document: (url) => documents.get(url),
 		problems: (other) => {
 			const shown = refused.filter((response) => other?.test(new URL(response.url).pathname) !== true);
-			return [.../* @__PURE__ */ new Set([...problems, ...shown.map((response) => `HTTP ${response.status}: ${response.url}`)])];
+			return [...problems, ...shown.map((response) => ({
+				id: "http-status",
+				text: `HTTP ${response.status}: ${response.url}`
+			}))];
 		}
 	};
 }
@@ -6485,6 +6546,13 @@ async function checkView(page, events, input) {
 		ok: false,
 		problems: [],
 		...input.offline === true ? { offline: true } : {}
+	};
+	const findings = [];
+	const add = (id, ...texts) => {
+		for (const text of texts) findings.push({
+			id,
+			text
+		});
 	};
 	let other;
 	let hung = false;
@@ -6514,21 +6582,21 @@ async function checkView(page, events, input) {
 			}
 			if (found.length > 0) {
 				view.noScript = found;
-				if (options.noScript === "fail") view.problems.push(...found);
+				if (options.noScript === "fail") add("no-script", ...found);
 			}
 		}
 		await page.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
 		await new Promise((done) => setTimeout(done, options.settleMs));
 		const islandMs = options.islandMs ?? 1e4;
 		const stuck = await page.evaluate(revealExpression(islandMs));
-		for (const island of stuck) view.problems.push(`an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
+		for (const island of stuck) add("island", `an island did not start in ${String(islandMs)} ms after a scroll to the end: ${island}`);
 		const pattern = await page.evaluate(OTHER_PATHS);
 		if (pattern !== "") other = new RegExp(pattern);
 		const measure = await page.evaluate(MEASURE);
 		view.measure = measure;
 		const fits = widthProblems(measure, width);
-		view.problems.push(...fits);
-		if (measure.text === 0) view.problems.push("the page shows no text");
+		add("width", ...fits);
+		if (measure.text === 0) add("text-shown", "the page shows no text");
 		const textMode = options.textLayout ?? "report";
 		if (textMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
 			let found;
@@ -6540,7 +6608,7 @@ async function checkView(page, events, input) {
 			}
 			if (found.length > 0) {
 				view.textLayout = found;
-				if (textMode === "fail") view.problems.push(...found);
+				if (textMode === "fail") add("text-layout", ...found);
 			}
 		}
 		const mainMode = options.mainText ?? "report";
@@ -6548,7 +6616,7 @@ async function checkView(page, events, input) {
 			const found = mainTextProblems(await page.evaluate(MAIN_TEXT));
 			if (found.length > 0) {
 				view.mainText = found;
-				if (mainMode === "fail") view.problems.push(...found);
+				if (mainMode === "fail") add("main-text", ...found);
 			}
 		}
 		const labelMode = options.labels ?? "report";
@@ -6562,14 +6630,14 @@ async function checkView(page, events, input) {
 			}
 			if (found.length > 0) {
 				view.labels = found;
-				if (labelMode === "fail") view.problems.push(...found);
+				if (labelMode === "fail") add("labels", ...found);
 			}
 		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
 			if (error instanceof NoReplyError) throw error;
-			if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) view.problems.push(`the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
+			if ((options.screenBudgets ?? []).some((budget) => budget.page === path)) add("first-screen", `the count of the first screen failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		if (options.shots) {
 			const file = join(options.shots, `${pageSlug(path)}-${width}-${scheme}${input.offline === true ? "-offline" : ""}.png`);
@@ -6596,13 +6664,13 @@ async function checkView(page, events, input) {
 				await pointers.get(page)?.reset().catch(() => void 0);
 			}
 			view.probe = checks;
-			if (checks.length === 0) view.problems.push("the probe made no check");
-			for (const check of checks.filter((entry) => !entry.ok)) view.problems.push(`probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
+			if (checks.length === 0) add("probe", "the probe made no check");
+			for (const check of checks.filter((entry) => !entry.ok)) add("probe", `probe: ${check.name}${check.detail ? ` (${check.detail})` : ""}`);
 		}
 		const bare = await page.evaluate(BARE_ERRORS);
 		if (bare.length > 0) {
 			view.bareErrors = bare;
-			if (options.bareErrors === "fail") view.problems.push(...bare.map(bareErrorProblem));
+			if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
 		}
 		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
@@ -6610,16 +6678,19 @@ async function checkView(page, events, input) {
 			const wide = widthProblems(await page.evaluate(MEASURE), width);
 			if (wide.length > 0) {
 				view.wideFont = wide;
-				if (wideMode === "fail") view.problems.push(...wide.map(wideFontProblem));
+				if (wideMode === "fail") add("wide-font", ...wide.map(wideFontProblem));
 			}
 		}
 	} catch (error) {
 		hung = error instanceof NoReplyError;
-		view.problems.push(error instanceof Error ? error.message : String(error));
+		add("page-opens", error instanceof Error ? error.message : String(error));
 	}
-	if (input.offline === true && view.problems.length === 0) view.problems.push(...offlineProblems(events.document(target)));
-	view.problems.push(...events.problems(other));
-	view.ok = view.problems.length === 0;
+	if (input.offline === true && findings.length === 0) add("offline", ...offlineProblems(events.document(target)));
+	findings.push(...events.problems(other));
+	const { problems, warnings } = splitFindings(findings, options);
+	view.problems = problems;
+	if (warnings.length > 0) view.warnings = warnings;
+	view.ok = problems.length === 0;
 	return {
 		view,
 		hung
@@ -6662,6 +6733,8 @@ function summary(result) {
 	if (scriptOnly.length > 0) lines.push(`The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`, "", ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
+	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
 		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
 		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
@@ -7653,37 +7726,41 @@ function barRepeats(page) {
 	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
 	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
 }
-/** This function gives the problems of a crawl. It reads no file and opens no page. */
-function navProblems(result, home, options) {
+/** This function gives the problems of a crawl, each with the id of its check. */
+function navFindings(result, home, options) {
 	const problems = [];
+	const add = (id, text) => void problems.push({
+		id,
+		text
+	});
 	const byPath = new Map(result.pages.map((page) => [page.path, page]));
 	const unread = new Set(result.unread ?? []);
 	for (const path of result.sitemap) {
 		const page = byPath.get(path);
 		if (page === void 0 && unread.has(path)) continue;
-		if (page === void 0) problems.push(`${named(path)} is in the sitemap, and no chain of links from home reaches it`);
-		else if (page.clicks > options.maxClicks) problems.push(`${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
+		if (page === void 0) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
+		else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
 	}
 	for (const page of result.pages) {
 		if (page.status >= 400) {
-			problems.push(`a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
+			add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
 			continue;
 		}
 		if (page.path !== "") {
-			if (!page.links.some((link) => link.visible && sitePath(link.href, home) === "")) problems.push(`${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
-			else if (!page.homeAtPhone) problems.push(`${named(page.path)} shows no link back to home at ${360} px`);
+			if (!page.links.some((link) => link.visible && sitePath(link.href, home) === "")) add("nav-home", `${named(page.path)} shows no link back to home at ${NAV_DESKTOP_WIDTH} px`);
+			else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${360} px`);
 		}
-		if (options.requireBar && !page.bar) problems.push(`${named(page.path)} has no site bar`);
+		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
 		const repeats = barRepeats(page);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
-			problems.push(`the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
+			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
 		}
-		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) problems.push(`the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
 	}
-	for (const click of result.clicks) if (click.landed !== click.to) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
-	else if (!click.shown) problems.push(`a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
-	return [...new Set(problems)];
+	for (const click of result.clicks) if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
+	else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
+	return problems;
 }
 /**
 * The function that clicks the first link of the page to the path in its argument, in the same tab. It gives true when
@@ -7907,12 +7984,12 @@ async function crawlSite(options) {
 		await server?.close();
 	}
 	const unread = navUnread(left, pages, sitemap);
-	const problems = navProblems({
+	const { problems, warnings } = splitFindings(navFindings({
 		pages,
 		sitemap,
 		clicks,
 		unread
-	}, home, options);
+	}, home, options), options);
 	const result = {
 		ok: problems.length === 0 && unread.length === 0,
 		home: home.href,
@@ -7920,6 +7997,7 @@ async function crawlSite(options) {
 		sitemap,
 		clicks,
 		problems,
+		...warnings.length > 0 ? { warnings } : {},
 		unread
 	};
 	if (options.shots) {
@@ -7944,6 +8022,7 @@ function navSummary(result) {
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
+	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
 	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
 	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
 	return `${lines.join("\n")}\n`;
@@ -8072,6 +8151,7 @@ async function runNavCli(argv, io) {
 		log: (line) => io.stdout(`${line}\n`)
 	});
 	for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
+	for (const warning of result.warnings ?? []) io.stdout(`WARN ${warning}\n`);
 	if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
 	io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];
