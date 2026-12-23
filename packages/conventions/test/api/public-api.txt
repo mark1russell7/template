@@ -109,6 +109,7 @@ type PathFilter: .#PathFilter
 type PathsOfCommit: .#PathsOfCommit
 type PeakOptions: .#PeakOptions
 type PortHit: .#PortHit
+type PortPick: .#PortPick
 type PrePushArgs: .#PrePushArgs
 type PrePushOptions: .#PrePushOptions
 type PrivateNameList: .#PrivateNameList
@@ -334,6 +335,7 @@ playwrightInstall: .#playwrightInstall
 pnpmInstall: .#pnpmInstall
 pnpmYamlParses: .#pnpmYamlParses
 portHits: .#portHits
+portPicks: .#portPicks
 prPathFilters: .#prPathFilters
 prePush: .#prePush
 privateNamesFile: .#privateNamesFile
@@ -1197,6 +1199,12 @@ interface PeakOptions {
 
 ### .#PortHit
 interface PortHit {
+  readonly line: number;
+  readonly shape: string;
+}
+
+### .#PortPick
+interface PortPick {
   readonly line: number;
   readonly shape: string;
 }
@@ -2080,6 +2088,9 @@ export declare const pnpmYamlParses: Rule;
 ### .#portHits
 export declare function portHits(text: string): PortHit[];
 
+### .#portPicks
+export declare function portPicks(text: string, file: string): PortPick[] | undefined;
+
 ### .#prPathFilters
 export declare function prPathFilters(text: string): PathFilter[];
 
@@ -2342,7 +2353,7 @@ export declare function templateTexts(folder?: string): Readonly<Record<string, 
 export declare const testFilesRun: Rule;
 
 ### .#testPortBreaks
-export declare function testPortBreaks(file: string, text: string): Break[];
+export declare function testPortBreaks(file: string, text: string, isTest?: boolean): Break[];
 
 ### .#testPorts
 export declare const testPorts: Rule;

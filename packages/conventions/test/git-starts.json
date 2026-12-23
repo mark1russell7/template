@@ -20,6 +20,7 @@
     "src/pages-after-release.test.ts": 110,
     "src/pipe-fails.test.ts": 30,
     "src/playwright-install.test.ts": 20,
+    "src/port-picks.test.ts": 30,
     "src/pnpm-install.test.ts": 20,
     "src/pnpm-yaml-parses.test.ts": 20,
     "src/pre-push.test.ts": 470,
