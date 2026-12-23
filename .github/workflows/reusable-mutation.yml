@@ -132,7 +132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -140,7 +140,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           working-directory: ${{ inputs.working-directory }}
       # The jobs mutate and gate use scores --alone and --reports of rigor-mutation 0.1.8.
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -223,7 +223,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           working-directory: ${{ inputs.working-directory }}
       # A test that imports the build of a package finds no file in a checkout with no build, so the dry run of Stryker
@@ -323,7 +323,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -331,7 +331,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           working-directory: ${{ inputs.working-directory }}
       # Two or more artifacts go each into its own folder: <path>/mutation-<selection>/. One lone artifact goes into

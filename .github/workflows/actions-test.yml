@@ -79,9 +79,12 @@ on:
       - "packages/site-pages/src/data/**"
       - "packages/site-pages/src/render/**"
       - "packages/site-pages/styles/**"
-  # Each pull request starts this workflow, so the check "Actions OK" of the ruleset is always there. The job
-  # changes skips the tests when the pull request changes no file of them (CI.md, "A gate with paths").
+  # The job changes starts each test whose files the pull request changes: scripts/workflows/job-plan.ts reads the files
+  # of a test from its job, its actions and their scripts. A push to main that changes a file of the tests starts them all.
+  # A draft starts no job, so it uses no runner here. The check "Actions OK" of the ruleset is there when the pull request
+  # is ready for review (CI.md, "A gate with paths").
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # A run on the branch of an open pull request, for example a run by hand, reads the files of that pull request
   # as a pull_request run does. A run on a branch with no open pull request, for example main, runs the tests.
   workflow_dispatch:
@@ -96,6 +99,7 @@ concurrency:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -103,6 +107,9 @@ jobs:
       pull-requests: read
     outputs:
       match: ${{ steps.changes.outputs.match }}
+      # The tests that start, as a JSON array, and the other tests
+      jobs: ${{ steps.plan.outputs.jobs || '[]' }}
+      skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,10 +159,27 @@ jobs:
             packages/site-pages/src/data/**
             packages/site-pages/src/render/**
             packages/site-pages/styles/**
+      # The plan reads the files of the commit. HEAD is the merge of the pull request, and its first parent is the base.
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - id: plan
+        name: The tests whose files change
+        if: steps.changes.outputs.match == 'true'
+        env:
+          # With no base, each test starts
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node scripts/workflows/job-plan.ts .github/workflows/actions-test.yml "$BASE"
 
   green-main:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'green-main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -190,7 +214,7 @@ jobs:
 
   setup-cue:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-cue')
     runs-on: ${{ matrix.os }}
     # A download on a cold cache takes at most 11 minutes
     timeout-minutes: 15
@@ -254,7 +278,7 @@ jobs:
   setup-playwright:
     name: setup-playwright (${{ matrix.fault }}, ${{ matrix.packages }}, Node.js ${{ matrix.node }})
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-playwright')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -525,7 +549,7 @@ jobs:
   # tries that fail (a package.json that is not there). A copy of the action gets the fault of the first try of each case.
   setup-pnpm:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-pnpm')
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -594,7 +618,7 @@ jobs:
 
   cue-ci:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'cue-ci')
     uses: ./.github/workflows/reusable-ci.yml
     permissions:
       contents: read
@@ -611,7 +635,7 @@ jobs:
 
   coverage-deadline:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'coverage-deadline')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -620,12 +644,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
       # A deadline in the past: no package starts
       - name: The deadlines
         run: |
@@ -672,7 +696,7 @@ jobs:
 
   data-stamps:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'data-stamps')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -707,7 +731,7 @@ jobs:
 
   pages:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'pages')
     uses: ./.github/workflows/reusable-pages.yml
     permissions:
       contents: read
@@ -784,7 +808,7 @@ jobs:
   # artifact. A pull request starts it on its own merge commit, and a push starts it on main.
   lockfile:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'lockfile')
     uses: ./.github/workflows/reusable-lockfile.yml
     permissions:
       contents: read
@@ -792,7 +816,7 @@ jobs:
   # The test of reusable-clock-forward.yml: the clock of Node.js moves, and the clock of the runner does not
   clock-forward:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'clock-forward')
     uses: ./.github/workflows/reusable-clock-forward.yml
     permissions:
       contents: read
@@ -807,7 +831,7 @@ jobs:
   # The test of reusable-stamp.yml: the stamp of this commit on a runner, with another owner, and the artifact
   stamp-runner:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'stamp-runner')
     uses: ./.github/workflows/reusable-stamp.yml
     permissions:
       contents: read
@@ -842,7 +866,7 @@ jobs:
   # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
   rigs:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'rigs')
     uses: ./.github/workflows/reusable-rigs.yml
     permissions:
       contents: read
@@ -855,7 +879,7 @@ jobs:
 
   release-build:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-build')
     uses: ./.github/workflows/reusable-release-build.yml
     permissions:
       contents: read
@@ -927,7 +951,7 @@ jobs:
   # (RELEASING.md, "The input mode"). Without changesets, the mode is "publish" also with the input "auto".
   release-build-publish-mode:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-build-publish-mode')
     uses: ./.github/workflows/reusable-release-build.yml
     permissions:
       contents: read
@@ -962,7 +986,7 @@ jobs:
 
   release-tree:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-tree')
     uses: ./.github/workflows/reusable-release-tree.yml
     permissions:
       actions: read
@@ -996,7 +1020,7 @@ jobs:
   release-check:
     name: release-check (${{ matrix.case }})
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-check')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1091,7 +1115,7 @@ jobs:
   # this run, a check with no run gives a no read, and a bad token gives a read error.
   gate-summary-last:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'gate-summary-last')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1126,8 +1150,9 @@ jobs:
           exit 1
 
   actions-ok:
-    name: Actions OK
-    if: ${{ !cancelled() }}
+    # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Actions OK".
+    name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Actions OK' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1141,5 +1166,5 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           # The mode of release-build starts one of release-publish (with release-tag) and release-version-mode.
-          # release-build must pass, so its mode is known.
-          allow-skip: release-publish release-tag release-version-mode
+          # release-build must pass, so its mode is known. The job changes gives the tests that did not start.
+          allow-skip: release-publish release-tag release-version-mode ${{ needs.changes.outputs.skip }}

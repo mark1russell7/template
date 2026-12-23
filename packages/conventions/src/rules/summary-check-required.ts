@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { changedPaths, rangeOf } from "../change.ts";
-import { OPTIONAL, SUMMARY, missingChecks } from "../summary-checks.ts";
+import { OPTIONAL, missingChecks, summaryNameOf } from "../summary-checks.ts";
 import { byCode } from "../workspace.ts";
 import type { Break, Options, Rule, RuleContext } from "../rule.ts";
 import { WORKFLOW, childKeys, indentOf, keyValue, workflowLines } from "../workflow.ts";
@@ -23,8 +23,8 @@ export interface SummaryCheck {
 
 /**
  * This function gives the summary checks of a workflow that starts on a pull request: each job with a `name` of the form
- * `<Name> OK`. A workflow with no pull request trigger gives none, because its check does not run on a pull request.
- * A rule for such a check blocks each pull request. A name with an expression (`${{ ... }}`) is not read.
+ * `<Name> OK`. An expression can also give that name (summaryNameOf). A workflow with no pull request trigger gives none,
+ * because its check does not run on a pull request. A rule for such a check blocks each pull request.
  */
 export function summaryChecksOf(text: string): SummaryCheck[] {
   if (!startsOnPullRequest(text)) return [];
@@ -36,7 +36,8 @@ export function summaryChecksOf(text: string): SummaryCheck[] {
     const name = childKeys(lines, job)
       .map((at) => keyValue(lines[at] ?? "", "name"))
       .find((value) => value !== undefined);
-    if (name !== undefined && !name.includes("${{") && SUMMARY.test(name)) found.push({ name, line: job + 1 });
+    const check = name === undefined ? undefined : summaryNameOf(name);
+    if (check !== undefined) found.push({ name: check, line: job + 1 });
   }
   return found;
 }

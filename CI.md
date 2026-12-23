@@ -168,7 +168,14 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 
-A change with no release has an empty changeset (`pnpm changeset --empty`) or the label `no-changeset`. The version pull request of changesets (`changeset-release/*`) is skipped. The check also knows a version pull request on each other branch, for example `release/<version>`: the pull request deletes changesets and adds none. In such a pull request, a `package.json` change of only the version and the ranges of the packages of the repository needs no changeset. Each other change of a package still needs a changeset. A pull request can also carry its own version. It adds its changeset and consumes it with `changeset version`, so its diff has no changeset file. A package passes with no label when two facts hold. Its `package.json` changes only the version and the ranges of the packages of the repository. Its `CHANGELOG.md` gets the heading of the new version in the same diff. Each change of that package in the pull request ships with that version. A version bump with no new `CHANGELOG.md` heading still needs a changeset.
+A change with no release has an empty changeset (`pnpm changeset --empty`) or the label `no-changeset`. The check reads the labels of the pull request with the GitHub API at run time, not from the event. A new label starts no run, so a label that you add after a failure needs two steps:
+
+1. Add the label: `gh pr edit <number> --add-label no-changeset`.
+2. Start only the failed job again: `gh run rerun <run> --failed`.
+
+A push or a reopen of the pull request is not necessary. GitHub can refuse the read, for example in a private repository where the job has no `pull-requests: read`. Then the check uses the labels of the event and prints a warning.
+
+The version pull request of changesets (`changeset-release/*`) is skipped. The check also knows a version pull request on each other branch, for example `release/<version>`: the pull request deletes changesets and adds none. In such a pull request, a `package.json` change of only the version and the ranges of the packages of the repository needs no changeset. Each other change of a package still needs a changeset. A pull request can also carry its own version. It adds its changeset and consumes it with `changeset version`, so its diff has no changeset file. A package passes with no label when two facts hold. Its `package.json` changes only the version and the ranges of the packages of the repository. Its `CHANGELOG.md` gets the heading of the new version in the same diff. Each change of that package in the pull request ships with that version. A version bump with no new `CHANGELOG.md` heading still needs a changeset.
 
 A repository with more checks adds its own jobs next to the job `ci`. An example with inputs:
 
@@ -200,7 +207,7 @@ On a pull request, the job `release-check` starts the release build on the commi
 - The job uses the dependency cache of the job `checks`. The install still uses the lockfile only.
 - A repository with its own `build` or `node-version` in its `release.yml` gives the same values in `release-build` and `release-node-version`.
 
-The job is in `reusable-ci.yml`, so `CI OK` covers it. A repository needs no change other than the usual move of its pin.
+The job is in `reusable-ci.yml`, so `CI OK` covers it. A repository needs no change other than the usual move of its pin. The rule `release-check-in-ci` of `@mark1russell7/conventions` finds a public repository that publishes a package with no such check.
 
 ### The check of the ruleset
 
@@ -280,6 +287,34 @@ A run from `workflow_dispatch` on the default branch is the same as a run from a
 - After a CI run of `workflow_dispatch` on `main`, a caller of `reusable-pages.yml` on `workflow_run` of CI deploys only the head of `main`.
 
 A run from `workflow_dispatch` on another branch examines the open pull request of that branch (refer to the next section). A branch with no open pull request gives a notice. Then the run examines no change, as a run on the default branch.
+
+### A draft pull request of a private repository
+
+A private repository pays for the minutes of each job. A draft gets many pushes, and GitHub does not merge a draft. Thus a draft of a private repository starts no job, and the run starts when the pull request becomes ready for review. The rule `draft-skips-ci` of `@mark1russell7/conventions` finds a workflow with a different form, and `pnpm exec conventions fix` writes the change:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@<commit>
+
+  ci-ok:
+    name: CI OK
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [ci]
+```
+
+- Keep the type `ready_for_review`. With no such type, no run starts when the draft becomes ready. GitHub counts the check of a skipped job as a pass, so the pull request can then merge with no test.
+- A summary job with `!cancelled()` starts after a skipped job. Thus it has the draft condition too. A job with `needs` and no status function is skipped with its need.
+- An event with no pull request (`push`, `schedule`, `workflow_dispatch`) has no draft, so each job starts. A person can thus start a run on a draft from the Actions tab.
+- The condition is in the workflow of the caller, not in `reusable-ci.yml`. A shared workflow cannot give its caller the type `ready_for_review`, and the summary job is a job of the caller.
+- The rule reads the visibility from the event file of the run. On a computer there is no event file, so set the option `visibility` to `private` before `conventions fix`.
+- A public repository does not pay for its minutes, so the rule skips it.
 
 ### A dispatched run of a pull request
 
@@ -699,6 +734,17 @@ The function `testKeys` of the entry `@mark1russell7/conventions/select` gives a
 - The inputs are the files whose change selects the test, by the rules of the cut. Thus a change that selects a test also changes its key.
 - The lockfile is an input by the resolved dependencies of the packages that the test loads.
 - The caller declares the environment, for example the version of Node.js and the system. A fact that is not in the declaration is not in the key.
+
+#### The store of the results
+
+The same entry has a store of the results by their keys, in the format `test-results/1`. At this time no job reads or writes it.
+
+- `resultsOfRun` gives the store of one run, and `joinResults` joins stores. The order of the runs does not change the result.
+- `knownPasses` gives each test with a known pass. A key with a pass and a failure is not a known pass. Its test is flaky, or the key does not have one of its inputs.
+- A pass ends at the age limit of the caller, because the environment can have a change that the caller does not declare.
+- `resultShadow` compares the store with a run that started each test. It gives the time that a skip saves, and each miss: a test that failed and that had a known pass.
+- The read fails open. A store that is not in the format has no results, so each test runs.
+- A run that a stranger can change must not write the store. Take only the results of trusted runs.
 
 ### The script selection
 

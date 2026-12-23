@@ -28,8 +28,22 @@ inputs:
     description: The head branch of the change. The check skips a release branch of Changesets.
     default: ${{ github.event.pull_request.head.ref }}
   labels:
-    description: The names of the labels of the pull request, as a JSON array.
+    description: >-
+      The names of the labels of the pull request, as a JSON array. The check uses them when it cannot read the labels
+      with the API (no number of the pull request, no token, or a refused read). A rerun keeps the labels of its
+      first event, so the check reads the live labels first.
     default: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+  pull-number:
+    description: >-
+      The number of the pull request. The check reads its labels with the API at run time. With no number, the check
+      uses the input labels. A job that needs the permission "pull-requests: read" in a private repository gives it.
+    default: ${{ github.event.pull_request.number }}
+  repository:
+    description: The repository of the pull request, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: The token for the read of the labels.
+    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -41,6 +55,9 @@ runs:
         HEAD_SHA: ${{ inputs.head-sha }}
         HEAD_REF: ${{ inputs.head-ref }}
         LABELS: ${{ inputs.labels }}
+        PULL_NUMBER: ${{ inputs.pull-number }}
+        REPOSITORY: ${{ inputs.repository }}
+        GH_TOKEN: ${{ inputs.token }}
         IGNORE: ${{ inputs.ignore }}
         CHANGESET_DIR: ${{ inputs.changeset-dir }}
         CHECK: ${{ github.action_path }}/check.ts

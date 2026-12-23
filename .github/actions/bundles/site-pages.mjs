@@ -896,9 +896,9 @@ function targetProblems(value, index) {
 	return problems;
 }
 /** This function gives the faults of one measure. */
-function measureProblems(value, index, seen, now) {
+function measureProblems(value, index, seen, now, requireTargets) {
 	if (!isRecord(value)) return [`Measure ${index} is not an object.`];
-	const { id, value: amount, unit, at, notCounted, targets } = value;
+	const { id, value: amount, unit, at, notCounted, targets, noTarget } = value;
 	const problems = [];
 	if (typeof id !== "string" || !SLUG.test(id)) problems.push(`Measure ${index} has no id of lowercase words with single hyphens.`);
 	else if (seen.has(id)) problems.push(`The id ${id} occurs two times.`);
@@ -908,6 +908,9 @@ function measureProblems(value, index, seen, now) {
 	if (at !== void 0) problems.push(...timeProblems(at, `The field at of measure ${index}`, now));
 	if (notCounted !== void 0 && !isText(notCounted)) problems.push(`Measure ${index} has a field notCounted that is not a text.`);
 	if (targets !== void 0) problems.push(...targetProblems(targets, index));
+	if (noTarget !== void 0 && !isText(noTarget)) problems.push(`Measure ${index} has a field noTarget that is not a text.`);
+	if (noTarget !== void 0 && targets !== void 0) problems.push(`Measure ${index} has targets and also a reason for no target.`);
+	if (requireTargets && targets === void 0 && noTarget === void 0) problems.push(`Measure ${index} (${isText(id) ? id : "no id"}) has no target. Give it targets, or give the reason in its field noTarget.`);
 	return problems;
 }
 /** This function gives the faults of the list of engines. */
@@ -921,8 +924,9 @@ function engineProblems(value) {
 *
 * @param value - The parsed file.
 * @param now - The time of the check, in milliseconds. A time of the data after this time is a fault.
+* @param rules - The rules of the project on top of the format.
 */
-function kpiProblems(value, now = Date.now()) {
+function kpiProblems(value, now = Date.now(), rules = {}) {
 	if (!isRecord(value)) return ["The file is not an object."];
 	const problems = [];
 	if (value["format"] !== "kpi/1") problems.push(`The format is not ${KPI_FORMAT}.`);
@@ -933,13 +937,13 @@ function kpiProblems(value, now = Date.now()) {
 	if (!Array.isArray(measures) || measures.length === 0) problems.push("The file has no measures.");
 	else {
 		const seen = /* @__PURE__ */ new Set();
-		problems.push(...measures.flatMap((measure, index) => measureProblems(measure, index, seen, now)));
+		problems.push(...measures.flatMap((measure, index) => measureProblems(measure, index, seen, now, rules.requireTargets === true)));
 	}
 	problems.push(...engineProblems(value["engines"]));
 	return problems;
 }
 /** This function gives a copy of a measure with only its known fields. */
-function cleanMeasure({ id, value, unit, at, notCounted, targets }) {
+function cleanMeasure({ id, value, unit, at, notCounted, targets, noTarget }) {
 	return {
 		id,
 		value,
@@ -949,7 +953,8 @@ function cleanMeasure({ id, value, unit, at, notCounted, targets }) {
 		...targets === void 0 ? {} : { targets: targets.map(({ value: planned, by }) => ({
 			value: planned,
 			by
-		})) }
+		})) },
+		...noTarget === void 0 ? {} : { noTarget }
 	};
 }
 /** This function gives a copy of an engine with only its known fields. */
@@ -964,11 +969,11 @@ function cleanEngine({ name, version }) {
 *
 * @throws KpiError when the data is not correct
 */
-function kpiFile(input, now) {
+function kpiFile(input, now, rules) {
 	const problems = kpiProblems({
 		format: KPI_FORMAT,
 		...input
-	}, now);
+	}, now, rules);
 	if (problems.length > 0) throw new KpiError(problems);
 	const { project, at, commit, measures, engines } = input;
 	const file = {
@@ -3385,6 +3390,7 @@ function openWork(data) {
 * A measure that names what it does not count shows that text under the table.
 * A measure with targets shows its next target with its unit: the first target on or after the date of its data.
 * Without such a target, the cell shows the last target with the word "(past)".
+* A measure that gives a reason for no target shows the reason under the table.
 */
 function measures(data) {
 	const { kpi } = data;
@@ -3396,7 +3402,7 @@ function measures(data) {
 		if (!anyTargets) return "";
 		const targets = measure.targets ?? [];
 		const next = targets.find((target) => target.by >= at.slice(0, 10)) ?? targets.at(-1);
-		if (next === void 0) return "<td></td>";
+		if (next === void 0) return measure.noTarget === void 0 ? "<td></td>" : "<td>No target</td>";
 		const day = `${shortDate(next.by)}, ${next.by.slice(0, 4)}`;
 		const unit = measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`;
 		const past = next.by < at.slice(0, 10) ? " (past)" : "";
@@ -3407,9 +3413,10 @@ function measures(data) {
 		return `<tr><th scope="row">${escapeHtml(measure.id)}</th><td>${measure.value}${measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`}</td>${targetCell(measure, at)}${dateCell(at)}</tr>`;
 	}).join("");
 	const limits = kpi.measures.filter((measure) => measure.notCounted !== void 0).map((measure) => `<p><code>${escapeHtml(measure.id)}</code> does not count: ${escapeHtml(measure.notCounted ?? "")}</p>`).join("");
+	const reasons = kpi.measures.filter((measure) => measure.noTarget !== void 0).map((measure) => `<p><code>${escapeHtml(measure.id)}</code> has no target: ${escapeHtml(measure.noTarget ?? "")}</p>`).join("");
 	const engines = kpi.engines ?? [];
 	const commit = link(`https://github.com/${data.source.github}/commit/${kpi.commit}`, `<code>${kpi.commit.slice(0, 7)}</code>`);
-	return `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2><p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeHtml(kpi.at)}" data-sp-data-date>${escapeHtml(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` + (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") + `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? "<th scope=\"col\">Next target</th>" : ""}${ownDates ? "<th scope=\"col\">Data date</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` + limits + "</section>";
+	return `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2><p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeHtml(kpi.at)}" data-sp-data-date>${escapeHtml(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` + (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") + `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? "<th scope=\"col\">Next target</th>" : ""}${ownDates ? "<th scope=\"col\">Data date</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` + limits + reasons + "</section>";
 }
 /**
 * This function renders the reading of the changelogs. It shows the count of the version sections that break
@@ -3782,6 +3789,77 @@ async function runCli(argv, io) {
 	}
 }
 
+/** The signals that end this process and that a program can handle. No program can handle `SIGKILL`. */
+const END_SIGNALS = [
+	"SIGINT",
+	"SIGTERM",
+	"SIGHUP"
+];
+/** The ends that wait for the end of this process. */
+const ends = /* @__PURE__ */ new Set();
+const runEnds = () => {
+	for (const end of [...ends]) end();
+};
+const onSignal = (signal) => {
+	runEnds();
+	unwatch();
+	if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+};
+const watch$1 = () => {
+	process.on("exit", runEnds);
+	for (const signal of END_SIGNALS) process.on(signal, onSignal);
+};
+const unwatch = () => {
+	process.off("exit", runEnds);
+	for (const signal of END_SIGNALS) process.off(signal, onSignal);
+};
+/**
+* This function calls `end` one time when this process ends: by an uncaught error, by `process.exit`, or by a signal of
+* `END_SIGNALS`. The end is synchronous, because Node.js waits for no promise at the end of a process.
+*
+* @returns a function that takes `end` away, for a program that stopped before
+*/
+function atProcessEnd(end) {
+	const entry = () => {
+		take();
+		end();
+	};
+	const take = () => {
+		if (ends.delete(entry) && ends.size === 0) unwatch();
+	};
+	if (ends.size === 0) watch$1();
+	ends.add(entry);
+	return take;
+}
+/** This function tells if a started program still operates. A program that did not start has no process id. */
+const lives = (child) => child.pid !== void 0 && child.exitCode === null && child.signalCode === null;
+/** This function waits for the exit of a program, at most `ms`. It leaves no timer, so it does not delay the end of this process. */
+async function exitIn(child, ms) {
+	if (!lives(child)) return;
+	await new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			child.off("exit", done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		child.once("exit", done);
+	});
+}
+/** The time that a program gets to stop after `SIGTERM`, in milliseconds. */
+const STOP_WAIT_MS = 5e3;
+/**
+* This function stops a started program. It sends `SIGTERM`, and after `waitMs` it sends `SIGKILL`, which no program can refuse.
+*/
+async function stopChild(child, waitMs = STOP_WAIT_MS) {
+	if (!lives(child)) return;
+	child.kill();
+	await exitIn(child, waitMs);
+	if (!lives(child)) return;
+	child.kill("SIGKILL");
+	await exitIn(child, 2e3);
+}
+
 /**
 * A small client of the Chrome DevTools protocol for the `check` command. It starts a Chromium
 * browser (Chrome, Edge or the Chromium of Playwright) in headless mode and drives one page. It
@@ -3864,6 +3942,9 @@ var NoPortError = class extends Error {};
 *
 * Each call of the page gets no more than `callMs` for its reply (see `CALL_LIMIT_MS`).
 *
+* The browser also stops when this process ends with no call of `close`: by an uncaught error, by `process.exit` or by a signal.
+* Only a `SIGKILL` of this process can leave the browser.
+*
 * @throws Error when the browser does not start in `timeoutMs`, also after the second start
 */
 async function launch(executable, timeoutMs = launchWaitMs(), callMs = CALL_LIMIT_MS) {
@@ -3905,11 +3986,20 @@ async function launchOnce(executable, timeoutMs, callMs) {
 	child.once("exit", (code, signal) => exited = `the browser stopped (code ${code}, signal ${signal})`);
 	child.once("error", (error) => exited = `the browser did not start: ${error.message}`);
 	const closed = new Promise((resolve) => child.once("close", resolve));
+	const forget = atProcessEnd(() => {
+		child.kill("SIGKILL");
+		try {
+			rmSync(profile, {
+				recursive: true,
+				force: true,
+				maxRetries: 5,
+				retryDelay: 100
+			});
+		} catch {}
+	});
 	const stop = async () => {
-		if (child.exitCode === null && child.signalCode === null) {
-			child.kill();
-			await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5e3)]);
-		}
+		await stopChild(child);
+		forget();
 		child.stderr?.destroy();
 		try {
 			rmSync(profile, {
@@ -4608,8 +4698,8 @@ async function serve(root, base, headers = {}, options = {}) {
 
 /**
 * The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
-* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`) and the
-* text probe (`textLayout`) use it.
+* folder, with a closed set of values. The bare error texts (`bareErrors`), the wide-font pass (`wideFont`), the
+* text probe (`textLayout`) and the probe of the main element (`mainText`) use it.
 */
 /**
 * This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
@@ -4883,6 +4973,37 @@ function wideFontProblem(problem) {
 */
 function readWideFontMode(cwd) {
 	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+}
+
+/**
+* The probe of the main element of the site check. A page with a header and an empty `<main>` shows text, so the check of the text of
+* the page passes. This probe finds such a page, for example when the script of its content did not start.
+*
+* The mode `report`, the default, gives the problem in `mainText` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.mainText` of its package.json, or with `--main-text fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const MAIN_TEXT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/**
+* This expression counts the main elements of the page and the characters of their text. An element that the page hides does
+* not count, because the browser gives the text of a hidden element too.
+*/
+const MAIN_TEXT = `(() => {
+  const shown = [...document.querySelectorAll('main, [role="main"]')].filter((e) => e.checkVisibility());
+  return { shown: shown.length, text: shown.reduce((sum, e) => sum + e.innerText.trim().length, 0) };
+})()`;
+/** This function gives the problem of the main element of a page: no such element, or one with no text. */
+function mainTextProblems({ shown, text }) {
+	if (shown === 0) return ["the page shows no main element"];
+	return text === 0 ? ["the main element shows no text"] : [];
+}
+/** This function reads the field `sitePages.mainText` of the package.json in `cwd`. */
+function readMainTextMode(cwd) {
+	return readModeField(cwd, "mainText", MAIN_TEXT_MODES, "report");
 }
 
 /**
@@ -5767,6 +5888,7 @@ function screenLine(result) {
 * fail it too. The command
 * writes a screenshot of each view. A size budget of the built files (`budget.ts`) fails the check when a file is too large.
 *
+* The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
 */
 /** A view narrower than this width in CSS pixels is a phone. */
@@ -6026,6 +6148,7 @@ function viewLine(view) {
 		...reportedOnly(view).map(bareErrorProblem),
 		...wideReportedOnly(view).map(wideFontProblem),
 		...textReportedOnly(view),
+		...mainReportedOnly(view),
 		...labelsReportedOnly(view)
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
@@ -6041,6 +6164,10 @@ function wideReportedOnly(view) {
 /** The problems of the text probe of a view that are not problems of the view: the mode is report. */
 function textReportedOnly(view) {
 	return (view.textLayout ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problem of the main element of a view that is not a problem of the view: the mode is report. */
+function mainReportedOnly(view) {
+	return (view.mainText ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view) {
@@ -6204,6 +6331,14 @@ async function checkView(page, events, input) {
 				if (textMode === "fail") view.problems.push(...found);
 			}
 		}
+		const mainMode = options.mainText ?? "report";
+		if (mainMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			const found = mainTextProblems(await page.evaluate(MAIN_TEXT));
+			if (found.length > 0) {
+				view.mainText = found;
+				if (mainMode === "fail") view.problems.push(...found);
+			}
+		}
 		const labelMode = options.labels ?? "report";
 		if (labelMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
 			let found;
@@ -6309,6 +6444,8 @@ function summary(result) {
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	const mains = result.views.filter((view) => mainReportedOnly(view).length > 0);
+	if (mains.length > 0) lines.push(`${mains.length} of ${result.views.length} views show no main element, or one with no text. The check does not fail, because package.json has no field sitePages.mainText with the value fail.`, "", ...new Set(mains.flatMap((view) => mainReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
@@ -6390,6 +6527,9 @@ Options:
                        placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field
                        sitePages.textLayout of the package.json in the working folder, else report.
+  --main-text <mode>   fail: a page with no main element, or with a main element that shows no text, fails the view.
+                       report: the check reports it only. off: no such probe. Default: the field
+                       sitePages.mainText of the package.json in the working folder, else report.
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
                        view. report: the check reports it only. off: no such probe. Default: the
                        field sitePages.labels of the package.json in the working folder, else
@@ -6458,6 +6598,7 @@ async function runCheckCli(argv, io) {
 				"bare-errors": { type: "string" },
 				"wide-font": { type: "string" },
 				"text-layout": { type: "string" },
+				"main-text": { type: "string" },
 				labels: { type: "string" },
 				"not-found": { type: "string" },
 				"screen-budget": {
@@ -6578,6 +6719,9 @@ async function runCheckCli(argv, io) {
 	const textLayout = text("text-layout") ?? readTextLayoutMode(io.cwd);
 	if (textLayout instanceof Error) return usage(textLayout.message);
 	if (!TEXT_LAYOUT_MODES.includes(textLayout)) return usage(`--text-layout must be fail, report or off, not "${textLayout}"`);
+	const mainText = text("main-text") ?? readMainTextMode(io.cwd);
+	if (mainText instanceof Error) return usage(mainText.message);
+	if (!MAIN_TEXT_MODES.includes(mainText)) return usage(`--main-text must be fail, report or off, not "${mainText}"`);
 	const labels = text("labels") ?? readLabelMode(io.cwd);
 	if (labels instanceof Error) return usage(labels.message);
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -6628,6 +6772,7 @@ async function runCheckCli(argv, io) {
 		bareErrors,
 		wideFont,
 		textLayout,
+		mainText,
 		labels,
 		labelsAccept,
 		notFound,

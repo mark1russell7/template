@@ -90,7 +90,7 @@ jobs:
         run: |
           cp .shared-actions/.github/actions/clock-forward/clock.ts "$RUNNER_TEMP/clock-forward.ts"
           rm -rf .shared-actions
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -98,7 +98,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Setup command

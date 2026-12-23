@@ -16,10 +16,10 @@ on:
 
 permissions: {}
 
-# A newer run of the same ref cancels the older run.
+# A run of the default branch ends with a result (main-runs-finish). A newer push cancels only the run of a pull request.
 concurrency:
   group: clock-forward-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:

@@ -128,12 +128,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
       - if: inputs.artifacts != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -351,6 +351,13 @@ jobs:
             url=$(gh issue create -R "$REPO" --label study-refresh --title "$title is on $HEAD" --body-file "$RUNNER_TEMP/issue.md")
             echo "The run opened the issue $url: $compare" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: The job ci does not run
+        if: ${{ inputs.ci-workflow == '' }}
+        shell: bash
+        env:
+          JOB: ci
+        run: |
+          printf '### Skipped jobs\n\n- `%s`: the input ci-workflow is empty, so this run starts no CI on the branch.\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
 
   ci:
     name: Start CI on the branch

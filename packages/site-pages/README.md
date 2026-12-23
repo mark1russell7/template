@@ -73,6 +73,7 @@ A view fails for each of these problems:
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
+- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text.
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
@@ -783,6 +784,30 @@ show();
 
 The style reads the tokens of a site when they exist, for example `--surface`, `--ink`, `--muted` and `--rule` of `shell.css`. Without them, it uses its own colors, in light and in dark. The demo has the background `--surface`, and the class `sp-cards` puts its cards side by side where they fit. The tokens `--sp-pass`, `--sp-pass-bg`, `--sp-fail`, `--sp-fail-bg` and `--sp-hit` set the colors of a verdict and of a mark.
 
+## The chart of a paired bench
+
+A page that claims a speed shows its measurement. The entry `@mark1russell7/site-pages/bench-chart` draws a paired bench: the times of a baseline and of a candidate in the same rounds. The function `pairedChart` of `@mark1russell7/rigor-bench` gives its input, the document `paired-chart/1`.
+
+| Function | Operation |
+| --- | --- |
+| `benchChartHtml(chart, options)` | Gives the HTML of the chart. The options are the `title` and the names `a` and `b` of the two arms. |
+| `ratioText(ratio)` | Gives the text of a ratio, for example `1.032×`. |
+| `axisRatios(domain)` | Gives the ratios of the axis marks. |
+
+```ts
+import "@mark1russell7/site-pages/bench-chart.css";
+import { benchChartHtml, type BenchChart } from "@mark1russell7/site-pages/bench-chart";
+import record from "./bench/parse.json";
+
+document.querySelector("#speed")!.innerHTML = benchChartHtml(record as BenchChart, { title: "Parse time", a: "1.4", b: "1.5" });
+```
+
+Each row is one case with its interval on a log axis. The shaded zone is the zone where the verdict is `same`. The rows of the A/A pair show the noise of the machine.
+
+The document holds each interval and the verdict, so the chart always agrees with the gate of the bench. The numbers are also in the table, thus the chart needs no color and no pointer. It has no script and no inline style. The function gives a string, so a build step can also write the chart into a static page.
+
+The function throws for a document with a different schema, and for a ratio that is not a finite number above 0.
+
 ## The measures of a site
 
 The file `kpi.json` at the root of a site holds the measures of the project, in the format `kpi/1`. A reader outside the site takes the numbers from this file.
@@ -804,7 +829,7 @@ interface KpiFile {
   project: string;
   at: string; // the ISO time of the data in UTC, never the time of the build
   commit: string; // the full commit of the build
-  measures: Array<{ id: string; value: number; unit?: string; at?: string; notCounted?: string; targets?: Array<{ value: number; by: string }> }>;
+  measures: Array<{ id: string; value: number; unit?: string; at?: string; notCounted?: string; targets?: Array<{ value: number; by: string }>; noTarget?: string }>;
   engines?: Array<{ name: string; version: string }>; // the Status page shows them
 }
 ```
@@ -812,6 +837,8 @@ interface KpiFile {
 - Give `at` from the record of the data. The writer has no default for this field, because a build time hides old data.
 - Give `at` on a measure when its data is from another time than the file. The Status page then shows a date for each measure.
 - Give `targets` on a measure with a plan. Each target has a value of 0 or more and a date `by` as `YYYY-MM-DD`. The dates go up from the first target to the last. The Status page shows the first target on or after the date of the data, with the unit of the measure. Without such a target, it shows the last target with the word "(past)".
+- Give `noTarget` on a measure that has no plan, with the reason in plain words. The Status page shows the reason. A measure does not have `targets` and `noTarget` together.
+- Set `requireTargets: true` in the input of `siteKpi` when each measure of the project has a plan or a reason. Then a measure with no `targets` and no `noTarget` stops the build. The default is `false`. For `writeKpi`, `kpiFile` and `kpiProblems`, it is a field of the last parameter.
 - Give `notCounted` on a count of faults, for example a count of old text. The text names what the count does not read, so a 0 does not seem to tell more than it measured. The Status page shows the text.
 - Without `commit`, the plugin takes `GITHUB_SHA`, else the head of the repository.
 - A fault in the data stops the build, and the old site stays. A fault is a wrong form, a value that is not finite, a repeated id, a time after the check or a wrong target. The time rules apply to the file and to each measure.
@@ -823,7 +850,7 @@ Two functions read a measure from GitHub at the build. Each result has the `at` 
 | Function | Measure |
 | --- | --- |
 | `githubGreenRun({ owner, repo, token, workflow })` | The scheduled runs of a workflow that passed in a row, from the newest run |
-| `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. The last entry that matches a file decides. |
+| `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. An entry is a file, a folder or a glob (the syntax of `matchesGlob` of `@mark1russell7/files/glob`, for example `"!packages/*/src/**/*.test.ts"`). The last entry that matches a file decides. |
 | `githubRunProgress({ owner, repo, token, runId })` | The state of one run and the time of the newest end of its jobs. The rule `hold` of the freshness gate reads it. |
 
 ## The shell of a site
@@ -982,6 +1009,26 @@ The command `site-pages check --out <dir> --offline` is the gate of the offline 
 - Each problem of a usual view, for example a request that fails.
 
 The option `--offline` needs `--out`, because the check stops the server of the folder to cut the network.
+
+## The served data of a site
+
+Some sites keep measured data on a data branch. The Pages build puts those files on the committed files. A test reads only the committed copy, so a page can get a file that its reader does not accept. The entry `@mark1russell7/site-pages/served-data` finds that in the build, before the deploy.
+
+```ts
+import { overlayFolder, readDataFolder, readServedSet, servedSetLines, throwingReader } from "@mark1russell7/site-pages/served-data";
+
+// parseTimes is the parser that the page uses.
+const overlay = overlayFolder("data-branch/data", "public/data");
+const served = readServedSet(readDataFolder("public/data"), { "times.json": throwingReader(parseTimes) });
+process.stdout.write([...overlay.lines, ...overlay.faults, ...servedSetLines(served), ""].join("\n"));
+if (overlay.faults.length + served.faults.length > 0) process.exitCode = 1;
+```
+
+- `overlayFolder` copies a file of the data branch only when its record is later than the committed record. A tie keeps the committed file. The time comes from the list `origin` of the file: `[{ "date": "2026-11-05", "run": 123 }]`. For another form, give a function `timeOf`. When a file has no time that reads, the function copies nothing and gives a fault.
+- `readServedSet` reads each file through its reader. A file that is missing and a file with no reader are faults too. Use the same parser as the page, because a second parser can accept a file that the page does not.
+- `jsonReader` makes a reader from a decoder or a schema check of `@mark1russell7/optional`. `throwingReader` makes a reader from a parser that throws. When the error has a list `faults` of fields and reasons, each one is a fault.
+- `servedSetLines` gives one line for the faults of one form, with their count. After a fault, the last line tells the order of the steps for a new field.
+- `servedSetTelemetry` writes one error record for each fault, and the metric `site.served_data.files` with the result `read` or `fault`. Give it the logger and the meter of `@mark1russell7/otel-ts`.
 
 ## The static files of a docs site
 
