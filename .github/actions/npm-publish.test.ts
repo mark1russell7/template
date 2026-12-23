@@ -142,6 +142,32 @@ describe("dist-tag.ts", () => {
 // The step "Publish" of action.yml, started by bash as GitHub starts it, with a fake curl that serves packument files
 // and a fake npm that writes its arguments to a log (and can refuse a tarball with a conflict). It needs bash, so it
 // does not start on Windows.
+/**
+ * A registry that shows a version late, on a false clock: `sleep` moves the clock, a publish uses 5 seconds, and no
+ * test waits. npm serves the packument of `next` for a package from `late` seconds after its publish, or from the
+ * second of `from` when another person or run publishes it.
+ */
+interface LateRegistry {
+  readonly late: number;
+  readonly next: Readonly<Record<string, unknown>>;
+  readonly from?: Readonly<Record<string, number>>;
+  readonly timeLimitMinutes?: string;
+}
+
+/** What the step did: its end, its log, each start of npm and curl, and the times on the false clock. */
+interface PublishRun {
+  readonly status: number | null;
+  readonly log: string;
+  readonly npm: string[];
+  readonly output: string;
+  readonly summary: string;
+  readonly looks: number;
+  /** The second at which the publish of each package started. */
+  readonly startedAt: Readonly<Record<string, number>>;
+  /** The seconds from the start to the end of the step. */
+  readonly seconds: number;
+}
+
 describe("the step Publish", { skip: process.platform === "win32" ? "the step needs bash" : false }, () => {
   /** This function starts the step on a registry of packuments and a list of tarballs, and gives what it did. */
   const publish = (
@@ -150,7 +176,8 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     fakeNpm: readonly string[] = [],
     needs?: readonly string[],
     newPackages: "error" | "warning" = "error",
-  ): { status: number | null; log: string; npm: string[]; output: string; summary: string; looks: number } => {
+    lateRegistry?: LateRegistry,
+  ): PublishRun => {
     const folder = mkdtempSync(join(tmpdir(), "npm-publish-step-"));
     try {
       const bin = join(folder, "bin");
@@ -169,11 +196,36 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
           'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'name="${url#https://registry.npmjs.org/}"; name="${name%%[?]*}"; name="${name//%2f/__}"',
           'echo "$name" >> "$CURL_LOG"',
+          'if [ -f "$FAKE_REGISTRY/$name.from" ] && [ "$(cat "$CLOCK")" -ge "$(cat "$FAKE_REGISTRY/$name.from")" ]; then cp "$FAKE_REGISTRY/$name.next.json" "$out"; printf 200; exit; fi',
           'if grep -qsx null "$FAKE_REGISTRY/$name.json"; then printf 404; elif [ -f "$FAKE_REGISTRY/$name.json" ]; then cp "$FAKE_REGISTRY/$name.json" "$out"; printf 200; else printf 500; fi',
           "",
         ].join("\n"),
       );
       writeFileSync(join(bin, "npm"), ["#!/usr/bin/env bash", 'echo "$*" >> "$NPM_LOG"', ...fakeNpm, ""].join("\n"));
+      const clock = join(folder, "clock");
+      const started = join(folder, "started");
+      writeFileSync(clock, "0\n");
+      writeFileSync(started, "");
+      if (lateRegistry !== undefined) {
+        for (const [name, packument] of Object.entries(lateRegistry.next)) writeFileSync(join(store, `${name}.next.json`), JSON.stringify(packument));
+        for (const [name, second] of Object.entries(lateRegistry.from ?? {})) writeFileSync(join(store, `${name}.from`), `${second}\n`);
+        writeFileSync(join(bin, "date"), ["#!/usr/bin/env bash", 'if [ "$1" = +%s ]; then cat "$CLOCK"; else echo "$(cat "$CLOCK")000000000"; fi', ""].join("\n"));
+        writeFileSync(join(bin, "sleep"), ["#!/usr/bin/env bash", 'echo $(($(cat "$CLOCK") + $1)) > "$CLOCK"', ""].join("\n"));
+        writeFileSync(
+          join(bin, "npm"),
+          [
+            "#!/usr/bin/env bash",
+            'echo "$*" >> "$NPM_LOG"',
+            'name="${2##*/}"; name="${name%.tgz}"; second=$(cat "$CLOCK")',
+            'echo "$name $second" >> "$STARTED"',
+            'echo $((second + 5)) > "$CLOCK"',
+            `echo $((second + 5 + ${lateRegistry.late})) > "$FAKE_REGISTRY/$name.from"`,
+            ...fakeNpm,
+            "",
+          ].join("\n"),
+        );
+        for (const tool of ["date", "sleep"]) chmodSync(join(bin, tool), 0o755);
+      }
       for (const tool of ["curl", "npm"]) chmodSync(join(bin, tool), 0o755);
       const step = join(folder, "step.sh");
       writeFileSync(step, runBlock(action, "    - name: Publish\n"));
@@ -190,7 +242,10 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
           FAKE_REGISTRY: store,
           NPM_LOG: files.npm,
           CURL_LOG: files.curl,
-          NPM_PUBLISH_POLL_SECONDS: "0",
+          NPM_PUBLISH_POLL_SECONDS: lateRegistry === undefined ? "0" : "30",
+          TIME_LIMIT_MINUTES: lateRegistry?.timeLimitMinutes ?? "17",
+          CLOCK: clock,
+          STARTED: started,
           GITHUB_OUTPUT: files.output,
           GITHUB_STEP_SUMMARY: files.summary,
         },
@@ -202,6 +257,13 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
         output: readFileSync(files.output, "utf8"),
         summary: readFileSync(files.summary, "utf8"),
         looks: readFileSync(files.curl, "utf8").split("\n").filter((line) => line !== "").length,
+        startedAt: Object.fromEntries(
+          readFileSync(started, "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+            .map((line): [string, number] => [line.split(" ")[0] ?? "", Number(line.split(" ")[1])]),
+        ),
+        seconds: Number(readFileSync(clock, "utf8")),
       };
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -348,5 +410,97 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     assert.equal(result.status, 0, result.log);
     assert.equal(result.output, "published=b@0.2.0 c@0.2.0 d@0.2.0\n");
     assert.equal(result.summary, "");
+  });
+
+  const old = { "dist-tags": { latest: "0.1.0" }, versions: { "0.1.0": {} } };
+  const current = { "dist-tags": { latest: "0.2.0" }, versions: { "0.1.0": {}, "0.2.0": {} } };
+  /** The registry before a release of these packages, and the line of each package in packages.txt. */
+  const release = (names: readonly string[]): { registry: Record<string, unknown>; next: Record<string, unknown>; lines: string[] } => ({
+    registry: Object.fromEntries(names.map((name) => [name, old])),
+    next: Object.fromEntries(names.map((name) => [name, current])),
+    lines: names.map((name) => `${name} 0.2.0 ${name}.tgz`),
+  });
+
+  it("looks for all new packages in the same 150 seconds, with and without needs.txt (client run 51287963479)", () => {
+    const { registry, next, lines } = release(["a", "new1", "b", "new2", "c", "new3", "d", "new4"]);
+    const some = { ...registry, new1: null, new2: null, new3: null, new4: null };
+    for (const list of [["d a"], undefined]) {
+      const result = publish(some, lines, [], list, "warning", { late: 0, next });
+      assert.equal(result.status, 0, result.log);
+      assert.equal(result.output, "published=a@0.2.0 b@0.2.0 c@0.2.0 d@0.2.0\n");
+      assert.match(result.log, /::warning::These packages are not on npm.*: new1 new2 new3 new4\. /u);
+      // Five waits of 30 seconds and four publishes of 5 seconds. One package after the other, it is 620 seconds.
+      assert.ok(result.seconds <= 170, `${result.seconds} seconds\n${result.log}`);
+    }
+  });
+
+  it("waits one time for the dependencies of one level, and publishes a package that needs nothing before the wait", () => {
+    const { registry, next, lines } = release(["a", "a-user", "b", "b-user", "both", "free"]);
+    const needs = { "a-user": ["a"], "b-user": ["b"], both: ["a-user", "b-user"] };
+    const result = publish(registry, lines, [], Object.entries(needs).map(([name, list]) => `${name} ${list.join(" ")}`), "error", { late: 100, next });
+    assert.equal(result.status, 0, result.log);
+    assert.equal(result.output, "published=a@0.2.0 a-user@0.2.0 b@0.2.0 b-user@0.2.0 both@0.2.0 free@0.2.0\n");
+    const at = result.startedAt;
+    for (const [name, list] of Object.entries(needs)) {
+      for (const dependency of list) {
+        assert.ok((at[name] ?? 0) >= (at[dependency] ?? Infinity) + 105, `npm serves ${dependency} before the publish of ${name}: ${JSON.stringify(at)}`);
+      }
+    }
+    assert.ok((at["free"] ?? Infinity) < (at["a-user"] ?? 0), JSON.stringify(at));
+    // Two levels of waits, each about 120 seconds. One package after the other, there are three waits or more.
+    assert.ok(result.seconds < 300, `${result.seconds} seconds ${JSON.stringify(at)}`);
+  });
+
+  it("keeps the sequence when npm shows a new package after some looks, with and without needs.txt", () => {
+    const { registry, next, lines } = release(["a", "b"]);
+    const bootstrap = { "dist-tags": { bootstrap: "0.0.0-bootstrap.0" }, versions: { "0.0.0-bootstrap.0": {} } };
+    for (const list of [["b a"], undefined]) {
+      const result = publish({ ...registry, a: null }, lines, [], list, "error", { late: 0, next: { ...next, a: bootstrap }, from: { a: 50 } });
+      assert.deepEqual(Object.keys(result.startedAt), ["a", "b"], result.log);
+      assert.equal(result.status, 0, result.log);
+      assert.ok((result.startedAt["a"] ?? 0) >= 50, JSON.stringify(result.startedAt));
+    }
+  });
+
+  it("reads the packument again after a wait, so latest does not go back to a version below the new latest", () => {
+    const { registry, next, lines } = release(["a", "b"]);
+    const higher = { "dist-tags": { latest: "0.3.0" }, versions: { "0.1.0": {}, "0.3.0": {} } };
+    const result = publish(registry, lines, [], ["b a"], "error", { late: 100, next: { ...next, b: higher }, from: { b: 40 } });
+    assert.equal(result.status, 0, result.log);
+    assert.ok(result.npm[1]?.startsWith(args("b.tgz", "latest-0.2")), result.npm.join("\n"));
+  });
+
+  it("stops before the time limit with the packages that are left, and a second start publishes only those", () => {
+    const { registry, next, lines } = release(["a", "b", "c", "free"]);
+    const needs = ["b a", "c b"];
+    const first = publish(registry, lines, [], needs, "error", { late: 100, next, timeLimitMinutes: "3" });
+    assert.equal(first.status, 1, first.log);
+    assert.ok(first.seconds < 180, `${first.seconds} seconds`);
+    assert.equal(first.output, "published=a@0.2.0 b@0.2.0 free@0.2.0\n");
+    assert.match(first.log, /::error::The time limit of 3 minutes is over or too near/u);
+    assert.match(first.log, /::error::The step stopped before the end\. Packages that are left: 1 \(c@0\.2\.0\)\./u);
+    assert.equal(first.summary, "### Packages that are left\n\n- c@0.2.0\n");
+    const second = publish({ ...registry, a: current, b: current, free: current }, lines, [], needs, "error", { late: 100, next, timeLimitMinutes: "3" });
+    assert.equal(second.status, 0, second.log);
+    assert.equal(second.output, "published=c@0.2.0\n");
+    assert.equal(second.summary, "");
+  });
+
+  it("does not start a long wait for a new try of npm when the time limit comes before its end", () => {
+    const { registry, next, lines } = release(["a", "b"]);
+    const result = publish(registry, lines, ["echo 'npm error code E429' >&2", "exit 1"], [], "error", { late: 0, next, timeLimitMinutes: "1" });
+    assert.equal(result.status, 1, result.log);
+    assert.equal(result.npm.length, 1, result.log);
+    assert.match(result.summary, /^- a@0\.2\.0\n- b@0\.2\.0$/mu);
+  });
+
+  it("refuses a time limit that is not a whole number above 0, and publishes nothing", () => {
+    const { registry, next, lines } = release(["a"]);
+    for (const timeLimitMinutes of ["", "0", "1.5", "ten"]) {
+      const result = publish(registry, lines, [], [], "error", { late: 0, next, timeLimitMinutes });
+      assert.equal(result.status, 1, result.log);
+      assert.equal(result.npm.length, 0);
+      assert.match(result.log, /::error::The input time-limit-minutes is/u);
+    }
   });
 });
