@@ -183,7 +183,7 @@ describe("the plan of actions-test.yml", () => {
     const actions = new Set([...tree.files].flatMap((file) => /^\.github\/actions\/([\w-]+)\/action\.yml$/u.exec(file)?.[1] ?? []));
     for (const files of inputs.values()) for (const file of files) actions.delete(/^\.github\/actions\/([\w-]+)\//u.exec(file)?.[1] ?? "");
     // The tests of these actions are the files .github/actions/*.test.ts and the other workflows of the template
-    assert.deepEqual([...actions].sort(), ["flip-tests", "gate-record", "give-way", "pass-stamp", "repeat-tests", "security-scan", "setup-electron", "stamp-gate", "upload-retry"]);
+    assert.deepEqual([...actions].sort(), ["flip-tests", "gate-record", "give-way", "nightly-tick", "pass-stamp", "repeat-tests", "security-scan", "setup-electron", "stamp-gate", "upload-retry"]);
   });
 });
 
