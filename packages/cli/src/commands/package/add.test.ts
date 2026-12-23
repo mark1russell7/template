@@ -298,6 +298,16 @@ function entryPeers(readme: string, entry: string): string[] {
   return [...(row.split("|")[2] ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? "");
 }
 
+describe("the description of the preset site", () => {
+  it("escapes the characters of HTML in the text and in the attribute", async () => {
+    const written = await writePackage(repo(), "site", "site", cli, { description: `"A" & <b> isn't $& {{name}}` });
+    const html = readFileSync(join(written.dir, "index.html"), "utf8");
+    const escaped = "&quot;A&quot; &amp; &lt;b&gt; isn&#39;t $&amp; {{name}}";
+    expect(html).toContain(`<meta name="description" content="${escaped}">`);
+    expect(html).toContain(`<p class="lead">${escaped}</p>`);
+  });
+});
+
 describe("the telemetry of the preset service", () => {
   const otel = manifestOf(installed("@mark1russell7/otel-ts"));
   const service = manifestOf(installed("@mark1russell7/service"));
@@ -463,16 +473,20 @@ describe("the preset docs", () => {
   });
 });
 
-/** These presets have no job in the matrix yet, each with its reason. Remove an entry when the matrix gets the preset. */
+/** The job presets does not test these presets yet, each with its reason. Remove an entry when the list PRESETS gets the preset. */
 const NO_JOB_YET: Readonly<Record<string, string>> = {
   docs: "The preset installs the entry /mdx of @mark1russell7/site-pages from npm. The release of that entry comes first.",
 };
 
 describe("the presets in CI", () => {
-  it("each preset is in the matrix of the job presets of ci.yml, or has a reason", () => {
+  it("each preset is in the list of the job presets of ci.yml, or has a reason, and the preset with an app to start is the last", () => {
     const workflow = readFileSync(resolve(here, "..", "..", "..", "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-    const matrix = /^\s*preset:\s*\[([^\]]*)\]/m.exec(workflow)?.[1];
-    expect(matrix?.split(",").map((name) => name.trim())).toEqual(Object.keys(PRESETS).filter((name) => !(name in NO_JOB_YET)));
+    const list = /^\s*PRESETS:\s*(.+)$/m.exec(workflow)?.[1]?.split(" ");
+    expect(list).toEqual(Object.keys(PRESETS).filter((name) => !(name in NO_JOB_YET)));
+    // The steps after the loop start the smoke of the last package only
+    const smoke = Object.entries(PRESETS).filter(([, preset]) => preset.scripts?.["smoke"] !== undefined).map(([name]) => name);
+    expect(smoke).toEqual([list?.at(-1)]);
+    expect(workflow).toContain(`--filter @template/demo-${smoke[0] ?? ""} smoke`);
   });
 });
 

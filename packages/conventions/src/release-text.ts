@@ -4,6 +4,7 @@
  * The release workflow keeps the same rule in `scripts/release/tags.ts`. A pinned workflow starts that script, so it
  * does not import this package. A test of this package compares the two.
  */
+import { escapeRegExp } from "@mark1russell7/text";
 
 /** GitHub refuses a release text of more than 125000 characters. */
 export const MAX_NOTES: number = 100_000;
@@ -13,8 +14,6 @@ export function tagName(name: string, version: string, packageCount: number): st
   return packageCount === 1 ? `v${version}` : `${name}@${version}`;
 }
 
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * This function gives the text of the section of a version in a changelog, or undefined.
  *
@@ -23,7 +22,7 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
  * of the same level or a higher level. A heading in fenced code does not count. An empty section gives undefined.
  */
 export function changelogSection(markdown: string, version: string, name: string): string | undefined {
-  const heading = new RegExp(`^(#{1,6})\\s+\\[?(?:v|${escape(name)}@)?${escape(version)}\\]?(?=$|[\\s(])`);
+  const heading = new RegExp(`^(#{1,6})\\s+\\[?(?:v|${escapeRegExp(name)}@)?${escapeRegExp(version)}\\]?(?=$|[\\s(])`);
   const lines = markdown.split(/\r?\n/);
   let level = 0;
   let fence: string | null = null;

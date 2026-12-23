@@ -153,6 +153,8 @@ export interface KpiMeasure {
   notCounted?: string;
   /** The values that the project plans for this measure, each with its date. The list is in the order of the dates. */
   targets?: KpiTarget[];
+  /** The reason that this measure has no target, in plain words. A measure has targets or this reason, and not the two together. */
+  noTarget?: string;
 }
 
 /** One planned value of a measure, with the date for it. */

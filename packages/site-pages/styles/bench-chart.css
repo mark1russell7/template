@@ -1,0 +1,182 @@
+/*
+ * @mark1russell7/site-pages/bench-chart.css: the style of the chart of a paired bench (the entry ./bench-chart).
+ *
+ * Use: import this file before the style sheet of the site, so the rules of the site come last.
+ *   import "@mark1russell7/site-pages/bench-chart.css";
+ *
+ * The chart reads the tokens --muted, --rule and --accent or --focus of a site when they exist. Without them, each
+ * color comes from the text color of the page, so the chart needs no dark rule of its own.
+ */
+.paired-chart {
+  --pc-muted: var(--muted, color-mix(in srgb, currentColor 75%, transparent));
+  --pc-rule: var(--rule, color-mix(in srgb, currentColor 25%, transparent));
+  --pc-accent: var(--accent, var(--focus, currentColor));
+  container-type: inline-size;
+  margin: 1.5rem 0;
+  min-width: 0;
+}
+
+.paired-chart figcaption {
+  margin-bottom: 0.75rem;
+}
+
+.pc-title {
+  font-weight: 650;
+}
+
+.pc-outcome {
+  display: inline-block;
+  margin: 0 0.35rem;
+  padding: 0 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pc-reason,
+.pc-key,
+.paired-chart small {
+  color: var(--pc-muted);
+}
+
+.paired-chart table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.paired-chart :is(th, td) {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.paired-chart thead th {
+  width: 28%;
+  color: var(--pc-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  vertical-align: bottom;
+}
+
+.paired-chart tbody tr {
+  border-top: 1px solid var(--pc-rule);
+}
+
+.paired-chart tbody th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.paired-chart small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.paired-chart thead th.pc-plot {
+  width: auto;
+}
+
+.paired-chart thead th.pc-number {
+  width: 8.5rem;
+}
+
+.paired-chart .pc-number {
+  padding-left: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.paired-chart tbody th.pc-group {
+  padding-top: 0.9rem;
+  color: var(--pc-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pc-plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.pc-plot text {
+  fill: var(--pc-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-same {
+  fill: currentColor;
+  fill-opacity: 0.09;
+}
+
+.pc-one {
+  stroke: var(--pc-muted);
+}
+
+.pc-limit {
+  stroke: currentColor;
+  stroke-dasharray: 4 3;
+}
+
+.pc-interval {
+  stroke: var(--pc-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.pc-point,
+.pc-round,
+.pc-square {
+  fill: var(--pc-accent);
+}
+
+/* The clear stroke makes the target of the pointer larger than the dot. */
+.pc-round {
+  fill-opacity: 0.55;
+  stroke: transparent;
+  stroke-width: 8;
+  pointer-events: all;
+}
+
+/* The A/A pair is the measure of the noise, not the result, so it has no accent. */
+.pc-aa {
+  --pc-accent: var(--pc-muted);
+}
+
+.pc-all th {
+  font-weight: 650;
+}
+
+.pc-key {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+.pc-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The width of the chart decides, not the width of the screen: a chart can be in a narrow column. */
+@container (max-width: 32rem) {
+  .paired-chart thead th.pc-number {
+    width: 7.25rem;
+  }
+
+  .paired-chart small {
+    font-size: 0.75rem;
+  }
+
+  .pc-near {
+    display: none;
+  }
+}

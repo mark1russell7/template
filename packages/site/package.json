@@ -23,6 +23,7 @@
     "@mark1russell7/rigor-statistics": "^0.2.4",
     "@mark1russell7/site-pages": "workspace:*",
     "@mark1russell7/template-cli": "workspace:*",
+    "@mark1russell7/text": "^0.0.40",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.3",
     "typescript": "^7.0.2",

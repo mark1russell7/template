@@ -251,6 +251,20 @@ jobs:
         with:
           state: ${{ steps.green.outputs.state }}
           pending: ${{ inputs.pending }}
+      - name: Jobs that this run skips
+        if: steps.ref.outputs.build != 'true' || steps.ref.outputs.deploy != 'true' || !inputs.deploy
+        shell: bash
+        env:
+          BUILD: ${{ steps.ref.outputs.build }}
+          DEPLOY: ${{ inputs.deploy }}
+        run: |
+          # The section above has the reason of the decision
+          {
+            echo "### Skipped jobs"; echo
+            if [ "$BUILD" != true ]; then echo "- \`build\`, \`deploy\` and \`indexnow\`: the commit does not build. The reason is above."
+            elif [ "$DEPLOY" != true ]; then echo "- \`deploy\` and \`indexnow\`: the input deploy is false."
+            else echo "- \`deploy\`: the commit does not deploy. The reason is above."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: ref
@@ -299,6 +313,14 @@ jobs:
         with:
           config: ${{ steps.config.outputs.config }}
           artifact-prefix: ${{ inputs.artifact-prefix }}
+      - name: The job indexnow does not run
+        if: inputs.deploy && (fromJSON(steps.config.outputs.config)['indexnow-key'] == '' || github.event_name == 'schedule')
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then why="a scheduled run sends no address"; else why="the site config has no key indexnow-key"; fi
+          printf '### Skipped jobs\n\n- `indexnow`: %s.\n' "$why" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: [ref, build]

@@ -18,6 +18,7 @@ import {
   packageJsonReleaseOnly,
   packageSelfVersioned,
   parseChangeset,
+  resolveLabels,
 } from "../../.github/actions/changeset-check/check.ts";
 
 const packages = [
@@ -528,4 +529,46 @@ test("main: a version bump with no CHANGELOG entry still fails", () => {
 
 test("main: a changed file with no version bump still fails", () => {
   assert.equal(runMain({ "packages/a/src/index.ts": "export const a = 2;\n" }), 1);
+});
+
+const liveEnv = { LABELS: "[]", PULL_NUMBER: "7", REPOSITORY: "o/r", GH_TOKEN: "t" };
+
+test("the labels come from the API at run time, not from the event of a rerun", () => {
+  const calls: string[][] = [];
+  const read = resolveLabels(liveEnv, (args, token) => {
+    calls.push([...args], [token]);
+    return "no-changeset\nbug\n";
+  });
+  assert.deepEqual(read, { labels: ["no-changeset", "bug"], source: "live" });
+  assert.equal(calls[0]?.[2], "repos/o/r/issues/7/labels?per_page=100");
+  assert.equal(calls[1]?.[0], "t");
+  // The old payload had no label, the live read has one: the check skips.
+  const live = evaluate({ packages, changedFiles: ["packages/a/src/index.ts"], changesets: [], labels: read.labels });
+  assert.equal(live.skipped, 'the label "no-changeset"');
+});
+
+test("a label that a person removed after the event no longer skips the check", () => {
+  const read = resolveLabels({ ...liveEnv, LABELS: '["no-changeset"]' }, () => "");
+  assert.deepEqual(read.labels, []);
+  assert.equal(evaluate({ packages, changedFiles: ["packages/a/src/index.ts"], changesets: [], labels: read.labels }).errors.length, 1);
+});
+
+test("a refused read falls back to the labels of the event with a warning", () => {
+  const read = resolveLabels({ ...liveEnv, LABELS: '["no-changeset"]' }, () => {
+    throw new Error("HTTP 403: Resource not accessible by integration\nmore");
+  });
+  assert.deepEqual(read.labels, ["no-changeset"]);
+  assert.equal(read.source, "event");
+  assert.match(read.warning ?? "", /HTTP 403/);
+  assert.doesNotMatch(read.warning ?? "", /more/);
+});
+
+test("with no pull request number, no token or no repository, the call reads no API", () => {
+  const never = (): string => {
+    throw new Error("must not run");
+  };
+  for (const drop of ["PULL_NUMBER", "REPOSITORY", "GH_TOKEN"] as const) {
+    const env = { ...liveEnv, LABELS: '["x"]', [drop]: "" };
+    assert.deepEqual(resolveLabels(env, never), { labels: ["x"], source: "event" });
+  }
 });

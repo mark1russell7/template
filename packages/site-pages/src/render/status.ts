@@ -209,6 +209,7 @@ function openWork(data: StatusBoardData): string {
  * A measure that names what it does not count shows that text under the table.
  * A measure with targets shows its next target with its unit: the first target on or after the date of its data.
  * Without such a target, the cell shows the last target with the word "(past)".
+ * A measure that gives a reason for no target shows the reason under the table.
  */
 function measures(data: StatusBoardData): string {
   const { kpi } = data;
@@ -220,7 +221,7 @@ function measures(data: StatusBoardData): string {
     if (!anyTargets) return "";
     const targets = measure.targets ?? [];
     const next = targets.find((target) => target.by >= at.slice(0, 10)) ?? targets.at(-1);
-    if (next === undefined) return "<td></td>";
+    if (next === undefined) return measure.noTarget === undefined ? "<td></td>" : "<td>No target</td>";
     const day = `${shortDate(next.by)}, ${next.by.slice(0, 4)}`;
     const unit = measure.unit === undefined ? "" : ` ${escapeHtml(measure.unit)}`;
     const past = next.by < at.slice(0, 10) ? " (past)" : "";
@@ -236,6 +237,10 @@ function measures(data: StatusBoardData): string {
     .filter((measure) => measure.notCounted !== undefined)
     .map((measure) => `<p><code>${escapeHtml(measure.id)}</code> does not count: ${escapeHtml(measure.notCounted ?? "")}</p>`)
     .join("");
+  const reasons = kpi.measures
+    .filter((measure) => measure.noTarget !== undefined)
+    .map((measure) => `<p><code>${escapeHtml(measure.id)}</code> has no target: ${escapeHtml(measure.noTarget ?? "")}</p>`)
+    .join("");
   const engines = kpi.engines ?? [];
   const commit = link(`https://github.com/${data.source.github}/commit/${kpi.commit}`, `<code>${kpi.commit.slice(0, 7)}</code>`);
   return (
@@ -244,6 +249,7 @@ function measures(data: StatusBoardData): string {
     (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") +
     `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? '<th scope="col">Next target</th>' : ""}${ownDates ? '<th scope="col">Data date</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>` +
     limits +
+    reasons +
     "</section>"
   );
 }

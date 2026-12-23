@@ -70,6 +70,7 @@ KpiError: .#KpiError
 type KpiFile: .#KpiFile
 type KpiInput: .#KpiInput
 type KpiMeasure: .#KpiMeasure
+type KpiRules: .#KpiRules
 type KpiTarget: .#KpiTarget
 LAST_LIMIT_START: .#LAST_LIMIT_START
 type Link: .#Link
@@ -391,6 +392,18 @@ setSeries: ./explorer#setSeries
 settle: ./explorer#settle
 viewOf: ./explorer#viewOf
 
+## ./bench-chart (build/bench-chart/index.d.ts): names
+
+BenchChart: ./bench-chart#BenchChart
+BenchChartOptions: ./bench-chart#BenchChartOptions
+BenchChartPoint: ./bench-chart#BenchChartPoint
+BenchChartRow: ./bench-chart#BenchChartRow
+BenchOutcome: ./bench-chart#BenchOutcome
+RatioRange: ./bench-chart#RatioRange
+axisRatios: ./bench-chart#axisRatios
+benchChartHtml: ./bench-chart#benchChartHtml
+ratioText: ./bench-chart#ratioText
+
 ## ./config (build/config/site-config.d.ts): names
 
 SITE_CONFIG_KEYS: ./config#SITE_CONFIG_KEYS
@@ -596,6 +609,30 @@ searchIndexPlugin: ./mdx#searchIndexPlugin
 searchText: ./mdx#searchText
 tocExportNode: ./mdx#tocExportNode
 
+## ./served-data (build/served-data/index.d.ts): names
+
+DataFault: ./served-data#DataFault
+DataReader: ./served-data#DataReader
+FileFault: ./served-data#FileFault
+NEW_FIELD_ORDER: ./served-data#NEW_FIELD_ORDER
+Overlay: ./served-data#Overlay
+RecordTime: ./served-data#RecordTime
+SERVED_DATA_METRIC: ./served-data#SERVED_DATA_METRIC
+ServedDataLogger: ./served-data#ServedDataLogger
+ServedDataMeter: ./served-data#ServedDataMeter
+ServedSet: ./served-data#ServedSet
+ServedSetLinesOptions: ./served-data#ServedSetLinesOptions
+isLater: ./served-data#isLater
+jsonReader: ./served-data#jsonReader
+originTime: ./served-data#originTime
+overlayFolder: ./served-data#overlayFolder
+overlayOf: ./served-data#overlayOf
+readDataFolder: ./served-data#readDataFolder
+readServedSet: ./served-data#readServedSet
+servedSetLines: ./served-data#servedSetLines
+servedSetTelemetry: ./served-data#servedSetTelemetry
+throwingReader: ./served-data#throwingReader
+
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
 file ./scroll-cue.css: styles/scroll-cue.css
@@ -611,6 +648,10 @@ file ./explorer.css: styles/explorer.css
 ## ./demo.css: no declaration file for ./styles/demo.css
 
 file ./demo.css: styles/demo.css
+
+## ./bench-chart.css: no declaration file for ./styles/bench-chart.css
+
+file ./bench-chart.css: styles/bench-chart.css
 
 ## ./react.css: no declaration file for ./styles/react.css
 
@@ -1075,6 +1116,12 @@ interface KpiMeasure {
   at?: string;
   notCounted?: string;
   targets?: KpiTarget[];
+  noTarget?: string;
+}
+
+### .#KpiRules
+interface KpiRules {
+  readonly requireTargets?: boolean | undefined;
 }
 
 ### .#KpiTarget
@@ -1956,10 +2003,10 @@ export declare function jsonForScript(value: unknown): string;
 export declare function kindOf(version: string, oldest: boolean): ReleaseKind;
 
 ### .#kpiFile
-declare function kpiFile(input: KpiInput, now?: number): KpiFile;
+declare function kpiFile(input: KpiInput, now?: number, rules?: KpiRules): KpiFile;
 
 ### .#kpiProblems
-declare function kpiProblems(value: unknown, now?: number): string[];
+declare function kpiProblems(value: unknown, now?: number, rules?: KpiRules): string[];
 
 ### .#kpiText
 declare function kpiText(file: KpiFile): string;
@@ -2193,7 +2240,67 @@ export declare function versionOfTag(tag: string): TagVersion | null;
 export declare function woff2Source(bytes: Uint8Array): string;
 
 ### .#writeKpi
-declare function writeKpi(out: string, input: KpiInput, now?: number): string;
+declare function writeKpi(out: string, input: KpiInput, now?: number, rules?: KpiRules): string;
+
+### ./bench-chart#BenchChart
+export interface BenchChart {
+  readonly schema: "paired-chart/1";
+  readonly level: number;
+  readonly candidate: readonly BenchChartRow[];
+  readonly aa: readonly BenchChartRow[];
+  readonly verdict: {
+    readonly outcome: BenchOutcome;
+    readonly reason: string;
+    readonly interval?: RatioRange & {
+      readonly ratio: number;
+    };
+  };
+  readonly same?: RatioRange;
+  readonly limit?: number;
+  readonly domain: RatioRange;
+}
+
+### ./bench-chart#BenchChartOptions
+export interface BenchChartOptions {
+  readonly title?: string;
+  readonly a?: string;
+  readonly b?: string;
+}
+
+### ./bench-chart#BenchChartPoint
+export interface BenchChartPoint {
+  readonly round: number;
+  readonly first: "a" | "b";
+  readonly ratio: number;
+}
+
+### ./bench-chart#BenchChartRow
+export interface BenchChartRow extends RatioRange {
+  readonly case: string;
+  readonly ratio: number;
+  readonly coverage: number;
+  readonly a: number;
+  readonly b: number;
+  readonly points: readonly BenchChartPoint[];
+}
+
+### ./bench-chart#BenchOutcome
+export type BenchOutcome = "faster" | "slower" | "same" | "cannot decide";
+
+### ./bench-chart#RatioRange
+export interface RatioRange {
+  readonly low: number;
+  readonly high: number;
+}
+
+### ./bench-chart#axisRatios
+export declare function axisRatios(domain: RatioRange): number[];
+
+### ./bench-chart#benchChartHtml
+export declare function benchChartHtml(chart: BenchChart, options?: BenchChartOptions): string;
+
+### ./bench-chart#ratioText
+export declare function ratioText(ratio: number): string;
 
 ### ./chrome#AttributeValue
 type AttributeValue = string | number | boolean | null | undefined;
@@ -3416,6 +3523,103 @@ export declare function useThemeColors(): ThemeColors;
 ### ./react#whenReady
 export declare function whenReady(root: HTMLElement, done: (cause: HandoffCause) => void, options?: HandoffTimes & Pick<MountAppOptions, "loadingSelector">): void;
 
+### ./served-data#DataFault
+export interface DataFault {
+  readonly field: string;
+  readonly reason: string;
+}
+
+### ./served-data#DataReader
+export type DataReader = (text: string) => readonly DataFault[];
+
+### ./served-data#FileFault
+export interface FileFault extends DataFault {
+  readonly file: string;
+}
+
+### ./served-data#NEW_FIELD_ORDER
+export declare const NEW_FIELD_ORDER: string;
+
+### ./served-data#Overlay
+export interface Overlay {
+  readonly take: readonly string[];
+  readonly lines: readonly string[];
+  readonly faults: readonly string[];
+}
+
+### ./served-data#RecordTime
+export interface RecordTime {
+  readonly date: string;
+  readonly run: number;
+}
+
+### ./served-data#SERVED_DATA_METRIC
+export declare const SERVED_DATA_METRIC = "site.served_data.files";
+
+### ./served-data#ServedDataLogger
+export interface ServedDataLogger {
+  emit(record: {
+    severityNumber?: number;
+    severityText?: string;
+    body?: string;
+    attributes?: SignalAttributes;
+  }): void;
+}
+
+### ./served-data#ServedDataMeter
+export interface ServedDataMeter {
+  createCounter(name: string, options?: {
+    description?: string;
+    unit?: string;
+  }): {
+    add(value: number, attributes?: SignalAttributes): void;
+  };
+}
+
+### ./served-data#ServedSet
+export interface ServedSet {
+  readonly files: number;
+  readonly faults: readonly FileFault[];
+}
+
+### ./served-data#ServedSetLinesOptions
+export interface ServedSetLinesOptions {
+  readonly replace?: (file: string) => string | undefined;
+}
+
+### ./served-data#isLater
+export declare function isLater(a: RecordTime, b: RecordTime): boolean;
+
+### ./served-data#jsonReader
+export declare function jsonReader(decoder: (value: unknown) => Result<unknown, DecodeError | readonly DecodeError[]>): DataReader;
+
+### ./served-data#originTime
+export declare function originTime(text: string): RecordTime | undefined;
+
+### ./served-data#overlayFolder
+export declare function overlayFolder(branchFolder: string, dataFolder: string, timeOf?: (text: string, file: string) => RecordTime | undefined): Overlay;
+
+### ./served-data#overlayOf
+export declare function overlayOf(branch: ReadonlyMap<string, string>, main: ReadonlyMap<string, string>, timeOf?: (text: string, file: string) => RecordTime | undefined): Overlay;
+
+### ./served-data#readDataFolder
+export declare function readDataFolder(folder: string): Map<string, string>;
+
+### ./served-data#readServedSet
+export declare function readServedSet(files: ReadonlyMap<string, string>, readers: Readonly<Record<string, DataReader>>): ServedSet;
+
+### ./served-data#servedSetLines
+export declare function servedSetLines(set: ServedSet, options?: ServedSetLinesOptions): string[];
+
+### ./served-data#servedSetTelemetry
+export declare function servedSetTelemetry(telemetry: {
+  readonly logger: ServedDataLogger;
+  readonly meter: ServedDataMeter;
+}): (set: ServedSet) => void;
+
+### ./served-data#throwingReader
+export declare function throwingReader(parse: (text: string) => unknown): DataReader;
+
 ### ./vite#RehypeNode
 export interface RehypeNode {
   readonly type: string;
@@ -3443,7 +3647,7 @@ export interface SiteKpiContext {
 }
 
 ### ./vite#SiteKpiInput
-export type SiteKpiInput = Omit<KpiInput, "commit"> & {
+export type SiteKpiInput = Omit<KpiInput, "commit"> & KpiRules & {
   readonly commit?: string | undefined;
 };
 

@@ -141,7 +141,7 @@ The reason is the cost of CI. When the CI of the repository operates on its own 
 
 ## The validator
 
-The CI of the template starts the validator of Renovate (`renovate-config-validator --strict`) on each file of `renovate/` (the job `renovate-presets` of `ci.yml`). Each repository extends these presets, so a fault in one of them stops Renovate in each repository. A custom manager of `base` updates the version of the validator (`RENOVATE_VERSION` in `ci.yml`).
+The CI of the template starts the validator of Renovate (`renovate-config-validator --strict`) on each file of `renovate/` (the job `presets` of `ci.yml`). Each repository extends these presets, so a fault in one of them stops Renovate in each repository. A custom manager of `base` updates the version of the validator (`RENOVATE_VERSION` in `ci.yml`).
 
 ## The rules of a repository
 

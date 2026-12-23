@@ -12,6 +12,7 @@
 # A run that workflow_dispatch starts on the branch of an open pull request (for example a run by hand)
 # also skips them when that pull request changes no file of the crawl. A schedule, and a run on a branch with no
 # open pull request, for example main, examine the sites.
+# A draft starts no job. The jobs start when the pull request is ready for review, and on each push after that.
 # The job compare starts on a pull request that changes the site check. It starts the check of the base and the check
 # of the pull request on the pages of the site check of each site, and fails on each problem that only the new check
 # finds (CI.md, "The compare of the site check").
@@ -40,6 +41,7 @@ on:
   schedule:
     - cron: "28 5 * * 1"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
@@ -50,6 +52,7 @@ concurrency:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -466,8 +469,9 @@ jobs:
           if-no-files-found: warn
 
   site-audit-ok:
-    name: Site audit OK
-    if: ${{ !cancelled() }}
+    # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Site audit OK".
+    name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Site audit OK' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [changes, sites, audit, nav, nav-report, compare]
     runs-on: ubuntu-latest
     timeout-minutes: 10
