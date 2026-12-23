@@ -1,5 +1,14 @@
 # @mark1russell7/api-report
 
+## 0.7.3
+
+### Patch Changes
+
+- 2da8ef6: A new kind of failure of `check`, `update` or `semver` can have a day `failsFrom` in `FAILURE_KINDS`. Before that day, the failure is a warning with its day, and the command passes. A test holds the rule that each new kind has a day. No kind of today has a day, so the results of today do not change.
+- Updated dependencies [2da8ef6]
+- Updated dependencies [97cbba3]
+  - @mark1russell7/conventions@0.74.1
+
 ## 0.7.2
 
 ### Patch Changes
