@@ -17,6 +17,7 @@
     "src/minimum-checks.test.ts": 60,
     "src/moved-repo-calls.test.ts": 30,
     "src/no-raw-loop.test.ts": 20,
+    "src/no-stray-lockfiles.test.ts": 30,
     "src/pages-after-release.test.ts": 110,
     "src/pipe-fails.test.ts": 30,
     "src/playwright-install.test.ts": 20,

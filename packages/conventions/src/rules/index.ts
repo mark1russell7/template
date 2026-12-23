@@ -51,6 +51,7 @@ import { siteCheckInCi } from "./site-check-in-ci.ts";
 import { releaseCheckInCi } from "./release-check-in-ci.ts";
 import { gitPinOnNpm } from "./git-pin-on-npm.ts";
 import { pinnedGitDeps } from "./pinned-git-deps.ts";
+import { noStrayLockfiles } from "./no-stray-lockfiles.ts";
 import { pnpmYamlParses } from "./pnpm-yaml-parses.ts";
 import { pipeFails } from "./pipe-fails.ts";
 import { jobFails } from "./job-fails.ts";
@@ -138,6 +139,7 @@ export const RULES: readonly Rule[] = [
   roadmapParses,
   workflowParses,
   pnpmYamlParses,
+  noStrayLockfiles,
   runnerBudget,
   runnerPeak,
   mainRunsFinish,
@@ -189,7 +191,7 @@ export const RULES: readonly Rule[] = [
   templateCurrent,
 ];
 
-export { publishedMinor };
+export { noStrayLockfiles, publishedMinor };
 export { appBrowserTest, libraryMutated, packageTested };
 export { contextGated, contextRange, oneServer, otelOneContext, serviceOtel, telemetryTested };
 export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, draftSkipsCi, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseCheckInCi, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, lockInGatePaths, dispatchCheckName, skipSaysWhy, windowGate, testFilesRun, replaceFunction, templateCurrent };
