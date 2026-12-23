@@ -88,7 +88,8 @@ export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
 export { TEXT_LAYOUT, TEXT_LAYOUT_LIMIT, textLayoutProblems, type TextLayout } from "./check/text-layout.ts";
 export { hasNoindex, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
-export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, noScriptProblems, noScriptText, type NoScriptMode, type NoScriptText } from "./check/noscript.ts";
+export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, type NoScriptMode } from "./check/noscript-mode.ts";
+export { noScriptProblems, noScriptText, type NoScriptText } from "./check/noscript.ts";
 export {
   checkFreshness,
   DATA_STAMP_SCHEMA,

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
 import { cell, checkSite, cutProblems, noScriptFloor, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut, type Measure } from "./measure.ts";
+import { noScriptProblems } from "./noscript.ts";
 import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
 let root: string;
@@ -423,6 +424,11 @@ describe("runCheckCli", () => {
     expect(run.out.join("")).toContain("Usage: site-pages check");
     expect(run.out.join("")).toContain("--no-script-chars <n|off>");
   });
+  it("refuses --no-script fail in a start with no measure of the text", async () => {
+    const run = io();
+    expect(await runCheckCli(["--url", "http://x/", "--no-script", "fail"], run.io)).toBe(2);
+    expect(run.err.join("")).toContain("--no-script fail needs the command site-pages");
+  });
   it("refuses a wrong command line with code 2", async () => {
     for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--url", "http://x/", "--no-script-chars", "some"], ["--url", "http://x/", "--no-script", "warn"], ["--nope"]]) {
       const run = io();
@@ -534,6 +540,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     timeoutMs: 30_000,
     // The pages of these tests are short. Only the test of the floor of text reads their HTML.
     noScriptChars: false,
+    noScriptProblems,
     ...extra,
   });
 
@@ -561,6 +568,11 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(result)).toContain("The HTML of 1 page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From 2027-01-15");
     const off = await checkSite(options(["/script-app/"], { ...extra, noScript: "off" }));
     expect(off.views.every((view) => view.noScript === undefined)).toBe(true);
+    // A start from the source with no install has no measure: the log tells it, and no view gets a problem.
+    lines.length = 0;
+    const none = await checkSite(options(["/script-app/"], { ...extra, noScript: "fail", noScriptProblems: undefined }));
+    expect(none.ok).toBe(true);
+    expect(lines.join("\n")).toContain("the check does not read the HTML for a reader with no script");
   }, 120_000);
 
   it("fails a table with the class of the cue when the served CSS gives no cue, and passes a clean copy", async () => {

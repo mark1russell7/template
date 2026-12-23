@@ -21,7 +21,7 @@ import { parseArgs } from "node:util";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { enablePointerInput, type PointerInput } from "./input.ts";
-import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, NO_SCRIPT_MODES, noScriptProblems, readNoScriptMode, type NoScriptMode } from "./noscript.ts";
+import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, NO_SCRIPT_MODES, readNoScriptMode, type NoScriptMeasure, type NoScriptMode } from "./noscript-mode.ts";
 import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
@@ -140,6 +140,11 @@ export interface CheckOptions {
    * The value 0 turns off this floor, but not the rule of the `h1`. The value `false` turns off the read of the HTML.
    */
   noScriptChars?: number | false | undefined;
+  /**
+   * The measure of the HTML: `noScriptProblems` of `noscript.ts`. It needs an npm package, so a start from the source with no
+   * install has none. The check then does not read the HTML, and its log tells it.
+   */
+  noScriptProblems?: NoScriptMeasure | undefined;
   log?: ((line: string) => void) | undefined;
 }
 
@@ -368,6 +373,9 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       return start();
     };
     if (options.shots) mkdirSync(options.shots, { recursive: true });
+    if (options.noScriptProblems === undefined && options.noScriptChars !== false && options.noScript !== "off") {
+      log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
+    }
     for (const [index, path] of options.pages.entries()) {
       const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
       for (const width of options.widths) {
@@ -376,7 +384,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
           // Only the first view of a page reads its HTML, so that the summary gives each problem of the HTML one time.
           const first = width === options.widths[0] && scheme === options.schemes[0];
           const floor = options.noScriptChars ?? NO_SCRIPT_MIN_CHARS;
-          const noScriptChars = first && floor !== false && options.noScript !== "off" ? floor : undefined;
+          const noScriptChars = first && floor !== false && options.noScript !== "off" && options.noScriptProblems !== undefined ? floor : undefined;
           const input: ViewInput = { target, path, width, scheme, probe, noScriptChars, options };
           let { view, hung } = await checkView(page, events, input);
           // A page that does not answer can hold the browser. The check tries the view again in a new browser.
@@ -651,10 +659,10 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       throw new Error(`the page did not open: ${navigation.errorText}`);
     }
     await loaded;
-    if (input.noScriptChars !== undefined) {
+    if (input.noScriptChars !== undefined && options.noScriptProblems !== undefined) {
       let found: string[];
       try {
-        found = noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
+        found = options.noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
       } catch (error) {
         if (error instanceof NoReplyError) throw error;
         found = [`with no script, the HTML of the page cannot be read: ${error instanceof Error ? error.message : String(error)}`];
@@ -894,6 +902,8 @@ export interface CheckIo {
   env: NodeJS.ProcessEnv;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  /** The measure of the HTML for a reader with no script. The command `site-pages` gives it, and a start with no install has none. */
+  noScriptProblems?: NoScriptMeasure | undefined;
 }
 
 export const CHECK_HELP: string = `Usage: site-pages check (--out <dir> | --url <url>) [options]
@@ -1170,6 +1180,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const noScript = text("no-script") ?? readNoScriptMode(io.cwd);
   if (noScript instanceof Error) return usage(noScript.message);
   if (!NO_SCRIPT_MODES.includes(noScript as NoScriptMode)) return usage(`--no-script must be fail, report or off, not "${noScript}"`);
+  if (text("no-script") === "fail" && io.noScriptProblems === undefined) return usage("--no-script fail needs the command site-pages: this start has no measure of the text");
   const labels = text("labels") ?? readLabelMode(io.cwd);
   if (labels instanceof Error) return usage(labels.message);
   if (!LABEL_MODES.includes(labels as LabelMode)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -1225,6 +1236,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     slowPhone,
     noScript: noScript as NoScriptMode,
     noScriptChars: floor,
+    noScriptProblems: io.noScriptProblems,
     log: (line) => io.stdout(`${line}\n`),
   });
   const failed = result.views.filter((view) => !view.ok).length;

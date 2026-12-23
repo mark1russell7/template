@@ -6,6 +6,7 @@ import { runCli } from "./build.ts";
 import { runCheckCli } from "./check/check.ts";
 import { runFreshnessCli } from "./check/freshness.ts";
 import { runNavCli } from "./check/nav.ts";
+import { noScriptProblems } from "./check/noscript.ts";
 
 const argv = process.argv.slice(2);
 const io = {
@@ -13,6 +14,7 @@ const io = {
   env: process.env,
   stdout: (text: string) => process.stdout.write(text),
   stderr: (text: string) => process.stderr.write(text),
+  noScriptProblems,
 };
 (argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then(
   (code) => {

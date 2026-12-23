@@ -4652,17 +4652,13 @@ function readModeField(cwd, field, modes, fallback) {
 }
 
 /**
-* The floor of text for a reader with no script. A search robot, a link preview and a reader app read the HTML of a page,
-* and many of them start no script. An app that writes all its text with a script gives them an empty page.
-*
-* The site check reads the HTML of each page and finds a page with no `h1` or with less than `NO_SCRIPT_MIN_CHARS` characters of text.
+* The modes and the floor of the text for a reader with no script (`noscript.ts`). The measure needs the package
+* `@mark1russell7/text`. The site audit starts the check from its source with no install, so `check.ts` imports only this
+* file, and the command `site-pages` gives it the measure.
 *
 * The mode `report` gives the problems in `noScript` of the view, and the view does not fail. The mode `fail` fails the view, and
 * the mode `off` skips the read. The command has the default `report` before the day `NO_SCRIPT_FAILS_FROM`, and `fail` from that
 * day. A site chooses its mode with the field `sitePages.noScript` of its package.json, or with `--no-script`.
-*
-* The functions of the measure have no I/O, so the tests call them with no browser. The scan of the HTML is `scanHtml` of `@mark1russell7/text`.
-* It is linear in the length of the HTML. Thus a page with many starts of a comment and no end does not stop the check.
 */
 /** The modes, for the CLI and package.json. */
 const NO_SCRIPT_MODES = [
@@ -4675,47 +4671,6 @@ const NO_SCRIPT_FAILS_FROM = "2027-01-15";
 /** This function reads the field `sitePages.noScript` of the package.json in `cwd`. No field gives the default of the day `now`. */
 function readNoScriptMode(cwd, now = /* @__PURE__ */ new Date()) {
 	return readModeField(cwd, "noScript", NO_SCRIPT_MODES, now.toISOString().slice(0, 10) < "2027-01-15" ? "report" : "fail");
-}
-/**
-* The least number of characters of text in the HTML of a page, with no script.
-*
-* The value comes from a dry run over the live HTML of 185 pages of 54 sites on 2026-11-16. The site check examines 179 of
-* them. Of those 179 pages, the least has 209 characters, the 5th percentile has 297 and the median has 2065. Thus the floor
-* of 200 fails no page of the check on that date, but it fails an empty shell with only a root element. A floor near the 5th
-* percentile fails good short pages, for example the Releases page of a new package (292 characters).
-*/
-const NO_SCRIPT_MIN_CHARS = 200;
-/**
-* The elements whose content does not count. The head is not on the page. A script and a template show no text. The text in
-* `noscript` is often only "Turn on JavaScript", so it does not count either.
-*/
-const NOT_TEXT = [
-	"head",
-	"script",
-	"style",
-	"template",
-	"noscript"
-];
-/**
-* This function gives the `h1` and the number of characters of text of an HTML document, with no script. The scan of the
-* HTML is `scanHtml` of `@mark1russell7/text`, with the elements of `NOT_TEXT` skipped. Thus a ">" in a quoted value of
-* an attribute does not end its tag.
-*/
-function noScriptText(html) {
-	const { text, elements } = scanHtml(html, { skip: NOT_TEXT });
-	const plain = text.replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, "x").replace(/\s+/g, " ").trim();
-	return {
-		h1: elements.some((element) => element.name === "h1"),
-		chars: [...plain].length
-	};
-}
-/** This function gives the problems of the floor of text of an HTML document. An empty list means that the document passes. */
-function noScriptProblems(html, minChars = 200) {
-	const { h1, chars } = noScriptText(html);
-	const problems = [];
-	if (!h1) problems.push("with no script, the HTML of the page has no h1. Put the title of the page in an h1 of the HTML.");
-	if (chars < minChars) problems.push(`with no script, the HTML of the page has ${String(chars)} characters of text, less than ${String(minChars)}. Put the main text of the page in its HTML.`);
-	return problems;
 }
 
 /**
@@ -6264,6 +6219,7 @@ async function checkSite(options) {
 			return start();
 		};
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
+		if (options.noScriptProblems === void 0 && options.noScriptChars !== false && options.noScript !== "off") log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
 		for (const [index, path] of options.pages.entries()) {
 			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
 			for (const width of options.widths) for (const scheme of options.schemes) {
@@ -6276,7 +6232,7 @@ async function checkSite(options) {
 					width,
 					scheme,
 					probe,
-					noScriptChars: first && floor !== false && options.noScript !== "off" ? floor : void 0,
+					noScriptChars: first && floor !== false && options.noScript !== "off" && options.noScriptProblems !== void 0 ? floor : void 0,
 					options
 				};
 				let { view, hung } = await checkView(page, events, input);
@@ -6548,10 +6504,10 @@ async function checkView(page, events, input) {
 		const navigation = await page.send("Page.navigate", { url: target });
 		if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
 		await loaded;
-		if (input.noScriptChars !== void 0) {
+		if (input.noScriptChars !== void 0 && options.noScriptProblems !== void 0) {
 			let found;
 			try {
-				found = noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
+				found = options.noScriptProblems(await documentHtml(page, navigation.loaderId), input.noScriptChars);
 			} catch (error) {
 				if (error instanceof NoReplyError) throw error;
 				found = [`with no script, the HTML of the page cannot be read: ${error instanceof Error ? error.message : String(error)}`];
@@ -7012,6 +6968,7 @@ async function runCheckCli(argv, io) {
 	const noScript = text("no-script") ?? readNoScriptMode(io.cwd);
 	if (noScript instanceof Error) return usage(noScript.message);
 	if (!NO_SCRIPT_MODES.includes(noScript)) return usage(`--no-script must be fail, report or off, not "${noScript}"`);
+	if (text("no-script") === "fail" && io.noScriptProblems === void 0) return usage("--no-script fail needs the command site-pages: this start has no measure of the text");
 	const labels = text("labels") ?? readLabelMode(io.cwd);
 	if (labels instanceof Error) return usage(labels.message);
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
@@ -7070,6 +7027,7 @@ async function runCheckCli(argv, io) {
 		slowPhone,
 		noScript,
 		noScriptChars: floor,
+		noScriptProblems: io.noScriptProblems,
 		log: (line) => io.stdout(`${line}\n`)
 	});
 	const failed = result.views.filter((view) => !view.ok).length;
@@ -8121,12 +8079,56 @@ async function runNavCli(argv, io) {
 	return result.ok ? 0 : 1;
 }
 
+/**
+* The floor of text for a reader with no script. A search robot, a link preview and a reader app read the HTML of a page,
+* and many of them start no script. An app that writes all its text with a script gives them an empty page.
+*
+* The site check reads the HTML of each page and finds a page with no `h1` or with less than `NO_SCRIPT_MIN_CHARS` characters of text.
+*
+* The functions of the measure have no I/O, so the tests call them with no browser. The scan of the HTML is `scanHtml` of `@mark1russell7/text`.
+* The modes are in `noscript-mode.ts`, with no npm import.
+* The scan is linear in the length of the HTML. Thus a page with many starts of a comment and no end does not stop the check.
+*/
+/**
+* The elements whose content does not count. The head is not on the page. A script and a template show no text. The text in
+* `noscript` is often only "Turn on JavaScript", so it does not count either.
+*/
+const NOT_TEXT = [
+	"head",
+	"script",
+	"style",
+	"template",
+	"noscript"
+];
+/**
+* This function gives the `h1` and the number of characters of text of an HTML document, with no script. The scan of the
+* HTML is `scanHtml` of `@mark1russell7/text`, with the elements of `NOT_TEXT` skipped. Thus a ">" in a quoted value of
+* an attribute does not end its tag.
+*/
+function noScriptText(html) {
+	const { text, elements } = scanHtml(html, { skip: NOT_TEXT });
+	const plain = text.replace(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi, "x").replace(/\s+/g, " ").trim();
+	return {
+		h1: elements.some((element) => element.name === "h1"),
+		chars: [...plain].length
+	};
+}
+/** This function gives the problems of the floor of text of an HTML document. An empty list means that the document passes. */
+function noScriptProblems(html, minChars = 200) {
+	const { h1, chars } = noScriptText(html);
+	const problems = [];
+	if (!h1) problems.push("with no script, the HTML of the page has no h1. Put the title of the page in an h1 of the HTML.");
+	if (chars < minChars) problems.push(`with no script, the HTML of the page has ${String(chars)} characters of text, less than ${String(minChars)}. Put the main text of the page in its HTML.`);
+	return problems;
+}
+
 const argv = process.argv.slice(2);
 const io = {
 	cwd: process.cwd(),
 	env: process.env,
 	stdout: (text) => process.stdout.write(text),
-	stderr: (text) => process.stderr.write(text)
+	stderr: (text) => process.stderr.write(text),
+	noScriptProblems
 };
 (argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
 	process.exitCode = code;

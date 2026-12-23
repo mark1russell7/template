@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, noScriptProblems, noScriptText, readNoScriptMode } from "./noscript.ts";
+import { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, readNoScriptMode } from "./noscript-mode.ts";
+import { noScriptProblems, noScriptText } from "./noscript.ts";
 
 const doc = (body: string, head = "<title>A title that does not count</title>") => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
 
