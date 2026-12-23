@@ -21,6 +21,12 @@ inputs:
       "warning": the step gives a warning and does not fail. In the two cases, the step also skips each package that
       depends on a skipped package, because npm cannot install it.
     default: error
+  time-limit-minutes:
+    description: >-
+      The time after which the step starts no publish and no wait. It then fails with a list of the packages that are
+      left, and a second start publishes only those. Set it 3 minutes below the timeout-minutes of the job: a job that
+      GitHub stops gives no list and no tags.
+    default: "17"
 outputs:
   published:
     description: The versions that this step published, "name@version" with a space between them.
@@ -51,6 +57,15 @@ runs:
     # packages.txt has one line for each tarball, "name version file", in the sequence of their dependencies. npm
     # publishes each tarball as it is, with no package scripts. The path starts with ./ because npm reads
     # "release/x.tgz" as a GitHub repository (user/repo).
+    # The step goes through the packages in rounds. In each round, a package without a result does its next step: a
+    # look, or its publish. A package that waits stops only the packages that need it, so the waits overlap, and the
+    # step sleeps only when each package that is left waits. Before that, the looks for new packages came one after
+    # the other: 11 new packages used 25 of the 30 minutes of client run 51287963479 on 12-23.
+    # A package goes to npm only after the result of each dependency in needs.txt. When this run published the
+    # dependency, the package waits until npm serves it: a dependent that npm serves first cannot install (client run
+    # 46369929508 on 11-30). A dependency that npm does not serve in 20 looks gets a warning, and the publish goes on,
+    # because a stop leaves the rest of the release unpublished. With no needs.txt, the step does not know the
+    # dependencies. Then a package waits for the result of each package before it in packages.txt.
     # npm limits the requests of one account (HTTP 429), and Sigstore can fail once (a 502, then a 409 for the entry
     # that it wrote). npm does not send a request again by itself here: the step waits, and then starts a new publish
     # with a new signature.
@@ -70,8 +85,8 @@ runs:
     # When the version comes, the step gives a warning, counts the version as on npm (not in "published") and goes on
     # to the next tarball. When it does not come, the step stops with an error. NPM_PUBLISH_POLL_SECONDS changes
     # the 30 seconds; the tests set it to 0.
-    # The dist-tag comes from dist-tag.ts, with the "latest" of the packument that the step read immediately before
-    # the publish. A version above that "latest" gets "latest", and a lower version gets "latest-<major>.<minor>". Thus two
+    # The dist-tag comes from dist-tag.ts, with the "latest" of the packument that the step read less than a minute
+    # before the publish. A version above that "latest" gets "latest", and a lower version gets "latest-<major>.<minor>". Thus two
     # runs that publish in either order do not move "latest" back. A pre-release gets "next". The summary of the run
     # lists each version that did not get "latest", with the version that supersedes it.
     # When npm refuses a publish, trust_hints tells the cause of the two known failures of the trusted publisher. The
@@ -82,6 +97,8 @@ runs:
     #   - ENEEDAUTH: npm got no token. The trusted publisher is missing, or it expired: a new trust expires when no
     #     publish uses it in 2 days.
     # The hints do not change the result of the step.
+    # The step stops before the time limit of its job (time-limit-minutes). Each stop before the end names the packages
+    # that are left, in the log and in the summary.
     - name: Publish
       id: publish
       shell: bash
@@ -89,6 +106,7 @@ runs:
       env:
         DRY_RUN: ${{ inputs.dry-run }}
         NEW_PACKAGES: ${{ inputs.new-packages }}
+        TIME_LIMIT_MINUTES: ${{ inputs.time-limit-minutes }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -o pipefail
@@ -96,29 +114,67 @@ runs:
           echo "::error::The input new-packages is \"$NEW_PACKAGES\". It must be \"error\" or \"warning\"."
           exit 1
         fi
-        published=()
-        superseded=()
-        # One line for each version that waits for the bootstrap of a dependency.
-        held=()
-        # Also after an error: the tag job reads "published", and the summary tells each superseded version.
+        if ! [[ "$TIME_LIMIT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::The input time-limit-minutes is \"$TIME_LIMIT_MINUTES\". It must be a whole number above 0."
+          exit 1
+        fi
+        poll_seconds="${NPM_PUBLISH_POLL_SECONDS:-30}"
+        now() { date +%s; }
+        stop_at=$(($(now) + TIME_LIMIT_MINUTES * 60))
+
+        # The packages in the sequence of packages.txt, and the facts of each package by its name.
+        names=()
+        declare -A version_of=() file_of=()
+        # needs: the earlier packages that the package depends on. after: the earlier packages whose result it waits for.
+        declare -A needs=() after=()
+        # The result: on-npm, published, new, held or dry-run. A package with no result is left.
+        declare -A state=()
+        # The higher latest of npm for a superseded version, its dist-tag, and the missing dependencies of a held one.
+        declare -A above_of=() tag_of=() missing_of=()
+
+        # Adds a list with the title $1 to the summary, when it has a line.
+        summary_list() {
+          [ $# -gt 1 ] || return 0
+          {
+            echo "### $1"
+            echo
+            shift
+            printf -- '- %s\n' "$@"
+          } >> "$GITHUB_STEP_SUMMARY"
+        }
+        # Also after an error: the tag job reads "published", and the summary tells each version that is left.
         finish() {
+          local name label published=() superseded=() held=() left=()
+          for name in "${names[@]}"; do
+            label="$name@${version_of[$name]}"
+            case "${state[$name]:-}" in
+              published)
+                published+=("$label")
+                [ -z "${above_of[$name]:-}" ] || superseded+=("\`$label\`: dist-tag \`${tag_of[$name]}\`, superseded by ${above_of[$name]}")
+                ;;
+              held) held+=("\`$label\`: needs ${missing_of[$name]}") ;;
+              "") left+=("$label") ;;
+            esac
+          done
           echo "published=${published[*]}" >> "$GITHUB_OUTPUT"
-          if [ ${#superseded[@]} -gt 0 ]; then
-            {
-              echo "### Versions that did not get the dist-tag latest"
-              echo
-              for line in "${superseded[@]}"; do echo "- $line"; done
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ ${#held[@]} -gt 0 ]; then
-            {
-              echo "### Versions that wait for a new package"
-              echo
-              for line in "${held[@]}"; do echo "- $line"; done
-            } >> "$GITHUB_STEP_SUMMARY"
+          summary_list "Versions that did not get the dist-tag latest" "${superseded[@]}"
+          summary_list "Versions that wait for a new package" "${held[@]}"
+          if [ ${#left[@]} -gt 0 ]; then
+            echo "::error::The step stopped before the end. Packages that are left: ${#left[@]} (${left[*]}). Start the failed jobs of this run again: the step skips each version that is on npm."
+            summary_list "Packages that are left" "${left[@]}"
           fi
         }
         trap finish EXIT
+        time_is_over() {
+          echo "::error::The time limit of $TIME_LIMIT_MINUTES minutes is over or too near, so the step publishes nothing more."
+          exit 1
+        }
+        # Sleeps $1 seconds. It stops the step when the time limit comes before the end of the sleep.
+        pause() {
+          [ $(($(now) + $1)) -lt "$stop_at" ] || time_is_over
+          sleep "$1"
+        }
+
         trust_hints() {
           if grep -qsE "OIDC token exchange error - package not found|POST 404 [^ ]*/-/npm/v1/oidc/token/exchange/|code E404" publish.log npm-logs/*.log; then
             echo "::error::npm refused the OIDC token exchange for $1 (\"package not found\" or 404, npm/cli#9969). For a repository with the immutable OIDC subject of GitHub, the trusted publisher must name no GitHub environment. RELEASING.md tells how to correct it."
@@ -127,76 +183,89 @@ runs:
             echo "::error::npm got no token for $1 (ENEEDAUTH): the trusted publisher is missing or expired. A new trust expires when no publish uses it in 2 days. npm still lists an expired trust. The owner starts scripts/release/npm-bootstrap.ts --renew-trust, then this workflow (RELEASING.md)."
           fi
         }
-        # Gives 0 when the registry has the version $2 of the package $1, with the query string around the cache.
+
+        # Writes the packument of the package $1 to the file $2 and prints the HTTP status, with the query string
+        # around the cache.
+        fetch_packument() {
+          curl -sS -o "$2" -w '%{http_code}' "https://registry.npmjs.org/${1//\//%2f}?t=$(date +%s%N)"
+        }
+        has_version() {
+          node -e 'process.exit(require(require("node:path").resolve(process.argv[1])).versions?.[process.argv[2]] ? 0 : 1)' "$1" "$2"
+        }
+        # Gives 0 when the registry has the version $2 of the package $1.
         on_npm() {
           local status
-          status=$(curl -sS -o packument.json -w '%{http_code}' "https://registry.npmjs.org/${1//\//%2f}?t=$(date +%s%N)") || return 1
-          [ "$status" = "200" ] && node -e 'process.exit(require("./packument.json").versions?.[process.argv[1]] ? 0 : 1)' "$2"
+          status=$(fetch_packument "$1" packument.json) || return 1
+          [ "$status" = "200" ] && has_version packument.json "$2"
         }
-        poll_seconds="${NPM_PUBLISH_POLL_SECONDS:-30}"
-        # The version that this run published of each package, for the waits of needs.txt.
-        declare -A run_version=()
-        # Before the publish of $1, wait until npm serves each dependency of needs.txt that this run published: npm
-        # serves a new version some minutes after the publish, and a dependent that it serves first cannot install
-        # (client run 46369929508 on 11-30). A dependency that npm does not serve in 20 looks gets a warning: the
-        # publish goes on, because a stop leaves the rest of the release unpublished.
-        wait_for_needs() {
-          local dependency
-          [ -f release/needs.txt ] || return 0
-          for dependency in $(awk -v name="$1" '$1 == name { $1 = ""; print }' release/needs.txt); do
-            [ -n "${run_version[$dependency]:-}" ] || continue
-            for look in {1..20}; do
-              if on_npm "$dependency" "${run_version[$dependency]}"; then
-                echo "npm serves $dependency ${run_version[$dependency]}, a dependency of $1."
-                continue 2
-              fi
-              [ "$look" != 20 ] || break
-              echo "npm does not serve $dependency ${run_version[$dependency]} yet, a dependency of $1. Look $look of 20; the next look starts in $poll_seconds seconds."
-              sleep "$poll_seconds"
-            done
-            echo "::warning::npm did not serve $dependency ${run_version[$dependency]} in 20 looks. $1 goes to npm before it, so for some minutes an install of $1 can fail."
-          done
+
+        # The clock of each wait, by the name of the package that the look is for. "wake" is the time of the first
+        # look that comes after the current round.
+        declare -A next_look=()
+        wake=""
+        wake_at() { if [ -z "$wake" ] || [ "$1" -lt "$wake" ]; then wake="$1"; fi; }
+        look_later() {
+          next_look[$1]=$(($(now) + poll_seconds))
+          wake_at "${next_look[$1]}"
         }
-        # The packages that npm cannot install after this run: each new package, and each dependent that the step skips.
-        declare -A not_on_npm=()
-        # Gives the dependencies of $1 in needs.txt that are in not_on_npm, with a space between them.
-        missing_needs() {
-          local dependency missing=()
-          [ -f release/needs.txt ] || return 0
-          for dependency in $(awk -v name="$1" '$1 == name { $1 = ""; print }' release/needs.txt); do
-            [ -z "${not_on_npm[$dependency]:-}" ] || missing+=("$dependency")
-          done
-          echo "${missing[*]}"
+        is_due() {
+          [ "$(now)" -lt "${next_look[$1]:-0}" ] || return 0
+          wake_at "${next_look[$1]}"
+          return 1
         }
-        new_packages=()
-        while read -r name version file; do
-          [ -n "$name" ] || continue
-          for try in 1 2 3 4 5 6; do
-            status=$(curl -sS -o packument.json -w '%{http_code}' "https://registry.npmjs.org/${name//\//%2f}?t=$(date +%s%N)")
-            [ "$status" = "404" ] && [ "$try" != 6 ] || break
-            echo "The registry gives 404 for $name. The next look starts in $poll_seconds seconds."
-            sleep "$poll_seconds"
-          done
+
+        # Looks for the package $1. It gets the state "on-npm" when npm has the version, or "new" after 6 looks that
+        # give 404. looked_at is the time of a look that found the package.
+        declare -A looks=() looked_at=()
+        packument_of() { echo "packument-${1//\//__}.json"; }
+        look() {
+          local name="$1" status
+          looked_at[$name]=""
+          status=$(fetch_packument "$name" "$(packument_of "$name")")
           if [ "$status" = "404" ]; then
-            new_packages+=("$name")
-            not_on_npm[$name]=true
-            continue
+            looks[$name]=$((${looks[$name]:-0} + 1))
+            if [ "${looks[$name]}" -ge 6 ]; then
+              state[$name]=new
+              return 0
+            fi
+            echo "The registry gives 404 for $name. The next look starts in $poll_seconds seconds."
+            look_later "$name"
+            return 0
           elif [ "$status" != "200" ]; then
             echo "::error::The registry gave HTTP $status for $name."
             exit 1
           fi
-          if node -e 'process.exit(require("./packument.json").versions?.[process.argv[1]] ? 0 : 1)' "$version"; then
-            echo "$name $version is on npm."
-            continue
+          looked_at[$name]=$(now)
+          if has_version "$(packument_of "$name")" "${version_of[$name]}"; then
+            echo "$name ${version_of[$name]} is on npm."
+            state[$name]=on-npm
           fi
-          missing=$(missing_needs "$name")
-          if [ -n "$missing" ]; then
-            echo "::warning::This run does not publish $name $version, because npm cannot install it: ${missing// /, } is not on npm."
-            held+=("\`$name@$version\`: needs ${missing// /, }")
-            not_on_npm[$name]=true
-            continue
+        }
+
+        # Looks for the version of $1 that this run published, a dependency of $2. served is "yes" when npm serves
+        # it, or "late" after 20 looks. Each dependent uses the same looks.
+        declare -A served=() served_looks=()
+        look_for_dependency() {
+          local dependency="$1" version="${version_of[$1]}"
+          [ -z "${served[$dependency]:-}" ] && is_due "$dependency" || return 0
+          if on_npm "$dependency" "$version"; then
+            echo "npm serves $dependency $version, a dependency of $2."
+            served[$dependency]=yes
+            return 0
           fi
-          if ! decision=$(node "$ACTION_PATH/dist-tag.ts" "$version" packument.json); then
+          served_looks[$dependency]=$((${served_looks[$dependency]:-0} + 1))
+          if [ "${served_looks[$dependency]}" -ge 20 ]; then
+            served[$dependency]=late
+            return 0
+          fi
+          echo "npm does not serve $dependency $version yet, a dependency of $2. Look ${served_looks[$dependency]} of 20; the next look starts in $poll_seconds seconds."
+          look_later "$dependency"
+        }
+
+        # Publishes the tarball of $1, whose dependencies are on npm.
+        publish() {
+          local name="$1" version="${version_of[$1]}" file="${file_of[$1]}" decision tag above attempt look
+          if ! decision=$(node "$ACTION_PATH/dist-tag.ts" "$version" "$(packument_of "$name")"); then
             echo "::error::The step cannot choose the dist-tag of $name $version, so it publishes nothing more."
             exit 1
           fi
@@ -206,10 +275,10 @@ runs:
           fi
           if [ "$DRY_RUN" = true ]; then
             echo "Dry run: npm publish ./release/$file --access public --provenance --tag $tag"
-            continue
+            state[$name]=dry-run
+            return 0
           fi
-          wait_for_needs "$name"
-          other_run=false
+          [ "$(now)" -lt "$stop_at" ] || time_is_over
           for attempt in 1 2 3; do
             rm -rf npm-logs
             if npm publish "./release/$file" --access public --provenance --tag "$tag" --fetch-retries 0 --logs-dir "$PWD/npm-logs" 2>&1 | tee publish.log; then
@@ -218,17 +287,14 @@ runs:
             if grep -qiE "Cannot publish over previously staged version|cannot publish over the previously published version" publish.log; then
               for look in {1..20}; do
                 if on_npm "$name" "$version"; then
-                  other_run=true
-                  break
+                  echo "::warning::$name $version is on npm, but another run published it: this run got a conflict for the same version. This run does not count it as published."
+                  state[$name]=on-npm
+                  return 0
                 fi
                 [ "$look" != 20 ] || break
                 echo "npm has a conflict for $name $version: another run publishes it. Look $look of 20; the next look starts in $poll_seconds seconds."
-                sleep "$poll_seconds"
+                pause "$poll_seconds"
               done
-              if [ "$other_run" = true ]; then
-                echo "::warning::$name $version is on npm, but another run published it: this run got a conflict for the same version. This run does not count it as published."
-                break
-              fi
               echo "::error::npm gave a conflict for $name $version, but the version did not come on npm in 20 looks. Examine the other release runs of this version."
               exit 1
             fi
@@ -238,13 +304,83 @@ runs:
               exit 1
             fi
             echo "npm or Sigstore gave a temporary error (429, 5xx, a transparency-log conflict or a failed signing certificate). The next try starts in $((attempt * 60)) seconds."
-            sleep $((attempt * 60))
+            pause $((attempt * 60))
           done
-          [ "$other_run" = false ] || continue
-          published+=("$name@$version")
-          run_version[$name]="$version"
-          if [ -n "$above" ]; then superseded+=("\`$name@$version\`: dist-tag \`$tag\`, superseded by $above"); fi
+          tag_of[$name]="$tag"
+          above_of[$name]="$above"
+          state[$name]=published
+        }
+
+        # Does the next step of the package $1: a look, a wait or the publish. It sleeps for no other package.
+        visit() {
+          local name="$1" version="${version_of[$1]}" dependency missing="" waits=false
+          if [ -z "${looked_at[$name]:-}" ]; then
+            is_due "$name" || return 0
+            look "$name"
+            [ -n "${looked_at[$name]}" ] && [ -z "${state[$name]:-}" ] || return 0
+          fi
+          for dependency in ${after[$name]:-}; do
+            [ -n "${state[$dependency]:-}" ] || return 0
+          done
+          for dependency in ${needs[$name]:-}; do
+            case "${state[$dependency]}" in new | held) missing+="${missing:+, }$dependency" ;; esac
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::This run does not publish $name $version, because npm cannot install it: $missing is not on npm."
+            missing_of[$name]="$missing"
+            state[$name]=held
+            return 0
+          fi
+          for dependency in ${needs[$name]:-}; do
+            [ "${state[$dependency]}" = published ] || continue
+            look_for_dependency "$dependency" "$name"
+            [ -n "${served[$dependency]:-}" ] || waits=true
+          done
+          [ "$waits" = false ] || return 0
+          for dependency in ${needs[$name]:-}; do
+            [ "${served[$dependency]:-}" = late ] || continue
+            echo "::warning::npm did not serve $dependency ${version_of[$dependency]} in 20 looks. $name goes to npm before it, so for some minutes an install of $name can fail."
+          done
+          # After a wait, the packument is old: another run can have moved "latest" or published the version.
+          if [ $(($(now) - looked_at[$name])) -ge 60 ]; then
+            look "$name"
+            [ -n "${looked_at[$name]}" ] && [ -z "${state[$name]:-}" ] || return 0
+          fi
+          publish "$name"
+        }
+
+        while read -r name version file; do
+          [ -n "$name" ] || continue
+          if [ -f release/needs.txt ]; then
+            for dependency in $(awk -v name="$name" '$1 == name { $1 = ""; print }' release/needs.txt); do
+              [ -z "${version_of[$dependency]:-}" ] || needs[$name]+="$dependency "
+            done
+            after[$name]="${needs[$name]:-}"
+          else
+            after[$name]="${names[*]}"
+          fi
+          names+=("$name")
+          version_of[$name]="$version"
+          file_of[$name]="$file"
         done < release/packages.txt
+
+        while true; do
+          wake=""
+          left=0
+          for name in "${names[@]}"; do
+            [ -z "${state[$name]:-}" ] || continue
+            visit "$name"
+            [ -n "${state[$name]:-}" ] || left=$((left + 1))
+          done
+          [ "$left" -gt 0 ] || break
+          seconds=$((${wake:-0} - $(now)))
+          [ "$seconds" -le 0 ] || pause "$seconds"
+        done
+
+        new_packages=()
+        for name in "${names[@]}"; do
+          [ "${state[$name]}" != new ] || new_packages+=("$name")
+        done
         if [ ${#new_packages[@]} -gt 0 ] && [ "$NEW_PACKAGES" = warning ]; then
           echo "::warning::These packages are not on npm, and this run did not publish them: ${new_packages[*]}. The owner bootstraps each new package once (RELEASING.md)."
         elif [ ${#new_packages[@]} -gt 0 ]; then
