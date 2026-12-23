@@ -466,7 +466,7 @@ const choices = selectScripts({
 const start = choices.filter((choice) => choice.run); // lint:ste, and typecheck of packages/core
 ```
 
-The subpath `@mark1russell7/conventions/select` gives the selector of CI. `selectScripts` tells which scripts a change can affect, for a git hook. `selectFromGit` reads a change from git, and gives the affected packages and the jobs. `selectTests` gives the test files. `CI.md` of the template tells the rules ("The selection").
+The subpath `@mark1russell7/conventions/select` gives the selector of CI. `selectScripts` tells which scripts a change can affect, for a git hook. `selectFromGit` reads a change from git, and gives the affected packages and the jobs. `selectTests` gives the test files. `pullRequestSkip` tells if one slow test can wait in a pull request run. `CI.md` of the template tells the rules ("The selection").
 
 ## Add a rule
 

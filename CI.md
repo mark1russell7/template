@@ -756,6 +756,26 @@ A git hook can start the checks of CI before a push, and only the checks that th
 
 This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script.
 
+### The change selection
+
+One slow test can read files that the graph of the test selection cannot see. An example is a test that starts the compiler on each project. The function `pullRequestSkip` of the entry `@mark1russell7/conventions/select` decides if such a test runs:
+
+```ts
+import { test } from "node:test";
+import { pullRequestSkip } from "@mark1russell7/conventions/select";
+
+const skip = pullRequestSkip([
+  { paths: ["**/tsconfig*.json"], because: "a config of the compiler" },
+  { added: /\bfrom\s*["']\.\.\//, because: "an import of a parent folder" },
+]);
+test("each project compiles", { skip }, () => {});
+```
+
+- A rule has the globs of the files that the test reads (`paths`, with the exceptions in `not`), or a pattern of an added line (`added`).
+- A pull request that no rule matches skips the test. The test report has the reasons of the rules.
+- The rules fail open. The test runs in each run with no pull request, and when git or the event has no answer. Thus a run of `main` finds each miss.
+- The checkout is the merge commit of the pull request, and it needs a depth of 2.
+
 ## The queue
 
 Several writers merge into one `main` with `gh pr merge --auto`. Two pull requests can each pass their gate alone and break `main` together. For example, two pull requests set the same version, or one pull request removes an export that the other starts to use.
