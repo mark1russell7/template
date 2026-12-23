@@ -16,7 +16,8 @@ import { byCode } from "../workspace.ts";
 import { codePackages, inFolder, keyLine, specifiersOf, type Break, type Rule } from "../rule.ts";
 import { applyKnown, KNOWN_OPTION, packageKey } from "./known-packages.ts";
 import { isServerPackage, SERVICE_PACKAGE } from "./service-run-main.ts";
-import { CAN_READ_TYPESCRIPT, telemetryStartFault } from "./telemetry-start.ts";
+import { CAN_READ_TYPESCRIPT } from "../syntax-tree.ts";
+import { telemetryStartFault } from "./telemetry-start.ts";
 import { isTestFile } from "./tsconfig-test.ts";
 
 /** The home of telemetry: the one package that registers the providers, the propagator and the context manager. */

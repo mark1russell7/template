@@ -15,10 +15,10 @@
  *
  * The read does not follow an import of another package. When it is not sure that code runs, it counts the code as reached.
  */
-import * as nodeModule from "node:module";
 import { posix } from "node:path";
-import { parse, type AnyNode, type CallExpression, type Program } from "acorn";
+import type { AnyNode, CallExpression, Program } from "acorn";
 import { errorMessage } from "@mark1russell7/text";
+import { isFunction, nameOf, nodesOf, programOf } from "../syntax-tree.ts";
 import { behind, reachOf, type Minor } from "./published-minor.ts";
 
 /** The calls of otel-ts that start the telemetry, by the entry that gives them. */
@@ -82,42 +82,11 @@ interface ModuleParts {
   readonly stars: string[];
 }
 
-/** This function tells if a value of the tree is a node. */
-const isNode = (value: unknown): value is AnyNode => typeof value === "object" && value !== null && typeof (value as { type?: unknown }).type === "string";
-
-/** This function gives the child nodes of a node, without the names that are no references: a property, a key and a label. */
-function childrenOf(node: AnyNode): AnyNode[] {
-  const skipped =
-    node.type === "MemberExpression" && !node.computed ? node.property
-    : (node.type === "Property" || node.type === "MethodDefinition" || node.type === "PropertyDefinition") && !node.computed ? node.key
-    : node.type === "LabeledStatement" || node.type === "BreakStatement" || node.type === "ContinueStatement" ? node.label
-    : undefined;
-  return Object.values(node)
-    .flat()
-    .filter((value): value is AnyNode => isNode(value) && value !== skipped);
-}
-
-/** This function gives each node of a tree, the root first. */
-function* nodesOf(root: AnyNode): Generator<AnyNode> {
-  const open: AnyNode[] = [root];
-  for (let node = open.pop(); node !== undefined; node = open.pop()) {
-    yield node;
-    open.push(...childrenOf(node).reverse());
-  }
-}
-
-/** This function gives the text of a name or of a string key, or undefined for another node. */
-const nameOf = (node: AnyNode | null | undefined): string | undefined =>
-  node?.type === "Identifier" ? node.name : node?.type === "Literal" && typeof node.value === "string" ? node.value : undefined;
-
 /** This function gives the specifier of `import("x")`, also after `await`, or undefined for another node. */
 function loadedBy(node: AnyNode | null | undefined): string | undefined {
   const load = node?.type === "AwaitExpression" ? node.argument : node;
   return load?.type === "ImportExpression" ? nameOf(load.source) : undefined;
 }
-
-/** This function tells if a node is a function: a declaration, an expression or an arrow function. */
-const isFunction = (node: AnyNode | null | undefined): boolean => node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression";
 
 /** This function gives the bindings of `const x = await import("y")`, or undefined when a name of the pattern is not plain. */
 function loadBindings(pattern: AnyNode, from: string): (readonly [string, Binding])[] | undefined {
@@ -184,12 +153,6 @@ function unitOf(roots: readonly AnyNode[], bindings: ReadonlyMap<string, Binding
     }
   }
   return unit;
-}
-
-/** This function parses a source. It removes the types first, and each node keeps its line. It throws on a source with a fault. */
-function programOf(text: string, file: string): Program {
-  const code = /ts$/.test(file) ? nodeModule.stripTypeScriptTypes(text, { mode: "strip" }) : text;
-  return parse(code, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true });
 }
 
 /** This function gives the parts of a module: its functions, its imports, its exports and the code of its import. */
@@ -279,9 +242,6 @@ export interface TelemetryStartFault {
   readonly line: number;
   readonly cause: string;
 }
-
-/** True when this Node.js can remove the types of a source (Node.js 22.13 and later). Without it, the read cannot parse TypeScript. */
-export const CAN_READ_TYPESCRIPT: boolean = typeof nodeModule.stripTypeScriptTypes === "function";
 
 /** This function gives the reason that the entry of a server package does not start the telemetry, or undefined when it does. */
 export function telemetryStartFault({ entry, read, serviceRange }: TelemetryStartInput): TelemetryStartFault | undefined {

@@ -11,7 +11,7 @@ import { isMarkedGenerated, parseRegistry, registryFaults, type GeneratedFile } 
 import { createWriteReader } from "../source-writes.ts";
 import { byCode } from "../workspace.ts";
 import { lineOf, matchesAny, type Break, type Rule, type RuleContext } from "../rule.ts";
-import { CAN_READ_TYPESCRIPT } from "./telemetry-start.ts";
+import { CAN_READ_TYPESCRIPT } from "../syntax-tree.ts";
 
 /** The files that the finder does not read: tests write their fixtures, and a build output is a copy of a source. */
 const NOT_READ: readonly string[] = [
