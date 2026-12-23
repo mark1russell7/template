@@ -85,7 +85,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/rigor",
     state: "published",
     words: ["benchmark", "harness", "timing", "perf", "gate", "paired-time", "a/a", "warm-up", "bench", "measure", "timer", "stopwatch", "profile", "elapsed", "hrtime", "determinism", "deterministic", "baseline", "ratchet", "threshold", "bandwidth", "memory bandwidth"],
-    note: "The entry /fresh runs each arm of each pair in a fresh process, and the entry /supervise stops a case that passes its time budget. Five repositories have their own harness today (vex, packing, highways, layout-stack, typeset). Do not grow a local harness: the shared one replaces them.",
+    note: "The entry /fresh runs each arm of each pair in a fresh process, and the entry /supervise stops a case that passes its time budget. Four repositories still have parts of a harness of their own (vex, packing, highways, layout-stack). The repository typeset uses the shared harness. Do not grow a local harness: the shared one replaces them.",
   },
   {
     area: "capacity",
@@ -104,7 +104,7 @@ export const HOMES: readonly Home[] = [
     packages: ["@mark1russell7/rigor-testkit", "@mark1russell7/rigor-chaos", "@mark1russell7/rigor-proxy", "@mark1russell7/rigor-mutation"],
     repo: "mark1russell7/rigor",
     state: "published",
-    words: ["test", "testing", "property", "fast-check", "arbitrary", "pairwise", "metamorphic", "chaos", "load", "fake", "fastcheck", "covering", "combinatorial", "fault", "injection", "soak", "stress", "throughput", "shrink", "capture", "in-memory", "exporter", "testkit", "mutation", "mutant", "stryker", "coverage"],
+    words: ["test", "testing", "property", "fast-check", "arbitrary", "pairwise", "metamorphic", "chaos", "load", "fake", "fastcheck", "covering", "combinatorial", "fault", "injection", "soak", "stress", "throughput", "shrink", "capture", "in-memory", "exporter", "testkit", "propagation", "propagation gate", "mutation", "mutant", "stryker", "coverage"],
     note: "rigor-testkit has model-based tests on fast-check, the capture of the OpenTelemetry SDK for tests (captureTelemetry, entry /otel), the propagation gate (entry /propagation) and a scripted HTTP server with a wire record of each reply (entry /http). rigor-chaos has seeded fault plans (delay, cut, reset, split frame, reorder, duplicate, stall) as data, next to its load schedules. rigor-proxy applies a plan to TCP, WebSocket and HTTP streams and records each fault. Pairwise and covering arrays and metamorphic relations are planned in mark1russell7/rigor. @mark1russell7/vex-testkit is only for Vex domains. A fake shell for tests is in @procedures/shell.",
   },
   {
@@ -116,7 +116,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/algebra",
     state: "published",
     words: ["math", "arithmetic", "rational", "bigint", "interval", "error bound", "predicate", "orientation", "segment intersection", "symbolic", "exact", "linear program", "linear programming", "simplex", "lexicographic", "matrix", "linear algebra", "gaussian elimination", "farkas", "integer", "prime", "primality", "modular arithmetic", "modpow", "modular inverse", "chinese remainder", "crt", "sieve", "bpsw", "pocklington", "lucas certificate", "ntt", "number theoretic transform", "convolution"],
-    signatures: ["orient2d", "orientation", "inCircle", "incircle", "classifySegments", "modPow", "modInverse", "isProbablePrime"],
+    signatures: ["orient2d", "orient2dSign", "orientation", "inCircle", "incircle", "classifySegments", "modPow", "modInverse", "isProbablePrime"],
     note: "Statistics go to rigor-statistics, and geometry records go to layout-contract. A search over a strategy space goes to strategy-search, which can call linear for its linear parts. Integer programs (branch and bound) are planned in linear. There is no math package.",
   },
   {
@@ -703,12 +703,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "browser-monitoring",
     title: "Observability and context",
-    covers: "OpenTelemetry for browsers and Node services, and the one context of logs, metrics and traces: trace and baggage in process and across calls (otel-ts, its /context and /node entries); metric readings on demand: a pull reader with no timer and no export, and each series of a collection as a reading with its time and value (entry /pull of otel-ts); main-thread lag, long tasks, Web Vitals, the page lifecycle, async context in browsers; the receiving side: an always-on OTLP sink that stores logs, metrics and traces in SQLite with retention rules as data and answers by query (@mark1russell7/otel-sink, on npm since 0.1.4, in the otel-ts repository: its store is @mark1russell7/sqlite, its runner @mark1russell7/service); the views of the sink in a browser: traces with a waterfall, logs, metrics and profiles on the Grafana UI packages with no Grafana server, mounted by one call mount(element, { query }) (@mark1russell7/otel-sink-ui, on npm since 0.1.0, in the otel-ts repository)",
+    covers: "OpenTelemetry for browsers and Node services, and the one context of logs, metrics and traces: trace and baggage in process and across calls (otel-ts, its /context and /node entries); metric readings on demand: a pull reader with no timer and no export, and each series of a collection as a reading with its time and value (entry /pull of otel-ts); meter combinators on the API types: a fan-out to two meters, a forwarding meter and a meter that does nothing (entry /meters of @mark1russell7/lag); main-thread lag, long tasks, Web Vitals, the page lifecycle, async context in browsers; the receiving side: an always-on OTLP sink that stores logs, metrics and traces in SQLite with retention rules as data and answers by query (@mark1russell7/otel-sink, on npm since 0.1.4, in the otel-ts repository: its store is @mark1russell7/sqlite, its runner @mark1russell7/service); the views of the sink in a browser: traces with a waterfall, logs, metrics and profiles on the Grafana UI packages with no Grafana server, mounted by one call mount(element, { query }) (@mark1russell7/otel-sink-ui, on npm since 0.1.0, in the otel-ts repository)",
     note: "The full Grafana stack stays for CI, the lag tests and the dashboards. Telemetry is not copied into the event log: a saved query of the sink with a threshold gives an event (@procedures/sink), and an event carries its trace.",
     packages: ["@mark1russell7/otel-ts", "@mark1russell7/otel-sink", "@mark1russell7/otel-sink-ui", "async-browser-context", "@mark1russell7/lag", "@mark1russell7/lag-hud", "page-lifecycle-tracker"],
     repo: "mark1russell7/otel-ts",
     state: "published",
-    words: ["telemetry", "web vitals", "inp", "long task", "visibility", "opentelemetry", "async context", "observability", "baggage", "traceparent", "tracing", "span", "asynclocalstorage", "context manager", "metric reader", "pull reader", "metric readings", "collect metrics", "otlp sink", "otlp receiver", "span store", "trace store", "telemetry retention"],
+    words: ["telemetry", "web vitals", "inp", "long task", "visibility", "opentelemetry", "async context", "observability", "baggage", "traceparent", "tracing", "span", "asynclocalstorage", "context manager", "metric reader", "pull reader", "metric readings", "collect metrics", "meter", "fan-out meter", "meter fan-out", "tee meter", "forwarding meter", "meter combinator", "otlp sink", "otlp receiver", "span store", "trace store", "telemetry retention"],
     signatures: ["runInIncomingSpan", "inRequestSpan", "inIncomingSpan", "withIncomingSpan", "runInRemoteTrace", "outgoingTraceparent", "parseTraceparent", "formatTraceparent"],
   },
   {
