@@ -5,16 +5,21 @@
 // maximum execution time of 15m0s". The job coverage of reusable-ci.yml stops its steps at a deadline before its
 // limit, and it gives a warning when it takes more than 80 % of its limit. The audit finds the three cases.
 //
-// A fourth case is not a fault of the code. On 2026-12-04 GitHub did not end 6 jobs after their last step, and the
+// A job of the CI that takes more than 70 % of its limit fails the audit, although it passed. The next growth of its
+// time cuts it: on 2026-12, a job of 29 to 30 minutes with a limit of 30 was cut in 3 of 8 runs.
+//
+// One more case is not a fault of the code. On 2026-12-04 GitHub did not end 6 jobs after their last step, and the
 // limit cancelled them 5 to 20 minutes later. The audit tells these jobs by the end of their steps: a job at its limit
 // whose steps all ended a minute or more before the end of the job is "not ended by GitHub". A longer limit does not
 // help that job, so it is not a stop and it does not fail the audit.
+import { type JobLimit, limitOf } from "./job-limits.ts";
 
 /**
  * The kind of a finding. The job reached its limit, or the coverage stopped at its deadline, or the coverage is near
  * its limit. The kind "stalled" tells that GitHub did not end the job after its last step.
+ * The kind "high" is a job of the CI that took more than `HIGH_SHARE` of its limit.
  */
-export type Kind = "limit" | "deadline" | "near" | "stalled";
+export type Kind = "limit" | "deadline" | "near" | "high" | "stalled";
 
 /** A finding of the audit: one job of one run, and what its annotation tells. */
 export interface Finding {
@@ -179,9 +184,44 @@ export function jobFindings(repo: string, run: Run, job: Job, messages: readonly
   return out;
 }
 
-/** This function tells if a finding fails the audit: a job that stopped before its work ended. A job that GitHub did not end does not. */
+/** The largest part of its limit that a job of the CI can take. */
+export const HIGH_SHARE = 0.7;
+
+/** A run of the CI and its jobs. */
+export interface CiRun {
+  readonly run: Run;
+  readonly jobs: readonly Job[];
+}
+
+/**
+ * This function gives a finding for each job that took more than `HIGH_SHARE` of its limit in one of the runs. A job
+ * gives one finding, for its slowest run. A cancelled job and a skipped job tell no time of their work. The function also
+ * gives the names of the jobs whose limit the audit does not know.
+ */
+export function highShares(repo: string, runs: readonly CiRun[], limits: readonly JobLimit[]): { readonly findings: Finding[]; readonly unknown: string[] } {
+  const slowest = new Map<string, { ms: number; finding: Finding }>();
+  const unknown = new Set<string>();
+  for (const { run, jobs } of runs) {
+    for (const job of jobs) {
+      const ms = took(job.started_at, job.completed_at);
+      if ((job.conclusion !== "success" && job.conclusion !== "failure") || !Number.isFinite(ms)) continue;
+      const minutes = limitOf(limits, job.name);
+      if (minutes === undefined) unknown.add(job.name);
+      else if (ms > minutes * 60_000 * HIGH_SHARE && ms > (slowest.get(job.name)?.ms ?? 0)) {
+        const detail = `took ${duration(ms)} of its limit of ${minutes} min (${Math.round(ms / minutes / 600)} %)`;
+        slowest.set(job.name, { ms, finding: { repo, workflow: run.name, job: job.name, run: run.id, attempt: job.run_attempt, url: run.html_url, date: run.created_at, kind: "high", detail } });
+      }
+    }
+  }
+  return { findings: [...slowest.values()].map((each) => each.finding), unknown: [...unknown] };
+}
+
+/** This function tells if a finding is a job that stopped before its work ended. */
+const stopped = (finding: Finding): boolean => finding.kind === "limit" || finding.kind === "deadline";
+
+/** This function tells if a finding fails the audit: a stop, or a high part of the limit. A job that GitHub did not end does not. */
 export function fails(finding: Finding): boolean {
-  return finding.kind === "limit" || finding.kind === "deadline";
+  return stopped(finding) || finding.kind === "high";
 }
 
 /** This function gives the stall of each repository in milliseconds: the sum of the stalls of its jobs that GitHub did not end. */
@@ -196,24 +236,26 @@ const cell = (text: string): string =>
 
 /**
  * This function gives the Markdown summary of the audit. It has a headline and a table of the stops and of the jobs
- * near a limit. A second table has the jobs that GitHub did not end, with the stall of each repository.
+ * near a limit. A second table has the jobs that GitHub did not end, with the stall of each repository. The jobs of
+ * `unknown` have a limit that the audit cannot read, so the summary names them.
  */
-export function render(findings: readonly Finding[], repos: number, notRead: readonly string[], hours: number): string[] {
+export function render(findings: readonly Finding[], repos: number, notRead: readonly string[], hours: number, unknown: readonly string[] = []): string[] {
   const stalled = findings.filter((f) => f.kind === "stalled");
   const rest = findings.filter((f) => f.kind !== "stalled");
-  const stopped = rest.filter(fails);
-  const repoCount = new Set(stopped.map((f) => f.repo)).size;
+  const stops = rest.filter(stopped);
+  const repoCount = new Set(stops.map((f) => f.repo)).size;
   const notEnded = stalled.length > 0 ? `, ${stalled.length} not ended by GitHub` : "";
   const lines = [
-    `## Time limits: ${stopped.length} jobs stopped at a limit in ${repoCount} of ${repos} repositories, ${rest.length - stopped.length} near a limit${notEnded} (last ${hours} hours)`,
+    `## Time limits: ${stops.length} jobs stopped at a limit in ${repoCount} of ${repos} repositories, ${rest.length - stops.length} near a limit${notEnded} (last ${hours} hours)`,
     "",
   ];
   if (notRead.length > 0) lines.push(`**Not read:** ${notRead.map(cell).join(", ")}`, "");
+  if (unknown.length > 0) lines.push(`**Limit not known:** ${unknown.map(cell).join(", ")}`, "");
   if (findings.length === 0) return [...lines, "No job of a run of a default branch reached its limit or came near it."];
   const row = (f: Finding, bold: boolean): string =>
     `| ${cell(f.repo)} | ${cell(f.workflow)} | ${cell(f.job)} | ${bold ? "**" : ""}${cell(f.detail)}${bold ? "**" : ""} | [${f.run}${f.attempt > 1 ? ` (attempt ${f.attempt})` : ""}](${f.url}) | ${f.date.slice(0, 10)} |`;
   const head = ["| Repository | Workflow | Job | Finding | Run | Date |", "| --- | --- | --- | --- | --- | --- |"];
-  const sorted = [...rest].sort((a, b) => Number(fails(b)) - Number(fails(a)) || a.repo.localeCompare(b.repo) || b.date.localeCompare(a.date));
+  const sorted = [...rest].sort((a, b) => Number(stopped(b)) - Number(stopped(a)) || Number(fails(b)) - Number(fails(a)) || a.repo.localeCompare(b.repo) || b.date.localeCompare(a.date));
   const out = [...lines];
   if (sorted.length > 0) out.push(...head, ...sorted.map((f) => row(f, fails(f))));
   if (stalled.length > 0) {
@@ -244,19 +286,19 @@ export function failsOn(failsFrom: string, today: string): boolean {
 
 /**
  * This function gives the GitHub annotation of a finding. A stop is an error from the day `failsFrom`, and a warning
- * before it. A job near its limit is always a warning, and a job that GitHub did not end is a notice.
+ * before it. The same rule holds for a high part of a limit. The 80 % warning of the coverage stays a warning, and a job that GitHub did not end is a notice.
  */
 export function annotation(finding: Finding, failsFrom = "", today = ""): string {
   const failing = fails(finding) && failsOn(failsFrom, today);
   const level = failing ? "error" : finding.kind === "stalled" ? "notice" : "warning";
   const title = `Time limit%3A ${finding.repo}`;
-  const after = fails(finding) && !failing ? ` From ${failsFrom}, a stop fails the audit.` : "";
+  const after = fails(finding) && !failing ? ` From ${failsFrom}, ${stopped(finding) ? "a stop" : "this"} fails the audit.` : "";
   return `::${level} title=${title}::${finding.workflow} / ${finding.job} ${finding.detail} in run ${finding.url}.${after}`;
 }
 
 /**
  * This function gives the exit code of a strict audit. A no-read always fails it, because a no-read is never a pass.
- * A stop fails it only from the day `failsFrom`. A report (not strict) always gives 0.
+ * A stop or a high part of a limit fails it only from the day `failsFrom`. A report (not strict) always gives 0.
  */
 export function exitCode(findings: readonly Finding[], notRead: readonly string[], strict: boolean, failsFrom: string, today: string): number {
   if (!strict) return 0;

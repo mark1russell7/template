@@ -10,6 +10,7 @@ import {
   exitCode,
   fails,
   failsOn,
+  highShares,
   isCoverage,
   jobFindings,
   newestCiRuns,
@@ -19,6 +20,7 @@ import {
   stallByRepo,
   stallOf,
 } from "../limit-audit/limit-audit.ts";
+import { calledFile, type JobLimit, jobLimits, limitOf } from "../limit-audit/job-limits.ts";
 
 const run = (over: Partial<Run> = {}): Run => ({
   id: 1,
@@ -257,4 +259,94 @@ test("the summary has a table of its own for the jobs that GitHub did not end, a
   assert.equal(render(stop, 9, [], 24).includes("### Jobs that GitHub did not end"), false);
   // Only stalled jobs: one table
   assert.equal(render(stalled, 9, [], 24).filter((l) => l.startsWith("| Repository")).length, 1);
+});
+
+const CALLER = `
+jobs:
+  ci:
+    name: CI
+    uses: o/template/.github/workflows/reusable-ci.yml@abc
+    with:
+      timeout-minutes: 25
+  local:
+    uses: ./.github/workflows/local.yml
+  shards:
+    name: Coverage (shard \${{ matrix.shard }} of 3)
+    timeout-minutes: 20
+    strategy: { matrix: { shard: [1, 2, 3] } }
+  units:
+    timeout-minutes: 12
+    strategy: { matrix: { os: [a, b] } }
+  free:
+    steps: []
+  faults:
+    timeout-minutes: \${{ matrix.fault == 'hang' && 8 || 25 }}
+`;
+const CALLED: Readonly<Record<string, string>> = {
+  "o/template/.github/workflows/reusable-ci.yml@abc": `
+on:
+  workflow_call:
+    inputs:
+      timeout-minutes: { type: number, default: 15 }
+      coverage-timeout-minutes: { type: number, default: 30 }
+jobs:
+  checks:
+    name: checks (\${{ matrix.os }}, node \${{ matrix.node }})
+    timeout-minutes: \${{ inputs.timeout-minutes }}
+  coverage:
+    timeout-minutes: \${{ inputs.coverage-timeout-minutes }}
+`,
+  "./.github/workflows/local.yml": "jobs:\n  one:\n    timeout-minutes: 5\n",
+};
+const limits: readonly JobLimit[] = await jobLimits(CALLER, async (uses) => CALLED[uses]);
+
+test("the limit of a job comes from the workflow, from the input of the caller and from the default of the input", () => {
+  assert.equal(limitOf(limits, "CI / checks (ubuntu-latest, node 26)"), 25);
+  assert.equal(limitOf(limits, "CI / coverage"), 30);
+  assert.equal(limitOf(limits, "local / one"), 5);
+  assert.equal(limitOf(limits, "Coverage (shard 2 of 3)"), 20);
+  assert.equal(limitOf(limits, "units (a)"), 12);
+  // GitHub gives a job with no limit 360 minutes
+  assert.equal(limitOf(limits, "free"), 360);
+});
+
+test("a limit that the audit cannot read is not a number, and it is not a pass", async () => {
+  assert.equal(limitOf(limits, "faults (hang)"), undefined);
+  assert.equal(limitOf(limits, "a job of no workflow"), undefined);
+  assert.equal(limitOf(await jobLimits(CALLER, async () => undefined), "CI / coverage"), undefined);
+});
+
+test("the file of a called workflow has its repository and its ref", () => {
+  assert.deepEqual(calledFile("o/template/.github/workflows/reusable-ci.yml@abc", "me/r", "def"), { repo: "o/template", path: ".github/workflows/reusable-ci.yml", ref: "abc" });
+  assert.deepEqual(calledFile("./.github/workflows/local.yml", "me/r", "def"), { repo: "me/r", path: ".github/workflows/local.yml", ref: "def" });
+  assert.equal(calledFile("a text", "me/r", "def"), undefined);
+});
+
+/** A job `CI / coverage` that took this number of minutes. */
+const took = (minutes: number, over: Partial<Job> = {}): Job =>
+  job({ name: "CI / coverage", conclusion: "success", started_at: "2026-12-22T10:00:00Z", completed_at: new Date(Date.parse("2026-12-22T10:00:00Z") + minutes * 60_000).toISOString(), ...over });
+
+test("a job that passes with more than 70 % of its limit fails the audit before a run is cut", () => {
+  const high = highShares("client", [{ run: run({ id: 4 }), jobs: [took(29.8)] }], limits);
+  assert.equal(high.findings.length, 1);
+  assert.equal(high.findings[0]?.detail, "took 29 min 48 s of its limit of 30 min (99 %)");
+  assert.equal(fails(high.findings[0]!), true);
+  assert.match(annotation(high.findings[0]!), /^::error title=Time limit%3A client::CI \/ CI \/ coverage took 29 min 48 s/);
+  assert.equal(exitCode(high.findings, [], true, "", "2026-12-23"), 1);
+  // At 70 % exactly, the job passes
+  assert.deepEqual(highShares("client", [{ run: run(), jobs: [took(21)] }], limits).findings, []);
+  assert.equal(highShares("client", [{ run: run(), jobs: [took(21.1)] }], limits).findings.length, 1);
+});
+
+test("a job in many runs gives one finding, for its slowest run", () => {
+  const { findings } = highShares("client", [{ run: run({ id: 1 }), jobs: [took(22)] }, { run: run({ id: 2 }), jobs: [took(29)] }, { run: run({ id: 3 }), jobs: [took(25)] }], limits);
+  assert.deepEqual(findings.map((f) => f.run), [2]);
+});
+
+test("a cancelled or skipped job tells no time, and a job with no known limit is named", () => {
+  const jobs = [took(29, { conclusion: "cancelled" }), took(0, { conclusion: "skipped" }), took(3, { name: "faults (hang)" })];
+  const high = highShares("client", [{ run: run(), jobs }], limits);
+  assert.deepEqual(high.findings, []);
+  assert.deepEqual(high.unknown, ["faults (hang)"]);
+  assert.match(render([], 3, [], 24, ["client: faults (hang)"]).join("\n"), /\*\*Limit not known:\*\* client: faults \(hang\)/);
 });
