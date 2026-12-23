@@ -15,7 +15,8 @@
   "include": [
     "src/**/*",
     "*.config.ts",
-    "test/git-starts.setup.ts"
+    "test/git-starts.setup.ts",
+    "test/runner-env.setup.ts"
   ],
   "exclude": []
 }

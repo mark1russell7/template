@@ -78,9 +78,10 @@ runs:
       with:
         stamps: ${{ fromJSON(inputs.config)['data-stamps'] }}
         base: ${{ inputs.data-stamps-base }}
-        # The base installs and builds as the steps above do for the change.
+        # The base installs and builds as the steps above do for the change. The install has the time limit of each try
+        # of the action pnpm-install. data-stamps starts this text, so its folder is the path of the action.
         build: |
-          pnpm install --frozen-lockfile --prefer-offline
+          ARGS="--frozen-lockfile --prefer-offline" MINUTES=3 ATTEMPTS=3 node "$GITHUB_ACTION_PATH/../pnpm-install/install.ts"
           ${{ fromJSON(inputs.config).build }}
         token: ${{ fromJSON(inputs.config)['github-token'] && github.token || '' }}
     # The Releases page and the Status page (releases/, status/ and their data/*.json)

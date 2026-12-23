@@ -166,6 +166,12 @@ describe("data-stamps with a base", () => {
     assert.deepEqual(result.builds, ["token=none", "token=of-the-build"]);
   });
 
+  it("gets from pages-build an install script that is beside the action", () => {
+    const pages = readFileSync(join(import.meta.dirname, "pages-build/action.yml"), "utf8");
+    const install = /node "\$GITHUB_ACTION_PATH\/(.*install\.ts)"/u.exec(pages)?.[1];
+    assert.ok(install !== undefined && existsSync(join(import.meta.dirname, "data-stamps", install)));
+  });
+
   it("refuses a base with no build", () => {
     const { root, commit } = repository();
     const result = check(root, commit("A change of the text"), { BUILD: "" });
