@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.74.1
+
+### Patch Changes
+
+- 2da8ef6: The rule `summary-check-required` holds the check `Compare OK` of the sqlite repository, because no measured time fails it.
+- 97cbba3: The rule `release-mode` reads each path filter of `on.push` in a repository with `.changeset/config.json`. A filter that leaves `.changeset/*.md` out starts no release run after the merge of a changeset. Before, the rule read only a filter with the root `package.json`. `conventions fix` adds the path. This check warns until 2027-01-18.
+
 ## 0.74.0
 
 ### Minor Changes
