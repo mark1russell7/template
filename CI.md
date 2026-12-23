@@ -1525,6 +1525,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The check starts from the bundle `.github/actions/bundles/site-pages.mjs` of the template commit of the workflow. It needs Node.js 22.13 or later.
 - A site with its own Pages workflow uses the action `site-check` before the upload of the Pages artifact. The inputs have the same names, and `out` is the built site.
 - A site with its own Pages workflow uses the action `data-stamps` for the freshness gate. Its input `stamps` is the file of stamps in the built site.
+- The input `base` of the action `data-stamps` checks a change against its base. The action `pages-build` gives it as `data-stamps-base`. With `auto`, the base of a pull request is the first parent of the merge commit. On another branch, it is the merge base with the default branch. After a fault, the action builds the base in a second worktree. The fault fails the check only when the change causes it, so old data on the default branch does not fail each pull request.
+- With no `base`, and on the default branch, the gate checks all the rules. So the scheduled build of the default branch fails on old data. When the base does not build, the check of the change also has all the rules.
 - A scheduled build or a build after a release can build an older green commit. When that commit does not have the file of stamps yet, the gate warns and skips. When the build is of the commit of the workflow, a missing file fails the gate.
 - The workflow `site-audit.yml` of the template checks the live home of each public site each Monday. Start it by hand from the Actions tab.
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
