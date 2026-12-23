@@ -52,6 +52,7 @@ JOB_LIMIT_FLOOR_MINUTES: .#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: .#JobPeak
 KNOWN_OPTION: .#KNOWN_OPTION
 type KeyLines: .#KeyLines
+type KnownContext: .#KnownContext
 type KnownPackage: .#KnownPackage
 LICENSE_TEXTS: .#LICENSE_TEXTS
 LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
@@ -864,6 +865,9 @@ export declare const KNOWN_OPTION: OptionSpec;
 
 ### .#KeyLines
 type KeyLines = Readonly<Record<string, number>>;
+
+### .#KnownContext
+type KnownContext = (path: string) => string | boolean | undefined;
 
 ### .#KnownPackage
 interface KnownPackage {
@@ -1678,7 +1682,7 @@ export declare function defaultOptions(rule: Rule): Options;
 export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
 
 ### .#evaluateExpression
-export declare function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined;
+export declare function evaluateExpression(body: string, event: string, repository?: string, known?: KnownContext): ExpressionValue | undefined;
 
 ### .#eventClass
 export declare function eventClass(event: string): EventClass | undefined;
@@ -1869,7 +1873,7 @@ export declare function matchesAny(path: string, globs: readonly string[]): bool
 export declare function matrixPeak(job: ParsedJob): number;
 
 ### .#mayRun
-export declare function mayRun(condition: string, event: string, repository?: string): boolean;
+export declare function mayRun(condition: string, event: string, repository?: string, known?: KnownContext): boolean;
 
 ### .#mergeHomes
 export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
@@ -2122,6 +2126,7 @@ export declare function readWorkflow(file: string, text: string): Workflow;
 
 ### .#registryFaults
 export declare function registryFaults(files: readonly GeneratedFile[], facts: GeneratedFacts): GeneratedFault[];
+
 ### .#releaseCheckInCi
 export declare const releaseCheckInCi: Rule;
 
