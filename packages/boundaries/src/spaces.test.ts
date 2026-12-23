@@ -177,4 +177,11 @@ describe("the rules of the spaces", () => {
     expect(boundaryRules([], {})).toEqual([]);
     expect(boundaryRules([], { spaces: policy({ "@core/*": "core" }) })).toEqual([]);
   });
+
+  it("matches the characters of a package key as text: a point matches only a point", () => {
+    const [rule] = boundaryRules([], { spaces: policy({ "lodash.merge": "lab" }) });
+    const path = new RegExp(String(rule?.to["path"]), "u");
+    expect(path.test("node_modules/lodash.merge/index.js")).toBe(true);
+    expect(path.test("node_modules/lodash-merge/index.js")).toBe(false);
+  });
 });

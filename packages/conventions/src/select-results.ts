@@ -7,6 +7,7 @@
  * Its test is flaky, or the key does not have one of its inputs. The functions use no file and no network.
  */
 import { canonicalJson } from "@mark1russell7/rigor-generators";
+import { isObject } from "./config.ts";
 import type { TestKey } from "./select-keys.ts";
 import { byCode } from "./workspace.ts";
 
@@ -165,7 +166,6 @@ export function resultsText(store: TestResults): string {
   return `${canonicalJson({ format: TEST_RESULTS_FORMAT, results })}\n`;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /** This function gives the event of a value, `undefined` for no value, and `null` for a value that is not an event. */
