@@ -25,7 +25,7 @@ export function summaryNameOf(name: string): string | undefined {
 /**
  * The summary checks that no ruleset needs, for each repository, with the reason. A speed gate can read red from the
  * noise of a shared runner. A ruleset that names a speed gate can then block a pull request with no fault in its code.
- * A bench that fails only when it cannot end is not a speed gate, so the ruleset can require it.
+ * A bench that fails only when it cannot end is not a speed gate, so it can be necessary in the ruleset.
  * The check names each one in its report, so a person sees it. A pull request adds a line here, with its reason.
  */
 export const OPTIONAL: Readonly<Record<string, Readonly<Record<string, string>>>> = {

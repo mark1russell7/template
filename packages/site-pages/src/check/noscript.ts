@@ -20,7 +20,7 @@ export type NoScriptMode = "fail" | "report" | "off";
 /** The modes, for the CLI and package.json. */
 export const NO_SCRIPT_MODES: readonly NoScriptMode[] = ["fail", "report", "off"];
 
-/** The first day, in UTC, on which the command fails a page with too little text in its HTML, for a site that gives no mode. */
+/** The first day, in UTC, on which the command fails such a page. It applies to a site that gives no mode. */
 export const NO_SCRIPT_FAILS_FROM = "2027-01-15";
 
 /** This function reads the field `sitePages.noScript` of the package.json in `cwd`. No field gives the default of the day `now`. */
