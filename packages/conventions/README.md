@@ -300,6 +300,7 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `pre-push --base <ref> [--head <ref>]` | Examine the commits of `<base>..<head>` (the default head is `HEAD`) and the text of the pull request of the run, with the same rules. The shared CI starts a bundle of this command before the install. |
 | `pre-push --tree <ref>` | Examine the path and each line of each file of the commit with the private name list. It does not read the history or the text of a pull request. The shared CI starts it on the default branch of a public repository. |
 | `hook install` | Write the git hook `pre-push`. In CI, or outside a git repository, the command does nothing. |
+| `hook status [<folder>...]` | Show the versions that the hook `pre-push` of each clone can start. A folder is a clone, or its subfolders are clones. The exit code is 1 when a hook can start a version before `--floor <version>`. The default floor is 0.74.3. `--json` writes the counts and each clone as JSON. No file changes. |
 | `move plan <owner/name=owner/name>...` | Show each place of the repository that names a moved repository by its old name, and the steps of the move that no file holds. `--known` adds the moves that the package knows. `--json` writes the plan as JSON. No file changes. |
 | `move apply <owner/name=owner/name>...` | Write the new name in each place of the plan, and show the plan that stays. |
 
@@ -396,6 +397,8 @@ A repository adds `"prepare": "conventions hook install"` to its root `package.j
 All worktrees of a repository use one hook file, but each worktree has its own `node_modules`. Thus a worktree of an older branch can have an old conventions. Before 0.37.1, it has no `pre-push` command. Before 0.47.2, it reads only one private name list. Before 0.74.3, it refuses a list with terms, and it does not examine the author of a commit.
 
 The hook starts the conventions of the worktree only when its version is 0.74.3 or later. Otherwise the hook starts the version that wrote it, with `pnpm dlx`. When no conventions can start, the push stops.
+
+An old hook stays in a clone until the next install. `conventions hook status ~/git` finds each old hook in the clones of a folder. `conventions hook install` in the clone writes the new hook.
 
 Before each push, the hook starts `conventions pre-push`. The command examines each new commit of the push. A commit is new when no branch of the remote has it. The command examines these texts of each new commit:
 
