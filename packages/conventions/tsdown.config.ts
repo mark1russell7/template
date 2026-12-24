@@ -5,11 +5,11 @@ import { TEMPLATE_TEXTS, textsOfClone } from "./src/template-files.ts";
 
 // The build for npm: ES modules in build/. index.js is the library with its types, workspace.js is the
 // subpath ./workspace, owners.js is the subpath ./owners, permissions.js is the subpath ./permissions, select.js is the
-// subpath ./select, and cli.js is the bin with the shebang of the source. The workspace runs the source (main is src/index.ts).
+// subpath ./select, import-closure.js and hot-spots.js are the subpaths of the same names, and cli.js is the bin with the shebang of the source. The workspace runs the source (main is src/index.ts).
 // The rule template-current reads the files of the template at the commit of this build, so the build writes their texts next
 // to the code.
 export default defineConfig({
-  entry: { index: "src/index.ts", workspace: "src/workspace-entry.ts", owners: "src/owners.ts", permissions: "src/permissions.ts", select: "src/select-entry.ts", cli: "src/cli.ts" },
+  entry: { index: "src/index.ts", workspace: "src/workspace-entry.ts", owners: "src/owners.ts", permissions: "src/permissions.ts", select: "src/select-entry.ts", "import-closure": "src/import-closure.ts", "hot-spots": "src/hot-spots.ts", cli: "src/cli.ts" },
   outDir: "build",
   format: "esm",
   platform: "node",

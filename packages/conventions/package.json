@@ -32,6 +32,8 @@
     "./owners": "./src/owners.ts",
     "./permissions": "./src/permissions.ts",
     "./select": "./src/select-entry.ts",
+    "./import-closure": "./src/import-closure.ts",
+    "./hot-spots": "./src/hot-spots.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -70,6 +72,16 @@
         "types": "./build/select.d.ts",
         "import": "./build/select.js",
         "default": "./build/select.js"
+      },
+      "./import-closure": {
+        "types": "./build/import-closure.d.ts",
+        "import": "./build/import-closure.js",
+        "default": "./build/import-closure.js"
+      },
+      "./hot-spots": {
+        "types": "./build/hot-spots.d.ts",
+        "import": "./build/hot-spots.js",
+        "default": "./build/hot-spots.js"
       },
       "./package.json": "./package.json"
     },

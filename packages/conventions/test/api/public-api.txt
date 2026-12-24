@@ -617,6 +617,31 @@ toolJobs: ./select#toolJobs
 workflowClosure: ./select#workflowClosure
 workflowPath: ./select#workflowPath
 
+## ./import-closure (build/import-closure.d.ts): names
+
+AddressRoute: ./import-closure#AddressRoute
+Closure: ./import-closure#Closure
+ClosureOptions: ./import-closure#ClosureOptions
+FileEdges: ./import-closure#FileEdges
+TreeReader: ./import-closure#TreeReader
+UnresolvedImport: ./import-closure#UnresolvedImport
+WorkspaceEntry: ./import-closure#WorkspaceEntry
+importClosure: ./import-closure#importClosure
+resolveImport: ./import-closure#resolveImport
+workTreeReader: ./import-closure#workTreeReader
+
+## ./hot-spots (build/hot-spots.d.ts): names
+
+HOT_SPOT_LIMIT: ./hot-spots#HOT_SPOT_LIMIT
+HotSpot: ./hot-spots#HotSpot
+HotSpotOptions: ./hot-spots#HotSpotOptions
+PULL_LOG_FORMAT: ./hot-spots#PULL_LOG_FORMAT
+PullCommit: ./hot-spots#PullCommit
+PullConflict: ./hot-spots#PullConflict
+newHotSpots: ./hot-spots#newHotSpots
+pullCommitsOf: ./hot-spots#pullCommitsOf
+rankHotSpots: ./hot-spots#rankHotSpots
+
 ## bin: 1 commands
 
 conventions: ./build/cli.js
@@ -2427,6 +2452,106 @@ export declare const workspaceProtocol: Rule;
 
 ### .#yamlFaults
 export declare function yamlFaults(text: string): YamlFault[];
+
+### ./hot-spots#HOT_SPOT_LIMIT
+export declare const HOT_SPOT_LIMIT = 15;
+
+### ./hot-spots#HotSpot
+export interface HotSpot {
+  readonly file: string;
+  readonly pulls: number;
+  readonly conflicts: readonly number[];
+  readonly over: boolean;
+  readonly known?: string | undefined;
+}
+
+### ./hot-spots#HotSpotOptions
+export interface HotSpotOptions {
+  readonly limit?: number | undefined;
+  readonly top?: number | undefined;
+  readonly known?: Readonly<Record<string, string>> | undefined;
+  readonly skip?: ((file: string) => boolean) | undefined;
+}
+
+### ./hot-spots#PULL_LOG_FORMAT
+export declare const PULL_LOG_FORMAT = "%x1e%cI%x1f%s";
+
+### ./hot-spots#PullCommit
+export interface PullCommit {
+  readonly pull: number;
+  readonly at: string;
+  readonly files: readonly string[];
+}
+
+### ./hot-spots#PullConflict
+export interface PullConflict {
+  readonly pull: number;
+  readonly files: readonly string[];
+}
+
+### ./hot-spots#newHotSpots
+export declare function newHotSpots(rows: readonly HotSpot[]): HotSpot[];
+
+### ./hot-spots#pullCommitsOf
+export declare function pullCommitsOf(log: string): PullCommit[];
+
+### ./hot-spots#rankHotSpots
+export declare function rankHotSpots(commits: readonly PullCommit[], conflicts?: readonly PullConflict[], options?: HotSpotOptions): HotSpot[];
+
+### ./import-closure#AddressRoute
+export interface AddressRoute {
+  readonly prefix: string;
+  readonly folder: string | null;
+  readonly pages?: boolean | undefined;
+}
+
+### ./import-closure#Closure
+export interface Closure {
+  readonly files: ReadonlySet<string>;
+  readonly unresolved: readonly UnresolvedImport[];
+}
+
+### ./import-closure#ClosureOptions
+export interface ClosureOptions {
+  readonly routes?: readonly AddressRoute[] | undefined;
+  readonly packages?: Readonly<Record<string, WorkspaceEntry>> | undefined;
+  readonly pages?: boolean | undefined;
+  readonly literals?: boolean | undefined;
+  readonly cache?: Map<string, FileEdges> | undefined;
+}
+
+### ./import-closure#FileEdges
+export interface FileEdges {
+  readonly to: readonly string[];
+  readonly unresolved: readonly UnresolvedImport[];
+}
+
+### ./import-closure#TreeReader
+export interface TreeReader {
+  readonly text: (path: string) => string | null;
+  readonly size: (path: string) => number | null;
+}
+
+### ./import-closure#UnresolvedImport
+export interface UnresolvedImport {
+  readonly from: string;
+  readonly specifier: string;
+}
+
+### ./import-closure#WorkspaceEntry
+export interface WorkspaceEntry {
+  readonly folder: string;
+  readonly entry: string;
+}
+
+### ./import-closure#importClosure
+export declare function importClosure(reader: TreeReader, entry: string, options?: ClosureOptions): Closure;
+
+### ./import-closure#resolveImport
+export declare function resolveImport(reader: TreeReader, from: string, specifier: string, options?: ClosureOptions): string | null;
+
+### ./import-closure#workTreeReader
+export declare function workTreeReader(root: string): TreeReader;
 
 ### ./permissions#Access
 export type Access = "none" | "read" | "write";

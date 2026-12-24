@@ -498,6 +498,24 @@ const start = choices.filter((choice) => choice.run); // lint:ste, and typecheck
 
 The subpath `@mark1russell7/conventions/select` gives the selector of CI. `selectScripts` tells which scripts a change can affect, for a git hook. `selectFromGit` reads a change from git, and gives the affected packages and the jobs. `selectTests` gives the test files. `pullRequestSkip` tells if one slow test can wait in a pull request run. `CI.md` of the template tells the rules ("The selection").
 
+```ts
+import { importClosure, workTreeReader } from "@mark1russell7/conventions/import-closure";
+
+const { files, unresolved } = importClosure(workTreeReader("."), "scripts/build.ts");
+```
+
+The subpath `@mark1russell7/conventions/import-closure` gives the files that one file can read when it operates. The walk follows the imports, and the scripts and the styles of a page. The options add the packages of the workspace, the addresses of a site and the quoted file names. `unresolved` has each import with no file. A reader of a commit in the place of `workTreeReader` gives the closure at that commit.
+
+```ts
+import { newHotSpots, PULL_LOG_FORMAT, pullCommitsOf, rankHotSpots } from "@mark1russell7/conventions/hot-spots";
+
+// The output of: git log --since=7.days --first-parent --format=<PULL_LOG_FORMAT> --name-only origin/main
+const rows = rankHotSpots(pullCommitsOf(log), [], { known: { "pnpm-lock.yaml": "A tool writes it." } });
+for (const { file, pulls } of newHotSpots(rows)) console.log(`${file}: ${pulls} pull requests`);
+```
+
+The subpath `@mark1russell7/conventions/hot-spots` ranks the files that many pull requests change. Such a file makes conflicts at each merge. A split with a place of its own for each entry removes them. The functions start no program: the caller gives the output of `git log`, and the files in conflict of each open pull request.
+
 ## Add a rule
 
 A rule is a module in `src/rules/` that exports a `Rule`. A `Rule` has an `id`, a `title`, a `reason`, a `fix` and its audit `sources`. It also has its `options` with defaults, and a function `check(context, options)`. The function gives a list of breaks, or `{ skipped: "<reason>" }`. 
