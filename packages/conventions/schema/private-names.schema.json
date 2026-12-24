@@ -18,6 +18,12 @@
       "type": "array",
       "description": "The hits that a person examined and permitted, by repository and path.",
       "items": { "$ref": "#/$defs/allowed" }
+    },
+    "terms": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^(?=[\\s\\S]*\\S)[^\\r\\n]*$" },
+      "description": "The private terms: plain texts of one line, for example from a list that a program writes. Case is not significant. A term that starts or ends with a letter or a digit is a hit only as a whole word. A break names a term by its index from 1. The entries of allow do not permit a term. A list with terms stays outside of each repository."
     }
   },
   "$defs": {

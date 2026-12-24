@@ -148,11 +148,13 @@ export {
   pathNameHit,
   PRIVATE_NAME_LIST,
   PrivateNameListError,
+  termHits,
   type AllowedHit,
   type LinePlace,
   type NameHit,
   type NameRule,
   type PrivateNameList,
+  type TermHit,
 } from "./private-names.ts";
 export {
   HOOK_MARKER,

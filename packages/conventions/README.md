@@ -335,7 +335,30 @@ The list is a JSON file. The schema [`schema/private-names.schema.json`](schema/
 - `commonAfter`: the words that make `word` a common word when they come next. In the example, `Acme corp` is no hit, but `the Acme team` is a hit.
 - `allow`: the hits that a person examined. An entry permits the name `name` (each name, with no `name`) in the file `path` of the repository `repo`. The command gets the repository from the URL of the remote.
 
-A line has one break or no break of the list: the first name of the line counts. A path of a file has a break only for a pattern.
+A line has one break or no break of the list: the first name of the line counts, else its first term. A path of a file has a break only for a pattern or a term.
+
+#### A list of plain terms
+
+A program can write a list of private terms, for example from a database. Such a list has the field `terms`: plain texts of one line. The field `names` stays necessary, and it can be empty:
+
+```json
+{ "names": [], "terms": ["Zorbit Qux", "+1 555 0100"] }
+```
+
+- Case is not significant. `ZORBIT QUX` is a hit.
+- A term that starts or ends with a letter or a digit is a hit only as a whole word. `Zorbit Quxes` is no hit.
+- The entries of `allow` do not permit a term. To permit one, remove it from the list.
+- A break has only the index of the term. An example is `commit 0123456789ab notes.md:2  A text has term 2 of the private name list.` The index counts across the lists.
+
+The terms are private data themselves. Thus the push stops when a list with terms is in the working tree of the repository. Keep the file outside of each repository, and permit only its owner to read it. Do not put terms in the secret of the shared CI, because its step masks only the names.
+
+To add such a list to one repository, use its local git configuration. Git gives the values of the global configuration first, so the list comes after the lists of the computer:
+
+```sh
+git config --add conventions.privateNamesFile ~/private/terms.json
+```
+
+The environment variable `CONVENTIONS_PRIVATE_NAMES_FILE` has priority. When it has a value, the command does not read the lists of the git configuration.
 
 Install the hook:
 
@@ -345,23 +368,26 @@ pnpm exec conventions hook install
 
 A repository adds `"prepare": "conventions hook install"` to its root `package.json` in the change that raises `@mark1russell7/conventions` to `^0.37.1`. Then `pnpm install` installs the hook. The command writes `pre-push` in the hooks folder of git. It uses the folder of `core.hooksPath`, and it also works in a worktree. It keeps a hook `pre-push` that it did not write, and it shows a warning. In CI, the command does nothing.
 
-All worktrees of a repository use one hook file, but each worktree has its own `node_modules`. Thus a worktree of an older branch can have an old conventions. Before 0.37.1, it has no `pre-push` command. Before 0.47.2, it reads only one private name list.
+All worktrees of a repository use one hook file, but each worktree has its own `node_modules`. Thus a worktree of an older branch can have an old conventions. Before 0.37.1, it has no `pre-push` command. Before 0.47.2, it reads only one private name list. Before 0.74.2, it refuses a list with terms, and it does not examine the author of a commit.
 
-The hook starts the conventions of the worktree only when its version is 0.47.2 or later. Otherwise the hook starts the version that wrote it, with `pnpm dlx`. When no conventions can start, the push stops.
+The hook starts the conventions of the worktree only when its version is 0.74.2 or later. Otherwise the hook starts the version that wrote it, with `pnpm dlx`. When no conventions can start, the push stops.
 
 Before each push, the hook starts `conventions pre-push`. The command examines each new commit of the push. A commit is new when no branch of the remote has it. The command examines these texts of each new commit:
 
+- the name and the address of the author and of the committer.
 - the commit message.
 - each path that the commit adds or changes.
 - each line that the commit adds.
 
 The command also examines the name of each ref that the push writes on the remote, for example a branch or a tag. A branch name is public in a public repository. The name of the local branch does not count. The delete of a ref does not count, because it makes no name public. To repair a break, push to a plain name.
 
+An annotated tag is an object of its own, and it goes public with the push. Thus the command examines the name, the tagger and the message of the tag. To repair a break, make the tag again.
+
 The command also examines the home folders of users, with the settings of the rule `no-local-paths` in `package.json`. The environment variable `CONVENTIONS_PRIVATE_PATTERNS` adds one regular expression on each line, as in the rule. A break stops the push with the exit code 1.
 
 A break shows the commit, the place and the index of the name in the list. An example is `commit 0123456789ab notes.md:2  A text names name 1 of the private name list.` A break does not show the text, the id, the project or the pattern, because the id is the private name. A break of a path does not show the path. A break of a ref shows only the number of the ref in the push. An example is `pushed ref 1  The branch name names name 1 of the private name list.`
 
-When no list and no pattern is set, the command writes one line that starts with `conventions pre-push: No read`, and the push continues. A push with no read is not a pass. The push stops when the command cannot read the list that a setting names. It also stops when the list is not JSON, does not agree with the schema, or has a bad regular expression. The line of the stop gives the reason and the index of the entry, not its values.
+When no list and no pattern is set, the command writes one line that starts with `conventions pre-push: No read`, and the push continues. A push with no read is not a pass. The push stops when the command cannot read a list that a setting names. It also stops when git cannot read a path in the git configuration. An example is a path in the home folder of a user that does not exist. It also stops when the list is not JSON, does not agree with the schema, or has a bad regular expression. The line of the stop gives the reason and the index of the entry, not its values.
 
 The check of CI continues to read the environment variable `CONVENTIONS_PRIVATE_PATTERNS` in the rule `no-local-paths`. In CI (`CI` or `GITHUB_ACTIONS` is set) with no private pattern, the rule cannot look for private names. Its result then shows `NO READ` and the reason, and GitHub shows a warning. The JSON result has the field `noRead`. The status of the rule does not change, so the rule still fails on a home folder. A local check shows no such note.
 

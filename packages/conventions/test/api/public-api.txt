@@ -160,6 +160,7 @@ TEMPLATE_FILES: .#TEMPLATE_FILES
 TRAIN_SCOPES: .#TRAIN_SCOPES
 type TemplateGap: .#TemplateGap
 type TemplateMerge: .#TemplateMerge
+type TermHit: .#TermHit
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
 type Tree: .#Tree
@@ -422,6 +423,7 @@ telemetryTested: .#telemetryTested
 templateCurrent: .#templateCurrent
 templateGaps: .#templateGaps
 templateTexts: .#templateTexts
+termHits: .#termHits
 testFilesRun: .#testFilesRun
 testPortBreaks: .#testPortBreaks
 testPorts: .#testPorts
@@ -1237,6 +1239,7 @@ interface PrePushOptions {
 interface PrivateNameList {
   readonly names: readonly NameRule[];
   readonly allow: readonly AllowedHit[];
+  readonly terms?: readonly string[];
 }
 
 ### .#PrivateNameListError
@@ -1490,6 +1493,12 @@ interface TemplateGap {
 interface TemplateMerge {
   readonly text: string;
   readonly left: readonly TemplateGap[];
+}
+
+### .#TermHit
+interface TermHit {
+  readonly term: number;
+  readonly index: number;
 }
 
 ### .#TextBreakOptions
@@ -2348,6 +2357,9 @@ export declare function templateGaps(path: string, template: string, own: string
 
 ### .#templateTexts
 export declare function templateTexts(folder?: string): Readonly<Record<string, string>>;
+
+### .#termHits
+export declare function termHits(list: PrivateNameList, lines: readonly string[]): ReadonlyMap<number, TermHit>;
 
 ### .#testFilesRun
 export declare const testFilesRun: Rule;

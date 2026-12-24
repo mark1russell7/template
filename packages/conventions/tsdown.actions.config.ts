@@ -47,7 +47,7 @@ const bundle = (name: string, entry: string, packages: string[], { from = "conve
 export default [
   // A warning of the library yaml goes to the warnings of Node.js, not to the console
   bundle("select", "src/select-main.ts", ["@mark1russell7/collections", "@mark1russell7/files", "yaml"], { define: { "console.warn": "process.emitWarning" } }),
-  bundle("private-names", "src/private-names-main.ts", ["@mark1russell7/files"]),
+  bundle("private-names", "src/private-names-main.ts", ["@mark1russell7/files", "@mark1russell7/text"]),
   bundle("files", "src/files-bundle.ts", ["@mark1russell7/files"], { outDir: "changeset-check", types: true }),
   // The bin site-pages. The bundle has the text of scroll-cue.css, because its folder has no styles.
   bundle("site-pages", "../site-pages/src/cli.ts", ["@mark1russell7/files", "@mark1russell7/text"], {

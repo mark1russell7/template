@@ -6,6 +6,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isInside } from "@mark1russell7/files";
 import { parseRuleConfig } from "./config.ts";
 import { isCi, matchesAny, repositoryOfRemote, runGit, type Break, type Manifest } from "./rule.ts";
 import { mergePrivateNames, parsePrivateNames, PrivateNameListError, type PrivateNameList } from "./private-names.ts";
@@ -274,15 +275,30 @@ function readTree(ref: string, privates: PrivateSources, home: HomeSettings, rep
   return names === undefined || patch === undefined ? undefined : readPatch("tree", names.split("\0").filter((path) => path !== ""), patch, privates, { ...home, on: false }, repo);
 }
 
-/** This function examines one commit: its message, the paths that it adds or changes, and each line that it adds. */
+/**
+ * This function examines a text that names a person: the author or the committer of a commit, or the tagger of a tag. The
+ * place of a break is `file`. A home folder does not count. `subject` starts the message in place of `A text`.
+ */
+function personBreaks(file: string, subject: string, person: string, fix: string, privates: PrivateSources): Break[] {
+  return privateTextBreaks(file, person, privates, { homes: false }).map((item) => ({ file, message: item.message.replace(/^A text /, () => `${subject} `), fix: `${fix} The check does not show the text, because it is private.` }));
+}
+
+/** The repair of a break of the author or the committer. */
+const PERSON_FIX = "Write the commit again with other values of user.name and user.email.";
+
+/** This function examines one commit: its author, its committer, its message, the paths that it adds or changes, and each line that it adds. */
 function readCommit(sha: string, privates: PrivateSources, home: HomeSettings, repo: string | undefined, git: PrePushOptions["git"], pathsOf: PathsOfCommit): PatchRead | undefined {
   const short = sha.slice(0, 12);
-  const message = git(["show", "-s", "--format=%B", sha]);
+  // Git keeps no line break in the name or the address of a person, so the first two lines are the author and the committer
+  const [author = "", committer = "", ...body] = git(["show", "-s", "--format=%an <%ae>%n%cn <%ce>%n%B", sha])?.split("\n") ?? [];
+  const message = body.length === 0 ? undefined : body.join("\n");
   const names = pathsOf(sha);
   const patch = git(["-c", "core.quotePath=false", "show", "--format=", ...PATCH_ARGS, sha]);
   if (message === undefined || names === undefined || patch === undefined) return undefined;
   const text = message.replace(/\s+$/, "");
-  const found = privateTextBreaks(`commit ${short} message`, text, privates, { allow: home.allow, homes: home.on });
+  const found = personBreaks(`commit ${short} author`, "The author", author, PERSON_FIX, privates);
+  if (committer !== author) found.push(...personBreaks(`commit ${short} committer`, "The committer", committer, PERSON_FIX, privates));
+  found.push(...privateTextBreaks(`commit ${short} message`, text, privates, { allow: home.allow, homes: home.on }));
   const read = readPatch(`commit ${short}`, names, patch, privates, home, repo);
   return { breaks: [...found, ...read.breaks], lines: (text === "" ? 0 : text.split(/\r?\n/).length) + read.lines, files: read.files };
 }
@@ -300,6 +316,35 @@ function refNameBreaks(ref: string, at: number, privates: PrivateSources): Break
     message: item.message.replace(/^A text /, `${subject} `),
     fix: `Push to a plain name, for example git push origin HEAD:refs/${kind ?? "heads"}/<plain name>. The check does not show the name, because it is private.`,
   }));
+}
+
+/**
+ * This function examines the annotated tag of a pushed ref: the name that the tag object has, its tagger and its message.
+ * A tag of a tag has more than one object, and the function examines each. A branch has no tag object. A tip that is a new
+ * commit is no tag. The function then starts no git. It gives undefined when git fails.
+ */
+function tagBreaks(ref: PushedRef, privates: PrivateSources, home: HomeSettings, git: PrePushOptions["git"]): Break[] | undefined {
+  const breaks: Break[] = [];
+  if (ref.remoteRef.startsWith("refs/heads/") || ref.commits.includes(ref.tip)) return breaks;
+  const where = `pushed ref ${String(ref.at)}`;
+  const fix = "Make the tag again with a plain name, tagger and message.";
+  let object = ref.tip;
+  for (;;) {
+    const type = git(["cat-file", "-t", object])?.trim();
+    if (type === undefined) return undefined;
+    if (type !== "tag") return breaks;
+    const raw = git(["cat-file", "tag", object]);
+    if (raw === undefined) return undefined;
+    const end = raw.indexOf("\n\n");
+    const fields = new Map((end === -1 ? raw : raw.slice(0, end)).split("\n").map((line) => [line.slice(0, line.indexOf(" ")), line.slice(line.indexOf(" ") + 1)] as const));
+    breaks.push(...personBreaks(`${where} tag name`, "The tag name", fields.get("tag") ?? "", fix, privates));
+    breaks.push(...personBreaks(`${where} tagger`, "The tagger", (fields.get("tagger") ?? "").replace(/ \d+ [+-]\d{4}$/, ""), fix, privates));
+    const message = end === -1 ? "" : raw.slice(end + 2).replace(/\s+$/, "");
+    for (const item of privateTextBreaks(`${where} tag message`, message, privates, { allow: home.allow, homes: home.on })) breaks.push({ ...item, ...(item.fix === undefined ? {} : { fix: `${fix} The check does not show the text, because it is private.` }) });
+    const next = fields.get("object");
+    if (next === undefined) return undefined;
+    object = next;
+  }
 }
 
 /** This function gives the reason of a read that failed, in words. */
@@ -365,10 +410,11 @@ function pushedRefs(options: PrePushOptions, io: Pick<CliIo, "stderr">): readonl
 /**
  * This function is the command `conventions pre-push`. It has two steps:
  *
- * - The private name step examines the name of each ref that the push writes on the remote. It also examines each new
- *   commit of the push: its message, the paths that it adds or changes, and each line that it adds. With no private name
- *   list and no private pattern, it writes the line `NO_READ_LINE` and does not stop the push. The settings can name more
- *   than one list (`privateNamesFiles`). The step then examines the merge of the lists.
+ * - The private name step examines the name of each ref that the push writes on the remote. It examines the name, the
+ *   tagger and the message of each annotated tag. It also examines each new commit of the push: its author, its committer
+ *   and its message. It reads the paths that the commit adds or changes, and each line that the commit adds. With no
+ *   private name list and no private pattern, it writes the line `NO_READ_LINE` and does not stop the push. The settings
+ *   can name more than one list (`privateNamesFiles`). The step then examines the merge of the lists.
  * - The STE step lints the prose files that the new commits add or change, at the tip of the push (`proseStep`). It starts
  *   only when the root `package.json` has the script `lint:ste`.
  *
@@ -395,13 +441,31 @@ export function prePush(options: PrePushOptions, io: Pick<CliIo, "stderr">): num
   return names === 0 && ste === 0 ? 0 : 1;
 }
 
+/**
+ * This function gives the paths of the private name lists (`privateNamesFiles`). It gives undefined when the git
+ * configuration names a list and git cannot read its path. Git gives no value at all when it cannot expand one path. An
+ * example is the home folder of a user that does not exist. Without this check, such a setting looks like no setting. The
+ * first question to git is for the plain values, so a computer with no list costs one start of git.
+ */
+function filesOfSettings(options: PrePushOptions): readonly string[] | undefined {
+  const fromEnv = privateNamesFiles(options.env, () => undefined);
+  if (fromEnv.length > 0) return fromEnv;
+  if ((options.git(["config", "--get-all", PRIVATE_NAMES_FILE_CONFIG]) ?? "").trim() === "") return [];
+  const files = privateNamesFiles({}, options.git);
+  return files.length === 0 ? undefined : files;
+}
+
 /** This function is the private name step of `prePush`. It gives 1 when it stops the push, and 0 otherwise. */
 function privateNameStep(options: PrePushOptions, io: Pick<CliIo, "stderr">, refsOfPush: () => readonly PushedRef[] | undefined, pathsOf: PathsOfCommit): number {
   const readFile = options.readFile ?? ((path: string): string => readFileSync(path, "utf8"));
   const { tree } = options;
   const change = options.base !== undefined && tree === undefined;
   const stops = change || tree !== undefined ? "The check fails." : "The push stops.";
-  const files = privateNamesFiles(options.env, options.git);
+  const files = filesOfSettings(options);
+  if (files === undefined) {
+    io.stderr(`conventions pre-push: git cannot read a path of the git config ${PRIVATE_NAMES_FILE_CONFIG}. Correct the setting. ${stops}\n`);
+    return 1;
+  }
   const patterns = privatePatterns(options.env);
   if (files.length === 0 && patterns.length === 0) {
     // A push with no read is not a pass, so the line tells it. It does not stop the push
@@ -416,9 +480,10 @@ function privateNameStep(options: PrePushOptions, io: Pick<CliIo, "stderr">, ref
     const lists: PrivateNameList[] = [];
     for (const [at, file] of files.entries()) {
       const which = files.length === 1 ? `the private name list that ${source} names` : `private name list ${String(at + 1)} of the ${String(files.length)} that ${source} names`;
+      const path = resolve(options.root, file);
       let text: string;
       try {
-        text = readFile(resolve(options.root, file));
+        text = readFile(path);
       } catch (error) {
         io.stderr(`conventions pre-push: Cannot read ${which}: ${readReason(error)}. Correct the setting or the file. ${stops}\n`);
         return 1;
@@ -428,6 +493,11 @@ function privateNameStep(options: PrePushOptions, io: Pick<CliIo, "stderr">, ref
       } catch (error) {
         const reason = error instanceof PrivateNameListError ? error.reason : "the parse failed";
         io.stderr(`conventions pre-push: ${which.charAt(0).toUpperCase()}${which.slice(1)} is not valid: ${reason}. Correct the file. ${stops}\n`);
+        return 1;
+      }
+      // The terms are private data themselves, so one git add in this repository must not be able to take them
+      if (lists.at(-1)?.terms !== undefined && isInside(options.root, path)) {
+        io.stderr(`conventions pre-push: ${which.charAt(0).toUpperCase()}${which.slice(1)} has terms, and the file is in the working tree. Move the file out of the repository, and correct the setting. ${stops}\n`);
         return 1;
       }
     }
@@ -459,6 +529,12 @@ function privateNameStep(options: PrePushOptions, io: Pick<CliIo, "stderr">, ref
   if (refs === undefined) return 1;
   for (const ref of refs) {
     for (const item of refNameBreaks(ref.remoteRef, ref.at, privates)) refBreaks.push(item);
+    const tag = tagBreaks(ref, privates, home, options.git);
+    if (tag === undefined) {
+      io.stderr(`conventions pre-push: git cannot show the tag of pushed ref ${String(ref.at)}. ${stops}\n`);
+      return 1;
+    }
+    for (const item of tag) refBreaks.push(item);
     lines += 1;
     for (const sha of ref.commits) commits.add(sha);
   }
@@ -566,17 +642,23 @@ export const FIRST_PRE_PUSH_VERSION = "0.37.1";
 
 /**
  * The first version of the package that examines the merge of all private name lists of the settings. An older version
- * reads only the last list of the git config. The hook starts a local conventions only from this version.
+ * reads only the last list of the git config.
  */
 export const ALL_NAME_LISTS_VERSION = "0.47.2";
 
-/** This function gives the version of this package, from its package.json, or ALL_NAME_LISTS_VERSION when it cannot read it. */
+/**
+ * The first version of the package that reads the field `terms` of a private name list. An older version refuses a list
+ * with that field, so it stops each push. The hook starts a local conventions only from this version.
+ */
+export const PRIVATE_TERMS_VERSION = "0.74.2";
+
+/** This function gives the version of this package, from its package.json, or PRIVATE_TERMS_VERSION when it cannot read it. */
 function ownVersion(): string {
   try {
     const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: unknown };
-    return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : ALL_NAME_LISTS_VERSION;
+    return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : PRIVATE_TERMS_VERSION;
   } catch {
-    return ALL_NAME_LISTS_VERSION;
+    return PRIVATE_TERMS_VERSION;
   }
 }
 
@@ -595,19 +677,20 @@ const AT_LEAST =
  *
  * Git keeps one hooks folder for all worktrees of a repository, but each worktree has its own node_modules. A worktree
  * of an older branch can have an old conventions. Before 0.37.1, it has no pre-push command. Before 0.47.2, it reads
- * only one private name list. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
+ * only one private name list. Before 0.74.2, it refuses a list with terms, and it does not examine the author of a
+ * commit. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
  * closed: when no conventions can start, the push stops.
  */
 export const PRE_PUSH_HOOK: string = `#!/bin/sh
 ${HOOK_MARKER}
 # The command "conventions hook install" wrote this file, and each install writes it again.
 # The hook examines the new commits of each push with the private name list, and lints their prose with ste-lint.
-# All worktrees use this file. A worktree can have a conventions older than ${ALL_NAME_LISTS_VERSION}.
-# It has no pre-push command, or it reads only one private name list. Then the hook starts the version that wrote it.
+# All worktrees use this file. A worktree can have a conventions older than ${PRIVATE_TERMS_VERSION}.
+# It does not read each private name list, or it refuses a list with terms. Then the hook starts the version that wrote it.
 root="$(git rev-parse --show-toplevel)" || exit 1
 bin="$root/node_modules/.bin/conventions"
 pkg="$root/node_modules/@mark1russell7/conventions/package.json"
-if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null; then
+if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${PRIVATE_TERMS_VERSION} 2>/dev/null; then
   exec "$bin" pre-push "$@"
 fi
 exec pnpm dlx @mark1russell7/conventions@${ownVersion()} pre-push "$@"
