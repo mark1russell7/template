@@ -230,12 +230,13 @@ function bodiesOf(text: string): string[] {
 /**
  * This function gives the parts of a run that a concurrency group depends on, on the event. A group with no expression
  * depends on no part: all runs share it. An expression that does not parse depends on the run, so each run has its own group.
- * With `repository` (`owner/name`), a condition on the repository selects its one side.
+ * With `repository` (`owner/name`), a condition on the repository selects its one side. With `known`, a condition on a
+ * value that the caller knows also selects one side, for example `github.workflow`.
  */
-export function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart> {
+export function groupParts(group: string, event: string, repository?: string, known?: KnownContext): ReadonlySet<RunPart> {
   const parts = new Set<RunPart>();
   for (const body of bodiesOf(group)) {
-    const value = evaluateExpression(body, event, repository);
+    const value = evaluateExpression(body, event, repository, known);
     if (value === undefined) parts.add("run");
     else for (const part of value.parts) parts.add(part);
   }

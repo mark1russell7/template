@@ -190,7 +190,8 @@ describe("the plan of actions-test.yml", () => {
 describe("the paths of the compare of the site check", () => {
   it("have each file that the site check loads", () => {
     const list = [...read(AUDIT).matchAll(/\n {10}paths: \|\n((?: {12}.*\n)+)/gu)][1]?.[1]?.trim().split(/\n */u) ?? [];
-    const loads = [...loadsOf("packages/site-pages/src/check/main.ts", treeOf(root))];
+    // main.ts starts the bundle, and check:actions holds that the bundle is current. Thus the sources of the two commands are the inputs
+    const loads = [...loadsOf("packages/site-pages/src/check/check.ts packages/site-pages/src/check/nav.ts", treeOf(root))];
     assert.ok(loads.length > 10);
     assert.deepEqual(loads.filter((file) => !list.some((glob) => matchesGlob(file, glob))), []);
   });

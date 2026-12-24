@@ -15,6 +15,7 @@ import { parseConfig, type ConventionsConfig } from "./config.ts";
 import type { CliIo } from "./io.ts";
 import { gitFromFiles } from "./git-files.ts";
 import { steLint } from "./pre-push-ste.ts";
+import { runHookStatus } from "./hook-status.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
 import { RULES } from "./rules/index.ts";
@@ -377,6 +378,7 @@ export const USAGE: string = `Usage: conventions check [options]
        conventions pre-push --base <ref> [--head <ref>]
        conventions pre-push --tree <ref>
        conventions hook install
+       conventions hook status [<folder>...] [--floor <version>] [--json]
        conventions move plan|apply <owner/name=owner/name>... [--known] [--root <folder>] [--json]
 
   check                 Start each rule. Exit code 1 when a rule has a break.
@@ -396,6 +398,9 @@ export const USAGE: string = `Usage: conventions check [options]
                         request of the run. It reads no standard input.
   hook install         Write the hook pre-push into the hooks folder of git. It keeps a hook that it did not write.
                         In CI, or outside a git repository, it does nothing.
+  hook status           Show the versions that the hook pre-push of each clone can start. A folder is a clone, or it has
+                        clones as subfolders. The default is the current folder. Exit code 1 when a hook can start a
+                        version before --floor. The default floor is the first version that reads each private name list.
   move plan             Show each place of the repository that names a moved repository by its old name (package
                         fields, Markdown links, workflow keys and uses: lines, config values), and the steps of the
                         move that no file holds (npm trust, the Pages address, the callers, the remotes). --known adds
@@ -637,10 +642,11 @@ function runPrePush(args: readonly string[], io: CliIo): number {
   return runPrePushArgs(parsed, io, steLint);
 }
 
-/** The command `hook install`: it writes the git hook pre-push. */
+/** The commands `hook install`, which writes the git hook pre-push, and `hook status`, which reads the hooks of the clones. */
 function runHook(args: readonly string[], io: CliIo): number {
+  if (args[0] === "status") return runHookStatus(args.slice(1), io);
   if (args.length !== 1 || args[0] !== "install") {
-    io.stderr(`conventions: The command hook takes one argument: install.\n\n${USAGE}`);
+    io.stderr(`conventions: The command hook takes the argument install, or the argument status and its options.\n\n${USAGE}`);
     return 2;
   }
   return installHook({ cwd: io.cwd, env: io.env, git: (gitArgs) => runGit(io.cwd, gitArgs) }, io);

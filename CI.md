@@ -286,7 +286,7 @@ The limit has these results:
 
 A run from `workflow_dispatch` on the default branch is the same as a run from a push to `main`, with these points:
 
-- The concurrency group of `ci.yml` is the group of the commit, and `cancel-in-progress` is `false`. A newer push does not cancel the run. A run of the same commit waits for the first run.
+- The concurrency group of a run by hand is the group of the commit, and `cancel-in-progress` is `false`. A newer push does not cancel the run. A run of the same commit waits for the first run.
 - The jobs `pull` and `release-check` skip, because the run has no pull request. The job `ci` stays green, as on a push to `main`.
 - The steps "Deepen to the merge base" and "Fetch the commit before the push" skip.
 - The action `changes` gives a match, because the run has no pull request.
@@ -294,6 +294,27 @@ A run from `workflow_dispatch` on the default branch is the same as a run from a
 - After a CI run of `workflow_dispatch` on `main`, a caller of `reusable-pages.yml` on `workflow_run` of CI deploys only the head of `main`.
 
 A run from `workflow_dispatch` on another branch examines the open pull request of that branch (refer to the next section). A branch with no open pull request gives a notice. Then the run examines no change, as a run on the default branch.
+
+### One run for a row of merges
+
+The runs of `push` on `main` share one concurrency group. GitHub keeps the run in progress and the newest run that waits. Thus five merges in a row start at most two runs. No run that started stops, because `cancel-in-progress` is true only for a pull request. The tree of the last merge has the changes of the other merges, so its run tests them all.
+
+```yaml
+concurrency:
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+
+A commit between the first merge and the last merge can have a cancelled run, or no result. To find the commit that made `main` red, start a run by hand on that commit.
+
+These runs keep the group of their commit:
+
+- A run by hand and a scheduled run. A push does not take their place.
+- The gates that `release.yml` calls. A newer release that waits does not always publish the version of an older one.
+- A workflow with `push-files: "true"`. Each run examines only the files of its own push.
+- A workflow of the option `eachCommit` of the rule `main-runs-finish`.
+
+The rule `main-runs-finish` of `@mark1russell7/conventions` gives a warning for the old form until 2027-01-21, and `pnpm exec conventions fix` writes the new form.
 
 ### A draft pull request of a private repository
 
@@ -676,7 +697,7 @@ The selector is the entry `src/select.ts` of the package `conventions`. Each cha
 pnpm build:actions
 ```
 
-The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pages`, `site-check`, `data-stamps` and `pages-build` start it. Thus its source can import an npm package, and a Pages build needs no install of it. A change of `packages/site-pages/src` or of `scroll-cue.css` can need a new bundle.
+The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pages`, `site-check`, `data-stamps` and `pages-build` start it. The script `packages/site-pages/src/check/main.ts` of the site audit starts it too. Thus its source can import an npm package, and a Pages build needs no install of it. A change of `packages/site-pages/src` or of `scroll-cue.css` can need a new bundle.
 
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
 
@@ -1117,6 +1138,8 @@ Each leg installs the repository and starts its tests one time, with the clock m
 - The leg of 0 days has the real clock. The CI of `main` starts only on a push, so this leg finds a `main` that broke with no push.
 - The legs of 1, 30 and 365 days find the date bombs. The error names the time of the clock.
 - The run is not a gate of pull requests. To examine one time, start the workflow by hand with the input `at`.
+- The clock moves in Node.js only. A shell step, or a program with a built environment, keeps the real time. A test that gives such a program a date takes it from `realNow` of `scripts/workflows/real-now.ts`.
+- `.github/actions/clock-forward.test.ts` starts each test of an action that reads the clock, at 1 and at 365 days. Thus a pull request finds this fault before the daily run.
 
 | Input | Default | What it sets |
 |---|---|---|
@@ -1745,7 +1768,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: security-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: security-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -1,0 +1,46 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2034ba2..4ef2013 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -17,9 +17,10 @@ on:
+ permissions:
+   contents: read
+ 
+-# A newer push cancels the run of a pull request. Each commit of main has its own group, so its run ends with a result (main-runs-finish).
++# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two
++# runs, and no run that started stops (main-runs-finish). The gates of a release and a run by hand have the group of their commit.
+ concurrency:
+-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
++  group: ci-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || github.sha }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ defaults:
+diff --git a/.github/workflows/homes-npm.yml b/.github/workflows/homes-npm.yml
+index 37f15b0..678fdda 100644
+--- a/.github/workflows/homes-npm.yml
++++ b/.github/workflows/homes-npm.yml
+@@ -28,8 +28,9 @@ on:
+ permissions: {}
+ 
+ concurrency:
+-  # A newer push cancels only a run of a pull request. A run of main finishes, so each commit of main gets a result.
+-  group: homes-npm-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
++  # A newer push cancels only a run of a pull request. The pushes of main share one group: a run that started ends, and
++  # GitHub keeps only the newest run that waits (main-runs-finish).
++  group: homes-npm-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ jobs:
+diff --git a/.github/workflows/security.yml b/.github/workflows/security.yml
+index 6d48ab5..e4f4b96 100644
+--- a/.github/workflows/security.yml
++++ b/.github/workflows/security.yml
+@@ -18,7 +18,7 @@ on:
+ permissions: {}
+ 
+ concurrency:
+-  group: security-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
++  group: security-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ defaults:

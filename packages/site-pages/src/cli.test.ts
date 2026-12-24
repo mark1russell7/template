@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -54,17 +55,17 @@ describe("cli.ts, the bin site-pages", () => {
   it("reaches the text package and the glob entry of the files package, which a start from the source with no install cannot find", () => {
     const { files, outside } = reachable("cli.ts");
     expect(files).toEqual(expect.arrayContaining(["cli.ts", "build.ts", "render/releases.ts", "render/status.ts"]));
-    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text/english", "@mark1russell7/files/glob", "@mark1russell7/text/html"]);
+    expect([...new Set(outside.map((found) => found.split(": ")[1]))]).toEqual(["@mark1russell7/text", "@mark1russell7/text/english", "@mark1russell7/files/glob", "@mark1russell7/text/html"]);
   });
 
-  it("gives the check its measure of the text for a reader with no script, and the start with no install has none", () => {
+  it("gives the check its measure of the text for a reader with no script, also at the start with no install", () => {
     // The browser does not exist, so the check stops after it reads its options.
     const start = (...command: string[]) => spawnSync(process.execPath, [...command, "--url", "http://127.0.0.1:9/", "--no-script", "fail", "--browser", join(SRC, "no-such-browser")], { encoding: "utf8", timeout: 30_000 });
     const [installed, source] = [start(join(SRC, "cli.ts"), "check"), start(join(SRC, "check/main.ts"))];
-    expect(installed.status, installed.stderr).toBe(1);
-    expect(installed.stderr).toContain("no-such-browser");
-    expect(source.status, source.stderr).toBe(2);
-    expect(source.stderr).toContain("--no-script fail needs the command site-pages");
+    for (const run of [installed, source]) {
+      expect(run.status, run.stderr).toBe(1);
+      expect(run.stderr).toContain("no-such-browser");
+    }
   }, 60_000);
 
   it("finds an npm import and a dynamic import, and keeps a type import out", () => {
@@ -80,7 +81,8 @@ describe("cli.ts, the bin site-pages", () => {
 
 /**
  * This function gives each file of `src` that a shared action or a workflow names, relative to `src`. A workflow starts
- * such a file from a checkout of the template, with no install, or it gets the file in a sparse checkout.
+ * such a file from a checkout of the template, with no install. A line with only a path is a path filter of a workflow:
+ * it starts no file.
  */
 function namedEntries(): string[] {
   const actions = join(ROOT, ".github/actions");
@@ -96,7 +98,8 @@ function namedEntries(): string[] {
   ];
   const entries = new Set<string>();
   for (const file of files) {
-    for (const match of readFileSync(file, "utf8").matchAll(/packages\/site-pages\/src\/([\w./-]+\.ts)\b/gu)) {
+    const text = readFileSync(file, "utf8").replace(/^\s*(?:- )?"?!?packages\/[\w./*-]+"?$/gmu, "");
+    for (const match of text.matchAll(/packages\/site-pages\/src\/([\w./-]+\.ts)\b/gu)) {
       if (match[1] !== undefined && !match[1].endsWith(".test.ts")) entries.add(match[1]);
     }
   }
@@ -105,7 +108,7 @@ function namedEntries(): string[] {
 
 describe("each file of src that a shared action or a workflow names", () => {
   it("finds the entries of the action site-config, the site audit and the job indexnow", () => {
-    expect(namedEntries()).toEqual(expect.arrayContaining(["check/main.ts", "config/main.ts", "indexnow/main.ts"]));
+    expect(namedEntries()).toEqual(expect.arrayContaining(["check/check.ts", "check/main.ts", "config/main.ts", "indexnow/main.ts"]));
   });
 
   // An npm import stops the action: Node.js cannot find the package in a checkout with no install.
@@ -114,4 +117,26 @@ describe("each file of src that a shared action or a workflow names", () => {
     for (const entry of entries) expect(existsSync(join(SRC, entry)), entry).toBe(true);
     expect(entries.flatMap((entry) => reachable(entry).outside.map((found) => `${entry} reaches ${found}`))).toEqual([]);
   });
+
+  // The folders are the sparse checkouts of the site audit, of the action site-config and of the job indexnow.
+  // Each start stops at its first check of the input, after Node.js loaded each module of the entry.
+  it.each([
+    { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["--url", "http://127.0.0.1:9/", "--browser", "no-such-browser"], says: "no-such-browser" },
+    { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["nav", "--url", "http://127.0.0.1:9/", "--preview-bar", "--repo", "owner/name", "--browser", "no-such-browser"], says: "no-such-browser" },
+    { entry: "config/main.ts", folders: [], args: [], says: "The inputs are not JSON" },
+    { entry: "indexnow/main.ts", folders: [], args: ["--site", "no-url", "--key", "no-key"], says: "site-pages indexnow" },
+  ])("starts $entry $args in a checkout with no install", ({ entry, folders, args, says }) => {
+    const temp = mkdtempSync(join(tmpdir(), "site-pages-no-install-"));
+    try {
+      const folder = join("packages/site-pages/src", dirname(entry));
+      for (const path of [folder, ...folders]) cpSync(join(ROOT, path), join(temp, path), { recursive: true });
+      const run = spawnSync(process.execPath, [join(temp, "packages/site-pages/src", entry), ...args], { cwd: temp, encoding: "utf8", timeout: 30_000, env: { ...process.env, INPUTS: "{" } });
+      const text = `${run.stdout}${run.stderr}`;
+      expect(text).not.toContain("ERR_MODULE_NOT_FOUND");
+      expect(text).toContain(says);
+      expect(run.status, text).toBeGreaterThan(0);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

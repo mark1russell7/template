@@ -214,8 +214,9 @@ describe("the entry", () => {
     expect(readFileSync(new URL("tsdown.config.ts", root), "utf8")).toContain('"src/bench-chart/index.ts"');
   });
 
-  it("imports no Node.js module", () => {
-    for (const file of ["src/bench-chart/index.ts", "src/render/html.ts"]) expect(readFileSync(new URL(file, root), "utf8")).not.toMatch(/from "(?!\.)/);
+  it("imports no Node.js module, and only the text package, which a browser can load", () => {
+    const packages = ["src/bench-chart/index.ts", "src/render/html.ts"].flatMap((file) => [...readFileSync(new URL(file, root), "utf8").matchAll(/from "([^."][^"]*)"/g)].map((match) => match[1]));
+    expect([...new Set(packages)]).toEqual(["@mark1russell7/text"]);
   });
 
   it("has a style for each class of the HTML", () => {
