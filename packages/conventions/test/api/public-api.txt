@@ -586,6 +586,7 @@ packageLoads: ./select#packageLoads
 packageOf: ./select#packageOf
 pageAddress: ./select#pageAddress
 pageLoads: ./select#pageLoads
+pageShows: ./select#pageShows
 parseRoutes: ./select#parseRoutes
 parseTraced: ./select#parseTraced
 pruneResults: ./select#pruneResults
@@ -3069,6 +3070,9 @@ export declare function pageAddress(page: string, routes: readonly PageRoute[]):
 
 ### ./select#pageLoads
 export declare function pageLoads(text: string, page: string, path: string): boolean;
+
+### ./select#pageShows
+export declare function pageShows(text: string, own: string | undefined, address: string): boolean;
 
 ### ./select#parseRoutes
 export declare function parseRoutes(lines: readonly string[]): PageRoute[];

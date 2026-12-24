@@ -723,11 +723,11 @@ With the input `selection-tests`, the selector also tells which test files the c
 - The selector reads the text of each file of the tree that is not inert, with one git process. It follows the files that load each changed file, up to the test files.
 - A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
-- A change of only a page with an address selects the readers of that page. These are the tests that name its address or its path, list its folder, or load a module, a script or another page that reads it.
+- A change of only a page with an address selects the readers of that page. These tests name its address or its path, or they list its folder. A test that loads a module, a script or another page that reads the page also counts.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
 - A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
 - A scan gate is a test that reads files as text. It gives their globs in a mark, and a changed file that a glob matches selects it (refer to "The scan gates").
-- The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test, for example a style, a deleted page or a page with no address in `selection-routes`.
+- The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test, for example a style. A deleted page and a page with no address in `selection-routes` do the same.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
 
 #### The scan gates

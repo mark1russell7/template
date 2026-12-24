@@ -6316,9 +6316,10 @@ function changedLists(changes, paths) {
 * the closure of its loaders.
 *
 * The rules fail open: the record selects each test file when the selector cannot see the effect of a change.
-* - A changed file that is not code, not a test and not inert selects everything. A changed page with a route
-*   (`TestRules.routes`) selects only its readers: the tests that name its path or its address, that walk its folder, or
-*   that load a module or a page that reads it. A deleted page and a page with no route select everything.
+* - A changed file that is not code, not a test and not inert selects everything. A deleted page and a page with no
+*   route (`TestRules.routes`) do the same.
+* - A changed page with a route selects only its readers. These tests name its path or its address, or walk its folder.
+*   A test that loads a module or a page that reads the changed page is also a reader.
 * - A changed config of a test runner or a package (`TEST_GLOBAL_FILES`) selects everything.
 * - A closure that comes to a loader that the graph cannot follow selects everything. Such a loader is a config of a
 *   test runner (a setup file) or the field `imports` of a `package.json`.
