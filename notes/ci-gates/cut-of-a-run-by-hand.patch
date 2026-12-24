@@ -1,0 +1,109 @@
+diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
+index 19f83e1..3f1dfa2 100644
+--- a/.github/workflows/reusable-ci.yml
++++ b/.github/workflows/reusable-ci.yml
+@@ -195,8 +195,14 @@ on:
+       selection-cut:
+         description: >-
+           true: on a pull_request run, the job checks runs only the selected test files (CI.md, "The cut of the tests").
+-          The repository variable CI_SELECTION with the value shadow or off turns the cut off. A push, a schedule and a
+-          dispatched run always run each test.
++          The repository variable CI_SELECTION with the value shadow or off turns the cut off. A push and a schedule
++          always run each test. A dispatched run also runs each test, but not with selection-cut-by-hand.
++        type: boolean
++        default: false
++      selection-cut-by-hand:
++        description: >-
++          true: the cut of selection-cut also applies to a run that workflow_dispatch starts on the branch of an open pull
++          request (CI.md, "A dispatched run of a pull request"). A dispatched run with no pull request runs each test.
+         type: boolean
+         default: false
+       selection-traced:
+@@ -647,9 +653,11 @@ jobs:
+       # repository reads it. With no list (a global file, a failed selection), the scripts run each test. This cut skips
+       # the shadow period of d41 because of the cost of private CI (Q15). Its end: d41-shadow, d41-zero-miss-gate and
+       # d41-enforce. Until then, a miss gate of the repository turns the cut off with CI_SELECTION=shadow.
++      # With selection-cut-by-hand, a dispatched run of an open pull request has the cut too.
+       - name: Cut of the tests
+         if: >-
+-          env.CI_SELECTION_ON == 'true' && inputs.selection-cut && github.event_name == 'pull_request'
++          env.CI_SELECTION_ON == 'true' && inputs.selection-cut
++          && (github.event_name == 'pull_request' || (inputs.selection-cut-by-hand && github.event_name == 'workflow_dispatch' && needs.pull.outputs.found == 'true'))
+           && vars.CI_SELECTION != 'shadow' && steps.selection.outcome == 'success' && steps.selection.outputs.cut != ''
+         env:
+           CUT: ${{ steps.selection.outputs.cut }}
+diff --git a/CI.md b/CI.md
+index 4d65fd1..92ffc1c 100644
+--- a/CI.md
++++ b/CI.md
+@@ -746,7 +746,8 @@ A test can read files of the repository by paths that it makes. The selector can
+ 
+ With the input `selection-cut: true`, a `pull_request` run gives the list of the selected test files to the scripts. The list is in the file of the variable `CI_SELECTED_TESTS`. The test runner of the repository reads it. With no such variable, the runner runs each test.
+ 
+-- A push, a schedule and a dispatched run always run each test.
++- A push and a schedule always run each test.
++- A dispatched run also runs each test. With the input `selection-cut-by-hand: true`, a dispatched run of an open pull request has the cut too. A dispatched run with no pull request still runs each test.
+ - The repository variable `CI_SELECTION` with the value `shadow` turns the cut off. The selection still writes its record.
+ - The value `off` turns the selection off, and the cut with it.
+ 
+diff --git a/scripts/workflows/selection-cut.test.ts b/scripts/workflows/selection-cut.test.ts
+new file mode 100644
+index 0000000..bcd7171
+--- /dev/null
++++ b/scripts/workflows/selection-cut.test.ts
+@@ -0,0 +1,55 @@
++// The tests of the condition of the step "Cut of the tests" of reusable-ci.yml (CI.md, "The cut of the tests"). The
++// expression library of GitHub evaluates the condition for each kind of run.
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { test } from "node:test";
++import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
++import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
++
++const workflow = parseWorkflow("reusable-ci.yml", readFileSync(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url), "utf8"));
++const condition = workflow.jobs.flatMap((job) => job.steps).find((step) => step.label === "Cut of the tests")?.if ?? "";
++
++interface Run {
++  readonly event: string;
++  readonly found?: string;
++  readonly byHand?: boolean;
++  readonly cut?: boolean;
++  readonly variable?: string;
++}
++
++/** This function tells if the step starts. The selection has a list in each run. */
++function cuts({ event, found = "", byHand = false, cut = true, variable = "" }: Run): boolean {
++  const contexts = {
++    env: { CI_SELECTION_ON: "true" },
++    github: { event_name: event },
++    inputs: { "selection-cut": cut, "selection-cut-by-hand": byHand },
++    vars: { CI_SELECTION: variable },
++    needs: { pull: { outputs: { found } } },
++    steps: { selection: { outcome: "success", outputs: { cut: "/tmp/list" } } },
++  };
++  const tree = new Parser(new Lexer(condition).lex().tokens, Object.keys(contexts), []).parse();
++  return JSON.parse(JSON.stringify(new Evaluator(tree, JSON.parse(JSON.stringify(contexts), data.reviver)).evaluate(), data.replacer)) === true;
++}
++
++test("a pull request run has the cut, with and without the input for a run by hand", () => {
++  for (const byHand of [false, true]) assert.equal(cuts({ event: "pull_request", byHand }), true);
++});
++
++test("a run by hand of a pull request has the cut only with its input, and the default is false", () => {
++  assert.equal(String(workflow.inputs["selection-cut-by-hand"]?.default), "false");
++  assert.equal(cuts({ event: "workflow_dispatch", found: "true" }), false);
++  assert.equal(cuts({ event: "workflow_dispatch", found: "true", byHand: true }), true);
++});
++
++test("a run with no pull request runs each test: a run by hand of a branch, a push, a schedule and a merge queue", () => {
++  assert.equal(cuts({ event: "workflow_dispatch", found: "false", byHand: true }), false);
++  assert.equal(cuts({ event: "workflow_dispatch", byHand: true }), false);
++  for (const event of ["push", "schedule", "merge_group"]) assert.equal(cuts({ event, found: "true", byHand: true }), false, event);
++});
++
++test("the variable CI_SELECTION with shadow and a caller with no cut turn off each cut", () => {
++  for (const run of [{ event: "pull_request" }, { event: "workflow_dispatch", found: "true" }]) {
++    assert.equal(cuts({ ...run, byHand: true, variable: "shadow" }), false);
++    assert.equal(cuts({ ...run, byHand: true, cut: false }), false);
++  }
++});
