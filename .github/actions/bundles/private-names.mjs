@@ -1,87 +1,34 @@
 // The bundle of src/private-names-main.ts of @mark1russell7/conventions. Do not edit: pnpm build:actions writes it.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { delimiter, dirname, extname, join, resolve } from "node:path";
+import { delimiter, dirname, extname, join, posix, resolve, win32 } from "node:path";
 import { spawnSync } from "node:child_process";
-
-/** The fields of the configuration of a rule that are not options. */
-const RULE_FIELDS = [
-	"off",
-	"ignore",
-	"generated",
-	"reason"
-];
-/**
-* This function tells if a value is a record: an object that is not a list. The parser reader of `workflow.ts` uses it
-* too. The home of this check is the planned entry `/read` of `@mark1russell7/optional`.
-*/
-const isObject$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-/** This function gives the options of a rule with their defaults. */
-function defaultOptions(rule) {
-	return Object.fromEntries(Object.entries(rule.options).map(([name, spec]) => [name, spec.default]));
-}
-/**
-* This function reads the configuration of one rule from the field `conventions` of the root `package.json` (`value`).
-* It does not examine the other rules, so it needs no list of the rules. The command `pre-push` uses it: an error in the
-* entry of another rule does not change the settings of `no-local-paths`.
-*
-* @throws Error when the field `conventions`, its field `rules` or the entry of the rule has a wrong shape
-*/
-function parseRuleConfig(value, rule) {
-	if (value === void 0) return {
-		ignore: [],
-		options: defaultOptions(rule)
-	};
-	if (!isObject$1(value)) throw new Error("The field conventions of package.json must be an object.");
-	const rulesValue = value["rules"] ?? {};
-	if (!isObject$1(rulesValue)) throw new Error("conventions.rules must be an object, with a rule id for each key.");
-	const entry = rulesValue[rule.id];
-	return entry === void 0 ? {
-		ignore: [],
-		options: defaultOptions(rule)
-	} : parseRuleEntry(rule, entry);
-}
-/** This function examines the entry of one rule in `conventions.rules`, and gives its configuration. */
-function parseRuleEntry(rule, entry) {
-	const where = `conventions.rules["${rule.id}"]`;
-	if (!isObject$1(entry)) throw new Error(`${where} must be an object, for example { "off": "<reason>" }.`);
-	const off = entry["off"];
-	if (off !== void 0 && (typeof off !== "string" || off.trim() === "")) throw new Error(`${where}.off must be the reason why the rule is off, as text.`);
-	const ignore = entry["ignore"] ?? [];
-	if (!isStrings(ignore)) throw new Error(`${where}.ignore must be an array of globs.`);
-	const reason = entry["reason"];
-	if (reason !== void 0 && (typeof reason !== "string" || reason.trim() === "")) throw new Error(`${where}.reason must be text.`);
-	if (ignore.length > 0 && reason === void 0) throw new Error(`${where}.ignore needs a reason: add "reason": "<why these files are an exception>".`);
-	const generated = entry["generated"] ?? [];
-	if (!isStrings(generated)) throw new Error(`${where}.generated must be an array of globs.`);
-	if (generated.length > 0 && reason === void 0) throw new Error(`${where}.generated needs a reason: add "reason": "<which build makes these files>".`);
-	const options = { ...defaultOptions(rule) };
-	const changed = [];
-	for (const [name, option] of Object.entries(entry)) {
-		if (RULE_FIELDS.includes(name)) continue;
-		const spec = rule.options[name];
-		if (spec === void 0) {
-			const known = [...RULE_FIELDS, ...Object.keys(rule.options)].join(", ");
-			throw new Error(`${where} has an unknown field: ${name}. The fields are: ${known}.`);
-		}
-		if (!(spec.type === "strings" ? isStrings(option) : typeof option === spec.type)) throw new Error(`${where}.${name} must be ${spec.type === "strings" ? "an array of strings" : `a ${spec.type}`}.`);
-		options[name] = option;
-		changed.push(name);
-	}
-	if (changed.length > 0 && reason === void 0 && off === void 0) throw new Error(`${where} changes the option${changed.length > 1 ? "s" : ""} ${changed.join(", ")}, and needs a reason: add "reason": "<why this repository changes the default>".`);
-	return {
-		...off === void 0 ? {} : { off },
-		ignore,
-		...generated.length === 0 ? {} : { generated },
-		...reason === void 0 ? {} : { reason },
-		options
-	};
-}
 
 /**
 * The system of the host. A page that bundles this package has no `process`, and there the rules of posix apply.
 */
 const HOST = globalThis.process?.platform ?? "linux";
+/** The path rules of a platform: `win32` for Windows, `posix` for the other systems. */
+function rulesOf(platform) {
+	return platform === "win32" ? win32 : posix;
+}
+/**
+* This function removes the long-path prefix of Windows. `\\?\C:\a` becomes `C:\a`, and `\\?\UNC\server\share`
+* becomes `\\server\share`. On the other systems, the path does not change.
+*/
+function withoutLongPrefix(path, platform) {
+	if (platform !== "win32") return path;
+	return path.replace(/^\\\\\?\\UNC\\/iu, "\\\\").replace(/^\\\\\?\\/u, "");
+}
+/**
+* This function tells if `path` is `folder` or a path in `folder`. The two paths are absolute.
+* The rules of `platform` apply, also on a host of another system. The default is the system of the host, and posix outside Node.js.
+* On Windows, the case of the letters, the separator (`\` or `/`) and the long-path prefix `\\?\` are not significant.
+*/
+function isInside(folder, path, platform = HOST) {
+	const rules = rulesOf(platform);
+	const rel = rules.relative(withoutLongPrefix(folder, platform), withoutLongPrefix(path, platform));
+	return rel === "" || !rules.isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${rules.sep}`);
+}
 /**
 * This function gives the path of the nearest file or folder that has the name `name`. The search
 * starts in `from` and goes up to the root. The result is `null` when no folder has the name.
@@ -196,6 +143,81 @@ function globToRegExp(glob, options = {}) {
 	return new RegExp(`^${source(normalize(glob), options.dot ?? true, true)}$`);
 }
 
+/** The fields of the configuration of a rule that are not options. */
+const RULE_FIELDS = [
+	"off",
+	"ignore",
+	"generated",
+	"reason"
+];
+/**
+* This function tells if a value is a record: an object that is not a list. The parser reader of `workflow.ts` uses it
+* too. The home of this check is the planned entry `/read` of `@mark1russell7/optional`.
+*/
+const isObject$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
+/** This function gives the options of a rule with their defaults. */
+function defaultOptions(rule) {
+	return Object.fromEntries(Object.entries(rule.options).map(([name, spec]) => [name, spec.default]));
+}
+/**
+* This function reads the configuration of one rule from the field `conventions` of the root `package.json` (`value`).
+* It does not examine the other rules, so it needs no list of the rules. The command `pre-push` uses it: an error in the
+* entry of another rule does not change the settings of `no-local-paths`.
+*
+* @throws Error when the field `conventions`, its field `rules` or the entry of the rule has a wrong shape
+*/
+function parseRuleConfig(value, rule) {
+	if (value === void 0) return {
+		ignore: [],
+		options: defaultOptions(rule)
+	};
+	if (!isObject$1(value)) throw new Error("The field conventions of package.json must be an object.");
+	const rulesValue = value["rules"] ?? {};
+	if (!isObject$1(rulesValue)) throw new Error("conventions.rules must be an object, with a rule id for each key.");
+	const entry = rulesValue[rule.id];
+	return entry === void 0 ? {
+		ignore: [],
+		options: defaultOptions(rule)
+	} : parseRuleEntry(rule, entry);
+}
+/** This function examines the entry of one rule in `conventions.rules`, and gives its configuration. */
+function parseRuleEntry(rule, entry) {
+	const where = `conventions.rules["${rule.id}"]`;
+	if (!isObject$1(entry)) throw new Error(`${where} must be an object, for example { "off": "<reason>" }.`);
+	const off = entry["off"];
+	if (off !== void 0 && (typeof off !== "string" || off.trim() === "")) throw new Error(`${where}.off must be the reason why the rule is off, as text.`);
+	const ignore = entry["ignore"] ?? [];
+	if (!isStrings(ignore)) throw new Error(`${where}.ignore must be an array of globs.`);
+	const reason = entry["reason"];
+	if (reason !== void 0 && (typeof reason !== "string" || reason.trim() === "")) throw new Error(`${where}.reason must be text.`);
+	if (ignore.length > 0 && reason === void 0) throw new Error(`${where}.ignore needs a reason: add "reason": "<why these files are an exception>".`);
+	const generated = entry["generated"] ?? [];
+	if (!isStrings(generated)) throw new Error(`${where}.generated must be an array of globs.`);
+	if (generated.length > 0 && reason === void 0) throw new Error(`${where}.generated needs a reason: add "reason": "<which build makes these files>".`);
+	const options = { ...defaultOptions(rule) };
+	const changed = [];
+	for (const [name, option] of Object.entries(entry)) {
+		if (RULE_FIELDS.includes(name)) continue;
+		const spec = rule.options[name];
+		if (spec === void 0) {
+			const known = [...RULE_FIELDS, ...Object.keys(rule.options)].join(", ");
+			throw new Error(`${where} has an unknown field: ${name}. The fields are: ${known}.`);
+		}
+		if (!(spec.type === "strings" ? isStrings(option) : typeof option === spec.type)) throw new Error(`${where}.${name} must be ${spec.type === "strings" ? "an array of strings" : `a ${spec.type}`}.`);
+		options[name] = option;
+		changed.push(name);
+	}
+	if (changed.length > 0 && reason === void 0 && off === void 0) throw new Error(`${where} changes the option${changed.length > 1 ? "s" : ""} ${changed.join(", ")}, and needs a reason: add "reason": "<why this repository changes the default>".`);
+	return {
+		...off === void 0 ? {} : { off },
+		ignore,
+		...generated.length === 0 ? {} : { generated },
+		...reason === void 0 ? {} : { reason },
+		options
+	};
+}
+
 /**
 * The shape of a rule, the facts that a rule reads (the context), and small helpers for the rules.
 */
@@ -277,12 +299,39 @@ function repositoryOfRemote(url) {
 }
 
 /**
+* This module has the escapes of plain text for five targets. The targets are HTML content, an HTML attribute, a
+* regular expression, one line of Markdown and a GitHub Actions workflow command. Each function changes only the characters that have a meaning in its target.
+*/
+const HTML = {
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;"
+};
+const ATTRIBUTE = {
+	...HTML,
+	"\"": "&quot;",
+	"'": "&#39;"
+};
+/**
+* This function escapes a text for the pattern of a regular expression, outside a character class. It puts a backslash
+* before each syntax character of ECMAScript: `^ $ \ . * + ? ( ) [ ] { } |`. The pattern matches only the text, with
+* the flag `u`, with the flag `v` and with no flag.
+*
+* @param text - The plain text.
+* @returns A pattern for `new RegExp` that matches the text.
+*/
+function escapeRegExp(text) {
+	return text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+}
+
+/**
 * The private name list: a JSON file outside of the public repositories, with the names of private projects. The file
 * `schema/private-names.schema.json` tells its form. This module parses the list and finds its names in a line or in a
 * path. It has no input or output.
 *
 * A result tells the place of a name by its index in the list, for example `name 3 of the private name list`. A result
-* does not show the text, the id, the project or a pattern, because the id of a name is the private name.
+* does not show the text, the id, the project or a pattern, because the id of a name is the private name. The same is
+* true for a term: a result has only its index, for example `term 3 of the private name list`.
 */
 /** The name of the private name list in a break and in an error. A break does not show the path of the file. */
 const PRIVATE_NAME_LIST = "the private name list";
@@ -402,7 +451,8 @@ function parsePrivateNames(text) {
 		"$schema",
 		"$comment",
 		"names",
-		"allow"
+		"allow",
+		"terms"
 	]) !== void 0) throw new PrivateNameListError("the object has a field that the schema does not have");
 	if (data["$comment"] !== void 0 && typeof data["$comment"] !== "string") throw new PrivateNameListError("the field $comment is not a text");
 	const names = data["names"];
@@ -417,12 +467,26 @@ function parsePrivateNames(text) {
 	});
 	return {
 		names: rules,
-		allow: allow.map((entry, index) => allowedOf(entry, `allow entry ${String(index + 1)} of ${PRIVATE_NAME_LIST}`, ids))
+		allow: allow.map((entry, index) => allowedOf(entry, `allow entry ${String(index + 1)} of ${PRIVATE_NAME_LIST}`, ids)),
+		...data["terms"] === void 0 ? {} : { terms: termsOf(data["terms"]) }
 	};
+}
+/** This function gives the terms of a list after a check. An empty list is an error, because it looks like a list that finds terms. */
+function termsOf(value) {
+	if (!isTexts(value) || value.length === 0) throw new PrivateNameListError("the field terms is not a list of one or more texts");
+	return value.map((text, index) => {
+		const fail = (reason) => {
+			throw new PrivateNameListError(`term ${String(index + 1)} of ${PRIVATE_NAME_LIST} ${reason}`);
+		};
+		const term = text.trim();
+		if (term === "") fail("is blank");
+		if (/[\r\n]/.test(term)) fail("has a line break");
+		return term;
+	});
 }
 /**
 * This function merges private name lists into one list, in order. The names of each list come after the names of the
-* lists before it. Thus the index of a name in a result counts across the lists. `parsePrivateNames` makes sure that an
+* lists before it. Thus the index of a name in a result counts across the lists, and so does the index of a term. `parsePrivateNames` makes sure that an
 * entry of `allow` refers to a name of its own list. The function throws a `PrivateNameListError` when two lists have
 * the same id. Then an entry of `allow` can refer to the two names.
 */
@@ -436,10 +500,54 @@ function mergePrivateNames(lists) {
 			names.push(rule);
 		}
 	});
+	const terms = lists.flatMap((list) => list.terms ?? []);
 	return {
 		names,
-		allow: lists.flatMap((list) => list.allow)
+		allow: lists.flatMap((list) => list.allow),
+		...terms.length === 0 ? {} : { terms }
 	};
+}
+/** The compiled terms, by list of terms. */
+const compiledTerms = /* @__PURE__ */ new WeakMap();
+/** This function gives the compiled terms of a list. */
+function compiledTermsOf(terms) {
+	const known = compiledTerms.get(terms);
+	if (known !== void 0) return known;
+	const made = terms.map((term) => {
+		const before = /^[A-Za-z0-9]/.test(term) ? "(?<![A-Za-z0-9])" : "";
+		const after = /[A-Za-z0-9]$/.test(term) ? "(?![A-Za-z0-9])" : "";
+		return {
+			upper: term.toUpperCase(),
+			lower: term.toLowerCase(),
+			pattern: new RegExp(`${before}${escapeRegExp(term)}${after}`, "i")
+		};
+	});
+	compiledTerms.set(terms, made);
+	return made;
+}
+/**
+* This function gives the first term of the list in each line, by the index of the line from 0. A line with no term has
+* no entry. A line is also a path, a ref name or the name of a person. The function first looks for each term in the
+* whole text. Thus a term that the text does not have costs one search, not one search for each line.
+*/
+function termHits(list, lines) {
+	const hits = /* @__PURE__ */ new Map();
+	if (list.terms === void 0) return hits;
+	const text = lines.join("\n");
+	const upper = text.toUpperCase();
+	const lower = text.toLowerCase();
+	compiledTermsOf(list.terms).forEach((term, at) => {
+		if (!upper.includes(term.upper) && !lower.includes(term.lower)) return;
+		lines.forEach((line, index) => {
+			if (hits.has(index)) return;
+			const found = term.pattern.exec(line);
+			if (found !== null) hits.set(index, {
+				term: at + 1,
+				index: found.index
+			});
+		});
+	});
+	return hits;
 }
 /** The words before a name in code: a declaration, a type or an operator. */
 const CODE_BEFORE = /\b(class|interface|type|new|extends|implements|const|let|enum|struct|typeof|instanceof|as)\s+$/;
@@ -780,6 +888,7 @@ function textBreaks(name, text, matchers, options) {
 	const breaks = [];
 	const first = options.firstLine ?? 1;
 	const lines = text.split(/\r?\n/);
+	const terms = matchers.names === void 0 ? void 0 : termHits(matchers.names, lines);
 	for (let index = 0; index < lines.length; index++) {
 		const line = lines[index] ?? "";
 		const at = first + index;
@@ -804,6 +913,13 @@ function textBreaks(name, text, matchers, options) {
 				line: at,
 				message: `A text names name ${String(hit.name)} of ${PRIVATE_NAME_LIST}.`,
 				fix: "Remove the text. The check does not show the text, because the name is private."
+			});
+			const term = hit === void 0 ? terms?.get(index) : void 0;
+			if (term !== void 0) breaks.push({
+				file: name,
+				line: at,
+				message: `A text has term ${String(term.term)} of ${PRIVATE_NAME_LIST}.`,
+				fix: "Remove the text. The check does not show the text, because the term is private."
 			});
 		}
 		for (const matcher of matchers.extra) {
@@ -863,7 +979,7 @@ function invalidPatternBreaks(patterns) {
 /**
 * This function gives the breaks of one text: a file, a commit message or the body of a pull request. Each break has the
 * file `name`. A break of a private source does not show the text, the name or the pattern. A line has one break or no
-* break of the private name list. The breaks of home folders use `HOME_PATTERNS` and the permitted names. A private pattern
+* break of the private name list: its first name, else its first term. The breaks of home folders use `HOME_PATTERNS` and the permitted names. A private pattern
 * that is not valid gives no break here: refer to `invalidPatternBreaks`.
 */
 function privateTextBreaks(name, text, privates, options = {}) {
@@ -1218,15 +1334,29 @@ function readTree(ref, privates, home, repo, git) {
 		on: false
 	}, repo);
 }
-/** This function examines one commit: its message, the paths that it adds or changes, and each line that it adds. */
+/**
+* This function examines a text that names a person: the author or the committer of a commit, or the tagger of a tag. The
+* place of a break is `file`. A home folder does not count. `subject` starts the message in place of `A text`.
+*/
+function personBreaks(file, subject, person, fix, privates) {
+	return privateTextBreaks(file, person, privates, { homes: false }).map((item) => ({
+		file,
+		message: item.message.replace(/^A text /, () => `${subject} `),
+		fix: `${fix} The check does not show the text, because it is private.`
+	}));
+}
+/** The repair of a break of the author or the committer. */
+const PERSON_FIX = "Write the commit again with other values of user.name and user.email.";
+/** This function examines one commit: its author, its committer, its message, the paths that it adds or changes, and each line that it adds. */
 function readCommit(sha, privates, home, repo, git, pathsOf) {
 	const short = sha.slice(0, 12);
-	const message = git([
+	const [author = "", committer = "", ...body] = git([
 		"show",
 		"-s",
-		"--format=%B",
+		"--format=%an <%ae>%n%cn <%ce>%n%B",
 		sha
-	]);
+	])?.split("\n") ?? [];
+	const message = body.length === 0 ? void 0 : body.join("\n");
 	const names = pathsOf(sha);
 	const patch = git([
 		"-c",
@@ -1238,10 +1368,12 @@ function readCommit(sha, privates, home, repo, git, pathsOf) {
 	]);
 	if (message === void 0 || names === void 0 || patch === void 0) return void 0;
 	const text = message.replace(/\s+$/, "");
-	const found = privateTextBreaks(`commit ${short} message`, text, privates, {
+	const found = personBreaks(`commit ${short} author`, "The author", author, PERSON_FIX, privates);
+	if (committer !== author) found.push(...personBreaks(`commit ${short} committer`, "The committer", committer, PERSON_FIX, privates));
+	found.push(...privateTextBreaks(`commit ${short} message`, text, privates, {
 		allow: home.allow,
 		homes: home.on
-	});
+	}));
 	const read = readPatch(`commit ${short}`, names, patch, privates, home, repo);
 	return {
 		breaks: [...found, ...read.breaks],
@@ -1262,6 +1394,48 @@ function refNameBreaks(ref, at, privates) {
 		message: item.message.replace(/^A text /, `${subject} `),
 		fix: `Push to a plain name, for example git push origin HEAD:refs/${kind ?? "heads"}/<plain name>. The check does not show the name, because it is private.`
 	}));
+}
+/**
+* This function examines the annotated tag of a pushed ref: the name that the tag object has, its tagger and its message.
+* A tag of a tag has more than one object, and the function examines each. A branch has no tag object. A tip that is a new
+* commit is no tag. The function then starts no git. It gives undefined when git fails.
+*/
+function tagBreaks(ref, privates, home, git) {
+	const breaks = [];
+	if (ref.remoteRef.startsWith("refs/heads/") || ref.commits.includes(ref.tip)) return breaks;
+	const where = `pushed ref ${String(ref.at)}`;
+	const fix = "Make the tag again with a plain name, tagger and message.";
+	let object = ref.tip;
+	for (;;) {
+		const type = git([
+			"cat-file",
+			"-t",
+			object
+		])?.trim();
+		if (type === void 0) return void 0;
+		if (type !== "tag") return breaks;
+		const raw = git([
+			"cat-file",
+			"tag",
+			object
+		]);
+		if (raw === void 0) return void 0;
+		const end = raw.indexOf("\n\n");
+		const fields = new Map((end === -1 ? raw : raw.slice(0, end)).split("\n").map((line) => [line.slice(0, line.indexOf(" ")), line.slice(line.indexOf(" ") + 1)]));
+		breaks.push(...personBreaks(`${where} tag name`, "The tag name", fields.get("tag") ?? "", fix, privates));
+		breaks.push(...personBreaks(`${where} tagger`, "The tagger", (fields.get("tagger") ?? "").replace(/ \d+ [+-]\d{4}$/, ""), fix, privates));
+		const message = end === -1 ? "" : raw.slice(end + 2).replace(/\s+$/, "");
+		for (const item of privateTextBreaks(`${where} tag message`, message, privates, {
+			allow: home.allow,
+			homes: home.on
+		})) breaks.push({
+			...item,
+			...item.fix === void 0 ? {} : { fix: `${fix} The check does not show the text, because it is private.` }
+		});
+		const next = fields.get("object");
+		if (next === void 0) return void 0;
+		object = next;
+	}
 }
 /** This function gives the reason of a read that failed, in words. */
 function readReason(error) {
@@ -1328,10 +1502,11 @@ function pushedRefs(options, io) {
 /**
 * This function is the command `conventions pre-push`. It has two steps:
 *
-* - The private name step examines the name of each ref that the push writes on the remote. It also examines each new
-*   commit of the push: its message, the paths that it adds or changes, and each line that it adds. With no private name
-*   list and no private pattern, it writes the line `NO_READ_LINE` and does not stop the push. The settings can name more
-*   than one list (`privateNamesFiles`). The step then examines the merge of the lists.
+* - The private name step examines the name of each ref that the push writes on the remote. It examines the name, the
+*   tagger and the message of each annotated tag. It also examines each new commit of the push: its author, its committer
+*   and its message. It reads the paths that the commit adds or changes, and each line that the commit adds. With no
+*   private name list and no private pattern, it writes the line `NO_READ_LINE` and does not stop the push. The settings
+*   can name more than one list (`privateNamesFiles`). The step then examines the merge of the lists.
 * - The STE step lints the prose files that the new commits add or change, at the tip of the push (`proseStep`). It starts
 *   only when the root `package.json` has the script `lint:ste`.
 *
@@ -1356,13 +1531,34 @@ function prePush(options, io) {
 	const ste = options.proseStep(options, io, tipsOfPush, pathsOf);
 	return names === 0 && ste === 0 ? 0 : 1;
 }
+/**
+* This function gives the paths of the private name lists (`privateNamesFiles`). It gives undefined when the git
+* configuration names a list and git cannot read its path. Git gives no value at all when it cannot expand one path. An
+* example is the home folder of a user that does not exist. Without this check, such a setting looks like no setting. The
+* first question to git is for the plain values, so a computer with no list costs one start of git.
+*/
+function filesOfSettings(options) {
+	const fromEnv = privateNamesFiles(options.env, () => void 0);
+	if (fromEnv.length > 0) return fromEnv;
+	if ((options.git([
+		"config",
+		"--get-all",
+		"conventions.privateNamesFile"
+	]) ?? "").trim() === "") return [];
+	const files = privateNamesFiles({}, options.git);
+	return files.length === 0 ? void 0 : files;
+}
 /** This function is the private name step of `prePush`. It gives 1 when it stops the push, and 0 otherwise. */
 function privateNameStep(options, io, refsOfPush, pathsOf) {
 	const readFile = options.readFile ?? ((path) => readFileSync(path, "utf8"));
 	const { tree } = options;
 	const change = options.base !== void 0 && tree === void 0;
 	const stops = change || tree !== void 0 ? "The check fails." : "The push stops.";
-	const files = privateNamesFiles(options.env, options.git);
+	const files = filesOfSettings(options);
+	if (files === void 0) {
+		io.stderr(`conventions pre-push: git cannot read a path of the git config ${PRIVATE_NAMES_FILE_CONFIG}. Correct the setting. ${stops}\n`);
+		return 1;
+	}
 	const patterns = privatePatterns(options.env);
 	if (files.length === 0 && patterns.length === 0) {
 		io.stderr(`${NO_READ_LINE}\n`);
@@ -1374,9 +1570,10 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 		const lists = [];
 		for (const [at, file] of files.entries()) {
 			const which = files.length === 1 ? `the private name list that ${source} names` : `private name list ${String(at + 1)} of the ${String(files.length)} that ${source} names`;
+			const path = resolve(options.root, file);
 			let text;
 			try {
-				text = readFile(resolve(options.root, file));
+				text = readFile(path);
 			} catch (error) {
 				io.stderr(`conventions pre-push: Cannot read ${which}: ${readReason(error)}. Correct the setting or the file. ${stops}\n`);
 				return 1;
@@ -1386,6 +1583,10 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 			} catch (error) {
 				const reason = error instanceof PrivateNameListError ? error.reason : "the parse failed";
 				io.stderr(`conventions pre-push: ${which.charAt(0).toUpperCase()}${which.slice(1)} is not valid: ${reason}. Correct the file. ${stops}\n`);
+				return 1;
+			}
+			if (lists.at(-1)?.terms !== void 0 && isInside(options.root, path)) {
+				io.stderr(`conventions pre-push: ${which.charAt(0).toUpperCase()}${which.slice(1)} has terms, and the file is in the working tree. Move the file out of the repository, and correct the setting. ${stops}\n`);
 				return 1;
 			}
 		}
@@ -1425,6 +1626,12 @@ function privateNameStep(options, io, refsOfPush, pathsOf) {
 	if (refs === void 0) return 1;
 	for (const ref of refs) {
 		for (const item of refNameBreaks(ref.remoteRef, ref.at, privates)) refBreaks.push(item);
+		const tag = tagBreaks(ref, privates, home, options.git);
+		if (tag === void 0) {
+			io.stderr(`conventions pre-push: git cannot show the tag of pushed ref ${String(ref.at)}. ${stops}\n`);
+			return 1;
+		}
+		for (const item of tag) refBreaks.push(item);
 		lines += 1;
 		for (const sha of ref.commits) commits.add(sha);
 	}
@@ -1550,17 +1757,17 @@ function runPrePushArgs(args, io, proseStep) {
 /** The marker line of the hook that `conventions hook install` writes. The command rewrites only a hook with this line. */
 const HOOK_MARKER = "# conventions hook: pre-push";
 /**
-* The first version of the package that examines the merge of all private name lists of the settings. An older version
-* reads only the last list of the git config. The hook starts a local conventions only from this version.
+* The first version of the package that reads the field `terms` of a private name list. An older version refuses a list
+* with that field, so it stops each push. The hook starts a local conventions only from this version.
 */
-const ALL_NAME_LISTS_VERSION = "0.47.2";
-/** This function gives the version of this package, from its package.json, or ALL_NAME_LISTS_VERSION when it cannot read it. */
+const PRIVATE_TERMS_VERSION = "0.74.3";
+/** This function gives the version of this package, from its package.json, or PRIVATE_TERMS_VERSION when it cannot read it. */
 function ownVersion() {
 	try {
 		const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-		return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : ALL_NAME_LISTS_VERSION;
+		return typeof version === "string" && /^\d+\.\d+\.\d+/.test(version) ? version : PRIVATE_TERMS_VERSION;
 	} catch {
-		return ALL_NAME_LISTS_VERSION;
+		return PRIVATE_TERMS_VERSION;
 	}
 }
 /**
@@ -1574,19 +1781,20 @@ const AT_LEAST = "let v;try{v=JSON.parse(require(\"fs\").readFileSync(process.ar
 *
 * Git keeps one hooks folder for all worktrees of a repository, but each worktree has its own node_modules. A worktree
 * of an older branch can have an old conventions. Before 0.37.1, it has no pre-push command. Before 0.47.2, it reads
-* only one private name list. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
+* only one private name list. Before 0.74.3, it refuses a list with terms, and it does not examine the author of a
+* commit. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
 * closed: when no conventions can start, the push stops.
 */
 const PRE_PUSH_HOOK = `#!/bin/sh
 ${HOOK_MARKER}
 # The command "conventions hook install" wrote this file, and each install writes it again.
 # The hook examines the new commits of each push with the private name list, and lints their prose with ste-lint.
-# All worktrees use this file. A worktree can have a conventions older than ${ALL_NAME_LISTS_VERSION}.
-# It has no pre-push command, or it reads only one private name list. Then the hook starts the version that wrote it.
+# All worktrees use this file. A worktree can have a conventions older than ${PRIVATE_TERMS_VERSION}.
+# It does not read each private name list, or it refuses a list with terms. Then the hook starts the version that wrote it.
 root="$(git rev-parse --show-toplevel)" || exit 1
 bin="$root/node_modules/.bin/conventions"
 pkg="$root/node_modules/@mark1russell7/conventions/package.json"
-if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null; then
+if [ -x "$bin" ] && node -e '${AT_LEAST}' "$pkg" ${PRIVATE_TERMS_VERSION} 2>/dev/null; then
   exec "$bin" pre-push "$@"
 fi
 exec pnpm dlx @mark1russell7/conventions@${ownVersion()} pre-push "$@"

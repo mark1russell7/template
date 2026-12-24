@@ -36,7 +36,7 @@ import {
   type CliIo,
   type NameRule,
 } from "./index.ts";
-import { addedRuns, ALL_NAME_LISTS_VERSION, checkGit } from "./pre-push.ts";
+import { addedRuns, ALL_NAME_LISTS_VERSION, checkGit, PRIVATE_TERMS_VERSION } from "./pre-push.ts";
 import { steLint, steLintArguments } from "./pre-push-ste.ts";
 import type { ProseStep } from "./pre-push.ts";
 
@@ -131,6 +131,11 @@ function listFile(text = LIST_TEXT): string {
   return file;
 }
 
+/** This function adds the paths of lists to the git configuration of `root`, in the file, with no start of git. */
+function configureLists(root: string, ...paths: string[]): void {
+  appendFileSync(join(root, ".git", "config"), `[conventions]\n${paths.map((path) => `\tprivateNamesFile = ${JSON.stringify(path)}\n`).join("")}`);
+}
+
 /** This function starts prePush, and gives the exit code and the text of stderr. */
 function push(root: string, input: string, env: Record<string, string> = { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, url?: string): { code: number; stderr: string } {
   let stderr = "";
@@ -169,7 +174,7 @@ describe("the private name list", () => {
       properties: Record<string, unknown>;
       $defs: { name: { properties: Record<string, unknown>; required: string[] }; allowed: { properties: Record<string, unknown>; required: string[] } };
     };
-    expect(Object.keys(schema.properties).sort()).toEqual(["$comment", "$schema", "allow", "names"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["$comment", "$schema", "allow", "names", "terms"]);
     expect(Object.keys(schema.$defs.name.properties).sort()).toEqual(["commonAfter", "id", "patterns", "project", "seeds", "word"]);
     expect(schema.$defs.name.required.sort()).toEqual(["id", "patterns", "project", "seeds"]);
     expect(Object.keys(schema.$defs.allowed.properties).sort()).toEqual(["name", "path", "repo", "why"]);
@@ -557,7 +562,7 @@ describe("conventions pre-push", () => {
 
   it("reads the list of the git configuration", () => {
     const { root, base } = repository();
-    git(root, "config", "conventions.privateNamesFile", listFile());
+    configureLists(root, listFile());
     const head = commit(root, { "notes.md": `${PROBE}\n` }, "second");
     expect(push(root, `refs/heads/main ${head} refs/heads/main ${base}\n`, {}).code).toBe(1);
   });
@@ -572,8 +577,7 @@ describe("conventions pre-push", () => {
     expect(both.code).toBe(1);
     expect(both.stderr).toContain(`commit ${head.slice(0, 12)} notes.md:1  ${named(3)}`);
     expect(both.stderr).not.toContain("zorbit");
-    git(root, "config", "conventions.privateNamesFile", listFile());
-    git(root, "config", "--add", "conventions.privateNamesFile", second);
+    configureLists(root, listFile(), second);
     expect(push(root, input, {}).code).toBe(1);
   });
 
@@ -602,7 +606,7 @@ describe("conventions pre-push", () => {
   it("stops the push when the list of the git configuration does not exist, or is a folder", () => {
     const { root, base } = repository();
     const head = commit(root, { "notes.md": "2\n" }, "second");
-    git(root, "config", "conventions.privateNamesFile", join(temp, "missing-too.json"));
+    configureLists(root, join(temp, "missing-too.json"));
     const missing = push(root, `refs/heads/main ${head} refs/heads/main ${base}\n`, {});
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain("that the git config conventions.privateNamesFile names: the file does not exist.");
@@ -995,21 +999,23 @@ describe("conventions hook install", () => {
       return result.stdout.trim();
     }
 
-    it("has the floor of the first version that reads all private name lists", () => {
+    it("has the floor of the first version that reads a list with terms, and that version also reads all lists", () => {
       expect(ALL_NAME_LISTS_VERSION).toBe("0.47.2");
-      expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null`);
+      expect(PRIVATE_TERMS_VERSION).toBe("0.74.3");
+      expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${PRIVATE_TERMS_VERSION} 2>/dev/null`);
     });
 
-    it.runIf(sh)("starts the local conventions when it reads all private name lists", () => {
-      expect(startHook(ALL_NAME_LISTS_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
-      expect(startHook("0.48.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
+    it.runIf(sh)("starts the local conventions when it reads a list with terms", () => {
+      expect(startHook(PRIVATE_TERMS_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
+      expect(startHook("0.75.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
       expect(startHook("1.0.0")).toBe(`local pre-push origin ${HTTPS}`);
     });
 
-    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push, 0.47.1 reads one list)", () => {
+    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push, 0.47.1 reads one list, 0.74.1 refuses terms)", () => {
       const own = (JSON.parse(readFileSync(join(dirname(import.meta.dirname), "package.json"), "utf8")) as { version: string }).version;
       expect(startHook("0.35.0")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook("0.37.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
+      expect(startHook("0.74.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook("0.47.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook(undefined)).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
     });
