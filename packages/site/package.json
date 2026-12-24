@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@mark1russell7/conventions": "workspace:*",
-    "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/cue": "^5.0.0",
     "@mark1russell7/packing": "0.6.1",
     "@mark1russell7/rigor-generators": "^0.2.0",
     "@mark1russell7/rigor-statistics": "^0.2.4",
