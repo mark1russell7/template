@@ -341,7 +341,7 @@ The option `--slow-phone <rounds>` overrides the count of the field, and `--slow
 
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
 
-The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. The folder `src/check` imports only Node.js. Thus Node.js 22.18 or later can start `src/check/main.ts` with no install. The site audit of the template uses it this way. The workflow `reusable-pages.yml` starts a bundle of the bin, which has each npm package in it.
+The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. Node.js 22.18 or later can start `src/check/main.ts` from a checkout of the template with no install. The script starts `.github/actions/bundles/site-pages.mjs`, the bundle of the bin, which has each npm package in it. The site audit of the template uses it this way. The workflow `reusable-pages.yml` starts the same bundle.
 
 The browser gets 30 seconds to write its DevTools port. The variable `SITE_CHECK_LAUNCH_MS` sets this wait for each launch of the check, in milliseconds. When the browser writes no port in the wait, the check stops it and starts it one more time with a new profile folder. A second start with no port fails the check. A browser that stops or does not start fails at once, with no second start. The error has the last lines that the browser wrote.
 

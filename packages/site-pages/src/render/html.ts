@@ -2,17 +2,10 @@
  * The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
  */
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+import { escapeAttribute as escapeHtml } from "@mark1russell7/text";
 
-/**
- * This function escapes a text for HTML content and for an attribute value in double quotes.
- *
- * The home of this function is `escapeAttribute` of `@mark1russell7/text`. This file keeps a copy: the shared actions
- * start it from a checkout with no install, so it cannot import a package. A test keeps the two results equal.
- */
-export function escapeHtml(text: string): string {
-  return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
-}
+/** The escape function of the pages: for HTML content, and for an attribute value in quotes. Its home is the text package. */
+export { escapeAttribute as escapeHtml } from "@mark1russell7/text";
 
 /**
  * This function removes the control characters and the spaces (U+0000 to U+0020) at the two ends

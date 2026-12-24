@@ -462,7 +462,11 @@ describe("the status page", () => {
 });
 
 describe("escapeHtml", () => {
-  // `html.ts` keeps a copy, because the shared actions start it with no install (`cli.test.ts`).
+  it("is the function of the text package, with no copy", () => {
+    expect(escapeHtml).toBe(escapeAttribute);
+    expect(escapeHtml(`& < > " '`)).toBe("&amp; &lt; &gt; &quot; &#39;");
+  });
+
   it("gives the result of escapeAttribute of the text package for each character of Latin-1 and for a mixed text", () => {
     const characters = Array.from({ length: 256 }, (_, code) => String.fromCharCode(code));
     for (const text of [...characters, characters.join(""), "", "&amp; <b title=\"x\">it's</b> \u{1f600}"]) expect(escapeHtml(text)).toBe(escapeAttribute(text));

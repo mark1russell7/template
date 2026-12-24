@@ -12,24 +12,65 @@ import { createServer } from "node:http";
 import { pipeline } from "node:stream";
 
 /**
-* The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
+* This module has the English word forms: a count with a noun, a list of parts, the age of a time and a duration. It is
+* the entry `@mark1russell7/text/english`. The root entry has only `countOf`.
 */
-const ESCAPES = {
+/**
+* This function gives a count with a noun, for example "1 site" or "1,024 sites". Only the count 1 takes the singular
+* noun. Each other count takes the plural noun, also 0 and -1. The count has the digit groups of English and at most
+* three decimal places.
+*
+* @param count - The number of things.
+* @param noun - The singular noun.
+* @param plural - The plural noun. The default is the singular noun with the letter "s" at the end.
+* @returns The count, a space and the noun.
+*/
+function countOf(count, noun, plural = `${noun}s`) {
+	return `${count.toLocaleString("en")} ${count === 1 ? noun : plural}`;
+}
+/**
+* This function joins the parts into an English list, for example "a", "a and b" or "a, b and c". A comma and a space go
+* between the parts, and the conjunction goes before the last part. No part gives an empty text. The parts do not change.
+*
+* @param parts - The parts of the list, in their order.
+* @param options - The conjunction and the serial comma.
+* @returns The list as one text.
+*/
+function listOf(parts, options = {}) {
+	const { conjunction = "and", serialComma = false } = options;
+	if (parts.length < 2) return parts[0] ?? "";
+	const comma = serialComma && parts.length > 2 ? "," : "";
+	return `${parts.slice(0, -1).join(", ")}${comma} ${conjunction} ${parts[parts.length - 1]}`;
+}
+
+/**
+* This module has the escapes of plain text for five targets. The targets are HTML content, an HTML attribute, a
+* regular expression, one line of Markdown and a GitHub Actions workflow command. Each function changes only the characters that have a meaning in its target.
+*/
+const HTML = {
 	"&": "&amp;",
 	"<": "&lt;",
-	">": "&gt;",
+	">": "&gt;"
+};
+const ATTRIBUTE = {
+	...HTML,
 	"\"": "&quot;",
 	"'": "&#39;"
 };
 /**
-* This function escapes a text for HTML content and for an attribute value in double quotes.
+* This function escapes a text for an HTML attribute value in double quotes or in single quotes. It changes `&`, `<`,
+* `>`, `"` and `'`. The result is also correct in element content.
 *
-* The home of this function is `escapeAttribute` of `@mark1russell7/text`. This file keeps a copy: the shared actions
-* start it from a checkout with no install, so it cannot import a package. A test keeps the two results equal.
+* @param text - The plain text.
+* @returns The text with `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&#39;` in place of the five characters.
 */
-function escapeHtml(text) {
-	return String(text).replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
+function escapeAttribute(text) {
+	return text.replace(/[&<>"']/g, (char) => ATTRIBUTE[char] ?? char);
 }
+
+/**
+* The HTML helpers of the pages: the escape function of the pages and a small inline Markdown renderer.
+*/
 /**
 * This function removes the control characters and the spaces (U+0000 to U+0020) at the two ends
 * of a text. A loop does it, because the regular expression `[\u0000- ]+$` backtracks. For a long
@@ -59,7 +100,7 @@ function safeUrl(url) {
 /** This function gives an `<a>` element, or the escaped text when the URL is not safe. */
 function link(url, html, attributes = "") {
 	const href = safeUrl(url);
-	return href === null ? html : `<a href="${escapeHtml(href)}"${attributes ? ` ${attributes}` : ""}>${html}</a>`;
+	return href === null ? html : `<a href="${escapeAttribute(href)}"${attributes ? ` ${attributes}` : ""}>${html}</a>`;
 }
 /** The emphasis of a text without code spans or links. The text is already escaped. */
 function emphasis(escaped) {
@@ -76,12 +117,12 @@ function inlineMarkdown(markdown) {
 	let html = "";
 	let last = 0;
 	for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-		html += emphasis(escapeHtml(text.slice(last, match.index)));
-		if (match[1] !== void 0) html += `<code>${escapeHtml(match[1])}</code>`;
+		html += emphasis(escapeAttribute(text.slice(last, match.index)));
+		if (match[1] !== void 0) html += `<code>${escapeAttribute(match[1])}</code>`;
 		else html += link(match[3] ?? "", inlineMarkdown(match[2] ?? ""));
 		last = match.index + match[0].length;
 	}
-	return html + emphasis(escapeHtml(text.slice(last)));
+	return html + emphasis(escapeAttribute(text.slice(last)));
 }
 
 /**
@@ -253,17 +294,17 @@ function barPages(options) {
 /** This function gives the HTML of the bar for the page at `path`. */
 function barHtml(options, path) {
 	const [owner = "", name = ""] = options.repository.split("/");
-	const href = (page) => escapeHtml(`${options.base}${page}`);
+	const href = (page) => escapeAttribute(`${options.base}${page}`);
 	const pages = barPages(options);
 	const current = currentLink(pages, path);
 	const portfolio = options.portfolio === void 0 ? void 0 : safeUrl(options.portfolio);
-	const id = [portfolio ? `<a class="spb-owner" href="${escapeHtml(portfolio)}">${escapeHtml(owner)}</a><span class="spb-sep" aria-hidden="true">/</span>` : "", `<a class="spb-site" href="${href("")}">${escapeHtml(options.siteName ?? name)}</a>`].join("");
+	const id = [portfolio ? `<a class="spb-owner" href="${escapeAttribute(portfolio)}">${escapeAttribute(owner)}</a><span class="spb-sep" aria-hidden="true">/</span>` : "", `<a class="spb-site" href="${href("")}">${escapeAttribute(options.siteName ?? name)}</a>`].join("");
 	const links = pages.map((entry) => {
 		const mark = entry === current ? " aria-current=\"page\"" : "";
-		return `<li><a href="${href(entry.path)}" target="_self"${mark}>${escapeHtml(entry.label)}</a></li>`;
+		return `<li><a href="${href(entry.path)}" target="_self"${mark}>${escapeAttribute(entry.label)}</a></li>`;
 	});
-	links.push(`<li><a class="spb-out" href="https://github.com/${escapeHtml(options.repository)}">GitHub</a></li>`);
-	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeHtml(options.npm)}">npm</a></li>`);
+	links.push(`<li><a class="spb-out" href="https://github.com/${escapeAttribute(options.repository)}">GitHub</a></li>`);
+	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeAttribute(options.npm)}">npm</a></li>`);
 	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
 const TOOLS_SLOT = "<div class=\"spb-tools\" data-site-bar-tools></div>";
@@ -588,38 +629,6 @@ function runCueCli(argv, io, css = cueCss) {
 	}
 	io.stdout(`site-pages cue: ${result.boxes} code blocks in ${result.changed} of ${result.pages} pages got the scroll cue.\n`);
 	return 0;
-}
-
-/**
-* This module has the English word forms: a count with a noun, a list of parts, the age of a time and a duration. It is
-* the entry `@mark1russell7/text/english`. The root entry has only `countOf`.
-*/
-/**
-* This function gives a count with a noun, for example "1 site" or "1,024 sites". Only the count 1 takes the singular
-* noun. Each other count takes the plural noun, also 0 and -1. The count has the digit groups of English and at most
-* three decimal places.
-*
-* @param count - The number of things.
-* @param noun - The singular noun.
-* @param plural - The plural noun. The default is the singular noun with the letter "s" at the end.
-* @returns The count, a space and the noun.
-*/
-function countOf(count, noun, plural = `${noun}s`) {
-	return `${count.toLocaleString("en")} ${count === 1 ? noun : plural}`;
-}
-/**
-* This function joins the parts into an English list, for example "a", "a and b" or "a, b and c". A comma and a space go
-* between the parts, and the conjunction goes before the last part. No part gives an empty text. The parts do not change.
-*
-* @param parts - The parts of the list, in their order.
-* @param options - The conjunction and the serial comma.
-* @returns The list as one text.
-*/
-function listOf(parts, options = {}) {
-	const { conjunction = "and", serialComma = false } = options;
-	if (parts.length < 2) return parts[0] ?? "";
-	const comma = serialComma && parts.length > 2 ? "," : "";
-	return `${parts.slice(0, -1).join(", ")}${comma} ${conjunction} ${parts[parts.length - 1]}`;
 }
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -2831,7 +2840,7 @@ function scanHtml(html, options = {}) {
 const SITE_ICON_HREF = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%232346c4%22%2F%3E%3Cpath%20d%3D%22M10%207h8l5%205v13H10z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M18%207v5h5z%22%20fill%3D%22%23e7ecfd%22%2F%3E%3C%2Fsvg%3E";
 /** This function gives the `link` element of an icon, for the `head` of a page. The default is the icon of `SITE_ICON_HREF`. */
 function iconLink(href = SITE_ICON_HREF) {
-	return `<link rel="icon" href="${escapeHtml(href)}">`;
+	return `<link rel="icon" href="${escapeAttribute(href)}">`;
 }
 
 /**
@@ -3004,8 +3013,8 @@ function repositoryName(repository) {
 function pageShell(parts, options) {
 	const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
 	const name = options.siteName || repositoryName(options.repository);
-	const nav = (page, label) => `<a href="${escapeHtml(`${base}${page}/`)}"${parts.current === page ? " aria-current=\"page\"" : ""}>${label}</a>`;
-	const commit = options.commit ? ` from ${link(`https://github.com/${options.repository}/commit/${options.commit}`, `<code>${escapeHtml(options.commit.slice(0, 7))}</code>`)}` : "";
+	const nav = (page, label) => `<a href="${escapeAttribute(`${base}${page}/`)}"${parts.current === page ? " aria-current=\"page\"" : ""}>${label}</a>`;
+	const commit = options.commit ? ` from ${link(`https://github.com/${options.repository}/commit/${options.commit}`, `<code>${escapeAttribute(options.commit.slice(0, 7))}</code>`)}` : "";
 	const data = `${base}data/${parts.current}.json`;
 	return `<!doctype html>
 <html lang="en">
@@ -3013,19 +3022,19 @@ function pageShell(parts, options) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${escapeHtml(`${parts.title} · ${name}`)}</title>
-<meta name="description" content="${escapeHtml(parts.description)}">
+<title>${escapeAttribute(`${parts.title} · ${name}`)}</title>
+<meta name="description" content="${escapeAttribute(parts.description)}">
 ${iconLink(options.icon)}
 <style>${BASE_CSS}${options.extraCss ? `\n${options.extraCss}` : ""}</style>
 <noscript><style>${NO_SCRIPT_CSS}</style></noscript>
 </head>
 <body>
 <a class="sp-skip" href="#main">Skip to the content</a>
-<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeHtml(base)}">${escapeHtml(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
+<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeAttribute(base)}">${escapeAttribute(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
 <main id="main" class="sp-main">
 ${parts.main}
 </main>
-<footer class="sp-footer"><p>The build made this page at ${escapeHtml(longDate(options.generatedAt))}${commit}. The data is in <a href="${escapeHtml(data)}"><code>${escapeHtml(`data/${parts.current}.json`)}</code></a>.</p></footer>
+<footer class="sp-footer"><p>The build made this page at ${escapeAttribute(longDate(options.generatedAt))}${commit}. The data is in <a href="${escapeAttribute(data)}"><code>${escapeAttribute(`data/${parts.current}.json`)}</code></a>.</p></footer>
 <script type="module">${parts.script}<\/script>
 </body>
 </html>
@@ -3248,7 +3257,7 @@ function legend(releases) {
 		"minor",
 		"patch",
 		"first"
-	].filter((kind) => releases.some((release) => release.kind === kind)).map((kind) => `<li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="sp-kind-${kind}">${markShape(kind, 0)}</g></svg>${escapeHtml(KIND_INFO[kind].legend)}</li>`).join("")}</ul>`;
+	].filter((kind) => releases.some((release) => release.kind === kind)).map((kind) => `<li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="sp-kind-${kind}">${markShape(kind, 0)}</g></svg>${escapeAttribute(KIND_INFO[kind].legend)}</li>`).join("")}</ul>`;
 }
 const fixed = (value) => value.toFixed(1).replace(/\.0$/, "");
 function timelineSvg(releases, width, selected) {
@@ -3263,8 +3272,8 @@ function timelineSvg(releases, width, selected) {
 		parts.push(`<g${band.empty ? " class=\"sp-empty-band\"" : ""}>`);
 		if (band.empty) parts.push(`<rect class="sp-gap" x="${fixed(band.x0)}" y="${plotTop}" width="${fixed(room)}" height="${plotBottom - plotTop}"/>`);
 		parts.push(`<line class="sp-grid" x1="${fixed(band.x0)}" x2="${fixed(band.x0)}" y1="${plotTop}" y2="${plotBottom + 6}"/>`);
-		if (labelled.has(band)) parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeHtml(band.label)}</text>`);
-		if (room >= count.length * 6 + 6) parts.push(`<text class="sp-day-count" x="${fixed(middle)}" y="${plotBottom + 38}" text-anchor="middle">${escapeHtml(count)}</text>`);
+		if (labelled.has(band)) parts.push(`<text class="sp-day" x="${fixed(middle)}" y="${plotBottom + 21}" text-anchor="middle">${escapeAttribute(band.label)}</text>`);
+		if (room >= count.length * 6 + 6) parts.push(`<text class="sp-day-count" x="${fixed(middle)}" y="${plotBottom + 38}" text-anchor="middle">${escapeAttribute(count)}</text>`);
 		parts.push("</g>");
 	}
 	const lastBand = layout.bands[layout.bands.length - 1];
@@ -3275,10 +3284,10 @@ function timelineSvg(releases, width, selected) {
 		const { release } = mark;
 		const on = release.version === selected;
 		const label = `${release.version}, ${KIND_INFO[release.kind].word}, ${shortDate(release.date)}, ${countOf(release.changes.length, "change")}`;
-		return `<g class="sp-mark sp-kind-${release.kind}${on ? " sp-selected" : ""}" data-sp-mark data-version="${escapeHtml(release.version)}" data-x="${fixed(mark.x)}" data-half="${fixed(mark.half)}" transform="translate(${fixed(mark.x)} ${fixed(laneCenter(layout, mark.lane))})" role="button" tabindex="${on ? 0 : -1}" aria-pressed="${on}" aria-label="${escapeHtml(label)}"><rect class="sp-hit" x="${fixed(-mark.half - 4)}" y="${fixed(-layout.laneHeight / 2 + 1)}" width="${fixed(mark.half * 2 + 8)}" height="${layout.laneHeight - 2}" rx="4"/><circle class="sp-halo" cy="${MARK_Y}" r="11"/>${markShape(release.kind, MARK_Y)}<text class="sp-label" y="-3" text-anchor="middle">${escapeHtml(release.version)}</text></g>`;
+		return `<g class="sp-mark sp-kind-${release.kind}${on ? " sp-selected" : ""}" data-sp-mark data-version="${escapeAttribute(release.version)}" data-x="${fixed(mark.x)}" data-half="${fixed(mark.half)}" transform="translate(${fixed(mark.x)} ${fixed(laneCenter(layout, mark.lane))})" role="button" tabindex="${on ? 0 : -1}" aria-pressed="${on}" aria-label="${escapeAttribute(label)}"><rect class="sp-hit" x="${fixed(-mark.half - 4)}" y="${fixed(-layout.laneHeight / 2 + 1)}" width="${fixed(mark.half * 2 + 8)}" height="${layout.laneHeight - 2}" rx="4"/><circle class="sp-halo" cy="${MARK_Y}" r="11"/>${markShape(release.kind, MARK_Y)}<text class="sp-label" y="-3" text-anchor="middle">${escapeAttribute(release.version)}</text></g>`;
 	});
 	const name = `The release timeline, ${countOf(layout.marks.length, "version")}. The arrow keys move between the versions.`;
-	return `<svg class="sp-timeline" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="group" aria-label="${escapeHtml(name)}">${axis}${marks.join("")}</svg>`;
+	return `<svg class="sp-timeline" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="group" aria-label="${escapeAttribute(name)}">${axis}${marks.join("")}</svg>`;
 }
 /** The common scope of all the package names ("@procedures/"), or "" when the names have no common scope. */
 function commonScope(releases) {
@@ -3288,7 +3297,7 @@ function commonScope(releases) {
 	return scopes.size === 1 && scope ? scope : "";
 }
 function toggleButton(ids, more, less, hidden = "") {
-	return `<button type="button" class="sp-ghost" data-sp-js data-sp-toggle aria-controls="${ids}" aria-expanded="false" data-more="${escapeHtml(more)}" data-less="${escapeHtml(less)}"><span data-sp-label>${escapeHtml(more)}</span>${hidden}</button>`;
+	return `<button type="button" class="sp-ghost" data-sp-js data-sp-toggle aria-controls="${ids}" aria-expanded="false" data-more="${escapeAttribute(more)}" data-less="${escapeAttribute(less)}"><span data-sp-label>${escapeAttribute(more)}</span>${hidden}</button>`;
 }
 function chips(packages, scope, ids) {
 	if (packages.length === 0) return "";
@@ -3296,7 +3305,7 @@ function chips(packages, scope, ids) {
 	const items = packages.map((name, index) => {
 		const short = scope && name.startsWith(scope) ? name.slice(scope.length) : name;
 		const extra = index >= FIRST_CHIPS;
-		return `<span class="sp-pill${extra ? " sp-extra" : ""}" title="${escapeHtml(name)}"${extra ? " hidden" : ""}>${escapeHtml(short)}</span>`;
+		return `<span class="sp-pill${extra ? " sp-extra" : ""}" title="${escapeAttribute(name)}"${extra ? " hidden" : ""}>${escapeAttribute(short)}</span>`;
 	});
 	const more = packages.length - FIRST_CHIPS;
 	const button = more > 0 ? toggleButton(id, `+${more} more`, "Fewer", "<span class=\"sp-visually-hidden\"> packages</span>") : "";
@@ -3304,14 +3313,14 @@ function chips(packages, scope, ids) {
 }
 function changeItem(change, index, repository, scope, ids) {
 	const extra = index >= FIRST_CHANGES;
-	const commit = change.commit ? link(`https://github.com/${repository}/commit/${change.commit}`, `<code>${escapeHtml(change.commit)}</code>`, `class="sp-commit" title="${escapeHtml(`Commit ${change.commit} on GitHub`)}"`) : "";
+	const commit = change.commit ? link(`https://github.com/${repository}/commit/${change.commit}`, `<code>${escapeAttribute(change.commit)}</code>`, `class="sp-commit" title="${escapeAttribute(`Commit ${change.commit} on GitHub`)}"`) : "";
 	const meta = commit || change.packages.length > 0 ? `<div class="sp-change-meta">${commit}${chips(change.packages, scope, ids)}</div>` : "";
 	return `<li class="sp-change${extra ? " sp-extra" : ""}"${extra ? " hidden" : ""}><p>${inlineMarkdown(change.text)}</p>${meta}</li>`;
 }
 function details(release, index, selected, repository, scope, ids) {
 	const info = KIND_INFO[release.kind];
-	const links = release.links.map((each) => link(each.url, escapeHtml(each.label))).join("");
-	const head = `<div class="sp-release-head"><h2 id="h${index}">${escapeHtml(release.version)}</h2><span class="${info.pill}">${escapeHtml(info.label)}</span><time class="sp-small sp-muted" datetime="${escapeHtml(release.date)}">${escapeHtml(longDate(release.date))}</time>` + (links ? `<span class="sp-release-links sp-small">${links}</span>` : "") + "</div>";
+	const links = release.links.map((each) => link(each.url, escapeAttribute(each.label))).join("");
+	const head = `<div class="sp-release-head"><h2 id="h${index}">${escapeAttribute(release.version)}</h2><span class="${info.pill}">${escapeAttribute(info.label)}</span><time class="sp-small sp-muted" datetime="${escapeAttribute(release.date)}">${escapeAttribute(longDate(release.date))}</time>` + (links ? `<span class="sp-release-links sp-small">${links}</span>` : "") + "</div>";
 	let body;
 	if (release.changes.length === 0) body = "<p class=\"sp-small sp-muted\">The sources have no change entry for this version.</p>";
 	else {
@@ -3320,9 +3329,9 @@ function details(release, index, selected, repository, scope, ids) {
 		const listId = `c${index}`;
 		const items = release.changes.map((change, position) => changeItem(change, position, repository, scope, ids));
 		const all = release.changes.length > FIRST_CHANGES ? toggleButton(listId, `Show all ${release.changes.length} changes`, "Show fewer changes") : "";
-		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-changes" id="${listId}">${items.join("")}</ul>${all}`;
+		body = `<p class="sp-small sp-muted">${escapeAttribute(count)}</p><ul class="sp-changes" id="${listId}">${items.join("")}</ul>${all}`;
 	}
-	return `<section class="sp-panel sp-release" id="v${escapeHtml(release.version)}" data-sp-release data-version="${escapeHtml(release.version)}" aria-labelledby="h${index}"${selected ? "" : " hidden"}>${head}${body}</section>`;
+	return `<section class="sp-panel sp-release" id="v${escapeAttribute(release.version)}" data-sp-release data-version="${escapeAttribute(release.version)}" aria-labelledby="h${index}"${selected ? "" : " hidden"}>${head}${body}</section>`;
 }
 /**
 * The inline module of the releases page. It selects a version on a click, with the arrow keys,
@@ -3412,7 +3421,7 @@ function renderReleasesPage(releases, options) {
 	const ordered = oldestFirst(releases);
 	const scope = commonScope(releases);
 	const ids = { next: 0 };
-	const lead = `<p class="sp-lead">${escapeHtml(releasesLead(releases))}</p>`;
+	const lead = `<p class="sp-lead">${escapeAttribute(releasesLead(releases))}</p>`;
 	let content = "";
 	if (newest) content = `<div class="sp-panel"><p class="sp-small sp-muted">Each mark is one version, on a time axis in UTC. Select a mark to show its changes.</p>` + legend(releases) + `<div class="sp-timeline-box sp-timeline-narrow" data-sp-timeline>${timelineSvg(ordered, NARROW_WIDTH, newest.version)}</div><div class="sp-timeline-box sp-timeline-wide" data-sp-timeline>${timelineSvg(ordered, WIDE_WIDTH, newest.version)}</div></div>` + releases.map((release, index) => details(release, index, index === 0, options.repository, scope, ids)).join("");
 	return pageShell({
@@ -3534,19 +3543,19 @@ function meter(items) {
 	const summary = present.map((value) => `${counts[value]} ${CLASS_INFO[value].label.toLowerCase()}`).join(", ");
 	const parts = present.map((value) => `<span class="sp-c-${value}" style="flex-grow:${(counts[value] / total).toFixed(4)}"></span>`);
 	const legend = present.map((value) => `<li class="sp-c-${value}"><span class="sp-swatch"></span>${CLASS_INFO[value].label} <strong>${counts[value]}</strong></li>`);
-	return `<div class="sp-meter" role="img" aria-label="${escapeHtml(`${countOf(items.length, "item")} of the roadmap: ${summary}`)}">${parts.join("")}</div><ul class="sp-meter-legend" aria-hidden="true">${legend.join("")}</ul>`;
+	return `<div class="sp-meter" role="img" aria-label="${escapeAttribute(`${countOf(items.length, "item")} of the roadmap: ${summary}`)}">${parts.join("")}</div><ul class="sp-meter-legend" aria-hidden="true">${legend.join("")}</ul>`;
 }
 function itemTable(items, data, columns) {
 	const fileUrl = roadmapUrl(data);
 	const none = "<span class=\"sp-muted\">—</span>";
 	const rows = items.map((item) => {
 		const meta = [
-			escapeHtml(item.section),
+			escapeAttribute(item.section),
 			item.area ? inlineMarkdown(item.area) : "",
 			item.needs ? `needs ${inlineMarkdown(item.needs)}` : ""
 		].filter(Boolean).join(" · ");
-		const links = item.links.length > 0 ? `<span class="sp-links">${item.links.map((each) => link(each.url, escapeHtml(each.label))).join("")}</span>` : none;
-		return `<tr class="sp-c-${item.statusClass}" data-section="${escapeHtml(slugOf(item.section))}"><th scope="row">${link(`${fileUrl}?plain=1#L${item.line}`, escapeHtml(item.id), `title="${escapeHtml(`The row of ${item.id} in the roadmap file`)}"`)}</th><td data-label="Item" class="sp-item"><span>${item.title ? inlineMarkdown(item.title) : "<span class=\"sp-muted\">No title</span>"}</span><span class="sp-item-meta sp-small sp-muted">${meta}</span></td>` + (columns.owner ? `<td data-label="Owner">${item.owner ? `<span>${inlineMarkdown(item.owner)}</span>` : none}</td>` : "") + `<td data-label="Status"><span class="sp-status"><span aria-hidden="true">${CLASS_INFO[item.statusClass].icon}</span> ${inlineMarkdown(item.status || CLASS_INFO[item.statusClass].label)}</span></td>` + (columns.links ? `<td data-label="Links">${links}</td>` : "") + "</tr>";
+		const links = item.links.length > 0 ? `<span class="sp-links">${item.links.map((each) => link(each.url, escapeAttribute(each.label))).join("")}</span>` : none;
+		return `<tr class="sp-c-${item.statusClass}" data-section="${escapeAttribute(slugOf(item.section))}"><th scope="row">${link(`${fileUrl}?plain=1#L${item.line}`, escapeAttribute(item.id), `title="${escapeAttribute(`The row of ${item.id} in the roadmap file`)}"`)}</th><td data-label="Item" class="sp-item"><span>${item.title ? inlineMarkdown(item.title) : "<span class=\"sp-muted\">No title</span>"}</span><span class="sp-item-meta sp-small sp-muted">${meta}</span></td>` + (columns.owner ? `<td data-label="Owner">${item.owner ? `<span>${inlineMarkdown(item.owner)}</span>` : none}</td>` : "") + `<td data-label="Status"><span class="sp-status"><span aria-hidden="true">${CLASS_INFO[item.statusClass].icon}</span> ${inlineMarkdown(item.status || CLASS_INFO[item.statusClass].label)}</span></td>` + (columns.links ? `<td data-label="Links">${links}</td>` : "") + "</tr>";
 	});
 	return `<div class="sp-table-box"><table class="sp-table">${"<thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Item</th>" + (columns.owner ? "<th scope=\"col\">Owner</th>" : "") + "<th scope=\"col\">Status</th>" + (columns.links ? "<th scope=\"col\">Links</th>" : "") + "</tr></thead>"}<tbody>${rows.join("")}</tbody></table></div>`;
 }
@@ -3560,15 +3569,15 @@ function openWork(data) {
 		links: items.some((item) => item.links.length > 0)
 	};
 	const file = (data.source.roadmap ?? "").split("/").pop() ?? "";
-	const classChips = OPEN_CLASSES.map((value) => `<button type="button" class="sp-chip sp-c-${value}" data-sp-class="${value}" aria-pressed="false" title="${escapeHtml(CLASS_INFO[value].meaning)}"><span aria-hidden="true">${CLASS_INFO[value].icon}</span> ${CLASS_INFO[value].label} <span class="sp-count">${counts[value]}</span></button>`);
-	const sectionChips = sectionsOf(items).filter((section) => section.open > 0).map((section) => `<button type="button" class="sp-chip" data-sp-section="${escapeHtml(section.slug)}" aria-pressed="false">${escapeHtml(section.label)} <span class="sp-count">${section.open}</span></button>`);
+	const classChips = OPEN_CLASSES.map((value) => `<button type="button" class="sp-chip sp-c-${value}" data-sp-class="${value}" aria-pressed="false" title="${escapeAttribute(CLASS_INFO[value].meaning)}"><span aria-hidden="true">${CLASS_INFO[value].icon}</span> ${CLASS_INFO[value].label} <span class="sp-count">${counts[value]}</span></button>`);
+	const sectionChips = sectionsOf(items).filter((section) => section.open > 0).map((section) => `<button type="button" class="sp-chip" data-sp-section="${escapeAttribute(section.slug)}" aria-pressed="false">${escapeAttribute(section.label)} <span class="sp-count">${section.open}</span></button>`);
 	const filters = `<div class="sp-filters" role="group" aria-label="Filters of the open work" data-sp-js><span role="group" aria-label="Status of the items">${classChips.join("")}</span>` + (sectionChips.length > 1 ? `<span role="group" aria-label="Section of the roadmap">${sectionChips.join("")}</span>` : "") + `<button type="button" class="sp-ghost" data-sp-clear hidden>Clear the filters</button></div>`;
 	const label = countOf(open.length, "open item");
 	const groups = openGroups(items).map((group) => `<section class="sp-group sp-c-${group.statusClass}" data-sp-group data-class="${group.statusClass}" aria-labelledby="group-${group.statusClass}"><h3 id="group-${group.statusClass}"><span aria-hidden="true">${CLASS_INFO[group.statusClass].icon}</span> ${CLASS_INFO[group.statusClass].label} <span class="sp-group-count" data-sp-group-count>${group.items.length}</span></h3>${itemTable(group.items, data, columns)}</section>`);
-	const list = open.length === 0 ? "<p class=\"sp-callout\">The roadmap has no open item.</p>" : `<p class="sp-small sp-muted" aria-live="polite" data-sp-shown data-label="${escapeHtml(label)}">${open.length} of ${escapeHtml(label)}</p>` + groups.join("") + "<p class=\"sp-callout\" data-sp-empty hidden>No open item matches the filters.</p>";
+	const list = open.length === 0 ? "<p class=\"sp-callout\">The roadmap has no open item.</p>" : `<p class="sp-small sp-muted" aria-live="polite" data-sp-shown data-label="${escapeAttribute(label)}">${open.length} of ${escapeAttribute(label)}</p>` + groups.join("") + "<p class=\"sp-callout\" data-sp-empty hidden>No open item matches the filters.</p>";
 	const doneText = done.length === 1 ? "1 item is done." : `${done.length} items are done.`;
 	const doneList = done.length === 0 ? `<p class="sp-done sp-small"><span aria-hidden="true">✓</span> No item is done.</p>` : `<details class="sp-done sp-c-done" data-sp-done><summary><span aria-hidden="true">✓</span> ${doneText} <span data-sp-done-label>Show the done items</span></summary><section class="sp-group sp-c-done" data-sp-group data-class="done" aria-label="The done items">${itemTable(done, data, columns)}<p class="sp-callout" data-sp-done-empty hidden>No done item matches the filters.</p></section></details>`;
-	return `<section class="sp-section" aria-labelledby="open-work" data-sp-board><h2 id="open-work">Open work</h2><p class="sp-small sp-muted">Each row of a table of ${link(roadmapUrl(data), `<code>${escapeHtml(file)}</code>`)} with an ID and a status that is not done. The build reads the file, so this list follows each commit.</p>` + meter(items) + (open.length > 0 ? filters : "") + list + doneList + "</section>";
+	return `<section class="sp-section" aria-labelledby="open-work" data-sp-board><h2 id="open-work">Open work</h2><p class="sp-small sp-muted">Each row of a table of ${link(roadmapUrl(data), `<code>${escapeAttribute(file)}</code>`)} with an ID and a status that is not done. The build reads the file, so this list follows each commit.</p>` + meter(items) + (open.length > 0 ? filters : "") + list + doneList + "</section>";
 }
 /**
 * This function renders the measures of `kpi.json`: their values, the date of the data and the engines that made it.
@@ -3583,26 +3592,26 @@ function measures(data) {
 	if (kpi === void 0) return "";
 	const ownDates = kpi.measures.some((measure) => measure.at !== void 0);
 	const anyTargets = kpi.measures.some((measure) => measure.targets !== void 0);
-	const dateCell = (at) => ownDates ? `<td><time datetime="${escapeHtml(at)}">${escapeHtml(longDate(at))}</time></td>` : "";
+	const dateCell = (at) => ownDates ? `<td><time datetime="${escapeAttribute(at)}">${escapeAttribute(longDate(at))}</time></td>` : "";
 	const targetCell = (measure, at) => {
 		if (!anyTargets) return "";
 		const targets = measure.targets ?? [];
 		const next = targets.find((target) => target.by >= at.slice(0, 10)) ?? targets.at(-1);
 		if (next === void 0) return measure.noTarget === void 0 ? "<td></td>" : "<td>No target</td>";
 		const day = `${shortDate(next.by)}, ${next.by.slice(0, 4)}`;
-		const unit = measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`;
+		const unit = measure.unit === void 0 ? "" : ` ${escapeAttribute(measure.unit)}`;
 		const past = next.by < at.slice(0, 10) ? " (past)" : "";
-		return `<td>${next.value}${unit} by <time datetime="${escapeHtml(next.by)}">${escapeHtml(day)}</time>${past}</td>`;
+		return `<td>${next.value}${unit} by <time datetime="${escapeAttribute(next.by)}">${escapeAttribute(day)}</time>${past}</td>`;
 	};
 	const rows = kpi.measures.map((measure) => {
 		const at = measure.at ?? kpi.at;
-		return `<tr><th scope="row">${escapeHtml(measure.id)}</th><td>${measure.value}${measure.unit === void 0 ? "" : ` ${escapeHtml(measure.unit)}`}</td>${targetCell(measure, at)}${dateCell(at)}</tr>`;
+		return `<tr><th scope="row">${escapeAttribute(measure.id)}</th><td>${measure.value}${measure.unit === void 0 ? "" : ` ${escapeAttribute(measure.unit)}`}</td>${targetCell(measure, at)}${dateCell(at)}</tr>`;
 	}).join("");
-	const limits = kpi.measures.filter((measure) => measure.notCounted !== void 0).map((measure) => `<p><code>${escapeHtml(measure.id)}</code> does not count: ${escapeHtml(measure.notCounted ?? "")}</p>`).join("");
-	const reasons = kpi.measures.filter((measure) => measure.noTarget !== void 0).map((measure) => `<p><code>${escapeHtml(measure.id)}</code> has no target: ${escapeHtml(measure.noTarget ?? "")}</p>`).join("");
+	const limits = kpi.measures.filter((measure) => measure.notCounted !== void 0).map((measure) => `<p><code>${escapeAttribute(measure.id)}</code> does not count: ${escapeAttribute(measure.notCounted ?? "")}</p>`).join("");
+	const reasons = kpi.measures.filter((measure) => measure.noTarget !== void 0).map((measure) => `<p><code>${escapeAttribute(measure.id)}</code> has no target: ${escapeAttribute(measure.noTarget ?? "")}</p>`).join("");
 	const engines = kpi.engines ?? [];
 	const commit = link(`https://github.com/${data.source.github}/commit/${kpi.commit}`, `<code>${kpi.commit.slice(0, 7)}</code>`);
-	return `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2><p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeHtml(kpi.at)}" data-sp-data-date>${escapeHtml(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` + (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeHtml(engine.name)}</code> ${escapeHtml(engine.version)}`))}.</p>` : "") + `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? "<th scope=\"col\">Next target</th>" : ""}${ownDates ? "<th scope=\"col\">Data date</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` + limits + reasons + "</section>";
+	return `<section class="sp-section" aria-labelledby="measures"><h2 id="measures">Measures</h2><p>${ownDates ? "The data date of the file is" : "The data of these numbers is from"} <time datetime="${escapeAttribute(kpi.at)}" data-sp-data-date>${escapeAttribute(longDate(kpi.at))}</time>. The build of ${commit} published them.</p>` + (engines.length > 0 ? `<p>The engines of the data: ${listOf(engines.map((engine) => `<code>${escapeAttribute(engine.name)}</code> ${escapeAttribute(engine.version)}`))}.</p>` : "") + `<div class="sp-table-box" tabindex="0" role="region" aria-label="Measures"><table class="sp-table"><thead><tr><th scope="col">Measure</th><th scope="col">Value</th>${anyTargets ? "<th scope=\"col\">Next target</th>" : ""}${ownDates ? "<th scope=\"col\">Data date</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` + limits + reasons + "</section>";
 }
 /**
 * This function renders the reading of the changelogs. It shows the count of the version sections that break
@@ -3612,21 +3621,21 @@ function changelog(data) {
 	const { changelog: reading } = data;
 	if (reading === void 0) return "";
 	const count = reading.faults.length;
-	const scope = reading.from === null ? `of the ${countOf(reading.sections, "version section")} of the changelogs` : `of the ${countOf(reading.sections, "version section")} from ${escapeHtml(reading.from)}`;
-	const gate = reading.from === null ? "The build does not fail on a fault, because <code>package.json</code> has no field <code>sitePages.changelogFrom</code>." : `The build fails on a fault in a section from ${escapeHtml(reading.from)}, the field <code>sitePages.changelogFrom</code> of <code>package.json</code>.`;
+	const scope = reading.from === null ? `of the ${countOf(reading.sections, "version section")} of the changelogs` : `of the ${countOf(reading.sections, "version section")} from ${escapeAttribute(reading.from)}`;
+	const gate = reading.from === null ? "The build does not fail on a fault, because <code>package.json</code> has no field <code>sitePages.changelogFrom</code>." : `The build fails on a fault in a section from ${escapeAttribute(reading.from)}, the field <code>sitePages.changelogFrom</code> of <code>package.json</code>.`;
 	const shown = reading.faults.slice(0, 10);
-	const list = shown.length === 0 ? "" : `<ul>${shown.map((fault) => `<li><code>${escapeHtml(fault.file)}</code> ${escapeHtml(fault.version)}: ${escapeHtml(fault.kind)}</li>`).join("")}</ul>` + (count > shown.length ? `<p class="sp-small sp-muted">The list shows the first ${shown.length}.</p>` : "");
+	const list = shown.length === 0 ? "" : `<ul>${shown.map((fault) => `<li><code>${escapeAttribute(fault.file)}</code> ${escapeAttribute(fault.version)}: ${escapeAttribute(fault.kind)}</li>`).join("")}</ul>` + (count > shown.length ? `<p class="sp-small sp-muted">The list shows the first ${shown.length}.</p>` : "");
 	return `<section class="sp-section" aria-labelledby="changelog"><h2 id="changelog">Changelog</h2><p data-sp-changelog-faults="${count}">${count === 0 ? "No section" : countOf(count, "section")} ${scope} ${count <= 1 ? "breaks" : "break"} the rules of a changelog section. ${gate}</p>` + list + "</section>";
 }
 function when(date) {
-	const text = escapeHtml(longDate(date));
-	return `<time datetime="${escapeHtml(date)}" title="${text}" data-sp-rel>${text}</time>`;
+	const text = escapeAttribute(longDate(date));
+	return `<time datetime="${escapeAttribute(date)}" title="${text}" data-sp-rel>${text}</time>`;
 }
 function labels(names) {
-	return names.length === 0 ? "" : `<span class="sp-labels">${names.map((name) => `<span class="sp-pill">${escapeHtml(name)}</span>`).join("")}</span>`;
+	return names.length === 0 ? "" : `<span class="sp-labels">${names.map((name) => `<span class="sp-pill">${escapeAttribute(name)}</span>`).join("")}</span>`;
 }
 function githubMissing(data) {
-	return `<p class="sp-callout">The build could not read GitHub${data.github.reason ? ` (${escapeHtml(data.github.reason)})` : ""}. Refer to ${link(`https://github.com/${data.source.github}`, escapeHtml(data.source.github))} on GitHub.</p>`;
+	return `<p class="sp-callout">The build could not read GitHub${data.github.reason ? ` (${escapeAttribute(data.github.reason)})` : ""}. Refer to ${link(`https://github.com/${data.source.github}`, escapeAttribute(data.source.github))} on GitHub.</p>`;
 }
 function pullRequests(data) {
 	const total = data.github.totals?.pullRequests ?? data.pullRequests.length;
@@ -3635,8 +3644,8 @@ function pullRequests(data) {
 	else if (data.pullRequests.length === 0) body = `<p class="sp-callout">No pull request is open. Refer to ${link(`https://github.com/${data.source.github}/pulls?q=is%3Apr`, "all the pull requests")}.</p>`;
 	else {
 		const count = total > data.pullRequests.length ? `The ${data.pullRequests.length} most recently updated of ${countOf(total, "open pull request")}.` : `${countOf(total, "open pull request")}, the most recently updated first.`;
-		const cards = data.pullRequests.map((pull) => `<li class="sp-card">${link(pull.url, `<span class="sp-number">#${pull.number}</span> ${escapeHtml(pull.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span class="sp-pill${pull.draft ? "" : " sp-accent"}">${pull.draft ? "Draft" : "Ready"}</span><span class="sp-check sp-check-${pull.checks}"><span class="sp-dot-state" aria-hidden="true"></span>${CHECK_LABEL[pull.checks]}</span><span>by ${escapeHtml(pull.author)}</span><code class="sp-branch">${escapeHtml(pull.branch)}</code><span class="sp-muted">updated ${when(pull.updatedAt)}</span>${labels(pull.labels)}</span></li>`);
-		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
+		const cards = data.pullRequests.map((pull) => `<li class="sp-card">${link(pull.url, `<span class="sp-number">#${pull.number}</span> ${escapeAttribute(pull.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span class="sp-pill${pull.draft ? "" : " sp-accent"}">${pull.draft ? "Draft" : "Ready"}</span><span class="sp-check sp-check-${pull.checks}"><span class="sp-dot-state" aria-hidden="true"></span>${CHECK_LABEL[pull.checks]}</span><span>by ${escapeAttribute(pull.author)}</span><code class="sp-branch">${escapeAttribute(pull.branch)}</code><span class="sp-muted">updated ${when(pull.updatedAt)}</span>${labels(pull.labels)}</span></li>`);
+		body = `<p class="sp-small sp-muted">${escapeAttribute(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
 	}
 	return `<section class="sp-section" aria-labelledby="pull-requests"><h2 id="pull-requests">Pull requests</h2>${body}</section>`;
 }
@@ -3647,8 +3656,8 @@ function issues(data) {
 	else if (data.issues.length === 0) body = `<p class="sp-callout">No issue is open. To report a problem, ${link(`https://github.com/${data.source.github}/issues/new`, "open an issue")}.</p>`;
 	else {
 		const count = total > data.issues.length ? `The ${data.issues.length} most recently updated of ${countOf(total, "open issue")}.` : `${countOf(total, "open issue")}, the most recently updated first.`;
-		const cards = data.issues.map((issue) => `<li class="sp-card">${link(issue.url, `<span class="sp-number">#${issue.number}</span> ${escapeHtml(issue.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span>by ${escapeHtml(issue.author)}</span><span class="sp-muted">updated ${when(issue.updatedAt)}</span>${labels(issue.labels)}</span></li>`);
-		body = `<p class="sp-small sp-muted">${escapeHtml(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
+		const cards = data.issues.map((issue) => `<li class="sp-card">${link(issue.url, `<span class="sp-number">#${issue.number}</span> ${escapeAttribute(issue.title)}`, "class=\"sp-card-title\"")}<span class="sp-card-meta"><span>by ${escapeAttribute(issue.author)}</span><span class="sp-muted">updated ${when(issue.updatedAt)}</span>${labels(issue.labels)}</span></li>`);
+		body = `<p class="sp-small sp-muted">${escapeAttribute(count)}</p><ul class="sp-cards">${cards.join("")}</ul>`;
 	}
 	return `<section class="sp-section" aria-labelledby="issues"><h2 id="issues">Issues</h2>${body}</section>`;
 }
@@ -3752,7 +3761,7 @@ if (board) {
 /** This function renders the complete status page from the data of `status.json`. */
 function renderStatusPage(data, options) {
 	const lead = statusLead(data);
-	const main = `<h1>Status</h1><p class="sp-lead">${escapeHtml(lead)}</p><p class="sp-small sp-muted">The build reads the roadmap file and GitHub again after each commit and on a schedule.</p>` + measures(data) + changelog(data) + (data.source.roadmap ? openWork(data) : "") + pullRequests(data) + issues(data);
+	const main = `<h1>Status</h1><p class="sp-lead">${escapeAttribute(lead)}</p><p class="sp-small sp-muted">The build reads the roadmap file and GitHub again after each commit and on a schedule.</p>` + measures(data) + changelog(data) + (data.source.roadmap ? openWork(data) : "") + pullRequests(data) + issues(data);
 	return pageShell({
 		title: "Status",
 		description: lead,
