@@ -1161,6 +1161,7 @@ interface ParsedStep {
   readonly secrets: readonly string[];
   readonly with: Readonly<Record<string, string>>;
   readonly run: string;
+  readonly directory: string;
   readonly id: string;
   readonly env: Readonly<Record<string, string>>;
   readonly line: number;

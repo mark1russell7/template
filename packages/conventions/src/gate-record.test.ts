@@ -60,17 +60,29 @@ describe("the calls of a gate program", () => {
 });
 
 describe("the job of a gate program", () => {
-  it("finds the file by its path or by the end of its path, and not by its name only", () => {
-    expect(runsFile(`node ${GATE}`, GATE)).toBe(true);
-    expect(runsFile(`cd packages/one && node ./bench/gate.ts --json`, GATE)).toBe(true);
-    expect(runsFile("node gate.ts", GATE)).toBe(false);
-    expect(runsFile("node packages/two/bench/gate.ts", GATE)).toBe(false);
-    expect(runsFile("node other-bench/gate.ts", GATE)).toBe(false);
+  const runs = (run: string, directory = "", defaultDirectory = ""): boolean => runsFile({ run, directory }, GATE, defaultDirectory);
+
+  it("finds the file by its path from the folder of the step or of the job", () => {
+    expect(runs(`node ${GATE}`)).toBe(true);
+    expect(runs("node bench/gate.ts", "packages/one")).toBe(true);
+    expect(runs("node ./gate.ts", "./packages/one/bench/")).toBe(true);
+    expect(runs("node bench/gate.ts", "", "packages/one")).toBe(true);
+    expect(runs("node bench/gate.ts", "${{ matrix.package }}")).toBe(true);
+    expect(runs("cd packages/one && node ./bench/gate.ts --json")).toBe(true);
+  });
+
+  it("does not take the file of a different folder with the same name", () => {
+    expect(runs("node bench/gate.ts", "packages/two")).toBe(false);
+    expect(runs("node bench/gate.ts", "packages/two", "packages/one")).toBe(false);
+    expect(runs("node bench/gate.ts")).toBe(false);
+    expect(runs("cd packages/two && node gate.ts")).toBe(false);
+    expect(runs("node packages/two/bench/gate.ts")).toBe(false);
   });
 
   it("keeps the record only with a start before the run and an upload after it", () => {
     expect(stateOf([...START, ...RUN, ...UPLOAD])).toBe("kept");
     expect(stateOf([...START, ...RUN, ...UPLOAD.map((line) => line.replace("always()", "${{ !cancelled() }}"))])).toBe("kept");
+    expect(stateOf([...START, "- working-directory: packages/one", "  run: node bench/gate.ts", ...UPLOAD])).toBe("kept");
     expect(stateOf(RUN)).toBe("no-start");
     expect(stateOf([...RUN, ...START, ...UPLOAD])).toBe("no-start");
     expect(stateOf([...START, ...RUN])).toBe("no-upload");

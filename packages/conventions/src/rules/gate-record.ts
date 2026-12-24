@@ -10,14 +10,15 @@
  *   sets the folder of the records before the run. With no folder, `writeGateRecord` writes nothing.
  * - The step of the mode `upload` has no condition that is true after a failure, so a gate that blocks keeps no record.
  *
- * A job runs a file when a word of a `run` step is the end of its path, for example `node packages/a/bench/gate.ts`. The
- * rule reads no workflow for a file that no job names, because a different file starts it.
+ * A job runs a file when a word of a `run` step is its path from the folder of the step. After a `cd` in the script, the
+ * end of the path is sufficient. The rule reads no workflow for a file that no job names, because a different file
+ * starts it.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { byCode } from "../workspace.ts";
 import { cleanPath, type Break, type Rule } from "../rule.ts";
-import { WORKFLOW, parseWorkflow, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
+import { WORKFLOW, parseWorkflow, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../workflow.ts";
 
 const SOURCE = /\.[cm]?[jt]s$/;
 const TEST = /\.(?:test|spec|e2e)\.[cm]?[jt]s$|(?:^|\/)(?:fixtures?|__tests__)\//;
@@ -48,11 +49,20 @@ export function gateCalls(text: string): GateCalls | undefined {
   return calls.line === undefined && calls.record === undefined ? undefined : calls;
 }
 
-/** This function tells if a script runs a file: one of its words is the path of the file, or the end of that path. */
-export function runsFile(run: string, file: string): boolean {
-  return run.split(/[\s"'`;&|()=]+/).some((word) => {
+/** A script that changes its folder. The rule then does not know the folder of each word. */
+const MOVES = /(?:^|\s)(?:cd|-C|--dir|--prefix|--filter)[\s=]/;
+
+/**
+ * This function tells if a step runs a file. One of the words of its script is then the path of the file from the folder
+ * of the step. The end of the path is sufficient when the folder comes from an expression or the script changes it.
+ */
+export function runsFile(step: Pick<ParsedStep, "run" | "directory">, file: string, defaultDirectory = ""): boolean {
+  const folder = step.directory === "" ? defaultDirectory : step.directory;
+  const unknown = folder.includes("${{") || MOVES.test(step.run);
+  return step.run.split(/[\s"'`;&|()=]+/).some((word) => {
     const path = cleanPath(word);
-    return path.includes("/") && (path === file || file.endsWith(`/${path}`));
+    if (!SOURCE.test(path)) return false;
+    return posix.join(folder, path) === file || (unknown && path.includes("/") && file.endsWith(`/${path}`));
   });
 }
 
@@ -61,7 +71,7 @@ export type RecordSteps = "kept" | "no-start" | "no-upload" | "upload-skipped";
 
 /** This function gives the state of the records of a job that runs a gate file. */
 export function recordSteps(job: ParsedJob, file: string): RecordSteps {
-  const at = job.steps.findIndex((step) => runsFile(step.run, file));
+  const at = job.steps.findIndex((step) => runsFile(step, file, job.defaultDirectory));
   const isMode = (index: number, mode: string): boolean => {
     const step = job.steps[index];
     return step !== undefined && RECORD_ACTION.test(step.uses) && step.with["mode"] === mode;
@@ -83,7 +93,7 @@ const FAULTS: Readonly<Record<Exclude<RecordSteps, "kept">, string>> = {
 export function gateBreaks(file: string, calls: GateCalls, workflows: readonly { readonly path: string; readonly workflow: ParsedWorkflow }[]): Break[] {
   const breaks: Break[] = [];
   if (calls.record === undefined) breaks.push({ file, line: calls.line ?? 1, message: `${file} writes a gate line and no gate record. Its value and its limit stay in the log of one job.` });
-  const jobs = workflows.flatMap(({ path, workflow }) => workflow.jobs.filter((job) => job.steps.some((step) => runsFile(step.run, file))).map((job) => ({ path, job, state: recordSteps(job, file) })));
+  const jobs = workflows.flatMap(({ path, workflow }) => workflow.jobs.filter((job) => job.steps.some((step) => runsFile(step, file, job.defaultDirectory))).map((job) => ({ path, job, state: recordSteps(job, file) })));
   // A bench can run its file in a job that only measures, and in the job of the verdict. One job that keeps the record is sufficient
   if (jobs.some(({ state }) => state === "kept")) return breaks;
   // The last job is the job of the verdict, or the job nearest to correct

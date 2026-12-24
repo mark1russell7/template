@@ -557,6 +557,8 @@ export interface ParsedStep {
   readonly with: Readonly<Record<string, string>>;
   /** The shell script of the step (`run`), or an empty text. */
   readonly run: string;
+  /** The folder of the script (`working-directory` of the step), or an empty text. {@link ParsedJob.defaultDirectory} has the folder of the job. */
+  readonly directory: string;
   /** The id of the step (`id`), or an empty text. */
   readonly id: string;
   /** The variables of the step (`env`), each as text. An expression stays as it is. A step with no variables has an empty map. */
@@ -805,7 +807,7 @@ function parsedStep(value: unknown, line: number): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), id: optionalText(step["id"]), env: envOf(step), line };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), directory: optionalText(step["working-directory"]), id: optionalText(step["id"]), env: envOf(step), line };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
