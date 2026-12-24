@@ -12,7 +12,8 @@
 // Before each repository it reads the rate limit of the token, and that read does not count against the limit. When
 // the reads that are left are too few for one repository, the script waits for the reset if the reset comes in 65
 // minutes or less, so a read of more than 1000 calls waits for the next hour of the token. Else it stops, and it names each repository that it did not read. With --strict, a repository with
-// no read gives exit code 1: a no-read is never a pass. A wrong command line gives exit code 2.
+// no read gives exit code 1: a no-read is never a pass. A miss of the selection always gives exit code 1, after the script
+// writes its records. A wrong command line gives exit code 2.
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -20,7 +21,7 @@ import { parseArgs } from "node:util";
 import { type OwnedRepo, errorText, gh, lines, page, pool, publicRepos, rateLimit, text } from "../lib/gh.ts";
 import { ownersOf } from "../../packages/conventions/src/owners.ts";
 import type { Selection, SelectionNoRead } from "../../packages/conventions/src/select.ts";
-import { type ShadowRecord, failedTests, isJob, renderShadow, shadowRecord, shadowSummary } from "./selection.ts";
+import { type ShadowRecord, exitCode, failedTests, isJob, renderShadow, shadowRecord, shadowSummary } from "./selection.ts";
 import {
   type Job,
   type JobRecord,
@@ -247,8 +248,8 @@ if (noLog.length > 0) summaryText.push("", `The read could not read ${noLog.leng
 writeFileSync(join(out, "summary.md"), `${summaryText.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summaryText.join("\n")}\n`);
 for (const repo of notRead) console.log(`::error title=CI minutes%3A no read::The read could not read ${repo}.`);
-for (const miss of shadowed.misses) console.log(`::warning title=Selection%3A a miss::${miss.repo} run ${miss.run}: the selection skips ${miss.test ?? `the job ${miss.job}`}, and it failed.`);
+for (const miss of shadowed.misses) console.log(`::error title=Selection%3A a miss::${miss.repo} run ${miss.run}: the selection skips ${miss.test ?? `the job ${miss.job}`}, and it failed.`);
 for (const log of noLog) console.log(`::warning title=CI minutes%3A no log::The read could not read the log of ${log}.`);
 console.log(summaryText.join("\n"));
 console.log(`${calls} API reads.`);
-process.exit(values.strict && notRead.length > 0 ? 1 : 0);
+process.exit(exitCode({ strict: values.strict, notRead: notRead.length, misses: shadowed.misses.length }));

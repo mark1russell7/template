@@ -681,11 +681,11 @@ The script `check:actions` builds the bundles again and fails when a committed b
 The workflow `ci-minutes.yml` also compares each selection with the jobs that ran (`scripts/ci-minutes/selection.ts`). For each run of its sample, it reads the artifact `selection` and the jobs:
 
 - The saved minutes are the time of each job that the selection skips. For a job with a choice of the test files, the test time times the share of the skipped files is an estimate.
-- A miss is a job or a test file that failed and that the selection skips. The read gives a warning for each miss, with its run, its base and its head.
+- A miss is a job or a test file that failed and that the selection skips. The read gives an error for each miss, and the summary has its run, its base and its head. One miss fails the read, also when the read is not strict.
 - Make each miss a case of `select.test.ts` or `select-tests.test.ts`, and then correct the selector.
 - With 0 misses in n runs, the upper bound of the miss rate at 95 % is 3/n. With a miss, the read gives no bound.
 - A repository can turn a skip on after 300 runs of all repositories and 30 of its own, each with 0 misses. The summary names these repositories.
-- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector.
+- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector. The read stays red while the run of the miss is in its sample.
 
 The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
 
