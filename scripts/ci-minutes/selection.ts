@@ -179,6 +179,14 @@ export function shadowSummary(records: readonly ShadowRecord[]): ShadowSummary {
   };
 }
 
+/**
+ * This function gives the exit code of the read. A miss always fails the read: the selector skipped a failure, so a cut
+ * that uses it can let a fault pass. A repository with no read fails only a strict read.
+ */
+export function exitCode(read: { readonly strict: boolean; readonly notRead: number; readonly misses: number }): 0 | 1 {
+  return read.misses > 0 || (read.strict && read.notRead > 0) ? 1 : 0;
+}
+
 const minutes = (ms: number): string => (ms / 60_000).toFixed(1);
 
 /** This function gives the Markdown of the shadow read. */

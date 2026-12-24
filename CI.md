@@ -168,7 +168,9 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
 - A changeset names a package that the repository does not have, or it does not parse.
 - A changeset gives `major` to a `0.x` package. changesets makes `1.0.0` from it. Before `1.0`, a breaking change is a `minor`. A decided `1.0` release adds the label `release-1.0`.
-- The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case.
+- The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case. Two repairs of a broken version pull request pass:
+  - A version that goes down passes. It takes a wrong number back.
+  - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 
@@ -681,11 +683,11 @@ The script `check:actions` builds the bundles again and fails when a committed b
 The workflow `ci-minutes.yml` also compares each selection with the jobs that ran (`scripts/ci-minutes/selection.ts`). For each run of its sample, it reads the artifact `selection` and the jobs:
 
 - The saved minutes are the time of each job that the selection skips. For a job with a choice of the test files, the test time times the share of the skipped files is an estimate.
-- A miss is a job or a test file that failed and that the selection skips. The read gives a warning for each miss, with its run, its base and its head.
+- A miss is a job or a test file that failed and that the selection skips. The read gives an error for each miss, and the summary has its run, its base and its head. One miss fails the read, also when the read is not strict.
 - Make each miss a case of `select.test.ts` or `select-tests.test.ts`, and then correct the selector.
 - With 0 misses in n runs, the upper bound of the miss rate at 95 % is 3/n. With a miss, the read gives no bound.
 - A repository can turn a skip on after 300 runs of all repositories and 30 of its own, each with 0 misses. The summary names these repositories.
-- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector.
+- A flaky test or a broken runner also gives a miss. A person reads the run before the change of the selector. The read stays red while the run of the miss is in its sample.
 
 The artifact `ci-minutes` has the records in `selection.json`. For more runs of one repository, start the workflow by hand with the inputs `repos` and `sample`.
 
@@ -721,10 +723,11 @@ With the input `selection-tests`, the selector also tells which test files the c
 - The selector reads the text of each file of the tree that is not inert, with one git process. It follows the files that load each changed file, up to the test files.
 - A code file loads the files of its import paths and of its string literals. A named import of a barrel loads only the module of each name.
 - A page loads its scripts. A test that names the address of a page opens it. The input `selection-routes` gives the address of each page.
+- A change of only a page with an address selects the readers of that page. These tests name its address or its path, or they list its folder. A test that loads a module, a script or another page that reads the page also counts.
 - A test that lists the folder of a changed file reads it. Such a test runs for each change in its folder.
 - A change of the lockfile selects each test of a package with new dependencies, and each test that loads a file with a changed dependency. A test that reads the lockfile also runs. A new root dependency selects each test.
 - A scan gate is a test that reads files as text. It gives their globs in a mark, and a changed file that a glob matches selects it (refer to "The scan gates").
-- The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test.
+- The rules fail open. A global file selects each test: a config of the test runner, a `package.json` or a glob of `selection-global`. A changed file that is not code and not inert also selects each test, for example a style. A deleted page and a page with no address in `selection-routes` do the same.
 - A config of the test runner that loads a changed file selects each test, and so does a `package.json` field `imports` that names it.
 
 #### The scan gates

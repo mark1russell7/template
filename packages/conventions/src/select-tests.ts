@@ -8,7 +8,10 @@
  * the closure of its loaders.
  *
  * The rules fail open: the record selects each test file when the selector cannot see the effect of a change.
- * - A changed file that is not code, not a test and not inert selects everything.
+ * - A changed file that is not code, not a test and not inert selects everything. A deleted page and a page with no
+ *   route (`TestRules.routes`) do the same.
+ * - A changed page with a route selects only its readers. These tests name its path or its address, or walk its folder.
+ *   A test that loads a module or a page that reads the changed page is also a reader.
  * - A changed config of a test runner or a package (`TEST_GLOBAL_FILES`) selects everything.
  * - A closure that comes to a loader that the graph cannot follow selects everything. Such a loader is a config of a
  *   test runner (a setup file) or the field `imports` of a `package.json`.
@@ -326,6 +329,25 @@ export function pageLoads(text: string, page: string, path: string): boolean {
     }
     const target = posix.normalize(posix.join(dir, address));
     if (posix.dirname(target) === posix.dirname(path) && names.includes(posix.basename(target))) return true;
+  }
+  return false;
+}
+
+/** The places where a page shows or reads another page: a `src` or `data` attribute (a frame, an object) and a fetch. */
+const PAGE_SHOW = /\b(?:src|data)\s*=\s*["']([^"']+)["']|\bfetch\s*\(\s*["'`]([^"'`]+)["'`]/g;
+
+/**
+ * This function tells if a page shows the page of an address, for example in a frame. `own` is the address of the page
+ * that holds the text, for its relative addresses. A link (`href`) shows nothing.
+ */
+export function pageShows(text: string, own: string | undefined, address: string): boolean {
+  const base = new URL(own ?? "/", "http://site.invalid");
+  const wanted = new Set([address, address.replace(/\/$/, ""), address.endsWith("/") ? `${address}index.html` : address]);
+  for (const match of text.matchAll(PAGE_SHOW)) {
+    const value = match[1] ?? match[2] ?? "";
+    if (own === undefined && !value.startsWith("/")) continue;
+    const target = URL.canParse(value, base) ? new URL(value, base) : undefined;
+    if (target?.host === base.host && wanted.has(target.pathname)) return true;
   }
   return false;
 }
@@ -699,10 +721,14 @@ export function selectTests(input: TestSelectInput): TestChoice {
   const data = new Set(input.data ?? []);
   const global = input.changes.filter((change) => isGlobal(change.path) && !data.has(change.path)).map((change) => change.path);
   if (global.length > 0) return everything({ kind: "global", files: global });
-  const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path)).map((change) => change.path);
+  const routes = parseRoutes(input.rules.routes ?? []);
+  // The graph has each reader of a page with a route. A deleted page can have readers that the tree does not tell.
+  const isRoutedPage = (change: TestChange): boolean => change.status !== "D" && PAGE_FILE.test(change.path) && pageAddress(change.path, routes) !== undefined;
+  const notCode = input.changes
+    .filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path) && !isRoutedPage(change))
+    .map((change) => change.path);
   if (notCode.length > 0) return everything({ kind: "not-code", files: notCode });
   const refs = input.refs ?? buildReferences(input, isInert, isConfig);
-  const routes = parseRoutes(input.rules.routes ?? []);
   const selected = new Map<string, string>();
   const select = (path: string, via: string): void => {
     if (!selected.has(path)) selected.set(path, via);
@@ -748,6 +774,20 @@ export function selectTests(input: TestSelectInput): TestChoice {
         for (const reader of [...loaders, ...walkers, ...addressReaders(address, refs)].sort(byCode)) {
           if (isTest(reader)) select(reader, via);
           else if (CODE_FILE.test(reader) && !isConfig(reader)) reach(reader, true, node.path);
+        }
+        if (node.path !== change.path) continue;
+        // The text of a changed page changes. Code that reads its path is a data node, as for each file that is not code.
+        for (const reader of [...loaders].sort(byCode)) {
+          if (isTest(reader) || PAGE_FILE.test(reader)) continue;
+          const code = CODE_FILE.test(reader);
+          if (code && isConfig(reader)) return everything({ kind: "loader", file: reader, chain: chainTo(node.path) });
+          // A script of an unknown kind (a shell script) reads the page: a test that runs the script reads it too.
+          if (!code && !DATA_FILE.test(reader)) reach(reader, true, node.path);
+        }
+        // Another page that shows the page in a frame or loads it by its path
+        for (const [page, text] of input.texts) {
+          if (page === node.path || !PAGE_FILE.test(page) || isInert(page)) continue;
+          if (pageShows(text, pageAddress(page, routes), address) || pageLoads(text, page, node.path)) reach(page, false, node.path);
         }
         continue;
       }

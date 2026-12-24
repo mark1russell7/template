@@ -13,6 +13,12 @@ const clock = resolve(import.meta.dirname, "clock-forward", "clock.ts");
 const shared = readFileSync(join(root, ".github/workflows/reusable-clock-forward.yml"), "utf8");
 const DAY = 86_400_000;
 
+/**
+ * The real time. The daily clock-forward run starts this file too, with its own clock moved forward. The processes that
+ * the tests start do not inherit that clock (clean), thus the expected times must come from the real time.
+ */
+const realNow = (): number => Date.now() - Number(process.env["CLOCK_FORWARD_MS"] ?? "0");
+
 const temp = mkdtempSync(join(tmpdir(), "clock-forward-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
 
@@ -28,7 +34,7 @@ function underClock(ms: string, code: string): Record<string, unknown> {
 
 /** The time must be the real time plus the days, with a tolerance of a minute for a slow computer. */
 function near(value: unknown, days: number, name: string): void {
-  const off = Number(value) - (Date.now() + days * DAY);
+  const off = Number(value) - (realNow() + days * DAY);
   assert.ok(Math.abs(off) < 60_000, `${name} is ${String(off)} ms from the expected time`);
 }
 
@@ -88,7 +94,7 @@ describe("clock-forward: the step of the workflow", () => {
   symlinkSync(resolve(root, "packages", "conventions", "node_modules", "vitest"), join(folder, "node_modules", "vitest"));
   writeFileSync(join(folder, "package.json"), '{ "name": "bomb", "type": "module" }\n');
   // The day comes from the real clock of this test, as a person writes the day of a rule in the source
-  const failsFrom = new Date(Date.now() + 10 * DAY).toISOString().slice(0, 10);
+  const failsFrom = new Date(realNow() + 10 * DAY).toISOString().slice(0, 10);
   const body = `const today = new Date().toISOString().slice(0, 10);\n  if (today >= "${failsFrom}") throw new Error("the rule fails from ${failsFrom}, and today is " + today);`;
   writeFileSync(join(folder, "bomb.test.js"), `import { it } from "node:test";\nit("the rule gives a warning", () => {\n  ${body}\n});\n`);
   writeFileSync(join(folder, "bomb.spec.js"), `import { it } from "vitest";\nit("the rule gives a warning", () => {\n  ${body}\n});\n`);
@@ -128,6 +134,17 @@ describe("clock-forward: the step of the workflow", () => {
     const wrong = step({ COMMAND: "true", AT: "tomorrow" });
     assert.notEqual(wrong.status, 0);
     assert.match(wrong.stderr, /The time "tomorrow" is not a time or a number of days\./);
+  });
+
+  // The daily run starts this file with a moved clock. The variable stops the run in the run.
+  it("this file also passes when the daily run moves its own clock", { skip: process.env["CLOCK_FORWARD_INNER"] !== undefined }, () => {
+    for (const days of [1, 365]) {
+      const run = spawnSync(process.execPath, ["--test", import.meta.filename], {
+        encoding: "utf8",
+        env: { ...clean, CLOCK_FORWARD_INNER: "1", NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: String(days * DAY) },
+      });
+      assert.equal(run.status, 0, `${String(days)} days: ${run.stdout}`);
+    }
   });
 
   it("the legs are 0, 1, 30 and 365 days, and the template and each new repository call the workflow each day", () => {

@@ -402,6 +402,49 @@ test("a pull request that consumes the changesets passes, and so does an old bra
   assert.equal(old.status, 0, old.out);
 });
 
+test("a repair of a broken version request passes: a lower version, and a version branch that main moved past", (t) => {
+  const { git, commit, check } = repository(t);
+  const label = { LABELS: '["no-changeset"]' };
+  // A wrong 1.0.0 came to main while a changeset waits. The repair takes it back, and it is no release by hand.
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("1.0.0"), ".changeset/break.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.4.1") });
+  const lower = check(label);
+  assert.equal(lower.status, 0, lower.out);
+  // The same branch with a higher version still fails.
+  commit("pr", { "packages/a/package.json": manifest("1.0.1") });
+  assert.equal(check(label).status, 1);
+
+  // A version branch by hand: it consumes the changeset, then main gets the next one. That one waits for the next release.
+  git("checkout", "-q", "main");
+  git("branch", "-f", "pr", "main");
+  commit("pr", { "packages/a/package.json": manifest("1.1.0"), ".changeset/break.md": undefined });
+  commit("main", { ".changeset/late.md": BREAKING });
+  const moved = check();
+  assert.equal(moved.status, 0, moved.out);
+});
+
+test("a version branch by hand fails when it leaves or adds a changeset of the package", (t) => {
+  const { git, commit, check } = repository(t);
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), ".changeset/break.md": BREAKING, ".changeset/other.md": BREAKING });
+  git("branch", "pr");
+  commit("pr", { "packages/a/package.json": manifest("0.5.0"), ".changeset/break.md": undefined });
+  const left = check();
+  assert.equal(left.status, 1, left.out);
+  assert.match(left.out, /by hand.*\(\.changeset\/other\.md\)/);
+  commit("pr", { ".changeset/other.md": undefined, ".changeset/own.md": BREAKING });
+  assert.match(check().out, /by hand.*\(\.changeset\/own\.md\)/);
+});
+
+test("a version branch of one package gives no pass to a late changeset of an other package", () => {
+  const versions = [{ name: "@x/a", before: "0.4.1", after: "0.4.2" }];
+  const late = [{ file: ".changeset/late.md", releases: { "@x/a": "minor" as const } }];
+  const consumes = (name: string) => ({ consumed: [{ file: ".changeset/one.md", releases: { [name]: "patch" as const } }], late: new Set([".changeset/late.md"]) });
+  assert.equal(handVersionErrors(versions, late, [], consumes("@x/b")).length, 1);
+  assert.deepEqual(handVersionErrors(versions, late, [], consumes("@x/a")), []);
+  assert.deepEqual(handVersionErrors(versions, late, [["@x/a", "@x/b"]], consumes("@x/b")), []);
+});
+
 // A pull request that carries its own version: "changeset version" runs inside it, so the diff has no changeset file.
 const own = (extra: Partial<EvaluateInput> = {}): EvaluateInput => ({
   packages,

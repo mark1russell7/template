@@ -7,6 +7,7 @@ import { appendFileSync, realpathSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { globToRegExp as homeGlob } from "./files.mjs";
+import { compareVersions, parseVersion } from "./versions.ts";
 
 /** A version bump of a changeset. */
 export type Bump = "patch" | "minor" | "major";
@@ -372,15 +373,37 @@ export interface HandVersion {
   readonly after: string;
 }
 
+/** The changesets that a pull request consumes, and the files of those that came to main after its merge base. */
+export interface OwnRelease {
+  readonly consumed: readonly ChangesetEntry[];
+  readonly late: ReadonlySet<string>;
+}
+
+/** True when the version a is lower than the version b by SemVer. A text that is not a version is not lower. */
+function isLower(a: string, b: string): boolean {
+  const [left, right] = [parseVersion(a), parseVersion(b)];
+  return left !== undefined && right !== undefined && compareVersions(left, right) < 0;
+}
+
 /**
  * The errors of a version that a pull request sets by hand while changesets of the package wait. The number of a hand
  * knows nothing of those changesets, so a patch can carry their breaking change to each caret range. pending is the
  * changesets after the merge: also those that main holds. A changeset of a fixed group counts for each member.
+ *
+ * Two repairs of a broken version pull request pass, because this rule must not hold the way out:
+ *
+ *   - A lower version. It takes a wrong number back, and the next version pull request raises it with the changesets.
+ *   - A version pull request on a branch of its own. It consumes changesets of the package, and the ones that wait came
+ *     to main after its merge base (release.late). They wait for the next version pull request. A changeset that the
+ *     branch already had and that it leaves is not late, so it still fails.
  */
-export function handVersionErrors(versions: readonly HandVersion[], pending: readonly ChangesetEntry[], fixed: readonly (readonly string[])[] = []): string[] {
+export function handVersionErrors(versions: readonly HandVersion[], pending: readonly ChangesetEntry[], fixed: readonly (readonly string[])[] = [], release: OwnRelease = { consumed: [], late: new Set() }): string[] {
   return versions.flatMap(({ name, before, after }) => {
+    if (isLower(after, before)) return [];
     const group = fixed.find((members) => members.includes(name)) ?? [name];
-    const waiting = pending.filter((cs) => cs.releases !== undefined && group.some((member) => cs.releases[member] !== undefined)).map((cs) => cs.file);
+    const names = (cs: ChangesetEntry): boolean => cs.releases !== undefined && group.some((member) => cs.releases[member] !== undefined);
+    const ownRelease = release.consumed.some(names);
+    const waiting = pending.filter((cs) => names(cs) && !(ownRelease && release.late.has(cs.file))).map((cs) => cs.file);
     if (waiting.length === 0) return [];
     return [
       `${name}: the pull request sets the version ${before} to ${after} by hand, and changesets of the package wait (${waiting.join(", ")}). ` +
@@ -476,13 +499,14 @@ function handVersions(base: string, head: string, changedFiles: readonly string[
 }
 
 /** The changesets that wait after the merge: those of the base and of the head, without those that the pull request consumes. */
-function pendingChangesets(base: string, head: string, dir: string, consumed: readonly string[]): ChangesetEntry[] {
+function pendingChangesets(base: string, head: string, dir: string, consumed: readonly string[]): { readonly pending: ChangesetEntry[]; readonly release: OwnRelease } {
   const filesAt = (ref: string): string[] =>
     git("ls-tree", "--name-only", ref, `${dir}/`)
       .split("\n")
       .filter((f) => f.endsWith(".md") && posix.basename(f).toLowerCase() !== "readme.md");
   const atBase = new Set(filesAt(base));
-  const from = new Set(filesAt(git("merge-base", base, head).trim()));
+  const mergeBase = git("merge-base", base, head).trim();
+  const from = new Set(filesAt(mergeBase));
   // A file of the merge base that the base no longer has: a release consumed it after the branch started.
   const atHead = filesAt(head).filter((file) => atBase.has(file) || !from.has(file));
   const own = new Set(atHead);
@@ -490,7 +514,10 @@ function pendingChangesets(base: string, head: string, dir: string, consumed: re
   const pre = readJsonAt(head, `${dir}/pre.json`)?.["changesets"];
   const done = new Set([...consumed, ...(Array.isArray(pre) ? pre.map((id) => `${dir}/${String(id)}.md`) : [])]);
   const waiting = [...atHead.map((file) => [head, file] as const), ...[...atBase].filter((file) => !own.has(file)).map((file) => [base, file] as const)];
-  return waiting.filter(([, file]) => !done.has(file)).map(([ref, file]) => readChangeset(ref, file));
+  return {
+    pending: waiting.filter(([, file]) => !done.has(file)).map(([ref, file]) => readChangeset(ref, file)),
+    release: { consumed: consumed.map((file) => readChangeset(mergeBase, file)), late: new Set([...atBase].filter((file) => !from.has(file) && !own.has(file))) },
+  };
 }
 
 export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
@@ -563,7 +590,8 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
 
   // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull
   // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
-  const handErrors = headRef.startsWith("changeset-release/") ? [] : handVersionErrors(handVersions(base, head, changedFiles, packages), pendingChangesets(base, head, dir, consumedChangesets), fixed);
+  const { pending, release } = pendingChangesets(base, head, dir, consumedChangesets);
+  const handErrors = headRef.startsWith("changeset-release/") ? [] : handVersionErrors(handVersions(base, head, changedFiles, packages), pending, fixed, release);
 
   const summary: string[] = [];
   if (result.skipped) {

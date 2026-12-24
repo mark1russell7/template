@@ -158,6 +158,63 @@ describe("selectTests: walkers, pages and commands", () => {
   });
 });
 
+describe("selectTests: a change of a page only", () => {
+  const tree = {
+    "package.json": "{}",
+    "vitest.config.ts": "export default {};\n",
+    "pages/hub/index.html": '<script type="module" src="./app.js"></script>',
+    "pages/hub/app.js": "export {};\n",
+    "pages/news/index.html": "<h1>News</h1>",
+    "src/hub.test.ts": 'const page = "/a/hub/";\n',
+    "src/news.test.ts": 'const page = "/a/news/";\n',
+    "src/file.test.ts": 'import { readFileSync } from "node:fs";\nreadFileSync("pages/hub/index.html");\n',
+    "src/each.test.ts": 'import { readdirSync } from "node:fs";\nfor (const name of readdirSync("pages")) name;\n',
+    "src/a.ts": "export const a = 1;\n",
+    "src/a.test.ts": 'import "./a.ts";\n',
+  };
+  const PAGE = ["pages/hub/index.html"];
+
+  it("selects the tests that open its address, read its path or walk its folder, and no other test", () => {
+    const choice = choose(tree, PAGE);
+    expect(choice.everything).toBe(false);
+    expect(choice.selected).toEqual(["src/each.test.ts", "src/file.test.ts", "src/hub.test.ts"].map((path) => ({ path, via: "pages/hub/index.html" })));
+  });
+
+  it("adds the readers of a code change in the same pull request", () => {
+    expect(picked(choose(tree, [...PAGE, "src/a.ts"]))).toEqual(["src/a.test.ts", "src/each.test.ts", "src/file.test.ts", "src/hub.test.ts"]);
+  });
+
+  it("goes on from code that reads the page to the tests that load that code, as for a data file", () => {
+    const files = { ...tree, "src/read.ts": 'export const text = read("pages/hub/index.html");\n', "src/read.test.ts": 'import { text } from "./read.ts";\n' };
+    expect(picked(choose(files, PAGE))).toContain("src/read.test.ts");
+  });
+
+  it("goes on from a script of an unknown kind that reads the page", () => {
+    const files = { ...tree, "scripts/look.sh": "grep title pages/hub/index.html\n", "src/look.test.ts": 'run("scripts/look.sh");\n' };
+    expect(picked(choose(files, PAGE))).toContain("src/look.test.ts");
+  });
+
+  it("goes on from a page that shows the page in a frame, and not from a page that has a link to it", () => {
+    for (const frame of ['<iframe src="/a/hub/"></iframe>', '<iframe src="../hub/?view=1"></iframe>', '<object data="/a/hub/index.html"></object>', '<script>fetch("/a/hub/")</script>']) {
+      expect(picked(choose({ ...tree, "pages/news/index.html": frame }, PAGE)), frame).toContain("src/news.test.ts");
+    }
+    for (const link of ['<a href="/a/hub/">hub</a>', '<iframe src="https://example.com/a/hub/"></iframe>', '<iframe src="/a/hub-old/"></iframe>']) {
+      expect(picked(choose({ ...tree, "pages/news/index.html": link }, PAGE)), link).not.toContain("src/news.test.ts");
+    }
+  });
+
+  it("selects each test when the graph cannot follow the page: no route, a deleted page, a page that a test config names", () => {
+    expect(choose({ ...tree, "other/index.html": "x" }, ["other/index.html"]).because).toEqual({ kind: "not-code", files: ["other/index.html"] });
+    const { "pages/hub/index.html": _gone, ...rest } = tree;
+    expect(choose(rest, PAGE).because).toEqual({ kind: "not-code", files: PAGE });
+    expect(choose({ ...tree, "vitest.config.ts": 'export default { page: "./pages/hub/index.html" };\n' }, PAGE).because).toEqual({ kind: "loader", file: "vitest.config.ts", chain: PAGE });
+  });
+
+  it("selects each test when another file of the change is not code, for example a style of the page", () => {
+    expect(choose({ ...tree, "pages/hub/app.css": "a{}" }, [...PAGE, "pages/hub/app.css"]).because).toEqual({ kind: "not-code", files: ["pages/hub/app.css"] });
+  });
+});
+
 describe("parseRoutes and pageAddress", () => {
   it("maps each star of the glob to a segment of the address", () => {
     const routes = parseRoutes(["pages/*/index.html /a/*/", "pages/*/*.html /a/*/*.html"]);

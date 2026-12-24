@@ -72,6 +72,10 @@ runs:
     # The query string of each request goes around the cache of the registry. Without it, a package that the owner
     # bootstrapped some minutes before can still get a cached 404. The registry itself can also need some minutes for
     # a new package, so a 404 gets 5 more tries, 30 seconds apart, before the step counts the package as new.
+    # A look can also fail: the connection stops in the middle of the packument (curl 56), or npm gives 429 or 5xx. The
+    # step then looks again, 30 seconds apart, and it stops with an error after 6 such looks one after the other.
+    # A cut can also come after npm took a publish and before its answer. The new try then gets the conflict below. When
+    # npm serves the bytes of the tarball of this run, the version counts as published by this run, so it gets its tag.
     # A package that is not on npm stops its dependents too, also the dependents of a dependent: npm cannot install a
     # package whose dependency has no version there, and "latest" must not point at such a version (client 0.35.0 on
     # 10-26). needs.txt names the dependencies, and packages.txt lists a dependency before its dependents. The next
@@ -187,10 +191,18 @@ runs:
         # Writes the packument of the package $1 to the file $2 and prints the HTTP status, with the query string
         # around the cache.
         fetch_packument() {
-          curl -sS -o "$2" -w '%{http_code}' "https://registry.npmjs.org/${1//\//%2f}?t=$(date +%s%N)"
+          curl -sS --connect-timeout 20 --max-time 120 -o "$2" -w '%{http_code}' "https://registry.npmjs.org/${1//\//%2f}?t=$(date +%s%N)"
         }
         has_version() {
           node -e 'process.exit(require(require("node:path").resolve(process.argv[1])).versions?.[process.argv[2]] ? 0 : 1)' "$1" "$2"
+        }
+        # Gives 0 when the version $2 in the packument $1 has the bytes of the tarball $3.
+        has_tarball() {
+          node -e '
+            const [packument, version, tarball] = process.argv.slice(1);
+            const integrity = require(require("node:path").resolve(packument)).versions?.[version]?.dist?.integrity;
+            const own = require("node:crypto").createHash("sha512").update(require("node:fs").readFileSync(tarball)).digest("base64");
+            process.exit(integrity === "sha512-" + own ? 0 : 1)' "$1" "$2" "$3"
         }
         # Gives 0 when the registry has the version $2 of the package $1.
         on_npm() {
@@ -215,13 +227,30 @@ runs:
         }
 
         # Looks for the package $1. It gets the state "on-npm" when npm has the version, or "new" after 6 looks that
-        # give 404. looked_at is the time of a look that found the package.
-        declare -A looks=() looked_at=()
+        # give 404. looked_at is the time of a look that found the package. A look with a cut connection, a 429 or a 5xx
+        # tells nothing of the package. failed_looks counts such looks one after the other, and the sixth stops the step.
+        declare -A looks=() looked_at=() failed_looks=()
         packument_of() { echo "packument-${1//\//__}.json"; }
         look() {
-          local name="$1" status
+          local name="$1" status code=0 cause=""
           looked_at[$name]=""
-          status=$(fetch_packument "$name" "$(packument_of "$name")")
+          status=$(fetch_packument "$name" "$(packument_of "$name")") || code=$?
+          if [ "$code" != 0 ]; then
+            cause="The connection to the registry failed for $name (curl $code)."
+          elif [[ "$status" =~ ^(429|5[0-9][0-9])$ ]]; then
+            cause="The registry gave HTTP $status for $name."
+          fi
+          if [ -n "$cause" ]; then
+            failed_looks[$name]=$((${failed_looks[$name]:-0} + 1))
+            if [ "${failed_looks[$name]}" -ge 6 ]; then
+              echo "::error::$cause This is look 6 of 6, so the step stops."
+              exit 1
+            fi
+            echo "$cause Look ${failed_looks[$name]} of 6; the next look starts in $poll_seconds seconds."
+            look_later "$name"
+            return 0
+          fi
+          failed_looks[$name]=0
           if [ "$status" = "404" ]; then
             looks[$name]=$((${looks[$name]:-0} + 1))
             if [ "${looks[$name]}" -ge 6 ]; then
@@ -264,7 +293,7 @@ runs:
 
         # Publishes the tarball of $1, whose dependencies are on npm.
         publish() {
-          local name="$1" version="${version_of[$1]}" file="${file_of[$1]}" decision tag above attempt look
+          local name="$1" version="${version_of[$1]}" file="${file_of[$1]}" decision tag above attempt look tried=false
           if ! decision=$(node "$ACTION_PATH/dist-tag.ts" "$version" "$(packument_of "$name")"); then
             echo "::error::The step cannot choose the dist-tag of $name $version, so it publishes nothing more."
             exit 1
@@ -287,6 +316,10 @@ runs:
             if grep -qiE "Cannot publish over previously staged version|cannot publish over the previously published version" publish.log; then
               for look in {1..20}; do
                 if on_npm "$name" "$version"; then
+                  if [ "$tried" = true ] && has_tarball packument.json "$version" "./release/$file"; then
+                    echo "npm took $name $version from an earlier try of this run, and the answer did not come back."
+                    break 2
+                  fi
                   echo "::warning::$name $version is on npm, but another run published it: this run got a conflict for the same version. This run does not count it as published."
                   state[$name]=on-npm
                   return 0
@@ -298,12 +331,13 @@ runs:
               echo "::error::npm gave a conflict for $name $version, but the version did not come on npm in 20 looks. Examine the other release runs of this version."
               exit 1
             fi
-            if ! grep -qE "E429|E5[0-9][0-9]|TLOG_CREATE_ENTRY_ERROR|CREATE_SIGNING_CERTIFICATE_ERROR|ETIMEDOUT|ECONNRESET" publish.log || [ "$attempt" = 3 ]; then
+            if ! grep -qE "E429|E5[0-9][0-9]|TLOG_CREATE_ENTRY_ERROR|CREATE_SIGNING_CERTIFICATE_ERROR|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EPIPE|EAI_AGAIN|ERR_SOCKET_TIMEOUT|socket hang up" publish.log || [ "$attempt" = 3 ]; then
               echo "::error::npm did not publish $name $version."
               trust_hints "$name"
               exit 1
             fi
-            echo "npm or Sigstore gave a temporary error (429, 5xx, a transparency-log conflict or a failed signing certificate). The next try starts in $((attempt * 60)) seconds."
+            tried=true
+            echo "npm or Sigstore gave a temporary error (429, 5xx, a cut connection, a transparency-log conflict or a failed signing certificate). The next try starts in $((attempt * 60)) seconds."
             pause $((attempt * 60))
           done
           tag_of[$name]="$tag"

@@ -1,0 +1,105 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2034ba2..6e41438 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -61,6 +61,9 @@ jobs:
+       # The last check of a preset is its wraps gate. The gate must fail on an export with no procedure, and `pnpm wraps`
+       # gives that export its procedure. The gate must also fail on an export that cannot be a procedure and has no entry
+       # in the list. The exit code 1 is a gate that finds a fault. The code 2 is a gate that cannot start, so it is a fault here.
++      # A library preset also writes its lane into mutation.json. The list of the mutation runs must have the package, and
++      # the package must have no relative path that leaves its folder. The job plan of reusable-mutation.yml starts the
++      # same two commands, so a fault of the lane shows here and not in the first pull request of a new library.
+       - name: Each preset makes a package that passes its typecheck and its tests
+         env:
+           ARGS: --no-frozen-lockfile
+@@ -93,6 +96,12 @@ jobs:
+             printf '\nexport function each(run: () => void): void {\n  run();\n}\n' >> "$folder/src/index.ts"
+             refuses pnpm --dir "$folder" wraps
+           }
++          lane() {
++            [ -f "packages/demo-$1/vitest.mutation.config.ts" ] || return 0
++            runs=$(pnpm exec rigor-mutation list --runs --lane mutation.json) || return 1
++            if ! grep -qx "demo-$1" <<< "$runs"; then echo "::error title=presets::The list of the mutation runs does not have demo-$1."; return 1; fi
++            pnpm exec rigor-mutation load-check --lane mutation.json
++          }
+           failed=""
+           for preset in $PRESETS; do
+             echo "::group::$preset"
+@@ -100,6 +109,7 @@ jobs:
+               && node .github/actions/pnpm-install/install.ts \
+               && pnpm --filter "@template/demo-$preset" typecheck \
+               && pnpm --filter "@template/demo-$preset" test \
++              && lane "$preset" \
+               && gate "$preset" \
+               || failed="$failed $preset"
+             echo "::endgroup::"
+diff --git a/scripts/workflows/presets-job.test.ts b/scripts/workflows/presets-job.test.ts
+index c0aa24f..8977392 100644
+--- a/scripts/workflows/presets-job.test.ts
++++ b/scripts/workflows/presets-job.test.ts
+@@ -19,7 +19,12 @@ after(() => rmSync(temp, { recursive: true, force: true }));
+ // variable GATE gives the gate another exit code: 0 is a gate that sees nothing, and 2 is a gate that cannot start.
+ const PNPM = `#!/usr/bin/env bash
+ echo "pnpm $*" >> "$CALLS"
+-if [ "$1 $2" = "package add" ]; then mkdir -p "packages/$3/src"; echo "export const a = 1;" > "packages/$3/src/index.ts"; fi
++if [ "$1 $2" = "package add" ]; then
++  mkdir -p "packages/$3/src"; echo "export const a = 1;" > "packages/$3/src/index.ts"
++  case "$3" in demo-node | demo-node-cjs | demo-ts) touch "packages/$3/vitest.mutation.config.ts"; echo "$3" > lane ;; esac
++fi
++if [ "$*" = "$LANE_FAIL" ]; then exit 1; fi
++if [ "$1 $2 $3" = "exec rigor-mutation list" ]; then if [ -n "$LANE_RUNS" ]; then echo "$LANE_RUNS"; else cat lane; fi; exit 0; fi
+ if [ "$1" = "--dir" ]; then
+   if [ "$*" = "$BROKEN" ]; then exit "$GATE"; fi
+   if [ "$3" = wraps ]; then sed -n 's/^export function \\([a-z]*\\)(text.*/"\\1"/p' "$2/src/index.ts" > "$2/src/manifest.ts"; if grep -q "function each" "$2/src/index.ts"; then exit 1; fi; exit 0; fi
+@@ -42,16 +47,22 @@ function start(env: Readonly<Record<string, string>>): { status: number | null;
+   const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
+     cwd: folder,
+     encoding: "utf8",
+-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", BROKEN: "", GATE: "", ...env },
++    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", BROKEN: "", GATE: "", LANE_FAIL: "", LANE_RUNS: "", ...env },
+   });
+   return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8").trim().split("\n") };
+ }
+ 
+-/** The calls of a preset that passes: the add, the two checks and the three calls of the wraps gate. */
++/** The presets of a library. Only these have a mutation lane. */
++const LIBRARIES = ["node", "node-cjs", "ts"];
++const LIST = "exec rigor-mutation list --runs --lane mutation.json";
++const LOAD = "exec rigor-mutation load-check --lane mutation.json";
++
++/** The calls of a preset that passes: the add, the two checks, the two of the lane of a library and the three calls of the wraps gate. */
+ const passed = (preset: string): string[] => [
+   `pnpm package add demo-${preset} --preset=${preset}`,
+   `pnpm --filter @template/demo-${preset} typecheck`,
+   `pnpm --filter @template/demo-${preset} test`,
++  ...(LIBRARIES.includes(preset) ? [`pnpm ${LIST}`, `pnpm ${LOAD}`] : []),
+   `pnpm --dir packages/demo-${preset} exec procedures-wraps check`,
+   `pnpm --dir packages/demo-${preset} wraps`,
+   `pnpm --dir packages/demo-${preset} wraps`,
+@@ -79,13 +90,25 @@ describe("the loop of the job presets", { skip: process.platform === "win32" &&
+       assert.equal(status, 1, output);
+       assert.match(output, new RegExp(`^::error title=presets::The wraps gate ended with ${code}, not 1: pnpm ${check}$`, "mu"));
+       assert.match(output, /^::error title=presets::These presets failed: ts$/mu);
+-      assert.deepEqual(calls, presets.flatMap((preset) => (preset === "ts" ? passed(preset).slice(0, 4) : passed(preset))));
++      assert.deepEqual(calls, presets.flatMap((preset) => (preset === "ts" ? passed(preset).slice(0, 6) : passed(preset))));
+     }
+     // `pnpm wraps` with no fault for the export `each`: the gate does not ask for the list entry
+     const { status, output } = start({ BROKEN: "--dir packages/demo-vite wraps", GATE: "0" });
+     assert.equal(status, 1, output);
+   });
+ 
++  it("fails a library whose lane is not in the list of the mutation runs, or whose lane has a fault", () => {
++    const other = start({ LANE_RUNS: "demo-ts-other" });
++    assert.equal(other.status, 1, other.output);
++    assert.match(other.output, /^::error title=presets::The list of the mutation runs does not have demo-ts\.$/mu);
++    assert.match(other.output, /^::error title=presets::These presets failed: node node-cjs ts$/mu);
++    for (const call of [LIST, LOAD]) {
++      const { status, output } = start({ LANE_FAIL: call });
++      assert.equal(status, 1, call);
++      assert.match(output, /^::error title=presets::These presets failed: node node-cjs ts$/mu);
++    }
++  });
++
+   it("tries the add again after a registry lag, and not after another failure", () => {
+     const lag = start({ LAG: "package add demo-vite --preset=vite" });
+     assert.equal(lag.status, 0, lag.output);
