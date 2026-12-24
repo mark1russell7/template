@@ -197,7 +197,7 @@ compareVersions: .#compareVersions
 cronLines: .#cronLines
 dayRange: .#dayRange
 defaultImageAlt: .#defaultImageAlt
-escapeHtml: .#escapeHtml
+escapeHtml: @mark1russell7/text#escapeAttribute (external)
 failingCases: .#failingCases
 fileUrl: .#fileUrl
 firstSentence: .#firstSentence
@@ -1929,9 +1929,6 @@ export declare function dayRange(start: number, end: number): string;
 
 ### .#defaultImageAlt
 export declare function defaultImageAlt(route: StaticRoute, site: SiteFacts): string;
-
-### .#escapeHtml
-export declare function escapeHtml(text: string): string;
 
 ### .#failingCases
 declare function failingCases(stamps: DataStamps, options: FreshnessOptions): readonly FailingCase[];
