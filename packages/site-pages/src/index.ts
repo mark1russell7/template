@@ -91,6 +91,7 @@ export { cronLines, type CronLine } from "./check/schedule.ts";
 export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, type NoScriptMode } from "./check/noscript-mode.ts";
 export { noScriptProblems, noScriptText, type NoScriptText } from "./check/noscript.ts";
 export {
+  checkAgainstBase,
   checkFreshness,
   DATA_STAMP_SCHEMA,
   failingCases,
@@ -106,6 +107,8 @@ export {
   parseDataStamps,
   VERSION_GRACE_DAYS,
   WORKSPACE_RULE_START,
+  type BaseCheck,
+  type CheckSide,
   type DataLimit,
   type DataRun,
   type DataStamps,

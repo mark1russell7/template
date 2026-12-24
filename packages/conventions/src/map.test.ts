@@ -32,6 +32,20 @@ describe("the homes", () => {
     }
   });
 
+  it("give each signature one home, so a break names one home", () => {
+    const seen = new Map<string, string>();
+    const twice: string[] = [];
+    for (const home of HOMES) {
+      for (const signature of home.signatures ?? []) {
+        const first = seen.get(signature);
+        if (first !== undefined) twice.push(`${signature}: ${first}, ${home.area}`);
+        else seen.set(signature, home.area);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(0);
+    expect(twice).toEqual([]);
+  });
+
   it("give each package one home", () => {
     const names = HOMES.flatMap((home) => home.packages);
     expect(new Set(names).size).toBe(names.length);
@@ -63,6 +77,12 @@ describe("the search", () => {
     expect(findHomes("sat solver")[0]?.area).toBe("external-solvers");
     expect(findHomes("dimacs")[0]?.area).toBe("external-solvers");
     expect(findHomes("graph6")[0]?.area).toBe("external-solvers");
+    // The gate and the capture are test helpers, and the word "gate" also finds the speed gates
+    expect(findHomes("propagation gate")[0]?.area).toBe("test-generation");
+    expect(findHomes("span capture")[0]?.area).toBe("test-generation");
+    // A meter that sends to two meters is observability, and a fan-out of work is the service
+    for (const query of ["otel", "span", "opentelemetry", "tee meter", "meter fan-out", "forwarding meter", "meter combinator"]) expect(findHomes(query)[0]?.area, query).toBe("browser-monitoring");
+    expect(findHomes("fan-out")[0]?.area).toBe("service");
     expect(findHomes("ontology")[0]?.area).toBe("ontology");
     expect(findHomes("claims under conditions")[0]?.area).toBe("ontology");
     expect(findHomes("knowledge graph")[0]?.area).toBe("ontology");

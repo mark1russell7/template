@@ -182,10 +182,16 @@ function permitInlineInPage(html, content) {
 * The bar has the portfolio of the owner and the name of the site. It also has a link to each page of the site, to
 * GitHub and to npm. The link of the current page has `aria-current="page"`. The bar works at 360 px: its rows wrap.
 * Its CSS has its own class names and variables, so the CSS of a site does not change it.
+*
+* The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
+* attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
 */
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 const BAR_ATTRIBUTE = "data-site-bar";
-/** The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. */
+/**
+* The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. The reset of the bar has the weight of
+* one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
+*/
 const BAR_CSS = `
 .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
 color-scheme:light;position:relative;z-index:2147483000;display:block;margin:0;padding:0;background:var(--spb-bg);color:var(--spb-fg);
@@ -194,7 +200,9 @@ text-align:left;letter-spacing:normal;text-transform:none}
 @media (prefers-color-scheme:dark){.spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
 :root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
 :root[data-theme="light"] .spb,:root.light .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
-.spb *{box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
+.spb :where(*:not(.spb-tools *)){box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
+.spb-tools{display:flex;align-items:center;gap:8px}
+.spb-tools:empty{display:none}
 .spb-in{max-width:80rem;margin:0 auto;padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
 .spb-id{display:flex;align-items:center;gap:6px;min-width:0;margin-right:auto}
 .spb-id a{color:var(--spb-fg);text-decoration:none;border-radius:4px;overflow-wrap:anywhere}
@@ -256,24 +264,49 @@ function barHtml(options, path) {
 	});
 	links.push(`<li><a class="spb-out" href="https://github.com/${escapeHtml(options.repository)}">GitHub</a></li>`);
 	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeHtml(options.npm)}">npm</a></li>`);
-	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul></div></nav>`;
+	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
-const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/ul><\/div><\/nav>/;
+const TOOLS_SLOT = "<div class=\"spb-tools\" data-site-bar-tools></div>";
+const BAR_END = "<!--/site-bar-->";
+const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/nav><!--\/site-bar-->/;
+const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div><\/nav><!--\/site-bar-->$/;
+const TOOL_PATTERN = /<([a-z][a-z0-9-]*)\b(?=[^>]*\sdata-site-bar-tool(?=[\s=>/]))[^>]*>([\s\S]*?)<\/\1\s*>/gi;
+/**
+* This function takes each control of the site (`data-site-bar-tool`) out of the HTML, and gives the HTML and the
+* controls in order. An element that holds an element with the same tag stays, because a pattern cannot find its end.
+*/
+function takeTools(html) {
+	const tools = [];
+	return {
+		html: html.replace(TOOL_PATTERN, (element, tag, inner) => {
+			if (new RegExp(`<${tag}[\\s>/]`, "i").test(inner)) return element;
+			tools.push(element);
+			return "";
+		}),
+		tools
+	};
+}
 const STYLE_ID$1 = "site-bar-css";
 const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
 /**
 * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
 * `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
-* page of site-pages also goes away. The function gives the HTML with no change when the page has no `<body>`. When the
-* page has a CSP `meta`, its policy gets the hash of the CSS.
+* page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
+* earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
+* a CSP `meta`, its policy gets the hash of the CSS.
 */
 function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
-	let out = html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, "");
+	const old = BAR_PATTERN.exec(html)?.[0] ?? "";
+	const kept = BAR_TOOLS_PATTERN.exec(old)?.[1] ?? "";
+	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
+	let out = taken.html;
+	const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
+	const filled = bar.replace(TOOLS_SLOT, () => slot);
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${bar}`);
+	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${filled}`);
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
@@ -7447,59 +7480,127 @@ function holdEnd(hold, flight, progress, now) {
 * - A hold keeps a slow run in flight past the age limit, to the end of the hold. A job of the run must end in each `stallHours`.
 */
 function checkFreshness(stamps, options) {
+	const { found, notRun, warnings } = examine(stamps, options);
+	return {
+		faults: found.map((fault) => fault.text),
+		notRun,
+		warnings
+	};
+}
+/** This function is `checkFreshness` with the page and the rule of each fault. */
+function examine(stamps, options) {
 	const { times, maxAgeDays: defaultAge = 3, maxMinorsBehind = 1, schedules = {}, workspace = {} } = options;
 	const { versionGraceDays = 3, workspaceStartsAt = WORKSPACE_RULE_START } = options;
 	const now = Date.parse(options.now);
-	const faults = [];
+	const found = [];
 	const notRun = [];
 	const warnings = [];
 	for (const stamp of stamps.pages) {
-		for (const run of [...stamp.runs, ...stamp.inFlight === void 0 ? [] : [stamp.inFlight]]) if (ageInDays(run.date, now) < 0) faults.push(`${stamp.page}: the run ${run.id} has a date after the check.`);
+		const page = stamp.page;
+		const fault = (rule, text, age) => {
+			found.push(age === void 0 ? {
+				text,
+				page,
+				rule
+			} : {
+				text,
+				page,
+				rule,
+				age
+			});
+		};
+		for (const run of [...stamp.runs, ...stamp.inFlight === void 0 ? [] : [stamp.inFlight]]) if (ageInDays(run.date, now) < 0) fault("date", `${page}: the run ${run.id} has a date after the check.`);
 		if (stamp.study === true && stamp.limit === void 0) continue;
 		const maxAgeDays = stamp.limit?.days ?? defaultAge;
 		const startsAt = stamp.limit?.startsAt;
 		const inForce = startsAt === void 0 || Date.parse(startsAt) <= now;
-		const atStart = (text) => {
-			if (inForce) faults.push(text);
+		const atStart = (rule, text, age) => {
+			if (inForce) fault(rule, text, age);
 			else warnings.push(`${text} The gate fails on it from ${String(startsAt)}.`);
 		};
 		if (stamp.limit !== void 0) {
 			const gap = schedules[stamp.limit.workflow];
-			if (gap === void 0 || typeof gap === "string") faults.push(`${stamp.page}: the limit of ${maxAgeDays} days has no schedule that the gate can read in ${stamp.limit.workflow}: ${gap ?? "the check has no read of this workflow"}.`);
-			else if (gap > maxAgeDays) faults.push(`${stamp.page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
+			if (gap === void 0 || typeof gap === "string") fault("schedule", `${page}: the limit of ${maxAgeDays} days has no schedule that the gate can read in ${stamp.limit.workflow}: ${gap ?? "the check has no read of this workflow"}.`);
+			else if (gap > maxAgeDays) fault("schedule", `${page}: the schedule of ${stamp.limit.workflow} has a gap of ${gap.toFixed(1)} days, over the limit of ${maxAgeDays}.`);
 		}
 		const flight = stamp.inFlight;
 		const young = flight !== void 0 && ageInDays(flight.date, now) <= maxAgeDays;
 		const ended = flight === void 0 || stamp.hold === void 0 || young ? void 0 : holdEnd(stamp.hold, flight, options.progress?.[flight.id], now);
 		const flying = young || flight !== void 0 && stamp.hold !== void 0 && ended === void 0;
-		if (flight !== void 0 && !flying) faults.push(`${stamp.page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days${ended === void 0 ? "" : `, and its hold ends: ${ended}`}.`);
+		if (flight !== void 0 && !flying) fault("flight", `${page}: the run ${flight.id} is in flight for more than ${maxAgeDays} days${ended === void 0 ? "" : `, and its hold ends: ${ended}`}.`);
 		for (const run of stamp.runs) {
 			const age = ageInDays(run.date, now);
-			if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) atStart(`${stamp.page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`);
+			if (age > maxAgeDays && !(flying && hasNewerEngine(flight, run))) atStart("age", `${page}: the run ${run.id} is ${age.toFixed(1)} days old, over the limit of ${maxAgeDays}, and no run on newer engines is in flight.`, age);
 		}
 		if (stamp.study === true) {
-			for (const run of stamp.runs) if (run.commit === void 0) atStart(`${stamp.page}: the run ${run.id} names no commit.`);
+			for (const run of stamp.runs) if (run.commit === void 0) atStart("commit", `${page}: the run ${run.id} names no commit.`);
 			continue;
 		}
 		const newest = newestRun(stamp);
 		if (newest === void 0) continue;
 		for (const own of ownBreaks(newest, workspace, maxMinorsBehind, versionGraceDays, workspaceStartsAt)) {
-			const text = `${stamp.page}: the run ${newest.id} used ${own.name} ${own.version}, and the repository has ${own.own} at the build commit. The limit is ${maxMinorsBehind} minor version behind.`;
+			const text = `${page}: the run ${newest.id} used ${own.name} ${own.version}, and the repository has ${own.own} at the build commit. The limit is ${maxMinorsBehind} minor version behind.`;
 			if (now < own.failsAt) warnings.push(`${text} The gate fails on it from ${new Date(own.failsAt).toISOString()}.`);
-			else if (own.known) faults.push(text);
-			else faults.push(`${text} The clone has no commit that tells when the version passed the limit, so the page has no grace.`);
+			else if (own.known) fault("own", text);
+			else fault("own", `${text} The clone has no commit that tells when the version passed the limit, so the page has no grace.`);
 		}
 		for (const [name, version] of Object.entries(newest.engines)) {
 			if (Object.hasOwn(workspace, name)) continue;
 			const latest = latestAt(times, name, newest.date);
-			if (latest === void 0) notRun.push(`${stamp.page}: npm gives no version of ${name} at the start of the run ${newest.id}, and no package of the repository has that name.`);
-			else if (minorsBehind(version, latest) > maxMinorsBehind) faults.push(`${stamp.page}: the run ${newest.id} used ${name} ${version}, and npm had ${latest} at its start. The limit is ${maxMinorsBehind} minor version behind.`);
+			if (latest === void 0) notRun.push(`${page}: npm gives no version of ${name} at the start of the run ${newest.id}, and no package of the repository has that name.`);
+			else if (minorsBehind(version, latest) > maxMinorsBehind) fault("npm", `${page}: the run ${newest.id} used ${name} ${version}, and npm had ${latest} at its start. The limit is ${maxMinorsBehind} minor version behind.`);
 		}
 	}
 	return {
-		faults,
+		found,
 		notRun,
 		warnings
+	};
+}
+/**
+* This function checks a change against its base, at the same time. The gate of the change fails only on a fault that the
+* change causes. So a change that does not touch the data does not fail when the data of the base gets old. A change that
+* makes a page older, or that drops the commit of a run, still fails. The rules:
+* - A fault with the same words in the two checks is kept: the base has it.
+* - An age fault is kept when the base has an age fault on the same page that is at least as old. The two lists of ages
+*   go from the oldest, so each old run of the change pairs with one old run of the base.
+* - A commit fault is kept when the base has at least as many runs with no commit on the same page.
+* - Each other fault of the change fails the gate. A page that the base does not have keeps no fault.
+* The two sides must use the same `now`, because the age is in the words of a fault.
+*/
+function checkAgainstBase(change, base) {
+	if (change.options.now !== base.options.now) throw new Error(`checkAgainstBase: the change is at ${change.options.now} and the base at ${base.options.now}. The two sides need the same time.`);
+	const mine = examine(change.stamps, change.options);
+	const theirs = examine(base.stamps, base.options);
+	const same = new Set(theirs.found.map((fault) => fault.text));
+	const faults = [];
+	const kept = [];
+	const left = mine.found.filter((fault) => {
+		if (!same.has(fault.text)) return true;
+		kept.push(`${fault.text} The base has the same fault.`);
+		return false;
+	});
+	const pages = new Set(left.map((fault) => fault.page));
+	for (const page of pages) {
+		const ofPage = (list, rule) => list.filter((fault) => fault.page === page && fault.rule === rule);
+		const baseAges = ofPage(theirs.found, "age").filter((fault) => !mine.found.some((own) => own.text === fault.text)).map((fault) => fault.age ?? 0).sort((a, b) => b - a);
+		ofPage(left, "age").sort((a, b) => (b.age ?? 0) - (a.age ?? 0)).forEach((fault, index) => {
+			const older = baseAges[index];
+			if (older !== void 0 && (fault.age ?? 0) <= older) kept.push(`${fault.text} The base has a run on this page that is ${older.toFixed(1)} days old.`);
+			else faults.push(fault.text);
+		});
+		const theirCommits = ofPage(theirs.found, "commit").filter((fault) => !mine.found.some((own) => own.text === fault.text)).length;
+		ofPage(left, "commit").forEach((fault, index) => {
+			if (index < theirCommits) kept.push(`${fault.text} The base has as many runs with no commit on this page.`);
+			else faults.push(fault.text);
+		});
+		for (const fault of left) if (fault.page === page && fault.rule !== "age" && fault.rule !== "commit") faults.push(fault.text);
+	}
+	return {
+		faults,
+		notRun: mine.notRun,
+		warnings: mine.warnings,
+		kept
 	};
 }
 /**
@@ -7556,9 +7657,15 @@ Examine the data stamps of the measured pages of a site.
 
   --stamps <file>  The file of data stamps, schema ${DATA_STAMP_SCHEMA}. (necessary)
   --now <time>     The ISO time of the check. The default is the time of the call.
+  --base <folder>  A checkout of the base of a change, with its file of stamps at the same path.
+                   Then a fault fails the gate only when the base does not have it.
   --help           Show this text.
 
 The exit code is 0 when the stamps pass, 1 for a fault, and 2 for an incorrect command line.
+With --base, the gate checks the base at the same time, with the workflows and packages of the base.
+A fault that the base has too is a warning, because the change does not cause it.
+A base that the gate cannot read gives "Not run", and then each fault fails the gate.
+A fault of the form of the file always fails the gate.
 Stamps that pass also show one failing case for each page. A page with no failing case is a fault.
 An engine that is a package of the repository has its version from its package.json at the build commit, not from npm.
 A version break of such an engine warns until ${3} days after the commit that raised the version.
@@ -7593,6 +7700,49 @@ async function readProgress(run, token, fetcher) {
 		lastJobEnd: read.lastJobEnd
 	} : read.reason;
 }
+/** This function reads a file of stamps. It gives the reason when it cannot read or parse the file. */
+function readStamps(path) {
+	let raw;
+	try {
+		raw = JSON.parse(readFileSync(path, "utf8"));
+	} catch (error) {
+		return {
+			ok: false,
+			read: error instanceof Error ? error.message : String(error),
+			faults: []
+		};
+	}
+	return parseDataStamps(raw);
+}
+/** This function gives the engines of the stamps that the gate asks npm for: each engine that is not a package of the repository. */
+function npmEngines(stamps, workspace) {
+	return stamps.pages.filter((p) => p.study !== true).flatMap((p) => [...p.runs, ...p.inFlight === void 0 ? [] : [p.inFlight]]).flatMap((r) => Object.keys(r.engines)).filter((name) => !Object.hasOwn(workspace, name));
+}
+/** This function reads the schedule of the workflow of each limit, from the workflow files under a root. */
+function schedulesOf(stamps, root) {
+	const schedules = {};
+	for (const page of stamps.pages) if (page.limit !== void 0) schedules[page.limit.workflow] = readSchedule(join(root, page.limit.workflow));
+	return schedules;
+}
+/**
+* This function reads the base of a change in a folder: its file of stamps at the same path, its workflows and its
+* packages. It gives a text when the gate cannot use the base. Then the gate checks the change with no base.
+*/
+function readBase(folder, root, stampsPath) {
+	const read = readStamps(join(root, stampsPath));
+	if (!read.ok) return `the base in ${folder} has no file of stamps that the gate can use at ${stampsPath}: ${read.read === void 0 ? `its form is not correct: ${read.faults.join(" ")}` : `it cannot be read: ${read.read}.`} So the gate checks the change with no base.`;
+	return {
+		stamps: read.stamps,
+		workspace: workspaceVersions(root),
+		schedules: schedulesOf(read.stamps, root)
+	};
+}
+/** This function reads the progress of each run in flight with a hold, by the id of the run. */
+async function progressOf(pages, token, fetcher) {
+	const progress = {};
+	for (const { hold, inFlight } of pages) if (hold !== void 0 && inFlight !== void 0) progress[inFlight.id] = await readProgress(inFlight, token, fetcher);
+	return progress;
+}
 /** This function is the command `site-pages freshness`. The `fetch` option is for a test. */
 async function runFreshnessCli(argv, io, fetcher) {
 	let values;
@@ -7603,6 +7753,7 @@ async function runFreshnessCli(argv, io, fetcher) {
 			options: {
 				stamps: { type: "string" },
 				now: { type: "string" },
+				base: { type: "string" },
 				help: { type: "boolean" }
 			}
 		}));
@@ -7619,49 +7770,79 @@ async function runFreshnessCli(argv, io, fetcher) {
 		return 2;
 	}
 	const path = isAbsolute(values.stamps) ? values.stamps : join(io.cwd, values.stamps);
-	let raw;
-	try {
-		raw = JSON.parse(readFileSync(path, "utf8"));
-	} catch (error) {
-		io.stderr(`site-pages freshness: the file ${values.stamps} cannot be read: ${error instanceof Error ? error.message : String(error)}\n`);
+	const inRoot = relative(io.cwd, path);
+	if (values.base !== void 0 && (inRoot.startsWith("..") || isAbsolute(inRoot))) {
+		io.stderr(`site-pages freshness: with --base, the file ${values.stamps} must be in the folder of the check, so that the base has a path for it.\n`);
+		return 2;
+	}
+	const read = readStamps(path);
+	if (!read.ok) {
+		if (read.read !== void 0) io.stderr(`site-pages freshness: the file ${values.stamps} cannot be read: ${read.read}\n`);
+		for (const fault of read.faults) io.stderr(`${fault}\n`);
 		return 1;
 	}
-	const parsed = parseDataStamps(raw);
-	if (!parsed.ok) {
-		for (const fault of parsed.faults) io.stderr(`${fault}\n`);
-		return 1;
+	const change = {
+		stamps: read.stamps,
+		workspace: workspaceVersions(io.cwd),
+		schedules: schedulesOf(read.stamps, io.cwd)
+	};
+	const problems = [];
+	let base;
+	if (values.base !== void 0) {
+		const found = readBase(values.base, isAbsolute(values.base) ? values.base : join(io.cwd, values.base), inRoot);
+		if (typeof found === "string") problems.push(found);
+		else base = found;
 	}
-	const workspace = workspaceVersions(io.cwd);
-	const engines = parsed.stamps.pages.filter((p) => p.study !== true).flatMap((p) => [...p.runs, ...p.inFlight === void 0 ? [] : [p.inFlight]]).flatMap((r) => Object.keys(r.engines)).filter((name) => !Object.hasOwn(workspace, name));
-	const schedules = {};
-	for (const page of parsed.stamps.pages) if (page.limit !== void 0) schedules[page.limit.workflow] = readSchedule(join(io.cwd, page.limit.workflow));
+	const engines = [...npmEngines(change.stamps, change.workspace), ...base === void 0 ? [] : npmEngines(base.stamps, base.workspace)];
 	const npm = await npmPublishTimes({
 		packages: [...new Set(engines)],
 		...fetcher === void 0 ? {} : { fetch: fetcher }
 	});
-	const progress = {};
-	for (const page of parsed.stamps.pages) {
-		if (page.hold === void 0 || page.inFlight === void 0) continue;
-		const read = await readProgress(page.inFlight, io.env["GITHUB_TOKEN"], fetcher);
-		progress[page.inFlight.id] = read;
-		io.stdout(`Hold of the run ${page.inFlight.id} to ${page.hold.until}: ${typeof read === "string" ? `not read, ${read}` : `${read.status}, the last job ended at ${read.lastJobEnd ?? "no time"}`}.\n`);
+	const token = io.env["GITHUB_TOKEN"];
+	const progress = await progressOf(change.stamps.pages, token, fetcher);
+	for (const { hold, inFlight } of change.stamps.pages) {
+		if (hold === void 0 || inFlight === void 0) continue;
+		const read = progress[inFlight.id] ?? "no read";
+		io.stdout(`Hold of the run ${inFlight.id} to ${hold.until}: ${typeof read === "string" ? `not read, ${read}` : `${read.status}, the last job ended at ${read.lastJobEnd ?? "no time"}`}.\n`);
 	}
+	const now = values.now ?? (/* @__PURE__ */ new Date()).toISOString();
 	const options = {
-		now: values.now ?? (/* @__PURE__ */ new Date()).toISOString(),
+		now,
 		times: npm.times,
-		schedules,
-		workspace,
+		schedules: change.schedules,
+		workspace: change.workspace,
 		progress
 	};
-	const result = checkFreshness(parsed.stamps, options);
-	for (const problem of [...npm.problems, ...result.notRun]) io.stdout(`Not run: ${problem}\n`);
+	const result = base === void 0 ? {
+		...checkFreshness(change.stamps, options),
+		kept: []
+	} : checkAgainstBase({
+		stamps: change.stamps,
+		options
+	}, {
+		stamps: base.stamps,
+		options: {
+			now,
+			times: npm.times,
+			schedules: base.schedules,
+			workspace: base.workspace,
+			progress: await progressOf(base.stamps.pages, token, fetcher)
+		}
+	});
+	for (const problem of [
+		...npm.problems,
+		...problems,
+		...result.notRun
+	]) io.stdout(`Not run: ${problem}\n`);
 	const warning = io.env["GITHUB_ACTIONS"] === "true" ? "::warning::" : "Warning: ";
-	for (const text of result.warnings) io.stdout(`${warning}${text}\n`);
+	for (const text of [...result.warnings, ...result.kept]) io.stdout(`${warning}${text}\n`);
 	for (const fault of result.faults) io.stderr(`${fault}\n`);
 	if (result.faults.length > 0) return 1;
-	io.stdout(`The data stamps of ${parsed.stamps.pages.length} ${parsed.stamps.pages.length === 1 ? "page" : "pages"} pass.\n`);
+	const count = change.stamps.pages.length;
+	const kept = result.kept.length === 0 ? "" : ` The change causes no new fault. The base has the ${result.kept.length} ${result.kept.length === 1 ? "fault" : "faults"} of the warnings above.`;
+	io.stdout(`The data stamps of ${count} ${count === 1 ? "page" : "pages"} pass.${kept}\n`);
 	let held = true;
-	for (const { page, at, fault } of failingCases(parsed.stamps, options)) if (fault === void 0) {
+	for (const { page, at, fault } of failingCases(change.stamps, options)) if (fault === void 0) {
 		io.stderr(`${page}: the gate does not fail at ${at}, so it does not hold this page.\n`);
 		held = false;
 	} else io.stdout(`Failing case at ${at}: ${fault}\n`);

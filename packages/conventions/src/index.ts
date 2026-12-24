@@ -118,6 +118,7 @@ export {
   unreleasedChange,
   versionTitle,
   workflowParses,
+  noStrayLockfiles,
   pnpmYamlParses,
   workspaceProtocol,
 } from "./rules/index.ts";

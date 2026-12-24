@@ -1,6 +1,6 @@
 // The private name list, the command pre-push and the command hook install, on fixture repositories.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,11 +31,12 @@ import {
   privatePatterns,
   privateTextBreaks,
   runCli,
+  runGit,
   runPrePushArgs,
   type CliIo,
   type NameRule,
 } from "./index.ts";
-import { addedRuns, ALL_NAME_LISTS_VERSION } from "./pre-push.ts";
+import { addedRuns, ALL_NAME_LISTS_VERSION, checkGit } from "./pre-push.ts";
 import { steLint, steLintArguments } from "./pre-push-ste.ts";
 import type { ProseStep } from "./pre-push.ts";
 
@@ -101,7 +102,8 @@ function pushedFixture(files: Record<string, string>): { root: string; base: str
   const root = repos.shared(JSON.stringify(files), () => {
     const built = repos.fixture(files);
     repos.commitAll(built);
-    git(built, "update-ref", "refs/remotes/origin/main", "HEAD");
+    // The ref as its file, so the build needs no start of git for it
+    write(built, { ".git/refs/remotes/origin/main": `${repos.commitOf(built)}\n` });
     return built;
   });
   return { root, base: repos.commitOf(root) };
@@ -1073,6 +1075,34 @@ describe("the arguments and the settings of conventions pre-push", () => {
     const code = runPrePushArgs(args, { cwd: join(root, "deep", "er"), env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stderr: (out) => (stderr += out) });
     expect(code).toBe(1);
     expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 1 breaks\. The check fails\.\n/);
+  });
+
+  it("starts git with no command of the git configuration: no hook, no external diff, no textconv driver and no file system monitor", () => {
+    const { root, base } = repository();
+    commit(root, { "notes.md": `1\nthe ${PROBE}\n` }, "second");
+    write(root, { ".git/info/attributes": "*.md diff=poison\n" });
+    const slash = (path: string): string => path.replace(/\\/g, "/");
+    const marker = join(temp, `marker-${String(fixtures++)}.txt`);
+    const script = join(temp, `poison-${String(fixtures++)}.sh`);
+    writeFileSync(script, `#!/bin/sh\necho "$0" >> "${slash(marker)}"\n`, { mode: 0o755 });
+    mkdirSync(join(root, "poison-hooks"));
+    writeFileSync(join(root, "poison-hooks", "pre-push"), `#!/bin/sh\n"${slash(script)}"\n`, { mode: 0o755 });
+    const command = `"${slash(script)}"`;
+    appendFileSync(join(root, ".git", "config"), `[diff]\n\texternal = ${command}\n[diff "poison"]\n\ttextconv = ${command}\n[core]\n\tfsmonitor = ${command}\n\thooksPath = poison-hooks\n`);
+    // The configuration is live: a plain git start that reads the index starts the command of core.fsmonitor
+    expect(runGit(root, ["status", "--short"])).toBeDefined();
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    expect(checkGit(root)(["status", "--short"])).toBeDefined();
+    expect(existsSync(marker), "The git function of the check starts a command of the configuration").toBe(false);
+    let stderr = "";
+    const args = parsePrePushArgs(["--base", base]);
+    if (args === undefined) throw new Error("The arguments do not parse");
+    const code = runPrePushArgs(args, { cwd: root, env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stderr: (out) => (stderr += out) });
+    // The textconv driver gives an empty text, and the external diff gives no patch: then the check finds no name
+    expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 1 breaks\. The check fails\.\n/);
+    expect(code).toBe(1);
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("reads the entry of one rule, and not the other entries", () => {
