@@ -3,6 +3,7 @@
 // move "latest" back. The end-to-end tests start the script on packument files.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -152,6 +153,10 @@ interface LateRegistry {
   readonly next: Readonly<Record<string, unknown>>;
   readonly from?: Readonly<Record<string, number>>;
   readonly timeLimitMinutes?: string;
+  /** The bytes of a tarball by its file name. */
+  readonly tarballs?: Readonly<Record<string, string>>;
+  /** The first looks for a package that fail: "cut" is curl 56 in the middle of the body, a number is an HTTP status. */
+  readonly failedLooks?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** What the step did: its end, its log, each start of npm and curl, and the times on the false clock. */
@@ -196,6 +201,11 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
           'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'name="${url#https://registry.npmjs.org/}"; name="${name%%[?]*}"; name="${name//%2f/__}"',
           'echo "$name" >> "$CURL_LOG"',
+          'if [ -s "$FAKE_REGISTRY/$name.failed" ]; then',
+          '  failure=$(head -n 1 "$FAKE_REGISTRY/$name.failed"); sed -i 1d "$FAKE_REGISTRY/$name.failed"',
+          '  if [ "$failure" = cut ]; then printf "{" > "$out"; printf 200; echo "curl: (56) Recv failure: Connection reset by peer" >&2; exit 56; fi',
+          '  printf "%s" "$failure"; exit',
+          "fi",
           'if [ -f "$FAKE_REGISTRY/$name.from" ] && [ "$(cat "$CLOCK")" -ge "$(cat "$FAKE_REGISTRY/$name.from")" ]; then cp "$FAKE_REGISTRY/$name.next.json" "$out"; printf 200; exit; fi',
           'if grep -qsx null "$FAKE_REGISTRY/$name.json"; then printf 404; elif [ -f "$FAKE_REGISTRY/$name.json" ]; then cp "$FAKE_REGISTRY/$name.json" "$out"; printf 200; else printf 500; fi',
           "",
@@ -208,6 +218,8 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
       writeFileSync(started, "");
       if (lateRegistry !== undefined) {
         for (const [name, packument] of Object.entries(lateRegistry.next)) writeFileSync(join(store, `${name}.next.json`), JSON.stringify(packument));
+        for (const [name, bytes] of Object.entries(lateRegistry.tarballs ?? {})) writeFileSync(join(work, "release", name), bytes);
+        for (const [name, failures] of Object.entries(lateRegistry.failedLooks ?? {})) writeFileSync(join(store, `${name}.failed`), `${failures.join("\n")}\n`);
         for (const [name, second] of Object.entries(lateRegistry.from ?? {})) writeFileSync(join(store, `${name}.from`), `${second}\n`);
         writeFileSync(join(bin, "date"), ["#!/usr/bin/env bash", 'if [ "$1" = +%s ]; then cat "$CLOCK"; else echo "$(cat "$CLOCK")000000000"; fi', ""].join("\n"));
         writeFileSync(join(bin, "sleep"), ["#!/usr/bin/env bash", 'echo $(($(cat "$CLOCK") + $1)) > "$CLOCK"', ""].join("\n"));
@@ -492,6 +504,56 @@ describe("the step Publish", { skip: process.platform === "win32" ? "the step ne
     assert.equal(result.status, 1, result.log);
     assert.equal(result.npm.length, 1, result.log);
     assert.match(result.summary, /^- a@0\.2\.0\n- b@0\.2\.0$/mu);
+  });
+
+  it("looks again after a cut connection (curl 56), a 429 or a 5xx, and publishes each package", () => {
+    const { registry, next, lines } = release(["a", "b"]);
+    const result = publish(registry, lines, [], ["b a"], "error", { late: 0, next, failedLooks: { a: ["cut", "503", "429"] } });
+    assert.equal(result.status, 0, result.log);
+    assert.equal(result.output, "published=a@0.2.0 b@0.2.0\n");
+    assert.match(result.log, /The connection to the registry failed for a \(curl 56\)\. Look 1 of 6; the next look starts in 30 seconds\./u);
+    assert.match(result.log, /The registry gave HTTP 503 for a\. Look 2 of 6/u);
+    assert.equal(result.startedAt["a"], 90, result.log);
+  });
+
+  it("stops after 6 failed looks one after the other, names the cause and publishes nothing", () => {
+    const { registry, next, lines } = release(["a"]);
+    const result = publish(registry, lines, [], undefined, "error", { late: 0, next, failedLooks: { a: Array.from({ length: 6 }, () => "cut") } });
+    assert.equal(result.status, 1, result.log);
+    assert.deepEqual(result.npm, []);
+    assert.equal(result.looks, 6, result.log);
+    assert.match(result.log, /::error::The connection to the registry failed for a \(curl 56\)\. This is look 6 of 6/u);
+    assert.match(result.log, /Packages that are left: 1 \(a@0\.2\.0\)/u);
+  });
+
+  it("stops at the first look for a status that a new look does not change", () => {
+    const { registry, next, lines } = release(["a"]);
+    const result = publish(registry, lines, [], undefined, "error", { late: 0, next, failedLooks: { a: ["403"] } });
+    assert.equal(result.status, 1, result.log);
+    assert.equal(result.looks, 1, result.log);
+  });
+
+  it("counts a version as published when npm took it before the connection was cut, by the bytes of its tarball", () => {
+    // The first publish reaches npm and its answer is lost. The second one gets the conflict of the same version.
+    const cutAnswer = (integrity: string): string[] => [
+      'if [ "$(wc -l < "$NPM_LOG")" = 1 ]; then',
+      `  echo '${JSON.stringify({ "dist-tags": { latest: "0.1.1" }, versions: { "0.1.0": {}, "0.1.1": { dist: { integrity } } } })}' > "$FAKE_REGISTRY/a.json"`,
+      '  echo "npm error network socket hang up" >&2; exit 1',
+      "fi",
+      'echo "npm error 403 Forbidden - You cannot publish over the previously published versions: 0.1.1." >&2; exit 1',
+    ];
+    const bytes = "the tarball of this run";
+    const own = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    const run = (integrity: string): PublishRun =>
+      publish({ a: before.a }, ["a 0.1.1 a-0.1.1.tgz"], cutAnswer(integrity), undefined, "error", { late: 0, next: {}, tarballs: { "a-0.1.1.tgz": bytes } });
+    const mine = run(own);
+    assert.equal(mine.status, 0, mine.log);
+    assert.equal(mine.output, "published=a@0.1.1\n");
+    assert.match(mine.log, /npm took a 0\.1\.1 from an earlier try of this run/u);
+    const other = run("sha512-other");
+    assert.equal(other.status, 0, other.log);
+    assert.equal(other.output, "published=\n");
+    assert.match(other.log, /::warning::a 0\.1\.1 is on npm, but another run published it/u);
   });
 
   it("refuses a time limit that is not a whole number above 0, and publishes nothing", () => {
