@@ -99,15 +99,13 @@ describe("the job of a gate program", () => {
 });
 
 describe("the rule gate-record", () => {
-  it("gives a break for the program and for the job, warns before its day, and fails from it", () => {
+  it("gives a break for the program first, then for the job, warns before its day, and fails from it", () => {
     expect(RULES.find((rule) => rule.id === ID)?.failsFrom).toBe(DAY);
     const files = { [GATE]: LINE_ONLY, [FLOW]: flow(RUN) };
     const result = check(files);
     expect(result.status).toBe("break");
-    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([
-      [GATE, 3],
-      [FLOW, 3],
-    ]);
+    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([[GATE, 3]]);
+    expect(check({ ...files, [GATE]: BOTH }).breaks.map((each) => [each.file, each.line])).toEqual([[FLOW, 3]]);
     expect(check(files, "2027-01-21").status).toBe("warn");
   });
 

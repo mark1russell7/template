@@ -91,16 +91,15 @@ const FAULTS: Readonly<Record<Exclude<RecordSteps, "kept">, string>> = {
 
 /** This function gives the breaks of one gate file: its calls, and the jobs that run it. */
 export function gateBreaks(file: string, calls: GateCalls, workflows: readonly { readonly path: string; readonly workflow: ParsedWorkflow }[]): Break[] {
-  const breaks: Break[] = [];
-  if (calls.record === undefined) breaks.push({ file, line: calls.line ?? 1, message: `${file} writes a gate line and no gate record. Its value and its limit stay in the log of one job.` });
+  // The job of a program with no record has nothing to keep. Thus an exception for a program that is no gate names one file
+  if (calls.record === undefined) return [{ file, line: calls.line ?? 1, message: `${file} writes a gate line and no gate record. Its value and its limit stay in the log of one job.` }];
   const jobs = workflows.flatMap(({ path, workflow }) => workflow.jobs.filter((job) => job.steps.some((step) => runsFile(step, file, job.defaultDirectory))).map((job) => ({ path, job, state: recordSteps(job, file) })));
   // A bench can run its file in a job that only measures, and in the job of the verdict. One job that keeps the record is sufficient
-  if (jobs.some(({ state }) => state === "kept")) return breaks;
+  if (jobs.some(({ state }) => state === "kept")) return [];
   // The last job is the job of the verdict, or the job nearest to correct
   const nearest = jobs.findLast(({ state }) => state !== "no-start") ?? jobs.at(-1);
-  if (nearest === undefined || nearest.state === "kept") return breaks;
-  breaks.push({ file: nearest.path, line: nearest.job.line, message: `${nearest.path}: the job ${nearest.job.id} runs the gate ${file} and ${FAULTS[nearest.state]}.` });
-  return breaks;
+  if (nearest === undefined || nearest.state === "kept") return [];
+  return [{ file: nearest.path, line: nearest.job.line, message: `${nearest.path}: the job ${nearest.job.id} runs the gate ${file} and ${FAULTS[nearest.state]}.` }];
 }
 
 export const gateRecordRule: Rule = {
@@ -108,7 +107,7 @@ export const gateRecordRule: Rule = {
   title: "A speed gate writes a gate record with its line, and its workflow job keeps the record with the action `gate-record`.",
   reason:
     "A gate line stays in the log of one job. A record keeps the outcome, the value and the limit of each case as data, so a reader sees a gate that comes near its limit before it blocks. On 2026-12-24, 48 programs of 15 public repositories wrote a gate line, and only one repository kept its records.",
-  fix: 'Call writeGateRecord(gateRecord({ gate, at, cases })) of @mark1russell7/rigor-bench 0.3.34 or later next to the line, also for a pass. Put the action gate-record with "mode: start" before the run, and with "mode: upload" and "if: always()" after it (CI.md, "The records of a gate run").',
+  fix: 'Call writeGateRecord(gateRecord({ gate, at, cases })) of @mark1russell7/rigor-bench 0.3.34 or later next to the line, also for a pass. Put the action gate-record with "mode: start" before the run, and with "mode: upload" and "if: always()" after it (CI.md, "The records of a gate run"). A line that is no gate, for example of a failed download, goes into "ignore" with its reason.',
   sources: [
     { repo: "coeval", rule: "gate-record", doc: ".github/workflows/bench.yml (2026-12-24): the two gate jobs keep their records with the action gate-record" },
     { repo: "collections", rule: "gate-record", doc: "packages/collections/bench/report.ts (2026-12-24): the gate writes only its line, so its margin is only in the log" },
