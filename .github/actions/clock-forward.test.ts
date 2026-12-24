@@ -1,23 +1,18 @@
 // Tests the clock of the workflow reusable-clock-forward.yml: the time in a process, a child process and a worker thread,
 // and the step of the workflow on a fixture with a date bomb (a test that fails from the day 10 days after today).
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFile, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
+import { realNow } from "../../scripts/workflows/real-now.ts";
 import { runBlock } from "../../scripts/workflows/run-block.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const clock = resolve(import.meta.dirname, "clock-forward", "clock.ts");
 const shared = readFileSync(join(root, ".github/workflows/reusable-clock-forward.yml"), "utf8");
 const DAY = 86_400_000;
-
-/**
- * The real time. The daily clock-forward run starts this file too, with its own clock moved forward. The processes that
- * the tests start do not inherit that clock (clean), thus the expected times must come from the real time.
- */
-const realNow = (): number => Date.now() - Number(process.env["CLOCK_FORWARD_MS"] ?? "0");
 
 const temp = mkdtempSync(join(tmpdir(), "clock-forward-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
@@ -136,14 +131,28 @@ describe("clock-forward: the step of the workflow", () => {
     assert.match(wrong.stderr, /The time "tomorrow" is not a time or a number of days\./);
   });
 
-  // The daily run starts this file with a moved clock. The variable stops the run in the run.
-  it("this file also passes when the daily run moves its own clock", { skip: process.env["CLOCK_FORWARD_INNER"] !== undefined }, () => {
-    for (const days of [1, 365]) {
-      const run = spawnSync(process.execPath, ["--test", import.meta.filename], {
-        encoding: "utf8",
-        env: { ...clean, CLOCK_FORWARD_INNER: "1", NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: String(days * DAY) },
+  // The daily run starts each test file with a moved clock. A step of an action is a shell program, and it keeps the real
+  // time. Thus a test that gives a step a date of the moved clock fails only in the daily run, after the merge. This gate
+  // starts each such file of this folder before the merge. The variable stops the run in the run.
+  describe("the tests of the actions pass when the daily run moves their clock", { concurrency: true, skip: process.env["CLOCK_FORWARD_INNER"] !== undefined }, () => {
+    /** The files that read the clock only for the length of a step. A moved clock does not change a length. */
+    const lengthsOnly = ["deadline.test.ts"];
+    const files = globSync("*.test.ts", { cwd: import.meta.dirname })
+      .filter((file) => !lengthsOnly.includes(file) && /\b(?:Date\.now|realNow)\(\)|\bnew Date\(\)/.test(readFileSync(join(import.meta.dirname, file), "utf8")))
+      .sort();
+
+    it("the gate finds the files that read the clock", () => {
+      assert.deepEqual(files, ["clock-forward.test.ts", "data-stamps.test.ts", "github-read.test.ts"]);
+    });
+
+    for (const file of files) for (const days of [1, 365]) {
+      it(`${file} at ${String(days)} days`, async () => {
+        const env = { ...clean, CLOCK_FORWARD_INNER: "1", NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: String(days * DAY) };
+        const failed = await new Promise<string | undefined>((done) => {
+          execFile(process.execPath, ["--test", join(import.meta.dirname, file)], { encoding: "utf8", env, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => done(error === null ? undefined : stdout));
+        });
+        assert.equal(failed, undefined);
       });
-      assert.equal(run.status, 0, `${String(days)} days: ${run.stdout}`);
     }
   });
 

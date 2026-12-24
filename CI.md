@@ -697,7 +697,7 @@ The selector is the entry `src/select.ts` of the package `conventions`. Each cha
 pnpm build:actions
 ```
 
-The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pages`, `site-check`, `data-stamps` and `pages-build` start it. Thus its source can import an npm package, and a Pages build needs no install of it. A change of `packages/site-pages/src` or of `scroll-cue.css` can need a new bundle.
+The bin of `site-pages` has a bundle too, `site-pages.mjs`. The actions `site-pages`, `site-check`, `data-stamps` and `pages-build` start it. The script `packages/site-pages/src/check/main.ts` of the site audit starts it too. Thus its source can import an npm package, and a Pages build needs no install of it. A change of `packages/site-pages/src` or of `scroll-cue.css` can need a new bundle.
 
 The script `check:actions` builds the bundles again and fails when a committed bundle is not current. The script `test` of the root starts it.
 
@@ -1138,6 +1138,8 @@ Each leg installs the repository and starts its tests one time, with the clock m
 - The leg of 0 days has the real clock. The CI of `main` starts only on a push, so this leg finds a `main` that broke with no push.
 - The legs of 1, 30 and 365 days find the date bombs. The error names the time of the clock.
 - The run is not a gate of pull requests. To examine one time, start the workflow by hand with the input `at`.
+- The clock moves in Node.js only. A shell step, or a program with a built environment, keeps the real time. A test that gives such a program a date takes it from `realNow` of `scripts/workflows/real-now.ts`.
+- `.github/actions/clock-forward.test.ts` starts each test of an action that reads the clock, at 1 and at 365 days. Thus a pull request finds this fault before the daily run.
 
 | Input | Default | What it sets |
 |---|---|---|

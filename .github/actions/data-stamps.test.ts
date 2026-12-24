@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import { realNow } from "../../scripts/workflows/real-now.ts";
 import { runBlock } from "../../scripts/workflows/run-block.ts";
 
 const script = runBlock(
@@ -39,7 +40,8 @@ function stamps(id: string, date: string): string {
 }
 
 const DAY = 86_400_000;
-const now = Date.now();
+// The step starts with an environment of its own, so it has the real time, also in the daily run with a moved clock
+const now = realNow();
 const FRESH = stamps("8", new Date(now - DAY).toISOString());
 const OLD = stamps("7", new Date(now - 200 * DAY).toISOString());
 const OLDER = stamps("6", new Date(now - 230 * DAY).toISOString());

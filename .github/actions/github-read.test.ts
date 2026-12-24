@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { realNow } from "../../scripts/workflows/real-now.ts";
 import { runBlock } from "../../scripts/workflows/run-block.ts";
 import { ownTools, readData } from "../../scripts/workflows/runner-tools.ts";
 
@@ -310,7 +311,8 @@ describe("gate-summary with no gh", { skip }, () => {
 describe("nightly-tick with no gh", { skip }, () => {
   const step = skip === false ? runBlock(read(".github/actions/nightly-tick/action.yml"), "    - id: tick\n") : "";
   const env = { GITHUB_ACTION_PATH: join(here, "nightly-tick"), GITHUB_WORKFLOW_REF: `${REPO}/.github/workflows/night.yml@refs/heads/main`, GITHUB_RUN_ID: "9", EVENT: "schedule", AFTER: "00:00", JOB: "night" };
-  const day = (shift: number): string => new Date(Date.now() + shift * 86_400_000).toISOString().slice(0, 10);
+  // The step takes the day from the program date, which keeps the real time in the daily run with a moved clock
+  const day = (shift: number): string => new Date(realNow() + shift * 86_400_000).toISOString().slice(0, 10);
   const jobs = "/actions/runs/7/jobs?per_page=100";
   /** The answers of a day with the run 7, whose job "night" has the conclusion. A test at midnight UTC reads the next day. */
   const answersOf = (conclusion: string | undefined): Record<string, Answer> => ({
