@@ -1,0 +1,88 @@
+diff --git a/.github/workflows/measure-cpu.yml b/.github/workflows/measure-cpu.yml
+index 83d72cd..10bbbf3 100644
+--- a/.github/workflows/measure-cpu.yml
++++ b/.github/workflows/measure-cpu.yml
+@@ -87,6 +87,9 @@ jobs:
+         with:
+           pattern: measure-cpu-${{ github.run_id }}-${{ github.run_attempt }}-*
+           path: cpu/
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        with:
++          mode: start
+       - name: Read the CPU time of a capture over the five runs
+         env:
+           # The margin is a ratio of CPU times, profile over plain. It comes from the 5 jobs of run 47746324232
+@@ -97,3 +100,8 @@ jobs:
+           CPU_MARGIN: "1.0982"
+           CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
+         run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"
++      # A gate that blocks also keeps its record.
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        if: always()
++        with:
++          mode: upload
+diff --git a/.github/workflows/measure-memory.yml b/.github/workflows/measure-memory.yml
+index 2f13cfd..eec3594 100644
+--- a/.github/workflows/measure-memory.yml
++++ b/.github/workflows/measure-memory.yml
+@@ -89,6 +89,9 @@ jobs:
+         with:
+           pattern: measure-memory-${{ github.run_id }}-${{ github.run_attempt }}-*
+           path: memory/
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        with:
++          mode: start
+       - name: Read the bytes of each entry over the five runs
+         env:
+           # The limits in bytes: the worst of the 15 jobs of runs 45890888717 (two attempts) and 45892067143, 2026-11-26,
+@@ -160,3 +163,8 @@ jobs:
+             @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
+             node@26.13.1
+         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
++      # A gate that blocks also keeps its record.
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        if: always()
++        with:
++          mode: upload
+diff --git a/.github/workflows/measure-prune.yml b/.github/workflows/measure-prune.yml
+index 23b7a5b..1566f9b 100644
+--- a/.github/workflows/measure-prune.yml
++++ b/.github/workflows/measure-prune.yml
+@@ -91,6 +91,9 @@ jobs:
+         with:
+           pattern: measure-prune-${{ github.run_id }}-${{ github.run_attempt }}-*
+           path: prune/
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        with:
++          mode: start
+       - name: Read the prune over the five runs
+         working-directory: packages/otel-sink
+         # The margins of the time claims come from the 10 jobs of runs 48939861754 and 48942650638: the worst log ratio
+@@ -101,3 +104,8 @@ jobs:
+           PRUNE_STORE_MARGIN: "12.3357"
+           PRUNE_BUDGET_MARGIN: "1.0377"
+         run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
++      # A gate that blocks also keeps its record.
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        if: always()
++        with:
++          mode: upload
+diff --git a/.github/workflows/measure-queries.yml b/.github/workflows/measure-queries.yml
+index e52439d..4b81b66 100644
+--- a/.github/workflows/measure-queries.yml
++++ b/.github/workflows/measure-queries.yml
+@@ -90,6 +90,14 @@ jobs:
+         with:
+           pattern: measure-queries-${{ github.run_id }}-${{ github.run_attempt }}-*
+           path: queries/
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        with:
++          mode: start
+       - name: Read the queries over the five runs
+         working-directory: packages/otel-sink
+         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
++      # A gate that blocks also keeps its record.
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        if: always()
++        with:
++          mode: upload

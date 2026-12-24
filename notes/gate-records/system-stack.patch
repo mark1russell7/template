@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/bench.yml b/.github/workflows/bench.yml
+index 04ce816..b71e6fc 100644
+--- a/.github/workflows/bench.yml
++++ b/.github/workflows/bench.yml
+@@ -169,6 +169,9 @@ jobs:
+         with:
+           pattern: independent-bench-run*
+           path: ${{ runner.temp }}/records
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        with:
++          mode: start
+       # A job that failed gives no record, and the read shows each of its cases as a no read.
+       - name: Read the gate and the candidate limits
+         working-directory: packages/stack-endurance
+@@ -178,6 +181,11 @@ jobs:
+           if [ -f bench/limits.json ]; then args+=(--limits bench/limits.json); fi
+           if [ "$GATE" = "true" ]; then args+=(--enforce); fi
+           node bench/main.ts "${args[@]}" | tee "$RUNNER_TEMP/read/report.md"
++      # A gate that blocks also keeps its record.
++      - uses: mark1russell7/template/.github/actions/gate-record@f398e6e8af7ca0ad66dd49bd45f3ec445d5fc5db # main
++        if: always()
++        with:
++          mode: upload
+       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         if: always()
+         with:
