@@ -48,6 +48,7 @@ import { publishTextSafe } from "./publish-text-safe.ts";
 import { exportsRequire } from "./exports-require.ts";
 import { apiReportScript } from "./api-report-script.ts";
 import { pagesAfterRelease } from "./pages-after-release.ts";
+import { offlineForget } from "./offline-forget.ts";
 import { pagesSite } from "./pages-site.ts";
 import { siteCheckInCi } from "./site-check-in-ci.ts";
 import { releaseCheckInCi } from "./release-check-in-ci.ts";
@@ -187,6 +188,7 @@ export const RULES: readonly Rule[] = [
   publishTextSafe,
   exportsRequire,
   pagesSite,
+  offlineForget,
   siteCheckInCi,
   releaseCheckInCi,
   pagesAfterRelease,

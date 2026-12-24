@@ -990,7 +990,7 @@ The worker posts a record to each open window of its scope for each removal and 
 | `status` | The status of the home page. A `retire` has none. |
 | `caches` | The number of caches that the worker removed. A `hold` removes none. |
 
-`watchOfflineForget(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with each record. `offlineForgetTelemetry({ logger, meter })` gives a listener that writes one log record (a warning for `forget` and `retire`, info for `hold`) and adds 1 to the counter `site.offline.removals` with the attributes `site.offline.action` and `http.response.status_code`. Give it the logger and the meter of `@mark1russell7/otel-ts`. Then the log record has the trace context of the page. The chrome module imports no OpenTelemetry package. A window that goes to `home` after a `retire` can leave before it logs the record.
+`watchOfflineForget(listener)` of `@mark1russell7/site-pages/chrome` calls the listener with each record. `offlineForgetTelemetry({ logger, meter })` gives a listener that writes one log record (a warning for `forget` and `retire`, info for `hold`) and adds 1 to the counter `site.offline.removals` with the attributes `site.offline.action` and `http.response.status_code`. Give it the logger and the meter of `@mark1russell7/otel-ts`. Then the log record has the trace context of the page. The chrome module imports no OpenTelemetry package. The rule `offline-forget` of `@mark1russell7/conventions` finds a site with `siteOffline` and no such call. A window that goes to `home` after a `retire` can leave before it logs the record.
 
 ```ts
 import { offlineForgetTelemetry, watchOfflineForget } from "@mark1russell7/site-pages/chrome";
