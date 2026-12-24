@@ -1,5 +1,16 @@
 # @mark1russell7/conventions
 
+## 0.74.7
+
+### Patch Changes
+
+- 801f591: Two new entries with pure functions. `@mark1russell7/conventions/import-closure` gives the files that one file can read when it operates. `@mark1russell7/conventions/hot-spots` ranks the files that many pull requests change, and finds the new ones over a limit.
+- 643ec5a: The rule `otel-one-context` does not read a folder `e2e`. The page host of a browser test registers its own provider, as a test does. The rule `no-console` already has this folder in its list of tests.
+- 643ec5a: The new rule `gate-record` finds a speed gate that keeps no record of its run. A program that calls `writeGateLine` also calls `writeGateRecord`. A job that runs the program has the action `gate-record` before the run and after it. The rule warns until 2027-01-22.
+  
+  A step of `parseWorkflow` has the new field `directory`: its `working-directory`, or an empty text.
+- 643ec5a: The new rule `summary-fails-closed` finds a summary job `<Name> OK` that can pass with no pass of its jobs. One form has a condition with no `!cancelled()`. The other form passes an empty `needs`, an unknown result or a skip with no name. `conventions fix` writes the action `gate-summary` in place of a shell step. The rule warns until 2027-01-15.
+
 ## 0.74.6
 
 ### Patch Changes
