@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.11.2
+
+### Patch Changes
+
+- c528052: The function `escapeHtml` is a re-export of `escapeAttribute` of `@mark1russell7/text`, with no copy of its code. The script `check/main.ts` starts the bundle of the bin, so it still starts with no install, and it has the check `--no-script` too.
+
 ## 0.11.1
 
 ### Patch Changes
