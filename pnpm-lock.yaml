@@ -204,8 +204,8 @@ importers:
         specifier: workspace:*
         version: link:packages/conventions
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/service':
         specifier: ^0.13.9
         version: 0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))
@@ -247,8 +247,8 @@ importers:
         version: 0.0.40
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.0
         version: 0.2.10
@@ -271,8 +271,8 @@ importers:
   packages/boundaries:
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
@@ -311,8 +311,8 @@ importers:
         specifier: ^2.13.0
         version: 2.16.0
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/otel-ts':
         specifier: ^0.16.9
         version: 0.16.9(112b8bbef8d89536b875a4ba7e7d9795)
@@ -423,8 +423,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)
@@ -453,8 +453,8 @@ importers:
         specifier: workspace:*
         version: link:../conventions
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/packing':
         specifier: 0.6.1
         version: 0.6.1
@@ -508,8 +508,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.8
+        specifier: ^5.0.0
+        version: 5.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.13
         version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)
@@ -984,8 +984,8 @@ packages:
     resolution: {integrity: sha512-3TG8Thm1dAa5yNfsSe3g2z/KI+tzEAuuiIaRTIQs7eH1EZqWCoAqZ5llWFhGUjRl9b6y7Z266qfllAguIJ9eew==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/cue@2.1.8':
-    resolution: {integrity: sha512-faMot0gtHuIiAF8oAOlb9zGN2Aggks3oyqqu5zWZ4UycMoXAr5xElol8S7TH1fgSYImP+PyZND/6G+jrU3p6iQ==}
+  '@mark1russell7/cue@5.0.0':
+    resolution: {integrity: sha512-H5yYxFoO3xeJRwdk80hjD10oE9h8X+vIok5jhIdf4pMeHCVinPEq/Z7FGMsBZw7u/94YW8SvG8PsD1ZnhXsmVQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1206,6 +1206,10 @@ packages:
 
   '@mark1russell7/text@0.0.40':
     resolution: {integrity: sha512-YwqEX0rKmUx0FZxwn3iXZ1N9VLdpnnix8VTYAaRowHGalpP39bYttUARkUDxWepuI3tN6kmUa2IUwLfz5lXO2g==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.48':
+    resolution: {integrity: sha512-8A2/FNmIfL2QEYJOAiwbJMM/TOG45ZLBfMzY9qD2vrAar1BYfxu2AEYtKyIWllHiYP/VLG2FzZwPWJCzVK49Pw==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3043,7 +3047,9 @@ snapshots:
     dependencies:
       '@mark1russell7/optional': 1.10.1
 
-  '@mark1russell7/cue@2.1.8': {}
+  '@mark1russell7/cue@5.0.0':
+    dependencies:
+      '@mark1russell7/text': 0.0.48
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -3143,6 +3149,8 @@ snapshots:
   '@mark1russell7/text@0.0.30': {}
 
   '@mark1russell7/text@0.0.40': {}
+
+  '@mark1russell7/text@0.0.48': {}
 
   '@mark1russell7/text@0.0.6': {}
 
