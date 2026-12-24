@@ -163,10 +163,13 @@ describe("the rule otel-one-context", () => {
     ]);
   });
 
-  it("breaks a source that registers a provider, and not a test or a script", () => {
+  it("breaks a source that registers a provider, and not a test, a page host of a browser test or a script", () => {
     const own = 'import { trace } from "@opentelemetry/api";\ntrace.setGlobalTracerProvider(provider);\n';
-    const result = check(repository({ name: "lib" }, { "src/telemetry.ts": own, "src/telemetry.test.ts": own, "scripts/setup.ts": own }), "otel-one-context");
-    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([["src/telemetry.ts", 2]]);
+    const result = check(repository({ name: "lib" }, { "src/telemetry.ts": own, "src/telemetry.test.ts": own, "scripts/setup.ts": own, "e2e/host.ts": own, "src/e2e.ts": own }), "otel-one-context");
+    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([
+      ["src/e2e.ts", 2],
+      ["src/telemetry.ts", 2],
+    ]);
   });
 
   it("passes the home otel-ts, the capture of the test kit, and a package that registers nothing", () => {
