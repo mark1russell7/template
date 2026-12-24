@@ -6316,7 +6316,9 @@ function changedLists(changes, paths) {
 * the closure of its loaders.
 *
 * The rules fail open: the record selects each test file when the selector cannot see the effect of a change.
-* - A changed file that is not code, not a test and not inert selects everything.
+* - A changed file that is not code, not a test and not inert selects everything. A changed page with a route
+*   (`TestRules.routes`) selects only its readers: the tests that name its path or its address, that walk its folder, or
+*   that load a module or a page that reads it. A deleted page and a page with no route select everything.
 * - A changed config of a test runner or a package (`TEST_GLOBAL_FILES`) selects everything.
 * - A closure that comes to a loader that the graph cannot follow selects everything. Such a loader is a config of a
 *   test runner (a setup file) or the field `imports` of a `package.json`.
@@ -6507,6 +6509,27 @@ function pageLoads(text, page, path) {
 		}
 		const target = posix.normalize(posix.join(dir, address));
 		if (posix.dirname(target) === posix.dirname(path) && names.includes(posix.basename(target))) return true;
+	}
+	return false;
+}
+/** The places where a page shows or reads another page: a `src` or `data` attribute (a frame, an object) and a fetch. */
+const PAGE_SHOW = /\b(?:src|data)\s*=\s*["']([^"']+)["']|\bfetch\s*\(\s*["'`]([^"'`]+)["'`]/g;
+/**
+* This function tells if a page shows the page of an address, for example in a frame. `own` is the address of the page
+* that holds the text, for its relative addresses. A link (`href`) shows nothing.
+*/
+function pageShows(text, own, address) {
+	const base = new URL(own ?? "/", "http://site.invalid");
+	const wanted = /* @__PURE__ */ new Set([
+		address,
+		address.replace(/\/$/, ""),
+		address.endsWith("/") ? `${address}index.html` : address
+	]);
+	for (const match of text.matchAll(PAGE_SHOW)) {
+		const value = match[1] ?? match[2] ?? "";
+		if (own === void 0 && !value.startsWith("/")) continue;
+		const target = URL.canParse(value, base) ? new URL(value, base) : void 0;
+		if (target?.host === base.host && wanted.has(target.pathname)) return true;
 	}
 	return false;
 }
@@ -6853,13 +6876,14 @@ function selectTests(input) {
 		kind: "global",
 		files: global
 	});
-	const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path)).map((change) => change.path);
+	const routes = parseRoutes(input.rules.routes ?? []);
+	const isRoutedPage = (change) => change.status !== "D" && PAGE_FILE.test(change.path) && pageAddress(change.path, routes) !== void 0;
+	const notCode = input.changes.filter((change) => !isTest(change.path) && !CODE_FILE.test(change.path) && !isInert(change.path) && !data.has(change.path) && !isRoutedPage(change)).map((change) => change.path);
 	if (notCode.length > 0) return everything({
 		kind: "not-code",
 		files: notCode
 	});
 	const refs = input.refs ?? buildReferences(input, isInert, isConfig);
-	const routes = parseRoutes(input.rules.routes ?? []);
 	const selected = /* @__PURE__ */ new Map();
 	const select = (path, via) => {
 		if (!selected.has(path)) selected.set(path, via);
@@ -6911,6 +6935,21 @@ function selectTests(input) {
 					...addressReaders(address, refs)
 				].sort(byCode)) if (isTest(reader)) select(reader, via);
 				else if (CODE_FILE.test(reader) && !isConfig(reader)) reach(reader, true, node.path);
+				if (node.path !== change.path) continue;
+				for (const reader of [...loaders].sort(byCode)) {
+					if (isTest(reader) || PAGE_FILE.test(reader)) continue;
+					const code = CODE_FILE.test(reader);
+					if (code && isConfig(reader)) return everything({
+						kind: "loader",
+						file: reader,
+						chain: chainTo(node.path)
+					});
+					if (!code && !DATA_FILE.test(reader)) reach(reader, true, node.path);
+				}
+				for (const [page, text] of input.texts) {
+					if (page === node.path || !PAGE_FILE.test(page) || isInert(page)) continue;
+					if (pageShows(text, pageAddress(page, routes), address) || pageLoads(text, page, node.path)) reach(page, false, node.path);
+				}
 				continue;
 			}
 			if (node.data && node.path !== change.path) {
