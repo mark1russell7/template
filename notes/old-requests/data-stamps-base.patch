@@ -1,0 +1,45 @@
+diff --git a/.github/workflows/reusable-pages-check.yml b/.github/workflows/reusable-pages-check.yml
+index 292c588..bc37858 100644
+--- a/.github/workflows/reusable-pages-check.yml
++++ b/.github/workflows/reusable-pages-check.yml
+@@ -33,6 +33,13 @@ on:
+         description: The time limit of the job.
+         type: number
+         default: 20
++      data-stamps-base:
++        description: >-
++          The base of the check of the data stamps. "auto" (the default) checks a pull request, or a run on a branch
++          that is not the default branch, against its base: a fault fails the check only when the change causes it. On
++          the default branch, the check has all the rules. Empty checks all the rules on each branch.
++        type: string
++        default: auto
+ 
+ jobs:
+   site:
+@@ -78,3 +85,4 @@ jobs:
+         with:
+           config: ${{ steps.config.outputs.config }}
+           artifact-prefix: ${{ inputs.artifact-prefix }}
++          data-stamps-base: ${{ inputs.data-stamps-base }}
+diff --git a/scripts/workflows/site-config.test.ts b/scripts/workflows/site-config.test.ts
+index 7d4ede5..df88619 100644
+--- a/scripts/workflows/site-config.test.ts
++++ b/scripts/workflows/site-config.test.ts
+@@ -115,7 +115,16 @@ describe("reusable-pages-check.yml", () => {
+       const { inputs: _inputs, ...rest } = step.with;
+       return { ...step, with: rest };
+     });
+-    assert.deepEqual(sharedSteps(jobOf(check, "site")), deploy);
++    // The check also gives the base of the data stamps to pages-build, so that a pull request fails only on the faults that
++    // it causes. The deploy checks each rule of the data stamps, with no base.
++    const given: string[] = [];
++    const checked = sharedSteps(jobOf(check, "site")).map((step) => {
++      const { "data-stamps-base": base, ...rest } = step.with;
++      if (base !== undefined) given.push(base);
++      return { ...step, with: rest };
++    });
++    assert.deepEqual(given, ["${{ inputs.data-stamps-base }}"], "the check gives the base of the data stamps to pages-build");
++    assert.deepEqual(checked, deploy);
+   });
+ 
+   it("gets only contents: read, because a called workflow cannot get more than the CI job of a pull request", () => {

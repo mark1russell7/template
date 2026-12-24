@@ -126,6 +126,8 @@ The secret `CONVENTIONS_PRIVATE_NAMES` is optional. It has the JSON text of a pr
 - With no secret, the step writes a `::warning` and a line of the job summary that tell "no read" and the reason. It does not fail. A pull request from a fork or from Dependabot gets no secret.
 - A different run with no pull request, for example a run by hand on a branch with no pull request, does not start the step.
 - The step comes before the install. It starts no command of the repository and no code of an installed package. A pull request of Renovate is not from a fork, so it gets the secret. A changed dependency cannot read the list.
+- Each git start of the bundle has `-c core.hooksPath=/dev/null -c diff.external= -c core.fsmonitor=false`. Each command that gives a patch also has `--no-ext-diff --no-textconv`.
+- Thus a git configuration starts no command: no hook, no external diff, no textconv driver and no file system monitor. A test of `pre-push.test.ts` sets each one, and fails when one starts.
 - The test `scripts/workflows/private-names.test.ts` starts the step on a fixture with installed packages. It fails when the step starts `pnpm`, `npx`, `npm`, a bin or a package of the fixture.
 
 A caller gives the secret by name, or with `secrets: inherit`:
@@ -534,6 +536,48 @@ The lookup fails open. Thus a gate skips only after a read of its files:
 - A run by hand on the branch of an open pull request also reads the files of that pull request. When no file of the gate changes, the gate jobs skip. A run on `main` starts each gate job.
 
 `pull-of-run` is TypeScript, so it needs Node.js 22.18 or later. Thus the job sets up Node.js before it. A composite action cannot start a different action of its repository with a path that works for a caller outside the repository. Thus the job of the caller has the two steps, and the template has one lookup of the pull request.
+
+### A night run that GitHub drops
+
+GitHub drops and delays schedule runs, the most at the top of the hour. On 2026-12-01 and 2026-12-04, the cron `35 7 * * *` of a gate gave no run. A night run that does not start makes the next run compare with an old base.
+
+The action `nightly-tick` starts the night run at the first tick after its time. It does this only when no run of the same UTC day started the night job:
+
+- Give the workflow an hourly cron, at the minute of the rule `runner-budget`.
+- Put the action in the first job. Give it the time of the night run and the name of the night job.
+- Give the night jobs the condition `due == 'true'`. The other ticks end after the first job.
+- A night job counts when it passed, failed or is not complete. A skip or a cancel does not count, thus the next tick starts the night run again.
+- Each event other than a schedule gives `due: true`. Thus a push, a pull request and a dispatch keep their jobs.
+- A failed read of the runs fails the tick. The next tick reads again.
+
+```yaml
+on:
+  schedule:
+    - cron: "35 * * * *" # the minute that the rule runner-budget gives
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      due: ${{ steps.tick.outputs.due }}
+    steps:
+      - id: tick
+        uses: mark1russell7/template/.github/actions/nightly-tick@<commit> # main
+        with:
+          after: "07:35"
+          job: night
+
+  night:
+    needs: tick
+    if: needs.tick.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm bench
+```
+
+An hourly tick costs one runner minute. Thus 24 ticks cost 24 minutes each day, and a dropped cron costs one hour, not one day.
 
 ### The read of the CI minutes
 
@@ -1481,6 +1525,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The check starts from the bundle `.github/actions/bundles/site-pages.mjs` of the template commit of the workflow. It needs Node.js 22.13 or later.
 - A site with its own Pages workflow uses the action `site-check` before the upload of the Pages artifact. The inputs have the same names, and `out` is the built site.
 - A site with its own Pages workflow uses the action `data-stamps` for the freshness gate. Its input `stamps` is the file of stamps in the built site.
+- The input `base` of the action `data-stamps` checks a change against its base. The action `pages-build` gives it as `data-stamps-base`. With `auto`, the base of a pull request is the first parent of the merge commit. On another branch, it is the merge base with the default branch. After a fault, the action builds the base in a second worktree. The fault fails the check only when the change causes it, so old data on the default branch does not fail each pull request.
+- With no `base`, and on the default branch, the gate checks all the rules. So the scheduled build of the default branch fails on old data. When the base does not build, the check of the change also has all the rules.
 - A scheduled build or a build after a release can build an older green commit. When that commit does not have the file of stamps yet, the gate warns and skips. When the build is of the commit of the workflow, a missing file fails the gate.
 - The workflow `site-audit.yml` of the template checks the live home of each public site each Monday. Start it by hand from the Actions tab.
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
@@ -1491,6 +1537,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
+- A header of the site that shows a link of the bar again also stops the deploy. Remove the links of the bar from the header of the site in the same change. Give each control of the header, for example a theme button, the attribute `data-site-bar-tool`. The bar then holds it.
 - `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content. The policy of a page with a CSP `meta` gets the hashes of the inline style and script. Thus a page needs no `'unsafe-inline'` for the cue or the site bar.
 - A code block with `data-overflow-ok` keeps no cue. `scroll-cue: false` stops the step.
 - `deploy: false` builds and uploads the artifact, with no deploy.
@@ -1613,6 +1660,7 @@ The file `.github/site.json` is the one home of the values of the site. The depl
 - Thus `reusable-pages-check.yml` gets only `contents: read`. On a public repository, each read of `site-pages` works with this token.
 - The rule `roadmap-parses` of `@mark1russell7/conventions` reads the file. It reports a bad file on the pull request, before the deploy reads it.
 - The rule `site-check-in-ci` of `@mark1russell7/conventions` holds this form. It needs the file and a job that checks the site, in the needs of "CI OK".
+- When `ci.yml` has a job `site` of its own, the check job gets the first free id of `site-check`, `site-check-2` and the next ones. The rule finds the check job by its workflow, not by its id.
 - The rule also finds a site input in the call of the deploy. It finds a deploy that a pull request starts, directly or through a call.
 - The preset `site` of `template-cli` writes `.github/site.json`, and the stamp writes the job `site` into `ci.yml`.
 

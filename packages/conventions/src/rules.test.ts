@@ -1601,6 +1601,13 @@ describe("site-check-in-ci", () => {
     expect(rule(test, "site-check-in-ci").status).toBe("skipped");
   });
 
+  it("finds the check job by its workflow, so a repository with a job site of its own uses the free id site-check", () => {
+    const own = ci.replace("  site:\n", "  site:\n    runs-on: ubuntu-latest\n  site-check:\n").replace("      - site\n", "      - site\n      - site-check\n");
+    expect(breaksOf({ ".github/site.json": site, ".github/workflows/pages.yml": deploy, ".github/workflows/ci.yml": own })).toEqual([]);
+    const fix = RULES.find((item) => item.id === "site-check-in-ci")?.fix;
+    expect(fix).toContain("the id is the first free one of `site-check`, `site-check-2`");
+  });
+
   it("breaks on the old form: site values in the call, a deploy on a pull request, and no check", () => {
     const old = `on: [push, pull_request]\njobs:\n  pages:\n    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@${SHA} # main\n    with:\n      build: pnpm build\n      out: dist\n      deploy: \${{ github.event_name != 'pull_request' }}\n`;
     expect(breaksOf({ ".github/workflows/pages.yml": old })).toEqual([

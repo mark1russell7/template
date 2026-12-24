@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -55,6 +55,24 @@ describe("the release check", () => {
   it("installs with the lockfile only, as the release build", () => {
     assert.match(build, /run: pnpm install --frozen-lockfile\n/u);
     assert.match(action, /run: pnpm install --frozen-lockfile\n/u);
+  });
+
+  it("copies each module that the scripts load, also through the imports of those modules", () => {
+    const copy = runBlock(action, "    - name: Copy the release scripts\n");
+    const folders = [...copy.matchAll(/cp -R "\$TEMPLATE\/([^"]+)"/gu)].map((match) => match[1] ?? "");
+    const loaded = new Set<string>();
+    const queue = ["scripts/release/check-plan.ts", "scripts/release/pack.ts", "scripts/release/tags.ts"];
+    for (let path = queue.pop(); path !== undefined; path = queue.pop()) {
+      if (loaded.has(path)) continue;
+      loaded.add(path);
+      const file = path;
+      assert.ok(folders.some((folder) => file.startsWith(`${folder}/`)), `A script loads ${file}, and the step does not copy it.`);
+      for (const match of read(file).matchAll(/^\s*(?:import|export)\s(?!type\s)[^;]*?\sfrom\s*"(\.{1,2}\/[^"]+)"/gmu)) {
+        queue.push(posix.join(posix.dirname(file), match[1] ?? ""));
+      }
+    }
+    // The bundle files.mjs is two imports away from check-plan.ts: a list of only the first imports does not see it
+    assert.ok(loaded.has(".github/actions/changeset-check/files.mjs"), `The test follows the imports of check-plan.ts: ${[...loaded].join(", ")}`);
   });
 
   it("starts pack.ts and tags.ts of the release, with the pending packages of the plan only", () => {

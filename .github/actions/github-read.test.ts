@@ -117,7 +117,7 @@ describe("the function github_read", () => {
     const actions = readdirSync(here).map((name) => `.github/actions/${name}/action.yml`);
     const workflows = readdirSync(join(root, ".github/workflows")).map((name) => `.github/workflows/${name}`);
     const files = [...actions, ...workflows].filter((file) => existsSync(join(root, file)) && read(file).includes("github_read"));
-    assert.deepEqual(files, [...["build-ref", "changes", "gate-summary", "green-main", "release-check"].map((name) => `.github/actions/${name}/action.yml`), ".github/workflows/reusable-ci.yml"]);
+    assert.deepEqual(files, [...["build-ref", "changes", "gate-summary", "green-main", "nightly-tick", "release-check"].map((name) => `.github/actions/${name}/action.yml`), ".github/workflows/reusable-ci.yml"]);
     const text = functionOf(read(".github/actions/changes/action.yml"));
     for (const file of files) assert.equal(functionOf(read(file)), text, file);
   });
@@ -304,6 +304,42 @@ describe("gate-summary with no gh", { skip }, () => {
     const unread = await start(step, { [checks]: { status: 401, body: { message: "Bad credentials" } } }, env);
     assert.equal(unread.status, 1, unread.log);
     assert.match(unread.log, /HTTP 401: Bad credentials/u);
+  });
+});
+
+describe("nightly-tick with no gh", { skip }, () => {
+  const step = skip === false ? runBlock(read(".github/actions/nightly-tick/action.yml"), "    - id: tick\n") : "";
+  const env = { GITHUB_ACTION_PATH: join(here, "nightly-tick"), GITHUB_WORKFLOW_REF: `${REPO}/.github/workflows/night.yml@refs/heads/main`, GITHUB_RUN_ID: "9", EVENT: "schedule", AFTER: "00:00", JOB: "night" };
+  const day = (shift: number): string => new Date(Date.now() + shift * 86_400_000).toISOString().slice(0, 10);
+  const jobs = "/actions/runs/7/jobs?per_page=100";
+  /** The answers of a day with the run 7, whose job "night" has the conclusion. A test at midnight UTC reads the next day. */
+  const answersOf = (conclusion: string | undefined): Record<string, Answer> => ({
+    ...Object.fromEntries([0, 1].map((shift) => [
+      `/repos/${REPO}/actions/workflows/night.yml/runs?event=schedule&created=%3E%3D${day(shift)}T00%3A00%3A00Z&per_page=100`,
+      { body: { workflow_runs: [{ id: 9, created_at: `${day(shift)}T00:00:00Z` }, { id: 7, created_at: `${day(shift)}T00:00:00Z` }] } },
+    ])),
+    ...(conclusion === undefined ? {} : {
+      [`/repos/${REPO}${jobs}`]: { body: { jobs: [{ name: "tick", status: "completed", conclusion: "success" }] }, next: `/repos/${REPO}${jobs}&page=2` },
+      [`/repos/${REPO}${jobs}&page=2`]: { body: { jobs: [{ name: "night", status: "completed", conclusion }] } },
+    }),
+  });
+
+  it("starts the night run when a run of the day skipped the job, and not again when a run ran it", async () => {
+    for (const [conclusion, due] of [["skipped", "true"], ["success", "false"], ["failure", "false"]] as const) {
+      const out = await start(step, answersOf(conclusion), env);
+      assert.equal(out.status, 0, out.log);
+      assert.equal(out.output, `due=${due}\n`, conclusion);
+      assert.equal(out.urls.length, 3, "The step does not read the jobs of its own run");
+    }
+  });
+
+  it("fails for a failed read of the runs or of the jobs, so the next tick reads again", async () => {
+    for (const [given, message] of [[{}, "schedule runs of night\\.yml"], [answersOf(undefined), "jobs of the run 7"]] as const) {
+      const out = await start(step, given, env);
+      assert.equal(out.status, 1, out.log);
+      assert.equal(out.output, "");
+      assert.match(out.log, new RegExp(`::error title=nightly-tick::The read of the ${message} failed`, "u"));
+    }
   });
 });
 

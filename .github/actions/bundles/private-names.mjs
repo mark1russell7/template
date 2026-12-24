@@ -1,6 +1,6 @@
 // The bundle of src/private-names-main.ts of @mark1russell7/conventions. Do not edit: pnpm build:actions writes it.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { delimiter, extname, join, posix, resolve, win32 } from "node:path";
+import { delimiter, dirname, extname, join, posix, resolve, win32 } from "node:path";
 import { spawnSync } from "node:child_process";
 
 /**
@@ -28,6 +28,20 @@ function isInside(folder, path, platform = HOST) {
 	const rules = rulesOf(platform);
 	const rel = rules.relative(withoutLongPrefix(folder, platform), withoutLongPrefix(path, platform));
 	return rel === "" || !rules.isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${rules.sep}`);
+}
+/**
+* This function gives the path of the nearest file or folder that has the name `name`. The search
+* starts in `from` and goes up to the root. The result is `null` when no folder has the name.
+*/
+function findUp(name, from) {
+	let folder = resolve(from);
+	for (;;) {
+		const candidate = join(folder, name);
+		if (existsSync(candidate)) return candidate;
+		const parent = dirname(folder);
+		if (parent === folder) return null;
+		folder = parent;
+	}
 }
 
 /** The characters of a regular expression that a glob character escapes. */
@@ -215,8 +229,47 @@ const cleanPath = (path) => path.replace(/^\.\//, "");
 function matchesAny(path, globs) {
 	return globs.some((glob) => globToRegExp(cleanPath(glob)).test(path));
 }
-/** This function starts git in `root` with `args`, and gives its output, or undefined when git fails. */
+/**
+* This function tells if git can find a repository from `root`. A repository is a `.git` folder or file in `root` or in
+* a parent folder, or the variable `GIT_DIR`.
+*/
+function inRepository(root, env = process.env) {
+	return (env["GIT_DIR"] ?? "") !== "" || findUp(".git", root) !== null;
+}
+/**
+* The git commands that work with no repository. For example, `git config --get` reads the global configuration, and the
+* pre-push check reads the path of the private name list that way.
+*/
+const NO_REPOSITORY_COMMANDS = /* @__PURE__ */ new Set([
+	"config",
+	"version",
+	"help",
+	"init",
+	"clone",
+	"ls-remote",
+	"var",
+	"hash-object"
+]);
+/**
+* This function tells if the git arguments `args` need a repository. The command is the first argument that is not an
+* option, and not the value of `-c`. With `-C`, git finds the repository from another folder, so the function gives false.
+*/
+function needsRepository(args) {
+	for (let index = 0; index < args.length; index++) {
+		const arg = args[index] ?? "";
+		if (arg === "-C") return false;
+		if (arg === "-c") index++;
+		else if (!arg.startsWith("-")) return !NO_REPOSITORY_COMMANDS.has(arg);
+	}
+	return false;
+}
+/**
+* This function starts git in `root` with `args`, and gives its output, or undefined when git fails. For a command that
+* needs a repository, in a folder with no repository, it starts no process and gives undefined. Git fails there.
+* Each process start costs time, and on Windows also kernel memory.
+*/
 function runGit(root, args) {
+	if (needsRepository(args) && !inRepository(root)) return void 0;
 	const result = spawnSync("git", [...args], {
 		cwd: root,
 		encoding: "utf8",
@@ -1664,12 +1717,28 @@ function parsePrePushArgs(args) {
 	};
 }
 /**
+* The options of each git start of the check. With them, a git configuration starts no command: no hook, no external diff
+* and no file system monitor. A textconv driver has its own name, so each diff command also gives `--no-textconv`.
+*/
+const SAFE_GIT_OPTIONS = [
+	"-c",
+	"core.hooksPath=/dev/null",
+	"-c",
+	"diff.external=",
+	"-c",
+	"core.fsmonitor=false"
+];
+/** This function gives the git function of the check in `root`: `runGit` with the safe options before the arguments. */
+function checkGit(root) {
+	return (args) => runGit(root, [...SAFE_GIT_OPTIONS, ...args]);
+}
+/**
 * This function starts the command `pre-push` in the root of the git working tree of `io.cwd`. The bin and the bundle
 * `private-names.mjs` of the shared actions use it. Only the git hook reads `io.stdin`. The bin also gives `proseStep`,
-* the STE step of `prePush`.
+* the STE step of `prePush`. Each git start uses `checkGit`.
 */
 function runPrePushArgs(args, io, proseStep) {
-	const top = runGit(io.cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? "";
+	const top = checkGit(io.cwd)(["rev-parse", "--show-toplevel"])?.trim() ?? "";
 	const root = top === "" ? io.cwd : top;
 	const { remote, url, base, head, tree } = args;
 	return prePush({
@@ -1681,7 +1750,7 @@ function runPrePushArgs(args, io, proseStep) {
 		input: base === void 0 && tree === void 0 ? io.stdin ?? "" : "",
 		env: io.env,
 		root,
-		git: (gitArgs) => runGit(root, gitArgs),
+		git: checkGit(root),
 		...proseStep === void 0 ? {} : { proseStep }
 	}, io);
 }

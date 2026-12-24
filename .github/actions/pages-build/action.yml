@@ -14,6 +14,11 @@ inputs:
   artifact-prefix:
     description: A prefix of the names of the artifacts github-pages and site-check.
     default: ""
+  data-stamps-base:
+    description: >-
+      The input base of the action data-stamps. Empty (the default) checks all the rules of the data stamps with no
+      base, as a deploy does. "auto" checks a pull request against its base, so it fails only on a fault that it causes.
+    default: ""
 runs:
   using: composite
   steps:
@@ -72,6 +77,13 @@ runs:
       uses: ./.shared-actions/.github/actions/data-stamps
       with:
         stamps: ${{ fromJSON(inputs.config)['data-stamps'] }}
+        base: ${{ inputs.data-stamps-base }}
+        # The base installs and builds as the steps above do for the change. The install has the time limit of each try
+        # of the action pnpm-install. data-stamps starts this text, so its folder is the path of the action.
+        build: |
+          ARGS="--frozen-lockfile --prefer-offline" MINUTES=3 ATTEMPTS=3 node "$GITHUB_ACTION_PATH/../pnpm-install/install.ts"
+          ${{ fromJSON(inputs.config).build }}
+        token: ${{ fromJSON(inputs.config)['github-token'] && github.token || '' }}
     # The Releases page and the Status page (releases/, status/ and their data/*.json)
     - if: fromJSON(inputs.config)['site-pages']
       uses: ./.shared-actions/.github/actions/site-pages
