@@ -661,7 +661,7 @@ export const ALL_NAME_LISTS_VERSION = "0.47.2";
  * The first version of the package that reads the field `terms` of a private name list. An older version refuses a list
  * with that field, so it stops each push. The hook starts a local conventions only from this version.
  */
-export const PRIVATE_TERMS_VERSION = "0.74.2";
+export const PRIVATE_TERMS_VERSION = "0.74.3";
 
 /** This function gives the version of this package, from its package.json, or PRIVATE_TERMS_VERSION when it cannot read it. */
 function ownVersion(): string {
@@ -688,7 +688,7 @@ const AT_LEAST =
  *
  * Git keeps one hooks folder for all worktrees of a repository, but each worktree has its own node_modules. A worktree
  * of an older branch can have an old conventions. Before 0.37.1, it has no pre-push command. Before 0.47.2, it reads
- * only one private name list. Before 0.74.2, it refuses a list with terms, and it does not examine the author of a
+ * only one private name list. Before 0.74.3, it refuses a list with terms, and it does not examine the author of a
  * commit. Then the hook starts the version that wrote it, with pnpm dlx. The hook stays
  * closed: when no conventions can start, the push stops.
  */

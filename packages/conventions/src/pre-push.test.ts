@@ -1001,7 +1001,7 @@ describe("conventions hook install", () => {
 
     it("has the floor of the first version that reads a list with terms, and that version also reads all lists", () => {
       expect(ALL_NAME_LISTS_VERSION).toBe("0.47.2");
-      expect(PRIVATE_TERMS_VERSION).toBe("0.74.2");
+      expect(PRIVATE_TERMS_VERSION).toBe("0.74.3");
       expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${PRIVATE_TERMS_VERSION} 2>/dev/null`);
     });
 
