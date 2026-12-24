@@ -2217,6 +2217,7 @@ describe("main-runs-finish", () => {
 
   // Before 2026-12-24 the rule wrote the group of the commit into each push workflow, so a batch of five merges started
   // five full runs on main. The form warns until its day, because each repository has it.
+  // Two repositories had one group for push and release (shared.yml) before this rule read it. That form warns until the same day.
   it("refuses one group for each commit in a push workflow from its day, and the fix gives the runs of push one group", () => {
     const root = fixture({
       "package.json": { name: "one", conventions: { rules: { [ID_RUNS]: { eachCommit: ["bench.yml"], reason: "The bench writes one measurement for each commit." } } } },
@@ -2225,6 +2226,7 @@ describe("main-runs-finish", () => {
       ".github/workflows/number.yml": flow(["on: [push, pull_request]"], PR, "${{ github.head_ref || github.run_id }}"),
       ".github/workflows/plain.yml": flow(["on: [push, pull_request]"], PR, "${{ github.ref }}"),
       ".github/workflows/bisect.yml": flow(["on: push"], "false", "${{ github.sha }}"),
+      ".github/workflows/shared.yml": flow(["on: [push, pull_request, workflow_call]"], PR, PUSH_GROUP),
       ".github/workflows/time-gate.yml": flow(["on: workflow_call"], PR, OWN),
       ".github/workflows/release.yml": flow(["on: [push, pull_request]"], PR, OWN),
       ".github/workflows/bench.yml": flow(["on: [push, pull_request]"], PR, OWN),
@@ -2233,15 +2235,15 @@ describe("main-runs-finish", () => {
     });
     stageAll(root);
     const checked = (today: string) => runChecks({ root, only: [ID_RUNS], today }).rules[0];
-    expect(checked("2027-01-20")).toMatchObject({ status: "warn", note: expect.stringContaining("A break of a push workflow with one group for each commit is a warning until 2027-01-21.") });
+    expect(checked("2027-01-20")).toMatchObject({ status: "warn", note: expect.stringContaining("A break of a push workflow with one group for each commit is a warning until 2027-01-21. A break of a push workflow with one group for two releases is a warning until 2027-01-21.") });
     const failed = checked("2027-01-21");
     expect(failed?.status).toBe("break");
     const breaks = failed?.breaks ?? [];
-    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3"]);
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3", ".github/workflows/shared.yml:3"]);
     expect(breaks[1]?.message).toContain("ci.yml gives each commit of main its own concurrency group. Each merge of a batch starts a full run");
     // The fix knows only its own old form. A person changes the other form
     const fixed = runFix({ root, only: [ID_RUNS] });
-    expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml"]);
+    expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml", ".github/workflows/shared.yml"]);
     expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
     expect(readFileSync(join(root, ".github/workflows/callable.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
     expect(fixed.result.rules[0]?.breaks.map((item) => item.file)).toEqual([".github/workflows/number.yml"]);

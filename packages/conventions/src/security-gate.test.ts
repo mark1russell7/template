@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
+import { OWN_GROUP, PUSH_GROUP } from "./rules/main-runs-finish.ts";
 import { scheduleMinute } from "./rules/runner-budget.ts";
 import { SECURITY_FILE, isSecurityGate, securityGate, securityWorkflow } from "./rules/security-gate.ts";
 import { SECURITY_SCAN_COMMIT } from "./rules/security-one-job.ts";
@@ -46,7 +47,9 @@ function check(root: string, env: Readonly<Record<string, string>> = PUBLIC): Ru
 describe("the rule security-gate", () => {
   it("writes the file of the template, as the stamp writes it: the action pinned, the minute of the template", () => {
     const template = readFileSync(new URL("../../../.github/workflows/security.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const stamped = template.replace("      - uses: ./.github/actions/security-scan\n", `      - uses: mark1russell7/template/.github/actions/security-scan@${COMMIT} # main\n`);
+    // Only a person can push a workflow file of the template (notes/one-run-for-merges). Until the patch is on main, the group
+    // of the file is the old one, and the rule main-runs-finish finds it. Each other line must be equal.
+    const stamped = template.replace(OWN_GROUP, () => PUSH_GROUP).replace("      - uses: ./.github/actions/security-scan\n", `      - uses: mark1russell7/template/.github/actions/security-scan@${COMMIT} # main\n`);
     expect(stamped).not.toBe(template);
     expect(securityWorkflow("mark1russell7/template", COMMIT)).toBe(stamped);
   });

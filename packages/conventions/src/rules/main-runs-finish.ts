@@ -141,10 +141,17 @@ export const EACH_COMMIT_FAILS_FROM = "2027-01-21";
 /** The start of the message of a break in a push workflow with one group for each commit. The function `decide` knows the break by it. */
 const eachCommitMessage = (file: string): string => `${file} gives each commit of main its own concurrency group.`;
 
+/**
+ * The start of the message of a break in a push workflow whose group a release shares. The function `decide` knows the break
+ * by it. Before `EACH_COMMIT_FAILS_FROM` this rule did not read such a group.
+ */
+const releaseMessage = (file: string): string => `${file} starts on push and workflow_call, and a release that calls it shares its concurrency group with the next release.`;
+
 /** The kinds of breaks that warn until a day: the text of the note, the day and the start of the message. */
 const LATER = [
   { what: "a workflow that starts only on schedule", day: SCHEDULE_FAILS_FROM, start: scheduleMessage },
   { what: "a push workflow with one group for each commit", day: EACH_COMMIT_FAILS_FROM, start: eachCommitMessage },
+  { what: "a push workflow with one group for two releases", day: EACH_COMMIT_FAILS_FROM, start: releaseMessage },
 ] as const;
 
 export const mainRunsFinish: Rule = {
@@ -216,7 +223,7 @@ export const mainRunsFinish: Rule = {
             message:
               fault === "each-commit"
                 ? `${eachCommitMessage(file)} Each merge of a batch starts a full run, and only the run of the last merge is of use.`
-                : `${file} starts on push and workflow_call, and a release that calls it shares its concurrency group with the next release. GitHub cancels the older release that waits, and its version can stay unpublished.`,
+                : `${releaseMessage(file)} GitHub cancels the older release that waits, and its version can stay unpublished.`,
             edits: rewrite(fault === "each-commit" ? OWN_GROUP : PUSH_GROUP),
           });
           return;
