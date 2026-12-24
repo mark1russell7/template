@@ -107,7 +107,7 @@ export function workTreeReader(root: string): TreeReader {
 
 /** This function gives the path that a module name of the file `from` names. It gives null for a module outside the repository and for a folder. */
 function pathOf(from: string, specifier: string, { routes = [], packages = {} }: ClosureOptions): string | null {
-  const name = specifier.replace(/[?#].*$/, "");
+  const name = specifier.split(/[?#]/u, 1)[0] ?? "";
   if (name.startsWith("./") || name.startsWith("../")) return posix.join(posix.dirname(from), name);
   if (name.startsWith("/")) {
     const route = routes.find(({ prefix }) => name.startsWith(prefix));
