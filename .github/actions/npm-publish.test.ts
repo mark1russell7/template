@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { runBlock } from "../../scripts/workflows/run-block.ts";
-import { compareVersions, distTag, latestOf, parseVersion, type Version } from "./npm-publish/dist-tag.ts";
+import { compareVersions, parseVersion, type Version } from "./changeset-check/versions.ts";
+import { distTag, latestOf } from "./npm-publish/dist-tag.ts";
 
 const script = join(import.meta.dirname, "npm-publish", "dist-tag.ts");
 const action = readFileSync(join(import.meta.dirname, "npm-publish", "action.yml"), "utf8");

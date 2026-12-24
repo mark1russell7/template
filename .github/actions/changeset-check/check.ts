@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareVersions, parseVersion } from "../npm-publish/dist-tag.ts";
 import { globToRegExp as homeGlob } from "./files.mjs";
+import { compareVersions, parseVersion } from "./versions.ts";
 
 /** A version bump of a changeset. */
 export type Bump = "patch" | "minor" | "major";

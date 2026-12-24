@@ -11,7 +11,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { type Bump, parseChangeset } from "../../.github/actions/changeset-check/check.ts";
-import { compareVersions, parseVersion } from "../../.github/actions/npm-publish/dist-tag.ts";
+import { compareVersions, parseVersion } from "../../.github/actions/changeset-check/versions.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const NAME = "@mark1russell7/conventions";
