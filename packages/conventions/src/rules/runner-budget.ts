@@ -8,7 +8,8 @@ import { cronLines } from "@mark1russell7/site-pages";
 import { ownerOf } from "../owners.ts";
 import { byCode } from "../workspace.ts";
 import { repositoryOfRemote, replaceLine, type Break, type Edit, type Rule } from "../rule.ts";
-import { WORKFLOW, indentOf, parseWorkflow, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
+import { WORKFLOW, indentOf, parseWorkflow, workflowLines, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
+import { PULL_REQUEST_ONLY, groupOf } from "./main-runs-finish.ts";
 
 /**
  * This function gives the minute (1 to 59) of the schedules of a workflow: the FNV-1a hash of the repository and the
@@ -50,7 +51,8 @@ function callOf(job: ParsedJob): string | undefined {
 
 /**
  * This function gives the edit that adds a concurrency group at the top of a workflow, before `jobs:`. A new run of a pull
- * request stops the old run. A run of another event has the group of its commit, so that no release or scheduled run stops.
+ * request stops the old run. The runs of push on main share one group, so a row of merges starts at most two runs. A run of
+ * another event has the group of its commit, so that no release or scheduled run stops.
  */
 function groupEdits(file: string, text: string, workflow: ParsedWorkflow): Edit[] {
   const jobs = workflow.lines["jobs"];
@@ -59,7 +61,7 @@ function groupEdits(file: string, text: string, workflow: ParsedWorkflow): Edit[
   const first = workflow.jobs[0];
   const pad = " ".repeat(first === undefined ? 2 : indentOf(originals[first.line - 1] ?? "  ") || 2);
   const original = originals[jobs - 1] ?? "jobs:";
-  const group = ["concurrency:", pad + "group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}", pad + "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "", original];
+  const group = ["concurrency:", `${pad}group: \${{ github.workflow }}-${groupOf(file, workflowLines(text))}`, `${pad}cancel-in-progress: ${PULL_REQUEST_ONLY}`, "", original];
   return [{ file, before: text, after: replaceLine(text, jobs, group) }];
 }
 
@@ -150,7 +152,7 @@ export const runnerBudget: Rule = {
   title: "Each matrix has a max-parallel of at most its share of the runners, each workflow has a concurrency group, and each schedule starts at the minute that the repository and the file give.",
   reason:
     "All repositories of an owner share the runners of its plan. A matrix gets a share of them, so that one run does not hold the runners of all other repositories. On 2026-10-30, a matrix with no max-parallel and the sync pull requests of about 20 repositories filled 39 of the 40 runners, with 88 jobs in the queue. Each repository copied the weekly scan at `23 5 * * 1`, so all scans started at the same minute. A workflow with no concurrency group starts a new run on each push, and the old runs keep their runners.",
-  fix: "Add a `max-parallel` under `strategy`, with the number of the message or less (3 is always allowed). Add a concurrency group at the top of the workflow (`concurrency: { group: <name>-${{ github.event_name == 'pull_request' && github.ref || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }} }`), or in each job. Change the minute of each `cron` to the minute that the message gives; the hour and the days stay.",
+  fix: "Add a `max-parallel` under `strategy`, with the number of the message or less (3 is always allowed). Add a concurrency group at the top of the workflow (`conventions fix` writes the form of the rule main-runs-finish), or in each job. Change the minute of each `cron` to the minute that the message gives; the hour and the days stay.",
   sources: [{ repo: "private", rule: "runner-slots", doc: "a decision of 2026-10-30: the runner slots: a cap of 40, heavy work at most 28" }],
   options: {
     maxParallel: { type: "number", default: 0, description: "A fixed largest max-parallel of a matrix. 0 takes it from matrixShare." },

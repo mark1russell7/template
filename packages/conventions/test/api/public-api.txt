@@ -1782,7 +1782,7 @@ export declare function giveWaySlots(job: ParsedJob, event: string, repository?:
 declare function globFolders(root: string, glob: string): string[];
 
 ### .#groupParts
-export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
+export declare function groupParts(group: string, event: string, repository?: string, known?: KnownContext): ReadonlySet<RunPart>;
 
 ### .#hasFile
 export declare const hasFile: (dir: string, file: string) => boolean;
@@ -2273,7 +2273,7 @@ export declare const runnerBudget: Rule;
 export declare const runnerPeak: Rule;
 
 ### .#runsAtOnce
-export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string): number;
+export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string, workflowName?: string): number;
 
 ### .#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;

@@ -11,7 +11,8 @@ import type { RegistryLookup } from "./rules/unreleased-change.ts";
 import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
 import { matrixLimit, minuteField } from "./rules/runner-budget.ts";
-import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
+import { CALLED_PUSH_GROUP, needsEachCommit, PUSH_GROUP, runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
+import { groupParts } from "./workflow-expression.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
 
@@ -2113,9 +2114,10 @@ describe("release-break-mark", () => {
 });
 
 describe("main-runs-finish", () => {
+  const ID_RUNS = "main-runs-finish";
   const PR = "${{ github.event_name == 'pull_request' }}";
   const OWN = "${{ github.event_name == 'pull_request' && github.ref || github.sha }}";
-  const flow = (on: string[], cancel: string, group: string = OWN): string => [...on, "concurrency:", `  group: ci-${group}`, `  cancel-in-progress: ${cancel}`, "jobs:", "  a:", "    runs-on: ubuntu-latest", ""].join("\n");
+  const flow = (on: string[], cancel: string, group: string = on.some((line) => line.includes("push")) ? PUSH_GROUP : OWN): string => [...on, "concurrency:", `  group: ci-${group}`, `  cancel-in-progress: ${cancel}`, "jobs:", "  a:", "    runs-on: ubuntu-latest", ""].join("\n");
 
   it("knows the forms of a push trigger", () => {
     expect(startsOnPush(["on: push"])).toBe(true);
@@ -2163,7 +2165,7 @@ describe("main-runs-finish", () => {
     ]);
     runFix({ root, only: ["main-runs-finish"] });
     expect(readFileSync(join(root, ".github/workflows/pages.yml"), "utf8")).toContain(`  cancel-in-progress: ${PR}\n`);
-    expect(readFileSync(join(root, ".github/workflows/mixed.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
+    expect(readFileSync(join(root, ".github/workflows/mixed.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
     expect(readFileSync(join(root, ".github/workflows/probe.yml"), "utf8")).toContain("  group: ci-${{ github.event_name }}-${{ github.ref }}\n");
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
   });
@@ -2187,23 +2189,102 @@ describe("main-runs-finish", () => {
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
   });
 
-  it("reports a group that runs of main share, and the fix gives each commit its own group", () => {
+  it("reports a group that a run of push shares with a run by hand, a call or the next release, and the fix keeps them apart", () => {
     const shared = "${{ github.ref }}";
     const root = fixture({
       "package.json": { name: "one" },
-      ".github/workflows/ci.yml": flow(["on: [push, pull_request]"], PR, shared),
-      ".github/workflows/both.yml": flow(["on: push"], "true", shared),
+      ".github/workflows/ci.yml": flow(["on: [push, pull_request, workflow_dispatch]"], PR, shared),
+      ".github/workflows/both.yml": flow(["on: [push, workflow_call]"], "true", shared),
+      ".github/workflows/called.yml": flow(["on: workflow_call"], PR, shared),
+      ".github/workflows/gates.yml": flow(["on: [push, pull_request, workflow_call]"], PR, PUSH_GROUP),
+      ".github/workflows/good.yml": flow(["on: [push, pull_request, workflow_call]"], PR, CALLED_PUSH_GROUP),
       ".github/workflows/own.yml": flow(["on: [push, pull_request]"], PR),
       ".github/workflows/pr.yml": flow(["on: pull_request"], "true", shared),
       ".github/workflows/fixed-name.yml": flow(["on: push"], "false", "pages"),
     });
     stageAll(root);
-    expect(rule(root, "main-runs-finish").breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/both.yml:3", ".github/workflows/both.yml:4", ".github/workflows/ci.yml:3"]);
+    const breaks = rule(root, "main-runs-finish").breaks;
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/both.yml:3", ".github/workflows/both.yml:4", ".github/workflows/called.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/gates.yml:3"]);
+    expect(breaks[4]?.message).toContain("gates.yml starts on push and workflow_call, and a release that calls it shares its concurrency group with the next release.");
     const fixed = runFix({ root, only: ["main-runs-finish"] });
-    expect(fixed.changed).toEqual([".github/workflows/both.yml", ".github/workflows/ci.yml"]);
-    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
-    expect(readFileSync(join(root, ".github/workflows/both.yml"), "utf8")).toContain(`  group: ci-${OWN}\n  cancel-in-progress: ${PR}\n`);
+    expect(fixed.changed).toEqual([".github/workflows/both.yml", ".github/workflows/called.yml", ".github/workflows/ci.yml", ".github/workflows/gates.yml"]);
+    expect(readFileSync(join(root, ".github/workflows/gates.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/both.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n  cancel-in-progress: ${PR}\n`);
+    expect(readFileSync(join(root, ".github/workflows/called.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
+  });
+
+  // Before 2026-12-24 the rule wrote the group of the commit into each push workflow, so a batch of five merges started
+  // five full runs on main. The form warns until its day, because each repository has it.
+  it("refuses one group for each commit in a push workflow from its day, and the fix gives the runs of push one group", () => {
+    const root = fixture({
+      "package.json": { name: "one", conventions: { rules: { [ID_RUNS]: { eachCommit: ["bench.yml"], reason: "The bench writes one measurement for each commit." } } } },
+      ".github/workflows/ci.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/callable.yml": flow(["on: [push, pull_request, workflow_call]"], PR, OWN),
+      ".github/workflows/number.yml": flow(["on: [push, pull_request]"], PR, "${{ github.head_ref || github.run_id }}"),
+      ".github/workflows/plain.yml": flow(["on: [push, pull_request]"], PR, "${{ github.ref }}"),
+      ".github/workflows/bisect.yml": flow(["on: push"], "false", "${{ github.sha }}"),
+      ".github/workflows/time-gate.yml": flow(["on: workflow_call"], PR, OWN),
+      ".github/workflows/release.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/bench.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/files.yml": `${flow(["on: [push, pull_request]"], PR, OWN)}    steps:\n      - uses: ./.github/actions/changes\n        with:\n          push-files: "true"\n`,
+      ".github/workflows/job.yml": ["on: [push, pull_request]", "jobs:", "  a:", "    concurrency:", `      group: a-${OWN}`, "    runs-on: ubuntu-latest", ""].join("\n"),
+    });
+    stageAll(root);
+    const checked = (today: string) => runChecks({ root, only: [ID_RUNS], today }).rules[0];
+    expect(checked("2027-01-20")).toMatchObject({ status: "warn", note: expect.stringContaining("A break of a push workflow with one group for each commit is a warning until 2027-01-21.") });
+    const failed = checked("2027-01-21");
+    expect(failed?.status).toBe("break");
+    const breaks = failed?.breaks ?? [];
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3"]);
+    expect(breaks[1]?.message).toContain("ci.yml gives each commit of main its own concurrency group. Each merge of a batch starts a full run");
+    // The fix knows only its own old form. A person changes the other form
+    const fixed = runFix({ root, only: [ID_RUNS] });
+    expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml"]);
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/callable.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
+    expect(fixed.result.rules[0]?.breaks.map((item) => item.file)).toEqual([".github/workflows/number.yml"]);
+  });
+
+  it("knows the workflows that need a run for each commit", () => {
+    expect(needsEachCommit(".github/workflows/release.yml", ["on: push"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/ci.yml", ["on: push"])).toBe(false);
+    expect(needsEachCommit(".github/workflows/bench.yml", ["on: push"], ["bench.yml"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/label.yml", ["on: [push, pull_request_target]"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/x.yml", ["on: push", "jobs:", "          push-files: true"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/x.yml", ["on: push", "jobs:", "          push-files: false"])).toBe(false);
+  });
+
+  /**
+   * This function starts the runs of a list of events in the order of GitHub: one run of a group is in progress, and only the
+   * newest run waits. It gives the runs that started, with the group from the reader of the expressions.
+   */
+  const started = (group: string, events: readonly { event: string; ref: string; sha: string; workflow: string }[]): string[] => {
+    const waiting = new Map<string, string>();
+    const running = new Set<string>();
+    const out: string[] = [];
+    for (const run of events) {
+      const parts = groupParts(group, run.event, undefined, (path) => (path === "github.workflow" ? run.workflow : undefined));
+      const key = [run.workflow, ...(parts.has("ref") ? [run.ref] : []), ...(parts.has("commit") ? [run.sha] : [])].join(" ");
+      if (running.has(key)) waiting.set(key, run.sha);
+      else {
+        running.add(key);
+        out.push(run.sha);
+      }
+    }
+    return [...out, ...waiting.values()];
+  };
+
+  it("starts at most two runs of push for five merges in a row, and it keeps each release, each run by hand and each pull request", () => {
+    const merges = (event: string, workflow = "CI") => ["a", "b", "c", "d", "e"].map((sha) => ({ event, ref: "refs/heads/main", sha, workflow }));
+    for (const group of [PUSH_GROUP, CALLED_PUSH_GROUP]) expect(started(group, merges("push"))).toEqual(["a", "e"]);
+    // The old form starts each of them
+    expect(started(OWN, merges("push"))).toEqual(["a", "b", "c", "d", "e"]);
+    expect(started(CALLED_PUSH_GROUP, merges("push", "Release"))).toHaveLength(5);
+    expect(started(PUSH_GROUP, merges("workflow_dispatch"))).toHaveLength(5);
+    const pulls = ["1", "2", "3"].map((sha) => ({ event: "pull_request", ref: `refs/pull/${sha}/merge`, sha, workflow: "CI" }));
+    expect(started(CALLED_PUSH_GROUP, pulls)).toHaveLength(3);
   });
 
   it("fails at once when a break of push stands next to a break of schedule", () => {

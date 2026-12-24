@@ -9,6 +9,7 @@ import { byCode } from "../workspace.ts";
 import { repositoryOfRemote, type Break, type Rule } from "../rule.ts";
 import { WORKFLOW, keyValue } from "../workflow.ts";
 import { repositoryIsPublic } from "./license-file.ts";
+import { PULL_REQUEST_ONLY, PUSH_GROUP } from "./main-runs-finish.ts";
 import { scheduleMinute } from "./runner-budget.ts";
 import { SECURITY_SCAN_COMMIT } from "./security-one-job.ts";
 import { startsOnPullRequest } from "./summary-job.ts";
@@ -60,8 +61,8 @@ const STANDARD: readonly string[] = [
   "permissions: {}",
   "",
   "concurrency:",
-  "  group: security-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
-  "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  `  group: security-${PUSH_GROUP}`,
+  `  cancel-in-progress: ${PULL_REQUEST_ONLY}`,
   "",
   "defaults:",
   "  run:",

@@ -77,14 +77,15 @@ export interface WorkflowPeak {
  * default branch) and a burst of pull requests. Each other event gives one run. The burst of `push` is `pushBurst`, and its default is `burst`.
  *
  * The measured runs replace the burst. On an other event, they hold when the group depends on the commit, the run, the
- * branch or an input. A group that all runs share gives one run. The reader of the group uses `repository` (`owner/name`).
+ * branch or an input. A group that all runs share gives one run. The reader of the group uses `repository` (`owner/name`)
+ * and `workflowName`, the value of `github.workflow` in a run of the workflow.
  */
-export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst, measured?: number, repository?: string): number {
+export function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst: number = burst, measured?: number, repository?: string, workflowName?: string): number {
   const kind = eventClass(event);
   if (kind === undefined || (kind === "other" && measured === undefined)) return 1;
   const many = measured ?? (kind === "push" ? pushBurst : burst);
   if (concurrency === null) return many;
-  const parts = groupParts(concurrency.group, event, repository);
+  const parts = groupParts(concurrency.group, event, repository, (path) => (path === "github.workflow" ? workflowName : undefined));
   if (parts.has("commit") || parts.has("run")) return many;
   if (kind === "other") return parts.has("ref") || parts.has("input") ? many : 1;
   return parts.has("ref") && kind === "pull" ? many : 1;
@@ -248,7 +249,7 @@ export function workflowPeaks(workflows: readonly ParsedWorkflow[], options: Pea
       const measured = options.runs?.[`${workflow.file}@${kind}`];
       const jobs = running.map((job): JobPeak => {
         const one = jobOfRun(job, event, local, options, new Set([workflow.file]));
-        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst, measured, options.repository);
+        const runs = runsAtOnce(workflow.concurrency ?? job.concurrency, event, options.burst, options.pushBurst, measured, options.repository, workflow.name);
         const cap = slots.get(job.id);
         const held = cap !== undefined && cap < runs;
         return { id: job.id, line: job.line, jobs: one.jobs, runs: held ? cap : runs, ...(held ? { slots: cap } : {}), known: one.known };
@@ -322,7 +323,7 @@ export const runnerPeak: Rule = {
   id: "runner-peak",
   title: "The workflows of a repository hold at most its share of the runners in a busy minute.",
   reason:
-    "The repositories of an account or an organization share its runners. The rule runner-budget caps each matrix and each workflow, but not the sum: a run of main has the group of its commit (the rule main-runs-finish), so a burst of merges starts a full run for each merge. On 2026-11-24, five push runs of one repository waited with 58 of the 60 jobs of its organization, and a bench of that repository waited 15.9 minutes for a runner.",
+    "The repositories of an account or an organization share its runners. The rule runner-budget caps each matrix and each workflow, but not the sum. When each run of main has the group of its commit, a burst of merges starts a full run for each merge (the rule main-runs-finish gives the runs of push one group). On 2026-11-24, five push runs of one repository waited with 58 of the 60 jobs of its organization, and a bench of that repository waited 15.9 minutes for a runner.",
   fix: "Lower the `max-parallel` of the largest matrices, run heavy jobs only on `workflow_dispatch` or a schedule, or give a job that a run of `push` does not need an `if` that is false on `push`. Else the organization gives the repository a larger share (the option share).",
   sources: [{ repo: "private", rule: "runner-slots", doc: "a decision of 2026-10-30: the runner slots: a cap of 40, heavy work at most 28" }],
   failsFrom: "2026-12-09",
