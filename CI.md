@@ -520,6 +520,7 @@ jobs:
 - The step of the mode `upload` needs `if: always()`. Without it, a gate that blocks keeps no record.
 - The artifact is `gate-run-<job>-<workflow file>-<matrix index>`. The input `name` gives the part after `gate-run-`.
 - A job with no record uploads nothing and gives a notice.
+- The conventions rule `gate-record` finds a gate program with a line and no record, and a job that runs the program with no such steps.
 - A reader takes only the artifacts of the default branch. Thus the gate also starts on a push to `main`, or on a schedule. A gate that starts only on pull requests gives no reading.
 
 ### A dispatched run of a gate
