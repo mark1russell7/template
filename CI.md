@@ -225,6 +225,7 @@ The ruleset names only the summary checks. Thus it does not change when a job is
 
 - Add each new job of the gate to `needs` of `ci-ok`.
 - The conventions rule `summary-job` finds a gate (`ci.yml`, `security.yml`) with no summary job, and its fix adds one.
+- The conventions rule `summary-fails-closed` finds a summary job that can pass with no pass of its jobs, in each workflow. Its fix writes the action `gate-summary` in place of the shell step.
 - The conventions rule `security-gate` finds a repository with the gate `ci.yml` and no security gate, and its fix writes `security.yml` as the stamp writes it. Then add `Security OK` to the ruleset.
 - `release.yml` uses `ci.yml` with `contents: read` only. A called job cannot get more permissions than its caller. Thus a gate job that needs more (the scans need `security-events: write`, a download of an artifact of another run needs `actions: read`) stays in its own workflow, with its own summary job.
 - A gate workflow must start on each pull request, with no `paths` filter. Otherwise its summary check does not start, and the ruleset blocks the pull request. To skip the work, use the action `changes` and an `if` on the other jobs ("A gate with paths").
