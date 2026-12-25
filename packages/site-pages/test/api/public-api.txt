@@ -643,6 +643,58 @@ servedSetLines: ./served-data#servedSetLines
 servedSetTelemetry: ./served-data#servedSetTelemetry
 throwingReader: ./served-data#throwingReader
 
+## ./page-probes (build/page-probes/index.d.ts): names
+
+AwaitedImport: ./page-probes#AwaitedImport
+BareErrorFind: ./page-probes#BareErrorFind
+GraphAnswer: ./page-probes#GraphAnswer
+GraphNode: ./page-probes#GraphNode
+GraphRead: ./page-probes#GraphRead
+ImportResolve: ./page-probes#ImportResolve
+MIN_BOX_TEXT: ./page-probes#MIN_BOX_TEXT
+NO_TEXT_TYPES: ./page-probes#NO_TEXT_TYPES
+NULL_WORD: ./page-probes#NULL_WORD
+PHONE_BOX_CSS: ./page-probes#PHONE_BOX_CSS
+PHONE_CSS: ./page-probes#PHONE_CSS
+PHONE_WIDTHS: ./page-probes#PHONE_WIDTHS
+PageModules: ./page-probes#PageModules
+PageScript: ./page-probes#PageScript
+PageTag: ./page-probes#PageTag
+PastElement: ./page-probes#PastElement
+SHARED_VIEW_CALLS: ./page-probes#SHARED_VIEW_CALLS
+ScriptElement: ./page-probes#ScriptElement
+StyleSheet: ./page-probes#StyleSheet
+TextBox: ./page-probes#TextBox
+WidthMeasure: ./page-probes#WidthMeasure
+WidthRules: ./page-probes#WidthRules
+argumentsAt: ./page-probes#argumentsAt
+attributesOf: ./page-probes#attributesOf
+awaitedImports: ./page-probes#awaitedImports
+bareErrorFinds: ./page-probes#bareErrorFinds
+canBeNull: ./page-probes#canBeNull
+importAddress: ./page-probes#importAddress
+isRedirect: ./page-probes#isRedirect
+measureWidth: ./page-probes#measureWidth
+moduleKeys: ./page-probes#moduleKeys
+modulePreloads: ./page-probes#modulePreloads
+nullInserts: ./page-probes#nullInserts
+nullReturners: ./page-probes#nullReturners
+nullTexts: ./page-probes#nullTexts
+pageImportMap: ./page-probes#pageImportMap
+pageModules: ./page-probes#pageModules
+pageScripts: ./page-probes#pageScripts
+pageTags: ./page-probes#pageTags
+readGraph: ./page-probes#readGraph
+showsBareError: ./page-probes#showsBareError
+staticImports: ./page-probes#staticImports
+styleImports: ./page-probes#styleImports
+styleSheets: ./page-probes#styleSheets
+takeStartHints: ./page-probes#takeStartHints
+topLevel: ./page-probes#topLevel
+visibleText: ./page-probes#visibleText
+widthProblems: ./page-probes#widthProblems
+widthRules: ./page-probes#widthRules
+
 ## ./scroll-cue.css: no declaration file for ./styles/scroll-cue.css
 
 file ./scroll-cue.css: styles/scroll-cue.css
@@ -3179,6 +3231,218 @@ export declare function siteOffline(options: SiteOfflineOptions): SiteOfflinePlu
 
 ### ./offline#webManifest
 export declare function webManifest(options: WebManifestOptions, base: string): WebManifest;
+
+### ./page-probes#AwaitedImport
+export interface AwaitedImport {
+  readonly address: string;
+  readonly step: number;
+}
+
+### ./page-probes#BareErrorFind
+export interface BareErrorFind {
+  readonly offset: number;
+  readonly handler: "catch" | ".catch";
+  readonly name: string;
+}
+
+### ./page-probes#GraphAnswer
+export interface GraphAnswer {
+  readonly status: number;
+  readonly location?: string | undefined;
+  readonly text: string;
+}
+
+### ./page-probes#GraphNode
+export interface GraphNode<A extends GraphAnswer> {
+  readonly answer: A;
+  readonly children: readonly string[];
+  readonly awaited: readonly AwaitedImport[];
+}
+
+### ./page-probes#GraphRead
+export interface GraphRead<A extends GraphAnswer> {
+  readonly origin: string;
+  readonly follow?: ((path: string) => boolean) | undefined;
+  readonly nodes?: Map<string, GraphNode<A>> | undefined;
+  readonly resolve?: ImportResolve | undefined;
+  readonly awaited?: boolean | undefined;
+}
+
+### ./page-probes#ImportResolve
+export type ImportResolve = (specifier: string, base: string) => string | null;
+
+### ./page-probes#MIN_BOX_TEXT
+export declare const MIN_BOX_TEXT: number;
+
+### ./page-probes#NO_TEXT_TYPES
+export declare const NO_TEXT_TYPES: readonly string[];
+
+### ./page-probes#NULL_WORD
+export declare const NULL_WORD: RegExp;
+
+### ./page-probes#PHONE_BOX_CSS
+export declare const PHONE_BOX_CSS: string;
+
+### ./page-probes#PHONE_CSS
+export declare const PHONE_CSS: string;
+
+### ./page-probes#PHONE_WIDTHS
+export declare const PHONE_WIDTHS: readonly number[];
+
+### ./page-probes#PageModules
+export interface PageModules {
+  readonly scripts: readonly string[];
+  readonly roots: readonly string[];
+  readonly resolve: ImportResolve;
+  readonly units: readonly PageScript[];
+}
+
+### ./page-probes#PageScript
+export interface PageScript {
+  readonly script: string;
+  readonly roots: readonly string[];
+  readonly awaited: readonly AwaitedImport[];
+}
+
+### ./page-probes#PageTag
+export interface PageTag {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+  readonly attributes: string;
+  readonly text: string;
+}
+
+### ./page-probes#PastElement
+export interface PastElement {
+  readonly element: string;
+  readonly right: number;
+}
+
+### ./page-probes#SHARED_VIEW_CALLS
+export declare const SHARED_VIEW_CALLS: readonly string[];
+
+### ./page-probes#ScriptElement
+export interface ScriptElement {
+  readonly start: number;
+  readonly end: number;
+  readonly type: string;
+  readonly module: boolean;
+  readonly async: boolean;
+  readonly src: string | undefined;
+  readonly code: string;
+}
+
+### ./page-probes#StyleSheet
+export interface StyleSheet {
+  readonly address: string;
+  readonly blocking: boolean;
+}
+
+### ./page-probes#TextBox
+export interface TextBox {
+  readonly element: string;
+  readonly size: number;
+}
+
+### ./page-probes#WidthMeasure
+export interface WidthMeasure {
+  readonly scrollWidth: number;
+  readonly clientWidth: number;
+  readonly past: readonly PastElement[];
+  readonly boxes: readonly TextBox[];
+}
+
+### ./page-probes#WidthRules
+export interface WidthRules {
+  readonly width: number;
+  readonly minText: number;
+  readonly noText: readonly string[];
+}
+
+### ./page-probes#argumentsAt
+export declare function argumentsAt(text: string, open: number): string;
+
+### ./page-probes#attributesOf
+export declare function attributesOf(attributes: string): ReadonlyMap<string, string>;
+
+### ./page-probes#awaitedImports
+export declare function awaitedImports(code: string, base: string, resolve?: ImportResolve): AwaitedImport[];
+
+### ./page-probes#bareErrorFinds
+export declare function bareErrorFinds(skeleton: string, views?: readonly string[]): BareErrorFind[];
+
+### ./page-probes#canBeNull
+export declare function canBeNull(arg: string, returners?: ReadonlySet<string>): boolean;
+
+### ./page-probes#importAddress
+export declare function importAddress(specifier: string, base: string): string | null;
+
+### ./page-probes#isRedirect
+export declare function isRedirect(answer: GraphAnswer): boolean;
+
+### ./page-probes#measureWidth
+export declare function measureWidth({ width, minText, noText }: WidthRules): WidthMeasure;
+
+### ./page-probes#moduleKeys
+export declare function moduleKeys<A extends GraphAnswer>(roots: readonly string[], nodes: ReadonlyMap<string, GraphNode<A>>): string[];
+
+### ./page-probes#modulePreloads
+export declare function modulePreloads(html: string, page: string): string[];
+
+### ./page-probes#nullInserts
+export declare function nullInserts(text: string): string[];
+
+### ./page-probes#nullReturners
+export declare function nullReturners(text: string): Set<string>;
+
+### ./page-probes#nullTexts
+export declare function nullTexts(text: string, allow?: readonly string[]): string[];
+
+### ./page-probes#pageImportMap
+export declare function pageImportMap(html: string, page: string): ImportResolve;
+
+### ./page-probes#pageModules
+export declare function pageModules(html: string, page: string): PageModules;
+
+### ./page-probes#pageScripts
+export declare function pageScripts(html: string): readonly ScriptElement[];
+
+### ./page-probes#pageTags
+export declare function pageTags(html: string, names: readonly string[]): PageTag[];
+
+### ./page-probes#readGraph
+export declare function readGraph<A extends GraphAnswer>(roots: readonly string[], fetch: (path: string) => Promise<A>, options: GraphRead<A>): Promise<Map<string, GraphNode<A>>>;
+
+### ./page-probes#showsBareError
+export declare function showsBareError(body: string, name: string, views?: readonly string[]): boolean;
+
+### ./page-probes#staticImports
+export declare function staticImports(code: string): string[];
+
+### ./page-probes#styleImports
+export declare function styleImports(css: string, base: string): string[];
+
+### ./page-probes#styleSheets
+export declare function styleSheets(html: string, page: string): StyleSheet[];
+
+### ./page-probes#takeStartHints
+export declare function takeStartHints(html: string): {
+  readonly html: string;
+  readonly tags: string;
+};
+
+### ./page-probes#topLevel
+export declare function topLevel(args: string): string[];
+
+### ./page-probes#visibleText
+export declare function visibleText(): string;
+
+### ./page-probes#widthProblems
+export declare function widthProblems(measure: WidthMeasure, width: number): string[];
+
+### ./page-probes#widthRules
+export declare function widthRules(width: number): WidthRules;
 
 ### ./probe#PointerTarget
 export type PointerTarget = string | Element | {
