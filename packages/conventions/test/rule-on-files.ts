@@ -19,10 +19,10 @@ export function repositoryOf(repos: GitFixtures, manifest: Readonly<Record<strin
   });
 }
 
-/** This function gives the breaks of a rule. The files of the test are the files that git tracks, so the check starts no git. */
-export function breaksOnFiles(repos: GitFixtures, rule: Rule, manifest: Readonly<Record<string, unknown>>, files: Files, options: Options = {}): readonly Break[] {
+/** This function gives the breaks of a rule, also as the check of the GitHub repository `repository`. The files of the test are the files that git tracks, so the check starts no git. */
+export function breaksOnFiles(repos: GitFixtures, rule: Rule, manifest: Readonly<Record<string, unknown>>, files: Files, options: Options = {}, repository?: string): readonly Break[] {
   const root = repositoryOf(repos, manifest, files);
-  const context = { ...createContext(root, parseConfig(undefined, []), { env: {} }), gitFiles: () => Object.keys(files) };
+  const context = { ...createContext(root, parseConfig(undefined, []), { env: repository === undefined ? {} : { GITHUB_REPOSITORY: repository } }), gitFiles: () => Object.keys(files), git: () => undefined };
   const outcome = rule.check(context, { ...defaultOptions(rule), ...options });
   if ("skipped" in outcome) throw new Error(outcome.skipped);
   return outcome;

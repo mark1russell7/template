@@ -98,6 +98,7 @@ export {
   templateCurrent,
   contextGated,
   errorKinds,
+  ladderFile,
   metricPlan,
   contextRange,
   summaryJobRule,
@@ -225,6 +226,7 @@ export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-o
 export { maskText, rawLoopBreaks, rawLoops, type RawLoop, type RawLoopKind } from "./rules/no-raw-loop.ts";
 export { replaceCalls, type ReplaceCall } from "./rules/replace-function.ts";
 export { COMMON_ERROR_KINDS, ERROR_KIND_ENTRY } from "./rules/error-kinds.ts";
+export { LADDER_FILES, LADDER_FORMAT } from "./rules/ladder-file.ts";
 export { INSTRUMENT_CALLS } from "./rules/metric-plan.ts";
 export { declaresProcedures, importsPropagationEntry, importsTelemetryEntry, PROPAGATION_ENTRY, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
 export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";

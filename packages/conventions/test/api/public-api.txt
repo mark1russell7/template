@@ -57,6 +57,8 @@ KNOWN_OPTION: .#KNOWN_OPTION
 type KeyLines: .#KeyLines
 type KnownContext: .#KnownContext
 type KnownPackage: .#KnownPackage
+LADDER_FILES: .#LADDER_FILES
+LADDER_FORMAT: .#LADDER_FORMAT
 LICENSE_TEXTS: .#LICENSE_TEXTS
 LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
 type LinePlace: .#LinePlace
@@ -263,6 +265,7 @@ jobFails: .#jobFails
 jobInstall: .#jobInstall
 jobLimitFloor: .#jobLimitFloor
 keyLine: .#keyLine
+ladderFile: .#ladderFile
 libraryMutated: .#libraryMutated
 licenseFile: .#licenseFile
 licenseFileOf: .#licenseFileOf
@@ -1002,6 +1005,12 @@ interface KnownPackage {
   readonly key: string;
   readonly item: string;
 }
+
+### .#LADDER_FILES
+export declare const LADDER_FILES: ReadonlyMap<string, readonly string[]>;
+
+### .#LADDER_FORMAT
+export declare const LADDER_FORMAT = "rigor-ladder/1";
 
 ### .#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
@@ -1969,6 +1978,9 @@ export declare const jobLimitFloor: Rule;
 
 ### .#keyLine
 declare function keyLine(text: string, field: string, name: string): number | undefined;
+
+### .#ladderFile
+export declare const ladderFile: Rule;
 
 ### .#libraryMutated
 export declare const libraryMutated: Rule;
