@@ -1,5 +1,15 @@
 # @mark1russell7/site-pages
 
+## 0.12.0
+
+### Minor Changes
+
+- 3b2e240: The site config has the new key `site-check-main`: `fail`, `report` or `off`. It tells the shared Pages check what a view with no `main` element, or with an empty one, does. The change is MINOR, because the type `SiteConfig` gets a member. Before, only the field `sitePages.mainText` of `package.json` set it, and such a field changes the npm release of a repository with one package.
+
+### Patch Changes
+
+- 3b2e240: The new subpath `/page-probes` has four probes for the tests of the pages of an app. The first one measures the width of a page on a phone. The second one finds the words null and undefined. The third one reads the graph of the modules. The last one finds an error text with no error view.
+
 ## 0.11.2
 
 ### Patch Changes

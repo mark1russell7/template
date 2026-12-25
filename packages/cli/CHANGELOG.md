@@ -1,5 +1,11 @@
 # @mark1russell7/template-cli
 
+## 0.2.3
+
+### Patch Changes
+
+- 3b2e240: The `vitest.config.ts` of a new package starts the setup `@mark1russell7/rigor-testkit/property-limit/setup`. A property test that fails then stops after 10 seconds with its counterexample, and the CI job does not time out in a long shrink.
+
 ## 0.2.2
 
 ### Patch Changes

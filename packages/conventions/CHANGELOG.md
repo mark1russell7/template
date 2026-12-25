@@ -1,5 +1,16 @@
 # @mark1russell7/conventions
 
+## 0.74.9
+
+### Patch Changes
+
+- 3b2e240: The new subpath `/commit-gate` starts the rules on one commit, before CI reads it. It checks the home folders of a text, the new scripts and the new breaks of a code file. The new subpath `/missing-package` names the package that an error of Node.js did not find, and the install that repairs it.
+- 3b2e240: The new rule `error-kinds` finds an error kind that no table has. A package sets the common kinds of `@mark1russell7/otel-ts/error-kind`, and its own kinds are in the table `Kind` and `Action` of its README. The rule fails from 2027-01-18.
+- 3b2e240: The new rule `ladder-file` asks each product of the list of ladders for its scale ladder. The ladder is a file `ladders/<subject>.json` of the format `rigor-ladder/1`. A test calls `checkLadder` of `@mark1russell7/rigor-bench` on it. The option `files` adds a file, and the option `known` holds a file that waits. The rule fails from 2027-01-18.
+- 3b2e240: The limit of a matrix in the rule `runner-budget` has one function for each plan (`planLimit`). A test holds the limits of the plans of 20, 40 and 60 jobs. The limits do not change.
+- 3b2e240: The new rule `metric-plan` compares the metric table of a README with the metric instruments of the source: their names, kinds and units. A package joins with a table that has the columns `Instrument`, `Unit` and `Attributes`, or with the option `packages`. The rule fails from 2027-01-18.
+- 3b2e240: The new subpath `/source-scan` gives the gates that read the source of one repository. They find program starts, page reads that do not wait, held timers and whole reads of a growing output. The new subpath `/home-shape-measure` measures the false breaks of the rule `home-shape` with the functions of the rule.
+
 ## 0.74.8
 
 ### Patch Changes
