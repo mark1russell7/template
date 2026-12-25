@@ -1,0 +1,17 @@
+diff --git a/.github/workflows/round.yml b/.github/workflows/round.yml
+index cbf22de..04e7555 100644
+--- a/.github/workflows/round.yml
++++ b/.github/workflows/round.yml
+@@ -57,8 +57,10 @@ jobs:
+           node-version: 26
+ 
+       - name: Install the dispatcher
+-        working-directory: dispatch
+-        run: pnpm install --frozen-lockfile --filter "@runner-dispatch/dispatcher..."
++        uses: mark1russell7/template/.github/actions/pnpm-install@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
++        with:
++          args: --frozen-lockfile --filter "@runner-dispatch/dispatcher..."
++          working-directory: dispatch
+ 
+       - name: Get the runner program
+         run: |

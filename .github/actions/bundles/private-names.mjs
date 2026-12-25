@@ -1391,7 +1391,7 @@ function refNameBreaks(ref, at, privates) {
 	const subject = kind === "heads" ? "The branch name" : kind === "tags" ? "The tag name" : "The ref name";
 	return privateTextBreaks("", short ?? ref, privates, { homes: false }).map((item) => ({
 		file: `pushed ref ${String(at)}`,
-		message: item.message.replace(/^A text /, `${subject} `),
+		message: item.message.replace(/^A text /, () => `${subject} `),
 		fix: `Push to a plain name, for example git push origin HEAD:refs/${kind ?? "heads"}/<plain name>. The check does not show the name, because it is private.`
 	}));
 }

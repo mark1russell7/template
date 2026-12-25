@@ -11,7 +11,9 @@
 // folder and counts the console calls in its sources, with the functions of the rule no-console. --previous is the report
 // of the last run: the script compares each count with it. A missing file is a first count.
 // In the same folder, the script runs each rule of this checkout whose day `failsFrom` is in the next 14 days
-// (`upcoming.ts`), and the summary lists the repository, the rule, the file and the line of each break.
+// (`upcoming.ts`), and the summary lists the repository, the rule, the file and the line of each break. A rule whose day
+// moved has the day of the version in the lockfile of the repository (`moved-days.ts`). The summary also lists these
+// installed versions, the oldest first (`versions.ts`).
 // --today is a replay: the script takes that day as the day of the audit, and it reads the last commit of the default
 // branch of each repository up to the end of that day (UTC). The rules are the rules of this checkout.
 // The script writes conventions-audit.json and the summary into --out, and an annotation for each gap and each rise.
@@ -29,9 +31,10 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ownersOf } from "../../packages/conventions/src/owners.ts";
 import { readWorkflow } from "../../packages/conventions/src/workflow.ts";
+import { lockedVersion } from "../../.github/actions/pull-of-run/locked-version.ts";
 import { retry } from "@mark1russell7/service";
 import { RETRY, errorText, gh, lines, page, pool, publicRepos, transient } from "../lib/gh.ts";
-import { checkEnv, dispatchEvent } from "../workflows/rule-compare.ts";
+import { CONVENTIONS, checkEnv, dispatchEvent } from "../workflows/rule-compare.ts";
 import {
   type ConsoleCount,
   type Exception,
@@ -50,6 +53,7 @@ import {
   render,
 } from "./conventions-audit.ts";
 import { type UpcomingResult, renderUpcoming, trackFiles, upcomingAnnotations, upcomingBreaks, upcomingExitCode, upcomingRules } from "./upcoming.ts";
+import { installedVersions, renderVersions } from "./versions.ts";
 
 const { values } = parseArgs({
   options: {
@@ -157,7 +161,9 @@ function upcomingOf(full: string, folder: string): UpcomingResult {
     const eventFile = join(events, "event.json");
     writeFileSync(eventFile, dispatchEvent(full));
     trackFiles(folder);
-    return upcomingBreaks(full, folder, today, checkEnv(process.env, full, eventFile));
+    const lock = join(folder, "pnpm-lock.yaml");
+    const version = existsSync(lock) ? lockedVersion(readFileSync(lock, "utf8"), CONVENTIONS) : undefined;
+    return upcomingBreaks(full, folder, today, checkEnv(process.env, full, eventFile), undefined, version);
   } finally {
     rmSync(events, { recursive: true, force: true });
   }
@@ -250,8 +256,8 @@ for (const each of results) {
 
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming }, null, 2)}\n`);
-const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...render(read, notRead)];
+writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming, installed: installedVersions(upcoming) }, null, 2)}\n`);
+const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...renderVersions(upcoming), ...render(read, notRead)];
 writeFileSync(join(out, "summary.md"), `${summary.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summary.join("\n")}\n`);
 for (const result of read.filter((each) => GAPS.includes(each.verdict))) console.log(annotation(result, failsFrom, today));

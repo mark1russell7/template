@@ -1,0 +1,262 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index d691112..f64ea0f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -56,7 +56,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
+       # Then the step resets the tree and tries again. Each other fault fails the step at once.
+       - name: pnpm package add (again after a registry lag)
+@@ -71,7 +71,9 @@ jobs:
+           done
+           exit 1
+       # The new package changes the lockfile
+-      - run: pnpm install --no-frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          args: --no-frozen-lockfile
+       - run: pnpm --filter "@template/$PACKAGE" typecheck
+       - run: pnpm --filter "@template/$PACKAGE" test
+       # A preset with the script smoke starts its app once: the electron app opens its window on a virtual display,
+@@ -102,12 +104,16 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - run: node scripts/stamp/main.ts stamp-demo --description "A repository of the stamp test." --ref HEAD --out "$DEMO"
+       - name: The new repository installs
++        uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          working-directory: ${{ env.DEMO }}
++          args: --no-frozen-lockfile
++      - name: The first commit of the new repository
+         run: |
+           cd "$DEMO"
+-          pnpm install --no-frozen-lockfile
+           git add -A
+           git -c user.name=stamp -c user.email=stamp@example.com commit -q -m "first commit"
+       # The default list of reusable-ci.yml, with each missing script skipped
+diff --git a/.github/workflows/lockfile.yml b/.github/workflows/lockfile.yml
+index 8715480..832add7 100644
+--- a/.github/workflows/lockfile.yml
++++ b/.github/workflows/lockfile.yml
+@@ -33,7 +33,9 @@ jobs:
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: 26
+-      - run: pnpm install --lockfile-only
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          args: --lockfile-only
+       - name: Show the change
+         run: git diff --stat -- pnpm-lock.yaml
+       - name: Upload the lockfile
+diff --git a/.github/workflows/measures.yml b/.github/workflows/measures.yml
+index 95cf777..c7dcc61 100644
+--- a/.github/workflows/measures.yml
++++ b/.github/workflows/measures.yml
+@@ -56,7 +56,7 @@ jobs:
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: 26
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Read the measures
+         env:
+           # The code search of GitHub gives an answer only to a request with a token.
+diff --git a/.github/workflows/rig-arms.yml b/.github/workflows/rig-arms.yml
+index 4fe082a..08af3ed 100644
+--- a/.github/workflows/rig-arms.yml
++++ b/.github/workflows/rig-arms.yml
+@@ -177,7 +177,7 @@ jobs:
+         with:
+           node-version: 26
+           package-manager-cache: false
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Check out the commit of the arm
+         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+diff --git a/.github/workflows/rig.yml b/.github/workflows/rig.yml
+index d5a7404..aab3ec3 100644
+--- a/.github/workflows/rig.yml
++++ b/.github/workflows/rig.yml
+@@ -48,7 +48,7 @@ jobs:
+           # The targets use the global fetch of Node 24.
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       # The probe C055 reads the test files of upstream commits. Each folder holds one commit, fetched by its id with no
+       # history and no install. The commit id is the integrity check. The pins are in src/targets/suite-files.ts.
+       - name: Fetch the commits of the C055 probe
+@@ -102,7 +102,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Start the fault proxy in a container
+         env:
+           RIG_PEER_PORTS: "9600-9855"
+@@ -155,7 +155,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       # The labs home @mark1russell7/kind makes the cluster, and @mark1russell7/harness builds the image of the proxy.
+       # The node ports of the Service are the proxy ports of the route.
+       - name: Start a kind cluster and the fault proxy in a pod
+diff --git a/.github/workflows/suite-autobahn.yml b/.github/workflows/suite-autobahn.yml
+index 9a885d8..6f6d708 100644
+--- a/.github/workflows/suite-autobahn.yml
++++ b/.github/workflows/suite-autobahn.yml
+@@ -70,7 +70,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-autobahn
+         env:
+diff --git a/.github/workflows/suite-connect.yml b/.github/workflows/suite-connect.yml
+index 5c1919d..531185a 100644
+--- a/.github/workflows/suite-connect.yml
++++ b/.github/workflows/suite-connect.yml
+@@ -62,7 +62,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-connect
+         env:
+diff --git a/.github/workflows/suite-engineio.yml b/.github/workflows/suite-engineio.yml
+index 131807d..6433526 100644
+--- a/.github/workflows/suite-engineio.yml
++++ b/.github/workflows/suite-engineio.yml
+@@ -45,7 +45,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-engineio
+         env:
+@@ -81,7 +81,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - uses: mark1russell7/template/.github/actions/setup-playwright@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+         with:
+           browsers: ${{ matrix.browser }}
+diff --git a/.github/workflows/suite-graphql-http.yml b/.github/workflows/suite-graphql-http.yml
+index a39eeb1..f11f6c6 100644
+--- a/.github/workflows/suite-graphql-http.yml
++++ b/.github/workflows/suite-graphql-http.yml
+@@ -43,7 +43,7 @@ jobs:
+           # The suite uses the global fetch of Node 24.
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-graphql-http
+         env:
+diff --git a/.github/workflows/suite-mqtt.yml b/.github/workflows/suite-mqtt.yml
+index 5d7fea0..da20dc8 100644
+--- a/.github/workflows/suite-mqtt.yml
++++ b/.github/workflows/suite-mqtt.yml
+@@ -72,7 +72,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-mqtt
+         env:
+@@ -138,7 +138,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - uses: mark1russell7/template/.github/actions/setup-playwright@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+         with:
+           browsers: ${{ matrix.browser }}
+diff --git a/.github/workflows/suite-socketio.yml b/.github/workflows/suite-socketio.yml
+index 0d2e4dc..21f96a1 100644
+--- a/.github/workflows/suite-socketio.yml
++++ b/.github/workflows/suite-socketio.yml
+@@ -44,7 +44,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-socketio
+         env:
+@@ -80,7 +80,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - uses: mark1russell7/template/.github/actions/setup-playwright@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+         with:
+           browsers: ${{ matrix.browser }}
+diff --git a/.github/workflows/suite-sockjs.yml b/.github/workflows/suite-sockjs.yml
+index 289eb0a..d829ab8 100644
+--- a/.github/workflows/suite-sockjs.yml
++++ b/.github/workflows/suite-sockjs.yml
+@@ -45,7 +45,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Run the suite
+         working-directory: packages/suite-sockjs
+         env:
+@@ -81,7 +81,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - uses: mark1russell7/template/.github/actions/setup-playwright@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+         with:
+           browsers: ${{ matrix.browser }}
+diff --git a/.github/workflows/transports.yml b/.github/workflows/transports.yml
+index 1111719..f830b57 100644
+--- a/.github/workflows/transports.yml
++++ b/.github/workflows/transports.yml
+@@ -74,10 +74,12 @@ jobs:
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: 26
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Install codeatlas
+-        working-directory: .atlas
+-        run: pnpm install --frozen-lockfile --ignore-scripts
++        uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          args: --frozen-lockfile --ignore-scripts
++          working-directory: .atlas
+       - name: Scan the packages
+         run: node scripts/transports.ts --atlas=.atlas --work="$RUNNER_TEMP/scan" --summary="$GITHUB_STEP_SUMMARY" ${ONLY:+--only="$ONLY"}
+       - name: Show the change

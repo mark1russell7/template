@@ -1,0 +1,50 @@
+diff --git a/.github/actions/release-check/action.yml b/.github/actions/release-check/action.yml
+index be49eca..6db3bfd 100644
+--- a/.github/actions/release-check/action.yml
++++ b/.github/actions/release-check/action.yml
+@@ -166,9 +166,9 @@ runs:
+         cache: pnpm
+         cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+     - if: steps.plan.outputs.run == 'true'
+-      shell: bash
+-      working-directory: ${{ inputs.working-directory }}
+-      run: pnpm install --frozen-lockfile
++      uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
++      with:
++        working-directory: ${{ inputs.working-directory }}
+     # The same text as the step Build of reusable-release-build.yml (scripts/workflows/release-check.test.ts)
+     - name: Build
+       if: steps.plan.outputs.run == 'true'
+diff --git a/.github/workflows/reusable-release-build.yml b/.github/workflows/reusable-release-build.yml
+index 5f41fe8..ba09d38 100644
+--- a/.github/workflows/reusable-release-build.yml
++++ b/.github/workflows/reusable-release-build.yml
+@@ -143,7 +143,7 @@ jobs:
+           node-version-file: ${{ inputs.node-version-file }}
+           package-manager-cache: false
+       - if: steps.mode.outputs.mode == 'publish'
+-        run: pnpm install --frozen-lockfile
++        uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+       # The build input, or the build script of the root package.json, or else the build script of each published
+       # package and its dependencies. A private package that a published package does not need stays out: a site can
+       # need a browser that this job does not have, and the release does not publish it.
+diff --git a/scripts/workflows/release-check.test.ts b/scripts/workflows/release-check.test.ts
+index b59a738..d5deb3d 100644
+--- a/scripts/workflows/release-check.test.ts
++++ b/scripts/workflows/release-check.test.ts
+@@ -53,8 +53,13 @@ describe("the release check", () => {
+   });
+ 
+   it("installs with the lockfile only, as the release build", () => {
+-    assert.match(build, /run: pnpm install --frozen-lockfile\n/u);
+-    assert.match(action, /run: pnpm install --frozen-lockfile\n/u);
++    // The action pnpm-install starts pnpm install --frozen-lockfile when a step gives no args
++    const install = readFileSync(join(root, ".github/actions/pnpm-install/action.yml"), "utf8");
++    assert.match(install, /\n {2}args:\n(?: {4}.*\n)*? {4}default: "?--frozen-lockfile"?\n/u);
++    for (const text of [build, action]) {
++      assert.match(text, /uses: mark1russell7\/template\/\.github\/actions\/pnpm-install@[0-9a-f]{40} # main\n/u);
++      assert.doesNotMatch(text, /^\s+args:|run: pnpm install/mu);
++    }
+   });
+ 
+   it("copies each module that the scripts load, also through the imports of those modules", () => {

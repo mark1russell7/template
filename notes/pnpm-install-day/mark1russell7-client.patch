@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index c36c134..9bb2a49 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -304,7 +304,7 @@ jobs:
+         with:
+           version: "0.15.1"
+           sha256: aa282261245e9ab0d65b17ec3c7207f5231600106f7b26fc0c2e158b3937ca3f
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+       - run: pnpm build
+       - run: pnpm typecheck
+       - run: pnpm test
