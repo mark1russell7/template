@@ -1,0 +1,72 @@
+diff --git a/.github/workflows/actions-test.yml b/.github/workflows/actions-test.yml
+index bb0d844..ad40998 100644
+--- a/.github/workflows/actions-test.yml
++++ b/.github/workflows/actions-test.yml
+@@ -47,6 +47,7 @@
+ # ci.yml tests reusable-ci.yml on each push to main and each pull request. new-repo.ps1 does not copy this
+ # workflow, the actions or the shared workflows: a repository uses them from GitHub.
+ name: Actions test
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   push:
+diff --git a/.github/workflows/homes-npm.yml b/.github/workflows/homes-npm.yml
+index 37f15b0..3b4b273 100644
+--- a/.github/workflows/homes-npm.yml
++++ b/.github/workflows/homes-npm.yml
+@@ -8,6 +8,7 @@
+ # of the pull request. The run on main fails on it, and the owner of the map moves the name out of pending. The job
+ # exports compares the index of the exports of the homes with npm, each day and by hand.
+ name: Homes npm
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   workflow_dispatch:
+diff --git a/.github/workflows/queue.yml b/.github/workflows/queue.yml
+index be7103a..a72a0c5 100644
+--- a/.github/workflows/queue.yml
++++ b/.github/workflows/queue.yml
+@@ -3,6 +3,7 @@
+ # pull_request runs of the new head. With strict off, no pull request is behind, and the job updates no branch.
+ # Other repositories call mark1russell7/template/.github/workflows/reusable-queue.yml@<commit> # main
+ name: Queue
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   # A merge into main makes the other pull requests behind
+diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
+index c498039..2b581fc 100644
+--- a/.github/workflows/site-audit.yml
++++ b/.github/workflows/site-audit.yml
+@@ -17,6 +17,7 @@
+ # of the pull request on the pages of the site check of each site, and fails on each problem that only the new check
+ # finds (CI.md, "The compare of the site check").
+ name: Site audit
++run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
+ 
+ on:
+   workflow_dispatch:
+diff --git a/scripts/workflows/run-names.test.ts b/scripts/workflows/run-names.test.ts
+new file mode 100644
+index 0000000..9de9048
+--- /dev/null
++++ b/scripts/workflows/run-names.test.ts
+@@ -0,0 +1,18 @@
++// A run list shows the action of each pull request event (opened, synchronize, ready_for_review). GitHub does not give the
++// action of a run in its API. Two runs of one commit are then clear: the run name tells why each one started.
++import assert from "node:assert/strict";
++import { readFileSync, readdirSync } from "node:fs";
++import { test } from "node:test";
++import { fileURLToPath } from "node:url";
++import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
++
++const folder = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));
++
++test("each workflow that a pull request starts has the action of the event in its run name", () => {
++  const started = readdirSync(folder)
++    .filter((file) => file.endsWith(".yml"))
++    .map((file) => ({ file, text: readFileSync(`${folder}${file}`, "utf8") }))
++    .filter(({ file, text }) => parseWorkflow(file, text).triggers.includes("pull_request"));
++  assert.ok(started.length > 0, "no workflow starts on a pull request");
++  assert.deepEqual(started.filter(({ text }) => !/^run-name:.*github\.event\.action/m.test(text)).map(({ file }) => file), []);
++});

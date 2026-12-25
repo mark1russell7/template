@@ -46,6 +46,10 @@ Each cure is sufficient on its own:
 
 The scan read 67 public repositories of the two owners, with no fork. Each other one has no break of this rule at its default branch of that day. The template has two such installs on the path of its releases, with the later day.
 
+## The template
+
+`mark1russell7-template.patch` changes the action `release-check` and the workflow `reusable-release-build.yml`. Each release goes through them, so the owner of the releases decides about this patch. The day of the template is 2027-01-11. The patch also changes the test `release-check.test.ts`: it reads the default arguments of the action. With the patch, this test and the types pass, and the rule gives no break.
+
 ## How to apply a patch
 
 1. Go to a clean checkout of `main` of the repository, and make a branch.
