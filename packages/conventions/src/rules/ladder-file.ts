@@ -66,7 +66,10 @@ export const ladderFile: Rule = {
   reason:
     "A scale ladder tells how far a product is proven: the dimensions that it grows in, and the budgets of each rung. A product with no ladder has no answer to the question of its next limit. A ladder that no test reads can lose its form, and then no reader of the ladders can use it.",
   fix: "Write ladders/<subject>.json with the type Ladder of @mark1russell7/rigor-bench. Add a test that names the file and expects checkLadder(ladder) to give an empty list. Until then, add the file to the option known with the id of its item.",
-  sources: [{ repo: "rigor", rule: "ladder-format", doc: "packages/bench/src/ladder.ts: the format rigor-ladder/1 and checkLadder" }],
+  sources: [
+    { repo: "private", rule: "scale-ladder", doc: "a decision of 2026-11-04: each product states its scale ladder, with its dimensions and rungs" },
+    { repo: "rigor", rule: "ladder-format", doc: "packages/bench/src/ladder.ts: the format rigor-ladder/1 and checkLadder" },
+  ],
   options: {
     known: { ...KNOWN_OPTION, description: "The ladder files that break the rule today, each as `<file> <item id>`. A listed file that passes fails, so the list only gets shorter." },
     files: { type: "strings", default: [], description: "More ladder files that the repository must have, for a repository that the list of the rule does not name." },

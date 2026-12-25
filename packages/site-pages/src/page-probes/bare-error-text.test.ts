@@ -63,4 +63,10 @@ describe("the probe of bare error text", () => {
       for (const find of bareErrorFinds(text)) expect(find.offset).toBeLessThan(text.length);
     }
   });
+
+  it("reads the name of the error as a text, not as a pattern", () => {
+    expect(showsBareError("{ note.textContent = $e.message; }", "$e")).toBe(true);
+    expect(showsBareError("{ note.textContent = fail.message; }", "f..l")).toBe(false);
+    expect(showsBareError("{ note.textContent = d.message; }", "\\w")).toBe(false);
+  });
 });

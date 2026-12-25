@@ -14,6 +14,7 @@
  * Each handler counts one time. The read is static, so it does not find a handler that gives the error to a local function which writes
  * the text. Use the count as a ratchet: it only falls.
  */
+import { escapeRegExp } from "@mark1russell7/text";
 import { argumentsAt, topLevel } from "./null-text.ts";
 
 /** The names of a shared error view, as a default. A handler that uses one of them shows its error in the view. */
@@ -46,17 +47,12 @@ const PAGE_WRITE = new RegExp(
   ].join("|"),
 );
 
-/** This function escapes a name for a regular expression. A name of a script has `$` as its only special character. */
-function escapeName(name: string): string {
-  return name.replace(/\$/g, "\\$");
-}
-
 /** A part of the name of a function that gives the text of an error: `messageOf`, `errText`. */
 const TEXT_FUNCTION = /message|text|problem|words|reason/i;
 
 /** This function tells if a body reads the text of the error `name`. */
 function readsText(body: string, name: string): boolean {
-  const n = escapeName(name);
+  const n = escapeRegExp(name);
   if (new RegExp(`(?<![\\w$.])${n}\\s*(?:\\?\\.|\\.)\\s*message\\b|\\bString\\(\\s*${n}\\s*\\)|\\$\\{\\s*${n}\\s*\\}|\\+\\s*${n}(?![\\w$.(])`).test(body)) return true;
   return [...body.matchAll(new RegExp(`(?<![\\w$])([\\w$]+)\\(\\s*${n}\\s*[,)]`, "g"))].some((match) => TEXT_FUNCTION.test(match[1] ?? ""));
 }
