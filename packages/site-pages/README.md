@@ -73,7 +73,7 @@ A view fails for each of these problems:
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
-- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text.
+- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text. The option `--main-text` and the key `site-check-main` of `.github/site.json` override the field.
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 

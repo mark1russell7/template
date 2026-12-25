@@ -1542,7 +1542,8 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - `site-check-probe` also takes a probe for other pages, as `<page>=<file>` pairs separated by commas, for example `test-probe.js, /structures/=src/structures-probe.ts`. A file with no page is the probe of the first page. A page with no probe has none.
 - `site-check-bare-errors` is `fail` or `report`. With `fail`, a text with the shape of an error outside an error view fails its view. Empty reads the field `sitePages.bareErrors` of `package.json`.
 - `site-check-wide-font` is `fail`, `report` or `off`. With `fail`, a view that fits in its own fonts but not in a wide font fails. Empty reads the field `sitePages.wideFont` of `package.json`.
-- A repository with one package sets `site-check-bare-errors` and `site-check-wide-font`, not the fields. A field changes the `package.json` of its npm release.
+- `site-check-main` is `fail`, `report` or `off`. With `fail`, a view with no `main` element fails, and so does one whose `main` shows no text. Empty reads the field `sitePages.mainText` of `package.json`. Only the file `.github/site.json` has this key.
+- A repository with one package sets `site-check-bare-errors`, `site-check-wide-font` and `site-check-main`, not the fields. A field changes the `package.json` of its npm release.
 - The check uses the Chromium of `playwright-core` at `site-check-playwright`, from the action `setup-playwright`. The artifact `site-check` has the screenshots and `report.json`.
 - `playwright-browsers` names the Playwright browsers that the build needs, for example `chromium`. The action `setup-playwright` installs them before the build.
 - `playwright-command` is the Playwright CLI of the repository, for example `pnpm --filter @vex/site exec playwright`. Its version is the version of the build.
@@ -1674,7 +1675,7 @@ A failed run of a push or of a schedule has no reader, and the site keeps its ol
 The file `.github/site.json` is the one home of the values of the site. The deploy of `main` and the check of each pull request read it. Thus a pull request checks the site that `main` deploys.
 
 - The keys of the file are the site inputs of `reusable-pages.yml`, with the same names and the same defaults. The file needs `build` and `out`.
-- Two keys are only in the file. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
+- Three keys are only in the file: `site-check-main`, `artifacts` and `artifacts-path`. `artifacts` is a glob of artifact names, and `artifacts-path` is their folder (default `artifacts`).
 - With `artifacts`, the build gets the reports of earlier jobs of the same run. See "A site with reports of other jobs".
 - The inputs `pending`, `deploy`, `failure-issue`, `fetch-depth`, `ci-workflow`, `artifact-prefix`, `page-url` and `timeout-minutes` stay in the call. They are not keys of the file.
 - In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. For example, `"SITE_BASE": "/{repo}"`.

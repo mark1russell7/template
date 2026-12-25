@@ -41,7 +41,7 @@ describe("the site config of a repository", () => {
     expect(config(resolve({ file: JSON.stringify(base) }))).toMatchObject({ artifacts: "", "artifacts-path": "artifacts" });
     expect(config(resolve({ file: JSON.stringify({ ...base, artifacts: "reports-*" }) })).artifacts).toBe("reports-*");
     const fileOnly = Object.entries(SITE_CONFIG_KEYS).filter(([, spec]) => "fileOnly" in spec);
-    expect(fileOnly.map(([key]) => key)).toEqual(["artifacts", "artifacts-path"]);
+    expect(fileOnly.map(([key]) => key)).toEqual(["site-check-main", "artifacts", "artifacts-path"]);
   });
 
   it("puts the owner and the name of the repository in for {owner} and {repo}", () => {
