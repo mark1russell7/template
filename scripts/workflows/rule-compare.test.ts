@@ -1,9 +1,10 @@
 // Tests of the compare of the conventions rules (scripts/workflows/rule-compare.ts, CI.md "The compare of the conventions rules").
 // Start them with "pnpm test:workflows". The tests give results as data, so they use no network and no clone.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { escapeMarkdown } from "@mark1russell7/text";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
@@ -24,6 +25,7 @@ import {
   failures,
   fails,
   GONE_LIST,
+  moveErrors,
   newFailures,
   outcome,
   parseResult,
@@ -37,6 +39,25 @@ import {
 } from "./rule-compare.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** This function writes a checkout whose package conventions has one rule with a day. */
+function checkoutWith(failsFrom: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "rule-compare-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "packages/conventions/src"), { recursive: true });
+  writeFileSync(join(dir, "packages/conventions/src/index.ts"), `export const RULES = [{ id: "some-rule", failsFrom: "${failsFrom}" }];\n`);
+  return dir;
+}
+
+describe("the days of the rules", () => {
+  it("fails a pull request that moves a day with no row, from the two checkouts", async () => {
+    const [base, next] = [checkoutWith("2027-01-05"), checkoutWith("2027-02-01")];
+    const errors = await moveErrors(base, next, "2026-12-25");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0] ?? "", /^::error title=A day of a rule moves::The rule some-rule moves its day from 2027-01-05 to 2027-02-01\./);
+    assert.deepEqual(await moveErrors(base, base, "2026-12-25"), []);
+  });
+});
 
 /** This function gives a rule of a result: `[id, status, breaks]`, each break as `[file, line, message]`. */
 const rule = (id: string, status: CheckRule["status"], breaks: [string, number | undefined, string][] = [], note?: string): CheckRule => ({

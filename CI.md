@@ -1614,6 +1614,7 @@ A change of a rule of `@mark1russell7/conventions` can fail a repository that pa
 - A failure of the base at a place with fewer failures in the pull request is a gone failure. The summary counts and lists them, so a fix shows each repository that it changes.
 - A repository with a new failure gets a second pair of checks. Only a new failure of both pairs fails the job. A new failure of one pair is a warning.
 - A repository with no result of the base is a no read, with a warning. A repository with a result of the base and no result of the pull request fails.
+- A pull request that moves a day `failsFrom` after today needs a row in `MOVED_DAYS` of `scripts/conventions-audit/moved-days.ts`. With no row, the job fails.
 - The summary names each rule that skips in each repository with a result. The compare cannot read such a rule.
 - The artifact `rule-compare` has the folder `conventions`. It has `rule-compare.json`, and the output, the log and the event file of each check.
 - The fix of a new failure merges with its migration. An example is a sync rule of the release train that changes each repository before the rule fails.
@@ -1634,6 +1635,7 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - The summary has a table of the gaps and the baselines of the rule `no-console` of each repository. The artifact `conventions-audit` has `conventions-audit.json`.
 - The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
 - The audit also runs each rule whose day `failsFrom` is in the next 14 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- A repository runs the rules of its lockfile. When the day of a rule moves, a repository with an older version keeps the older day. `scripts/conventions-audit/moved-days.ts` has each move, and the audit uses the day of the version in `pnpm-lock.yaml` of the repository.
 - The summary lists the repository, the rule, the file and the line of each break. These breaks turn the CI of the repository red on the day.
 - From 7 days before the day, such a break fails the scheduled run. An error names the repository, and GitHub sends its notice of a failed run.
 - The input `today` starts a replay. The audit takes that day as its day, and it reads the last commit of each default branch up to that day. The rules are the rules of the checkout.

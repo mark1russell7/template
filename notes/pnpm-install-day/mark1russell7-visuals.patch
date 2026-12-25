@@ -1,0 +1,71 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8fd1848..cadf7bb 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -56,7 +56,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
+       # Then the step resets the tree and tries again. Each other fault fails the step at once.
+       - name: pnpm package add (again after a registry lag)
+@@ -71,7 +71,9 @@ jobs:
+           done
+           exit 1
+       # The new package changes the lockfile
+-      - run: pnpm install --no-frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          args: --no-frozen-lockfile
+       - run: pnpm --filter "@template/$PACKAGE" typecheck
+       - run: pnpm --filter "@template/$PACKAGE" test
+       # A preset with the script smoke starts its app once: the electron app opens its window on a virtual display,
+@@ -124,14 +126,18 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       # --link: the packages of the template come from this commit, not from npm. A change of a rule and of
+       # the files that the stamp writes thus passes in one pull request, before the release of the rule.
+       - run: node scripts/stamp/main.ts stamp-demo --description "A repository of the stamp test." --ref HEAD --out "$DEMO" --link
+       - name: The new repository installs
++        uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
++        with:
++          working-directory: ${{ env.DEMO }}
++          args: --no-frozen-lockfile
++      - name: The first commit of the new repository
+         run: |
+           cd "$DEMO"
+-          pnpm install --no-frozen-lockfile
+           git add -A
+           git -c user.name=stamp -c user.email=stamp@example.com commit -q -m "first commit"
+       # The default list of reusable-ci.yml, with each missing script skipped
+diff --git a/.github/workflows/focus-ring.yml b/.github/workflows/focus-ring.yml
+index ed311e7..f064a70 100644
+--- a/.github/workflows/focus-ring.yml
++++ b/.github/workflows/focus-ring.yml
+@@ -56,7 +56,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - name: Build the home page
+         env:
+           SITE_BASE: /visuals
+diff --git a/.github/workflows/thread-bundle.yml b/.github/workflows/thread-bundle.yml
+index a2212ff..66492fc 100644
+--- a/.github/workflows/thread-bundle.yml
++++ b/.github/workflows/thread-bundle.yml
+@@ -34,7 +34,7 @@ jobs:
+         with:
+           node-version: 26
+           cache: pnpm
+-      - run: pnpm install --frozen-lockfile
++      - uses: mark1russell7/template/.github/actions/pnpm-install@c528052bed3c3abf4f7e9fe39cf212b6ca3946f9 # main
+       - run: pnpm --filter @visuals/site build:thread
+       # The step writes the SHA-256 of the module, so a page can check the file that it takes.
+       - run: sha256sum packages/site/dist/thread/thread-view.js | tee packages/site/dist/thread/thread-view.js.sha256
