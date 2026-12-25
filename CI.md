@@ -1636,6 +1636,7 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
 - The audit also runs each rule whose day `failsFrom` is in the next 14 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
 - A repository runs the rules of its lockfile. When the day of a rule moves, a repository with an older version keeps the older day. `scripts/conventions-audit/moved-days.ts` has each move, and the audit uses the day of the version in `pnpm-lock.yaml` of the repository.
+- A new rule protects a repository only from the bump that installs it. The summary lists each installed version with its repositories, the oldest first (`scripts/conventions-audit/versions.ts`).
 - The summary lists the repository, the rule, the file and the line of each break. These breaks turn the CI of the repository red on the day.
 - From 7 days before the day, such a break fails the scheduled run. An error names the repository, and GitHub sends its notice of a failed run.
 - The input `today` starts a replay. The audit takes that day as its day, and it reads the last commit of each default branch up to that day. The rules are the rules of the checkout.

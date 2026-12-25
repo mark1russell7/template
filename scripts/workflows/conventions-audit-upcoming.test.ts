@@ -23,6 +23,7 @@ import {
   upcomingRulesOf,
 } from "../conventions-audit/upcoming.ts";
 import { type MovedDay, MOVED_DAYS, movesWithoutRow, rulesOfVersion } from "../conventions-audit/moved-days.ts";
+import { installedVersions, renderVersions } from "../conventions-audit/versions.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-audit-upcoming-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
@@ -151,6 +152,23 @@ test("a pull request that moves a day needs a row", () => {
   assert.deepEqual(movesWithoutRow(base, withDay("2026-12-30"), "2026-12-07", []), [], "the older day is not after today");
 });
 
+test("the installed versions are in the order of SemVer, with the rules that have an older day", () => {
+  const moved: MovedDay[] = [{ rule: "pnpm-install", before: "0.72.0", failsFrom: "2026-12-28" }];
+  const results = [{ repo: "o/new", version: "0.100.0" }, { repo: "o/z", version: "0.9.1" }, { repo: "o/none" }, { repo: "o/a", version: "0.9.1" }, { repo: "o/link", version: "link:packages/conventions" }];
+  // A sort of the text puts 0.100.0 before 0.9.1
+  assert.deepEqual(installedVersions(results, moved), {
+    versions: [
+      { version: "0.9.1", repos: ["o/a", "o/z"], olderDays: ["pnpm-install"] },
+      { version: "0.100.0", repos: ["o/new"], olderDays: [] },
+    ],
+    none: ["o/link", "o/none"],
+  });
+  const lines = renderVersions(results, moved);
+  assert.equal(lines[0], "## Installed versions of the rules: 3 of 5 repositories have one");
+  assert.deepEqual(lines.slice(4, 6), ["| `0.9.1` | 2 | `pnpm-install` | o\\/a, o\\/z |", "| `0.100.0` | 1 |  | o\\/new |"]);
+  assert.equal(lines.at(-2), "- With no version in `pnpm-lock.yaml`: o\\/link, o\\/none");
+});
+
 test("a repository with no break passes", () => {
   const root = fixture("hard", SOFT_JOB.replace("    continue-on-error: true\n", ""));
   trackFiles(root);
@@ -274,6 +292,7 @@ test("the strict audit reads the version of the rules in the lockfile of the rep
   assert.equal(old.code, 1, old.log);
   assert.match(old.log, /::error [^\n]*pnpm-install \(fails from 2026-12-28, in 3 days, the day of the installed 0\.70\.1/);
   assert.equal(old.report.upcoming[0]?.version, "0.70.1");
+  assert.match(old.log, /\| `0\.70\.1` \| 1 \| `pnpm-install` \|/);
   const current = audit("lock-new", workflow, ["--strict", "--today", today], lock(move.before));
   assert.ok(!(current.report.upcoming[0]?.breaks ?? []).some((each) => each.rule === "pnpm-install" && each.failsFrom === move.failsFrom), current.log);
 });
