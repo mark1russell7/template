@@ -12,6 +12,7 @@ type AllowedHit: .#AllowedHit
 type AuditSource: .#AuditSource
 type Break: .#Break
 type BumpTarget: .#BumpTarget
+COMMON_ERROR_KINDS: .#COMMON_ERROR_KINDS
 CONSOLE_LAST_DAY: .#CONSOLE_LAST_DAY
 type CheckOptions: .#CheckOptions
 type CheckResult: .#CheckResult
@@ -21,6 +22,7 @@ type ConsoleKind: .#ConsoleKind
 type ConventionsConfig: .#ConventionsConfig
 DEFAULT_ALLOWED: .#DEFAULT_ALLOWED
 DEPENDENCY_FIELDS: .#DEPENDENCY_FIELDS
+ERROR_KIND_ENTRY: .#ERROR_KIND_ENTRY
 type Edit: .#Edit
 type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
@@ -47,6 +49,7 @@ type HomeShape: .#HomeShape
 type HomeState: .#HomeState
 type HookOptions: .#HookOptions
 IGNORE_AFTER: .#IGNORE_AFTER
+INSTRUMENT_CALLS: .#INSTRUMENT_CALLS
 type InstallFix: .#InstallFix
 JOB_LIMIT_FLOOR_MINUTES: .#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: .#JobPeak
@@ -210,6 +213,7 @@ declaredName: .#declaredName
 declaresProcedures: .#declaresProcedures
 defaultOptions: .#defaultOptions
 dependencySpecifiers: .#dependencySpecifiers
+errorKinds: .#errorKinds
 evaluateExpression: .#evaluateExpression
 eventClass: .#eventClass
 exportsRequire: .#exportsRequire
@@ -281,6 +285,7 @@ mergeProblems: .#mergeProblems
 mergeTemplate: .#mergeTemplate
 mergeViews: .#mergeViews
 messageOf: .#messageOf
+metricPlan: .#metricPlan
 minorOf: .#minorOf
 mitText: .#mitText
 moduleMessage: .#moduleMessage
@@ -764,6 +769,9 @@ interface BumpTarget {
   readonly dependencies: Readonly<Record<string, string>>;
 }
 
+### .#COMMON_ERROR_KINDS
+export declare const COMMON_ERROR_KINDS: ReadonlyMap<string, string>;
+
 ### .#CONSOLE_LAST_DAY
 export declare const CONSOLE_LAST_DAY = "2027-01-20";
 
@@ -813,6 +821,9 @@ export declare const DEFAULT_ALLOWED: readonly string[];
 
 ### .#DEPENDENCY_FIELDS
 declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+
+### .#ERROR_KIND_ENTRY
+export declare const ERROR_KIND_ENTRY = "@mark1russell7/otel-ts/error-kind";
 
 ### .#Edit
 interface Edit {
@@ -954,6 +965,9 @@ interface HookOptions {
 
 ### .#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
+
+### .#INSTRUMENT_CALLS
+export declare const INSTRUMENT_CALLS: ReadonlyMap<string, string>;
 
 ### .#InstallFix
 interface InstallFix {
@@ -1809,6 +1823,9 @@ export declare function defaultOptions(rule: Rule): Options;
 ### .#dependencySpecifiers
 export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
 
+### .#errorKinds
+export declare const errorKinds: Rule;
+
 ### .#evaluateExpression
 export declare function evaluateExpression(body: string, event: string, repository?: string, known?: KnownContext): ExpressionValue | undefined;
 
@@ -2020,6 +2037,9 @@ export declare function mergeViews(cases: readonly MergeCase[], views: ViewRende
 
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
+
+### .#metricPlan
+export declare const metricPlan: Rule;
 
 ### .#minorOf
 export declare function minorOf(version: string): Minor | undefined;

@@ -97,6 +97,8 @@ export {
   packageTested,
   templateCurrent,
   contextGated,
+  errorKinds,
+  metricPlan,
   contextRange,
   summaryJobRule,
   releaseModeRule,
@@ -222,6 +224,8 @@ export { SERVER_FRAMEWORKS, serverParts, type ServerPart } from "./rules/one-ser
 export { OTEL_HOME, OTEL_REGISTRARS, otelRegistrations } from "./rules/service-otel.ts";
 export { maskText, rawLoopBreaks, rawLoops, type RawLoop, type RawLoopKind } from "./rules/no-raw-loop.ts";
 export { replaceCalls, type ReplaceCall } from "./rules/replace-function.ts";
+export { COMMON_ERROR_KINDS, ERROR_KIND_ENTRY } from "./rules/error-kinds.ts";
+export { INSTRUMENT_CALLS } from "./rules/metric-plan.ts";
 export { declaresProcedures, importsPropagationEntry, importsTelemetryEntry, PROPAGATION_ENTRY, TELEMETRY_ENTRY } from "./rules/telemetry-tested.ts";
 export { applyKnown, KNOWN_OPTION, packageKey, parseKnown, type KnownPackage } from "./rules/known-packages.ts";
 export { SHARED_ACTIONS, SHARED_CI, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
