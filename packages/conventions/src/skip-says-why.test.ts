@@ -1,8 +1,9 @@
 // The rules skip-says-why and window-gate on fixture repositories: the case of crawler, and the copies with no fault.
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
 import { RULES, runChecks, type RuleResult } from "./index.ts";
-import { silentSkips } from "./rules/skip-says-why.ts";
+import { silentSkips, skipSaysWhy, withSkipReasons } from "./rules/skip-says-why.ts";
 import { windowSteps } from "./rules/window-gate.ts";
 import { parseWorkflow } from "./workflow.ts";
 
@@ -70,6 +71,44 @@ describe("skip-says-why", () => {
     expect(silent({ gate: ["- uses: mark1russell7/template/.github/actions/changes@0123456789012345678901234567890123456789 # main"] })).toEqual([]);
     const called = ["on:", "  push:", "jobs:", "  gate:", "    uses: acme/shared/.github/workflows/gate.yml@v1", "  eval:", "    needs: gate", "    if: needs.gate.outputs.run == 'true'", "    runs-on: ubuntu-latest", "    steps:", "      - run: echo", "  call:", "    if: vars.CALL == 'on'", "    uses: acme/shared/.github/workflows/eval.yml@v1", ""].join("\n");
     expect(silentSkips(parseWorkflow("eval.yml", called))).toEqual([]);
+  });
+});
+
+describe("the fix of skip-says-why", () => {
+  const fixed = (text: string): string | undefined => withSkipReasons("eval.yml", text, silentSkips(parseWorkflow("eval.yml", text)));
+
+  it("adds one job that reads the result of each skipped job, with no permission and no checkout", () => {
+    const found = check("skip-says-why", workflow()).breaks[0]?.edits?.[0];
+    expect(found?.after).toBe(fixed(workflow()));
+    const parsed = parseWorkflow("eval.yml", found?.after ?? "");
+    const job = parsed.jobs.at(-1);
+    expect(parsed.faults).toEqual([]);
+    expect([job?.id, job?.needs, job?.if, job?.permissions, job?.steps.map((step) => step.uses)]).toEqual(["skip-reasons", ["eval"], "${{ !cancelled() }}", {}, [""]]);
+    expect(job?.steps[0]?.env["CONDITIONS"]).toBe("eval: needs.gate.outputs.run == 'true'");
+    expect(silentSkips(parsed)).toEqual([]);
+  });
+
+  it("keeps the text before the job, a key after the jobs and the line ends", () => {
+    const text = `${workflow()}\n# The defaults of each step\ndefaults:\n  run:\n    shell: bash\n`;
+    const after = fixed(text) ?? "";
+    expect(after.startsWith(workflow().trimEnd())).toBe(true);
+    expect(after.endsWith("\n\n# The defaults of each step\ndefaults:\n  run:\n    shell: bash\n")).toBe(true);
+    const windows = fixed(text.replaceAll("\n", "\r\n")) ?? "";
+    expect(windows.replaceAll("\r\n", "\n")).toBe(after);
+    expect(windows.replaceAll("\r\n", "")).not.toContain("\n");
+  });
+
+  it("writes a condition of more parts with no mark of an expression, because GitHub replaces the mark", () => {
+    const text = workflow().replace("${{ needs.gate.outputs.run == 'true' }}", ">-\n      ${{ needs.gate.outputs.run == 'true' }}\n      && ${{ vars.EVAL }}");
+    const step = parseWorkflow("eval.yml", fixed(text) ?? "").jobs.at(-1)?.steps[0];
+    expect(step?.env["CONDITIONS"]).toBe("eval: needs.gate.outputs.run == 'true' && vars.EVAL");
+  });
+
+  it("leaves the release workflow and a workflow with a job of that name to a person", () => {
+    const file = ".github/workflows/release.yml";
+    const release = breaksOnFiles(repos, skipSaysWhy, { name: "one" }, { [file]: workflow() });
+    expect(release.map((each) => [each.file, each.edits])).toEqual([[file, undefined]]);
+    expect(fixed(workflow({ more: ["  skip-reasons:", "    runs-on: ubuntu-latest", "    steps:", "      - run: echo"] }))).toBeUndefined();
   });
 });
 

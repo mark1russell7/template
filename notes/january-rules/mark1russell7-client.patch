@@ -1,0 +1,30 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index c36c134..bb9c91f 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -445,3 +445,25 @@ jobs:
+           else
+             echo "The release $tag does not exist. No release changes."
+           fi
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [ci, latest]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            ci: needs.gate.outputs.kind != 'none'
++            latest: !cancelled() && needs.build.result == 'success' && needs.build.outputs.mode == 'publish'
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"

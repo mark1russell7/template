@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/mutation.yml b/.github/workflows/mutation.yml
+index 69a4b4a..017f18a 100644
+--- a/.github/workflows/mutation.yml
++++ b/.github/workflows/mutation.yml
+@@ -53,6 +53,7 @@ jobs:
+             .github/workflows/mutation.yml
+             packages/geo/vitest.mutation.config.ts
+             packages/geo/fast-check.config.ts
++            pnpm-lock.yaml
+ 
+   mutation:
+     needs: changes

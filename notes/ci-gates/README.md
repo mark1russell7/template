@@ -1,6 +1,6 @@
-# Three changes of the workflow files
+# Four changes of the workflow files
 
-This folder has the parts of the CI gates that need a change of a workflow file. The three patches do not depend on each other. To apply one, start `git apply notes/ci-gates/<name>.patch` in the root of this repository. Then start its test file. Remove the patch in the same commit.
+This folder has the parts of the CI gates that need a change of a workflow file. The four patches do not depend on each other. To apply one, start `git apply notes/ci-gates/<name>.patch` in the root of this repository. Then start its test file. Remove the patch in the same commit.
 
 Each patch holds its own tests. These tests pass with the patch, and they fail on the old workflow.
 
@@ -24,3 +24,9 @@ The test file is `scripts/workflows/presets-job.test.ts`.
 The shared CI gets the input `selection-cut-by-hand`, with the default `false`. With `true`, a run that a person or a tool starts on the branch of an open pull request runs only the selected tests. The record of the selection is already there on such a run. Only the condition of the cut left it out.
 
 A run with no pull request, a push and a schedule still run each test. The test file is `scripts/workflows/selection-cut.test.ts`.
+
+## `mutation-report-path.patch`
+
+The shared mutation workflow joins the working directory and the folder of the package into the path of the report. When both are `.`, the path is `././reports/mutation/`. The action `upload-artifact` refuses a `.` after the first part of a path. With the patch, the step Stryker gives the path with no such part, and the upload reads that output.
+
+The path of each other package does not change. The test file is `scripts/workflows/mutation-report-path.test.ts`.

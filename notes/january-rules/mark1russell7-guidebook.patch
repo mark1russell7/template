@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/quotes.yml b/.github/workflows/quotes.yml
+index f60cc64..b41fc96 100644
+--- a/.github/workflows/quotes.yml
++++ b/.github/workflows/quotes.yml
+@@ -44,6 +44,7 @@ jobs:
+             packages/guidebook/src/quote.ts
+             scripts/check-quotes.ts
+             .github/workflows/quotes.yml
++            pnpm-lock.yaml
+ 
+   check:
+     needs: changes

@@ -94,8 +94,9 @@ export function addLock(text: string, line: number): string | undefined {
     if (!isKey || keyValue(here, "with") !== "") continue;
     const paths = childKeys(lines, at).find((key) => keyValue(lines[key] ?? "", "paths") !== undefined);
     if (paths === undefined || !/^paths:\s*\|[-+]?\s*(#.*)?$/.test((lines[paths] ?? "").trim())) return undefined;
-    // The new line goes after the last pattern, and not after the blank lines that follow it
-    let end = blockEnd(lines, paths);
+    // The new line goes after the last pattern, and not after the blank lines that follow it. The end comes from the raw
+    // lines, because a comment of the next job ends the block text. After such a comment, the line is a YAML fault.
+    let end = blockEnd(raw, paths);
     while (end > paths + 1 && (raw[end - 1] ?? "").trim() === "") end -= 1;
     const first = raw.slice(paths + 1, end).find((value) => value.trim() !== "");
     if (first === undefined) return undefined;

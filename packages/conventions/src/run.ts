@@ -19,6 +19,7 @@ import { runHookStatus } from "./hook-status.ts";
 import { installHook, parsePrePushArgs, runPrePushArgs } from "./pre-push.ts";
 import { matchesAny, runGit, runGitShow, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "./rule.ts";
 import { RULES } from "./rules/index.ts";
+import { WORKFLOW, yamlFaults } from "./workflow.ts";
 import { packageFolders, relativePath } from "./workspace.ts";
 
 /** The result of one rule. */
@@ -242,7 +243,8 @@ const MAX_PASSES = 20;
 /**
  * This function writes the edits of the breaks, and checks again, until no edit applies. In each pass it writes the first
  * edit of each file whose `before` is the current text of the file. The other edits of that file wait for the next check,
- * which gives them again from the new text. Thus a fix does not write over a change that it did not see.
+ * which gives them again from the new text. Thus a fix does not write over a change that it did not see. An edit that
+ * makes a YAML fault in a correct workflow is not written, because GitHub starts no job of such a file. Its break stays for a person.
  */
 export function runFix(options: CheckOptions): FixResult {
   const root = resolve(options.root);
@@ -257,6 +259,7 @@ export function runFix(options: CheckOptions): FixResult {
         const path = join(root, edit.file);
         // A file that does not exist has the text "": an edit with an empty `before` makes the file
         if ((existsSync(path) ? readFileSync(path, "utf8") : "") !== edit.before) continue;
+        if (WORKFLOW.test(edit.file) && yamlFaults(edit.after).length > 0 && yamlFaults(edit.before).length === 0) continue;
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, edit.after);
         written.add(edit.file);
