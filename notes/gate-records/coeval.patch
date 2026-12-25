@@ -1,0 +1,34 @@
+diff --git a/packages/core/bench/regions.ts b/packages/core/bench/regions.ts
+index 8f39156..b8f7a13 100644
+--- a/packages/core/bench/regions.ts
++++ b/packages/core/bench/regions.ts
+@@ -14,14 +14,15 @@
+  * its compilation.
+  *
+  * `paths.ts` starts the gate after its table, in each job of the workflow `bench.yml`. A block or a no read fails the job.
++ * Each run also writes the record of the gate: the ratio and the limit of each hot part.
+  */
+ import { appendFileSync, realpathSync } from "node:fs";
+ import { fileURLToPath } from "node:url";
+-import { gateLine, timeArm, writeGateLine } from "@mark1russell7/rigor-bench";
++import { gateLine, gateRecord, gateRunPlace, timeArm, writeGateLine, writeGateRecord } from "@mark1russell7/rigor-bench";
+ import { freshRun } from "@mark1russell7/rigor-bench/fresh";
+ import { median } from "@mark1russell7/rigor-statistics";
+ import { type Context, type Machine, type Plan, type RegionCompiler, context, formulaMachine, jsRegions, prepare } from "../src/index.ts";
+-import { limitReads } from "./limit-gate.ts";
++import { gateCases, limitReads } from "./limit-gate.ts";
+ import { SAMPLES, TARGET_MS } from "./settings.ts";
+ 
+ /** One hot pure part: its document, the names of its evaluations, and the limit of the ratio `regions / closures`. */
+@@ -156,8 +157,10 @@ export async function regionGate(rounds: number, run: string, flags: readonly st
+   console.log(text);
+   const summary = process.env["GITHUB_STEP_SUMMARY"];
+   if (summary !== undefined && summary !== "") appendFileSync(summary, `${text}\n`);
+-  const line = gateLine(reads, { title: "Generated code gate", enforced: true });
++  const title = "Generated code gate";
++  const line = gateLine(reads, { title, enforced: true });
+   writeGateLine(line);
++  writeGateRecord(gateRecord({ gate: "regions", title, enforced: true, at: new Date(), ...gateRunPlace(process.env), cases: gateCases(reads) }));
+   return line === undefined;
+ }
+ 

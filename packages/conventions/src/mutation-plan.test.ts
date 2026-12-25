@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
 import { parseWorkflow, runChecks, RULES, type RuleResult } from "./index.ts";
-import { mutationPlan, planFaults, startsOnEach } from "./rules/mutation-plan.ts";
+import { mutationPlan, planFaults, startsOnEach, withPlan } from "./rules/mutation-plan.ts";
 
 const repos = gitFixtures("conventions-mutation-plan-");
 afterAll(() => repos.remove());
@@ -113,6 +114,30 @@ describe("the rule mutation-plan", () => {
       const skipped = text.replace(/^( {4})uses: (.*reusable-mutation\.yml)/m, `$1if: ${MATCH}\n$1uses: $2`);
       expect(planFaults(parseWorkflow(FILE, skipped))).toHaveLength(1);
     }
+  });
+
+  it("gives a fix: the opposite of the condition of the call goes to plan-only", () => {
+    const always = "${{ !cancelled() }}";
+    // The key plan-only comes first in `with`, so the expected text has it before the other input
+    const wanted = (planOnly: string): string => caller({ callIf: always, planOnly: "" }).replace("    with:\n", `    with:\n      plan-only: ${planOnly}\n`);
+    for (const callIf of [MATCH, `\${{ ${MATCH} }}`]) {
+      const text = caller({ callIf, planOnly: "" });
+      expect(withPlan(FILE, text, "mutation"), callIf).toBe(wanted(PLAN_ONLY));
+      expect(breaksOnFiles(repos, mutationPlan, { name: "one" }, { [FILE]: text }).map((each) => each.edits?.[0]?.after)).toEqual([wanted(PLAN_ONLY), wanted(PLAN_ONLY)]);
+    }
+    const two = `github.event_name != 'push' && ${MATCH}`;
+    expect(withPlan(FILE, caller({ callIf: two, planOnly: "" }), "mutation")).toBe(wanted(`\${{ github.event_name == 'pull_request' && !(${two}) }}`));
+    // A call with no other input gets the key `with`
+    const alone = caller({ callIf: MATCH, planOnly: "" }).replace("    with:\n      dry-run: true\n", "");
+    expect(planFaults(parseWorkflow(FILE, withPlan(FILE, alone, "mutation") ?? ""))).toEqual([]);
+  });
+
+  it("leaves a choice of the repository to a person", () => {
+    expect(withPlan(FILE, caller({ planOnly: "" }), "mutation")).toBeUndefined();
+    expect(withPlan(FILE, caller({ callIf: MATCH, planOnly: "false" }), "mutation")).toBeUndefined();
+    expect(withPlan(FILE, caller({ callIf: `\${{ !cancelled() && ${MATCH} }}`, planOnly: "" }), "mutation")).toBeUndefined();
+    expect(withPlan(FILE, caller({ callIf: MATCH, planOnly: "", on: "[pull_request, pull_request_target]" }), "mutation")).toBeUndefined();
+    expect(withPlan(FILE, caller({ callIf: MATCH, planOnly: "" }).replace("    with:\n      dry-run: true\n", "    with: { dry-run: true }\n"), "mutation")).toBeUndefined();
   });
 
   it("is a rule of the set: a warning before its day, and a failure from it", () => {

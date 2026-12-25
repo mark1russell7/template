@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
-import { WORKFLOW, parseWorkflow, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
+import { WORKFLOW, applySplices, childIndent, indentOf, parseWorkflow, workflowLines, type ParsedJob, type ParsedWorkflow, type Splice } from "../workflow.ts";
 import { evaluateExpression, mayRun } from "../workflow-expression.ts";
 
 /** The shared mutation workflow of the template, in a call of another repository or of the template itself. */
@@ -74,12 +74,54 @@ export function planFaults(workflow: Pick<ParsedWorkflow, "triggers" | "jobs">):
   return faults;
 }
 
+/** This function gives the opposite of a condition of an expression, with no `${{ }}`. */
+function negated(condition: string): string {
+  // One comparison with a text. A condition with more parts gets brackets
+  const one = /^([\w.-]+) (==|!=) ('[^']*'|true|false)$/.exec(condition);
+  return one === null ? `!(${condition})` : `${String(one[1])} ${one[2] === "==" ? "!=" : "=="} ${String(one[3])}`;
+}
+
+/**
+ * This function gives the text of a workflow whose call of the mutation workflow starts on each pull request. The
+ * condition of the call becomes `!cancelled()`, and its opposite goes to `plan-only`. A pull request that skipped the
+ * call then starts only the plan, and each other run does the same work. The function gives undefined when a person decides:
+ *
+ * - The call has no condition and no `plan-only`. Then the mutants of a pull request are a choice of the repository.
+ * - The call has a `plan-only` that is false on each pull request.
+ * - The condition has a status function or more than one line, or `pull_request_target` starts the workflow.
+ */
+export function withPlan(file: string, text: string, id: string): string | undefined {
+  const workflow = parseWorkflow(file, text);
+  const job = workflow.jobs.find((each) => each.id === id);
+  if (job === undefined || job.if === "" || STATUS_CALL.test(job.if) || job.with["plan-only"] !== undefined || workflow.triggers.includes("pull_request_target")) return undefined;
+  const whole = /^\$\{\{([\s\S]*)\}\}$/.exec(job.if.trim());
+  const condition = (whole?.[1] ?? job.if).trim();
+  const lines = workflowLines(text);
+  const at = job.lines["if"];
+  const uses = job.lines["uses"];
+  const indent = childIndent(lines, job.line - 1);
+  if (at === undefined || uses === undefined || indent === undefined || condition.includes("${{") || !(lines[at - 1] ?? "").includes(condition)) return undefined;
+  const planOnly = `plan-only: \${{ github.event_name == 'pull_request' && ${negated(condition)} }}`;
+  const block = job.lines["with"];
+  const splices: Splice[] = [{ at: at - 1, remove: 1, insert: [`${" ".repeat(indent)}if: \${{ !cancelled() }}`] }];
+  if (block === undefined) splices.push({ at: uses, remove: 0, insert: [`${" ".repeat(indent)}with:`, `${" ".repeat(indent + 2)}${planOnly}`] });
+  else {
+    const inner = childIndent(lines, block - 1);
+    // An inline map `with: { … }` has no line for one more key
+    if (inner === undefined || inner <= indentOf(lines[block - 1] ?? "")) return undefined;
+    splices.push({ at: block, remove: 0, insert: [`${" ".repeat(inner)}${planOnly}`] });
+  }
+  const after = applySplices(text, splices);
+  const written = parseWorkflow(file, after);
+  return written.jobs.length === workflow.jobs.length && !planFaults(written).some((fault) => fault.job === id) ? after : undefined;
+}
+
 export const mutationPlan: Rule = {
   id: "mutation-plan",
   title: "A workflow that starts on pull requests and calls `reusable-mutation.yml` starts its plan on each pull request: no `if` can skip the call, and the call gives `plan-only`.",
   reason:
     "The job plan of the shared mutation workflow fails for a source file that no part of the mutation lane holds. An `if` on the call that reads the changed files skips the plan. A pull request with a new source file in no part then merges green, and no mutation run reads that file.",
-  fix: "Remove the `if` from the job that calls reusable-mutation.yml, or write `if: ${{ !cancelled() }}`. Give the call `plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}` (CI.md of the template, the example of the mutation workflow).",
+  fix: "Remove the `if` from the job that calls reusable-mutation.yml, or write `if: ${{ !cancelled() }}`. Give the call `plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}` (CI.md of the template, the example of the mutation workflow). `conventions fix` writes the two lines from the condition of the call.",
   sources: [
     { repo: "template", rule: "mutation", doc: "CI.md: the job mutation has no if, because an if with the output match skips the plan" },
     { repo: "collections", rule: "mutation", doc: ".github/workflows/mutation.yml (pull request 224): each pull request starts the plan" },
@@ -101,7 +143,13 @@ export const mutationPlan: Rule = {
       }
       // A file with a YAML fault gives no job here: the rule workflow-parses names the fault
       for (const fault of planFaults(parseWorkflow(file, text))) {
-        breaks.push({ file, line: fault.line, message: `${file}: the job ${fault.job} calls the mutation workflow, and ${fault.why}. A new source file in no part of the lane can then merge green.` });
+        const after = withPlan(file, text, fault.job);
+        breaks.push({
+          file,
+          line: fault.line,
+          message: `${file}: the job ${fault.job} calls the mutation workflow, and ${fault.why}. A new source file in no part of the lane can then merge green.`,
+          ...(after === undefined ? {} : { edits: [{ file, before: text, after }] }),
+        });
       }
     }
     return breaks;

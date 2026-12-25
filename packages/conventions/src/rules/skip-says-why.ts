@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
 import { summaryNameOf } from "../summary-checks.ts";
-import { WORKFLOW, parseWorkflow, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../workflow.ts";
+import { WORKFLOW, applySplices, blockEnd, childIndent, indentOf, keyValue, parseWorkflow, workflowLines, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../workflow.ts";
 
 /** The data that a condition reads: an output of a job, an input or a variable. The groups give the job and the input. */
 const DATA = /(?<![\w.-])(?:needs\.([\w-]+)\.outputs|(?:github\.event\.)?inputs|vars)\.([A-Za-z_][\w-]*)/g;
@@ -62,12 +62,61 @@ export function silentSkips(workflow: ParsedWorkflow): ParsedJob[] {
   );
 }
 
+/** The release workflow. Its owner changes it by hand, so `conventions fix` does not. */
+const RELEASE_WORKFLOW = /(?:^|\/)release\.ya?ml$/;
+
+/** The id of the job that `conventions fix` adds to a workflow with silent skips. */
+export const SKIP_REASONS_JOB = "skip-reasons";
+
+/** The condition of a job on one line, with no `${{ }}`. GitHub replaces such a mark also in the text of an `env`. */
+const plainCondition = (job: ParsedJob): string => job.if.replaceAll("${{", "").replaceAll("}}", "").replace(/\s+/g, " ").trim();
+
+/**
+ * This function gives the text of a workflow with one more job, `skip-reasons`. The job runs after each job of `skips`
+ * and writes a line for each one that the run skipped, with its condition. It has no permission and no checkout. The
+ * function gives undefined when the new text does not read back with that job and with no silent skip.
+ */
+export function withSkipReasons(file: string, text: string, skips: readonly ParsedJob[]): string | undefined {
+  const workflow = parseWorkflow(file, text);
+  const lines = workflowLines(text);
+  const jobs = lines.findIndex((line) => indentOf(line) === 0 && keyValue(line, "jobs") !== undefined);
+  const indent = jobs < 0 ? undefined : childIndent(lines, jobs);
+  if (indent === undefined || skips.length === 0 || workflow.jobs.some((job) => job.id === SKIP_REASONS_JOB)) return undefined;
+  let end = blockEnd(lines, jobs);
+  while (end > jobs + 1 && (lines[end - 1] ?? "").trim() === "") end -= 1;
+  const body = [
+    "# GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.",
+    `${SKIP_REASONS_JOB}:`,
+    "  name: Skip reasons",
+    "  if: ${{ !cancelled() }}",
+    `  needs: [${skips.map((job) => job.id).join(", ")}]`,
+    "  runs-on: ubuntu-latest",
+    "  timeout-minutes: 10",
+    "  permissions: {}",
+    "  steps:",
+    "    - name: Write the reason of each skip",
+    "      env:",
+    "        NEEDS: ${{ toJSON(needs) }}",
+    "        CONDITIONS: |",
+    ...skips.map((job) => `          ${job.id}: ${plainCondition(job)}`),
+    "      run: |",
+    "        jq -r --arg conditions \"$CONDITIONS\" '",
+    '          ($conditions | split("\\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts',
+    '          | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\\(.key)`. The job starts only when: `\\($starts[.key])`")',
+    '          | if length == 0 then "This run skipped no job." else .[] end',
+    "        ' <<< \"$NEEDS\" >> \"$GITHUB_STEP_SUMMARY\"",
+  ];
+  const after = applySplices(text, [{ at: end, remove: 0, insert: ["", ...body.map((line) => " ".repeat(indent) + line)] }]);
+  const written = parseWorkflow(file, after);
+  return written.jobs.length === workflow.jobs.length + 1 && written.jobs.some((job) => job.id === SKIP_REASONS_JOB) && silentSkips(written).length === 0 ? after : undefined;
+}
+
 export const skipSaysWhy: Rule = {
   id: "skip-says-why",
   title: "A green run with a skipped job says why in its step summary.",
   reason:
     "GitHub gives a run with a skipped job the conclusion success. On 2026-11-05, 23 green runs in a row of a workflow of crawler had skipped its main job, and no person saw it. A read of 219 workflows on 2026-12-21 found 95 workflows with such runs, and 93 of them wrote no step summary.",
-  fix: "Add a step to a job that always runs. The step writes the name of the job and the reason of its skip to `$GITHUB_STEP_SUMMARY`. The job that gives the output (`needs.<id>.outputs`) is a good place. A job with `if: ${{ !cancelled() }}` can also write each result from `toJSON(needs)`.",
+  fix: "Add a step to a job that always runs. The step writes the name of the job and the reason of its skip to `$GITHUB_STEP_SUMMARY`. The job that gives the output (`needs.<id>.outputs`) is a good place. A job with `if: ${{ !cancelled() }}` can also write each result from `toJSON(needs)`. `conventions fix` adds such a job, `skip-reasons`.",
   sources: [
     { repo: "crawler", rule: "skip-says-why", doc: "2026-11-05: 23 green runs in a row skipped the main job of the workflow" },
     { repo: "vex", rule: "skip-says-why", doc: ".github/workflows/nightly.yml: the job mutation is skipped when the job lane-plan gives no part, and the run has no summary" },
@@ -86,11 +135,15 @@ export const skipSaysWhy: Rule = {
       } catch {
         continue;
       }
-      for (const job of silentSkips(parseWorkflow(file, text))) {
+      const silent = silentSkips(parseWorkflow(file, text));
+      // One job writes the reason of each skip of the file, so each break of the file has the same edit
+      const after = silent.length === 0 || RELEASE_WORKFLOW.test(file) ? undefined : withSkipReasons(file, text, silent);
+      for (const job of silent) {
         breaks.push({
           file,
           line: job.lines["if"] ?? job.line,
           message: `${file}: a green run can skip the job ${job.id}, and no step summary names the job. Its condition is: ${job.if.replace(/\s+/g, " ").trim()}`,
+          ...(after === undefined ? {} : { edits: [{ file, before: text, after }] }),
         });
       }
     }

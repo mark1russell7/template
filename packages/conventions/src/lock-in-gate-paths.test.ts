@@ -5,6 +5,7 @@ import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, runFix, type RuleResult } from "./index.ts";
 import { addLock, lacksLock, lockInGatePaths, pathsMatch } from "./rules/lock-in-gate-paths.ts";
+import { yamlFaults } from "./workflow.ts";
 
 const repos = gitFixtures("conventions-lock-in-gate-paths-");
 afterAll(() => repos.remove());
@@ -130,6 +131,13 @@ describe("the helpers of lock-in-gate-paths", () => {
     expect(lacksLock("src/**\n# pnpm-lock.yaml")).toBe(true);
     expect(lacksLock("\n  \n")).toBe(false);
     expect(lacksLock(undefined)).toBe(false);
+  });
+
+  it("writes the line before the comment of the next job, so the workflow stays correct YAML", () => {
+    const comment = (text: string): string => text.replace("  speed:\n", "\n  # The next job reads no output.\n  speed:\n");
+    const after = addLock(comment(gate(block("src/**"))), 8) ?? "";
+    expect(after).toBe(comment(gate(block("src/**", "pnpm-lock.yaml"))));
+    expect(yamlFaults(after)).toEqual([]);
   });
 
   it("addLock keeps the line ends, and gives undefined for a line with no paths", () => {

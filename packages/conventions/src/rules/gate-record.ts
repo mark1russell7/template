@@ -5,7 +5,8 @@
  * The rule reads each source file that writes a gate line or a gate record of `@mark1russell7/rigor-bench`. It finds
  * three faults:
  *
- * - The file writes the line and no record (`writeGateRecord`).
+ * - The file writes the line and no record (`writeGateRecord`). A call of a function of an imported file of the same
+ *   repository, whose text has the call of `writeGateRecord`, is a record too.
  * - A workflow job runs the file, and no job that runs it has the shared action `gate-record` around the run. The action
  *   sets the folder of the records before the run. With no folder, `writeGateRecord` writes nothing.
  * - The step of the mode `upload` has no condition that is true after a failure, so a gate that blocks keeps no record.
@@ -19,6 +20,7 @@ import { join, posix } from "node:path";
 import { byCode } from "../workspace.ts";
 import { cleanPath, type Break, type Rule } from "../rule.ts";
 import { WORKFLOW, parseWorkflow, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../workflow.ts";
+import { resolveImport } from "./job-install.ts";
 
 const SOURCE = /\.[cm]?[jt]s$/;
 const TEST = /\.(?:test|spec|e2e)\.[cm]?[jt]s$|(?:^|\/)(?:fixtures?|__tests__)\//;
@@ -47,6 +49,43 @@ export function gateCalls(text: string): GateCalls | undefined {
   };
   const calls = { line: first(LINE_CALL), record: first(RECORD_CALL) };
   return calls.line === undefined && calls.record === undefined ? undefined : calls;
+}
+
+/** The start of a function or a constant at the top level of a file. The group gives its name. */
+const TOP_LEVEL = /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/;
+
+/** This function gives the names of the functions and the constants of a file whose text has a call of `writeGateRecord`. */
+export function recordWriters(text: string): string[] {
+  if (gateCalls(text)?.record === undefined) return [];
+  const names = new Set<string>();
+  let name: string | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    name = TOP_LEVEL.exec(line)?.[1] ?? name;
+    if (name !== undefined && !COMMENT.test(line) && RECORD_CALL.test(line)) names.add(name);
+  }
+  return [...names];
+}
+
+/** A named import of a file of the same repository. The groups give the names and the path. */
+const LOCAL_IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']+)["']/g;
+
+/**
+ * This function gives the line (from 1) of the first call of an imported function that writes the record, or undefined.
+ * The set `files` has the paths of the repository, and the function `read` gives the text of one of them.
+ */
+export function recordThroughImport(file: string, text: string, files: ReadonlySet<string>, read: (file: string) => string): number | undefined {
+  const lines = text.split(/\r?\n/);
+  for (const [, names = "", path = ""] of text.matchAll(LOCAL_IMPORT)) {
+    const target = resolveImport(file, path, files);
+    const writers = target === undefined ? [] : recordWriters(read(target));
+    for (const entry of names.split(",")) {
+      const [name = "", local = name] = entry.trim().split(/\s+as\s+/);
+      if (!writers.includes(name)) continue;
+      const index = lines.findIndex((line) => !COMMENT.test(line) && line.replaceAll(/[^\w$(]+/g, " ").split(" ").some((word) => word.split("(").slice(0, -1).includes(local)));
+      if (index >= 0) return index + 1;
+    }
+  }
+  return undefined;
 }
 
 /** A script that changes its folder. The rule then does not know the folder of each word. */
@@ -125,9 +164,11 @@ export const gateRecordRule: Rule = {
         return "";
       }
     };
+    const paths = new Set(files);
     const gates = files.filter((path) => SOURCE.test(path) && !TEST.test(path)).sort(byCode).flatMap((file) => {
-      const calls = gateCalls(read(file));
-      return calls === undefined ? [] : [{ file, calls }];
+      const text = read(file);
+      const calls = gateCalls(text);
+      return calls === undefined ? [] : [{ file, calls: calls.record === undefined ? { ...calls, record: recordThroughImport(file, text, paths, read) } : calls }];
     });
     if (gates.length === 0) return [];
     const workflows = files.filter((path) => WORKFLOW.test(path)).sort(byCode).map((path) => ({ path, workflow: parseWorkflow(path, read(path)) }));

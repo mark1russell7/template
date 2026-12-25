@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8fd1848..ee535a8 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -192,6 +192,7 @@ jobs:
+             packages/visuals/vitest.mutation.config.ts
+             .github/workflows/mutation.yml
+             package.json
++            pnpm-lock.yaml
+ 
+   # The if of this job reads no output: an if that reads the output match skips the plan, and then a new source file
+   # in no part merges green (template CI.md, "Mutation"). A push to main starts only the plan.
+diff --git a/.github/workflows/focus-ring.yml b/.github/workflows/focus-ring.yml
+index ed311e7..2abaad9 100644
+--- a/.github/workflows/focus-ring.yml
++++ b/.github/workflows/focus-ring.yml
+@@ -39,6 +39,7 @@ jobs:
+             packages/visuals/styles/charts.css
+             packages/site/bench/focus-ring*.ts
+             .github/workflows/focus-ring.yml
++            pnpm-lock.yaml
+ 
+   # A run that a person starts has no job changes, so it measures always
+   measure:

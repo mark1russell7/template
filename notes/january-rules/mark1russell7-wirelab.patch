@@ -1,0 +1,58 @@
+diff --git a/.github/workflows/measures.yml b/.github/workflows/measures.yml
+index 95cf777..630b6c2 100644
+--- a/.github/workflows/measures.yml
++++ b/.github/workflows/measures.yml
+@@ -119,3 +119,24 @@ jobs:
+             echo
+             echo "Branch: \`${branch}\`. Open the pull request: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+           } >> "$GITHUB_STEP_SUMMARY"
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [push]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            push: needs.measures.outputs.changed == 'true' && (github.event_name == 'schedule' || (inputs.push && inputs.only == ''))
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/transports.yml b/.github/workflows/transports.yml
+index 1111719..9f6390f 100644
+--- a/.github/workflows/transports.yml
++++ b/.github/workflows/transports.yml
+@@ -137,3 +137,24 @@ jobs:
+             echo
+             echo "Branch: \`${branch}\`. Open the pull request: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+           } >> "$GITHUB_STEP_SUMMARY"
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [push]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            push: needs.transports.outputs.changed == 'true' && (github.event_name == 'schedule' || (inputs.push && inputs.only == ''))
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"

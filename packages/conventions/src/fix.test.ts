@@ -493,6 +493,25 @@ if (${argv} !== undefined && realpathSync(${argv}) === realpathSync(fileURLToPat
     expect(runChecks({ root, rules: [stale] }).failed).toBe(true);
   });
 
+  it("does not write an edit that makes a YAML fault in a correct workflow, and its break stays", () => {
+    const file = ".github/workflows/ci.yml";
+    const good = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n";
+    const root = repo({ "package.json": { name: "one" }, [file]: good });
+    const writes = (after: string): Rule => ({
+      id: "writes",
+      title: "t",
+      reason: "r",
+      fix: "f",
+      sources: [],
+      options: {},
+      check: () => (read(root, file) === good ? [{ file, message: "m", edits: [{ file, before: good, after }] }] : []),
+    });
+    // The line is in no block text, so it is no key of the job
+    const bad = runFix({ root, rules: [writes(`${good}\n  # The next job\n      pnpm-lock.yaml\n  b:\n    runs-on: ubuntu-latest\n`)] });
+    expect([bad.changed, bad.result.failed, read(root, file)]).toEqual([[], true, good]);
+    expect(runFix({ root, rules: [writes(`${good}    timeout-minutes: 5\n`)] }).changed).toEqual([file]);
+  });
+
   it("is a command of the bin, and its JSON has fixable and not the texts of the edits", () => {
     const root = repo({
       "package.json": { name: "one" },

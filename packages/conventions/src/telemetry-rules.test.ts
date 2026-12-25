@@ -4,7 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
-import { otelRegistrations, parseKnown, runChecks, type RuleResult } from "./index.ts";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
+import { HOME_EXPORTS, otelRegistrations, parseKnown, runChecks, type Break, type RuleResult } from "./index.ts";
+import { contextRange, raisedRange } from "./rules/context-range.ts";
 
 const repos = gitFixtures("conventions-telemetry-");
 afterAll(() => repos.remove());
@@ -204,6 +206,29 @@ describe("the rule context-range", () => {
     const pass = { "@mark1russell7/otel-ts": "^0.11.0", "@mark1russell7/service": "^0.13.0" };
     expect(ranges({ name: "a", dependencies: pass, devDependencies: { "@mark1russell7/service": "^1.0.0" }, peerDependencies: { "@mark1russell7/otel-ts": "^0.7.6 || ^0.16.9" } }).status).toBe("pass");
     expect(ranges({ name: "b", dependencies: { "@mark1russell7/service": "workspace:*", "@mark1russell7/lag": "^0.1.0" } }).status).toBe("pass");
+  });
+
+  it("gives the range of the index of the homes as the fix, and no fix for a range of peerDependencies", () => {
+    const old = { "@mark1russell7/service": "^0.9.3" };
+    const read = (manifest: Record<string, unknown>): readonly Break[] => breaksOnFiles(repos, contextRange, manifest, {});
+    const breaks = read({ name: "a", devDependencies: { "@mark1russell7/lag": "^0.1.0", ...old }, peerDependencies: old });
+    const newest = `"@mark1russell7/service": "^${String(HOME_EXPORTS["@mark1russell7/service"]?.version)}"`;
+    const edits = breaks.map((each) => each.edits);
+    expect(edits).toHaveLength(2);
+    expect(edits.filter((each) => each === undefined)).toHaveLength(1);
+    const edit = edits.flatMap((each) => each ?? [])[0];
+    // Only the line of devDependencies changes
+    expect(edit?.after).toBe(edit?.before.replace('"@mark1russell7/service": "^0.9.3"', newest));
+    expect(read(JSON.parse(edit?.after ?? "{}") as Record<string, unknown>)).toHaveLength(1);
+  });
+
+  it("gives no fix from an index that is older than the first version, and for a manifest on one line", () => {
+    const name = "@mark1russell7/service";
+    const text = `{\n  "devDependencies": {\n    "${name}": "^0.9.3"\n  }\n}\n`;
+    expect(raisedRange({ text }, "devDependencies", name, "^0.9.3", [0, 13], "0.14.2")).toBe(text.replace("^0.9.3", "^0.14.2"));
+    expect(raisedRange({ text }, "devDependencies", name, "^0.9.3", [0, 13], "0.12.9")).toBeUndefined();
+    expect(raisedRange({ text }, "devDependencies", "@mark1russell7/otel-ts", "^0.9.3", [0, 11])).toBeUndefined();
+    expect(raisedRange({ text: JSON.stringify({ devDependencies: { [name]: "^0.9.3" } }) }, "devDependencies", name, "^0.9.3", [0, 13], "0.14.2")).toBeUndefined();
   });
 
   it("keeps a known break until its package passes, and warns before its day", () => {

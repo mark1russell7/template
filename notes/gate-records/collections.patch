@@ -1,0 +1,72 @@
+diff --git a/.github/workflows/bench.yml b/.github/workflows/bench.yml
+index 9c0b24e..2a5fe79 100644
+--- a/.github/workflows/bench.yml
++++ b/.github/workflows/bench.yml
+@@ -103,6 +103,9 @@ jobs:
+           pattern: bench-job-*
+           merge-multiple: true
+           path: packages/collections/bench-out
++      - uses: mark1russell7/template/.github/actions/gate-record@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
++        with:
++          mode: start
+       - name: Pool the jobs
+         working-directory: packages/collections
+         env:
+@@ -112,6 +115,11 @@ jobs:
+         run: |
+           node --import tsx bench/report.ts --jobs bench-out --out bench-report.json --run "$RUN" --commit "$COMMIT"
+           { echo "Prediction: $PREDICTION"; echo '```json'; cat bench-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
++      # The gate record of the run, as the artifact gate-run-*
++      - uses: mark1russell7/template/.github/actions/gate-record@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
++        if: always()
++        with:
++          mode: upload
+       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+           name: bench-report
+diff --git a/packages/collections/bench/report.ts b/packages/collections/bench/report.ts
+index d88062a..ae4fa65 100644
+--- a/packages/collections/bench/report.ts
++++ b/packages/collections/bench/report.ts
+@@ -9,6 +9,9 @@
+  * The report also writes a gate line on the check of the run. The line tells a pooled verdict that is `slower` or
+  * `cannot decide`, and each case that a job skipped. The bench only reports, so the line is a warning. A suite against
+  * other libraries has no such line for its verdict, because a faster rival is not a fault of a change.
++ *
++ * The gate record of the run has the same cases. With a suite of an earlier form, the pooled verdict has the largest ratio
++ * of the cases as its value and the largest `bound` as its high end. The bench has no limit, so the record has none.
+  */
+ 
+ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+@@ -19,10 +22,13 @@ import {
+   caseIntervals,
+   caseRatios,
+   gateLine,
++  gateRecord,
++  gateRunPlace,
+   jobModels,
+   poolRecords,
+   pooledVerdict,
+   writeGateLine,
++  writeGateRecord,
+   type CaseRead,
+   type JobEnv,
+   type PairedTime,
+@@ -109,11 +115,16 @@ const reads: CaseRead[] = [
+   { case: "the pooled verdict", outcome: suite.regression ? verdict.outcome : "same" },
+   ...verdict.dropped.map((id): CaseRead => ({ case: id, outcome: "cannot decide" })),
+ ];
++const largest = (field: "ratio" | "bound"): number => Math.max(...cases.map((entry) => entry[field]));
++const measure = suite.regression && cases.length > 0 ? { value: largest("ratio"), high: largest("bound"), unit: "ratio" } : {};
++const title = "collections bench";
++const recordCases = reads.map((read, index) => ({ case: read.case, outcome: read.outcome, ...(index === 0 ? measure : {}) }));
++writeGateRecord(gateRecord({ gate: `bench-${suite.name}`, title, at: new Date(), ...gateRunPlace(process.env), cases: recordCases }));
+ const skipped =
+   verdict.dropped.length === 0 ? "" : ` A job skipped ${verdict.dropped.length} cases, and the verdict uses no record of them.`;
+ writeGateLine(
+   gateLine(reads, {
+-    title: "collections bench",
++    title,
+     reason: `${verdict.reason}${skipped}`,
+     models: jobModels(jobs.map(({ env }) => env), { cores: true }),
+   }),

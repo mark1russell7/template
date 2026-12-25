@@ -2,7 +2,9 @@
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, type RuleResult } from "./index.ts";
-import { gateBreaks, gateCalls, recordSteps, runsFile } from "./rules/gate-record.ts";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
+import type { Break } from "./rule.ts";
+import { gateBreaks, gateCalls, gateRecordRule, recordSteps, recordThroughImport, recordWriters, runsFile } from "./rules/gate-record.ts";
 import { parseWorkflow } from "./workflow.ts";
 
 const repos = gitFixtures("conventions-gate-record-");
@@ -45,6 +47,46 @@ function check(files: Readonly<Record<string, string>>, today = DAY): RuleResult
   if (result === undefined) throw new Error("no result");
   return result;
 }
+
+describe("a record through an imported function", () => {
+  const HELPER = [
+    'import { gateRecord, writeGateLine, writeGateRecord } from "@mark1russell7/rigor-bench";',
+    "export function failRun(line: string): void {",
+    "  // writeGateRecord(record) is in keepRun",
+    "  writeGateLine(line);",
+    "}",
+    "export const keepRun = (run: unknown): void => {",
+    "  writeGateRecord(gateRecord(run));",
+    "};",
+    "",
+  ].join("\n");
+  const program = (names: string, call: string, path = "./runs.js"): string =>
+    ['import { writeGateLine } from "@mark1russell7/rigor-bench";', `import { ${names} } from "${path}";`, "// keepRun(verdict)", call, "writeGateLine(verdict);", ""].join("\n");
+  const find = (text: string): number | undefined => recordThroughImport(GATE, text, new Set([GATE, "packages/one/bench/runs.ts"]), () => HELPER);
+
+  it("names only the function that has the call", () => {
+    expect(recordWriters(HELPER)).toEqual(["keepRun"]);
+    expect(recordWriters(LINE_ONLY)).toEqual([]);
+  });
+
+  it("finds the call of that function, also under a second name", () => {
+    expect(find(program("keepRun", "keepRun(verdict);"))).toBe(4);
+    expect(find(program("failRun, keepRun as keep", "if (done) keep(verdict);", "./runs.ts"))).toBe(4);
+  });
+
+  it("does not take an import with no call, a different function or a file that is not there", () => {
+    expect(find(program("keepRun", "notKeepRun(verdict);"))).toBeUndefined();
+    expect(find(program("failRun", "failRun(verdict);"))).toBeUndefined();
+    expect(find(program("keepRun", "keepRun(verdict);", "../runs.js"))).toBeUndefined();
+  });
+
+  it("asks for the steps of the job, and not for a second record", () => {
+    const files = { [GATE]: program("keepRun", "keepRun(verdict);"), "packages/one/bench/runs.ts": HELPER };
+    const of = (steps: readonly string[]): readonly Break[] => breaksOnFiles(repos, gateRecordRule, { name: "one" }, { ...files, [FLOW]: flow(steps) });
+    expect(of([...START, ...RUN, ...UPLOAD])).toEqual([]);
+    expect(of(RUN).map((each) => each.message)).toEqual([expect.stringContaining("no step gate-record with mode start")]);
+  });
+});
 
 describe("the calls of a gate program", () => {
   it("reads the line and the record, and no call of a comment", () => {

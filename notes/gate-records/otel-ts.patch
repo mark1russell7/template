@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/measure-cpu.yml b/.github/workflows/measure-cpu.yml
-index 83d72cd..10bbbf3 100644
+index 45e8d61..a6e1eea 100644
 --- a/.github/workflows/measure-cpu.yml
 +++ b/.github/workflows/measure-cpu.yml
-@@ -87,6 +87,9 @@ jobs:
+@@ -91,6 +91,9 @@ jobs:
          with:
            pattern: measure-cpu-${{ github.run_id }}-${{ github.run_attempt }}-*
            path: cpu/
@@ -12,8 +12,8 @@ index 83d72cd..10bbbf3 100644
        - name: Read the CPU time of a capture over the five runs
          env:
            # The margin is a ratio of CPU times, profile over plain. It comes from the 5 jobs of run 47746324232
-@@ -97,3 +100,8 @@ jobs:
-           CPU_MARGIN: "1.0982"
+@@ -108,3 +111,8 @@ jobs:
+           SPANS_MARGIN: "1.1806"
            CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
          run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"
 +      # A gate that blocks also keeps its record.
@@ -22,7 +22,7 @@ index 83d72cd..10bbbf3 100644
 +        with:
 +          mode: upload
 diff --git a/.github/workflows/measure-memory.yml b/.github/workflows/measure-memory.yml
-index 2f13cfd..eec3594 100644
+index 005e499..4469d14 100644
 --- a/.github/workflows/measure-memory.yml
 +++ b/.github/workflows/measure-memory.yml
 @@ -89,6 +89,9 @@ jobs:
@@ -45,10 +45,10 @@ index 2f13cfd..eec3594 100644
 +        with:
 +          mode: upload
 diff --git a/.github/workflows/measure-prune.yml b/.github/workflows/measure-prune.yml
-index 23b7a5b..1566f9b 100644
+index 40b6474..686c7ca 100644
 --- a/.github/workflows/measure-prune.yml
 +++ b/.github/workflows/measure-prune.yml
-@@ -91,6 +91,9 @@ jobs:
+@@ -95,6 +95,9 @@ jobs:
          with:
            pattern: measure-prune-${{ github.run_id }}-${{ github.run_attempt }}-*
            path: prune/
@@ -58,7 +58,7 @@ index 23b7a5b..1566f9b 100644
        - name: Read the prune over the five runs
          working-directory: packages/otel-sink
          # The margins of the time claims come from the 10 jobs of runs 48939861754 and 48942650638: the worst log ratio
-@@ -101,3 +104,8 @@ jobs:
+@@ -105,3 +108,8 @@ jobs:
            PRUNE_STORE_MARGIN: "12.3357"
            PRUNE_BUDGET_MARGIN: "1.0377"
          run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
@@ -68,7 +68,7 @@ index 23b7a5b..1566f9b 100644
 +        with:
 +          mode: upload
 diff --git a/.github/workflows/measure-queries.yml b/.github/workflows/measure-queries.yml
-index e52439d..4b81b66 100644
+index 0ecfd51..4398e1b 100644
 --- a/.github/workflows/measure-queries.yml
 +++ b/.github/workflows/measure-queries.yml
 @@ -90,6 +90,14 @@ jobs:
