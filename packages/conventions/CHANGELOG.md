@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.74.10
+
+### Patch Changes
+
+- a070787: The rule `release-break-mark` reads the groups `fixed` and `linked` of `.changeset/config.json`. Another package of such a group can give the raise. Thus a release with only PATCH changes needs no break mark. Before, a repository set the option `fixedGroup` by hand. The next MINOR release of a large fixed group gave a false break for each package with no change of its own. PATCH: the rule finds less, and no export changes.
+- a070787: The rule `dispatch-check-name` has the option `checks`. It names the checks of the ruleset that are not a summary job, for example `ci / checks`. The rule also examines the job of such a check. It counts each input of a run by hand that this job gives to the called workflow. The command `conventions fix` gives a part run of the job another name. PATCH, before 1.0.0: a new option, with a default that finds the same as before.
+
 ## 0.74.9
 
 ### Patch Changes
