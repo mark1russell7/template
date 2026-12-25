@@ -103,6 +103,10 @@ export function kindUses(sources: readonly PackageSource[], constants: SourceCon
   return uses;
 }
 
+/** This function tells if a source file imports the entry of the error kinds. */
+const importsEntry = ({ program }: PackageSource): boolean =>
+  program?.body.some((node) => (node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration") && node.source?.value === ERROR_KIND_ENTRY) === true;
+
 /** This function compares the kinds that a package sets with the common kinds and with the table of its README. */
 export function kindBreaks(table: ReadmeRows, uses: readonly KindUse[], written: ReadonlySet<string>): Break[] {
   const { file, rows } = table;
@@ -156,11 +160,11 @@ export const errorKinds: Rule = {
       // A package with no telemetry of its own has no dependency on otel-ts, so the rule does not parse its files.
       if (!table.found && !listed.has(key) && !info.text.includes('"@mark1russell7/otel-ts"')) continue;
       const sources = sourcesOf(context, info, all, files);
-      const constants = new SourceConstants(sources);
-      const imports = sources.some(({ file }) => constants.importsOf(file).some((item) => item.from === ERROR_KIND_ENTRY));
+      // A file that does not have the text of the entry does not import it, so a package with no typed error costs no parse.
+      const imports = sources.some((source) => source.text.includes(ERROR_KIND_ENTRY) && importsEntry(source));
       if (!table.found && !listed.has(key) && !imports) continue;
       const breaks: Break[] = listed.has(key) && !imports ? [{ file: info.file, line: 1, message: `${key} imports nothing of ${ERROR_KIND_ENTRY}, so its errors have no kind.` }] : [];
-      byPackage.set(key, [...breaks, ...kindBreaks(table, kindUses(sources, constants), writtenTexts(sources))]);
+      byPackage.set(key, [...breaks, ...kindBreaks(table, kindUses(sources), writtenTexts(sources))]);
     }
     return [...unknownPackages("error-kinds", options, all), ...applyKnown("error-kinds", options, context.rootPackage.text, byPackage)];
   },

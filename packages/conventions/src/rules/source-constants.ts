@@ -21,7 +21,7 @@ const MAX_STEPS = 8;
 /** The most texts of one expression: a chain of many conditions gives more texts than a table has rows. */
 const MAX_TEXTS = 100;
 
-/** One source file of a package. A file that the parser does not read (JSX, an `enum`) has no program. */
+/** One source file of a package. A file that the parser does not read (JSX, an `enum`) has no program. The first read of `program` parses the file. */
 export interface PackageSource {
   readonly file: string;
   readonly text: string;
@@ -52,13 +52,13 @@ export function sourcesOf(context: RuleContext, info: PackageInfo, all: readonly
   const nested = all.filter((other) => other.folder !== info.folder && other.folder.startsWith(prefix)).map((other) => `${other.folder}/`);
   const own = files.filter((path) => path.startsWith(prefix) && CODE.test(path) && !matchesAny(path.slice(prefix.length), NOT_SOURCE) && !nested.some((folder) => path.startsWith(folder)));
   return own.sort().flatMap((file) => {
-    const text = textOf(context.root, file);
-    return text === undefined ? [] : [{ file, text, program: parsed(file, text) }];
+    const text = fileText(context.root, file);
+    return text === undefined ? [] : [new SourceFile(file, text)];
   });
 }
 
 /** This function gives the text of a file, or undefined when the work tree does not have it. */
-export function textOf(root: string, file: string): string | undefined {
+export function fileText(root: string, file: string): string | undefined {
   try {
     return readFileSync(join(root, file), "utf8");
   } catch {
@@ -66,12 +66,28 @@ export function textOf(root: string, file: string): string | undefined {
   }
 }
 
-/** This function parses a file, or gives undefined when the parser does not read it. */
-function parsed(file: string, text: string): Program | undefined {
-  try {
-    return programOf(text, file);
-  } catch {
-    return undefined;
+/** A source file that parses its text one time, at the first read of its program. */
+class SourceFile implements PackageSource {
+  readonly file: string;
+  readonly text: string;
+  #parsed: { readonly program: Program | undefined } | undefined;
+
+  constructor(file: string, text: string) {
+    this.file = file;
+    this.text = text;
+  }
+
+  get program(): Program | undefined {
+    this.#parsed ??= { program: this.#parse() };
+    return this.#parsed.program;
+  }
+
+  #parse(): Program | undefined {
+    try {
+      return programOf(this.text, this.file);
+    } catch {
+      return undefined;
+    }
   }
 }
 
@@ -112,11 +128,6 @@ export class SourceConstants {
   /** This function gives the import that a name of a file comes from, or undefined for a name of the file itself. */
   importOf(name: string, file: string): ImportedName | undefined {
     return this.#imports.get(file)?.get(name);
-  }
-
-  /** This function gives each import of a file. */
-  importsOf(file: string): readonly ImportedName[] {
-    return [...(this.#imports.get(file)?.values() ?? [])];
   }
 
   /** This function gives the expression that a name or a field of a constant stands for, or undefined when the package does not have it. */
@@ -186,7 +197,7 @@ export class SourceConstants {
   }
 }
 
-/** This function gives each text that the source files write: each string, each key in quotes and each template with no expression. */
+/** This function gives each text that the source files write: a string, a key in quotes, or a template with no expression. */
 export function writtenTexts(sources: readonly PackageSource[]): ReadonlySet<string> {
   const texts = new Set<string>();
   for (const { program } of sources) {
@@ -201,7 +212,7 @@ export function writtenTexts(sources: readonly PackageSource[]): ReadonlySet<str
   return texts;
 }
 
-/** One row of a table of a README: its line and the plain text of the cell of each column, by the name of the column. */
+/** One row of a table of a README: its line, and the plain text of each cell by the name of its column. */
 export interface TableRow {
   readonly line: number;
   readonly cells: ReadonlyMap<string, string>;
@@ -226,7 +237,7 @@ export function readmeRows(context: RuleContext, info: PackageInfo, columns: rea
   const file = inFolder(info.folder, "README.md");
   const rows: TableRow[] = [];
   let found = false;
-  for (const table of markdownTables(textOf(context.root, file) ?? "")) {
+  for (const table of markdownTables(fileText(context.root, file) ?? "")) {
     const places = columns.map((names) => [names[0], table.header.findIndex((name) => names.includes(name))] as const);
     if (places.some(([, index]) => index < 0)) continue;
     found = true;
@@ -236,7 +247,7 @@ export function readmeRows(context: RuleContext, info: PackageInfo, columns: rea
   return { file, found, rows };
 }
 
-/** This function gives a break of `package.json` for each name of the option `packages` that no code package has. */
+/** This function gives a break of `package.json` for each name of the option `packages` that no package has. */
 export function unknownPackages(ruleId: string, options: Options, all: readonly PackageInfo[]): readonly Break[] {
   const names = new Set(all.map(packageKey));
   return (options["packages"] as readonly string[])
