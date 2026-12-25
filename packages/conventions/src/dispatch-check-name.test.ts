@@ -39,6 +39,12 @@ const gate = (inputs: readonly string[], condition: string, name = "Cells OK", o
   ].join("\n");
 const ONLY = ["only:", "  type: string", '  default: ""'];
 
+/** This function writes the option `checks` of the rule: the checks that the ruleset of the repository asks for. */
+function ask(root: string, checks: readonly string[]): void {
+  const conventions = { rules: { [ID]: { checks, reason: "the ruleset asks for it" } } };
+  repos.write(root, { "package.json": `${JSON.stringify({ name: "one", conventions }, null, 2)}\n` });
+}
+
 function repository(files: Record<string, string>): string {
   const root = repos.folder();
   repos.write(root, { "package.json": `${JSON.stringify({ name: "one" }, null, 2)}\n`, ...files });
@@ -114,6 +120,41 @@ describe("dispatch-check-name", () => {
     expect(found.map((item) => item.edits)).toEqual([undefined]);
     expect(found[0]?.fix).toContain("A person writes the name: ${{ github.event_name");
     expect(runFix({ root, only: [ID] }).changed).toEqual([]);
+  });
+
+  /** This function gives a workflow whose one job calls a shared workflow. The ruleset asks for its check `ci / checks`. */
+  const caller = (lines: readonly string[]): string => ["on:", "  pull_request:", "  workflow_dispatch:", "    inputs:", "      carry:", "        type: boolean", "jobs:", "  ci:", ...lines.map((line) => `    ${line}`), "  docs:", "    runs-on: ubuntu-latest", "    steps:", "      - run: echo", ""].join("\n");
+  const CALL = "uses: o/template/.github/workflows/reusable-ci.yml@abc";
+
+  it("reads a required check that is not a summary job from the option checks (the flip)", () => {
+    const text = caller([CALL, "with:", "  carry: ${{ inputs.carry == true }}"]);
+    const root = repository({ [FILE]: text });
+    // With no option, the rule does not know that the ruleset asks for the check of the job ci
+    expect(check(root).breaks).toEqual([]);
+    ask(root, ["ci / checks"]);
+    expect(check(root).breaks.map((item) => [item.line, item.message])).toEqual([[8, `${FILE}: a run by hand can leave work out with the inputs \`carry\`, and it still gives the check ci of a full run.`]]);
+    runFix({ root, only: [ID] });
+    const name = "${{ github.event_name == 'workflow_dispatch' && inputs.carry != false && 'ci part' || 'ci' }}";
+    expect(readFileSync(join(root, FILE), "utf8")).toBe(caller([`name: ${name}`, CALL, "with:", "  carry: ${{ inputs.carry == true }}"]));
+    expect(check(root).breaks).toEqual([]);
+    expect(nameOn("workflow_dispatch", name, { carry: "true" })).toBe("ci part");
+    expect(nameOn("workflow_dispatch", name, { carry: "false" })).toBe("ci");
+    expect(nameOn("pull_request", name, {})).toBe("ci");
+  });
+
+  it("passes a required check that no input of the run can make smaller", () => {
+    // One repository for all cases: the rule reads the files of the disk, so each case only writes them again
+    const root = repository({ [FILE]: caller([CALL]) });
+    const breaksOf = (text: string, checks: readonly string[]): number => {
+      repos.write(root, { [FILE]: text });
+      ask(root, checks);
+      return check(root).breaks.length;
+    };
+    // The input reaches no job of the check, the check has another name, and a job with steps gives no check with a slash
+    expect(breaksOf(caller([CALL]), ["ci / checks"])).toBe(0);
+    expect(breaksOf(caller([CALL, "with:", "  carry: ${{ inputs.carry }}"]), ["build / checks"])).toBe(0);
+    expect(breaksOf(caller(["if: ${{ !inputs.carry }}", "runs-on: ubuntu-latest", "steps:", "  - run: echo"]), ["ci / checks"])).toBe(0);
+    expect(breaksOf(caller(["if: ${{ !inputs.carry }}", "runs-on: ubuntu-latest", "steps:", "  - run: echo"]), ["ci"])).toBe(1);
   });
 
   it("is a warning before its day and a failure from it", () => {
