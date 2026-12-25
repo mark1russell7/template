@@ -135,6 +135,23 @@ export const FACE_TESTS = [
   "typescript-api@npm:typescript@5",
 ] as const;
 
+/**
+ * The setup file that gives each property test of fast-check a limit of 10 seconds. A property that fails can shrink for
+ * minutes. With the limit, the test is red and names its counterexample, and the CI job does not time out.
+ */
+export const PROPERTY_LIMIT_SETUP = "@mark1russell7/rigor-testkit/property-limit/setup";
+
+/**
+ * This function gives the text of the `vitest.config.ts` of a new package. A package with the property tests of
+ * `FACE_TESTS` starts `PROPERTY_LIMIT_SETUP` before each test file. A package without them does not have rigor-testkit,
+ * so its config names no setup.
+ */
+export function vitestConfig(preset: Preset): string {
+  const tested = preset.install?.devDependencies.includes("@mark1russell7/rigor-testkit") === true;
+  const setup = tested ? `    // A property that fails stops after 10 seconds, with its counterexample.\n    setupFiles: ["${PROPERTY_LIMIT_SETUP}"],\n` : "";
+  return `import { defineConfig } from "vitest/config";\n\nexport default defineConfig({\n  test: {\n    include: ["src/**/*.{test,spec}.{ts,tsx}"],\n${setup}  },\n});\n`;
+}
+
 /** The packages of the mutation lane at the root of the repository: rigor-mutation, and Stryker with its Vitest runner. */
 export const MUTATION_TOOLS = ["@mark1russell7/rigor-mutation", "@stryker-mutator/core", "@stryker-mutator/vitest-runner"] as const;
 
@@ -696,10 +713,7 @@ async function writeFiles({ root, dir, name, scope, packageName, preset, depende
   const entry = resolve(dir, "src", "index.ts");
   if (!existsSync(entry)) await writeFile(entry, "export {};\n");
 
-  await writeFile(
-    resolve(dir, "vitest.config.ts"),
-    `import { defineConfig } from "vitest/config";\n\nexport default defineConfig({\n  test: {\n    include: ["src/**/*.{test,spec}.{ts,tsx}"],\n  },\n});\n`,
-  );
+  await writeFile(resolve(dir, "vitest.config.ts"), vitestConfig(preset));
 
   // `pnpm add` installs the workspace. It takes the newest versions of our own packages (`installSpec`).
   const install: string[] = [];

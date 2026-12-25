@@ -14,6 +14,7 @@ import {
   LIBRARY_FACE,
   MUTATION_TOOLS,
   PRESETS,
+  PROPERTY_LIMIT_SETUP,
   SERVICE_TELEMETRY,
   installSpec,
   scopeOf,
@@ -21,6 +22,7 @@ import {
   withMutationLane,
   withPackagesGlob,
   writePackage,
+  type PresetName,
 } from "./add.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -208,6 +210,19 @@ describe("writePackage", () => {
     // The procedures of the host are the procedures of the manifest, so a new export goes to the host
     expect(readFileSync(join(written.dir, "src", "procedures.ts"), "utf8")).toContain("exportsModule(manifest, functions)");
     expect(existsSync(join(written.dir, "vitest.config.ts"))).toBe(true);
+  });
+
+  it("stops a property test of each new package after its limit, and names no setup that the package does not install", async () => {
+    for (const preset of Object.keys(PRESETS) as PresetName[]) {
+      const written = await writePackage(repo(), "api", preset, cli);
+      const config = readFileSync(join(written.dir, "vitest.config.ts"), "utf8");
+      expect(config, preset).toContain(`setupFiles: ["${PROPERTY_LIMIT_SETUP}"]`);
+      // The setup is an entry of a package that the preset installs, in its newest version
+      expect(written.install.join("\n"), preset).toContain("@mark1russell7/rigor-testkit@latest");
+    }
+    const bare = await writePackage(repo(), "site", "site", cli, {}, { face: false });
+    expect(readFileSync(join(bare.dir, "vitest.config.ts"), "utf8")).not.toContain("setupFiles");
+    expect(bare.install.join("\n")).not.toContain("rigor-testkit");
   });
 
   it("writes the three processes of the preset electron, and allows no install script", async () => {
