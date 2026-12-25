@@ -10,7 +10,8 @@ import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/pu
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
 import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
-import { matrixLimit, minuteField } from "./rules/runner-budget.ts";
+import { OWNERS } from "./owners.ts";
+import { matrixLimit, minuteField, planLimit, runnerBudget } from "./rules/runner-budget.ts";
 import { CALLED_PUSH_GROUP, needsEachCommit, PUSH_GROUP, runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
 import { groupParts } from "./workflow-expression.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
@@ -1000,6 +1001,16 @@ describe("runner-budget", () => {
   it("gives each owner a limit from its runners, and at least 3", () => {
     expect([matrixLimit("mark1russell7/a", 0.15), matrixLimit("Metrograph-Labs/a", 0.15)]).toEqual([6, 9]);
     expect([matrixLimit("mark1russell7/a", 0.01), matrixLimit("o/a", 0.15), matrixLimit(undefined, 0.15)]).toEqual([3, 3, 3]);
+  });
+
+  it.each([
+    { plan: "free", jobs: 20, atDefault: 3, atQuarter: 5 },
+    { plan: "pro", jobs: 40, atDefault: 6, atQuarter: 10 },
+    { plan: "team", jobs: 60, atDefault: 9, atQuarter: 15 },
+  ])("gives the plan $plan of $jobs jobs its own limit", ({ jobs, atDefault, atQuarter }) => {
+    expect([planLimit(jobs, runnerBudget.options["matrixShare"]?.default as number), planLimit(jobs, 0.25)]).toEqual([atDefault, atQuarter]);
+    // Each owner of the plan gets the limit of the plan
+    for (const owner of OWNERS.filter((item) => item.jobs === jobs)) expect(matrixLimit(`${owner.login}/a`, 0.25)).toBe(atQuarter);
   });
 
   it("takes the limit of a matrix from the owner of the repository, and a fixed maxParallel goes first", () => {

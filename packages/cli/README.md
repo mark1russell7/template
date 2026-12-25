@@ -45,6 +45,7 @@ The rule: each function that a package exports is also a procedure of [`@procedu
 | `src/wraps.test.ts` | The wraps gate: `checkWrap()` of `@procedures/compiler/wraps`. The preset has no copy of the gate. |
 | `wrap.json` | The home, the namespace and the manifest file of the gate. |
 
+- `vitest.config.ts` starts the setup `property-limit/setup` of `rigor-testkit`. A property that fails stops its shrink after 10 seconds and shows its counterexample. Without the limit, a long shrink ends as a time-out of the CI job.
 - After a change of the exports, start `pnpm wraps`. It writes the manifest again.
 - The presets of Node (`node`, `node-cjs`, `ts`, `service` and `electron`) also have `src/cli.ts` and `src/mcp.ts`. `pnpm cli <name> greet --name Ada` starts the command line, and `pnpm mcp` starts the MCP server.
 - The libraries (`node`, `node-cjs` and `ts`) also get a mutation lane. The root of the repository gets `@mark1russell7/rigor-mutation` and Stryker when it does not have them.

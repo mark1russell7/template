@@ -5,11 +5,14 @@
 // actions, so a pull request checks the site that main deploys. Start the tests with "pnpm test:workflows".
 // The test reads each workflow and action with the one reader of conventions.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
 import { parseAction, parseWorkflow, type ParsedJob, type ParsedStep, type ParsedWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { resolveSiteConfig, SITE_CONFIG_KEYS, SITE_CONFIG_PATH } from "../../packages/site-pages/src/config/site-config.ts";
+import { runBlock } from "./run-block.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const read = (path: string): string => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
@@ -81,6 +84,36 @@ describe("the site config and reusable-pages.yml", () => {
       const given = build.steps.some((step) => step.with[key] === `\${{ fromJSON(inputs.config)['${key}'] }}`);
       assert.ok(given, `pages-build gives ${key} to the site check`);
     }
+  });
+});
+
+describe("the action site-check", () => {
+  const text = read(".github/actions/site-check/action.yml");
+
+  /** This function starts the step of the check with a false `node`, and gives the arguments that the step gives to it. */
+  function argumentsOf(env: Record<string, string>): string[] {
+    const folder = mkdtempSync(join(tmpdir(), "site-check-step-"));
+    try {
+      writeFileSync(join(folder, "node"), '#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+      const inputs = { OUT: "dist", BASE: "", PAGES: "", WIDTHS: "", PROBE: "", BARE: "", WIDE: "", MAIN: "" };
+      const out = execFileSync("bash", ["-e", "-c", runBlock(text, "    - name: Site check\n")], {
+        encoding: "utf8",
+        env: { ...inputs, ...env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, GITHUB_REPOSITORY: "o/r", RUNNER_TEMP: folder, GITHUB_ACTION_PATH: "/a" },
+      });
+      return out.trim().split("\n");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  it("gives each mode of the site config to the option of its name, and no option for an empty mode", { skip: process.platform === "win32" }, () => {
+    for (const [name, option] of [["BARE", "--bare-errors"], ["WIDE", "--wide-font"], ["MAIN", "--main-text"]] as const) {
+      const given = argumentsOf({ [name]: "fail" });
+      assert.equal(given[given.indexOf(option) + 1], "fail", `${name} gives ${option} fail`);
+      assert.ok(!argumentsOf({}).includes(option), `an empty ${name} gives no ${option}`);
+    }
+    // The input that the variable reads
+    assert.match(text, /MAIN: \$\{\{ inputs\.site-check-main \}\}/);
   });
 });
 

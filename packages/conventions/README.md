@@ -111,6 +111,9 @@ The rules come from the invariants audit of 2026-10-26 (strategy item s38). The 
 | `context-range` | A dependency on `@mark1russell7/service` can reach 0.13, and a dependency on `@mark1russell7/otel-ts` can reach 0.11. These are the first versions that start the one context of telemetry. A caret range below `1.0.0` stays in its minor. So a repository from an old service preset keeps a `run()` that drops the trace of each caller, and no test shows it. The rule reads each field of dependencies of the root and of each package, because `package add` copies the ranges of the root. It does not read a `workspace:` or `github:` specifier or a compound range. The rule is a ratchet (the option `known`). It fails from 2027-01-05. | a decision of 2026-12-12: a repository of the old service preset keeps no range that loses the trace of each caller. |
 | `telemetry-tested` | A package that declares procedures (the field `client.procedures`) or a server package has a test that imports `captureTelemetry` of `@mark1russell7/rigor-testkit/otel`. A test file or a file in a folder `test` counts. Thus a test reads each span, metric and log record. Fault tests (`rigor-chaos`) and mutation tests (`rigor-mutation`) stay with the test owner. The rule is a ratchet (the option `known`). It fails from 2026-12-28. | direction 112 |
 | `context-gated` | A server package has a test that imports `propagationGate` of `@mark1russell7/rigor-testkit/propagation`: the context gate. The gate sends one id of a context key to the service. Then it finds the id on the server span, the span and the log record of the handler, and on no metric point. The preset `service` of `pnpm package add` writes this test in `src/context-gate.test.ts`. The rule is a ratchet (the option `known`). It fails from 2027-01-11. | direction 112 |
+| `metric-plan` | The metric table of the README of a package has one row for each metric instrument of its source. The columns are `Instrument` (or `Metric`), `Kind`, `Unit` and `Attributes`, and `Kind` is optional. The rule examines each package with such a table and each package of the option `packages`. It parses the source files, and it reads a name that is a text, a constant or a field of a constant object. A constant `METRIC_…` of the semantic conventions matches the row with its name. A break is an instrument with no row, a row with no instrument, another kind, another unit, two rows for one instrument, or a row with no attributes. The rule does not compare the attributes or a unit that it cannot read. The rule is a ratchet (the option `known`). It fails from 2027-01-18. | direction 112 |
+| `error-kinds` | A package with typed errors sets only the common kinds of `@mark1russell7/otel-ts/error-kind` and the kinds of its own table. The own table is a table of the README with the columns `Kind` and `Action`. The rule examines a package that imports the entry, a package with the table, and each package of the option `packages`. It reads `withErrorKind()`, each object with a `kind` and an `action`, and each value of `error.type`. A break is a kind with no row, an action that is not the action of the table, a kind with a wrong form, or a row that no source file uses. A kind that comes from a function is not read. The rule is a ratchet (the option `known`). It fails from 2027-01-18. | direction 112 |
+| `ladder-file` | Each product of the list of ladders (`LADDER_FILES`) has its scale ladder as a file `ladders/<subject>.json`. The file has the format `rigor-ladder/1` of `@mark1russell7/rigor-bench`, with its dimensions and rungs. A test of the repository names the file and calls `checkLadder` of rigor-bench, so the home of the format holds the whole form. A repository that the list does not name gives its files in the option `files`. The rule skips each other repository. The rule is a ratchet (the option `known`). It fails from 2027-01-18. | rigor, `packages/bench/src/ladder.ts` |
 | `shared-ci` | The workflow `ci.yml` calls the shared workflow `reusable-ci.yml` of the template, and no workflow or action of the repository has the name of a shared one of the template. A `ci.yml` with its own steps, or a local copy, does not get the fixes and the new checks of the template. The template itself is not examined (option `home`). On 2026-11-07, 3 of 19 repositories of the account ran CI steps of their own. |
 | `setup-cue` | No workflow or action installs the cue CLI with its own command (a download of a release asset of `cue-lang/cue`, or `go install`). A caller of `reusable-ci.yml` gives the input `cue-version`. Another job uses the action `setup-cue` of the template. The action installs the CLI from a cache, or with retries and a sha256 check. On 2026-11-08, a 504 of GitHub failed each bare `curl` of the CLI. |
 | `setup-pnpm` | No workflow or action installs pnpm with its own step (`pnpm/action-setup`, or a global `npm install` of `pnpm`). A job step uses the action `setup-pnpm` of the template. The action reads the version from the field `packageManager`, starts pnpm, and tries again after a failure. On 2026-12-02 a stalled fetch of pnpm failed a memory probe, and a pnpm that did not start failed a CI run. The rule fails from 2026-12-21. | layout-contract run 46775736537, wirelab run 46857465050 (2026-12-02), packing run 47021948708 (2026-12-03). |
@@ -237,6 +240,12 @@ An unknown rule, an unknown option, or an exception or a changed option without 
 | `library-mutated.known` | `[]` | One entry when the repository breaks the rule today: `<name of the root package> <item id>`. An entry in a repository that passes fails. |
 | `app-browser-test.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
 | `context-gated.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
+| `metric-plan.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
+| `metric-plan.packages` | `[]` | The names of the packages that must have a metric table. The rule also examines each package with such a table. |
+| `error-kinds.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
+| `error-kinds.packages` | `[]` | The names of the packages that must import the entry of the error kinds. The rule also examines each package that imports it or that has the table. |
+| `ladder-file.known` | `[]` | The ladder files that break the rule today, each as `<file> <item id>`. A listed file that passes fails, so the list only gets shorter. |
+| `ladder-file.files` | `[]` | More ladder files that the repository must have, for a repository that the list of the rule does not name. |
 | `no-raw-loop.known` | `[]` | The packages that break the rule today, each as `<package name> <item id>`. The rule fails only the other packages. A listed package that passes fails, so the list only gets shorter. |
 | `no-raw-loop.packages` | `[]` | The names of more packages that the rule examines, also when they are not server packages. For example, the home of the loop core examines itself. |
 | `replace-function.skip` | the globs of type files, tests, fixtures, `vendor` folders and `.min.` files | The globs of the files that the rule does not read. |
@@ -541,6 +550,53 @@ for (const { file, pulls } of newHotSpots(rows)) console.log(`${file}: ${pulls} 
 ```
 
 The subpath `@mark1russell7/conventions/hot-spots` ranks the files that many pull requests change. Such a file makes conflicts at each merge. A split with a place of its own for each entry removes them. The functions start no program: the caller gives the output of `git log`, and the files in conflict of each open pull request.
+
+## The gates of one commit
+
+```ts
+import { codeBreaks, homeAsTilde, homePathGate, stagedScriptBreaks } from "@mark1russell7/conventions/commit-gate";
+
+const homes = homePathGate("."); // the texts of the records
+const problems = [...homes("records/a.json", text), ...stagedScriptBreaks(".").map((item) => item.problem)];
+const code = codeBreaks(".", ["src/a.ts"], (path) => textAtHead(path)); // the new breaks of the changed files
+```
+
+The subpath `@mark1russell7/conventions/commit-gate` starts the rules on one commit, before CI reads it. A tool that commits by itself (a hook, a commit queue) uses it, so that no break goes to main.
+
+- `homePathGate(root)` checks a text for the home folder of a user. `homePathChangeGate(root)` gives only the problems that a change adds.
+- `homeAsTilde(text)` and `homesAsTilde(value)` write `~` for each home folder that the rule refuses.
+- `scriptBreaks(root, files)` and `stagedScriptBreaks(root)` check the new paths with the rule `typed-scripts`.
+- `codeBreaks(root, files, head)` checks the changed code files with each other rule that fails today. A file with more breaks than at `HEAD` is refused, so an old break blocks no write.
+
+Each gate uses the configuration of the root `package.json`. A gate that did not start gives a break with `noRead`, because no read is no pass.
+
+```ts
+import { missingPackageHint, modulesRoot } from "@mark1russell7/conventions/missing-package";
+
+const line = missingPackageHint(stderr, modulesRoot(process.cwd()));
+```
+
+The subpath `@mark1russell7/conventions/missing-package` reads the error text of Node.js. It names each package that is missing or too old, and the install that repairs it. A hook of a worktree uses it, because the worktree finds its packages in the checkout above it. The module imports only Node.js.
+
+## The source gates
+
+```ts
+import { programStartProblems, readSources, SCRIPT_FILE } from "@mark1russell7/conventions/source-scan";
+
+const sources = readSources(".", (path) => SCRIPT_FILE.test(path));
+const problems = programStartProblems(sources, { use: "Start each program through src/start.ts.", allowed: new Map([["src/start.ts", "the home of the starts"]]) });
+```
+
+The subpath `@mark1russell7/conventions/source-scan` gives the gates that read the source of one repository with lists of its own. A test of the repository starts them. An empty list of problems is a pass.
+
+- `programStartProblems(sources, options)` finds each value use of `node:child_process` out of the `allowed` files. An `import type` passes. The option `refused` gives pairs of arguments that no program gets, for example `worktree` and `remove` of git.
+- `browserReadProblems(sources, options)` finds the reads of a page that do not wait: `expect(<read>).resolves` and `expect(await <read>)`. `pollPageReads(text)` writes them as `expect.poll`. With the option `channel`, a fixed browser channel is a problem too.
+- `heldTimerProblems(sources, kept)` finds a timer on a clock that keeps a process alive.
+- `wholeReads(file, text)` finds each read that takes a growing output into one buffer. `wholeReadFaults(reads, ledger)` compares them with a ledger that gives the bound or the test of each one.
+
+A list of exceptions only shrinks: an entry that no file needs is a problem too.
+
+The subpath `@mark1russell7/conventions/home-shape-measure` measures the false breaks of the rule `home-shape`. `hitsOfCase(change, shapes)` gives the breaks of one pull request or commit. A person reads each hit, and `gateOf(hits, reviews, samples)` passes only with 0 false hits and a whole sample.
 
 ## Add a rule
 

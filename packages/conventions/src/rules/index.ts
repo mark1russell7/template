@@ -26,6 +26,9 @@ import { contextRange } from "./context-range.ts";
 import { oneServer } from "./one-server.ts";
 import { otelOneContext, serviceOtel } from "./service-otel.ts";
 import { contextGated, telemetryTested } from "./telemetry-tested.ts";
+import { errorKinds } from "./error-kinds.ts";
+import { ladderFile } from "./ladder-file.ts";
+import { metricPlan } from "./metric-plan.ts";
 import { homeModule } from "./home-module.ts";
 import { homePackage } from "./home-package.ts";
 import { homeShape } from "./home-shape.ts";
@@ -111,6 +114,9 @@ export const RULES: readonly Rule[] = [
   otelOneContext,
   telemetryTested,
   contextGated,
+  metricPlan,
+  errorKinds,
+  ladderFile,
   contextRange,
   tsconfigTest,
   cuePreset,
@@ -199,5 +205,5 @@ export const RULES: readonly Rule[] = [
 
 export { noStrayLockfiles, publishedMinor };
 export { appBrowserTest, libraryMutated, packageTested };
-export { contextGated, contextRange, oneServer, otelOneContext, serviceOtel, telemetryTested };
+export { contextGated, contextRange, errorKinds, ladderFile, metricPlan, oneServer, otelOneContext, serviceOtel, telemetryTested };
 export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, draftSkipsCi, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateRecordRule, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryFailsClosed, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseCheckInCi, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, lockInGatePaths, dispatchCheckName, skipSaysWhy, windowGate, testFilesRun, replaceFunction, templateCurrent };

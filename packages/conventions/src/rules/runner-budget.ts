@@ -29,14 +29,20 @@ export function scheduleMinute(repository: string, file: string): number {
 const SMALLEST_LIMIT = 3;
 
 /**
- * This function gives the largest `max-parallel` of a matrix: `share` of the jobs that the plan of the owner runs at one time,
- * rounded down. The limit is thus not a number that stays when the plan changes. The smallest limit is 3, and an owner that is not
- * in `OWNERS` gets 3.
+ * This function gives the largest `max-parallel` of a matrix for a plan that runs `jobs` jobs at one time: `share` of the jobs,
+ * rounded down. The free plan runs 20 jobs, the plan Pro 40 and the plan Team 60. The smallest limit is 3.
  */
-export function matrixLimit(repository: string | undefined, share: number): number {
-  const jobs = ownerOf(repository?.split("/")[0] ?? "")?.jobs ?? 0;
+export function planLimit(jobs: number, share: number): number {
   // The margin keeps a product such as 0.15 × 60 at 9: a float can be just below it.
   return Math.max(SMALLEST_LIMIT, Math.floor(jobs * share + 1e-9));
+}
+
+/**
+ * This function gives the largest `max-parallel` of a matrix from the plan of the owner of `repository` (`planLimit`). The limit is
+ * thus not a number that stays when the plan changes. An owner that is not in `OWNERS` gets 3.
+ */
+export function matrixLimit(repository: string | undefined, share: number): number {
+  return planLimit(ownerOf(repository?.split("/")[0] ?? "")?.jobs ?? 0, share);
 }
 
 /** This function tells if a workflow is a shared workflow (`on: workflow_call`). Its caller gives the concurrency group. */

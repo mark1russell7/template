@@ -22,7 +22,7 @@ const BINARY = new Set(
 );
 
 /** The largest file that the rule reads, in bytes. */
-const MAX_BYTES = 2 * 1024 * 1024;
+export const MAX_BYTES: number = 2 * 1024 * 1024;
 
 /** The names in a home path that do not identify a person: CI users, container users and placeholders. */
 export const DEFAULT_ALLOWED: readonly string[] = ["runner", "runneradmin", "user", "username", "you", "me", "name", "yourname", "your-name", "example", "node", "ubuntu", "vscode", "codespace", "public", "default", "shared", "all users"];

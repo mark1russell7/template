@@ -29,6 +29,10 @@ inputs:
     description: >-
       What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
     default: ""
+  site-check-main:
+    description: >-
+      What a view with no main element, or with a main element that shows no text, does. fail: it fails the view. report: the check reports it only. off: the check skips it. Empty reads the field sitePages.mainText of package.json, and no field gives report.
+    default: ""
   site-check-playwright:
     description: The version of playwright-core whose Chromium the check uses.
     default: "1.64.1"
@@ -73,10 +77,12 @@ runs:
         PROBE: ${{ inputs.site-check-probe }}
         BARE: ${{ inputs.site-check-bare-errors }}
         WIDE: ${{ inputs.site-check-wide-font }}
+        MAIN: ${{ inputs.site-check-main }}
       run: |
         args=(check --out "$OUT" --repo "$GITHUB_REPOSITORY" --shots "$RUNNER_TEMP/site-check")
         [ -z "$BARE" ] || args+=(--bare-errors "$BARE")
         [ -z "$WIDE" ] || args+=(--wide-font "$WIDE")
+        [ -z "$MAIN" ] || args+=(--main-text "$MAIN")
         [ -z "$BASE" ] || args+=(--base "$BASE")
         [ -z "$PAGES" ] || args+=(--pages "$PAGES")
         [ -z "$WIDTHS" ] || args+=(--widths "$WIDTHS")

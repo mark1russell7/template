@@ -34,6 +34,10 @@
     "./select": "./src/select-entry.ts",
     "./import-closure": "./src/import-closure.ts",
     "./hot-spots": "./src/hot-spots.ts",
+    "./commit-gate": "./src/commit-gate.ts",
+    "./missing-package": "./src/missing-package.ts",
+    "./source-scan": "./src/source-scan.ts",
+    "./home-shape-measure": "./src/home-shape-measure.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -82,6 +86,26 @@
         "types": "./build/hot-spots.d.ts",
         "import": "./build/hot-spots.js",
         "default": "./build/hot-spots.js"
+      },
+      "./commit-gate": {
+        "types": "./build/commit-gate.d.ts",
+        "import": "./build/commit-gate.js",
+        "default": "./build/commit-gate.js"
+      },
+      "./missing-package": {
+        "types": "./build/missing-package.d.ts",
+        "import": "./build/missing-package.js",
+        "default": "./build/missing-package.js"
+      },
+      "./source-scan": {
+        "types": "./build/source-scan.d.ts",
+        "import": "./build/source-scan.js",
+        "default": "./build/source-scan.js"
+      },
+      "./home-shape-measure": {
+        "types": "./build/home-shape-measure.d.ts",
+        "import": "./build/home-shape-measure.js",
+        "default": "./build/home-shape-measure.js"
       },
       "./package.json": "./package.json"
     },

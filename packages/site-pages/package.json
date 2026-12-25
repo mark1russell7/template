@@ -39,6 +39,7 @@
     "./probe": "./src/probe.ts",
     "./mdx": "./src/mdx/index.ts",
     "./served-data": "./src/served-data/index.ts",
+    "./page-probes": "./src/page-probes/index.ts",
     "./scroll-cue.css": "./styles/scroll-cue.css",
     "./shell.css": "./styles/shell.css",
     "./explorer.css": "./styles/explorer.css",
@@ -118,6 +119,11 @@
         "types": "./build/served-data/index.d.ts",
         "import": "./build/served-data/index.js",
         "default": "./build/served-data/index.js"
+      },
+      "./page-probes": {
+        "types": "./build/page-probes/index.d.ts",
+        "import": "./build/page-probes/index.js",
+        "default": "./build/page-probes/index.js"
       },
       "./scroll-cue.css": "./styles/scroll-cue.css",
       "./shell.css": "./styles/shell.css",

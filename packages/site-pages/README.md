@@ -73,7 +73,7 @@ A view fails for each of these problems:
 - A script or a style sheet does not load, from any origin. An example is a module script that imports `node:perf_hooks`.
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
-- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text.
+- With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text. The option `--main-text` and the key `site-check-main` of `.github/site.json` override the field.
 - With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
@@ -1064,6 +1064,33 @@ if (overlay.faults.length + served.faults.length > 0) process.exitCode = 1;
 - `jsonReader` makes a reader from a decoder or a schema check of `@mark1russell7/optional`. `throwingReader` makes a reader from a parser that throws. When the error has a list `faults` of fields and reasons, each one is a fault.
 - `servedSetLines` gives one line for the faults of one form, with their count. After a fault, the last line tells the order of the steps for a new field.
 - `servedSetTelemetry` writes one error record for each fault, and the metric `site.served_data.files` with the result `read` or `fault`. Give it the logger and the meter of `@mark1russell7/otel-ts`.
+
+## The probes of the pages of an app
+
+The site check reads the built pages of a site. An app has pages that its server makes, and its own tests. The entry `@mark1russell7/site-pages/page-probes` has four probes for such tests. They read a text or operate in the page. They start no browser and read no file.
+
+```ts
+import { bareErrorFinds, measureWidth, nullTexts, pageModules, readGraph, visibleText, widthProblems, widthRules } from "@mark1russell7/site-pages/page-probes";
+
+// In a browser test, page is a page of Playwright.
+expect(widthProblems(await page.evaluate(measureWidth, widthRules(390)), 390)).toEqual([]);
+expect(nullTexts(await page.evaluate(visibleText))).toEqual([]);
+
+// In a test with no browser, get gives the status, the location and the text of a path.
+const { roots, resolve } = pageModules(html, "http://localhost:8080/app/");
+const graph = await readGraph(roots, get, { origin: "http://localhost:8080", resolve });
+expect(graph.size).toBeLessThan(40);
+
+// maskText of @mark1russell7/conventions gives the skeleton of a script.
+expect(bareErrorFinds(skeleton)).toHaveLength(0);
+```
+
+- **The width of a page.** `measureWidth` finds each element past the right edge, also in an open shadow root. It finds each text box with a text smaller than 16 px too, because iOS Safari zooms into it. `PHONE_CSS` is a style that prevents these faults.
+- **The word null on a page.** `nullTexts` finds "null" and "undefined" in a visible text. `nullInserts` finds the cause in the source: a DOM insert with an argument that can be null.
+- **The graph of the modules.** `pageModules` gives the module scripts of a page and its import map. `readGraph` follows the static imports, and `moduleKeys` gives the addresses for the `modulepreload` hints. `styleSheets` and `styleImports` give the style sheets.
+- **The error text with no error view.** `bareErrorFinds` finds each error handler that writes the text of its error into the page. The second parameter has the names of the error view of the app.
+
+The probes of the source are static, and they can miss a fault. Use their count as a ratchet that only falls.
 
 ## The static files of a docs site
 
