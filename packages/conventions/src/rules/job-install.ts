@@ -179,7 +179,7 @@ export function importsOf(text: string): string[] {
 const EXTENSIONS: readonly string[] = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 
 /** This function gives the file that a relative import names, or undefined when git keeps none. */
-function resolveImport(from: string, specifier: string, files: ReadonlySet<string>): string | undefined {
+export function resolveImport(from: string, specifier: string, files: ReadonlySet<string>): string | undefined {
   const base = posix.normalize(posix.join(posix.dirname(from), specifier));
   const stem = base.replace(/\.(?:[cm]?[jt]s)$/, "");
   const candidates = [base, ...EXTENSIONS.map((extension) => `${stem}${extension}`), ...EXTENSIONS.map((extension) => `${base}/index${extension}`)];
