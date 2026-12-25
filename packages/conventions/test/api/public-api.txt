@@ -665,6 +665,56 @@ missingPackages: ./missing-package#missingPackages
 modulesRoot: ./missing-package#modulesRoot
 packageOfSpecifier: ./missing-package#packageOfSpecifier
 
+## ./source-scan (build/source-scan.d.ts): names
+
+BrowserReadOptions: ./source-scan#BrowserReadOptions
+Literal: ./source-scan#Literal
+PAGE_READS: ./source-scan#PAGE_READS
+PageRead: ./source-scan#PageRead
+ProgramStartOptions: ./source-scan#ProgramStartOptions
+RefusedArguments: ./source-scan#RefusedArguments
+SCRIPT_FILE: ./source-scan#SCRIPT_FILE
+SourceText: ./source-scan#SourceText
+UseForm: ./source-scan#UseForm
+ValueUse: ./source-scan#ValueUse
+WholeRead: ./source-scan#WholeRead
+WholeReadClass: ./source-scan#WholeReadClass
+WholeReadEntry: ./source-scan#WholeReadEntry
+WholeReadKind: ./source-scan#WholeReadKind
+browserReadProblems: ./source-scan#browserReadProblems
+fixedChannelLines: ./source-scan#fixedChannelLines
+groupWholeReads: ./source-scan#groupWholeReads
+heldTimerProblems: ./source-scan#heldTimerProblems
+literalsOf: ./source-scan#literalsOf
+pageReads: ./source-scan#pageReads
+pollPageReads: ./source-scan#pollPageReads
+programStartProblems: ./source-scan#programStartProblems
+readSources: ./source-scan#readSources
+refusedArgumentLines: ./source-scan#refusedArgumentLines
+startsHeldTimer: ./source-scan#startsHeldTimer
+useForm: ./source-scan#useForm
+valueUses: ./source-scan#valueUses
+wholeReadFaults: ./source-scan#wholeReadFaults
+wholeReads: ./source-scan#wholeReads
+
+## ./home-shape-measure (build/home-shape-measure.d.ts): names
+
+COMMITS_PER_REPO: ./home-shape-measure#COMMITS_PER_REPO
+Case: ./home-shape-measure#Case
+CaseFile: ./home-shape-measure#CaseFile
+Gate: ./home-shape-measure#Gate
+Hit: ./home-shape-measure#Hit
+RepoSample: ./home-shape-measure#RepoSample
+Review: ./home-shape-measure#Review
+SNIPPET_LINES: ./home-shape-measure#SNIPPET_LINES
+addedLinesOfPatch: ./home-shape-measure#addedLinesOfPatch
+gateOf: ./home-shape-measure#gateOf
+hitId: ./home-shape-measure#hitId
+hitsOfCase: ./home-shape-measure#hitsOfCase
+parseReviews: ./home-shape-measure#parseReviews
+reportText: ./home-shape-measure#reportText
+shapesFor: ./home-shape-measure#shapesFor
+
 ## bin: 1 commands
 
 conventions: ./build/cli.js
@@ -762,7 +812,7 @@ interface ConventionsConfig {
 export declare const DEFAULT_ALLOWED: readonly string[];
 
 ### .#DEPENDENCY_FIELDS
-export declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 
 ### .#Edit
 interface Edit {
@@ -814,7 +864,7 @@ interface GeneratedFault {
 type GeneratedFile = ViewFile | RecordFile;
 
 ### .#HOMES
-export declare const HOMES: readonly Home[];
+declare const HOMES: readonly Home[];
 
 ### .#HOME_EXPORTS
 export declare const HOME_EXPORTS: Readonly<Record<string, {
@@ -826,7 +876,7 @@ export declare const HOME_EXPORTS: Readonly<Record<string, {
 export declare const HOME_PATTERNS: readonly RegExp[];
 
 ### .#HOME_SHAPES
-export declare const HOME_SHAPES: Readonly<Record<string, {
+declare const HOME_SHAPES: Readonly<Record<string, {
   readonly version: string;
   readonly functions: readonly {
     readonly name: string;
@@ -965,7 +1015,7 @@ type LockPlan = {
 };
 
 ### .#MAP_RULE
-export declare const MAP_RULE: string;
+declare const MAP_RULE: string;
 
 ### .#MATRIX_EXPAND_MAX
 export declare const MATRIX_EXPAND_MAX: number;
@@ -1325,7 +1375,7 @@ export declare const RETIRED_FILES: readonly RetiredFile[];
 export declare const RULES: readonly Rule[];
 
 ### .#RULE_WARN_DAYS
-export declare const RULE_WARN_DAYS = 14;
+declare const RULE_WARN_DAYS = 14;
 
 ### .#RawLoop
 interface RawLoop {
@@ -1702,10 +1752,10 @@ export declare function callsSharedCi(file: string, text: string): boolean;
 export declare function changelogSection(markdown: string, version: string, name: string): string | undefined;
 
 ### .#cleanPath
-export declare const cleanPath: (path: string) => string;
+declare const cleanPath: (path: string) => string;
 
 ### .#codePackages
-export declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
+declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
 
 ### .#configsOfScript
 export declare function configsOfScript(script: string): string[];
@@ -1720,7 +1770,7 @@ export declare function consoleGate(options: Options, count: number, today: stri
 export declare function consoleKind(cli: boolean, method: string): ConsoleKind;
 
 ### .#containedHome
-export declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
+declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
 
 ### .#contextGated
 export declare const contextGated: Rule;
@@ -1772,7 +1822,7 @@ export declare const exportsRequire: Rule;
 export declare const filteredInstall: Rule;
 
 ### .#findHomes
-export declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
+declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
 
 ### .#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
@@ -1808,7 +1858,7 @@ declare function globFolders(root: string, glob: string): string[];
 export declare function groupParts(group: string, event: string, repository?: string, known?: KnownContext): ReadonlySet<RunPart>;
 
 ### .#hasFile
-export declare const hasFile: (dir: string, file: string) => boolean;
+declare const hasFile: (dir: string, file: string) => boolean;
 
 ### .#hasImportMetaMain
 export declare function hasImportMetaMain(range: unknown): boolean;
@@ -1835,10 +1885,10 @@ export declare const homeModule: Rule;
 export declare const homePackage: Rule;
 
 ### .#homeShape
-export declare const homeShape: Rule;
+declare const homeShape: Rule;
 
 ### .#homeShapesOf
-export declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
+declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
 
 ### .#importsPropagationEntry
 export declare const importsPropagationEntry: (text: string) => boolean;
@@ -1847,7 +1897,7 @@ export declare const importsPropagationEntry: (text: string) => boolean;
 export declare const importsTelemetryEntry: (text: string) => boolean;
 
 ### .#inFolder
-export declare const inFolder: (folder: string, file: string) => string;
+declare const inFolder: (folder: string, file: string) => string;
 
 ### .#installHook
 export declare function installHook(options: HookOptions, io: Pick<CliIo, "stdout" | "stderr">): number;
@@ -1901,7 +1951,7 @@ export declare const jobInstall: Rule;
 export declare const jobLimitFloor: Rule;
 
 ### .#keyLine
-export declare function keyLine(text: string, field: string, name: string): number | undefined;
+declare function keyLine(text: string, field: string, name: string): number | undefined;
 
 ### .#libraryMutated
 export declare const libraryMutated: Rule;
@@ -1919,7 +1969,7 @@ export declare function lineNameHit(list: PrivateNameList, line: string, place?:
 export declare function lineNameHits(list: PrivateNameList, line: string, place?: LinePlace): NameHit[];
 
 ### .#lineOf
-export declare function lineOf(text: string, needle: string, from?: number): number | undefined;
+declare function lineOf(text: string, needle: string, from?: number): number | undefined;
 
 ### .#listRules
 export declare function listRules(config: ConventionsConfig | undefined, rules?: readonly Rule[]): string;
@@ -1934,10 +1984,10 @@ export declare function looksLikeTest(path: string, words?: readonly string[]): 
 export declare const mainCheck: Rule;
 
 ### .#mapMarkdown
-export declare function mapMarkdown(homes?: readonly Home[]): string;
+declare function mapMarkdown(homes?: readonly Home[]): string;
 
 ### .#mapText
-export declare function mapText(homes: readonly Home[]): string;
+declare function mapText(homes: readonly Home[]): string;
 
 ### .#maskText
 export declare function maskText(text: string, options?: {
@@ -1945,7 +1995,7 @@ export declare function maskText(text: string, options?: {
 }): string;
 
 ### .#matchesAny
-export declare function matchesAny(path: string, globs: readonly string[]): boolean;
+declare function matchesAny(path: string, globs: readonly string[]): boolean;
 
 ### .#matrixPeak
 export declare function matrixPeak(job: ParsedJob): number;
@@ -1954,7 +2004,7 @@ export declare function matrixPeak(job: ParsedJob): number;
 export declare function mayRun(condition: string, event: string, repository?: string, known?: KnownContext): boolean;
 
 ### .#mergeHomes
-export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
+declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
 
 ### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
@@ -2008,7 +2058,7 @@ export declare const noRawLoop: Rule;
 export declare const noStrayLockfiles: Rule;
 
 ### .#npmDrift
-export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
+declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
 
 ### .#npmLookup
 export declare const npmLookup: RegistryLookup;
@@ -2017,10 +2067,10 @@ export declare const npmLookup: RegistryLookup;
 export declare const npmManifests: ManifestLookup;
 
 ### .#npmNames
-export declare function npmNames(homes?: readonly Home[]): readonly string[];
+declare function npmNames(homes?: readonly Home[]): readonly string[];
 
 ### .#npmPackagesOf
-export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
+declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
 
 ### .#npmUrl
 export declare function npmUrl(name: string, version: string): string;
@@ -2083,13 +2133,13 @@ export declare function parseAction(file: string, text: string): ParsedAction;
 export declare function parseAdvisory(entry: string): Advisory | undefined;
 
 ### .#parseCatFileBatch
-export declare function parseCatFileBatch(out: Uint8Array, count: number): (string | undefined)[];
+declare function parseCatFileBatch(out: Uint8Array, count: number): (string | undefined)[];
 
 ### .#parseConfig
 export declare function parseConfig(value: unknown, rules: readonly Rule[]): ConventionsConfig;
 
 ### .#parseJsonc
-export declare function parseJsonc(text: string): unknown;
+declare function parseJsonc(text: string): unknown;
 
 ### .#parseKnown
 export declare function parseKnown(ruleId: string, options: Options, rootText: string): {
@@ -2200,10 +2250,10 @@ export declare function readAction(file: string, text: string): Workflow;
 export declare function readConfig(root: string, rules?: readonly Rule[]): ConventionsConfig;
 
 ### .#readJsonc
-export declare function readJsonc(file: string): unknown;
+declare function readJsonc(file: string): unknown;
 
 ### .#readOverlay
-export declare function readOverlay(file: string): readonly Home[];
+declare function readOverlay(file: string): readonly Home[];
 
 ### .#readWorkflow
 export declare function readWorkflow(file: string, text: string): Workflow;
@@ -2230,7 +2280,7 @@ export declare function replaceCalls(text: string): ReplaceCall[];
 export declare const replaceFunction: Rule;
 
 ### .#replaceLine
-export declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
+declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
 
 ### .#repoKeyer
 export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
@@ -2245,7 +2295,7 @@ export declare function reposOf(home: Home): readonly string[];
 export declare function repositoryIsPublic(context: RuleContext): boolean | undefined;
 
 ### .#repositoryOfRemote
-export declare function repositoryOfRemote(url: string): string | undefined;
+declare function repositoryOfRemote(url: string): string | undefined;
 
 ### .#repositoryPeak
 export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
@@ -2281,10 +2331,10 @@ export declare function runCli(args: readonly string[], io: CliIo): number;
 export declare function runFix(options: CheckOptions): FixResult;
 
 ### .#runGit
-export declare function runGit(root: string, args: readonly string[]): string | undefined;
+declare function runGit(root: string, args: readonly string[]): string | undefined;
 
 ### .#runGitShow
-export declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
+declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
 
 ### .#runPrePushArgs
 export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">, proseStep?: ProseStep): number;
@@ -2338,10 +2388,10 @@ export declare const setupCue: Rule;
 export declare const setupPnpm: Rule;
 
 ### .#shapeMessage
-export declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
+declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
 
 ### .#shapesOfSource
-export declare function shapesOfSource(file: string, text: string): FunctionShape[];
+declare function shapesOfSource(file: string, text: string): FunctionShape[];
 
 ### .#sharedCi
 export declare const sharedCi: Rule;
@@ -2353,7 +2403,7 @@ export declare function sharedDocsRule(fetchHomes?: HomeFetch): Rule;
 export declare function sharedNames(repos: readonly RepoRef[]): string[];
 
 ### .#showFiles
-export declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
+declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
 
 ### .#signaturesOf
 export declare function signaturesOf(homes: readonly Home[]): Signature[];
@@ -2368,10 +2418,10 @@ export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly stri
 export declare const sourceMain: Rule;
 
 ### .#spansOf
-export declare function spansOf(functions: readonly FunctionShape[], lineCount: number): (readonly [number, number])[];
+declare function spansOf(functions: readonly FunctionShape[], lineCount: number): (readonly [number, number])[];
 
 ### .#specifiersOf
-export declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
+declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
 
 ### .#startsOnPullRequest
 export declare function startsOnPullRequest(text: string): boolean;
@@ -2518,6 +2568,94 @@ export declare function scriptCandidate(path: string): boolean;
 
 ### ./commit-gate#stagedScriptBreaks
 export declare function stagedScriptBreaks(root: string): GateBreak[];
+
+### ./home-shape-measure#COMMITS_PER_REPO
+export declare const COMMITS_PER_REPO: number;
+
+### ./home-shape-measure#Case
+export interface Case {
+  readonly repo: string;
+  readonly kind: "pull" | "commit";
+  readonly ref: string;
+  readonly files: readonly CaseFile[];
+}
+
+### ./home-shape-measure#CaseFile
+export interface CaseFile {
+  readonly path: string;
+  readonly added: readonly number[];
+  readonly before: string | undefined;
+  readonly after: string | undefined;
+}
+
+### ./home-shape-measure#Gate
+export interface Gate {
+  readonly pass: boolean;
+  readonly level: "fail" | "warn";
+  readonly repos: number;
+  readonly cases: number;
+  readonly hits: number;
+  readonly trueHits: readonly string[];
+  readonly falseHits: readonly string[];
+  readonly unread: readonly string[];
+  readonly stale: readonly string[];
+  readonly gaps: readonly string[];
+  readonly reasons: readonly string[];
+}
+
+### ./home-shape-measure#Hit
+export interface Hit {
+  readonly id: string;
+  readonly repo: string;
+  readonly kind: Case["kind"];
+  readonly ref: string;
+  readonly file: string;
+  readonly line: number;
+  readonly name: string;
+  readonly home: string;
+  readonly pkg: string;
+  readonly message: string;
+  readonly snippet: string;
+}
+
+### ./home-shape-measure#RepoSample
+export interface RepoSample {
+  readonly repo: string;
+  readonly commits: number;
+  readonly pulls: number;
+  readonly failures: readonly string[];
+}
+
+### ./home-shape-measure#Review
+export interface Review {
+  readonly id: string;
+  readonly verdict: "true" | "false";
+  readonly note: string;
+}
+
+### ./home-shape-measure#SNIPPET_LINES
+export declare const SNIPPET_LINES: number;
+
+### ./home-shape-measure#addedLinesOfPatch
+export declare function addedLinesOfPatch(patch: string): number[];
+
+### ./home-shape-measure#gateOf
+export declare function gateOf(hits: readonly Hit[], reviews: readonly Review[], samples: readonly RepoSample[]): Gate;
+
+### ./home-shape-measure#hitId
+export declare function hitId(repo: string, kind: Case["kind"], ref: string, file: string, name: string): string;
+
+### ./home-shape-measure#hitsOfCase
+export declare function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor?: number): Hit[];
+
+### ./home-shape-measure#parseReviews
+export declare function parseReviews(text: string): Review[];
+
+### ./home-shape-measure#reportText
+export declare function reportText(gate: Gate, hits: readonly Hit[], reviews: readonly Review[], version: string): string;
+
+### ./home-shape-measure#shapesFor
+export declare function shapesFor(repo: string, shapes?: readonly HomeShape[], floor?: number): HomeShape[];
 
 ### ./hot-spots#HOT_SPOT_LIMIT
 export declare const HOT_SPOT_LIMIT = 15;
@@ -3369,6 +3507,138 @@ export declare function workflowClosure(start: string, texts: ReadonlyMap<string
 
 ### ./select#workflowPath
 export declare function workflowPath(ref: string | undefined): string | undefined;
+
+### ./source-scan#BrowserReadOptions
+export interface BrowserReadOptions {
+  readonly helpers?: readonly string[];
+  readonly timeout?: string;
+  readonly channel?: string;
+}
+
+### ./source-scan#Literal
+export interface Literal {
+  readonly value: string;
+  readonly start: number;
+}
+
+### ./source-scan#PAGE_READS
+export declare const PAGE_READS: readonly string[];
+
+### ./source-scan#PageRead
+export interface PageRead {
+  readonly line: number;
+  readonly shape: "resolves" | "await";
+  readonly read: string;
+  readonly start: number;
+  readonly end: number;
+  readonly expression: string;
+}
+
+### ./source-scan#ProgramStartOptions
+export interface ProgramStartOptions {
+  readonly use: string;
+  readonly allowed?: ReadonlyMap<string, string>;
+  readonly refused?: readonly RefusedArguments[];
+}
+
+### ./source-scan#RefusedArguments
+export interface RefusedArguments {
+  readonly first: string;
+  readonly second: string;
+  readonly through?: string;
+  readonly why: string;
+}
+
+### ./source-scan#SCRIPT_FILE
+export declare const SCRIPT_FILE: RegExp;
+
+### ./source-scan#SourceText
+export interface SourceText {
+  readonly path: string;
+  readonly text: string;
+}
+
+### ./source-scan#UseForm
+export type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
+
+### ./source-scan#ValueUse
+export interface ValueUse {
+  readonly line: number;
+  readonly form: Exclude<UseForm, "type">;
+}
+
+### ./source-scan#WholeRead
+export interface WholeRead {
+  readonly file: string;
+  readonly line: number;
+  readonly kind: WholeReadKind;
+  readonly text: string;
+}
+
+### ./source-scan#WholeReadClass
+export type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
+
+### ./source-scan#WholeReadEntry
+export interface WholeReadEntry {
+  readonly file: string;
+  readonly kind: WholeReadKind;
+  readonly count: number;
+  readonly class: WholeReadClass;
+  readonly why: string;
+  readonly rung?: string;
+  readonly test?: string;
+}
+
+### ./source-scan#WholeReadKind
+export type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
+
+### ./source-scan#browserReadProblems
+export declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
+
+### ./source-scan#fixedChannelLines
+export declare function fixedChannelLines(text: string): number[];
+
+### ./source-scan#groupWholeReads
+export declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
+
+### ./source-scan#heldTimerProblems
+export declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
+
+### ./source-scan#literalsOf
+export declare function literalsOf(text: string): {
+  readonly literals: readonly Literal[];
+  readonly code: string;
+};
+
+### ./source-scan#pageReads
+export declare function pageReads(text: string): PageRead[];
+
+### ./source-scan#pollPageReads
+export declare function pollPageReads(text: string, timeout?: string): string;
+
+### ./source-scan#programStartProblems
+export declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
+
+### ./source-scan#readSources
+export declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+
+### ./source-scan#refusedArgumentLines
+export declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
+
+### ./source-scan#startsHeldTimer
+export declare function startsHeldTimer(text: string): boolean;
+
+### ./source-scan#useForm
+export declare function useForm(before: string): UseForm;
+
+### ./source-scan#valueUses
+export declare function valueUses(text: string, module: string): ValueUse[];
+
+### ./source-scan#wholeReadFaults
+export declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
+
+### ./source-scan#wholeReads
+export declare function wholeReads(file: string, text: string): WholeRead[];
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];

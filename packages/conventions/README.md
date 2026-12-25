@@ -569,6 +569,26 @@ const line = missingPackageHint(stderr, modulesRoot(process.cwd()));
 
 The subpath `@mark1russell7/conventions/missing-package` reads the error text of Node.js. It names each package that is missing or too old, and the install that repairs it. A hook of a worktree uses it, because the worktree finds its packages in the checkout above it. The module imports only Node.js.
 
+## The source gates
+
+```ts
+import { programStartProblems, readSources, SCRIPT_FILE } from "@mark1russell7/conventions/source-scan";
+
+const sources = readSources(".", (path) => SCRIPT_FILE.test(path));
+const problems = programStartProblems(sources, { use: "Start each program through src/start.ts.", allowed: new Map([["src/start.ts", "the home of the starts"]]) });
+```
+
+The subpath `@mark1russell7/conventions/source-scan` gives the gates that read the source of one repository with lists of its own. A test of the repository starts them. An empty list of problems is a pass.
+
+- `programStartProblems(sources, options)` finds each value use of `node:child_process` out of the `allowed` files. An `import type` passes. The option `refused` gives pairs of arguments that no program gets, for example `worktree` and `remove` of git.
+- `browserReadProblems(sources, options)` finds the reads of a page that do not wait: `expect(<read>).resolves` and `expect(await <read>)`. `pollPageReads(text)` writes them as `expect.poll`. With the option `channel`, a fixed browser channel is a problem too.
+- `heldTimerProblems(sources, kept)` finds a timer on a clock that keeps a process alive.
+- `wholeReads(file, text)` finds each read that takes a growing output into one buffer. `wholeReadFaults(reads, ledger)` compares them with a ledger that gives the bound or the test of each one.
+
+A list of exceptions only shrinks: an entry that no file needs is a problem too.
+
+The subpath `@mark1russell7/conventions/home-shape-measure` measures the false breaks of the rule `home-shape`. `hitsOfCase(change, shapes)` gives the breaks of one pull request or commit. A person reads each hit, and `gateOf(hits, reviews, samples)` passes only with 0 false hits and a whole sample.
+
 ## Add a rule
 
 A rule is a module in `src/rules/` that exports a `Rule`. A `Rule` has an `id`, a `title`, a `reason`, a `fix` and its audit `sources`. It also has its `options` with defaults, and a function `check(context, options)`. The function gives a list of breaks, or `{ skipped: "<reason>" }`. 
