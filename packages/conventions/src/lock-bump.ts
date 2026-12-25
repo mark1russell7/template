@@ -199,13 +199,13 @@ function pnpmText(text: string, bump: SharedBump, bad: ReadonlySet<string>, eol:
             index = (lines[end] ?? "") === "" ? end : end - 1;
           } else {
             written.add(section);
-            out.push(...(section === "packages" ? block : [line.replace(entry.key, targetKey.trim().slice(0, -1)), ...lines.slice(index + 1, end)]));
+            out.push(...(section === "packages" ? block : [line.replace(entry.key, () => targetKey.trim().slice(0, -1)), ...lines.slice(index + 1, end)]));
             index = end - 1;
           }
           continue;
         }
         const reference = section === "snapshots" ? depth === 3 && key === name : (section === "importers" && depth === 4 && key === "version" && keys[3] === name) || (section === "catalogs" && depth === 3 && key === "version" && keys[2] === name);
-        out.push(reference && bad.has(value) ? line.replace(value, target.version) : line);
+        out.push(reference && bad.has(value) ? line.replace(value, () => target.version) : line);
       }
       return out.join(eol);
     })
@@ -289,7 +289,7 @@ export function planNpmLock(text: string, bump: SharedBump): LockPlan {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const indent = /^\{\r?\n([ \t]+)/.exec(text)?.[1] ?? "";
   const end = text.slice(text.trimEnd().length);
-  const write = (value: unknown): string => JSON.stringify(value, null, indent).replaceAll("\n", eol) + end;
+  const write = (value: unknown): string => JSON.stringify(value, null, indent).replaceAll("\n", () => eol) + end;
   if (write(lock) !== text) reasons.push("the lockfile does not have the form that npm writes");
   if (reasons.length > 0) return { kind: "override", versions, reasons: [...new Set(reasons)] };
   const next = Object.fromEntries(

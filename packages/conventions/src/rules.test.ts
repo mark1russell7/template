@@ -14,6 +14,7 @@ import { OWNERS } from "./owners.ts";
 import { matrixLimit, minuteField, planLimit, runnerBudget } from "./rules/runner-budget.ts";
 import { CALLED_PUSH_GROUP, needsEachCommit, PUSH_GROUP, runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
 import { groupParts } from "./workflow-expression.ts";
+import { raisedTogether } from "./rules/release-break-mark.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
 
@@ -2110,6 +2111,28 @@ describe("release-break-mark", () => {
     expect(rule(one(deps, { fixedGroup: true, reason: "one fixed group" }), ID).breaks).toEqual([]);
     const minor = log(section("0.5.0", "### Minor Changes\n\n- 1234567: A new export.\n"), section("0.4.0"), section("0.3.0"));
     expect(rule(one(minor, { fixedGroup: true, reason: "one fixed group" }), ID).status).toBe("break");
+  });
+
+  it("reads the groups of Changesets with no option: a raise that comes from the group needs no mark", () => {
+    const raised = log(section("0.2.0", "### Patch Changes\n\n- Updated dependencies [abc1234]\n"), section("0.1.0"));
+    const minor = log(section("0.2.0", "### Minor Changes\n\n- 1234567: The export `old` is gone.\n"), section("0.1.0"));
+    const files = {
+      "packages/a/package.json": { name: "@x/a", version: "0.2.0" },
+      "packages/a/CHANGELOG.md": minor,
+      "packages/b/package.json": { name: "@x/b", version: "0.2.0" },
+      "packages/b/CHANGELOG.md": raised,
+      "packages/c/package.json": { name: "@y/c", version: "0.2.0" },
+      "packages/c/CHANGELOG.md": raised,
+    };
+    const broken = (config: unknown): string[] => rule(workspace({}, { ...files, ".changeset/config.json": config }), ID).breaks.map((b) => b.file);
+    // The group names @x/a and @x/b. A MINOR change of its own still needs the mark, and @y/c is in no group
+    expect(broken({ fixed: [["@x/a", "@x/b"]], linked: [] })).toEqual(["packages/a/CHANGELOG.md", "packages/c/CHANGELOG.md"]);
+    expect(broken({ fixed: [], linked: [["@x/*"], ["@y/c"]] })).toEqual(["packages/a/CHANGELOG.md"]);
+    expect(broken({ fixed: [] })).toEqual(["packages/a/CHANGELOG.md", "packages/b/CHANGELOG.md", "packages/c/CHANGELOG.md"]);
+  });
+
+  it("gives no group for a text that is not a configuration of Changesets", () => {
+    for (const text of ["", "{", "null", "[]", '{"fixed": "@x/a", "linked": [[1, null]]}']) expect(raisedTogether(text)("@x/a")).toBe(false);
   });
 
   it("warns before its day failsFrom, and reads the changelog of each public package of a workspace", () => {
