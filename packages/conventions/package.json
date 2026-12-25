@@ -34,6 +34,8 @@
     "./select": "./src/select-entry.ts",
     "./import-closure": "./src/import-closure.ts",
     "./hot-spots": "./src/hot-spots.ts",
+    "./commit-gate": "./src/commit-gate.ts",
+    "./missing-package": "./src/missing-package.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -82,6 +84,16 @@
         "types": "./build/hot-spots.d.ts",
         "import": "./build/hot-spots.js",
         "default": "./build/hot-spots.js"
+      },
+      "./commit-gate": {
+        "types": "./build/commit-gate.d.ts",
+        "import": "./build/commit-gate.js",
+        "default": "./build/commit-gate.js"
+      },
+      "./missing-package": {
+        "types": "./build/missing-package.d.ts",
+        "import": "./build/missing-package.js",
+        "default": "./build/missing-package.js"
       },
       "./package.json": "./package.json"
     },

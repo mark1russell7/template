@@ -642,6 +642,29 @@ newHotSpots: ./hot-spots#newHotSpots
 pullCommitsOf: ./hot-spots#pullCommitsOf
 rankHotSpots: ./hot-spots#rankHotSpots
 
+## ./commit-gate (build/commit-gate.d.ts): names
+
+GateBreak: ./commit-gate#GateBreak
+HOME_NO_READ: ./commit-gate#HOME_NO_READ
+HeadReader: ./commit-gate#HeadReader
+HomePathCheck: ./commit-gate#HomePathCheck
+codeBreaks: ./commit-gate#codeBreaks
+codeCandidate: ./commit-gate#codeCandidate
+homeAsTilde: ./commit-gate#homeAsTilde
+homePathChangeGate: ./commit-gate#homePathChangeGate
+homePathGate: ./commit-gate#homePathGate
+homesAsTilde: ./commit-gate#homesAsTilde
+scriptBreaks: ./commit-gate#scriptBreaks
+scriptCandidate: ./commit-gate#scriptCandidate
+stagedScriptBreaks: ./commit-gate#stagedScriptBreaks
+
+## ./missing-package (build/missing-package.d.ts): names
+
+missingPackageHint: ./missing-package#missingPackageHint
+missingPackages: ./missing-package#missingPackages
+modulesRoot: ./missing-package#modulesRoot
+packageOfSpecifier: ./missing-package#packageOfSpecifier
+
 ## bin: 1 commands
 
 conventions: ./build/cli.js
@@ -2453,6 +2476,49 @@ export declare const workspaceProtocol: Rule;
 ### .#yamlFaults
 export declare function yamlFaults(text: string): YamlFault[];
 
+### ./commit-gate#GateBreak
+export interface GateBreak {
+  readonly file: string;
+  readonly problem: string;
+  readonly noRead?: boolean;
+}
+
+### ./commit-gate#HOME_NO_READ
+export declare const HOME_NO_READ: string;
+
+### ./commit-gate#HeadReader
+export type HeadReader = (path: string) => string | null | undefined;
+
+### ./commit-gate#HomePathCheck
+export type HomePathCheck = (path: string, text: string) => string[];
+
+### ./commit-gate#codeBreaks
+export declare function codeBreaks(root: string, files: readonly string[], head: HeadReader, today?: string): GateBreak[];
+
+### ./commit-gate#codeCandidate
+export declare function codeCandidate(path: string, text: () => string | undefined): boolean;
+
+### ./commit-gate#homeAsTilde
+export declare function homeAsTilde(text: string, allow?: readonly string[]): string;
+
+### ./commit-gate#homePathChangeGate
+export declare function homePathChangeGate(root: string): (path: string, before: string, after: string) => string[];
+
+### ./commit-gate#homePathGate
+export declare function homePathGate(root: string): HomePathCheck;
+
+### ./commit-gate#homesAsTilde
+export declare function homesAsTilde<T>(value: T, allow?: readonly string[]): T;
+
+### ./commit-gate#scriptBreaks
+export declare function scriptBreaks(root: string, files: readonly string[], today?: string): GateBreak[];
+
+### ./commit-gate#scriptCandidate
+export declare function scriptCandidate(path: string): boolean;
+
+### ./commit-gate#stagedScriptBreaks
+export declare function stagedScriptBreaks(root: string): GateBreak[];
+
 ### ./hot-spots#HOT_SPOT_LIMIT
 export declare const HOT_SPOT_LIMIT = 15;
 
@@ -2552,6 +2618,18 @@ export declare function resolveImport(reader: TreeReader, from: string, specifie
 
 ### ./import-closure#workTreeReader
 export declare function workTreeReader(root: string): TreeReader;
+
+### ./missing-package#missingPackageHint
+export declare function missingPackageHint(text: string, root?: string): string | undefined;
+
+### ./missing-package#missingPackages
+export declare function missingPackages(text: string): string[];
+
+### ./missing-package#modulesRoot
+export declare function modulesRoot(start: string, exists?: (path: string) => boolean): string | undefined;
+
+### ./missing-package#packageOfSpecifier
+export declare function packageOfSpecifier(specifier: string): string | undefined;
 
 ### ./permissions#Access
 export type Access = "none" | "read" | "write";

@@ -542,6 +542,33 @@ for (const { file, pulls } of newHotSpots(rows)) console.log(`${file}: ${pulls} 
 
 The subpath `@mark1russell7/conventions/hot-spots` ranks the files that many pull requests change. Such a file makes conflicts at each merge. A split with a place of its own for each entry removes them. The functions start no program: the caller gives the output of `git log`, and the files in conflict of each open pull request.
 
+## The gates of one commit
+
+```ts
+import { codeBreaks, homeAsTilde, homePathGate, stagedScriptBreaks } from "@mark1russell7/conventions/commit-gate";
+
+const homes = homePathGate("."); // the texts of the records
+const problems = [...homes("records/a.json", text), ...stagedScriptBreaks(".").map((item) => item.problem)];
+const code = codeBreaks(".", ["src/a.ts"], (path) => textAtHead(path)); // the new breaks of the changed files
+```
+
+The subpath `@mark1russell7/conventions/commit-gate` starts the rules on one commit, before CI reads it. A tool that commits by itself (a hook, a commit queue) uses it, so that no break goes to main.
+
+- `homePathGate(root)` checks a text for the home folder of a user. `homePathChangeGate(root)` gives only the problems that a change adds.
+- `homeAsTilde(text)` and `homesAsTilde(value)` write `~` for each home folder that the rule refuses.
+- `scriptBreaks(root, files)` and `stagedScriptBreaks(root)` check the new paths with the rule `typed-scripts`.
+- `codeBreaks(root, files, head)` checks the changed code files with each other rule that fails today. A file with more breaks than at `HEAD` is refused, so an old break blocks no write.
+
+Each gate uses the configuration of the root `package.json`. A gate that did not start gives a break with `noRead`, because no read is no pass.
+
+```ts
+import { missingPackageHint, modulesRoot } from "@mark1russell7/conventions/missing-package";
+
+const line = missingPackageHint(stderr, modulesRoot(process.cwd()));
+```
+
+The subpath `@mark1russell7/conventions/missing-package` reads the error text of Node.js. It names each package that is missing or too old, and the install that repairs it. A hook of a worktree uses it, because the worktree finds its packages in the checkout above it. The module imports only Node.js.
+
 ## Add a rule
 
 A rule is a module in `src/rules/` that exports a `Rule`. A `Rule` has an `id`, a `title`, a `reason`, a `fix` and its audit `sources`. It also has its `options` with defaults, and a function `check(context, options)`. The function gives a list of breaks, or `{ skipped: "<reason>" }`. 

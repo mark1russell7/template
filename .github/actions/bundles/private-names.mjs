@@ -1073,7 +1073,7 @@ const noLocalPaths = {
 			const path = join(context.root, file);
 			let text;
 			try {
-				if (statSync(path).size > MAX_BYTES) continue;
+				if (statSync(path).size > 2097152) continue;
 				text = readFileSync(path, "utf8");
 			} catch {
 				continue;
