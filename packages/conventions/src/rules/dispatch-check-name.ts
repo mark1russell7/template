@@ -5,8 +5,9 @@
  *
  * The rule compares each condition in a run of the pull request and in a run by hand. An input that can only add work is
  * not a break. An input that a script reads (`env` or `run`) has no read, because the rule cannot tell what the script does.
- * The one exception is a number in `env` of a step, for example the count of rows that the verdict asks for.
- * A smaller number in a run by hand tells that the run does less work.
+ * The one exception is a number in `env` whose name tells an amount of work, for example `ROWS` or `EXPECTED_CELLS`. The `env` can be of a
+ * step, a job or the workflow. A smaller number in a run by hand tells that the run does less work. A number
+ * that changes only the pace does not count, for example `PARALLEL` or `TIMEOUT_MINUTES`.
  *
  * The option `checks` names the checks of the ruleset that are not a summary job. An example is `ci / checks` of a job that calls a
  * shared workflow. Such a job also gives its inputs (`with`) to the called workflow. The rule cannot read what that workflow does
@@ -22,6 +23,9 @@ import { evaluateExpression, type ExpressionValue } from "../workflow-expression
 
 /** A reference to an input of the run in a condition: `inputs.x` or `github.event.inputs.x`. */
 const INPUT = /(?<![\w.-])(?:github\.event\.)?inputs\.([A-Za-z_][\w-]*)/g;
+
+/** The name of a variable that tells an amount of work, for example `ROWS`, `EXPECTED_CELLS` or `CASE_COUNT`. */
+const AMOUNT = /^(?!.*PARALLEL)(?:.*_)?(?:ROW|CELL|CASE|PAIR|SAMPLE|SEED|TEST|ROUND|ITERATION|GRAPH|RUN)(?:S|_COUNT)$/i;
 
 /** This function gives the text of the default of an input, as an expression reads it. A boolean with no default is `false`. */
 function defaultText(input: ParsedInput): string {
@@ -47,13 +51,13 @@ type Measure = (expression: string, run: Run) => number | undefined;
 const WHOLE = /^\$\{\{([\s\S]*)\}\}$/;
 
 /**
- * This function gives the value of an expression in a run. The value of an input is a boolean only for the type `boolean`. For each
- * other type it is a text, and the text `'false'` is truthy.
+ * This function gives the value of an expression in a run. The value of `inputs.x` is a boolean only for the type `boolean`. For each
+ * other type it is a text, and the text `'false'` is truthy. The value of `github.event.inputs.x` is a text for each type.
  */
 function valueIn(body: string, { event, values, inputs, repository }: Run): ExpressionValue | undefined {
-  const text = body.replace(INPUT, (_, name: string) => {
+  const text = body.replace(INPUT, (reference, name: string) => {
     const value = values[name] ?? "";
-    return inputs[name]?.type === "boolean" && value !== "" ? value : `'${value.replaceAll("'", "''")}'`;
+    return reference.startsWith("inputs.") && inputs[name]?.type === "boolean" && value !== "" ? value : `'${value.replaceAll("'", "''")}'`;
   });
   return evaluateExpression(text, event, repository);
 }
@@ -126,9 +130,10 @@ export function dispatchGap(workflow: ParsedWorkflow, repository?: string, check
   // A named check does its work itself, and a summary job only reads the results of the others
   const work = workflow.jobs.filter((job) => !SUMMARY.test(job.name));
   const inputs = workflow.dispatchInputs;
+  const variables = [workflow.env, ...workflow.jobs.flatMap((job) => [job.env, ...job.steps.map((step) => step.env)])].flatMap((env) => Object.entries(env ?? {}));
   const reads = [
     ...work.flatMap((job) => [job.if, ...job.steps.map((step) => step.if)]).map((text) => ({ text, measure: levelOf })),
-    ...workflow.jobs.flatMap((job) => job.steps.flatMap((step) => Object.values(step.env))).map((text) => ({ text, measure: amountOf })),
+    ...variables.filter(([name]) => AMOUNT.test(name)).map(([, text]) => ({ text, measure: amountOf })),
   ].map((read) => ({ ...read, names: reducers(read.text, inputs, repository, read.measure) }));
   const found = new Set(reads.flatMap((read) => read.names));
   for (const value of named.flatMap((job) => Object.values(job.with))) for (const match of value.matchAll(INPUT)) if (match[1] !== undefined && Object.hasOwn(inputs, match[1])) found.add(match[1]);

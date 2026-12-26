@@ -177,6 +177,8 @@ describe("dispatch-check-name", () => {
       rows("${{ inputs.all == 'true' && vars.ROWS || '10' }}", ALL),
       // The small run has another name
       rows(FEWER, ALL, "${{ (inputs.all || 'true') == 'true' && 'Xplat OK' || 'Xplat part' }}"),
+      // A number that changes only the pace of the run
+      ...["PARALLEL", "PARALLEL_TESTS", "RETRIES", "TIMEOUT_MINUTES"].map((variable) => rows(FEWER, ALL).replace("ROWS:", `${variable}:`)),
     ];
     const copies = Object.fromEntries(passes.map((text, index) => [`.github/workflows/w${String(index)}.yml`, text]));
     const root = repository({ ...copies, [FILE]: rows(FEWER, ALL) });
@@ -186,6 +188,20 @@ describe("dispatch-check-name", () => {
     const name = "${{ github.event_name == 'workflow_dispatch' && inputs.all != 'true' && 'Xplat part' || 'Xplat OK' }}";
     expect(found?.edits?.map((edit) => edit.after)).toEqual([rows(FEWER, ALL, name)]);
     expect(dispatchGap(parseWorkflow(FILE, rows(FEWER, ALL, name)))).toBeUndefined();
+  });
+
+  it("reads the count from the env of the step, the job and the workflow", () => {
+    const step = rows(FEWER, ALL);
+    const literal = rows("75", ALL).replace("ROWS: 75", "MODE: fast");
+    const places = [
+      step,
+      step.replace("ROWS:", "EXPECTED_CELLS:"),
+      step.replace("ROWS:", "CASE_COUNT:"),
+      literal.replace("    needs: trace\n", `    needs: trace\n    env:\n      ROWS: ${FEWER}\n`),
+      literal.replace("jobs:\n", `env:\n  ROWS: ${FEWER}\njobs:\n`),
+    ];
+    expect(places.map((text) => dispatchGap(parseWorkflow(FILE, text))?.inputs)).toEqual(places.map(() => ["all"]));
+    expect(dispatchGap(parseWorkflow(FILE, literal))).toBeUndefined();
   });
 
   it("is a warning before its day and a failure from it", () => {
@@ -213,5 +229,12 @@ describe("reducingInputs", () => {
     // The text 'false' is truthy, and the boolean false is not
     expect(reducingInputs("(inputs.a || 'true') != 'false'", { a: text("true") })).toEqual(["a"]);
     expect(reducingInputs("(inputs.a || 'true') != 'false'", { a: { ...text(), type: "boolean" } })).toEqual([]);
+  });
+
+  it("reads github.event.inputs as a text for each type, because GitHub gives a boolean only in the context inputs", () => {
+    const inputs = { a: { ...text(), type: "boolean" } };
+    // The text 'false' is truthy, so the condition is true in each run
+    expect(reducingInputs("github.event_name == 'pull_request' || github.event.inputs.a", inputs)).toEqual([]);
+    expect(reducingInputs("github.event_name == 'pull_request' || inputs.a", inputs)).toEqual(["a"]);
   });
 });
