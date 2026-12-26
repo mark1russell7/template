@@ -38,7 +38,7 @@
     "@changesets/cli": "^3.1.0",
     "@mark1russell7/api-report": "workspace:*",
     "@mark1russell7/boundaries": "workspace:*",
-    "@mark1russell7/code-shape": "^0.0.2",
+    "@mark1russell7/code-shape": "^0.0.4",
     "@mark1russell7/conventions": "workspace:*",
     "@mark1russell7/cue": "^7.0.0",
     "@mark1russell7/service": "^0.13.9",

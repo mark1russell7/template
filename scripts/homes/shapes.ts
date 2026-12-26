@@ -7,7 +7,7 @@
 // For each package of a published home of the map (indexPackages of exports.ts), the script takes the tarball of its
 // latest version from npm, as exports.ts does. It reads the names of the exports of each entry from its API report, and the top-level
 // functions of each built JavaScript file with functionsOf of @mark1russell7/code-shape. For each exported function it keeps
-// the body (bodyTokens): the tokens in the braces, with no parameters and no first `return`. Thus a function that puts the
+// the body (bodyTokens of the same package): the tokens in the braces, with no parameters and no first `return`. Thus a function that puts the
 // body in its own body, also in an `if`, contains it. It keeps a body of MIN_SHAPE_TOKENS to MAX_SHAPE_TOKENS tokens, and
 // one function for each shape: the first in the order of the map.
 // Thus the index is the published code, not the source of a branch. Run it again after each release of a home package
@@ -16,7 +16,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
 import { HOMES } from "../../packages/conventions/src/map.ts";
 import { packageReport } from "@mark1russell7/api-report";
 import { indexPackages, unpackPackage, valueNames } from "./exports.ts";
@@ -46,28 +46,6 @@ export interface HomeFunction {
 export interface PackageShapes {
   readonly version: string;
   readonly functions: readonly HomeFunction[];
-}
-
-/**
- * This function gives the body of the tokens of a function: the tokens in the braces after the parameters, with no first
- * `return`. An arrow function with an expression body has a block with one `return` in its tokens (functionsOf), so its
- * body is the expression. It gives the tokens as they are when they have no parameters and braces.
- */
-export function bodyTokens(tokens: readonly string[]): readonly string[] {
-  const open = tokens.indexOf("(");
-  if (open < 0) return tokens;
-  let depth = 0;
-  let close = -1;
-  for (let index = open; index < tokens.length; index++) {
-    if (tokens[index] === "(") depth++;
-    else if (tokens[index] === ")" && --depth === 0) {
-      close = index;
-      break;
-    }
-  }
-  if (close < 0 || tokens[close + 1] !== "{" || tokens[tokens.length - 1] !== "}") return tokens;
-  const body = tokens.slice(close + 2, -1);
-  return body[0] === "return" ? body.slice(1) : body;
 }
 
 /**

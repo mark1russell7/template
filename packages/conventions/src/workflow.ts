@@ -633,6 +633,8 @@ export interface ParsedJob {
   /** The condition of the job (`if`), or an empty text. */
   readonly if: string;
   readonly needs: readonly string[];
+  /** The variables of the job itself (`env`), each as text. An expression stays as it is. The variables of the workflow and of the steps are not in it. The reader always gives it. The field is optional, so an object that a caller made before stays valid. */
+  readonly env?: Readonly<Record<string, string>>;
   /** The workflow that the job calls (`uses`), with no pin, or an empty text. */
   readonly uses: string;
   /** The inputs of the workflow that the job calls (`with`), each as text. An expression stays as it is. A job with no inputs has an empty map. */
@@ -666,6 +668,8 @@ export interface ParsedWorkflow {
    */
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
+  /** The variables at the top of the file (`env`), each as text. An expression stays as it is. The reader always gives it, as for a job. */
+  readonly env?: Readonly<Record<string, string>>;
   /** The `concurrency` at the top of the file, or null when the file has none. */
   readonly concurrency: ParsedConcurrency | null;
   /** The secrets that each part of the file reads, with each job. */
@@ -773,7 +777,7 @@ function inputsOf(owner: Readonly<Record<string, unknown>>): Record<string, stri
   return Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, optionalText(value)]));
 }
 
-/** This function gives the variables (`env`) of a step, each as text. */
+/** This function gives the variables (`env`) of a step, a job or a workflow, each as text. */
 function envOf(owner: Readonly<Record<string, unknown>>): Record<string, string> {
   const env = isObject(owner["env"]) ? owner["env"] : {};
   return Object.fromEntries(Object.entries(env).map(([key, value]) => [key, optionalText(value)]));
@@ -911,6 +915,7 @@ function parsedJob(id: string, value: unknown, at: JobLines, workflowDirectory: 
     runsOn: runnerOf(job),
     if: optionalText(job["if"]),
     needs: listValues(job["needs"]),
+    env: envOf(job),
     uses: actionOf(optionalText(job["uses"])),
     with: inputsOf(job),
     permissions: permissionsOf(job),
@@ -969,7 +974,7 @@ function itemLinesOf(node: unknown, lineOf: (offset: number) => number, fallback
  */
 export function parseWorkflow(file: string, text: string): ParsedWorkflow {
   const { document: first, faults, lineOf } = oneDocument(text, "a workflow");
-  const none: ParsedWorkflow = { file, name: file, triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
+  const none: ParsedWorkflow = { file, name: file, triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, env: {}, concurrency: null, secrets: [], jobs: [], lines: {}, faults };
   if (first === undefined || faults.length > 0) return none;
   try {
     const top: unknown = first.toJS();
@@ -988,7 +993,7 @@ export function parseWorkflow(file: string, text: string): ParsedWorkflow {
     const secrets = secretsOf(top);
     if (jobs.some((job) => job.secrets.includes("inherit"))) secrets.add("inherit");
     const lines = keyLinesOf(first.contents, lineOf);
-    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), inputs: triggerInputsOf(top["on"], "workflow_call"), dispatchInputs: triggerInputsOf(top["on"], "workflow_dispatch"), filters: filtersOf(top["on"]), permissions: permissionsOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
+    return { file, name: optionalText(top["name"]) || file, triggers: triggersOf(top["on"]), inputs: triggerInputsOf(top["on"], "workflow_call"), dispatchInputs: triggerInputsOf(top["on"], "workflow_dispatch"), filters: filtersOf(top["on"]), permissions: permissionsOf(top), env: envOf(top), concurrency: concurrencyOf(top), secrets: [...secrets], jobs, lines, faults };
   } catch (error) {
     // The parser throws for too many aliases, and a deep value can stop the stack
     return { ...none, faults: [{ line: 1, column: 1, message: errorMessage(error) }] };

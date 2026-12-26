@@ -1,0 +1,51 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2034ba2..9645c02 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -11,6 +11,10 @@ on:
+   pull_request:
+   # release.yml starts these gates before a release
+   workflow_call:
++    secrets:
++      CONVENTIONS_PRIVATE_NAMES:
++        description: The private name list for the step "Private names of the change" (CI.md).
++        required: false
+   # A person starts a run on a branch with no pull request: gh workflow run ci.yml --ref <branch>
+   workflow_dispatch:
+ 
+@@ -29,6 +33,9 @@ defaults:
+ jobs:
+   ci:
+     uses: ./.github/workflows/reusable-ci.yml
++    # With no value, the step "Private names of the change" gives a warning "no read" and passes. private-names.test.ts holds this line.
++    secrets:
++      CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
+ 
+   # Each preset of `pnpm package add` makes a package, and that package passes its typecheck and its tests.
+   # The tests of the preset service hold its entry to describe() and lint() of @mark1russell7/service (OTH-5).
+diff --git a/scripts/workflows/private-names.test.ts b/scripts/workflows/private-names.test.ts
+index 4dc4c98..656c955 100644
+--- a/scripts/workflows/private-names.test.ts
++++ b/scripts/workflows/private-names.test.ts
+@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
+ import { tmpdir } from "node:os";
+ import { delimiter, join, resolve } from "node:path";
+ import { after, before, describe, it } from "node:test";
++import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
+ import { runBlock } from "./run-block.ts";
+ 
+ const root = resolve(import.meta.dirname, "..", "..");
+@@ -295,3 +296,13 @@ describe("the place of the step Private names of the change in the job checks",
+     assert.ok(text.includes("exit 1\n"), text);
+   });
+ });
++
++// A caller that does not give the secret gets the warning "no read", and its check stays green. So this test holds the line.
++describe("The caller of this repository", () => {
++  it("gives the secret of the private name list to the shared CI, and takes it from a caller", () => {
++    const text = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
++    const job = parseWorkflow(".github/workflows/ci.yml", text).jobs.find((other) => other.uses.endsWith("/reusable-ci.yml"));
++    assert.ok(job?.secrets.some((name) => name === "CONVENTIONS_PRIVATE_NAMES" || name === "inherit"), `The job ${job?.id ?? "of the shared CI"} does not give CONVENTIONS_PRIVATE_NAMES`);
++    assert.match(text, /^ {2}workflow_call:\n {4}secrets:\n(?: {6,}.*\n)*? {6}CONVENTIONS_PRIVATE_NAMES:\n/mu);
++  });
++});

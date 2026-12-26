@@ -211,6 +211,10 @@ describe("parseWorkflow", () => {
       ),
     );
     const [build, call, calm] = workflow.jobs;
+    // The variables of the workflow and of each job, with the expression as it is
+    expect(workflow.env).toEqual({ TOP: "${{ secrets.TOP_TOKEN }}" });
+    expect(workflow.jobs.map((job) => Object.keys(job.env ?? {}))).toEqual([["A", "B", "C"], [], []]);
+    expect(build?.env?.["B"]).toBe("${{ secrets['IN_BRACKETS'] }}");
     expect(build?.secrets).toEqual(["IN_IF", "Mixed_Case", "IN_BRACKETS", "*", "DEPLOY"]);
     expect(build?.steps.map((step) => step.secrets)).toEqual([[], ["DEPLOY"]]);
     expect(call).toMatchObject({ uses: "octo/shared/.github/workflows/build.yml", secrets: ["inherit"], steps: [] });
@@ -465,7 +469,7 @@ describe("parseWorkflow", () => {
   });
 
   it("gives no fact and no fault for an empty file or a file that is not a map", () => {
-    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
+    expect(parseWorkflow("demo.yml", "")).toEqual({ file: "demo.yml", name: "demo.yml", triggers: [], inputs: {}, dispatchInputs: {}, filters: {}, permissions: null, env: {}, concurrency: null, secrets: [], jobs: [], faults: [], lines: {} });
     expect(parseWorkflow("demo.yml", "- push\n")).toMatchObject({ triggers: [], jobs: [], faults: [] });
   });
 

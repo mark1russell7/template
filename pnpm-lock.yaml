@@ -198,8 +198,8 @@ importers:
         specifier: workspace:*
         version: link:packages/boundaries
       '@mark1russell7/code-shape':
-        specifier: ^0.0.2
-        version: 0.0.2
+        specifier: ^0.0.4
+        version: 0.0.4
       '@mark1russell7/conventions':
         specifier: workspace:*
         version: link:packages/conventions
@@ -398,8 +398,8 @@ importers:
   packages/conventions:
     dependencies:
       '@mark1russell7/code-shape':
-        specifier: ^0.0.2
-        version: 0.0.2
+        specifier: ^0.0.4
+        version: 0.0.4
       '@mark1russell7/collections':
         specifier: ^0.12.1
         version: 0.12.6(112b8bbef8d89536b875a4ba7e7d9795)
@@ -968,8 +968,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/code-shape@0.0.2':
-    resolution: {integrity: sha512-gUZF7TJ4cQRvh4V3jQNSIzRNzMpGcI8u9MdfGbrR7rE7pkiOB+xbM45b3EWwK0YXu2FQpDEHUx/JjIQIMDOIXg==}
+  '@mark1russell7/code-shape@0.0.4':
+    resolution: {integrity: sha512-z/YDqwiJeAsVWqDOlhBEPninUC7k1veZsQwA0YNGIJ0JW4oywzL9fHAsmUzbCmEc8Ym8/AwJYH/MlhBTQaL/Iw==}
     engines: {node: '>=22'}
 
   '@mark1russell7/collections@0.11.6':
@@ -3001,7 +3001,7 @@ snapshots:
       '@mark1russell7/quantity': 0.5.4
       '@mark1russell7/rigor-statistics': 0.2.43
 
-  '@mark1russell7/code-shape@0.0.2': {}
+  '@mark1russell7/code-shape@0.0.4': {}
 
   '@mark1russell7/collections@0.11.6':
     dependencies:
