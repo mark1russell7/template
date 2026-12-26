@@ -245,6 +245,7 @@ jobs:
           TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
           DRY_RUN: ${{ inputs.dry-run }}
           CHANGED: ${{ inputs.changed }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
         run: |
           stop=$STOP_MINUTES
           if [ "$stop" -eq 0 ]; then
@@ -264,7 +265,9 @@ jobs:
             exit 1
           fi
           dir=$(pnpm exec rigor-mutation dir "$SELECTION" --lane "$LANE")
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          # upload-artifact refuses a path with "." after its first part. So ./. of a repository of one package has to go.
+          reports=$(node -p 'require("node:path").posix.join(...process.argv.slice(1), "reports/mutation/")' "$WORKING_DIRECTORY" "$dir")
+          echo "reports=$reports" >> "$GITHUB_OUTPUT"
           options=()
           if [ "$DRY_RUN" = "true" ]; then options+=(--dry-run); fi
           if [ -n "${CHANGED//[[:space:],]/}" ]; then
@@ -300,11 +303,11 @@ jobs:
           else exit 1
           fi
       - name: Mutation report
-        if: always() && !inputs.dry-run && steps.stryker.outputs.dir != ''
+        if: always() && !inputs.dry-run && steps.stryker.outputs.reports != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-${{ matrix.selection }}
-          path: ${{ inputs.working-directory }}/${{ steps.stryker.outputs.dir }}/reports/mutation/
+          path: ${{ steps.stryker.outputs.reports }}
           if-no-files-found: warn
           retention-days: 30
 

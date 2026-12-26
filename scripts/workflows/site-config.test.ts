@@ -148,7 +148,16 @@ describe("reusable-pages-check.yml", () => {
       const { inputs: _inputs, ...rest } = step.with;
       return { ...step, with: rest };
     });
-    assert.deepEqual(sharedSteps(jobOf(check, "site")), deploy);
+    // The check also gives the base of the data stamps to pages-build, so that a pull request fails only on the faults that
+    // it causes. The deploy checks each rule of the data stamps, with no base.
+    const given: string[] = [];
+    const checked = sharedSteps(jobOf(check, "site")).map((step) => {
+      const { "data-stamps-base": base, ...rest } = step.with;
+      if (base !== undefined) given.push(base);
+      return { ...step, with: rest };
+    });
+    assert.deepEqual(given, ["${{ inputs.data-stamps-base }}"], "the check gives the base of the data stamps to pages-build");
+    assert.deepEqual(checked, deploy);
   });
 
   it("gets only contents: read, because a called workflow cannot get more than the CI job of a pull request", () => {

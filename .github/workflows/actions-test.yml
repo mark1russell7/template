@@ -47,6 +47,7 @@
 # ci.yml tests reusable-ci.yml on each push to main and each pull request. new-repo.ps1 does not copy this
 # workflow, the actions or the shared workflows: a repository uses them from GitHub.
 name: Actions test
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   push:

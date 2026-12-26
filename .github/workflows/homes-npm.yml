@@ -8,6 +8,7 @@
 # of the pull request. The run on main fails on it, and the owner of the map moves the name out of pending. The job
 # exports compares the index of the exports of the homes with npm, each day and by hand.
 name: Homes npm
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   workflow_dispatch:
@@ -28,8 +29,9 @@ on:
 permissions: {}
 
 concurrency:
-  # A newer push cancels only a run of a pull request. A run of main finishes, so each commit of main gets a result.
-  group: homes-npm-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # A newer push cancels only a run of a pull request. The pushes of main share one group: a run that started ends, and
+  # GitHub keeps only the newest run that waits (main-runs-finish).
+  group: homes-npm-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

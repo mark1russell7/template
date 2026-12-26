@@ -17,6 +17,7 @@
 # of the pull request on the pages of the site check of each site, and fails on each problem that only the new check
 # finds (CI.md, "The compare of the site check").
 name: Site audit
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   workflow_dispatch:

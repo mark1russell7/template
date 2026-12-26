@@ -11,15 +11,20 @@ on:
   pull_request:
   # release.yml starts these gates before a release
   workflow_call:
+    secrets:
+      CONVENTIONS_PRIVATE_NAMES:
+        description: The private name list for the step "Private names of the change" (CI.md).
+        required: false
   # A person starts a run on a branch with no pull request: gh workflow run ci.yml --ref <branch>
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push cancels the run of a pull request. Each commit of main has its own group, so its run ends with a result (main-runs-finish).
+# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two
+# runs, and no run that started stops (main-runs-finish). The gates of a release and a run by hand have the group of their commit.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -29,6 +34,9 @@ defaults:
 jobs:
   ci:
     uses: ./.github/workflows/reusable-ci.yml
+    # With no value, the step "Private names of the change" gives a warning "no read" and passes. private-names.test.ts holds this line.
+    secrets:
+      CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
 
   # Each preset of `pnpm package add` makes a package, and that package passes its typecheck and its tests.
   # The tests of the preset service hold its entry to describe() and lint() of @mark1russell7/service (OTH-5).
@@ -61,6 +69,9 @@ jobs:
       # The last check of a preset is its wraps gate. The gate must fail on an export with no procedure, and `pnpm wraps`
       # gives that export its procedure. The gate must also fail on an export that cannot be a procedure and has no entry
       # in the list. The exit code 1 is a gate that finds a fault. The code 2 is a gate that cannot start, so it is a fault here.
+      # A library preset also writes its lane into mutation.json. The list of the mutation runs must have the package, and
+      # the package must have no relative path that leaves its folder. The job plan of reusable-mutation.yml starts the
+      # same two commands, so a fault of the lane shows here and not in the first pull request of a new library.
       - name: Each preset makes a package that passes its typecheck and its tests
         env:
           ARGS: --no-frozen-lockfile
@@ -93,6 +104,12 @@ jobs:
             printf '\nexport function each(run: () => void): void {\n  run();\n}\n' >> "$folder/src/index.ts"
             refuses pnpm --dir "$folder" wraps
           }
+          lane() {
+            [ -f "packages/demo-$1/vitest.mutation.config.ts" ] || return 0
+            runs=$(pnpm exec rigor-mutation list --runs --lane mutation.json) || return 1
+            if ! grep -qx "demo-$1" <<< "$runs"; then echo "::error title=presets::The list of the mutation runs does not have demo-$1."; return 1; fi
+            pnpm exec rigor-mutation load-check --lane mutation.json
+          }
           failed=""
           for preset in $PRESETS; do
             echo "::group::$preset"
@@ -100,6 +117,7 @@ jobs:
               && node .github/actions/pnpm-install/install.ts \
               && pnpm --filter "@template/demo-$preset" typecheck \
               && pnpm --filter "@template/demo-$preset" test \
+              && lane "$preset" \
               && gate "$preset" \
               || failed="$failed $preset"
             echo "::endgroup::"

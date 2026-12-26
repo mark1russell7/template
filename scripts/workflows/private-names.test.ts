@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { runBlock } from "./run-block.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -293,5 +294,15 @@ describe("the place of the step Private names of the change in the job checks", 
     const text = stepText(result);
     assert.ok(text.includes("if: ${{ !cancelled() && steps.private-names.outcome == 'failure' }}\n"), text);
     assert.ok(text.includes("exit 1\n"), text);
+  });
+});
+
+// A caller that does not give the secret gets the warning "no read", and its check stays green. So this test holds the line.
+describe("The caller of this repository", () => {
+  it("gives the secret of the private name list to the shared CI, and takes it from a caller", () => {
+    const text = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+    const job = parseWorkflow(".github/workflows/ci.yml", text).jobs.find((other) => other.uses.endsWith("/reusable-ci.yml"));
+    assert.ok(job?.secrets.some((name) => name === "CONVENTIONS_PRIVATE_NAMES" || name === "inherit"), `The job ${job?.id ?? "of the shared CI"} does not give CONVENTIONS_PRIVATE_NAMES`);
+    assert.match(text, /^ {2}workflow_call:\n {4}secrets:\n(?: {6,}.*\n)*? {6}CONVENTIONS_PRIVATE_NAMES:\n/mu);
   });
 });
