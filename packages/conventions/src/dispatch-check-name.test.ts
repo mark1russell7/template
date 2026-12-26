@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, runFix, type RuleResult } from "./index.ts";
-import { dispatchCheckName, reducingInputs } from "./rules/dispatch-check-name.ts";
+import { dispatchCheckName, dispatchGap, reducingInputs } from "./rules/dispatch-check-name.ts";
 import { summaryNameOf } from "./summary-checks.ts";
 import { evaluateExpression } from "./workflow-expression.ts";
 import { parseWorkflow, type ParsedInput } from "./workflow.ts";
@@ -157,6 +157,37 @@ describe("dispatch-check-name", () => {
     expect(breaksOf(caller(["if: ${{ !inputs.carry }}", "runs-on: ubuntu-latest", "steps:", "  - run: echo"]), ["ci"])).toBe(1);
   });
 
+  /**
+   * This function gives a gate of the form of `xplat.yml` of highways on 2026-11-05: a script reads the input, and the job of
+   * the verdict asks for a count of rows from it. No condition reads the input.
+   */
+  const rows = (count: string, all: readonly string[], name = "Xplat OK"): string =>
+    ["on:", "  pull_request:", "  workflow_dispatch:", "    inputs:", "      all:", ...all.map((line) => `        ${line}`), "jobs:", "  trace:", "    runs-on: ubuntu-latest", "    steps:", "      - env:", "          ALL: ${{ inputs.all || 'true' }}", "        run: echo", "  verdict:", "    needs: trace", "    runs-on: ubuntu-latest", "    steps:", "      - env:", `          ROWS: ${count}`, "        run: echo", "  xplat-ok:", `    name: ${name}`, "    needs: [trace, verdict]", "    runs-on: ubuntu-latest", "    steps:", "      - run: echo", ""].join("\n");
+  const ALL = ['default: "true"'];
+  const FEWER = "${{ (inputs.all || 'true') == 'true' && '75' || '10' }}";
+
+  it("reports only the gate whose verdict asks for fewer rows in a run by hand (the flip and the copies with no fault)", () => {
+    const passes = [
+      // A run by hand asks for more rows, the same rows, or a text that is not a count
+      rows("${{ inputs.all == 'wide' && '150' || '75' }}", ALL),
+      rows("75", ALL),
+      rows("${{ inputs.all }}", ALL),
+      rows("${{ inputs.all == 'true' && 'long' || 'short' }}", ALL),
+      // The reader does not know the count of a run of a pull request
+      rows("${{ inputs.all == 'true' && vars.ROWS || '10' }}", ALL),
+      // The small run has another name
+      rows(FEWER, ALL, "${{ (inputs.all || 'true') == 'true' && 'Xplat OK' || 'Xplat part' }}"),
+    ];
+    const copies = Object.fromEntries(passes.map((text, index) => [`.github/workflows/w${String(index)}.yml`, text]));
+    const root = repository({ ...copies, [FILE]: rows(FEWER, ALL) });
+    const [found, ...others] = check(root).breaks;
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({ file: FILE, line: 22, message: `${FILE}: a run by hand can leave work out with the inputs \`all\`, and it still gives the check Xplat OK of a full run.` });
+    const name = "${{ github.event_name == 'workflow_dispatch' && inputs.all != 'true' && 'Xplat part' || 'Xplat OK' }}";
+    expect(found?.edits?.map((edit) => edit.after)).toEqual([rows(FEWER, ALL, name)]);
+    expect(dispatchGap(parseWorkflow(FILE, rows(FEWER, ALL, name)))).toBeUndefined();
+  });
+
   it("is a warning before its day and a failure from it", () => {
     const root = repository({ [FILE]: gate(ONLY, "inputs.only == ''") });
     expect(check(root, "2027-01-10").status).toBe("warn");
@@ -176,5 +207,11 @@ describe("reducingInputs", () => {
     expect(reducingInputs("inputs.unknown == ''", inputs)).toEqual([]);
     expect(reducingInputs("steps.my-inputs.a == ''", inputs)).toEqual([]);
     expect(reducingInputs("github.event_name == 'schedule' && inputs.a == ''", inputs)).toEqual([]);
+  });
+
+  it("reads the value false of a text input as a text, because GitHub gives a boolean only for the type boolean", () => {
+    // The text 'false' is truthy, and the boolean false is not
+    expect(reducingInputs("(inputs.a || 'true') != 'false'", { a: text("true") })).toEqual(["a"]);
+    expect(reducingInputs("(inputs.a || 'true') != 'false'", { a: { ...text(), type: "boolean" } })).toEqual([]);
   });
 });
