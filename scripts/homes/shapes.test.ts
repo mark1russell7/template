@@ -5,11 +5,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
 import { HOME_SHAPES } from "../../packages/conventions/src/home-shapes.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
 import { indexPackages } from "./exports.ts";
-import { bodyTokens, builtFunctions, entryNames, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, shapesModule, specifierOf } from "./shapes.ts";
+import { builtFunctions, entryNames, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, shapesModule, specifierOf } from "./shapes.ts";
 
 /** A function of `count` tokens with the name `name`. */
 const fn = (name: string, count: number, token = "$id"): FunctionShape => ({ name, line: 1, tokens: Array.from({ length: count }, (_, index) => (index === 0 ? token : "$id")) });
