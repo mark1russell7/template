@@ -1260,6 +1260,7 @@ interface ParsedJob {
   readonly runsOn: ParsedRunner | null;
   readonly if: string;
   readonly needs: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
   readonly uses: string;
   readonly with: Readonly<Record<string, string>>;
   readonly permissions: WorkflowPermissions;
@@ -1297,6 +1298,7 @@ interface ParsedWorkflow {
   readonly dispatchInputs: Readonly<Record<string, ParsedInput>>;
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
+  readonly env?: Readonly<Record<string, string>>;
   readonly concurrency: ParsedConcurrency | null;
   readonly secrets: readonly string[];
   readonly jobs: readonly ParsedJob[];

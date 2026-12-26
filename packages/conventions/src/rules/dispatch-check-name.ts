@@ -5,6 +5,9 @@
  *
  * The rule compares each condition in a run of the pull request and in a run by hand. An input that can only add work is
  * not a break. An input that a script reads (`env` or `run`) has no read, because the rule cannot tell what the script does.
+ * The one exception is a number in `env` whose name tells an amount of work, for example `ROWS` or `EXPECTED_CELLS`. The `env` can be of a
+ * step, a job or the workflow. A smaller number in a run by hand tells that the run does less work. A number
+ * that changes only the pace does not count, for example `PARALLEL` or `TIMEOUT_MINUTES`.
  *
  * The option `checks` names the checks of the ruleset that are not a summary job. An example is `ci / checks` of a job that calls a
  * shared workflow. Such a job also gives its inputs (`with`) to the called workflow. The rule cannot read what that workflow does
@@ -16,10 +19,13 @@ import { byCode } from "../workspace.ts";
 import { replaceLine, repositoryOfRemote, type Break, type Rule } from "../rule.ts";
 import { SUMMARY } from "../summary-checks.ts";
 import { WORKFLOW, applySplices, childIndent, indentOf, parseWorkflow, workflowLines, type ParsedInput, type ParsedJob, type ParsedWorkflow } from "../workflow.ts";
-import { evaluateExpression } from "../workflow-expression.ts";
+import { evaluateExpression, type ExpressionValue } from "../workflow-expression.ts";
 
 /** A reference to an input of the run in a condition: `inputs.x` or `github.event.inputs.x`. */
 const INPUT = /(?<![\w.-])(?:github\.event\.)?inputs\.([A-Za-z_][\w-]*)/g;
+
+/** The name of a variable that tells an amount of work, for example `ROWS`, `EXPECTED_CELLS` or `CASE_COUNT`. */
+const AMOUNT = /^(?!.*PARALLEL)(?:.*_)?(?:ROW|CELL|CASE|PAIR|SAMPLE|SEED|TEST|ROUND|ITERATION|GRAPH|RUN)(?:S|_COUNT)$/i;
 
 /** This function gives the text of the default of an input, as an expression reads it. A boolean with no default is `false`. */
 function defaultText(input: ParsedInput): string {
@@ -27,41 +33,77 @@ function defaultText(input: ParsedInput): string {
   return input.type === "boolean" ? "false" : "";
 }
 
-/** The certainty that a condition is true: 0 is no, 1 is not known, and 2 is yes. */
-type Level = 0 | 1 | 2;
+/** The inputs of the run by hand, by their names. */
+type Inputs = Readonly<Record<string, ParsedInput>>;
 
-/** This function gives the level of a condition on an event, with the values of the inputs. */
-function levelOf(condition: string, event: string, values: Readonly<Record<string, string>>, repository: string | undefined): Level {
-  const whole = /^\$\{\{([\s\S]*)\}\}$/.exec(condition.trim());
-  const body = (whole?.[1] ?? condition).replace(INPUT, (_, name: string) => {
-    const value = values[name] ?? "";
-    return value === "true" || value === "false" ? value : `'${value.replaceAll("'", "''")}'`;
-  });
-  const truthy = evaluateExpression(body, event, repository)?.truthy;
-  return truthy === undefined ? 1 : truthy ? 2 : 0;
+/** One run of a workflow: its event, the texts of its inputs, and its repository. */
+interface Run {
+  readonly event: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly inputs: Inputs;
+  readonly repository: string | undefined;
 }
+
+/** A measure of the work that an expression asks for in a run. The value undefined tells that the reader does not know it. */
+type Measure = (expression: string, run: Run) => number | undefined;
+
+/** The text of an expression in its braces. */
+const WHOLE = /^\$\{\{([\s\S]*)\}\}$/;
+
+/**
+ * This function gives the value of an expression in a run. The value of `inputs.x` is a boolean only for the type `boolean`. For each
+ * other type it is a text, and the text `'false'` is truthy. The value of `github.event.inputs.x` is a text for each type.
+ */
+function valueIn(body: string, { event, values, inputs, repository }: Run): ExpressionValue | undefined {
+  const text = body.replace(INPUT, (reference, name: string) => {
+    const value = values[name] ?? "";
+    return reference.startsWith("inputs.") && inputs[name]?.type === "boolean" && value !== "" ? value : `'${value.replaceAll("'", "''")}'`;
+  });
+  return evaluateExpression(text, event, repository);
+}
+
+/** This function gives the certainty that a condition is true: 0 is no, 1 is not known, and 2 is yes. */
+const levelOf: Measure = (condition, run) => {
+  const truthy = valueIn(WHOLE.exec(condition.trim())?.[1] ?? condition, run)?.truthy;
+  return truthy === undefined ? 1 : truthy ? 2 : 0;
+};
+
+/** This function gives the number of a variable that is one expression, for example `${{ inputs.all == 'true' && '75' || '10' }}`. */
+const amountOf: Measure = (variable, run) => {
+  const body = WHOLE.exec(variable.trim())?.[1];
+  const text = body === undefined ? undefined : valueIn(body, run)?.text;
+  return text !== undefined && /^\d+(\.\d+)?$/.test(text) ? Number(text) : undefined;
+};
+
+/** This function tells if a run by hand with these texts asks for less work than a run of a pull request. */
+function asksLess(expression: string, inputs: Inputs, values: Readonly<Record<string, string>>, repository: string | undefined, measure: Measure): boolean {
+  const full = measure(expression, { event: "pull_request", values: {}, inputs, repository });
+  const small = measure(expression, { event: "workflow_dispatch", values, inputs, repository });
+  return full !== undefined && small !== undefined && small < full;
+}
+
+/** This function gives the text of the default of each input. */
+const defaultsOf = (inputs: Inputs): Record<string, string> => Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, defaultText(input)]));
 
 /**
  * This function gives the inputs of a condition that can leave its work out. A run of a pull request has no inputs. With
  * such an input, the condition is less certain in a run by hand than in the run of a pull request.
  */
-export function reducingInputs(condition: string, inputs: Readonly<Record<string, ParsedInput>>, repository?: string): string[] {
+export function reducingInputs(condition: string, inputs: Inputs, repository?: string): string[] {
+  return reducers(condition, inputs, repository, levelOf);
+}
+
+/** This function gives the inputs of an expression with which a run by hand asks for less than the run of a pull request. */
+function reducers(condition: string, inputs: Inputs, repository: string | undefined, measure: Measure): string[] {
   const names = [...new Set([...condition.matchAll(INPUT)].map((match) => match[1] ?? ""))].filter((name) => Object.hasOwn(inputs, name));
   if (names.length === 0) return [];
-  const full = levelOf(condition, "pull_request", {}, repository);
-  const defaults = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, defaultText(input)]));
+  const defaults = defaultsOf(inputs);
   // The values that the condition compares with, and one value that it does not know
   const texts = [...condition.matchAll(/'((?:[^']|'')*)'/g)].map((match) => (match[1] ?? "").replaceAll("''", "'"));
   return names.filter((name) => {
     const values = inputs[name]?.type === "boolean" ? ["true", "false"] : ["", "a value of a person", ...texts];
-    return values.some((value) => levelOf(condition, "workflow_dispatch", { ...defaults, [name]: value }, repository) < full);
+    return values.some((value) => asksLess(condition, inputs, { ...defaults, [name]: value }, repository, measure));
   });
-}
-
-/** This function tells if a run by hand with the default of each input leaves work out of the condition. */
-function defaultReduces(condition: string, inputs: Readonly<Record<string, ParsedInput>>, repository: string | undefined): boolean {
-  const defaults = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, defaultText(input)]));
-  return levelOf(condition, "workflow_dispatch", defaults, repository) < levelOf(condition, "pull_request", {}, repository);
 }
 
 /** This function tells if a job gives one of the checks. The checks of a job that calls a workflow are `<job> / <inner job>`. */
@@ -87,14 +129,19 @@ export function dispatchGap(workflow: ParsedWorkflow, repository?: string, check
   if (summaries.length === 0) return undefined;
   // A named check does its work itself, and a summary job only reads the results of the others
   const work = workflow.jobs.filter((job) => !SUMMARY.test(job.name));
-  const conditions = work.flatMap((job) => [job.if, ...job.steps.map((step) => step.if)]).filter((condition) => condition !== "");
-  const found = new Set(conditions.flatMap((condition) => reducingInputs(condition, workflow.dispatchInputs, repository)));
-  for (const value of named.flatMap((job) => Object.values(job.with))) for (const match of value.matchAll(INPUT)) if (match[1] !== undefined && Object.hasOwn(workflow.dispatchInputs, match[1])) found.add(match[1]);
+  const inputs = workflow.dispatchInputs;
+  const variables = [workflow.env, ...workflow.jobs.flatMap((job) => [job.env, ...job.steps.map((step) => step.env)])].flatMap((env) => Object.entries(env ?? {}));
+  const reads = [
+    ...work.flatMap((job) => [job.if, ...job.steps.map((step) => step.if)]).map((text) => ({ text, measure: levelOf })),
+    ...variables.filter(([name]) => AMOUNT.test(name)).map(([, text]) => ({ text, measure: amountOf })),
+  ].map((read) => ({ ...read, names: reducers(read.text, inputs, repository, read.measure) }));
+  const found = new Set(reads.flatMap((read) => read.names));
+  for (const value of named.flatMap((job) => Object.values(job.with))) for (const match of value.matchAll(INPUT)) if (match[1] !== undefined && Object.hasOwn(inputs, match[1])) found.add(match[1]);
   if (found.size === 0) return undefined;
   return {
     summaries,
-    inputs: Object.keys(workflow.dispatchInputs).filter((name) => found.has(name)),
-    byDefault: conditions.some((condition) => reducingInputs(condition, workflow.dispatchInputs, repository).length > 0 && defaultReduces(condition, workflow.dispatchInputs, repository)),
+    inputs: Object.keys(inputs).filter((name) => found.has(name)),
+    byDefault: reads.some((read) => read.names.length > 0 && asksLess(read.text, inputs, defaultsOf(inputs), repository, read.measure)),
   };
 }
 
@@ -127,7 +174,7 @@ export const dispatchCheckName: Rule = {
   fix: "Give the summary job a name that depends on the run: `<Name> OK` for a full run and `<Name> part` for a run by hand that leaves work out. `conventions fix` writes the expression from the inputs and their defaults. The ruleset keeps the name `<Name> OK`.",
   sources: [
     { repo: "highways", rule: "dispatch-check-name", doc: "2026-11-05: Xplat OK of a run by hand read 10 rows, and the run of the pull request read 75" },
-    { repo: "layout-contract", rule: "dispatch-check-name", doc: "2026-12-17 to 2026-12-22: 14 merged pull requests had a cancelled check and a later green check of one name, and the state of the commit was green" },
+    { repo: "layout-contract", rule: "dispatch-check-name", doc: "pull request 455: its required check Joint bench OK was cancelled in the run 50621765664 and green in the later run 50621765818 of the same commit, and it merged. From 2026-12-17 to 2026-12-22, 14 merged pull requests had this form" },
     { repo: "systems", rule: "dispatch-check-name", doc: ".github/workflows/kind.yml: a run by hand with the input only skips the job capture, and the check is Kind OK" },
   ],
   options: {
