@@ -466,6 +466,7 @@ jobs:
           path: base
           ref: ${{ steps.merge.outputs.base }}
           sparse-checkout: |
+            .github/actions
             packages/site-pages/src/bar
             packages/site-pages/src/check
             packages/site-pages/src/render
