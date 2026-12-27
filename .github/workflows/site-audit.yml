@@ -8,7 +8,8 @@
 # One problem is a gate, not a report: a code block or a table that goes out of view on a phone with no scroll cue.
 # After the shared Pages step gave each block the cue, the audit read 0 such blocks, so a new one fails the run.
 # Each pull request starts the workflow, so its check "Site audit OK" is always there. The job changes skips
-# the other jobs when the pull request changes no file of the crawl. Such a pull request starts only the job nav.
+# the other jobs when the pull request changes no file of the crawl. Such a pull request starts only the job nav. A change
+# of this workflow starts only the jobs whose text changes (scripts/workflows/job-plan.ts).
 # A run that workflow_dispatch starts on the branch of an open pull request (for example a run by hand)
 # also skips them when that pull request changes no file of the crawl. A schedule, and a run on a branch with no
 # open pull request, for example main, examine the sites.
@@ -60,17 +61,18 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      match: ${{ steps.changes.outputs.match }}
-      check: ${{ steps.check.outputs.match }}
+      match: ${{ steps.changes.outputs.match == 'true' || contains(fromJSON(steps.texts.outputs.jobs || '[]'), 'sites') || contains(fromJSON(steps.texts.outputs.jobs || '[]'), 'nav') || contains(fromJSON(steps.texts.outputs.jobs || '[]'), 'nav-report') }}
+      check: ${{ steps.check.outputs.match == 'true' || contains(fromJSON(steps.texts.outputs.jobs || '[]'), 'sites') || contains(fromJSON(steps.texts.outputs.jobs || '[]'), 'compare') }}
     steps:
+      # HEAD is the merge of the pull request, and its first parent is the base
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions
           persist-credentials: false
+          fetch-depth: 2
       # A run that workflow_dispatch starts on the branch of a pull request, for example a run by hand, reads the
       # files of that pull request (CI.md, "A dispatched run of a gate"). pull-of-run is TypeScript, so it needs Node 22.18
       # or later. A lookup that fails does not stop the job: with no number, the gate runs.
-      - if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+      - if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
@@ -78,12 +80,19 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
         continue-on-error: true
         uses: ./.github/actions/pull-of-run
+      # The jobs of this workflow whose text the pull request changes. A change of one job does not start the other jobs:
+      # a crawl of all sites takes 90 minutes, and a compare takes 2 hours. A change of only the title or the triggers starts none.
+      - id: texts
+        name: The jobs whose text changes
+        if: github.event_name == 'pull_request'
+        run: node scripts/workflows/job-plan.ts --texts .github/workflows/site-audit.yml HEAD^1
+      # A dispatched run has no merge commit, so a change of this workflow starts each job there
       - id: changes
         uses: ./.github/actions/changes
         with:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
-            .github/workflows/site-audit.yml
+            ${{ github.event_name != 'pull_request' && '.github/workflows/site-audit.yml' || 'packages/site-pages/src/bar/bar.ts' }}
             packages/site-pages/src/bar/bar.ts
             packages/site-pages/src/check/nav.ts
       # The files of the site check: main.ts imports nav.ts, nav.ts imports bar.ts, and bar.ts imports render/html.ts
@@ -92,7 +101,7 @@ jobs:
         with:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
-            .github/workflows/site-audit.yml
+            ${{ github.event_name != 'pull_request' && '.github/workflows/site-audit.yml' || 'scripts/workflows/rest.ts' }}
             scripts/workflows/rest.ts
             scripts/workflows/site-compare.ts
             packages/site-pages/src/check/**

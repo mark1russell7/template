@@ -477,12 +477,14 @@ describe("the job changes of each gate of the template that starts on workflow_d
       const job = jobText(text, "changes");
       assert.match(job, /\n {6}contents: read\n/u);
       assert.match(job, /\n {6}pull-requests: read\n/u);
-      // The checkout has the folder of the two actions
-      assert.match(job, /\n {10}sparse-checkout: \.github\/actions\n/u);
+      // The checkout has the folder of the two actions: a full checkout for job-plan.ts, or a sparse one with that folder
+      const sparse = [...job.matchAll(/\n {10}sparse-checkout: (.+)\n/gu)].map((match) => match[1]);
+      assert.ok(job.includes("run: node scripts/workflows/job-plan.ts") ? sparse.length === 0 : sparse.join() === ".github/actions", `sparse-checkout: ${sparse.join()}`);
       // Node 22.18 or later runs pull.ts with no build
       const node = /\n {6}- if: (.+)\n {8}uses: actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n {10}node-version: "(\d+)(?:\.(\d+))?[^"]*"\n/u.exec(job);
       assert.ok(node !== null, "The job sets up Node before pull-of-run.");
-      assert.equal(node[1], DISPATCHED);
+      // job-plan.ts needs Node on a pull request too
+      assert.ok([DISPATCHED, `github.event_name == 'pull_request' || ${DISPATCHED}`].includes(node[1] ?? ""), node[1]);
       const major = Number(node[2]);
       assert.ok(major > 22 || (major === 22 && Number(node[3] ?? "0") >= 18), `Node ${node[2] ?? ""} cannot run pull.ts`);
       // The lookup fails open: a failure of pull-of-run does not stop the job, and gives no number

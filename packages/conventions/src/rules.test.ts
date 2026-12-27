@@ -1614,6 +1614,15 @@ describe("site-check-in-ci", () => {
     expect(rule(test, "site-check-in-ci").status).toBe("skipped");
   });
 
+  it("finds a gate whose name is an expression, because the summary of a draft has another name", () => {
+    const named = (name: string, needs = "      - site\n"): string[] =>
+      breaksOf({ ".github/site.json": site, ".github/workflows/pages.yml": deploy, ".github/workflows/ci.yml": ci.replace("name: CI OK", () => `name: ${name}`).replace("      - site\n", needs) });
+    const draft = "${{ github.event.pull_request.draft && 'The fast checks of a draft' || 'CI OK' }}";
+    expect(named(draft)).toEqual([]);
+    expect(named(draft, "")).toEqual([".github/workflows/ci.yml:8: The job CI OK of .github/workflows/ci.yml does not need the job site, so a failed check of the site does not stop a merge."]);
+    expect(named(draft.replace("CI OK", "Another check"))).not.toEqual([]);
+  });
+
   it("finds the check job by its workflow, so a repository with a job site of its own uses the free id site-check", () => {
     const own = ci.replace("  site:\n", "  site:\n    runs-on: ubuntu-latest\n  site-check:\n").replace("      - site\n", "      - site\n      - site-check\n");
     expect(breaksOf({ ".github/site.json": site, ".github/workflows/pages.yml": deploy, ".github/workflows/ci.yml": own })).toEqual([]);
