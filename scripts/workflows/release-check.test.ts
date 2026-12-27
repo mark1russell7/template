@@ -53,8 +53,13 @@ describe("the release check", () => {
   });
 
   it("installs with the lockfile only, as the release build", () => {
-    assert.match(build, /run: pnpm install --frozen-lockfile\n/u);
-    assert.match(action, /run: pnpm install --frozen-lockfile\n/u);
+    // The action pnpm-install starts pnpm install --frozen-lockfile when a step gives no args
+    const install = readFileSync(join(root, ".github/actions/pnpm-install/action.yml"), "utf8");
+    assert.match(install, /\n {2}args:\n(?: {4}.*\n)*? {4}default: "?--frozen-lockfile"?\n/u);
+    for (const text of [build, action]) {
+      assert.match(text, /uses: mark1russell7\/template\/\.github\/actions\/pnpm-install@[0-9a-f]{40} # main\n/u);
+      assert.doesNotMatch(text, /^\s+args:|run: pnpm install/mu);
+    }
   });
 
   it("copies each module that the scripts load, also through the imports of those modules", () => {

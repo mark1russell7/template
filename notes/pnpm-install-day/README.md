@@ -44,11 +44,7 @@ Each cure is sufficient on its own:
 | `metrograph-labs/highways` | `3e87ac6` | 0.70.1 | `profile.yml`: 68 | `metrograph-labs-highways.patch` |
 | `metrograph-labs/ontology` | `57b52fe` | 0.70.1 | `ci.yml`: 59, 74, 127, 134, 238, 239 | `metrograph-labs-ontology.patch` |
 
-The scan read 67 public repositories of the two owners, with no fork. Each other one has no break of this rule at its default branch of that day. The template has two such installs on the path of its releases, with the later day.
-
-## The template
-
-`mark1russell7-template.patch` changes the action `release-check` and the workflow `reusable-release-build.yml`. Each release goes through them, so the owner of the releases decides about this patch. The day of the template is 2027-01-11. The patch also changes the test `release-check.test.ts`: it reads the default arguments of the action. With the patch, this test and the types pass, and the rule gives no break.
+The scan read 67 public repositories of the two owners, with no fork. Each other one has no break of this rule at its default branch of that day.
 
 ## How to apply a patch
 

@@ -42,6 +42,13 @@ When `check:api` fails, the job writes the API reports again and uploads them as
 - The summary of the run gives the command that downloads the reports: `gh run download <run> -R <owner>/<repo> -n <artifact>`. Start it in the folder of `package.json`, and examine the diff before the commit.
 - GitHub keeps the artifact for 7 days.
 
+On a pull request, the step "Version bump of the API change" starts `api-report semver` after the scripts. It fails when the version bump, or the changeset, is too small for the change of the API reports. It names the package and each export.
+
+- The step needs `check:api` in `scripts` and a script `check:api` that starts `api-report`. Without them, it does nothing.
+- An `api-report` with no command `semver` gives a notice.
+- The step gives a warning before 2027-01-15, and it fails from that day.
+- The `README.md` of `api-report` tells each class of a change ("The semver gate").
+
 | Input | Default | What it sets |
 |---|---|---|
 | `scripts` | `format:check typecheck lint check:conventions test build check:boundaries check:api lint:ste` | The scripts, in sequence. `check:conventions` is the conventions check of `@mark1russell7/conventions`. `check:boundaries` is the import check of `@mark1russell7/boundaries`. `check:api` is the check of the public API of `@mark1russell7/api-report`. |
@@ -769,7 +776,8 @@ A test can read files of the repository by paths that it makes. The selector can
 
 With the input `selection-cut: true`, a `pull_request` run gives the list of the selected test files to the scripts. The list is in the file of the variable `CI_SELECTED_TESTS`. The test runner of the repository reads it. With no such variable, the runner runs each test.
 
-- A push, a schedule and a dispatched run always run each test.
+- A push and a schedule always run each test.
+- A dispatched run also runs each test. With the input `selection-cut-by-hand: true`, a dispatched run of an open pull request has the cut too. A dispatched run with no pull request still runs each test.
 - The repository variable `CI_SELECTION` with the value `shadow` turns the cut off. The selection still writes its record.
 - The value `off` turns the selection off, and the cut with it.
 
