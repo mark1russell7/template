@@ -12,6 +12,11 @@ import { runBlock } from "./run-block.ts";
 const root = resolve(import.meta.dirname, "..", "..");
 const workflow = readFileSync(join(root, ".github/workflows/actions-test.yml"), "utf8");
 
+// CI has the tools, so a missing tool is a failure there and not a skip
+const has = (tool: string): boolean => spawnSync(tool, ["--version"]).status === 0;
+const missing = process.env["CI"] ? [] : ["bash", "jq"].filter((tool) => !has(tool));
+const skip = missing.length === 0 ? false : `${missing.join(" and ")} not installed`;
+
 interface Step {
   readonly outcome: string;
   readonly outputs: Readonly<Record<string, string>>;
@@ -30,7 +35,7 @@ const change = (steps: Steps, id: string, part: { outcome?: string; outputs?: Re
   return { ...steps, [id]: { outcome: part.outcome ?? step.outcome, outputs: { ...step.outputs, ...part.outputs } } };
 };
 
-describe("the result of the job setup-pnpm", () => {
+describe("the result of the job setup-pnpm", { skip }, () => {
   const script = runBlock(workflow, "      - name: The result of each case\n");
   const { packageManager } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { packageManager: string };
   const version = packageManager.split("@")[1]!.split("+")[0]!;
@@ -75,7 +80,7 @@ describe("the result of the job setup-pnpm", () => {
   });
 });
 
-describe("the end of a case of the job setup-pnpm", () => {
+describe("the end of a case of the job setup-pnpm", { skip }, () => {
   /** This function starts the script end-case.sh with a pnpm in a folder, which the case removes or not. */
   function endCase(folder: "setup-pnpm" | "other"): { status: number | null; text: string; output: string } {
     const block = runBlock(workflow, "      - name: A copy of the action for each case, with its fault\n");
@@ -109,7 +114,7 @@ describe("the end of a case of the job setup-pnpm", () => {
   });
 });
 
-describe("the result of the job release-check", () => {
+describe("the result of the job release-check", { skip }, () => {
   const step = "      - name: The outcome, the message and the outputs of each case\n";
   const script = runBlock(workflow, step);
   const CASES = /\n {10}CASES: (.+)\n/u.exec(workflow.slice(workflow.indexOf(step)))?.[1] ?? "";

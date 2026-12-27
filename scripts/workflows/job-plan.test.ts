@@ -41,7 +41,7 @@ describe("the inputs of a job", () => {
     "  demo-ok:",
     "    needs: [changes, pack, pack-check, call]",
     "    steps:",
-    "      - uses: ./.github/actions/other",
+    "      - uses: ./.github/actions/gate-summary",
     "",
   ].join("\n");
   const tree = treeFrom({
@@ -57,6 +57,7 @@ describe("the inputs of a job", () => {
     ".github/actions/pack/main.test.ts": "",
     ".github/actions/check/action.yml": "",
     ".github/actions/other/action.yml": "",
+    ".github/actions/gate-summary/action.yml": "",
     ".github/workflows/shared.yml": "steps:\n  - uses: ./.shared-actions/.github/actions/deep\n  - run: pnpm install\n",
     ".github/actions/deep/action.yml": "",
     "scripts/pack.ts": 'import { b } from "./lib/b.ts";',
@@ -127,6 +128,12 @@ describe("a change of the workflow", () => {
 
   it("starts the jobs that a changed reader reads", () => {
     assert.deepEqual(after("echo read", "echo 4"), all);
+  });
+
+  it("starts the jobs that a reader reads for a file that the reader loads, but not for a file of the summary", () => {
+    const tree = treeFrom({ "demo.yml": before.replace("run: echo read", "run: node scripts/read.ts"), "scripts/read.ts": 'import "./part.ts";', "scripts/part.ts": "", ".github/actions/gate-summary/action.yml": "" });
+    assert.deepEqual(starts("demo.yml", ["scripts/part.ts"], tree), all);
+    assert.deepEqual(starts("demo.yml", [".github/actions/gate-summary/action.yml"], tree), []);
   });
 
   it("starts each test for a part that each job reads, and with no text of the base", () => {

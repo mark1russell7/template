@@ -17,7 +17,8 @@
 //      each job, but not a change of only its title, its triggers or its concurrency: a test does not read them.
 //
 // A job that needs the job of the changes and more jobs reads their results. It has no entry in the plan. A change of its
-// text starts the jobs that it needs. The summary (gate-summary) starts in each run, so a change of it starts no test.
+// text or of a file that it loads starts the jobs that it needs. The summary (gate-summary) starts in each run, so a
+// change of it starts no test.
 // With no base, each job starts.
 //
 // Start it at the root of the repository: node scripts/workflows/job-plan.ts <workflow> [base]. It compares HEAD with the base.
@@ -127,9 +128,13 @@ export function loadsOf(text: string, tree: Tree, ownInstall = false): Set<strin
 /** A reader needs the job of the changes and more jobs. A test needs the job of the changes only, or a different test. */
 const isReader = ({ needs }: Job, changes: string): boolean => needs.includes(changes) && needs.length > 1;
 
+/** A summary starts in each run. A different reader gives a result only when the jobs that it needs start. */
+const isSummary = ({ text }: Job): boolean => text.includes("/actions/gate-summary");
+
 /** This function gives the inputs of each job that a job of the changes can start. A job `changes` or a reader is not one. */
 export function inputsOf(workflow: string, tree: Tree, changes = "changes"): Map<string, Set<string>> {
-  const tests = jobsOf(workflow).filter((job) => job.id !== changes && !isReader(job, changes));
+  const all = jobsOf(workflow);
+  const tests = all.filter((job) => job.id !== changes && !isReader(job, changes));
   const parent = new Map(tests.map(({ id }) => [id, id]));
   const rootOf = (id: string): string => {
     const up = parent.get(id) ?? id;
@@ -140,6 +145,10 @@ export function inputsOf(workflow: string, tree: Tree, changes = "changes"): Map
   for (const { id, text } of tests) {
     const root = rootOf(id);
     groups.set(root, new Set([...(groups.get(root) ?? []), ...loadsOf(text, tree, Object.hasOwn(OWN_INSTALL, id))]));
+  }
+  for (const reader of all.filter((job) => isReader(job, changes) && !isSummary(job))) {
+    const loads = loadsOf(reader.text, tree);
+    for (const need of reader.needs) for (const file of loads) groups.get(rootOf(need))?.add(file);
   }
   return new Map(tests.map(({ id }) => [id, groups.get(rootOf(id)) ?? new Set()]));
 }
@@ -174,8 +183,7 @@ export function jobsChanged(before: string, after: string, changes = "changes"):
   const ids = textsChanged(before, after, changes);
   if (ids === undefined) return undefined;
   const changed = jobsOf(after).filter(({ id }) => ids.includes(id));
-  // A summary starts in each run. A different reader gives a result only when the jobs that it needs start.
-  const read = changed.filter((job) => isReader(job, changes) && !job.text.includes("/actions/gate-summary")).flatMap(({ needs }) => needs.filter((need) => need !== changes));
+  const read = changed.filter((job) => isReader(job, changes) && !isSummary(job)).flatMap(({ needs }) => needs.filter((need) => need !== changes));
   return [...new Set([...changed.filter((job) => !isReader(job, changes)).map(({ id }) => id), ...read])];
 }
 
@@ -230,7 +238,7 @@ export function treeOf(root = "."): Tree {
   return { files: new Set(paths), read: (path) => readFileSync(posix.join(root, path), "utf8") };
 }
 
-/** This function reads the files of a commit in the current folder. A file that the commit does not have is an empty text. */
+/** This function reads the files of a commit in the current folder. The job has no install, so it uses git directly. A file that the commit does not have is an empty text. */
 export function baseOf(commit: string, root = "."): Pick<Tree, "read"> {
   return {
     read: (path) => {
