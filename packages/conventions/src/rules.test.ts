@@ -17,6 +17,7 @@ import { groupParts } from "./workflow-expression.ts";
 import { raisedTogether } from "./rules/release-break-mark.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
+import { summaryNameOf } from "./summary-checks.ts";
 
 const repos = gitFixtures("conventions-rules-");
 const { temp } = repos;
@@ -1620,7 +1621,7 @@ describe("site-check-in-ci", () => {
     const draft = "${{ github.event.pull_request.draft && 'The fast checks of a draft' || 'CI OK' }}";
     expect(named(draft)).toEqual([]);
     expect(named(draft, "")).toEqual([".github/workflows/ci.yml:8: The job CI OK of .github/workflows/ci.yml does not need the job site, so a failed check of the site does not stop a merge."]);
-    expect(named(draft.replace("CI OK", "Another check"))).not.toEqual([]);
+    expect(summaryNameOf(draft.replace("CI OK", "Another check"))).toBeUndefined();
   });
 
   it("finds the check job by its workflow, so a repository with a job site of its own uses the free id site-check", () => {
