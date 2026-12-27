@@ -313,10 +313,9 @@ describe("a change of site-audit.yml", () => {
   });
 
   it("starts each job on a dispatched run, which has no merge commit", () => {
-    const own = [...changes.matchAll(/github\.event_name != 'pull_request' && '([^']+)' \|\| '([^']+)'/gu)];
+    // On a pull request the line is empty, and an empty line is not a pattern of the action `changes`
+    const own = [...changes.matchAll(/github\.event_name != 'pull_request' && '([^']+)' \|\| ''/gu)];
     assert.deepEqual(own.map(([, path]) => path), [AUDIT, AUDIT]);
-    // The other value of the line is a path of the same list, so it adds no input
-    for (const [line, , path] of own) assert.ok(changes.slice(changes.indexOf(line)).split("\n").some((row) => row.trim() === path), path);
   });
 });
 
