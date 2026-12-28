@@ -882,3 +882,93 @@
 .sp-cards .sp-cards__content > :last-child {
   margin-bottom: 0;
 }
+
+.sp-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0 0 var(--space-5, 1.5rem);
+  border: 1px solid var(--color-rule, #d6dbe5);
+  border-radius: var(--radius, 6px);
+  background: var(--color-surface, #ffffff);
+}
+
+.sp-code .sp-code__label {
+  grid-column: 1 / -1;
+  padding: var(--space-1, 0.25rem) var(--space-4, 1rem);
+  border-bottom: 1px solid var(--color-rule, #d6dbe5);
+  color: var(--color-ink-secondary, #454f67);
+  font-size: var(--text-xs, 0.8125rem);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sp-code .sp-code__pre {
+  --scroll-cue-bg: var(--color-surface, #ffffff);
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: var(--space-3, 0.75rem) var(--space-4, 1rem);
+  overflow-x: auto;
+  border: 0;
+  border-radius: var(--radius, 6px) 0 0 var(--radius, 6px);
+  background: transparent;
+  color: var(--color-ink, #151c2e);
+  font-size: var(--text-sm, 0.9375rem);
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+.sp-code .sp-code__pre > code {
+  font-size: inherit;
+}
+
+.sp-code .sp-code__pre:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+/* The button has its own column, so it never covers the code, and the code does not move when the button changes. */
+.sp-code .sp-code__copy {
+  display: grid;
+  place-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: var(--space-1, 0.25rem);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small, 3px);
+  background: transparent;
+  color: var(--color-ink-secondary, #454f67);
+  cursor: pointer;
+}
+
+.sp-code .sp-code__copy:hover {
+  border-color: var(--color-control-border, #7a8399);
+  color: var(--color-ink, #151c2e);
+}
+
+.sp-code .sp-code__copy:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+.sp-code .sp-code__copy[data-copied="true"] {
+  color: var(--status-good-ink, #006300);
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .sp-code .sp-code__copy {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: 0;
+  }
+}
+
+.sp-code .sp-code__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

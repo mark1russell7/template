@@ -16,6 +16,7 @@ export const REACT_TOKENS: Readonly<Record<`--${string}`, string>> = {
   "--color-accent-strong": "#172f8f",
   "--color-accent-wash": "#e7ecfd",
   "--color-mark": "#c2301f",
+  "--status-good-ink": "#006300",
   "--status-warning": "#fab219",
   "--status-warning-ink": "#7a5200",
   "--text-xs": "0.8125rem",
