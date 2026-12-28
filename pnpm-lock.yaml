@@ -427,7 +427,7 @@ importers:
         version: 7.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
-        version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)
+        version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)
       '@mark1russell7/site-pages':
         specifier: workspace:*
         version: link:../site-pages
@@ -437,6 +437,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^5.0.3
         version: 5.1.2(vitest@5.1.2)
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
       tsdown:
         specifier: ^0.23.1
         version: 0.23.10(publint@0.3.25)(tsx@4.23.16)(typescript@7.0.2)
@@ -2015,6 +2018,10 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fast-string-truncated-width@3.0.3:
     resolution: {integrity: sha512-0jjjIEL6+0jag3l2XWWizO64/aZVtpiGE3t0Zgqxv0DPuxiMjvB3M24fCyhZUO4KomJQPj3LTSUnDP3GpdwC0g==}
 
@@ -2281,6 +2288,9 @@ packages:
     resolution: {integrity: sha512-WMMbn/d7JqRlfXQL/JUI4n5skC8cJ5WVr8/wT5mmiYWkUdENkZr1I5rgs2+dQPVRgoJd+JRYtB46MTsuDylw9g==}
     engines: {node: '>=18'}
     hasBin: true
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   quansync@1.0.0:
     resolution: {integrity: sha512-5xZacEEufv3HSTPQuchrvV6soaiACMFnq1H8wkVioctoH3TRha9Sz66lOxRwPK/qZj7HPiSveih9yAyh98gvqA==}
@@ -3115,6 +3125,19 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.10
 
+  '@mark1russell7/rigor-testkit@0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)':
+    dependencies:
+      '@mark1russell7/files': 0.0.13
+      '@mark1russell7/rigor-generators': 0.2.10
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
+      '@opentelemetry/api-logs': 0.223.2
+      '@opentelemetry/sdk-logs': 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-metrics': 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
+      fast-check: 4.11.0
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
   '@mark1russell7/rigor-testkit@0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)':
     dependencies:
       '@mark1russell7/files': 0.0.13
@@ -3835,6 +3858,10 @@ snapshots:
 
   expect-type@1.4.0: {}
 
+  fast-check@4.11.0:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-string-truncated-width@3.0.3: {}
 
   fast-string-width@3.0.2:
@@ -4027,6 +4054,8 @@ snapshots:
       package-manager-detector: 1.10.0
       picocolors: 1.1.1
       sade: 1.8.1
+
+  pure-rand@8.4.2: {}
 
   quansync@1.0.0: {}
 
