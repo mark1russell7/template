@@ -1,0 +1,134 @@
+diff --git a/packages/site/package.json b/packages/site/package.json
+index 6e0bcb43..6e5d8f73 100644
+--- a/packages/site/package.json
++++ b/packages/site/package.json
+@@ -32,7 +32,7 @@
+     "@mark1russell7/coeval": "workspace:*",
+     "@mark1russell7/rigor-generators": "^0.2.0",
+     "@mark1russell7/rigor-statistics": "^0.2.0",
+-    "@mark1russell7/site-pages": "^0.9.2",
++    "@mark1russell7/site-pages": "^0.13.0",
+     "@mark1russell7/text": "^0.0.51",
+     "@mark1russell7/workflow-github": "workspace:*",
+     "astro": "^7.3.8",
+diff --git a/packages/site/src/components/NamedSearch.astro b/packages/site/src/components/NamedSearch.astro
+deleted file mode 100644
+index 431f96c8..00000000
+--- a/packages/site/src/components/NamedSearch.astro
++++ /dev/null
+@@ -1,8 +0,0 @@
+----
+-/** The HTML of the search component in the slot, after `nameSearchButton`. */
+-import { nameSearchButton } from "../lib/search-button.ts";
+-
+-const html = nameSearchButton(await Astro.slots.render("default"));
+----
+-
+-<Fragment set:html={html} />
+diff --git a/packages/site/src/components/Search.astro b/packages/site/src/components/Search.astro
+index 8a785c83..cbf7e4a3 100644
+--- a/packages/site/src/components/Search.astro
++++ b/packages/site/src/components/Search.astro
+@@ -1,10 +1,14 @@
+ ---
+ /**
+- * The search of Starlight, with a button that has its own text as its name. The site config sets this component as the
+- * override of the Starlight search.
++ * The search of Starlight, with the keys of its shortcut in the name of the button. The shared function of site-pages makes
++ * the name "Search Ctrl K". The site config sets this component as the override of the Starlight search.
+  */
+ import Default from "@astrojs/starlight/components/Search.astro";
+-import NamedSearch from "./NamedSearch.astro";
+ ---
+ 
+-<NamedSearch><Default {...Astro.props} /></NamedSearch>
++<Default {...Astro.props} />
++<script>
++  import { setupSearchButton } from "@mark1russell7/site-pages/chrome";
++  const button = document.querySelector<HTMLElement>("site-search button[data-open-modal]");
++  if (button !== null) setupSearchButton(button);
++</script>
+diff --git a/packages/site/src/lib/search-button.test.ts b/packages/site/src/lib/search-button.test.ts
+deleted file mode 100644
+index 6d14b799..00000000
+--- a/packages/site/src/lib/search-button.test.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import { describe, expect, it } from "vitest";
+-import { nameSearchButton } from "./search-button.ts";
+-
+-/** The button as the build of Starlight writes it. */
+-const BUTTON =
+-  '<site-search class="x"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-a>' +
+-  '<svg aria-hidden="true"></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-a>Search</span>' +
+-  '<kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-a><kbd data-astro-cid-a>Ctrl</kbd><kbd data-astro-cid-a>K</kbd></kbd></button>' +
+-  '<dialog aria-label="Search"></dialog></site-search>';
+-
+-describe("the search button", () => {
+-  it("has its own text as its name, and the dialog keeps its name", () => {
+-    const html = nameSearchButton(BUTTON);
+-    expect(html).toContain('<button data-open-modal disabled aria-keyshortcuts="Control+K" data-astro-cid-a>');
+-    expect(html).toContain('<span class="ce-search-word" data-astro-cid-a>Search</span>');
+-    expect(html).toContain("Ctrl</kbd> <kbd data-astro-cid-a>K");
+-    expect(html).toContain('<dialog aria-label="Search">');
+-  });
+-
+-  it.each([
+-    ["the fixed name", ' aria-label="Search" aria-keyshortcuts'],
+-    ["the word", ' aria-hidden="true" data-astro-cid-a>Search'],
+-    ["the two keys", "</kbd><kbd data-astro-cid-a>K"],
+-  ])("stops the build when Starlight changes %s", (_, part) => {
+-    expect(BUTTON).toContain(part);
+-    expect(() => nameSearchButton(BUTTON.replace(part, ""))).toThrow("The search button of Starlight changed");
+-  });
+-});
+diff --git a/packages/site/src/lib/search-button.ts b/packages/site/src/lib/search-button.ts
+deleted file mode 100644
+index c9ffb990..00000000
+--- a/packages/site/src/lib/search-button.ts
++++ /dev/null
+@@ -1,24 +0,0 @@
+-/** The changes of the search button of Starlight: the text to find, and the text in its place. */
+-const CHANGES: readonly (readonly [find: RegExp, put: string])[] = [
+-  // The fixed name goes out, thus the text of the button is its name.
+-  [/(<button\b[^>]*\bdata-open-modal\b[^>]*?)\s+aria-label="[^"]*"/, "$1"],
+-  // A narrow button shows only its icon. The word stays in it for a screen reader.
+-  [/<span class="sl-hidden md:sl-block" aria-hidden="true"([^>]*)>/, '<span class="ce-search-word"$1>'],
+-  // The space keeps the two keys apart in the name.
+-  [/(<\/kbd>)(<kbd\b)/, "$1 $2"],
+-];
+-
+-/**
+- * This function makes the text of the search button its name. Starlight gives the button the fixed name "Search", and the
+- * button also shows the keys "Ctrl K". A name that does not hold the text on the screen is a fault for a voice command.
+- *
+- * @param html - The HTML of the search component of Starlight.
+- * @returns The HTML with the changes.
+- * @throws An error when the HTML has no place for a change. Thus a new version of Starlight stops the build.
+- */
+-export function nameSearchButton(html: string): string {
+-  return CHANGES.reduce((text, [find, put]) => {
+-    if (!find.test(text)) throw new Error(`The search button of Starlight changed: ${String(find)} finds nothing.`);
+-    return text.replace(find, put);
+-  }, html);
+-}
+diff --git a/packages/site/src/styles/theme.css b/packages/site/src/styles/theme.css
+index ae216495..57963fa6 100644
+--- a/packages/site/src/styles/theme.css
++++ b/packages/site/src/styles/theme.css
+@@ -158,15 +158,3 @@ header.header {
+   font-size: var(--text-sm);
+   line-height: 1.45;
+ }
+-
+-/* The word of the search button. A narrow button shows only its icon, and the word stays in the button as its name. */
+-@media (max-width: 49.99rem) {
+-  .ce-search-word {
+-    position: absolute;
+-    width: 1px;
+-    height: 1px;
+-    overflow: hidden;
+-    clip-path: inset(50%);
+-    white-space: nowrap;
+-  }
+-}

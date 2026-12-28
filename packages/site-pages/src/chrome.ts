@@ -175,8 +175,16 @@ export function nextTheme(storageKey: string): Theme {
 }
 
 /**
+ * This function gives the name of a theme button that shows "Theme: auto", "Theme: light" or "Theme: dark". The name starts
+ * with that text, so a person who controls the page by voice can say the text that the button shows.
+ */
+export function themeButtonName(theme: Theme): string {
+  return `Theme: ${theme}. Select to change.`;
+}
+
+/**
  * This function makes a theme button. Each click sets the next theme. The text of the button is
- * "Theme: auto", "Theme: light" or "Theme: dark", and its `aria-label` tells the same theme.
+ * "Theme: auto", "Theme: light" or "Theme: dark", and its `aria-label` is `themeButtonName` of the same theme.
  *
  * @remarks Before the first paint, a script in the `head` of the page reads `storageKey` from
  * `localStorage` and sets `data-theme`. Thus a dark page does not show white for a moment. The
@@ -185,10 +193,36 @@ export function nextTheme(storageKey: string): Theme {
 export function setupTheme(button: HTMLButtonElement, storageKey: string): void {
   const show = (theme: Theme): void => {
     button.textContent = `Theme: ${theme}`;
-    button.setAttribute("aria-label", `Color theme: ${theme}. Select to change.`);
+    button.setAttribute("aria-label", themeButtonName(theme));
   };
   show(currentTheme());
   button.addEventListener("click", () => show(nextTheme(storageKey)));
+}
+
+/**
+ * This function gives a search button a name with its word and its shortcut keys, for example "Search Ctrl K". A button that
+ * shows its keys in `kbd` elements, for example the search button of Starlight, has the name "Search" without this function. The
+ * name then leaves out a part of the visible text. The function also puts a space before each `kbd`, so the keys are
+ * separate words. A button with no text keeps its label. A second call changes nothing.
+ *
+ * @remarks Use it after the script that shows the keys. The search of Starlight does that in an inline script.
+ */
+export function setupSearchButton(button: HTMLElement): void {
+  const keys = [...button.querySelectorAll("kbd")];
+  for (const key of keys) {
+    const before = key.previousSibling;
+    if (before !== null && !/\s$/.test(before instanceof Element ? "" : (before.textContent ?? ""))) key.before(" ");
+  }
+  const one = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim();
+  const copy = button.cloneNode(true) as HTMLElement;
+  for (const icon of copy.querySelectorAll("svg")) icon.remove();
+  const shown = one(copy.textContent);
+  for (const key of copy.querySelectorAll("kbd")) key.remove();
+  const label = one(button.getAttribute("aria-label"));
+  // A button that shows no word gets its word from the label. After an earlier call, the label already has the keys at its end
+  const labelled = label.endsWith(shown) ? label : one(`${label} ${shown}`);
+  const name = one(copy.textContent) === "" ? labelled : shown;
+  if (name !== "") button.setAttribute("aria-label", name);
 }
 
 /** The data of a build: `siteShell` writes it, and `showBuild` shows it. */
