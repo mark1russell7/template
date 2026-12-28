@@ -2,21 +2,27 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { barRepeats, crawlSite, navProblems, navSummary, navUnread, navUnreadText, repositoryOfUrl, runNavCli, sitemapPaths, sitePath, type NavLink, type NavPage } from "./nav.ts";
+import { barRepeats, clicksFromHome, crawlSite, navProblems, navSummary, navUnread, navUnreadText, repositoryOfUrl, runNavCli, sitemapPaths, sitePath, type NavLink, type NavPage } from "./nav.ts";
 
 const home = new URL("https://owner.github.io/repo/");
 
 const link = (href: string, extra: Partial<NavLink> = {}): NavLink => ({ href, text: href, target: "", visible: true, ...extra });
-const page = (path: string, clicks: number, links: NavLink[], extra: Partial<NavPage> = {}): NavPage => ({
-  path,
-  clicks,
-  status: 200,
-  from: clicks === 0 ? undefined : "",
-  links,
-  homeAtPhone: true,
-  bar: false,
-  ...extra,
-});
+const page = (path: string, clicks: number, links: NavLink[], extra: Partial<NavPage> = {}): NavPage => {
+  // At the two widths, a reader can open each link that the page shows
+  const opens = links.filter((entry) => entry.visible).map((entry) => sitePath(entry.href, home)).filter((entry): entry is string => entry !== undefined);
+  return {
+    path,
+    clicks,
+    status: 200,
+    from: clicks === 0 ? undefined : "",
+    links,
+    homeAtPhone: true,
+    bar: false,
+    opens: { desktop: opens, phone: opens },
+    barPast: { desktop: 0, phone: 0 },
+    ...extra,
+  };
+};
 const back = link("https://owner.github.io/repo/");
 const rules = { maxClicks: 2, requireBar: false };
 
@@ -28,6 +34,12 @@ describe("sitePath", () => {
     expect(sitePath("/repo/docs/index.html", home)).toBe("docs/");
     expect(sitePath("/repo/docs/page.html", home)).toBe("docs/page.html");
     expect(sitePath("/repo/demo", home)).toBe("demo");
+  });
+
+  it("gives the home for its URL with no / at the end, which GitHub Pages sends to the home", () => {
+    expect(sitePath("/repo", home)).toBe("");
+    expect(sitePath("https://owner.github.io/repository", home)).toBeUndefined();
+    expect(sitePath("https://owner.github.io", new URL("https://owner.github.io/"))).toBe("");
   });
 
   it("gives undefined for another site, another repository, a file and a bad URL", () => {
@@ -101,6 +113,41 @@ describe("navProblems", () => {
     ]);
   });
 
+  it("fails a page that is too many clicks from home, also when the sitemap does not have it", () => {
+    const pages = [page("", 0, [link("a/")]), page("a/", 1, [back, link("b/")]), page("b/", 2, [back, link("c/")]), page("c/", 3, [back])];
+    expect(navProblems({ pages, sitemap: [], clicks: [] }, home, rules)).toEqual([
+      "/c/ is 3 clicks from home at 1280 px, over the limit of 2",
+      "/c/ is 3 clicks from home at 360 px, over the limit of 2",
+    ]);
+  });
+
+  it("counts the clicks at each of the two widths, and not only through the links of the desktop", () => {
+    const pages = [
+      page("", 0, [link("a/"), link("c/")], { opens: { desktop: ["a/", "c/"], phone: ["a/"] } }),
+      page("a/", 1, [back, link("b/")]),
+      page("b/", 1, [back, link("c/")]),
+      page("c/", 1, [back, link("d/")], { opens: { desktop: ["", "d/"], phone: [""] } }),
+      page("d/", 2, [back]),
+    ];
+    expect(navProblems({ pages, sitemap: ["c/", "d/"], clicks: [] }, home, rules)).toEqual([
+      "/c/ is 3 clicks from home at 360 px, over the limit of 2",
+      "no chain of links that a reader can open reaches /d/ from home at 360 px",
+    ]);
+  });
+
+  it("does not count the clicks at the two widths for a crawl with a no-read, because a page that it did not open can be the way", () => {
+    const pages = [page("", 0, [link("a/")]), page("x/", 1, [back])];
+    expect(navProblems({ pages, sitemap: [], clicks: [], unread: ["a/"] }, home, rules)).toEqual([]);
+  });
+
+  it("fails a site bar that goes past the right edge of the screen, at the width of the problem", () => {
+    const pages = [page("", 0, [link("a/")], { bar: true, barPast: { desktop: 0, phone: 52 } }), page("a/", 1, [back], { bar: true, barPast: { desktop: 7, phone: 0 } })];
+    expect(navProblems({ pages, sitemap: [], clicks: [] }, home, { maxClicks: 2, requireBar: true })).toEqual([
+      "the site bar of the home page goes 52 px past the right edge of the screen at 360 px",
+      "the site bar of /a/ goes 7 px past the right edge of the screen at 1280 px",
+    ]);
+  });
+
   it("asks each page for the site bar with requireBar", () => {
     const pages = [page("", 0, [link("a/")], { bar: true }), page("a/", 1, [back])];
     expect(navProblems({ pages, sitemap: [], clicks: [] }, home, { maxClicks: 2, requireBar: true })).toEqual(["/a/ has no site bar"]);
@@ -117,11 +164,24 @@ describe("navProblems", () => {
   });
 });
 
+describe("clicksFromHome", () => {
+  it("gives the smallest count at each width, and no count for a page with no way", () => {
+    const pages = [
+      { path: "", opens: { desktop: ["a/", "b/"], phone: ["a/"] } },
+      { path: "a/", opens: { desktop: ["", "b/"], phone: ["", "b/"] } },
+      { path: "b/", opens: { desktop: ["c/"], phone: [] } },
+      { path: "c/", opens: { desktop: ["a/"], phone: ["a/"] } },
+    ];
+    expect([...clicksFromHome(pages, "desktop")]).toEqual([["", 0], ["a/", 1], ["b/", 1], ["c/", 2]]);
+    expect([...clicksFromHome(pages, "phone")]).toEqual([["", 0], ["a/", 1], ["b/", 2]]);
+  });
+});
+
 describe("barRepeats", () => {
   const bar = [link(home.href, { text: "Home", place: "bar" }), link("releases/", { text: "Releases", place: "bar" })];
 
   it("gives no repeat for a page with no bar, a hidden header link, a link to a part of the page, and a link of the body or the footer", () => {
-    expect(barRepeats({ bar: false, links: [...bar, link("releases/", { place: "header" })] })).toEqual([]);
+    expect(barRepeats({ bar: false, links: [...bar, link("releases/", { place: "header" })] }, home)).toEqual([]);
     const links = [
       ...bar,
       link("releases/", { place: "header", visible: false }),
@@ -129,12 +189,18 @@ describe("barRepeats", () => {
       link("releases/", { text: "the releases" }),
       link("status/", { text: "Status", place: "header" }),
     ];
-    expect(barRepeats({ bar: true, links })).toEqual([]);
+    expect(barRepeats({ bar: true, links }, home)).toEqual([]);
   });
 
   it("gives each visible link of the header to a URL of the bar", () => {
     const brand = link(home.href, { text: "repo", place: "header" });
-    expect(barRepeats({ bar: true, links: [...bar, brand, link("releases/", { text: "Releases", place: "header" })] })).toEqual([brand, link("releases/", { text: "Releases", place: "header" })]);
+    expect(barRepeats({ bar: true, links: [...bar, brand, link("releases/", { text: "Releases", place: "header" })] }, home)).toEqual([brand, link("releases/", { text: "Releases", place: "header" })]);
+  });
+
+  it("compares the pages and not the text of the URLs: the home with no / at its end is a repeat, and a URL with a query is not", () => {
+    const brand = link("https://owner.github.io/repo", { text: "repo", place: "header" });
+    const query = link("https://owner.github.io/repo/?targets", { text: "targets", place: "header" });
+    expect(barRepeats({ bar: true, links: [...bar, brand, query] }, home)).toEqual([brand]);
   });
 });
 
@@ -143,7 +209,7 @@ describe("navSummary", () => {
     const text = navSummary({ ok: false, home: home.href, pages: [page("", 0, [])], sitemap: [], clicks: [], problems: ["a | b"], unread: [] });
     expect(text).toContain("1 page opened, 0 in the sitemap, 1 problem.");
     expect(text).toContain("- a \\| b");
-    expect(text).toContain("| 0 | the home page | 200 | yes | no |");
+    expect(text).toContain("| 0 | the home page | 200 | yes | no | 0 | 0 |");
     expect(text).not.toContain("No read");
   });
 

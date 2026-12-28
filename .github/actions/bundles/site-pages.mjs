@@ -4765,7 +4765,15 @@ const CHECKS = {
 	"nav-bar": { title: "A page has no site bar." },
 	"nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
 	"nav-new-tab": { title: "A link of the site opens a new tab." },
-	"nav-click": { title: "A click on a link does not show its page." }
+	"nav-click": { title: "A click on a link does not show its page." },
+	"nav-depth": {
+		title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.",
+		failsFrom: "2027-01-18"
+	},
+	"nav-bar-width": {
+		title: "The site bar goes past the right edge of the screen.",
+		failsFrom: "2027-01-18"
+	}
 };
 /** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
 function splitFindings(findings, days = {}) {
@@ -7865,6 +7873,11 @@ async function runFreshnessCli(argv, io, fetcher) {
 * It also fails when a page has no visible link back to home, or when a link of the site opens a new tab.
 * A link to a missing page fails too.
 *
+* The crawl reads each page at `NAV_DESKTOP_WIDTH` and at `NAV_PHONE_WIDTH`. It counts the clicks at each of the two widths.
+* The count uses the links that a reader can open: a link that the page shows, or a link in a menu.
+* Each page of the crawl has the limit `maxClicks` at the two widths, also a page that the sitemap does not have.
+* The site bar of each page must fit in the screen at the two widths.
+*
 * The check clicks each link to the Releases page and the Status page.
 * A single-page application can catch such a click and show its own page in place of the page of site-pages.
 * A page with the site bar fails when its own header shows a link of the bar again.
@@ -7894,7 +7907,9 @@ function sitePath(href, home) {
 	} catch {
 		return;
 	}
-	if (url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return void 0;
+	if (url.origin !== home.origin) return void 0;
+	if (`${url.pathname}/` === home.pathname) return "";
+	if (!url.pathname.startsWith(home.pathname)) return void 0;
 	const path = url.pathname.slice(home.pathname.length).replace(/(^|\/)index\.html$/, "$1");
 	const last = path.split("/").at(-1) ?? "";
 	if (last.includes(".") && !last.endsWith(".html")) return void 0;
@@ -7908,14 +7923,31 @@ function sitemapPaths(xml, home) {
 /** The name of a page in a message: its path, or "the home page". */
 const named = (path) => path === "" ? "the home page" : `/${path}`;
 /**
-* This function gives the visible links of the header of a page that go to the same URL as a link of the site bar.
+* This function gives the visible links of the header of a page that go to the same page as a link of the site bar.
+* Thus `/name`, `/name/` and `/name/index.html` are one page. A URL with a query is a page of its own.
 * A link to a part of the current page is not a repeat. A page with no bar has no repeat.
 */
-function barRepeats(page) {
+function barRepeats(page, home) {
 	if (!page.bar) return [];
-	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
-	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
+	const target = (href) => {
+		const path = href.includes("?") ? void 0 : sitePath(href, home);
+		return path === void 0 ? href : new URL(path, home).href;
+	};
+	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => target(link.href)));
+	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(target(link.href)));
 }
+/**
+* This function gives the smallest number of clicks from home to each page at one width. It follows only the links that a
+* reader can open at that width (`opens`). A page that no such link reaches is not in the result.
+*/
+function clicksFromHome(pages, width) {
+	const opens = new Map(pages.map((page) => [page.path, page.opens[width]]));
+	const clicks = /* @__PURE__ */ new Map([["", 0]]);
+	for (const [path, count] of clicks) for (const next of opens.get(path) ?? []) if (!clicks.has(next)) clicks.set(next, count + 1);
+	return clicks;
+}
+/** The two widths of the crawl, with their number of CSS pixels. */
+const WIDTHS = [["desktop", NAV_DESKTOP_WIDTH], ["phone", 360]];
 /** This function gives the problems of a crawl, each with the id of its check. */
 function navFindings(result, home, options) {
 	const problems = [];
@@ -7931,6 +7963,21 @@ function navFindings(result, home, options) {
 		if (page === void 0) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
 		else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
 	}
+	if (unread.size === 0) {
+		const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
+		const counts = WIDTHS.map(([width, pixels]) => ({
+			pixels,
+			clicks: clicksFromHome(result.pages, width)
+		}));
+		for (const page of result.pages) {
+			if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
+			for (const { pixels, clicks } of counts) {
+				const count = clicks.get(page.path);
+				if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
+				else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
+			}
+		}
+	}
 	for (const page of result.pages) {
 		if (page.status >= 400) {
 			add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
@@ -7941,7 +7988,8 @@ function navFindings(result, home, options) {
 			else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${360} px`);
 		}
 		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
-		const repeats = barRepeats(page);
+		for (const [width, pixels] of WIDTHS) if (page.barPast[width] > 0) add("nav-bar-width", `the site bar of ${named(page.path)} goes ${page.barPast[width]} px past the right edge of the screen at ${pixels} px`);
+		const repeats = barRepeats(page, home);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
 			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
@@ -7961,8 +8009,11 @@ const CLICK_LINK = `function (pathname) {
   if (a) { a.removeAttribute("target"); a.click(); }
   return Boolean(a);
 }`;
-/** The expression that gives the links of the page and the marks of its header. */
-const NAV_SCAN = `(() => {
+/**
+* The function that gives the links of the page and the marks of its header. Its argument is the width of the screen. The
+* script does not read that width from the page, because a phone makes `innerWidth` larger for a page that is too wide.
+*/
+const NAV_SCAN = `function (width) {
   const shown = (el) => {
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) return false;
@@ -7984,8 +8035,47 @@ const NAV_SCAN = `(() => {
     const text = (a.textContent || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
     return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
   });
-  return { links, bar: document.querySelector("[data-site-bar]") !== null, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
-})()`;
+  const bar = document.querySelector("[data-site-bar]");
+  let barPast = 0;
+  for (const el of bar ? [bar, ...bar.querySelectorAll("*:not(svg *)")] : []) {
+    const box = el.getBoundingClientRect();
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - width));
+  }
+  return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
+}`;
+/**
+* The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
+* and no `visibility: hidden`. The opacity does not count, because a page can show a part only after a scroll.
+* The function also opens each closed `details` and clicks each shown control with `aria-expanded="false"`, one after the
+* other, and adds the links that then show. A control in a link stays closed, because its click leaves the page.
+*/
+const NAV_OPENS = `async function (most) {
+  const has = (el) => {
+    const box = el.getBoundingClientRect();
+    return box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden";
+  };
+  const found = new Set();
+  const read = () => {
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (!has(a) || !URL.canParse(a.getAttribute("href"), location.href)) continue;
+      const url = new URL(a.getAttribute("href"), location.href);
+      url.hash = "";
+      found.add(url.href);
+    }
+  };
+  read();
+  const used = new Set();
+  const closed = () => [...document.querySelectorAll("details:not([open]) > summary, [aria-expanded=false]")].find((el) => !used.has(el) && has(el) && !el.closest("a[href]"));
+  for (let el = closed(); el && used.size < most; el = closed()) {
+    used.add(el);
+    el.click();
+    await new Promise((done) => setTimeout(done, 50));
+    read();
+  }
+  return [...found];
+}`;
+/** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
+const MENU_LIMIT = 100;
 async function open(page, target, width, options) {
 	await page.send("Emulation.setDeviceMetricsOverride", {
 		width,
@@ -7999,6 +8089,7 @@ async function open(page, target, width, options) {
 		scan: {
 			links: [],
 			bar: false,
+			barPast: 0,
 			spHeader: false,
 			path: ""
 		}
@@ -8007,8 +8098,18 @@ async function open(page, target, width, options) {
 	await new Promise((done) => setTimeout(done, options.settleMs));
 	return {
 		status: await documentStatus(target),
-		scan: await page.evaluate(NAV_SCAN)
+		scan: await page.call(NAV_SCAN, width)
 	};
+}
+/** This function gives the paths of the pages of the site that a reader can open from the page of the browser. The scan of the page comes first, because this function opens the menus of the page. */
+async function openedPaths(page, scan, home) {
+	let hrefs;
+	try {
+		hrefs = await page.call(NAV_OPENS, MENU_LIMIT);
+	} catch {
+		hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
+	}
+	return [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path) => path !== void 0))];
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {
@@ -8119,7 +8220,10 @@ async function crawlSite(options) {
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const homeAtPhone = (await open(page, target, 360, options)).scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const desktopOpens = await openedPaths(page, desktop.scan, home);
+			const phone = await open(page, target, 360, options);
+			const phoneOpens = await openedPaths(page, phone.scan, home);
+			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
 			const entry = {
 				path: next.path,
 				clicks: next.clicks,
@@ -8127,7 +8231,15 @@ async function crawlSite(options) {
 				from: next.from,
 				links: desktop.scan.links,
 				homeAtPhone,
-				bar: desktop.scan.bar
+				bar: desktop.scan.bar,
+				opens: {
+					desktop: desktopOpens,
+					phone: phoneOpens
+				},
+				barPast: {
+					desktop: desktop.scan.barPast,
+					phone: phone.scan.barPast
+				}
 			};
 			pages.push(entry);
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
@@ -8153,7 +8265,7 @@ async function crawlSite(options) {
 				await page.call(CLICK_LINK, new URL(to, home).pathname);
 				await Promise.race([landed, new Promise((done) => setTimeout(done, 3e3))]);
 				await new Promise((done) => setTimeout(done, options.settleMs));
-				const scan = await page.evaluate(NAV_SCAN);
+				const scan = await page.call(NAV_SCAN, NAV_DESKTOP_WIDTH);
 				const click = {
 					from: from.path,
 					to,
@@ -8213,8 +8325,9 @@ function navSummary(result) {
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
 	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
-	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
-	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
+	const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
+	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar | Clicks at 1280 px | Clicks at 360 px |", "|---|---|---|---|---|---|---|");
+	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
 	return `${lines.join("\n")}\n`;
 }
 const NAV_HELP = `Usage: site-pages nav (--out <dir> | --url <url>) [options]
@@ -8224,6 +8337,10 @@ page by page. It fails when a page of sitemap.xml is more than --max-clicks clic
 a page shows no link back to home at 1280 px or at 360 px, when a link of the site opens a new tab,
 or when a link goes to a missing page. It clicks each link to releases/ and status/, and fails when
 the page after the click does not have the header of site-pages.
+
+It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
+From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
+the site bar goes past the right edge of the screen. Before that day, these two are warnings.
 
 Options:
   --out <dir>          The built site folder. The crawl serves it at --base.

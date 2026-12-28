@@ -396,12 +396,18 @@ site-pages nav --out dist --repo owner/name --max-clicks 2
 The command fails for each of these problems:
 
 - A page of `sitemap.xml` is more than `--max-clicks` clicks from home, or no chain of links from home reaches it.
+- A page of the crawl is more than `--max-clicks` clicks from home at 1280 px or at 360 px. This rule also reads the pages that `sitemap.xml` does not have.
 - A page shows no link back to home at 1280 px or at 360 px. A hidden link does not count.
 - A link to a page of the site opens a new tab. Then the back button of the browser cannot go back.
 - A link goes to a page that gives a status of 400 or more.
 - A click on a link to `releases/` or `status/` does not show the page of site-pages. A single-page application can catch the click and show its own page.
 - With `--require-bar`, a page has no shared site bar.
+- The site bar of a page goes past the right edge of the screen at 1280 px or at 360 px.
 - A page with the bar shows a link of the bar again in its own header or navigation. The check compares the target pages. The name of the site that links to the home counts too. A link to a part of the same page, for example `#use`, does not count. A link in a footer does not count.
+
+The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary` or an element with `aria-expanded="false"`. The table of `summary.md` shows the clicks of each page at the two widths.
+
+The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
 
 The crawl opens at most `--max-pages` pages (default: 60). When it stops at this limit, the pages that it did not open are a "no read". A no-read is not a pass: the command fails, and `report.json` lists the pages in `unread`. The summary shows their count and their paths. In `site-audit.yml`, each no-read is a warning on the check of the pull request.
 

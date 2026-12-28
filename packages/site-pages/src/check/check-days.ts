@@ -35,7 +35,9 @@ export type CheckId =
   | "nav-bar"
   | "nav-bar-repeat"
   | "nav-new-tab"
-  | "nav-click";
+  | "nav-click"
+  | "nav-depth"
+  | "nav-bar-width";
 
 /** One check. */
 export interface CheckKind {
@@ -80,6 +82,8 @@ export const CHECKS: CheckKinds = {
   "nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
   "nav-new-tab": { title: "A link of the site opens a new tab." },
   "nav-click": { title: "A click on a link does not show its page." },
+  "nav-depth": { title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.", failsFrom: "2027-01-18" },
+  "nav-bar-width": { title: "The site bar goes past the right edge of the screen.", failsFrom: "2027-01-18" },
 };
 
 /** One problem with the id of its check. */

@@ -58,7 +58,7 @@ describe("the day failsFrom of a check", () => {
   });
 
   it("the findings of a crawl name their check, and the summary shows a warning", () => {
-    const page: NavPage = { path: "a/", clicks: 1, status: 200, from: "", links: [], homeAtPhone: false, bar: false };
+    const page: NavPage = { path: "a/", clicks: 1, status: 200, from: "", links: [], homeAtPhone: false, bar: false, opens: { desktop: [], phone: [] }, barPast: { desktop: 0, phone: 0 } };
     const found = navFindings({ pages: [page], sitemap: [], clicks: [] }, new URL("https://owner.github.io/repo/"), { maxClicks: 2, requireBar: true });
     expect(found.map((finding) => finding.id)).toEqual(["nav-home", "nav-bar"]);
     const { problems, warnings } = splitFindings(found, { today: before, checks: withDay("nav-bar") });
