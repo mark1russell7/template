@@ -33,8 +33,11 @@ describe("the fix of main-runs-finish", () => {
     expect(readFileSync(join(root, ".github/workflows/branch.yml"), "utf8")).toBe(workflow(["on: [push, pull_request]"], PR));
     const number = readFileSync(join(root, ".github/workflows/number.yml"), "utf8");
     expect(number).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
-    expect(number).toContain("# A newer push cancels the run of a pull request. The pushes of main share one group");
-    expect(number).not.toContain("Each commit on main gets its full run");
+    // The comment is the same text as in the file that a new repository gets
+    const preset = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const comment = (text: string): string => /(?:^#.*\n)+(?=concurrency:)/m.exec(text)?.[0] ?? "";
+    expect(comment(number)).toBe(comment(preset));
+    expect(comment(number)).toContain("The gates of a release");
   });
 
   // The template and 30 repositories had this comment above the old group. The new group makes it false.
@@ -48,22 +51,26 @@ describe("the fix of main-runs-finish", () => {
       ".github/workflows/other.yml": above("", "# A newer push cancels the run of a pull request. Each other run has its own group, so it ends with a result."),
       ".github/workflows/own.yml": above("", own),
       ".github/workflows/two.yml": above("", old, "# (the rule main-runs-finish)."),
+      // A blank line, a line of a person, and a comment in the block
+      ".github/workflows/apart.yml": above("", own, `${old}.`, "# One more line.", ""),
+      ".github/workflows/inside.yml": above("").replace("concurrency:\n", `concurrency:\n  ${old}.\n`),
+      // The group of a job keeps the old form, thus its comment is true
+      ".github/workflows/job.yml": `${above("")}    # Before the group.\n    ${old}.\n    concurrency:\n      group: a-${OWN}\n`,
     });
     const fixed = runFix({ root, only: [ID] });
-    expect(fixed.changed).toHaveLength(5);
+    expect(fixed.changed).toHaveLength(8);
     expect(fixed.result.rules[0]?.breaks).toEqual([]);
     const text = (name: string) => readFileSync(join(root, ".github/workflows", name), "utf8");
-    const wanted = workflow(
-      [
-        "on: [push, pull_request]",
-        "",
-        "# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two",
-        "# runs, and no run that started stops (main-runs-finish). Each other run has the group of its commit.",
-      ],
-      PR,
-    );
+    const comment = [
+      "# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two",
+      "# runs, and no run that started stops (main-runs-finish). Each other run has the group of its commit.",
+    ];
+    const wanted = workflow(["on: [push, pull_request]", "", ...comment], PR);
     for (const name of ["ci.yml", "other.yml", "two.yml"]) expect(text(name), name).toBe(wanted);
     expect(text("crlf.yml")).toBe(wanted.replaceAll("\n", "\r\n"));
+    expect(text("apart.yml")).toBe(workflow(["on: [push, pull_request]", "", own, ...comment, "# One more line.", ""], PR));
+    expect(text("inside.yml")).toBe(workflow(["on: [push, pull_request]", ""], PR).replace("concurrency:\n", `concurrency:\n${comment.map((line) => `  ${line}\n`).join("")}`));
+    expect(text("job.yml")).toContain(`    # Before the group.\n    ${old}.\n    concurrency:\n      group: a-${OWN}\n`);
     expect(text("own.yml")).toBe(workflow(["on: [push, pull_request]", "", own], PR));
   });
 });
