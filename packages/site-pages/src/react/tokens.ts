@@ -30,5 +30,7 @@ export const REACT_TOKENS: Readonly<Record<`--${string}`, string>> = {
   "--radius": "6px",
   "--radius-small": "3px",
   "--measure": "68ch",
+  "--page-width": "82rem",
   "--header-height": "3.5rem",
+  "--gutter": "clamp(1rem, 3vw, 2rem)",
 };

@@ -452,3 +452,221 @@
   color: var(--color-accent, #2346c4);
   font-weight: 700;
 }
+
+.sp-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.sp-shell .sp-shell__skip {
+  position: absolute;
+  top: -10rem;
+  left: var(--space-2, 0.5rem);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4, 1rem);
+  border: 1px solid var(--color-accent, #2346c4);
+  border-radius: var(--radius, 6px);
+  background: var(--color-surface, #ffffff);
+  color: var(--color-accent, #2346c4);
+  font-weight: 600;
+}
+
+.sp-shell .sp-shell__skip:focus {
+  top: var(--space-1, 0.25rem);
+}
+
+.sp-shell .sp-shell__skip:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: 2px;
+}
+
+.sp-shell .sp-shell__main {
+  flex: 1 0 auto;
+  /* A wide child scrolls in its own box, so the page does not scroll sideways. */
+  width: 100%;
+  min-width: 0;
+}
+
+/* The main part gets the focus from a script or from the link above. It is not a control, so it has no ring. */
+.sp-shell .sp-shell__main:focus {
+  outline: none;
+}
+
+.sp-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--header-height, 3.5rem);
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--color-rule, #d6dbe5);
+  background: var(--color-surface, #ffffff);
+}
+
+.sp-head .sp-head__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--page-width, 82rem);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--gutter, clamp(1rem, 3vw, 2rem));
+}
+
+.sp-head .sp-head__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  min-width: 0;
+  min-height: 2.75rem;
+  color: var(--color-ink, #151c2e);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sp-head .sp-head__brand:hover {
+  color: var(--color-accent-strong, #172f8f);
+}
+
+.sp-head .sp-head__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-head .sp-head__menu {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  min-height: 2.75rem;
+  margin-left: auto;
+  padding: 0 var(--space-3, 0.75rem);
+  border: 1px solid var(--color-control-border, #7a8399);
+  border-radius: var(--radius, 6px);
+  background: var(--color-surface, #ffffff);
+  color: var(--color-ink, #151c2e);
+  font: inherit;
+  font-size: var(--text-sm, 0.9375rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-head .sp-head__menu:hover {
+  border-color: var(--color-accent, #2346c4);
+}
+
+.sp-head .sp-head__panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: none;
+  max-height: calc(100vh - var(--header-height, 3.5rem));
+  box-sizing: border-box;
+  padding: var(--space-3, 0.75rem) var(--gutter, clamp(1rem, 3vw, 2rem)) var(--space-4, 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--color-rule-strong, #aeb6c7);
+  background: var(--color-surface, #ffffff);
+}
+
+.sp-head .sp-head__panel[data-open="true"] {
+  display: block;
+}
+
+.sp-head .sp-head__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-head .sp-head__link {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3, 0.75rem);
+  border-radius: var(--radius-small, 3px);
+  color: var(--color-ink-secondary, #454f67);
+  font-size: var(--text-sm, 0.9375rem);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sp-head .sp-head__link:hover {
+  color: var(--color-ink, #151c2e);
+  text-decoration: none;
+}
+
+.sp-head .sp-head__link[aria-current="page"] {
+  background: var(--color-accent-wash, #e7ecfd);
+  color: var(--color-ink, #151c2e);
+}
+
+.sp-head .sp-head__brand:focus-visible,
+.sp-head .sp-head__menu:focus-visible,
+.sp-head .sp-head__link:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+.sp-head .sp-head__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  margin-top: var(--space-3, 0.75rem);
+  padding-top: var(--space-3, 0.75rem);
+  border-top: 1px solid var(--color-rule, #d6dbe5);
+}
+
+/* On a wide screen, the sections and the controls are in the row. */
+@media (min-width: 60rem) {
+  .sp-head .sp-head__menu {
+    display: none;
+  }
+
+  .sp-head .sp-head__panel,
+  .sp-head .sp-head__panel[data-open="true"] {
+    position: static;
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+  }
+
+  .sp-head .sp-head__brand {
+    margin-right: var(--space-4, 1rem);
+  }
+
+  .sp-head .sp-head__list {
+    display: flex;
+    gap: var(--space-1, 0.25rem);
+  }
+
+  .sp-head .sp-head__link {
+    min-height: 2.25rem;
+  }
+
+  .sp-head .sp-head__tools {
+    flex-wrap: nowrap;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+  }
+}
+
+@media (min-width: 60rem) and (pointer: coarse) {
+  .sp-head .sp-head__link {
+    min-height: 2.75rem;
+  }
+}

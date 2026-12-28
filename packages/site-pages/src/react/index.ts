@@ -1,9 +1,9 @@
 /**
  * `@mark1russell7/site-pages/react`: the React kit of a docs site. It has the theme, the store of the
- * preferences, the content registry and the links. It also has the parts of a page: a callout, tabs,
- * the theme button, the sidebar, the table of contents and the footer. `mountApp()` changes a
- * prerendered page to the live app with no flash. Import the styles from
- * `@mark1russell7/site-pages/react.css`. React is an optional peer dependency: only this entry imports it.
+ * preferences, the content registry and the links. It also has the frame of a site: the head, the footer, the sidebar and the
+ * table of contents. The parts of a page are cards, code blocks, tables, callouts, tabs and the theme button. `mountApp()`
+ * changes a prerendered page to the live app with no flash. Import the styles `tokens.css`, `base.css`,
+ * `scroll-cue.css` and `react.css` of the package, in this order. React is an optional peer dependency: only this entry imports it.
  */
 export { LIGHT_THEME_COLORS, readThemeColors, seriesColor, type ThemeColors } from "./colors.ts";
 export {
@@ -78,4 +78,5 @@ export {
   type ThemeValue,
 } from "./providers.tsx";
 export { resolveTheme, themeLabel, type ResolvedTheme } from "./theme.ts";
+export { MAIN_ID, SiteHead, SiteShell, type SiteHeadItem, type SiteHeadProps, type SiteShellProps } from "./site-shell.tsx";
 export { REACT_TOKENS } from "./tokens.ts";
