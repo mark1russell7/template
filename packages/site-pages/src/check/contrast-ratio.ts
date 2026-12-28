@@ -12,3 +12,9 @@ export function contrastRatio(a: readonly [number, number, number], b: readonly 
   const [low, high] = [luminance(a), luminance(b)].toSorted((x, y) => x - y) as [number, number];
   return (high + 0.05) / (low + 0.05);
 }
+
+/** This function gives the contrast of two colors of the form `#rrggbb`. */
+export function hexContrast(a: string, b: string): number {
+  const channels = (hex: string): [number, number, number] => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+  return contrastRatio(channels(a), channels(b));
+}

@@ -176,6 +176,11 @@ describe.skipIf(executable === undefined)("the gallery of the kit", { timeout: 6
       await menu.click();
       await page.mouse.click(200, 800);
       expect(await docs.isVisible()).toBe(false);
+      // A site with a router can stay on the page when the reader taps its own link
+      await page.evaluate("document.addEventListener('click', (event) => event.preventDefault(), { capture: true })");
+      await menu.click();
+      await docs.click();
+      expect(await docs.isVisible()).toBe(false);
     });
   });
 
@@ -214,6 +219,15 @@ describe.skipIf(executable === undefined)("the gallery of the kit", { timeout: 6
       const boxes = await page.evaluate<{ scrolls: boolean; name: string | null; tab: number }[]>(BOXES);
       expect(boxes.map((box) => box.scrolls)).toEqual([false, true, false]);
       for (const box of boxes) expect([box.name !== null, box.tab === 0], JSON.stringify(box)).toEqual([box.scrolls, box.scrolls]);
+    });
+  });
+
+  it("gives a code block a name and a tab stop when its code gets longer", async () => {
+    await open("/docs/guide/start", { viewport: DESKTOP }, async (page) => {
+      const pre = page.locator(".sp-code__pre").first();
+      expect(await pre.getAttribute("tabindex")).toBe(null);
+      await page.evaluate("document.querySelector('.sp-code__pre code').textContent = 'x'.repeat(400)");
+      await page.locator('.sp-code__pre[tabindex="0"]', { hasText: "xxxx" }).waitFor({ timeout: 5000 });
     });
   });
 

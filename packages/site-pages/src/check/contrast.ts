@@ -47,9 +47,9 @@ export const CONTRAST_LIMIT = 10;
 
 /**
  * This page expression gives the `ContrastReading` of the page. It draws each computed color on a canvas of one pixel, so it
- * reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden` counts, because a visitor
- * sees it. A text of one letter and a text
- * with no letter and no digit are symbols, so they do not count.
+ * reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden`
+ * counts, because a visitor sees it. A text of one letter and a text with no letter and no digit are symbols, so they do not
+ * count. The script runs in the page, so it has its own form of the formula in `contrast-ratio.ts`. A test compares the two.
  */
 export const CONTRAST: string = `(() => {
   const name = ${ELEMENT_NAME};
@@ -95,7 +95,7 @@ export const CONTRAST: string = `(() => {
         unknown: s.backgroundImage !== "none" || painted,
         effect: s.filter !== "none" || s.mixBlendMode !== "normal" || (s.backdropFilter ?? "none") !== "none",
         out: s.position === "absolute" || s.position === "fixed" || s.float !== "none",
-        hidden: (s.overflow !== "visible" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
+        hidden: (s.overflow !== "visible" && s.display !== "inline" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
       };
       layers.set(e, found);
     }

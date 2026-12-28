@@ -90,6 +90,10 @@ describe.skipIf(executable === undefined)("the bars of a page in a browser", () 
     const wide = after.views.filter((view) => !view.ok);
     expect(wide.map((view) => [view.page, view.width])).toEqual([["/wide-390/", 400]]);
     expect(wide[0]?.problems.join(" ")).toContain("390");
+    // The probe of a site can make its page wider. The pass at 390 pixels reads the page as it opens.
+    const widen = `document.body.insertAdjacentHTML("beforeend", '<div style="width: 395px">wide</div>'); check("the page is wider", document.documentElement.scrollWidth >= 395);`;
+    const probed = await checkSite(options(["/one/"], { widths: [400], today: day, probes: { "/one/": widen } }));
+    expect(probed.views[0]).toMatchObject({ ok: true, problems: [], probe: [{ ok: true }] });
     const before = await check("2026-12-28");
     expect(before.views.every((view) => view.ok)).toBe(true);
     expect(before.views.flatMap((view) => view.warnings ?? []).join(" ")).toContain(`the check width-390 fails from ${day}`);

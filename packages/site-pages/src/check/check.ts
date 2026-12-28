@@ -250,6 +250,8 @@ export interface ViewResult {
   labels?: string[] | undefined;
   /** The texts of the view with too little contrast (`CONTRAST`), in each scheme and not offline. */
   contrast?: string[] | undefined;
+  /** The number of texts with a background that the contrast probe cannot know: an image, a gradient or an effect. */
+  contrastUnread?: number | undefined;
   /** The problem of the bars of the view (`BARS`), in the first scheme and not offline. */
   oneBar?: string[] | undefined;
   /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
@@ -777,7 +779,9 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     if (contrastMode !== "off" && input.offline !== true) {
       let found: string[];
       try {
-        found = contrastProblems(await page.evaluate<ContrastReading>(CONTRAST));
+        const reading = await page.evaluate<ContrastReading>(CONTRAST);
+        found = contrastProblems(reading);
+        if (reading.skipped > 0) view.contrastUnread = reading.skipped;
       } catch (error) {
         if (error instanceof NoReplyError) throw error;
         found = [`the contrast probe failed: ${error instanceof Error ? error.message : String(error)}`];
@@ -813,6 +817,17 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       writeFileSync(file, Buffer.from(shot.data, "base64"));
       view.shot = file;
     }
+    // The width of a common phone, when the check has no view of it. The page changes its size in place, so this pass loads nothing.
+    // Before the probe of the site, because an action of the probe can change the page.
+    if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+      const resize = async (to: number): Promise<void> => {
+        await page.send("Emulation.setDeviceMetricsOverride", { width: to, height: 900, deviceScaleFactor: 1, mobile: true });
+        await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+      };
+      await resize(COMMON_PHONE_WIDTH);
+      add("width-390", ...widthProblems(await page.evaluate<Measure>(MEASURE), COMMON_PHONE_WIDTH));
+      await resize(width);
+    }
     if (probe !== undefined) {
       let checks: ProbeCheck[];
       try {
@@ -830,16 +845,6 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     if (bare.length > 0) {
       view.bareErrors = bare;
       if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
-    }
-    // The width of a common phone, when the check has no view of it. The page changes its size in place, so this pass loads nothing.
-    if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
-      const resize = async (to: number): Promise<void> => {
-        await page.send("Emulation.setDeviceMetricsOverride", { width: to, height: 900, deviceScaleFactor: 1, mobile: true });
-        await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
-      };
-      await resize(COMMON_PHONE_WIDTH);
-      add("width-390", ...widthProblems(await page.evaluate<Measure>(MEASURE), COMMON_PHONE_WIDTH));
-      await resize(width);
     }
     // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
     // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
@@ -956,6 +961,15 @@ export function summary(result: CheckResult): string {
       `${faint.length} of ${result.views.length} views have a text with too little contrast. The check does not fail, because package.json has no field sitePages.contrast with the value fail.`,
       "",
       ...new Set(faint.flatMap((view) => contrastReportedOnly(view).map((entry) => `- \`${view.page}\` in ${view.scheme}: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const unread = result.views.filter((view) => (view.contrastUnread ?? 0) > 0);
+  if (unread.length > 0) {
+    lines.push(
+      `${unread.length} of ${result.views.length} views have texts with no contrast reading, because an image, a gradient or an effect is behind them. Look at these texts yourself.`,
+      "",
+      ...unread.map((view) => `- \`${view.page}\` at ${view.width} px in ${view.scheme}: ${String(view.contrastUnread)}`),
       "",
     );
   }

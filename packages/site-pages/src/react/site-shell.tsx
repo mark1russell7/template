@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /** The frame of a docs site: the link to the content, the head, the main part and the footer. */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { withoutEndSlash } from "@mark1russell7/files/url-path";
 import { classNames } from "@mark1russell7/text/class-names";
 import { useSiteLinks } from "./providers.tsx";
@@ -40,8 +40,8 @@ function isCurrent(path: string | undefined, href: string): boolean {
  * This component is the head of a docs site: the name, the sections and the controls, in one row that stays at the top. Its
  * height is the token `--header-height` at each width, so the page does not move at the load, and no script measures it.
  *
- * On a narrow screen, the sections and the controls are in a menu. The menu closes on Escape, on a click outside and when the
- * reader goes to a page.
+ * On a narrow screen, the sections and the controls are in a menu. The menu closes on Escape, on a click outside, on a click on
+ * a link of the menu and when the page changes.
  */
 export function SiteHead({ name, homeHref = "/", mark, items, tools, className }: SiteHeadProps): ReactElement {
   const { Link, path } = useSiteLinks();
@@ -66,6 +66,11 @@ export function SiteHead({ name, homeHref = "/", mark, items, tools, className }
     button.current?.focus();
   };
 
+  // The link of the page that shows does not change the path
+  const onListClick = (event: MouseEvent<HTMLElement>): void => {
+    if (event.target instanceof Element && event.target.closest("a") !== null) setOpen(false);
+  };
+
   return (
     <header ref={head} className={classNames("sp-head", className)} onKeyDown={onKeyDown}>
       <div className="sp-head__row">
@@ -81,7 +86,7 @@ export function SiteHead({ name, homeHref = "/", mark, items, tools, className }
         </button>
         <div id={panelId} className="sp-head__panel" data-open={open ? "true" : undefined}>
           <nav className="sp-head__nav" aria-label="Main">
-            <ul className="sp-head__list">
+            <ul className="sp-head__list" onClick={onListClick}>
               {items.map((item) => (
                 <li key={item.href}>
                   <Link href={item.href} className="sp-head__link" aria-current={isCurrent(path, item.href) ? "page" : undefined}>

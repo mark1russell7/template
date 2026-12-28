@@ -14,7 +14,7 @@ import { createElement } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { Gallery } from ${JSON.stringify(fileURLToPath(new URL("./gallery.tsx", import.meta.url)))};
 const path = document.body.dataset.path;
-hydrateRoot(document.getElementById("root"), createElement(Gallery, { path }), { onRecoverableError(error) { console.error(error); } });
+hydrateRoot(document.getElementById("root"), createElement(Gallery, { path }));
 `;
 
 /** This function writes the gallery as a built site in the folder `out`: one page for each path, one script and one stylesheet. */

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +54,39 @@ describe("siteCopies", () => {
   it("does not report a rule with most of its declarations of its own", () => {
     writeFileSync(join(site, "a.css"), ".chart { display: grid; margin: 0; padding: 0; a: 1; b: 2; c: 3; d: 4; }");
     expect(siteCopies(site, SHARED)).toEqual([]);
+  });
+});
+
+describe("a site after the update", () => {
+  it("does not report a component that takes the part from the kit, but reports one that takes another part", () => {
+    const uses = (name: string) => `import { ${name}, useSiteLinks } from "@mark1russell7/site-pages/react";\nexport {};\n`;
+    writeFileSync(join(site, "app", "SiteHeader.tsx"), uses("SiteHead"));
+    writeFileSync(join(site, "app", "SiteHeader.module.css"), ".mark { top: 0; }\n");
+    writeFileSync(join(site, "app", "RootLayout.tsx"), uses("SiteLinkProvider"));
+    expect(siteCopies(site, SHARED)).toMatchObject([{ kind: "component", name: "RootLayout", part: "skip" }]);
+  });
+
+  it("reports a set of tokens, but not the colors that a site sets for itself", () => {
+    const names = Array.from({ length: 8 }, (_, index) => `--color-${String(index)}`);
+    const shared = sharedRules({ tokens: `:root { ${names.map((name) => `${name}: #000;`).join(" ")} }` });
+    const sets = (count: number) => `:root { ${names.slice(0, count).map((name) => `${name}: #7a2e8e;`).join(" ")} }\n`;
+    writeFileSync(join(site, "own.css"), sets(3));
+    writeFileSync(join(site, "set.css"), sets(6));
+    expect(siteCopies(site, shared)).toMatchObject([{ file: "set.css", part: "tokens", by: "declarations" }]);
+  });
+});
+
+describe("the script", () => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "main.ts"), ...args], { encoding: "utf8" });
+
+  it("prints a table for each site, and ends with 1 for a copy only with --check", () => {
+    writeFileSync(join(site, "app", "SiteHeader.tsx"), "export {};\n");
+    const table = run(`demo=${site}`);
+    expect([table.status, table.stdout.split("\n")[0]]).toEqual([0, "### demo: 1 copies, 11 bytes"]);
+    expect(run("--check", `demo=${site}`).status).toBe(1);
+    rmSync(join(site, "app", "SiteHeader.tsx"));
+    expect(run("--check", `demo=${site}`).status).toBe(0);
+    expect(run().status).toBe(2);
   });
 });
 

@@ -4864,9 +4864,9 @@ const CONTRAST_MODES = [
 const CONTRAST_LIMIT = 10;
 /**
 * This page expression gives the `ContrastReading` of the page. It draws each computed color on a canvas of one pixel, so it
-* reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden` counts, because a visitor
-* sees it. A text of one letter and a text
-* with no letter and no digit are symbols, so they do not count.
+* reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden`
+* counts, because a visitor sees it. A text of one letter and a text with no letter and no digit are symbols, so they do not
+* count. The script runs in the page, so it has its own form of the formula in `contrast-ratio.ts`. A test compares the two.
 */
 const CONTRAST = `(() => {
   const name = ${ELEMENT_NAME};
@@ -4912,7 +4912,7 @@ const CONTRAST = `(() => {
         unknown: s.backgroundImage !== "none" || painted,
         effect: s.filter !== "none" || s.mixBlendMode !== "normal" || (s.backdropFilter ?? "none") !== "none",
         out: s.position === "absolute" || s.position === "fixed" || s.float !== "none",
-        hidden: (s.overflow !== "visible" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
+        hidden: (s.overflow !== "visible" && s.display !== "inline" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
       };
       layers.set(e, found);
     }
@@ -6901,7 +6901,9 @@ async function checkView(page, events, input) {
 		if (contrastMode !== "off" && input.offline !== true) {
 			let found;
 			try {
-				found = contrastProblems(await page.evaluate(CONTRAST));
+				const reading = await page.evaluate(CONTRAST);
+				found = contrastProblems(reading);
+				if (reading.skipped > 0) view.contrastUnread = reading.skipped;
 			} catch (error) {
 				if (error instanceof NoReplyError) throw error;
 				found = [`the contrast probe failed: ${error instanceof Error ? error.message : String(error)}`];
@@ -6942,6 +6944,20 @@ async function checkView(page, events, input) {
 			writeFileSync(file, Buffer.from(shot.data, "base64"));
 			view.shot = file;
 		}
+		if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+			const resize = async (to) => {
+				await page.send("Emulation.setDeviceMetricsOverride", {
+					width: to,
+					height: 900,
+					deviceScaleFactor: 1,
+					mobile: true
+				});
+				await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+			};
+			await resize(390);
+			add("width-390", ...widthProblems(await page.evaluate(MEASURE), 390));
+			await resize(width);
+		}
 		if (probe !== void 0) {
 			let checks;
 			try {
@@ -6957,20 +6973,6 @@ async function checkView(page, events, input) {
 		if (bare.length > 0) {
 			view.bareErrors = bare;
 			if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
-		}
-		if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
-			const resize = async (to) => {
-				await page.send("Emulation.setDeviceMetricsOverride", {
-					width: to,
-					height: 900,
-					deviceScaleFactor: 1,
-					mobile: true
-				});
-				await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
-			};
-			await resize(390);
-			add("width-390", ...widthProblems(await page.evaluate(MEASURE), 390));
-			await resize(width);
 		}
 		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
@@ -7035,6 +7037,8 @@ function summary(result) {
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	const faint = result.views.filter((view) => contrastReportedOnly(view).length > 0);
 	if (faint.length > 0) lines.push(`${faint.length} of ${result.views.length} views have a text with too little contrast. The check does not fail, because package.json has no field sitePages.contrast with the value fail.`, "", ...new Set(faint.flatMap((view) => contrastReportedOnly(view).map((entry) => `- \`${view.page}\` in ${view.scheme}: ${cell(entry)}`))), "");
+	const unread = result.views.filter((view) => (view.contrastUnread ?? 0) > 0);
+	if (unread.length > 0) lines.push(`${unread.length} of ${result.views.length} views have texts with no contrast reading, because an image, a gradient or an effect is behind them. Look at these texts yourself.`, "", ...unread.map((view) => `- \`${view.page}\` at ${view.width} px in ${view.scheme}: ${String(view.contrastUnread)}`), "");
 	const barred = result.views.filter((view) => barReportedOnly(view).length > 0);
 	if (barred.length > 0) lines.push(`${barred.length} of ${result.views.length} views have no bar at the top, or more than one. The check does not fail, because package.json has no field sitePages.oneBar with the value fail.`, "", ...new Set(barred.flatMap((view) => barReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);

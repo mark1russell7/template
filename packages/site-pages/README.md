@@ -303,7 +303,7 @@ The contrast probe reads the color of each text and the color behind it, in each
 a text has a contrast of 4.47 to 1, and the least is 4.5 to 1: p#note shows "A gray text" in #777777 on #ffffff. Use a color that is farther from the background.
 ```
 
-The probe gives no answer for a text on an image, a gradient or a filter. Look at these texts yourself.
+The probe gives no answer for a text on an image, a gradient or a filter. The summary names each page with such texts and their number. Look at these texts yourself.
 
 The bar probe counts the bars of the page: the site bar, and each `header` element outside the main part. Each page has one. A page with no bar gives no way to the other pages, and two bars fill the first screen of a phone.
 
@@ -1248,7 +1248,7 @@ The frame of a page needs only the data of the site:
 ```tsx
 <SiteShell
   head={<SiteHead name="My library" items={[{ href: "/docs", label: "Docs" }]} tools={<ThemeToggle />} />}
-  footer={<SiteFooter links={[{ href: "/llms.txt", label: "llms.txt" }]}>MIT license.</SiteFooter>}
+  footer={<SiteFooter links={[{ href: `${import.meta.env.BASE_URL}llms.txt`, label: "llms.txt" }]}>MIT license.</SiteFooter>}
 >
   <DocsPage title={page.title} sidebar={<SectionSidebar label="Docs" items={items} />} toc={<TableOfContents entries={headings} />}>
     <Content components={{ pre: CodeBlock, table: MarkdownTable }} />

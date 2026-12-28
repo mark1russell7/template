@@ -4,7 +4,10 @@ import { classNames } from "@mark1russell7/text/class-names";
 
 /** One link of the footer, for example to the source on GitHub. */
 export interface SiteFooterLink {
-  /** An address of another site, or a file of this site, for example `/llms.txt`. The browser loads it as a new page. */
+  /**
+   * The full address: another site, or a file of this site such as `llms.txt`. The browser loads it as a new page, not through
+   * `SiteLinkProvider`, because a file is not a route. Give a file of this site with the base path of the site.
+   */
   readonly href: string;
   readonly label: string;
 }

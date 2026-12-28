@@ -16,7 +16,7 @@ Do these steps in the pull request that updates the package:
 2. Give `CodeBlock` as `pre` and `MarkdownTable` as `table` to the MDX pages. Remove the plugin `rehypeScrollCue` when the site has it, because the two parts have the cue.
 3. Delete the lines of the site below. Keep a color of the site as one line for each theme.
 4. Set `"contrast": "fail"` and `"oneBar": "fail"` in `sitePages` of `package.json`, and start the check of the built site.
-5. Start the query with `--check`. It fails when a copy stays.
+5. Start the query with `--check`. It fails when a copy stays. A component that imports the part of its role from the kit is not a copy, so a thin component of the site can keep its name.
 
 These parts are not in the kit, and each site keeps its own: the search, the Mermaid diagrams, the figures, the status icons, the error pages, the link of MDX and the restore of the scroll position.
 

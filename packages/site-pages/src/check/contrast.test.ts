@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
 import { checkSite, runCheckCli, summary, type CheckOptions, type ViewResult } from "./check.ts";
+import { hexContrast } from "./contrast-ratio.ts";
 import { contrastProblems, readContrastMode } from "./contrast.ts";
 
 /** The texts that fail in the light scheme, with the id of each. `low-dark` fails in the dark scheme only, and `low-faded` in the light one only. */
@@ -17,7 +18,8 @@ const BAD = `
   <p id="low-layer" style="background: #000"><span id="low-half" style="background: rgb(255 255 255 / 50%); color: #fff">A white text on half white</span></p>
   <p id="low-large" style="color: #999; background: #fff; font-size: 24px">A large text</p>
   <p id="low-modern" style="color: oklch(0.7 0 0); background: #fff">A color of a new format</p>
-  <p style="color: #ddd; background: #fff"><span id="low-silent" aria-hidden="true">A text that shows, but not to a screen reader</span></p>`;
+  <p style="color: #ddd; background: #fff"><span id="low-silent" aria-hidden="true">A text that shows, but not to a screen reader</span></p>
+  <p style="background: #fff"><span id="low-inline" style="color: #ddd; overflow: hidden">A text of an inline box, which has no width of its own</span></p>`;
 const DARK = `<p id="low-dark" class="themed">A text of the theme</p>`;
 /** The texts that pass in the two schemes. */
 const GOOD = `
@@ -75,7 +77,7 @@ if (executable === undefined && process.env["CI"]) throw new Error("CI has no Ch
 describe.skipIf(executable === undefined)("the contrast probe in a browser", () => {
   const options = (pages: string[], extra: Partial<CheckOptions> = {}): CheckOptions => ({ out: root, base: "/", pages, widths: [1280], schemes: ["light", "dark"], settleMs: 100, timeoutMs: 30_000, ...extra });
   const elements = (view: ViewResult | undefined) => (view?.contrast ?? []).map((entry) => /to 1: (\S+) shows/.exec(entry)?.[1]?.replace(/\..*$/, "")).sort();
-  const LIGHT = ["p#low-faded", "p#low-gray", "p#low-large", "p#low-modern", "span#low-child", "span#low-half", "span#low-silent"];
+  const LIGHT = ["p#low-faded", "p#low-gray", "p#low-large", "p#low-modern", "span#low-child", "span#low-half", "span#low-inline", "span#low-silent"];
 
   it("finds the same texts as axe-core in each scheme, and none on a clean copy", async () => {
     const ids = `const found = (await axe.run({ runOnly: ["color-contrast"] })).violations.flatMap((rule) => rule.nodes.map((node) => node.target[0])).sort();`;
@@ -93,6 +95,12 @@ describe.skipIf(executable === undefined)("the contrast probe in a browser", () 
     expect(of("/bad/", "light")).toMatchObject({ ok: false, problems: of("/bad/", "light")?.contrast });
     expect(of("/good/", "light")).toMatchObject({ ok: true, problems: [] });
     expect(of("/good/", "dark")?.contrast).toBeUndefined();
+    expect(of("/good/", "light")?.contrastUnread).toBe(1);
+    // The formula of the page script and the one of the package give the same ratio
+    for (const entry of of("/bad/", "light")?.contrast ?? []) {
+      const [, ratio = "", color = "", background = ""] = /contrast of ([\d.]+) to 1.* in (#\w{6}) on (#\w{6})\./.exec(entry) ?? [];
+      expect(Math.abs(hexContrast(color, background) - Number(ratio)), entry).toBeLessThan(0.04);
+    }
   }, 60_000);
 
   it("only reports by default, and skips the probe with off", async () => {
@@ -100,6 +108,7 @@ describe.skipIf(executable === undefined)("the contrast probe in a browser", () 
     expect(reported.views[0]).toMatchObject({ ok: true, problems: [] });
     expect(reported.views[0]?.contrast).toHaveLength(LIGHT.length);
     expect(summary(reported)).toContain("1 of 1 views have a text with too little contrast.");
+    expect(summary(await checkSite(options(["/good/"], { schemes: ["light"] })))).toContain("- `/good/` at 1280 px in light: 1");
     expect((await checkSite(options(["/bad/"], { schemes: ["light"], contrast: "off" }))).views[0]?.contrast).toBeUndefined();
   }, 60_000);
 });

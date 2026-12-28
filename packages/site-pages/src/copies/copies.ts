@@ -10,9 +10,9 @@
  * The second reason finds a copy with a new name. Two equal declarations are not a copy: a muted color and a small font size
  * are in many rules.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
-import { ROLES } from "./roles.ts";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { ROLES, type Role } from "./roles.ts";
 
 /** The first and the last line of a part of a file. The number of the first line of a file is 1. */
 export type Lines = readonly [first: number, last: number];
@@ -55,6 +55,8 @@ export interface Copy {
 const LEAST_EQUAL = 3;
 /** The least part of the declarations of a rule that are equal in a copy. */
 const LEAST_SHARE = 0.75;
+/** The least part of the tokens of a shared rule that a copy of the tokens sets. A site that sets fewer has its own colors. */
+const LEAST_TOKENS = 0.5;
 
 /** This function gives a declaration in one form. `var(--radius, 6px)` and `var(--radius)` are equal. */
 function normalDeclaration(text: string): string {
@@ -112,8 +114,10 @@ function partByDeclarations(rule: StyleRule, shared: readonly SharedRule[]): str
   let part: string | undefined;
   let most = Math.max(LEAST_EQUAL, Math.ceil(own.size * LEAST_SHARE)) - 1;
   for (const candidate of shared) {
-    const equal = new Set(candidate.declarations.filter((declaration) => own.has(declaration))).size;
+    const same = new Set(candidate.declarations.filter((declaration) => own.has(declaration)));
+    const equal = same.size;
     if (equal <= most) continue;
+    if ([...same].every((name) => name.startsWith("--")) && equal < candidate.declarations.length * LEAST_TOKENS) continue;
     part = candidate.part;
     most = equal;
   }
@@ -129,10 +133,23 @@ function filesOf(folder: string): string[] {
     .toSorted();
 }
 
+/** This function tells if a component of a site takes the component of the kit that has its role. */
+function usesPart(source: string, role: Role): boolean {
+  const imports = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@mark1russell7\/site-pages\/react["']/g)];
+  return imports.some(([, names = ""]) => names.split(",").some((name) => name.trim().split(/\s+as\s+/)[0] === role.shared));
+}
+
+/** This function gives the role of a CSS module by its name, but not when the component next to it takes the part from the kit. */
+function roleOfModule(path: string): string | undefined {
+  const module = /^(.+)\.module\.css$/.exec(basename(path))?.[1];
+  const role = module === undefined ? undefined : ROLES.find((entry) => entry.components?.test(module));
+  if (module === undefined || role === undefined) return undefined;
+  const component = join(dirname(path), `${module}.tsx`);
+  return existsSync(component) && usesPart(readFileSync(component, "utf8"), role) ? undefined : role.part;
+}
+
 /** This function gives the copies in one stylesheet. */
-function rulesOf(file: string, css: string, shared: readonly SharedRule[]): Copy[] {
-  const module = /^(.+)\.module\.css$/.exec(basename(file))?.[1];
-  const ofModule = module === undefined ? undefined : ROLES.find((role) => role.components?.test(module))?.part;
+function rulesOf(file: string, css: string, ofModule: string | undefined, shared: readonly SharedRule[]): Copy[] {
   return styleRules(css).flatMap((rule): Copy[] => {
     const named = ofModule ?? ROLES.find((role) => role.classes?.test(rule.selector))?.part;
     const part = named ?? partByDeclarations(rule, shared);
@@ -146,12 +163,13 @@ function rulesOf(file: string, css: string, shared: readonly SharedRule[]): Copy
 export function siteCopies(folder: string, shared: readonly SharedRule[]): Copy[] {
   return filesOf(folder).flatMap((path): Copy[] => {
     const file = relative(folder, path).split(sep).join("/");
-    if (path.endsWith(".css")) return rulesOf(file, readFileSync(path, "utf8"), shared);
+    if (path.endsWith(".css")) return rulesOf(file, readFileSync(path, "utf8"), roleOfModule(path), shared);
     const name = /^(.+)\.tsx?$/.exec(basename(path))?.[1];
-    const part = name === undefined ? undefined : ROLES.find((role) => role.components?.test(name))?.part;
-    if (name === undefined || part === undefined) return [];
+    const role = name === undefined ? undefined : ROLES.find((entry) => entry.components?.test(name));
+    if (name === undefined || role === undefined) return [];
     const source = readFileSync(path, "utf8");
-    return [{ kind: "component", by: "name", file, name, part, bytes: Buffer.byteLength(source), lines: [1, lineAt(source.trimEnd(), source.length)] }];
+    if (usesPart(source, role)) return [];
+    return [{ kind: "component", by: "name", file, name, part: role.part, bytes: Buffer.byteLength(source), lines: [1, lineAt(source.trimEnd(), source.length)] }];
   });
 }
 

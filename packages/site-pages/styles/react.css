@@ -925,7 +925,11 @@
   tab-size: 4;
 }
 
+/* A block with the width of the code: a longer line changes its size, so the box learns that it scrolls. */
 .sp-code .sp-code__pre > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
   font-size: inherit;
 }
 
