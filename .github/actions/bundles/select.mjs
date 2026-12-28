@@ -6493,7 +6493,7 @@ function packageLoads(text, path) {
 	return namesOf(path).some((name) => fields.has(name));
 }
 /** The places where a page loads a file: a `src` or `href` attribute, an import, a fetch or a worker. */
-const PAGE_LOAD = /\b(?:src|href)\s*=\s*["']([^"']+)["']|\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']|\b(?:fetch|Worker|SharedWorker|importScripts)\s*\(\s*["'`]([^"'`]+)["'`]/g;
+const PAGE_LOAD = /\b(?:src|href)\s*=\s*["']([^"']+)["']|\bfrom\s*["']([^"']+)["']|\bimport\s*(?:\(\s*)?["']([^"']+)["']|\b(?:fetch|Worker|SharedWorker|importScripts)\s*\(\s*["'`]([^"'`]+)["'`]/g;
 /**
 * This function tells if a page loads a file. A relative address must come to the path of the file. An address from
 * the root of a site goes by a route that the graph does not see. So one of the names of the file is sufficient.
@@ -7366,6 +7366,7 @@ function select(input) {
 			package: packageOf(local, ids)
 		});
 	}
+	unplaced.push(...(input.unplaced ?? []).filter((item) => files.some((file) => file.path === item.path) && ![...globals, ...unplaced].some((seen) => seen.path === item.path)));
 	const everything = globals.length > 0 || unplaced.length > 0;
 	const changed = [...new Set(placed.flatMap((file) => file.package === null ? [] : [file.package]))].sort(byCode);
 	const locked = files.some((file) => file.path === prefix + LOCKFILE) ? importers?.filter((item) => item.id !== ".") : void 0;
@@ -7583,12 +7584,9 @@ function testsAt(cwd, head, tree, prefix, selection, packages, rules, versions, 
 		for (const [path, text] of readAt(cwd, head, list.filter((path) => !isInert(path)).map((path) => prefix + path))) if (!text.includes("\0")) texts.set(path.slice(prefix.length), text);
 		return texts;
 	};
-	const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({
-		path: file.path.slice(prefix.length),
-		status: file.status
-	}));
-	const all = (because) => {
-		const scans = scanPicks(changes.map((change) => change.path), textsOf(testFiles), isTest);
+	const { because, ...facts } = testFacts(selection, packages, prefix, versions);
+	if (because !== void 0) {
+		const scans = scanPicks(facts.changes.map((change) => change.path), textsOf(testFiles), isTest);
 		return {
 			everything: true,
 			because,
@@ -7596,39 +7594,60 @@ function testsAt(cwd, head, tree, prefix, selection, packages, rules, versions, 
 			selected: [],
 			scans
 		};
-	};
-	if (selection.global.length > 0) return all({
-		kind: "global",
-		files: selection.global.map((item) => item.path)
-	});
-	if (selection.everything) return all({
-		kind: "unplaced",
-		files: selection.unplaced.map((item) => item.path)
-	});
-	if (selection.lockfile?.some((item) => item.id === ".")) return all({
-		kind: "global",
-		files: [prefix + LOCKFILE]
-	});
-	const folders = packages.map((pkg) => ({
-		folder: pkg.id === "." ? "" : pkg.id,
-		name: pkg.name
-	}));
-	const data = [...selection.lockfile === void 0 ? [] : [prefix + LOCKFILE, ...versions], ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)].filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
-	const bumped = (selection.lockfile ?? []).map((item) => ({
-		folder: item.id,
-		deps: item.deps,
-		via: LOCKFILE
-	}));
+	}
 	return selectTests({
-		changes,
+		...facts,
 		paths,
 		texts: textsOf(paths),
-		packages: folders,
 		rules,
-		data,
-		bumped,
 		...traced === void 0 ? {} : { traced }
 	});
+}
+/**
+* This function gives the facts of a selection for `selectTests`. The paths start at the workspace root: `prefix` is that
+* root with a `/`, or `""`. The value `versions` has the changed manifests that changed only in versions.
+*/
+function testFacts(selection, packages, prefix, versions = []) {
+	const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({
+		path: file.path.slice(prefix.length),
+		status: file.status
+	}));
+	const known = [...selection.lockfile === void 0 ? [] : [prefix + LOCKFILE, ...versions], ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)];
+	const facts = {
+		changes,
+		packages: packages.map((pkg) => ({
+			folder: pkg.id === "." ? "" : pkg.id,
+			name: pkg.name
+		})),
+		data: known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length)),
+		bumped: (selection.lockfile ?? []).map((item) => ({
+			folder: item.id,
+			deps: item.deps,
+			via: LOCKFILE
+		}))
+	};
+	if (selection.global.length > 0) return {
+		...facts,
+		because: {
+			kind: "global",
+			files: selection.global.map((item) => item.path)
+		}
+	};
+	if (selection.everything) return {
+		...facts,
+		because: {
+			kind: "unplaced",
+			files: selection.unplaced.map((item) => item.path)
+		}
+	};
+	if (selection.lockfile?.some((item) => item.id === ".")) return {
+		...facts,
+		because: {
+			kind: "global",
+			files: [prefix + LOCKFILE]
+		}
+	};
+	return facts;
 }
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */
 function linesOf(text) {

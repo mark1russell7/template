@@ -1,0 +1,356 @@
+diff --git a/.changeset/choice-of-a-change.md b/.changeset/choice-of-a-change.md
+new file mode 100644
+index 000000000..f41c49a63
+--- /dev/null
++++ b/.changeset/choice-of-a-change.md
+@@ -0,0 +1,5 @@
++---
++"@procedures/conventions": patch
++---
++
++The functions of the entry `/select` of the home are procedures: `conventions.select.selectWork` gives the jobs, the scripts and the test files of a change, each with its reason.
+diff --git a/packages/conventions/README.md b/packages/conventions/README.md
+index b2ff1a82c..148ff78d5 100644
+--- a/packages/conventions/README.md
++++ b/packages/conventions/README.md
+@@ -16,7 +16,7 @@ A host registers the procedures with `createRegistry(conventionsModule)`, or wit
+ 
+ ## Procedures
+ 
+-The package has 145 procedures in the namespace `conventions`. It also has 7 procedures in `conventions.permissions` and one procedure in `conventions.workspace`. `conventions.runChecks` gives the result of each rule on a repository. `conventions.findHomes` gives the home of an area of code from words. `conventions.permissions.walkGaps` finds the permissions that a caller workflow does not grant to a called workflow.
++The package has 171 procedures in the namespace `conventions`. It also has 9 procedures in `conventions.permissions`, 57 in `conventions.select` and one in `conventions.workspace`. `conventions.select.selectWork` gives the jobs, the scripts and the test files of a change, each with its reason. `conventions.runChecks` gives the result of each rule on a repository. `conventions.findHomes` gives the home of an area of code from words. `conventions.permissions.walkGaps` finds the permissions that a caller workflow does not grant to a called workflow.
+ 
+ - The input is an object with one property for each parameter of the function, by its name.
+ - The JSON Schemas of the input and the output come from the types. The descriptions come from the doc comments.
+diff --git a/packages/conventions/src/entries.test.ts b/packages/conventions/src/entries.test.ts
+index 2de6d0a6e..dcf599291 100644
+--- a/packages/conventions/src/entries.test.ts
++++ b/packages/conventions/src/entries.test.ts
+@@ -39,6 +39,8 @@ const SHA = "a".repeat(40);
+ /** A caller that grants less than the called workflow asks for. */
+ const CALLER = `permissions:\n  contents: read\njobs:\n  release:\n    uses: o/template/.github/workflows/release.yml@${SHA}\n`;
+ const CALLED = "jobs:\n  publish:\n    permissions:\n      contents: write\n      id-token: write\n    runs-on: ubuntu-latest\n";
++/** A caller of a workflow file of its own repository. */
++const LOCAL_CALLER = "permissions:\n  contents: read\njobs:\n  own:\n    uses: ./.github/workflows/own.yml\n";
+ const FILE = { path: ".github/workflows/release.yml", sha: SHA };
+ const CALLS = permissions.checkedCalls(CALLER, "o");
+ const KNOWN = new Map([[permissions.fileKey(FILE), CALLED]]);
+@@ -49,9 +51,11 @@ const WRITE = { base: "none", scopes: { contents: "write" } } as const;
+ /** One call of each procedure: the input, and the value of the function of the home. */
+ const CASES: Readonly<Record<string, readonly [input: unknown, value: unknown]>> = {
+   "permissions.checkedCalls": [{ text: CALLER, owner: "o" }, CALLS],
++  "permissions.checkedLocalCalls": [{ text: LOCAL_CALLER }, permissions.checkedLocalCalls(LOCAL_CALLER)],
+   "permissions.fileKey": [{ file: FILE }, `${FILE.path}@${SHA}`],
+   "permissions.gapLine": [{ path: "ci.yml", g: GAPS.gaps[0] }, permissions.gapLine("ci.yml", GAPS.gaps[0]!)],
+   "permissions.grantOf": [{ value: "read-all" }, READ],
++  "permissions.localCalls": [{ text: LOCAL_CALLER }, permissions.localCalls(LOCAL_CALLER)],
+   "permissions.missingPermissions": [{ granted: READ, asked: WRITE }, [{ scope: "contents", asked: "write", granted: "read" }]],
+   "permissions.templateCalls": [{ text: CALLER, owner: "o" }, permissions.templateCalls(CALLER, "o")],
+   "permissions.walkGaps": [{ calls: CALLS, owner: "o", known: [...KNOWN] }, GAPS],
+diff --git a/packages/conventions/src/module.test.ts b/packages/conventions/src/module.test.ts
+index 1053bb835..74ad295bb 100644
+--- a/packages/conventions/src/module.test.ts
++++ b/packages/conventions/src/module.test.ts
+@@ -69,7 +69,7 @@ describe("@procedures/conventions", () => {
+ 
+   it("refuses, under a file root, each procedure whose input can name a file outside the root", () => {
+     const refused = conventionsModule.procedures.filter((procedure) => (procedure.metadata as { fsRoot?: { refuse?: string } }).fsRoot?.refuse !== undefined);
+-    expect(refused.map(({ path }) => path.at(-1)).sort()).toEqual(["globFolders", "isServerPackage", "packageFolders", "reportFolders", "repositoryIsPublic", "runChecks", "runFix"]);
++    expect(refused.map(({ path }) => path.at(-1)).sort()).toEqual(["globFolders", "isServerPackage", "packageFolders", "reportFolders", "repositoryIsPublic", "runChecks", "runFix", "selectFromGit"]);
+   });
+ 
+   it("refuses an input that does not match the schema", async () => {
+@@ -98,8 +98,8 @@ describe("@procedures/conventions", () => {
+     expect(home.maskText(text)).toHaveLength(text.length);
+   });
+ 
+-  it("keeps each procedure of the root entry: 145 procedures, 19 exemptions", () => {
+-    expect(conventionsManifest.procedures).toHaveLength(145);
++  it("keeps each procedure of the root entry: 171 procedures, 21 exemptions", () => {
++    expect(conventionsManifest.procedures).toHaveLength(171);
+     expect(conventionsManifest.exempt.map(({ name }) => name).sort()).toEqual([
+       "callPermissionsRule",
+       "createContext",
+@@ -116,9 +116,11 @@ describe("@procedures/conventions", () => {
+       "runGit",
+       "runGitShow",
+       "runPrePushArgs",
++      "securityBumpsRule",
+       "sharedDocsRule",
+       "showFiles",
+       "signaturesOf",
++      "steLint",
+       "unreleasedChangeRule",
+     ]);
+     for (const procedure of conventionsManifest.procedures) expect(procedure.path.slice(0, 1)).toEqual(["conventions"]);
+diff --git a/packages/conventions/src/module.ts b/packages/conventions/src/module.ts
+index 2e51dd427..f7fe918c7 100644
+--- a/packages/conventions/src/module.ts
++++ b/packages/conventions/src/module.ts
+@@ -7,17 +7,20 @@
+ 
+ import * as home from "@mark1russell7/conventions";
+ import * as permissions from "@mark1russell7/conventions/permissions";
++import * as select from "@mark1russell7/conventions/select";
+ import * as workspace from "@mark1russell7/conventions/workspace";
+ import { defineModule, registerModules, PROCEDURE_REGISTRY, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
+ import { exportsModule } from "@procedures/compiler";
+ import { manifest } from "./manifest.js";
+ import { manifest as permissionsManifest } from "./manifests/permissions.js";
++import { manifest as selectManifest } from "./manifests/select.js";
+ import { manifest as workspaceManifest } from "./manifests/workspace.js";
+ 
+ /** The manifests of the procedures, one for each entry: the names, the schemas, the effects and each exemption with its reason. */
+ export {
+   manifest as conventionsManifest,
+   permissionsManifest as conventionsPermissionsManifest,
++  selectManifest as conventionsSelectManifest,
+   workspaceManifest as conventionsWorkspaceManifest,
+ };
+ 
+@@ -27,6 +30,7 @@ const NAME = "@procedures/conventions";
+ export const conventionsModule: ProcedureModule = defineModule(NAME, [
+   ...exportsModule(manifest, home, { name: NAME }).procedures,
+   ...exportsModule(permissionsManifest, permissions, { name: NAME }).procedures,
++  ...exportsModule(selectManifest, select, { name: NAME }).procedures,
+   ...exportsModule(workspaceManifest, workspace, { name: NAME }).procedures,
+ ]);
+ 
+diff --git a/packages/conventions/src/select.test.ts b/packages/conventions/src/select.test.ts
+new file mode 100644
+index 000000000..9899ca423
+--- /dev/null
++++ b/packages/conventions/src/select.test.ts
+@@ -0,0 +1,123 @@
++/**
++ * The tests of the generated procedures of the entry `/select` of `@mark1russell7/conventions`: the choice of the jobs,
++ * the scripts and the test files of a change. Each procedure gives the value of its function, through JSON.
++ */
++
++import { seedOf } from "@mark1russell7/rigor-generators";
++import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
++import * as home from "@mark1russell7/conventions/select";
++import { createRegistry, invokePath, outputValue } from "@procedures/client";
++import { describeCallTelemetry } from "@procedures/client/testing";
++import fc from "fast-check";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++import unwrapped from "../wraps.unwrapped.json" with { type: "json" };
++import { conventionsModule, conventionsSelectManifest } from "./module.js";
++
++const registry = createRegistry(conventionsModule);
++const call = async <T>(name: string, input: unknown): Promise<T> => {
++  const path = ["conventions", "select", name];
++  return (await outputValue(await invokePath(path, input, { registry }), path)) as T;
++};
++
++/** The value of a function of the home, as a call over HTTP gives it: through JSON, with `null` for `undefined`. */
++const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null)) as unknown;
++
++const PATHS = ["packages/a/src/a.ts", "packages/a/src/a.test.ts", "packages/b/src/b.ts", "packages/b/src/b.test.ts", "docs/guide.md"];
++const PACKAGES = [
++  { id: "packages/a", name: "@s/a", private: false, deps: [] },
++  { id: "packages/b", name: "@s/b", private: false, deps: ["packages/a"] },
++];
++const LOADS = { "packages/a/src/a.test.ts": ["packages/a/src/a.ts"], "packages/b/src/b.test.ts": ["packages/b/src/b.ts", "packages/a/src/a.ts"] };
++const TESTS = Object.entries(LOADS).map(([path, loads]) => ({ path, loads: [path, ...loads], inputs: path.includes("/a/") ? ["docs/**"] : [] }));
++
++/** The input of `selectWork` as JSON data. `asHome` gives the same input with the sets that the function takes. */
++const work = (paths: readonly string[]) => ({
++  base: "a".repeat(40),
++  head: "b".repeat(40),
++  root: "",
++  files: paths.map((path) => ({ path, status: "M" })),
++  packages: PACKAGES,
++  jobs: [{ workflow: ".github/workflows/ci.yml", job: "docs", packages: "none" as const, paths: ["docs/**"] }],
++  global: [{ glob: "tsconfig.base.json", reason: "each package reads it" }],
++  scripts: { scripts: [{ name: "lint", paths: ["**/*.ts"] }], packageScripts: [{ name: "build", paths: ["src/**"] }], unread: ["docs/**"] },
++  tests: { reach: { tests: TESTS } },
++});
++const asHome = (input: ReturnType<typeof work>): home.WorkInput => ({ ...input, tests: { reach: { tests: TESTS.map((test) => ({ ...test, loads: new Set(test.loads) })) } } });
++
++const CHANGES = [{ path: "packages/b/src/b.ts" }, { path: "docs/guide.md" }];
++const TABLE = home.reachTable(TESTS.map((test) => ({ ...test, loads: new Set(test.loads) })));
++const CONFIG = { path: "package.json", before: '{"scripts":{"lint":"a"}}', after: '{"scripts":{"lint":"b"}}' };
++
++/** One call of each procedure of the choice: the input, and the value of the function of the home. */
++const CASES: Readonly<Record<string, readonly [input: unknown, value: unknown]>> = {
++  selectWork: [{ input: work(["packages/a/src/a.ts"]) }, home.selectWork(asHome(work(["packages/a/src/a.ts"])))],
++  selectReach: [{ input: { tests: TESTS, changes: CHANGES } }, home.selectReach({ tests: TESTS.map((test) => ({ ...test, loads: new Set(test.loads) })), changes: CHANGES })],
++  selectScripts: [
++    { input: { files: ["docs/guide.md"], scripts: [{ name: "lint", paths: ["**/*.ts"] }], packages: [] } },
++    home.selectScripts({ files: ["docs/guide.md"], scripts: [{ name: "lint", paths: ["**/*.ts"] }], packages: [] }),
++  ],
++  configFacts: [{ texts: CONFIG }, home.configFacts(CONFIG)],
++  reachTable: [{ tests: TESTS }, TABLE],
++  isReachTable: [{ value: TABLE }, true],
++  testOfSnapshot: [{ path: "src/__snapshots__/a.test.ts.snap" }, "src/a.test.ts"],
++};
++
++describe("the generated procedures of the choice of a change", () => {
++  it.each(Object.entries(CASES))("conventions.select.%s gives the value of its function", async (name, [input, value]) => {
++    expect(value).toBeDefined();
++    expect(await call(name, input)).toEqual(asJson(value));
++  });
++
++  it("have a procedure or a decision for each function of the entry", () => {
++    const functions = Object.entries(home).filter(([, value]) => typeof value === "function").map(([name]) => name);
++    const decisions = Object.keys(unwrapped.homes["@mark1russell7/conventions/select"]);
++    expect([...conventionsSelectManifest.procedures.map(({ name }) => name), ...decisions].sort()).toEqual(functions.sort());
++  });
++
++  it("read nothing, except the traced records and git, which a host root limits", () => {
++    const readers = conventionsSelectManifest.procedures.filter(({ effects }) => (effects?.reads?.length ?? 0) > 0 || (effects?.writes?.length ?? 0) > 0);
++    expect(readers.map(({ name }) => name).sort()).toEqual(["readTraced", "selectFromGit"]);
++    for (const { name, fsRoot } of readers) expect(fsRoot, name).toBeDefined();
++  });
++
++  it("give each test and each script with the file that selects it", async () => {
++    const choice = await call<home.WorkChoice>("selectWork", { input: work(["packages/a/src/a.ts"]) });
++    expect(choice.everything).toBe(false);
++    expect(choice.tests.map(({ path, via, way }) => [path, via, way])).toEqual([
++      ["packages/a/src/a.test.ts", "packages/a/src/a.ts", "import"],
++      ["packages/b/src/b.test.ts", "packages/a/src/a.ts", "import"],
++    ]);
++    expect(choice.jobs).toMatchObject([{ job: "docs", run: false }]);
++    expect(choice.scripts.find(({ name }) => name === "lint")).toMatchObject({ run: true, because: { kind: "paths", files: ["packages/a/src/a.ts"] } });
++  });
++
++  it("select everything for a file that no rule places", async () => {
++    const choice = await call<home.WorkChoice>("selectWork", { input: work(["packages/a/src/a.ts", "strange.bin"]) });
++    expect(choice.everything).toBe(true);
++    expect(choice.unplaced.map(({ path }) => path)).toEqual(["strange.bin"]);
++    expect(choice.jobs.every(({ run }) => run) && choice.scripts.every(({ run }) => run)).toBe(true);
++    expect(choice.tests).toHaveLength(choice.testCount);
++  });
++
++  it("give the same choice as the function for each set of changes", async () => {
++    await fc.assert(
++      fc.asyncProperty(fc.uniqueArray(fc.constantFrom(...PATHS, "tsconfig.base.json", "strange.bin")), async (paths) => {
++        expect(await call("selectWork", { input: work(paths) })).toEqual(asJson(home.selectWork(asHome(work(paths)))));
++      }),
++      { seed: seedOf("conventions: select work"), numRuns: 100 },
++    );
++  });
++});
++
++describeCallTelemetry(
++  { describe, it, beforeAll, afterAll, expect },
++  {
++    name: "@procedures/conventions, the choice of a change",
++    registry,
++    capture: captureTelemetry(),
++    cases: [
++      { path: ["conventions", "select", "selectWork"], input: { input: work(["secret-file.ts"]) }, secret: "secret-file" },
++      { path: ["conventions", "select", "selectWork"], input: { input: { files: "secret-file" } }, error: "VALIDATION_ERROR", secret: "secret-file" },
++    ],
++  },
++);
+diff --git a/packages/conventions/wrap.json b/packages/conventions/wrap.json
+index cb09035e2..6f0947f7c 100644
+--- a/packages/conventions/wrap.json
++++ b/packages/conventions/wrap.json
+@@ -249,6 +249,52 @@
+           }
+         }
+       }
++    },
++    {
++      "entry": "./select",
++      "namespace": [
++        "conventions",
++        "select"
++      ],
++      "manifest": "src/manifests/select.ts",
++      "overlay": {
++        "effects": {
++          "reads": [],
++          "writes": []
++        },
++        "functions": {
++          "readTraced": {
++            "effects": {
++              "reads": [
++                "fs"
++              ],
++              "writes": [],
++              "idempotent": true
++            },
++            "fsRoot": {
++              "paths": [
++                "folder"
++              ]
++            }
++          },
++          "selectFromGit": {
++            "effects": {
++              "reads": [
++                "fs",
++                "process"
++              ],
++              "writes": [],
++              "idempotent": true
++            },
++            "fsRoot": {
++              "refuse": "it starts git, and git can read a repository outside the root"
++            }
++          },
++          "runSelect": {
++            "exempt": "It is the entry of the GitHub action: it reads its environment and writes files. The procedure conventions.select.selectWork gives the choice."
++          }
++        }
++      }
+     }
+   ]
+ }
+diff --git a/packages/conventions/wraps.unwrapped.json b/packages/conventions/wraps.unwrapped.json
+index bcff0f36e..22d9d2518 100644
+--- a/packages/conventions/wraps.unwrapped.json
++++ b/packages/conventions/wraps.unwrapped.json
+@@ -76,6 +76,14 @@
+       "unreleasedChangeRule": {
+         "kind": "object-output",
+         "reason": "The result is a rule, an object with the method check. The procedure conventions.runChecks starts each rule."
++      },
++      "securityBumpsRule": {
++        "kind": "object-output",
++        "reason": "The result is a rule, an object with the method check. The procedure conventions.runChecks starts each rule."
++      },
++      "steLint": {
++        "kind": "callback",
++        "reason": "It needs a function in the input io.stderr. It has an effect, so a call as data cannot give it."
+       }
+     },
+     "@mark1russell7/conventions/permissions": {
+@@ -118,6 +126,32 @@
+         "procedure": "conventions.workspaceGlobs",
+         "reason": "The root entry exports the same function, and the wrap of the root covers it."
+       }
++    },
++    "@mark1russell7/conventions/select": {
++      "changeCause": {
++        "kind": "object-input",
++        "reason": "It needs a RegExp in its input. JSON cannot carry it. The procedure conventions.select.selectTests has the same step."
++      },
++      "changeReads": {
++        "kind": "object-output",
++        "reason": "The result holds functions that read git. JSON cannot carry them."
++      },
++      "pageAddress": {
++        "kind": "object-input",
++        "reason": "It needs a RegExp in its input. JSON cannot carry it. The procedure conventions.select.selectTests has the same step."
++      },
++      "parseRoutes": {
++        "kind": "object-output",
++        "reason": "The result holds a RegExp. JSON cannot carry it. The procedure conventions.select.selectTests reads the routes as text."
++      },
++      "pullRequestSkip": {
++        "kind": "object-input",
++        "reason": "It needs a RegExp in its input. JSON cannot carry it. The procedure conventions.select.selectTests has the same step."
++      },
++      "runSelect": {
++        "kind": "callback",
++        "reason": "It is the entry of the GitHub action. It needs a clock in the input now, it reads the environment and it writes files. The procedure conventions.select.selectWork gives the choice."
++      }
+     }
+   }
+ }
