@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { random, seedOf } from "@mark1russell7/rigor-generators";
-import { describe, expect, it } from "vitest";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   browserReadProblems,
   fixedChannelLines,
@@ -14,7 +15,9 @@ import {
   pollPageReads,
   programStartProblems,
   readSources,
+  readSourcesAt,
   refusedArgumentLines,
+  SCRIPT_FILE,
   startsHeldTimer,
   useForm,
   valueUses,
@@ -23,6 +26,9 @@ import {
   type RefusedArguments,
   type WholeReadEntry,
 } from "./source-scan.ts";
+
+const repos = gitFixtures("conventions-source-scan-");
+afterAll(() => repos.remove());
 
 const MODULE = "child_process";
 const REMOVE: RefusedArguments = { first: "worktree", second: "remove", through: "safe-tree", why: "Start safe-tree worktree remove <path>." };
@@ -37,6 +43,46 @@ describe("literalsOf", () => {
   it("keeps the source form of an escape, and it ends a broken string at its line", () => {
     expect(literalsOf(`f("a\\"b"); g('c`).literals.map((item) => item.value)).toEqual(['a\\"b']);
     expect(literalsOf(`f("broken\ng("next")`).literals.map((item) => item.value)).toEqual(["next"]);
+  });
+
+  it("gives the text of each string and of each part of a template, and no text of a comment", () => {
+    const text = 'f("one"); // "no"\ng(`two ${h("three")} four`); k(``); const r = /"no"/; l("cut';
+    const { texts } = literalsOf(text);
+    expect(texts.map((item) => item.value)).toEqual(["one", "two ", "three", " four", "", "cut"]);
+    for (const { value, start } of texts) expect(text.startsWith(value, start)).toBe(true);
+  });
+
+  it("gives the text of each part of a generated template at its offset, in the order of the text", () => {
+    const draw = random(seedOf("source-scan/texts"));
+    for (let run = 0; run < 200; run++) {
+      const expected: { value: string; start: number }[] = [];
+      let text = "";
+      const add = (value: string): void => {
+        expected.push({ value, start: text.length });
+        text += value;
+      };
+      const template = (depth: number): void => {
+        text += "`";
+        add(`a${draw.int(0, 99)} `);
+        for (let part = draw.int(0, 3); part > 0; part--) {
+          text += "${";
+          if (depth > 0 && draw.int(0, 1) === 1) template(depth - 1);
+          else {
+            text += "f({ x: '";
+            add(`s${draw.int(0, 99)}`);
+            text += "' })";
+          }
+          text += "}";
+          add(` b${draw.int(0, 99)}`);
+        }
+        text += "`";
+      };
+      for (let line = draw.int(1, 4); line > 0; line--) {
+        template(2);
+        text += "; // `no`\n";
+      }
+      expect(literalsOf(text).texts, text).toEqual(expected);
+    }
   });
 
   it("gives each literal of a generated text at its offset", () => {
@@ -184,6 +230,13 @@ describe("browserReadProblems", () => {
     expect(problems[0]).toContain("expect.poll(() => ... .allTextContents(), { timeout: 5_000 })");
   });
 
+  it("takes a pattern for a family of helpers, also a pattern with the flag g", () => {
+    const sources = ["./home-fixture.ts", "./list-fixture.ts", "./fixture-text.ts"].map((helper, index) => ({ path: `${index}.test.ts`, text: `import { open } from "${helper}";\n${read}` }));
+    for (const helper of [/^\.\/[\w-]+-fixture\.ts$/, /^\.\/[\w-]+-fixture\.ts$/g]) {
+      expect(browserReadProblems(sources, { helperPatterns: [helper] }).map((line) => line.split(": ")[0])).toEqual(["0.test.ts:2", "1.test.ts:2"]);
+    }
+  });
+
   it("refuses a fixed channel only when the option gives the code of the channel", () => {
     const fixed = { path: "a.test.ts", text: page(`chromium.launch({`, `  channel: 'msedge',`, `});`, `// channel: "chrome" is a comment`) };
     expect(fixedChannelLines(fixed.text)).toEqual([3]);
@@ -301,5 +354,31 @@ describe("readSources", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("readSourcesAt", () => {
+  /** A repository with one commit, and a change of the work tree after it. */
+  const repository = (): string =>
+    repos.shared("sources", () => {
+      const root = repos.fixture({ "a.ts": "const a = 1;\n", "sub/b é.ts": "const b = 2;\n", "sub/c.md": "c\n", "sub/empty.ts": "" });
+      repos.commitAll(root);
+      writeFileSync(join(root, "a.ts"), "changed\n");
+      writeFileSync(join(root, "new.ts"), "new\n");
+      return root;
+    });
+  const texts = [{ path: "a.ts", text: "const a = 1;\n" }, { path: "sub/b é.ts", text: "const b = 2;\n" }, { path: "sub/empty.ts", text: "" }];
+
+  it("gives the files of the commit, and the work tree has no effect", () => {
+    expect(readSourcesAt(repository(), "HEAD", (path) => SCRIPT_FILE.test(path))).toEqual(texts);
+  });
+
+  it("reads the files in groups, and the groups have no effect on the result", () => {
+    expect(readSourcesAt(repository(), "HEAD", (path) => SCRIPT_FILE.test(path), 13)).toEqual(texts);
+  });
+
+  it("throws for a commit that git does not have, and for a name that starts with a hyphen", () => {
+    expect(() => readSourcesAt(repository(), "no-such-branch", () => true)).toThrow(/has no commit no-such-branch/);
+    expect(() => readSourcesAt(repository(), "--all", () => true)).toThrow(/has no commit --all/);
   });
 });

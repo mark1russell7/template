@@ -598,11 +598,17 @@ const problems = programStartProblems(sources, { use: "Start each program throug
 The subpath `@mark1russell7/conventions/source-scan` gives the gates that read the source of one repository with lists of its own. A test of the repository starts them. An empty list of problems is a pass.
 
 - `programStartProblems(sources, options)` finds each value use of `node:child_process` out of the `allowed` files. An `import type` passes. The option `refused` gives pairs of arguments that no program gets, for example `worktree` and `remove` of git.
-- `browserReadProblems(sources, options)` finds the reads of a page that do not wait: `expect(<read>).resolves` and `expect(await <read>)`. `pollPageReads(text)` writes them as `expect.poll`. With the option `channel`, a fixed browser channel is a problem too.
+- `browserReadProblems(sources, options)` finds the reads of a page that do not wait: `expect(<read>).resolves` and `expect(await <read>)`. `pollPageReads(text)` writes them as `expect.poll`. The options `helpers` and `helperPatterns` name the modules that open a page. With the option `channel`, a fixed browser channel is a problem too.
 - `heldTimerProblems(sources, kept)` finds a timer on a clock that keeps a process alive.
 - `wholeReads(file, text)` finds each read that takes a growing output into one buffer. `wholeReadFaults(reads, ledger)` compares them with a ledger that gives the bound or the test of each one.
 
 A list of exceptions only shrinks: an entry that no file needs is a problem too.
+
+Three functions give the sources to a gate of your own:
+
+- `readSources(root, pick)` reads the files of the work tree that git lists.
+- `readSourcesAt(root, ref, pick)` reads the files of a commit from the objects of git. Thus a gate can read another repository with no change of its work tree.
+- `literalsOf(text)` gives the string literals and the code with no comment. Its field `texts` has each piece of text with its offset, also the parts of a template.
 
 The subpath `@mark1russell7/conventions/home-shape-measure` measures the false breaks of the rule `home-shape`. `hitsOfCase(change, shapes)` gives the breaks of one pull request or commit. A person reads each hit, and `gateOf(hits, reviews, samples)` passes only with 0 false hits and a whole sample.
 
@@ -627,6 +633,7 @@ The package also exports the functions of the tool:
 - `tagName(name, version, packageCount)` gives the git tag of a version. `releaseNotes(name, version, changelog)` gives the text of its GitHub release, with `changelogSection`, `npmUrl` and `MAX_NOTES`. The script `scripts/release/tags.ts` keeps the same rule, and a test compares the two.
 - `RULES` and each rule, with the helpers `isGitSpecifier`, `isPinned`, `isSourcePath` and `parseJsonc`.
 - `packageFolders(root, globs)`, `globFolders(root, glob)`, `globToRegExp(glob)` and `workspaceGlobs(root)` find the package folders of a repository. `globToRegExp` comes from `@mark1russell7/files`. Like pnpm, `packageFolders` leaves out the folders `node_modules`, `bower_components`, `test` and `tests`.
+- `publishedPackages(root)` gives the packages that are not private, each after its dependencies. `inDependencyOrder(packages)` gives that order for a list of packages.
 - `parseWorkspaceGlobs(text)` reads the globs of the text of `pnpm-workspace.yaml`. `isWorkspaceFolder(folder, globs)` tells if the globs take a folder. These two functions have no input or output.
 - The subpath `@mark1russell7/conventions/workspace` gives these six functions and `reportFolders(root, globs)`, and no other code. `reportFolders` adds a public root that the globs leave out. `@mark1russell7/api-report` imports them from this subpath.
 - The selector of precise CI is `src/select.ts`. It is not an export: the action `select` of the template runs a bundle of it. `CI.md` of the template tells the rules.

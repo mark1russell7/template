@@ -122,6 +122,7 @@ PrivateNameListError: .#PrivateNameListError
 type PrivatePattern: .#PrivatePattern
 type PrivateSources: .#PrivateSources
 type ProseStep: .#ProseStep
+type PublishedPackage: .#PublishedPackage
 REAL_COMPARE: .#REAL_COMPARE
 RETIRED_FILES: .#RETIRED_FILES
 RULES: .#RULES
@@ -246,6 +247,7 @@ homeShape: .#homeShape
 homeShapesOf: .#homeShapesOf
 importsPropagationEntry: .#importsPropagationEntry
 importsTelemetryEntry: .#importsTelemetryEntry
+inDependencyOrder: .#inDependencyOrder
 inFolder: .#inFolder
 installHook: .#installHook
 invalidPatternBreaks: .#invalidPatternBreaks
@@ -355,6 +357,7 @@ privateTextBreaks: .#privateTextBreaks
 publishTextSafe: .#publishTextSafe
 publishedMinor: .#publishedMinor
 publishedMinorRule: .#publishedMinorRule
+publishedPackages: .#publishedPackages
 pushMainOnly: .#pushMainOnly
 rawLoopBreaks: .#rawLoopBreaks
 rawLoops: .#rawLoops
@@ -682,7 +685,9 @@ PageRead: ./source-scan#PageRead
 ProgramStartOptions: ./source-scan#ProgramStartOptions
 RefusedArguments: ./source-scan#RefusedArguments
 SCRIPT_FILE: ./source-scan#SCRIPT_FILE
+SourceLiterals: ./source-scan#SourceLiterals
 SourceText: ./source-scan#SourceText
+TextPiece: ./source-scan#TextPiece
 UseForm: ./source-scan#UseForm
 ValueUse: ./source-scan#ValueUse
 WholeRead: ./source-scan#WholeRead
@@ -698,6 +703,7 @@ pageReads: ./source-scan#pageReads
 pollPageReads: ./source-scan#pollPageReads
 programStartProblems: ./source-scan#programStartProblems
 readSources: ./source-scan#readSources
+readSourcesAt: ./source-scan#readSourcesAt
 refusedArgumentLines: ./source-scan#refusedArgumentLines
 startsHeldTimer: ./source-scan#startsHeldTimer
 useForm: ./source-scan#useForm
@@ -1390,6 +1396,14 @@ interface PrivateSources {
 ### .#ProseStep
 type ProseStep = (options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit) => number;
 
+### .#PublishedPackage
+interface PublishedPackage {
+  readonly dir: string;
+  readonly manifest: Manifest & {
+    readonly name: string;
+  };
+}
+
 ### .#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
 
@@ -1924,6 +1938,9 @@ export declare const importsPropagationEntry: (text: string) => boolean;
 ### .#importsTelemetryEntry
 export declare const importsTelemetryEntry: (text: string) => boolean;
 
+### .#inDependencyOrder
+export declare function inDependencyOrder(packages: readonly PublishedPackage[]): PublishedPackage[];
+
 ### .#inFolder
 declare const inFolder: (folder: string, file: string) => string;
 
@@ -2264,6 +2281,9 @@ export declare const publishedMinor: Rule;
 
 ### .#publishedMinorRule
 export declare function publishedMinorRule(lookup?: RegistryLookup, now?: () => number): Rule;
+
+### .#publishedPackages
+export declare function publishedPackages(root: string): PublishedPackage[];
 
 ### .#pushMainOnly
 export declare const pushMainOnly: Rule;
@@ -3545,6 +3565,7 @@ export declare function workflowPath(ref: string | undefined): string | undefine
 ### ./source-scan#BrowserReadOptions
 export interface BrowserReadOptions {
   readonly helpers?: readonly string[];
+  readonly helperPatterns?: readonly RegExp[];
   readonly timeout?: string;
   readonly channel?: string;
 }
@@ -3586,10 +3607,23 @@ export interface RefusedArguments {
 ### ./source-scan#SCRIPT_FILE
 export declare const SCRIPT_FILE: RegExp;
 
+### ./source-scan#SourceLiterals
+export interface SourceLiterals {
+  readonly literals: readonly Literal[];
+  readonly texts: readonly TextPiece[];
+  readonly code: string;
+}
+
 ### ./source-scan#SourceText
 export interface SourceText {
   readonly path: string;
   readonly text: string;
+}
+
+### ./source-scan#TextPiece
+export interface TextPiece {
+  readonly value: string;
+  readonly start: number;
 }
 
 ### ./source-scan#UseForm
@@ -3639,10 +3673,7 @@ export declare function groupWholeReads(reads: readonly WholeRead[]): Pick<Whole
 export declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
 
 ### ./source-scan#literalsOf
-export declare function literalsOf(text: string): {
-  readonly literals: readonly Literal[];
-  readonly code: string;
-};
+export declare function literalsOf(text: string): SourceLiterals;
 
 ### ./source-scan#pageReads
 export declare function pageReads(text: string): PageRead[];
@@ -3655,6 +3686,9 @@ export declare function programStartProblems(sources: Iterable<SourceText>, opti
 
 ### ./source-scan#readSources
 export declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+
+### ./source-scan#readSourcesAt
+export declare function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes?: number): SourceText[];
 
 ### ./source-scan#refusedArgumentLines
 export declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
