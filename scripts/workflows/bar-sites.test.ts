@@ -37,6 +37,7 @@ test("a site can have the bar only with a crawl that read each page and has no p
   assert.deepEqual(barState(own("{}"), row("a", [], [], 3, ["a new check"])), { state: "repair", pages: 3, reasons: ["a new check"] });
   assert.deepEqual(barState(own("{}"), row("a", [], ["b/", "c/"])), { state: "no-read", pages: 3, reasons: ["the crawl with the site bar did not read 2 pages"] });
   assert.deepEqual(barState(own("{}"), { repo: "a", pages: 3, bar: null }), { state: "no-read", pages: 3, reasons: ["the report has no crawl with the site bar"] });
+  assert.deepEqual(barState(own("{}"), { repo: "a", pages: 3, bar: { problems: [], warnings: undefined, unread: [] } }), { state: "no-read", pages: 3, reasons: ["the report has no list of the warnings of the new checks"] });
   assert.deepEqual(barState(own("{}"), undefined), { state: "no-read", pages: 0, reasons: ["the site is not in the report of the crawl"] });
 });
 
@@ -82,7 +83,7 @@ test("the table has the count of each state and the first reason of each site, w
 
 test("navRows refuses a report with a different shape, so no row is never a pass", () => {
   assert.deepEqual(navRows(JSON.stringify({ sites: [{ repo: "a", pages: 1, bar: null }] })), [{ repo: "a", pages: 1, bar: null }]);
-  assert.deepEqual(navRows('{"sites":[{"repo":"a","pages":1,"bar":{"problems":["p"],"unread":[]}}]}')[0]?.bar, { problems: ["p"], warnings: [], unread: [] });
+  assert.deepEqual(navRows('{"sites":[{"repo":"a","pages":1,"bar":{"problems":["p"],"unread":[]}}]}')[0]?.bar, { problems: ["p"], warnings: undefined, unread: [] });
   assert.throws(() => navRows("{}"), /no list "sites"/);
   assert.throws(() => navRows('{"sites":[{"pages":1}]}'), /place 0/);
   assert.throws(() => navRows('{"sites":[{"repo":"a","pages":1,"bar":{"problems":[]}}]}'), /unread pages/);
@@ -99,8 +100,10 @@ if (args[1] === "graphql") {
   const data = {};
   for (const [, key, name] of query.matchAll(/(r\\d+): repository\\(owner: "[^"]+", name: "([^"]+)"/g)) data[key] = { site: name === "one" ? { text: '{"site-bar": true}' } : name === "two" ? { text: "{}" } : null, manifest: null };
   console.log(JSON.stringify({ data }));
-} else if (args.some((arg) => arg.startsWith("users/mark1russell7/"))) {
-  for (const name of ["one", "two", "three"]) console.log(JSON.stringify({ owner: "mark1russell7", name }));
+} else {
+  const owner = args.find((arg) => arg.startsWith("users/")).split("/")[1];
+  const names = owner === "mark1russell7" ? ["one", "two", "three"] : (process.env.OTHER ?? "").split(" ").filter(Boolean);
+  for (const name of names) console.log(JSON.stringify({ owner, name }));
 }
 `,
   );
@@ -115,6 +118,9 @@ if (args[1] === "graphql") {
     ["three", "repair"],
     ["one", "has"],
   ]);
+  const shared = spawnSync(process.execPath, [script, "--report", report], { encoding: "utf8", env: { ...env, OTHER: "Two" } });
+  assert.equal(shared.status, 1);
+  assert.match(shared.stderr, /More than one owner has a site with the name two/);
   const none = spawnSync(process.execPath, [script], { encoding: "utf8", env });
   assert.equal(none.status, 2);
   assert.match(none.stderr, /--report/);

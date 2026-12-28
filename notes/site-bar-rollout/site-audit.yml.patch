@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
-index 44239ae..95a584d 100644
+index 44239ae..84a86ac 100644
 --- a/.github/workflows/site-audit.yml
 +++ b/.github/workflows/site-audit.yml
 @@ -300,7 +300,7 @@ jobs:
@@ -11,7 +11,7 @@ index 44239ae..95a584d 100644
            CRAWL_LIMIT: "600"
            SITE_LIMIT: "720"
            SHARD_LIMIT: "2400"
-@@ -379,6 +379,16 @@ jobs:
+@@ -379,6 +379,19 @@ jobs:
      permissions:
        contents: read
      steps:
@@ -22,13 +22,16 @@ index 44239ae..95a584d 100644
 +          sparse-checkout: |
 +            scripts/workflows
 +            packages/conventions/src
++            packages/site-pages/src/bar
++            packages/site-pages/src/check
++            packages/site-pages/src/render
 +      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 +        with:
 +          node-version: 26
        - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
          with:
            pattern: site-nav-*
-@@ -396,7 +406,7 @@ jobs:
+@@ -396,7 +409,7 @@ jobs:
              const report = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
              const barFile = join(out, name, "bar", "report.json");
              const bar = existsSync(barFile) ? JSON.parse(readFileSync(barFile, "utf8")) : null;
@@ -37,7 +40,7 @@ index 44239ae..95a584d 100644
            });
            // A no-read is never a pass: each one is a warning on the check of the pull request, with its count and its pages
            for (const row of rows) {
-@@ -411,12 +421,20 @@ jobs:
+@@ -411,12 +424,20 @@ jobs:
            const cell = (text) => String(text).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
            const lines = [
              `## Site navigation: ${rows.filter((row) => row.ok).length} of ${rows.length} sites pass, ${rows.filter((row) => row.unread.length > 0).length} with no read`, "",

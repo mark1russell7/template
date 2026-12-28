@@ -9,12 +9,14 @@
 //   GH_TOKEN=... node scripts/workflows/bar-sites.ts --report nav.json [--json]
 //
 // It prints a Markdown table, or JSON with --json. A wrong option or a report that it cannot read gives exit code 2.
+// A name that two owners have gives exit code 1. The script needs no install, so it can start in a job with a checkout only.
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
-import { siteUrl, sitesOf, type Site } from "./site-list.ts";
+import { cell } from "../../packages/site-pages/src/check/check.ts";
+import { siteList, siteUrl, sitesOf, type Site } from "./site-list.ts";
 
 /** The state of the site bar on one site. */
 export type BarState = "has" | "can" | "repair" | "no-read";
@@ -26,8 +28,11 @@ export interface NavRow {
   /** The crawl with the site bar, or null when the run had no such crawl. */
   readonly bar: {
     readonly problems: readonly string[];
-    /** The problems of a new check before its day (check-days.ts). A site that turns the bar on fails by them from that day. */
-    readonly warnings: readonly string[];
+    /**
+     * The problems of a new check before its day (check-days.ts). A site that turns the bar on fails by them from that day.
+     * It is undefined for a report with no list of warnings: such a report cannot tell that a site has none.
+     */
+    readonly warnings: readonly string[] | undefined;
     readonly unread: readonly string[];
   } | null;
 }
@@ -98,6 +103,7 @@ export function barState(files: SiteFiles | undefined, row: NavRow | undefined):
   if (row === undefined) return { state: "no-read", pages, reasons: ["the site is not in the report of the crawl"] };
   if (row.bar === null) return { state: "no-read", pages, reasons: ["the report has no crawl with the site bar"] };
   if (row.bar.unread.length > 0) return { state: "no-read", pages, reasons: [`the crawl with the site bar did not read ${String(row.bar.unread.length)} pages`] };
+  if (row.bar.warnings === undefined) return { state: "no-read", pages, reasons: ["the report has no list of the warnings of the new checks"] };
   return { state: "can", pages, reasons: [] };
 }
 
@@ -116,8 +122,6 @@ export function barSites(sites: readonly Site[], files: ReadonlyMap<string, Site
     .sort(({ budget: x, site: a }, { budget: y, site: b }) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || Number(x) - Number(y) || a.reasons.length - b.reasons.length || a.pages - b.pages || a.name.toLowerCase().localeCompare(b.name.toLowerCase(), "en"))
     .map(({ site }) => site);
 }
-
-const cell = (text: string): string => text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
 
 /** This function gives the Markdown of the result: the count of each state, and a table with the first reason of each site. */
 export function barTable(sites: readonly BarSite[]): string {
@@ -147,9 +151,8 @@ export function navRows(text: string): NavRow[] {
     const bar = row["bar"] as Record<string, unknown> | null | undefined;
     if (typeof row["repo"] !== "string" || typeof row["pages"] !== "number") throw new TypeError(`The site at place ${String(at)} of the report has no name or no count of pages.`);
     if (bar === null || bar === undefined) return { repo: row["repo"], pages: row["pages"], bar: null };
-    // A nav.json of an older run has no warnings
-    const warnings = bar["warnings"] ?? [];
-    if (!texts(bar["problems"]) || !texts(warnings) || !texts(bar["unread"])) throw new TypeError(`The crawl with the site bar of ${row["repo"]} has no list of problems, of warnings or of unread pages.`);
+    const warnings = bar["warnings"];
+    if (!texts(bar["problems"]) || (warnings !== undefined && !texts(warnings)) || !texts(bar["unread"])) throw new TypeError(`The crawl with the site bar of ${row["repo"]} has no list of problems, of warnings or of unread pages.`);
     return { repo: row["repo"], pages: row["pages"], bar: { problems: bar["problems"], warnings, unread: bar["unread"] } };
   });
 }
@@ -183,6 +186,12 @@ function main(): number {
     return 2;
   }
   const sites = OWNERS.flatMap((owner) => sitesOf(owner.login));
+  // A row of the report has only the name of its repository, so a name that two owners have gives a wrong row
+  const { errors } = siteList(sites, [], []);
+  if (errors.length > 0) {
+    process.stderr.write(`${errors.join("\n")}\n`);
+    return 1;
+  }
   const result = barSites(sites, filesOf(sites), rows);
   process.stdout.write(json ? `${JSON.stringify(result, null, 2)}\n` : barTable(result));
   return 0;

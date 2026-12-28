@@ -33,13 +33,14 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
   };
   const crawl = (out: string, requireBar: boolean, today: string): Promise<NavResult> => crawlSite({ out, base: "/site/", maxClicks: 2, maxPages: 20, requireBar, shotPages: [], settleMs: 50, timeoutMs: 20_000, today });
 
-  it("passes a site whose pages are at most 2 clicks from home, also through a menu of the phone and a closed part of a page", async () => {
+  it("passes a site whose pages are at most 2 clicks from home, also through a menu that a script fills and a closed part of a page", async () => {
     const out = built("good", []);
     const result = await crawl(out, true, day);
     expect(result.problems).toEqual([]);
     expect(result.pages.map((page) => [page.path, page.opens.phone, page.barPast])).toEqual([
-      ["", ["", "docs/"], { desktop: 0, phone: 0 }],
+      ["", ["", "docs/", "more/"], { desktop: 0, phone: 0 }],
       ["docs/", ["", "docs/guide/"], { desktop: 0, phone: 0 }],
+      ["more/", [""], { desktop: 0, phone: 0 }],
       ["docs/guide/", [""], { desktop: 0, phone: 0 }],
     ]);
     const lines: string[] = [];
@@ -47,11 +48,13 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     expect(await runNavCli(["--out", out, "--base", "/site/", "--require-bar", "--settle", "50"], io), lines.join("")).toBe(0);
   }, 60_000);
 
-  it("fails a page that is 3 clicks from home, and a page that has no way at 360 px", async () => {
+  it("fails a page that is 3 clicks from home, a page that has no way at 360 px, and a page behind a link that a box cuts away", async () => {
     const result = await crawl(built("deep", []), true, day);
     expect([...result.problems].sort()).toEqual([
       "/three/ is 3 clicks from home at 1280 px, over the limit of 2",
       "/three/ is 3 clicks from home at 360 px, over the limit of 2",
+      "no chain of links that a reader can open reaches /cut/ from home at 1280 px",
+      "no chain of links that a reader can open reaches /cut/ from home at 360 px",
       "no chain of links that a reader can open reaches /desktop/ from home at 360 px",
     ]);
     expect(result.ok).toBe(false);

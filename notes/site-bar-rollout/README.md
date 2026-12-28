@@ -1,6 +1,6 @@
 # The site bar on the public sites
 
-This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` makes it. The folder also has one patch for each of the first three sites, and one patch for `site-audit.yml`.
+This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it from a table in the log of an older run, and two reasons were added by hand. See the limits below. The folder also has one patch for each of the first three sites, and one patch for `site-audit.yml`.
 
 ## The result
 
@@ -17,9 +17,11 @@ node scripts/workflows/bar-sites.ts --report nav.json
 The file `nav.json` is in the artifact `site-nav` of a run of `site-audit.yml`. The run needs the crawl with the site bar: a pull request on the crawl, or the input `preview-bar`.
 
 - `has`: the `site.json` of the repository has `"site-bar": true`.
-- `can`: the crawl with the bar read each page and found no problem.
+- `can`: the crawl with the bar read each page and found no problem and no warning.
 - `repair`: the crawl found a problem, the repository has no `site.json`, or a budget of the first screen does not have the bar.
-- `no-read`: the run has no crawl of the site, or the crawl did not read each page.
+- `no-read`: the run has no crawl of the site, the crawl did not read each page, or the report has no list of warnings.
+
+The report of the audit has a list of warnings only after the patch for `site-audit.yml`. Thus no site gets the state `can` before that patch.
 
 ## The limits of this list
 

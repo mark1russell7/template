@@ -8045,15 +8045,39 @@ const NAV_SCAN = `function (width) {
 }`;
 /**
 * The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
-* and no `visibility: hidden`. The opacity does not count, because a page can show a part only after a scroll.
+* on the page and no `visibility: hidden`. A box that an `overflow: hidden` cuts away does not count, and a box in an
+* area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
+*
 * The function also opens each closed `details` and clicks each shown control with `aria-expanded="false"`, one after the
-* other, and adds the links that then show. A control in a link stays closed, because its click leaves the page.
+* other. After each click it waits for the end of the transitions and adds the links that then show. A control in a link
+* stays closed, because its click leaves the page. The clicks stop at the time `limit`, and `left` gives the controls that
+* the function did not click.
 */
-const NAV_OPENS = `async function (most) {
+const NAV_OPENS = `async function (width, limit, most) {
   const has = (el) => {
     const box = el.getBoundingClientRect();
-    return box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden";
+    if (box.width < 1 || box.height < 1) return false;
+    let style = getComputedStyle(el);
+    if (style.visibility === "hidden") return false;
+    let { left, right, top, bottom } = box;
+    let position = style.position;
+    for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement && position !== "fixed"; node = node.parentElement) {
+      style = getComputedStyle(node);
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      position = style.position;
+      const own = node.getBoundingClientRect();
+      const cut = (value) => value === "hidden" || value === "clip";
+      const scrolls = (value) => value === "auto" || value === "scroll";
+      if (cut(style.overflowX)) { left = Math.max(left, own.left); right = Math.min(right, own.right); }
+      if (cut(style.overflowY)) { top = Math.max(top, own.top); bottom = Math.min(bottom, own.bottom); }
+      if (scrolls(style.overflowX)) { left = own.left; right = own.right; }
+      if (scrolls(style.overflowY)) { top = own.top; bottom = own.bottom; }
+      if (right - left < 1 || bottom - top < 1) return false;
+    }
+    return right > 0 && left < width;
   };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const found = new Set();
   const read = () => {
     for (const a of document.querySelectorAll("a[href]")) {
@@ -8063,19 +8087,34 @@ const NAV_OPENS = `async function (most) {
       found.add(url.href);
     }
   };
-  read();
   const used = new Set();
-  const closed = () => [...document.querySelectorAll("details:not([open]) > summary, [aria-expanded=false]")].find((el) => !used.has(el) && has(el) && !el.closest("a[href]"));
-  for (let el = closed(); el && used.size < most; el = closed()) {
+  const closed = (what) => [...document.querySelectorAll(what)].filter((el) => !used.has(el) && has(el) && !el.closest("a[href]"));
+  const parts = () => {
+    for (let [el] = closed("details:not([open]) > summary"); el && used.size < most; [el] = closed("details:not([open]) > summary")) {
+      used.add(el);
+      el.parentElement.open = true;
+      read();
+    }
+  };
+  read();
+  parts();
+  const end = performance.now() + limit;
+  let [el] = closed("[aria-expanded=false]");
+  for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
     used.add(el);
     el.click();
-    await new Promise((done) => setTimeout(done, 50));
+    const last = performance.now() + 500;
+    do await wait(50);
+    while (performance.now() < last && document.getAnimations().some((one) => one.playState === "running" && one.effect?.getComputedTiming().endTime !== Infinity));
     read();
+    parts();
   }
-  return [...found];
+  return { hrefs: [...found], left: closed("[aria-expanded=false]").length };
 }`;
 /** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
 const MENU_LIMIT = 100;
+/** The most time in milliseconds for the clicks on the menus of one page at one width. A site with many menus thus stays in the time of its crawl. */
+const MENU_TIME_MS = 2e3;
 async function open(page, target, width, options) {
 	await page.send("Emulation.setDeviceMetricsOverride", {
 		width,
@@ -8102,12 +8141,15 @@ async function open(page, target, width, options) {
 	};
 }
 /** This function gives the paths of the pages of the site that a reader can open from the page of the browser. The scan of the page comes first, because this function opens the menus of the page. */
-async function openedPaths(page, scan, home) {
+async function openedPaths(page, scan, home, width, log) {
 	let hrefs;
 	try {
-		hrefs = await page.call(NAV_OPENS, MENU_LIMIT);
-	} catch {
+		const opened = await page.call(NAV_OPENS, width, MENU_TIME_MS, MENU_LIMIT);
+		hrefs = opened.hrefs;
+		if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px: the time or the count has a limit`);
+	} catch (error) {
 		hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
+		log(`the crawl could not open the menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
 	}
 	return [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path) => path !== void 0))];
 }
@@ -8220,9 +8262,9 @@ async function crawlSite(options) {
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const desktopOpens = await openedPaths(page, desktop.scan, home);
+			const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, log);
 			const phone = await open(page, target, 360, options);
-			const phoneOpens = await openedPaths(page, phone.scan, home);
+			const phoneOpens = await openedPaths(page, phone.scan, home, 360, log);
 			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
 			const entry = {
 				path: next.path,
@@ -8244,8 +8286,11 @@ async function crawlSite(options) {
 			pages.push(entry);
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
 			if (desktop.status >= 400) continue;
-			for (const link of desktop.scan.links) {
-				const path = sitePath(link.href, home);
+			for (const path of [
+				...desktop.scan.links.map((link) => sitePath(link.href, home)),
+				...desktopOpens,
+				...phoneOpens
+			]) {
 				if (path === void 0 || seen.has(path)) continue;
 				seen.add(path);
 				queue.push({
