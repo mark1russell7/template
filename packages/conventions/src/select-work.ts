@@ -1,15 +1,15 @@
 /**
- * The whole choice of a change (CI.md, "The choice of a change"): the jobs, the scripts and the test files that a list of
- * changed files can affect, each with the change that selects it. It is a plain function over data. It joins `select`,
+ * The whole choice of a change (CI.md, "The choice of a change"). It has the jobs, the scripts and the test files that a
+ * list of changed files can affect, each with the change that selects it. It is a plain function over data. It joins `select`,
  * `selectScripts`, and `selectTests` or `selectReach`, so the three choices have one rule for a file that nobody knows.
  *
- * - A file has a place when it is in a package, when it is a global file or a file of a tool, or when a rule of a job, of a
- *   script or of the tests names it. The folder of the root package gives no place.
+ * - A file has a place when it is in a package, or when it is a global file or a file of a tool. It also has a place when a
+ *   rule of a job, of a script or of the tests names it. The folder of the root package gives no place.
  * - A file with no place selects everything: each job, each script and each test.
  * - Each part also fails open for itself. A file with a place that no script rule names selects each script. A file whose
  *   effect the test graph cannot see selects each test. The caller names the files that no script reads (`unread`).
  *
- * The order of the files has no effect, and one more file never takes a job, a script or a test out.
+ * The order of the files has no effect, and one more file does not take a job, a script or a test out.
  */
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { type ChangedFile, type FileReason, type JobChoice, select, type Selection, type SelectInput, SHARED_JOBS, testFacts } from "./select.ts";
@@ -48,8 +48,8 @@ export interface ScriptPick extends Omit<ScriptChoice, "because"> {
 }
 
 /**
- * A test file that a change selects. The value `everything` of `way` tells that the change selects each test, and `graph`
- * that the graph of the names comes from the change to the test.
+ * A test file that a change selects. The value `everything` of `way` tells that the change selects each test. The value
+ * `graph` tells that the graph of the names comes from the change to the test.
  */
 export interface TestPick {
   readonly path: string;
@@ -180,7 +180,7 @@ function reachTests(reach: WorkReach, selection: Selection, prefix: string): Wor
 }
 
 /**
- * This function gives the files of a selection that no rule places. The folder of the root package gives no place: a file
+ * This function gives the files of a selection that no rule places. The folder of the root package gives no place. A file
  * of it needs a rule of a job, of a script or of the tests.
  */
 function lostFiles(input: WorkInput, selection: Selection, choices: readonly ScriptChoice[], prefix: string): FileReason[] {

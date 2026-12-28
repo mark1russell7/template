@@ -835,7 +835,31 @@ A git hook can start the checks of CI before a push, and only the checks that th
 - A package script is one script for each package, for example `typecheck`. Its globs start at the folder of the package. The field `reads` gives the files that the script of a package reads outside that folder.
 - The result has each script, its choice and its cause: the changed files that select it.
 
-This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script.
+This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script. The function `selectWork` fails open for the scripts too.
+
+### The choice of a change
+
+One call answers the whole question: which jobs, which scripts and which test files can this change affect? The function `selectWork` of the entry `@mark1russell7/conventions/select` takes only data, and it reads no file. Its input has these parts:
+
+- The changed files, and the graph of the packages with their dependents, as `select` reads them.
+- The rules of the jobs. A job names the packages and the paths that it reads.
+- The rules of the scripts, as `selectScripts` reads them. The field `unread` names the files that no script reads.
+- The tests, in one of two forms. The form `tree` has the paths and the texts of the head, and `selectTests` makes the graph of the names. The form `reach` has an import graph of the caller, and `selectReach` reads it.
+
+The result has each job and each script with its cause. It also has each selected test file with the change that selects it (`via`) and the way from the one to the other (`way`). A way is the test itself, its snapshot, an import or a user of the changed part. It is also a folder, a declared input, a scan or a word.
+
+The choice fails open:
+
+- A file has a place when it is in a package, or when a rule of a job, a script or a test names it. The folder of the root package gives no place. The glob of a scan gate gives no place, because the gate reads each file as text.
+- A file with no place selects everything: each job, each script and each test. The field `unplaced` names it.
+- A file with a place that no script rule names selects each script. A config with no known effect on the tests selects each test.
+- The order of the files changes nothing, and one more file does not take a job, a script or a test out. Property tests hold these two laws.
+
+A caller with a more exact graph gives its facts to `selectReach`:
+
+- `users` has the tests that use the changed part of a file, from a graph of the exports. The import closures then have no effect for that file.
+- `configFacts` reads the two texts of a changed config. It gives the changed dependencies, scripts and fields of a `package.json`, the changed dependencies of the lockfile, and the name of a workflow file. A text that it cannot read selects each test.
+- `reachTable` turns the closures and the globs around one time, as plain JSON data. A process can save it, and `reachOfTable` then answers for one path without the graph.
 
 ### The change selection
 

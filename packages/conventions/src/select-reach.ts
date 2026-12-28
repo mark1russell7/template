@@ -1,12 +1,12 @@
 /**
  * The test selection over an import graph of the caller (CI.md, "The choice of a change"). `selectTests` makes its own
- * graph from the names in the texts. A caller with a more exact graph gives it here as data: the files that each test
- * loads, or the tests that use the changed part of a file. The result has each test that a change can affect, with the
- * change and the reason.
+ * graph from the names in the texts. A caller with a more exact graph gives it here as data. The data are the files that
+ * each test loads, or the tests that use the changed part of a file. The result has each test that a change can affect,
+ * with the change and the reason.
  *
- * The rules fail open: a changed file that no rule places selects each test. A file has a place when a test loads it, when
- * a test declares it as an input, when the caller gives a fact of it, or when a glob of `known` names it. A scan gate reads
- * each file as text, so its glob gives no place.
+ * The rules fail open: a changed file that no rule places selects each test. A file has a place when a test loads it or
+ * declares it as an input. It also has a place when the caller gives a fact of it, or when a glob of `known` names it. A
+ * scan gate reads each file as text, so its glob gives no place.
  *
  * `reachTable` holds the same rules turned around, as plain JSON data. A process can save it, and the next process asks for
  * one path without the graph.
@@ -16,7 +16,10 @@ import { namesWord } from "./select-text.ts";
 import type { ScanGlobs } from "./select-tests.ts";
 import { byCode } from "./workspace.ts";
 
-/** A test file, and the files that can change its result. The paths and the globs start at the repository root. */
+/**
+ * A test file, and the files that can change its result. The paths and the globs start at the repository root. A glob has the
+ * match of Node.js (`posix.matchesGlob`), as the marks of the tests. A star does not match a name with a dot at its start.
+ */
 export interface ReachTest {
   readonly path: string;
   /** The import closure of the test: each file that it loads. */
@@ -56,8 +59,9 @@ export interface ReachInput {
 }
 
 /**
- * The way from a change to a test: the test itself, its snapshot file, its import closure, a user of the changed part, a
- * loader of a file of the folder, a declared input, a scan, or a word in its text.
+ * The way from a change to a test. The values `test` and `snapshot` are the test file and its snapshot file. The value
+ * `import` is the import closure, `user` a user of the changed part, and `folder` a loader of a file of the folder. The
+ * value `input` is a declared input, `scan` a scan gate, and `word` a word in the text of the test.
  */
 export type ReachWay = "test" | "snapshot" | "import" | "user" | "folder" | "input" | "scan" | "word";
 
@@ -134,7 +138,7 @@ const hasFact = (change: ReachChange): boolean => change.users !== undefined || 
 
 /**
  * This function gives the tests that the changes can affect. It is a pure function. The order of the changes has no effect:
- * the change of a pick is the first one in the order of the paths. One more change never takes a test out.
+ * the change of a pick is the first one in the order of the paths. One more change does not take a test out.
  */
 export function selectReach(input: ReachInput): ReachChoice {
   const { tests, always = [], known = [] } = input;
