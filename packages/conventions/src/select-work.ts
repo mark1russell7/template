@@ -44,6 +44,7 @@ export type ScriptCause = ScriptChoice["because"] | { readonly kind: "global" | 
 
 /** The choice of one script of a change. */
 export interface ScriptPick extends Omit<ScriptChoice, "because"> {
+  /** The reason why the script runs, or why it does not run. */
   readonly because: ScriptCause;
 }
 
@@ -52,8 +53,11 @@ export interface ScriptPick extends Omit<ScriptChoice, "because"> {
  * `graph` tells that the graph of the names comes from the change to the test.
  */
 export interface TestPick {
+  /** The path of the test file. */
   readonly path: string;
+  /** The changed file that selects the test. */
   readonly via: string;
+  /** The way from the changed file to the test. */
   readonly way: ReachWay | "graph" | "everything";
   /** The glob or the word of the way. */
   readonly match?: string;
@@ -65,7 +69,9 @@ export interface WorkChoice {
   readonly everything: boolean;
   /** The files that no rule places. */
   readonly unplaced: readonly FileReason[];
+  /** Each job of the rules, with its reason. */
   readonly jobs: readonly JobChoice[];
+  /** Each script of the rules, with its reason. */
   readonly scripts: readonly ScriptPick[];
   /** The selected test files, in the order of the tree. */
   readonly tests: readonly TestPick[];

@@ -65,11 +65,15 @@ export interface ReachInput {
  */
 export type ReachWay = "test" | "snapshot" | "import" | "user" | "folder" | "input" | "scan" | "word";
 
-/** A test that a change selects, with the change and the way. `match` is the glob or the word of the way. */
+/** A test that a change selects, with the change and the way. */
 export interface ReachPick {
+  /** The path of the test file. */
   readonly path: string;
+  /** The changed file that selects the test. */
   readonly via: string;
+  /** The way from the changed file to the test. */
   readonly way: ReachWay;
+  /** The glob or the word of the way. */
   readonly match?: string;
 }
 
@@ -81,7 +85,9 @@ export type ReachCause =
 
 /** The choice of `selectReach`. With `everything`, each test runs, and `selected` still has each test that has its own reason. */
 export interface ReachChoice {
+  /** The value `true` tells that each test runs. */
   readonly everything: boolean;
+  /** The cause of the choice. */
   readonly because: ReachCause;
   /** Each file with no place, also when another file is the cause. */
   readonly unplaced: readonly string[];
