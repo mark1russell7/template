@@ -25,6 +25,8 @@
   border-left: 3px solid var(--sp-callout-color);
   border-radius: var(--radius-small, 3px) var(--radius, 6px) var(--radius, 6px) var(--radius-small, 3px);
   background: var(--color-surface, #ffffff);
+  /* A light tint of the color of the kind. The text keeps its contrast. */
+  background: color-mix(in srgb, var(--sp-callout-color) 6%, var(--color-surface, #ffffff));
 }
 
 .sp-callout[data-type="warning"] {
@@ -66,6 +68,11 @@
 
 .sp-callout .sp-callout__title::before {
   content: ": ";
+}
+
+/* The tint is near the color behind a name in code, so the name gets the color of a surface. */
+.sp-callout .sp-callout__content :not(pre) > code {
+  background: var(--color-surface, #ffffff);
 }
 
 .sp-callout .sp-callout__content > :first-child {
