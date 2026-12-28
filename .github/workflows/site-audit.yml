@@ -144,7 +144,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            .github/actions/bundles
             .github/actions
             packages/site-pages/src/bar
             packages/site-pages/src/check
@@ -274,7 +273,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            .github/actions/bundles
             .github/actions
             packages/site-pages/src/bar
             packages/site-pages/src/check
@@ -471,7 +469,6 @@ jobs:
         with:
           path: next
           sparse-checkout: |
-            .github/actions/bundles
             .github/actions
             scripts/workflows
             packages/conventions/src
@@ -492,7 +489,6 @@ jobs:
           path: base
           ref: ${{ steps.merge.outputs.base }}
           sparse-checkout: |
-            .github/actions/bundles
             .github/actions
             packages/site-pages/src/bar
             packages/site-pages/src/check
