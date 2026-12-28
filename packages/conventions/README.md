@@ -549,6 +549,8 @@ const { files, unresolved } = importClosure(workTreeReader("."), "scripts/build.
 
 The subpath `@mark1russell7/conventions/import-closure` gives the files that one file can read when it operates. The walk follows the imports, and the scripts and the styles of a page. The options add the packages of the workspace, the addresses of a site and the quoted file names. `unresolved` has each import with no file. A reader of a commit in the place of `workTreeReader` gives the closure at that commit.
 
+A tool with a walk of its own uses the parts of the closure. `edgesOf(reader, file, options)` gives the edges of one file. `specifiersOf(file, text, options)` gives the module names of a text, and `pathOf(from, specifier, options)` gives the path of one name. `TEST_FILE` is the pattern of a test file. With the option `addresses: false`, an address of the site is an edge only in an import.
+
 ```ts
 import { newHotSpots, PULL_LOG_FORMAT, pullCommitsOf, rankHotSpots } from "@mark1russell7/conventions/hot-spots";
 

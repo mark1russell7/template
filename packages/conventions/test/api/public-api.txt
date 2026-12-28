@@ -634,11 +634,16 @@ AddressRoute: ./import-closure#AddressRoute
 Closure: ./import-closure#Closure
 ClosureOptions: ./import-closure#ClosureOptions
 FileEdges: ./import-closure#FileEdges
+Specifiers: ./import-closure#Specifiers
+TEST_FILE: ./import-closure#TEST_FILE
 TreeReader: ./import-closure#TreeReader
 UnresolvedImport: ./import-closure#UnresolvedImport
 WorkspaceEntry: ./import-closure#WorkspaceEntry
+edgesOf: ./import-closure#edgesOf
 importClosure: ./import-closure#importClosure
+pathOf: ./import-closure#pathOf
 resolveImport: ./import-closure#resolveImport
+specifiersOf: ./import-closure#specifiersOf
 workTreeReader: ./import-closure#workTreeReader
 
 ## ./hot-spots (build/hot-spots.d.ts): names
@@ -2772,6 +2777,7 @@ export interface Closure {
 ### ./import-closure#ClosureOptions
 export interface ClosureOptions {
   readonly routes?: readonly AddressRoute[] | undefined;
+  readonly addresses?: boolean | undefined;
   readonly packages?: Readonly<Record<string, WorkspaceEntry>> | undefined;
   readonly pages?: boolean | undefined;
   readonly literals?: boolean | undefined;
@@ -2783,6 +2789,15 @@ export interface FileEdges {
   readonly to: readonly string[];
   readonly unresolved: readonly UnresolvedImport[];
 }
+
+### ./import-closure#Specifiers
+export interface Specifiers {
+  readonly must: readonly string[];
+  readonly can: readonly string[];
+}
+
+### ./import-closure#TEST_FILE
+export declare const TEST_FILE: RegExp;
 
 ### ./import-closure#TreeReader
 export interface TreeReader {
@@ -2802,11 +2817,20 @@ export interface WorkspaceEntry {
   readonly entry: string;
 }
 
+### ./import-closure#edgesOf
+export declare function edgesOf(reader: TreeReader, file: string, options?: ClosureOptions): FileEdges;
+
 ### ./import-closure#importClosure
 export declare function importClosure(reader: TreeReader, entry: string, options?: ClosureOptions): Closure;
 
+### ./import-closure#pathOf
+export declare function pathOf(from: string, specifier: string, { routes, packages }?: ClosureOptions): string | null;
+
 ### ./import-closure#resolveImport
 export declare function resolveImport(reader: TreeReader, from: string, specifier: string, options?: ClosureOptions): string | null;
+
+### ./import-closure#specifiersOf
+export declare function specifiersOf(file: string, text: string, options?: ClosureOptions): Specifiers;
 
 ### ./import-closure#workTreeReader
 export declare function workTreeReader(root: string): TreeReader;
