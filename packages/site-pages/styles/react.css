@@ -670,3 +670,111 @@
     min-height: 2.75rem;
   }
 }
+
+/*
+ * The layout of a page. On a narrow screen, the parts have one column: the sidebar, the header, the table of contents and
+ * the text. Each part has its own margin, so a page with no table of contents has no empty row.
+ */
+.sp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "sidebar"
+    "header"
+    "toc"
+    "body";
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--page-width, 82rem);
+  margin: 0 auto;
+  padding: var(--space-5, 1.5rem) var(--gutter, clamp(1rem, 3vw, 2rem)) var(--space-10, 4rem);
+}
+
+.sp-layout .sp-layout__sidebar {
+  grid-area: sidebar;
+  min-width: 0;
+  margin-bottom: var(--space-5, 1.5rem);
+}
+
+/* The parts of the article are in the grid of the page. */
+.sp-layout .sp-layout__article {
+  display: contents;
+}
+
+.sp-layout .sp-layout__header {
+  grid-area: header;
+  min-width: 0;
+  max-width: var(--measure, 68ch);
+  margin-bottom: var(--space-5, 1.5rem);
+}
+
+.sp-layout .sp-layout__group {
+  margin: 0 0 var(--space-1, 0.25rem);
+  color: var(--color-ink-muted, #5f6880);
+  font-size: var(--text-sm, 0.9375rem);
+  font-weight: 600;
+}
+
+.sp-layout .sp-layout__title {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.4rem + 1.5vw, var(--text-2xl, 2rem));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.sp-layout .sp-layout__description {
+  margin: var(--space-3, 0.75rem) 0 0;
+  color: var(--color-ink-secondary, #454f67);
+  font-size: var(--text-lg, 1.25rem);
+  line-height: 1.45;
+}
+
+.sp-layout .sp-layout__toc {
+  grid-area: toc;
+  min-width: 0;
+  margin-bottom: var(--space-5, 1.5rem);
+}
+
+.sp-layout .sp-layout__body {
+  grid-area: body;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .sp-layout:where([data-sidebar]) {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "sidebar header"
+      "sidebar toc"
+      "sidebar body";
+    column-gap: var(--space-6, 2rem);
+  }
+
+  .sp-layout .sp-layout__sidebar {
+    margin-bottom: 0;
+  }
+}
+
+/* A wide page keeps the table of contents above the text, so the text gets the width. */
+@media (min-width: 76rem) {
+  .sp-layout:where([data-toc]:not([data-layout="wide"])) {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "header toc"
+      "body toc";
+    column-gap: var(--space-8, 3rem);
+  }
+
+  .sp-layout:where([data-sidebar][data-toc]:not([data-layout="wide"])) {
+    grid-template-columns: 15rem minmax(0, 1fr) 13rem;
+    grid-template-areas:
+      "sidebar header toc"
+      "sidebar body toc";
+  }
+
+  .sp-layout:where([data-toc]:not([data-layout="wide"])) .sp-layout__toc {
+    margin-bottom: 0;
+  }
+}

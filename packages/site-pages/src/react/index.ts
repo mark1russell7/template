@@ -27,6 +27,7 @@ export {
   type SidebarPageItem,
   type TocEntry,
 } from "./content.ts";
+export { DocsPage, type DocsPageProps } from "./docs-page.tsx";
 export {
   findCounterpart,
   getHandoffState,
