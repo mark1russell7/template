@@ -45,9 +45,10 @@ describe("fetchTexts", () => {
 
   it("gives the error of a download that has no answer in its time, and keeps the other answers", () => {
     const answers = fetchTexts([`${origin}/slow`, `${origin}/one`, "not a url"], { timeoutMs: 300 });
-    expect(answers.get(`${origin}/slow`)).toEqual({ error: expect.stringMatching(/time/i) as string });
+    expect(answers.get(`${origin}/slow`)).toEqual({ error: "no answer in 0.3 s", noRead: true });
     expect(answers.get(`${origin}/one`)).toMatchObject({ status: 200 });
-    expect(answers.get("not a url")).toHaveProperty("error");
+    // The fault is ours, so the error has no `noRead`
+    expect(answers.get("not a url")).toEqual({ error: "not a url is not a URL" });
   });
 
   it("tries again after a fault of the server or a cut, and not after an answer that a new try cannot change", () => {
@@ -62,9 +63,10 @@ describe("fetchTexts", () => {
   });
 
   it("gives the fault when each try has it, and starts no try that ends after the time limit", () => {
+    // The first wait is 0.5 s to 1 s, and the second one is 1 s to 2 s, so the third try is always after the limit
     const start = performance.now();
-    expect(fetchTexts([`${origin}/busy`], { timeoutMs: 1000 }).get(`${origin}/busy`)).toMatchObject({ status: 503 });
-    expect(performance.now() - start).toBeLessThan(1500 + 1000);
+    expect(fetchTexts([`${origin}/busy`], { timeoutMs: 1400 }).get(`${origin}/busy`)).toMatchObject({ status: 503 });
+    expect(performance.now() - start).toBeLessThan(1400 + 1000);
     const counted = fetchTexts([`${origin}/count`], { timeoutMs: 5000 }).get(`${origin}/count`) as { readonly text: string };
     expect(new Map(JSON.parse(counted.text) as [string, number][]).get("/busy")).toBe(2);
   });

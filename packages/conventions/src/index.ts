@@ -267,7 +267,8 @@ export {
   type WorkflowPermissions,
   type WorkflowStep,
 } from "./workflow.ts";
-export { blockHash, githubFetch, HOME_TIMEOUT_MS, sharedDocsRule, type HomeAnswer, type HomeFetch } from "./rules/shared-docs.ts";
+export { blockHash, compareLinked, githubFetch, HOME_TIMEOUT_MS, sharedDocsRule, type HomeAnswer, type HomeFetch, type LinkedResult } from "./rules/shared-docs.ts";
+export { NO_READ_DAYS } from "./reads-record.ts";
 export {
   annotations,
   createContext,

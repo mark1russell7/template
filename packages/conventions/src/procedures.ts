@@ -3,13 +3,25 @@
  * `@procedures/client`. A caller starts them in its process, over HTTP or WebSocket, on a command line or over MCP. The
  * client of the procedures makes a span and the metrics of each call, in the context of the caller.
  *
- * The packages `@procedures/client` and `zod` are optional peers. The check and its command do not load them.
+ * The packages `@procedures/client`, `@opentelemetry/api` and `zod` are optional peers. The check and its command do not load them.
  */
 import { createRegistry, defineModule, defineProcedure, type Procedure, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
 import { z } from "zod";
 import { mergeProblems, mergeViews, type MergeCase, type MergeResult, type Tree, type ViewRenderers } from "./generated-merge.ts";
 import { generatedFiles } from "./rules/generated-files.ts";
 import { runChecks } from "./run.ts";
+
+export {
+  compareLinkedBlocks,
+  linkedBlocksCompare,
+  linkedBlocksModule,
+  linkedBlocksRegistry,
+  type LinkedBlockInput,
+  type LinkedBlockResult,
+  type LinkedBlocksInput,
+  type LinkedBlocksOutput,
+} from "./linked-blocks.ts";
+export type { LoadParts } from "./text-load.ts";
 
 /** The input of the check. */
 export interface GeneratedFilesInput {
