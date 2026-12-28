@@ -12,8 +12,8 @@
  * The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
  * has no such link at its start, the bar has one of its own.
  *
- * The site of an owner is at the root of its host, and the other sites of the owner are in the folders of that host. The bar
- * names them as other sites, apart from the pages of the site.
+ * The site of an owner is at the root of its host, and the other sites of the owner are folders of that host. The bar shows
+ * these sites apart from the pages of the site.
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

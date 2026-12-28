@@ -110,6 +110,21 @@ describe("writePackage", () => {
     expect(readFileSync(join(fallback.dir, "index.html"), "utf8")).toContain(`https://github.com/${DEFAULT_OWNER}/demo`);
   });
 
+  it("turns on the shared site bar for the preset site, with a header that shows no link of the bar again", async () => {
+    const root = repo();
+    mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(root, ".github", "workflows", "ci.yml"), `jobs:\n  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@${"0".repeat(40)} # main\n`);
+    const written = await writePackage(root, "site", "site", cli, {}, { face: false });
+    expect(written.skipped).toEqual([]);
+    expect(json(join(root, ".github", "site.json"))["site-bar"]).toBe(true);
+    const page = readFileSync(join(written.dir, "index.html"), "utf8");
+    const header = page.slice(page.indexOf("<header"), page.indexOf("</header>"));
+    expect(header.match(/<a\b/g) ?? []).toEqual([]);
+    // The build moves the button into the bar, and then the header is empty and does not show
+    expect(header).toMatch(/^<header class="top"><button id="theme"[^>]* data-site-bar-tool>.*<\/button>$/);
+    expect(readFileSync(join(written.dir, "src", "style.css"), "utf8")).toContain(".top:empty {\n  display: none;\n}");
+  });
+
   it("refuses an owner that is not a GitHub owner, and writes no folder", async () => {
     const root = repo();
     await expect(writePackage(root, "site", "site", cli, {}, { owner: "a/b" })).rejects.toThrow(/Invalid owner/);

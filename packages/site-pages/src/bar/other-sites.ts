@@ -10,7 +10,7 @@
 /** This function tells if the built site has a folder or a file at a path from the site home, for example `docs/`. */
 export type HasPath = (path: string) => boolean;
 
-/** This function gives the path of the other site that serves a path from the site home, or undefined for a page of the site. */
+/** This function gives the other site that serves a path from the site home. It gives undefined for a page of the site. */
 export type OtherSite = (path: string) => string | undefined;
 
 /** The folders of the pages of site-pages. They are always a part of the site. */
