@@ -5,8 +5,9 @@
  * The rule finds a file with no entry in two ways. A script writes its path (`src/source-writes.ts`), or the first lines
  * of the file say that a tool made it.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { compileIgnore, isIgnoredPath, type IgnoreRule } from "@mark1russell7/files";
 import { isMarkedGenerated, parseRegistry, registryFaults, type GeneratedFile } from "../generated-files.ts";
 import { createWriteReader } from "../source-writes.ts";
 import { byCode } from "../workspace.ts";
@@ -35,10 +36,38 @@ const OF_PEOPLE: readonly string[] = ["**/package.json", "**/pnpm-workspace.yaml
 /** A source of code or data that can hold the mark of a generated file in its first lines. */
 const CAN_HOLD_MARK = /\.(?:[cm]?[jt]sx?|json[c5]?|md|ya?ml|css|html|txt|cue|py|rs|go|sh)$/;
 
-/** This function gives the paths of `paths` that `.gitignore` ignores. Git gives no output when it ignores none. */
+/** This function gives the rules of the `.gitignore` files above `path`, or undefined when a rule is not certain. */
+function ignoreRulesOf(root: string, path: string, read: Map<string, readonly IgnoreRule[] | undefined>): readonly IgnoreRule[] | undefined {
+  const folders = [""];
+  for (const part of posix.dirname(path).split("/")) if (part !== ".") folders.push(posix.join(folders.at(-1) ?? "", part));
+  const rules: IgnoreRule[] = [];
+  for (const folder of folders) {
+    if (!read.has(folder)) {
+      const file = join(root, folder, ".gitignore");
+      read.set(folder, existsSync(file) ? (compileIgnore(readFileSync(file, "utf8"), folder) ?? undefined) : []);
+    }
+    const found = read.get(folder);
+    if (found === undefined) return undefined;
+    rules.push(...found);
+  }
+  return rules;
+}
+
+/**
+ * This function gives the paths of `paths` that git ignores. The `.gitignore` files give the answer with no start of
+ * git. Git answers only for a path that they do not ignore, because it reads more files, for example `.git/info/exclude`.
+ */
 function ignoredOf(context: RuleContext, paths: readonly string[]): ReadonlySet<string> {
-  if (paths.length === 0) return new Set();
-  return new Set((context.git(["check-ignore", "--no-index", "--", ...paths]) ?? "").split(/\r?\n/));
+  const read = new Map<string, readonly IgnoreRule[] | undefined>();
+  const open = paths.filter((path) => {
+    // The path of an entry can be a glob: git reads its characters as they are, so git answers for it
+    if (/[*?[\]\\]/.test(path) || path.startsWith("/") || path.split("/").includes("..")) return true;
+    const rules = ignoreRulesOf(context.root, path, read);
+    return rules === undefined || !isIgnoredPath(path, false, rules);
+  });
+  const ignored = new Set(paths.filter((path) => !open.includes(path)));
+  if (open.length > 0) for (const path of (context.git(["check-ignore", "--no-index", "--", ...open]) ?? "").split(/\r?\n/)) ignored.add(path);
+  return ignored;
 }
 
 /** This function gives a break for each generated file of git that no entry names. The files with a mark give one break for each folder. */
