@@ -216,6 +216,46 @@ function permitInlineInPage(html, content) {
 	return out + edit(html.slice(at));
 }
 
+/** The folders of the pages of site-pages. They are always a part of the site. */
+const SITE_PAGES = ["releases/", "status/"];
+/**
+* This function gives the pattern of the meta tag `site-check-other-paths` of an HTML page, or undefined for a page with no
+* such tag. It throws an error for a text that is not a regular expression.
+*/
+function otherPaths(html) {
+	for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+		const value = (name) => {
+			const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
+			return match?.[1] ?? match?.[2];
+		};
+		if (value("name") !== "site-check-other-paths") continue;
+		const content = value("content") ?? "";
+		if (content === "") return void 0;
+		try {
+			return new RegExp(content);
+		} catch {
+			throw new Error(`the meta tag site-check-other-paths has "${content}", which is not a regular expression`);
+		}
+	}
+}
+/**
+* This function gives the rule of the other sites, from the path of the site home (`base`) and the pattern of the site.
+* Each folder of a path counts, so `/packing/docs/` is a page of the site `/packing/`. A path that the built site has is
+* a page of the site, also when the pattern matches. The Releases page and the Status page are pages of the site too.
+*/
+function otherSites(base, pattern, has = () => false) {
+	if (pattern === void 0) return () => void 0;
+	return (path) => {
+		const parts = path.split("/").filter(Boolean);
+		if (!path.endsWith("/") && parts.at(-1)?.includes(".")) parts.pop();
+		for (let count = 1; count <= parts.length; count++) {
+			const folder = `${parts.slice(0, count).join("/")}/`;
+			if (SITE_PAGES.includes(folder) || has(folder)) return void 0;
+			if (pattern.test(`${base}${folder}`)) return folder;
+		}
+	};
+}
+
 /**
 * The shared site bar (`site-pages bar`). The Pages workflow writes one bar into each built HTML page of a site.
 * Thus each page of each site has the same way to each other page, and no site writes its own bar.
@@ -226,12 +266,21 @@ function permitInlineInPage(html, content) {
 *
 * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
 * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
+*
+* The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
+* has no such link at its start, the bar has one of its own.
+*
+* The site of an owner is at the root of its host, and the other sites of the owner are folders of that host. The bar shows
+* these sites apart from the pages of the site.
 */
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 const BAR_ATTRIBUTE = "data-site-bar";
 /**
-* The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. The reset of the bar has the weight of
+* The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
 * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
+*
+* The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
+* has no layer of its own. Thus the link shows over the bar.
 */
 const BAR_CSS = `
 .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
@@ -255,7 +304,11 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb-links a{display:inline-block;padding:4px 8px;min-height:32px;line-height:24px;border-radius:6px;color:var(--spb-accent);text-decoration:none;white-space:nowrap}
 .spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
 .spb-out{color:var(--spb-muted)!important}
+.spb-sites{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;color:var(--spb-muted)}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
+.spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
+.spb a.spb-skip:focus{left:8px;top:6px}
+a:focus~.spb{position:static;z-index:auto}
 @media print{.spb{display:none}}
 `;
 /** This function gives the path of a page from the site home, with no `index.html`. The home is an empty text. */
@@ -291,6 +344,17 @@ function barPages(options) {
 		return true;
 	});
 }
+/**
+* This function gives the options with each page of another site in `sites` and not in `pages`. The label in the bar stays.
+*/
+function splitSites(options, other) {
+	const sites = options.pages.filter((entry) => other(entry.path) !== void 0);
+	return sites.length === 0 ? options : {
+		...options,
+		pages: options.pages.filter((entry) => !sites.includes(entry)),
+		sites: [...options.sites ?? [], ...sites]
+	};
+}
 /** This function gives the HTML of the bar for the page at `path`. */
 function barHtml(options, path) {
 	const [owner = "", name = ""] = options.repository.split("/");
@@ -305,12 +369,14 @@ function barHtml(options, path) {
 	});
 	links.push(`<li><a class="spb-out" href="https://github.com/${escapeAttribute(options.repository)}">GitHub</a></li>`);
 	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeAttribute(options.npm)}">npm</a></li>`);
-	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
+	const sites = (options.sites ?? []).map((entry) => `<li><a class="spb-out" href="${href(entry.path)}">${escapeAttribute(entry.label)}</a></li>`);
+	const others = sites.length === 0 ? "" : `<div class="spb-sites"><span>Other sites</span><ul class="spb-links" aria-label="Other sites">${sites.join("")}</ul></div>`;
+	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${others}${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
 const TOOLS_SLOT = "<div class=\"spb-tools\" data-site-bar-tools></div>";
 const BAR_END = "<!--/site-bar-->";
 const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/nav><!--\/site-bar-->/;
-const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div><\/nav><!--\/site-bar-->$/;
+const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div>(?:<span id="spb-end" tabindex="-1"><\/span>)?<\/nav><!--\/site-bar-->$/;
 const TOOL_PATTERN = /<([a-z][a-z0-9-]*)\b(?=[^>]*\sdata-site-bar-tool(?=[\s=>/]))[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 /**
 * This function takes each control of the site (`data-site-bar-tool`) out of the HTML, and gives the HTML and the
@@ -330,9 +396,44 @@ function takeTools(html) {
 const STYLE_ID$1 = "site-bar-css";
 const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
+const BAR_START = "<div class=\"spb-in\">";
+const BAR_LAST = `</div></nav>${BAR_END}`;
+/** The mark at the end of the bar. The skip link of the bar goes to it on a page whose `<main>` has no id. */
+const SKIP_MARK = "<span id=\"spb-end\" tabindex=\"-1\"></span>";
+const BEFORE_SKIP = /\s+|<!--[\s\S]*?-->|<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+const SKIP_LINK = /<a\b(?=[^>]*\shref=(?:"#[^"]+"|'#[^']+'|#[^\s>"']+))[^>]*>[\s\S]*?<\/a\s*>/iy;
+const MAIN_ID = /<main\b[^>]*?\sid=(?:"([^"\s]+)"|'([^'\s]+)'|([^\s>"']+))/i;
 /**
-* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
-* `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+* This function gives the end of the skip links at the start of the HTML, or undefined when the HTML does not start with one.
+* A skip link is a link to a part of the same page. White space, comments, scripts and styles can come before it.
+*/
+function skipLinksEnd(html) {
+	let at = 0;
+	let end;
+	for (;;) {
+		BEFORE_SKIP.lastIndex = at;
+		SKIP_LINK.lastIndex = at;
+		const before = BEFORE_SKIP.exec(html);
+		const link = before === null ? SKIP_LINK.exec(html) : null;
+		const part = before ?? link;
+		if (part === null) return end;
+		at += part[0].length;
+		if (link !== null) end = at;
+	}
+}
+/**
+* This function gives the bar with a skip link as its first link. The link goes to the `<main>` of the page when it has an
+* id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control of the page.
+*/
+function withSkipLink(bar, html) {
+	const main = MAIN_ID.exec(html);
+	const id = main?.[1] ?? main?.[2] ?? main?.[3];
+	const linked = bar.replace(BAR_START, () => `<a class="spb-skip" href="#${id ?? "spb-end"}">Skip to the content</a>${BAR_START}`);
+	return id === void 0 ? linked.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : linked;
+}
+/**
+* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
+* A page that does not start with a skip link gets one in the bar. The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
 * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
 * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
 * a CSP `meta`, its policy gets the hash of the CSS.
@@ -344,10 +445,14 @@ function injectBar(html, bar) {
 	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
 	let out = taken.html;
 	const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
-	const filled = bar.replace(TOOLS_SLOT, () => slot);
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${filled}`);
+	const tag = /<body\b[^>]*>/i.exec(out);
+	const start = tag === null ? 0 : tag.index + tag[0].length;
+	const skip = skipLinksEnd(out.slice(start));
+	const filled = (skip === void 0 ? withSkipLink(bar, out.slice(start)) : bar).replace(TOOLS_SLOT, () => slot);
+	const at = start + (skip ?? 0);
+	out = `${out.slice(0, at)}\n${filled}${out.slice(at)}`;
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
@@ -363,8 +468,18 @@ function htmlFiles(root) {
 	walk(root);
 	return files;
 }
+/**
+* This function gives the options for a built site folder. A page that the home page of the folder names as another site
+* (`site-check-other-paths`) goes into `sites`, unless the folder has it.
+*/
+function barOptionsOf(out, options) {
+	const home = join(out, "index.html");
+	const pattern = existsSync(home) ? otherPaths(readFileSync(home, "utf8")) : void 0;
+	return splitSites(options, otherSites(options.base, pattern, (path) => existsSync(join(out, path))));
+}
 /** This function writes the bar into each HTML page of the built site folder, and gives the number of pages. */
-function applyBar(out, options) {
+function applyBar(out, given) {
+	const options = barOptionsOf(out, given);
 	const files = htmlFiles(out);
 	for (const file of files) {
 		const full = join(out, file);
@@ -377,8 +492,9 @@ function applyBar(out, options) {
 const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
-body of the page. It has the portfolio of the owner, the name of the site, a link to each page of
-the site, GitHub and npm. The bar takes the place of the header of the pages of site-pages.
+body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
+GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 
 Options:
   --out <dir>          The built site folder
@@ -386,7 +502,9 @@ Options:
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --site-name <name>   The name of the site in the bar (default: the name of the repository)
   --pages <list>       The pages of the site after the home, as label=path pairs separated by
-                       commas, for example "Demo=demo/,Docs=docs/"
+                       commas, for example "Demo=demo/,Docs=docs/". A page that the home page names
+                       as another site (the meta tag site-check-other-paths) shows apart, under
+                       "Other sites".
   --site-pages         Adds the links to releases/ and status/
   --npm <name>         The npm name of the package, for the npm link
   --portfolio <url>    The portfolio of the owner (default: https://<owner>.github.io/, and no
@@ -459,12 +577,21 @@ function runBarCli(argv, io) {
 		npm: text("npm"),
 		portfolio
 	};
-	const count = applyBar(isAbsolute(out) ? out : resolve(io.cwd, out), options);
+	const folder = isAbsolute(out) ? out : resolve(io.cwd, out);
+	let shown;
+	let count;
+	try {
+		shown = barOptionsOf(folder, options);
+		count = applyBar(folder, options);
+	} catch (error) {
+		io.stderr(`site-pages bar: ${error instanceof Error ? error.message : String(error)}\n`);
+		return 1;
+	}
 	if (count === 0) {
 		io.stderr(`site-pages bar: ${out} has no HTML page\n`);
 		return 1;
 	}
-	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(options).map((entry) => entry.label).join(", ")}.\n`);
+	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(shown).map((entry) => entry.label).join(", ")}.${shown.sites ? ` Other sites: ${shown.sites.map((entry) => entry.label).join(", ")}.` : ""}\n`);
 	return 0;
 }
 
@@ -8167,6 +8294,9 @@ async function runFreshnessCli(argv, io, fetcher) {
 * The check clicks each link to the Releases page and the Status page.
 * A single-page application can catch such a click and show its own page in place of the page of site-pages.
 * A page with the site bar fails when its own header shows a link of the bar again.
+*
+* The site of an owner links to the other sites of its host. The home page names their paths in the meta tag
+* `site-check-other-paths`. The crawl gives these sites in `others`, and it does not open them.
 * The rules are functions with no I/O, so the tests call them with no browser.
 */
 /**
@@ -8206,6 +8336,22 @@ function sitemapPaths(xml, home) {
 	const paths = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => sitePath(match[1] ?? "", home));
 	return [...new Set(paths.filter((path) => path !== void 0))];
 }
+/** This function gives the paths of the URLs that are pages of the site, one time each. A page of another site of the host is not one. */
+function ownPaths(hrefs, home, other) {
+	const paths = hrefs.map((href) => sitePath(href, home));
+	return [...new Set(paths.filter((path) => path !== void 0 && other(path) === void 0))];
+}
+/** This function gives the links of a page, each with the other site of the host that it goes to. */
+function markSites(links, home, other) {
+	return links.map((link) => {
+		const path = sitePath(link.href, home);
+		const site = path === void 0 ? void 0 : other(path);
+		return site === void 0 ? link : {
+			...link,
+			site
+		};
+	});
+}
 /** The name of a page in a message: its path, or "the home page". */
 const named = (path) => path === "" ? "the home page" : `/${path}`;
 /**
@@ -8219,7 +8365,7 @@ function barRepeats(page, home) {
 		const path = href.includes("?") ? void 0 : sitePath(href, home);
 		return path === void 0 ? href : new URL(path, home).href;
 	};
-	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => target(link.href)));
+	const bar = new Set(page.links.filter((link) => link.place === "bar" && link.inPage !== true).map((link) => target(link.href)));
 	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(target(link.href)));
 }
 /**
@@ -8285,7 +8431,7 @@ function navFindings(result, home, options) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
 			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
 		}
-		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+		for (const link of page.links) if (link.site === void 0 && link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
 	}
 	for (const click of result.clicks) if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
 	else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
@@ -8445,7 +8591,7 @@ async function open(page, target, width, options) {
 * This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
 * when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
 */
-async function openedPaths(page, scan, home, width, time, log) {
+async function openedPaths(page, scan, home, other, width, time, log) {
 	let hrefs;
 	let all = false;
 	const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
@@ -8460,9 +8606,18 @@ async function openedPaths(page, scan, home, width, time, log) {
 		log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
 	}
 	return {
-		paths: [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path) => path !== void 0))],
+		paths: ownPaths(hrefs, home, other),
 		all
 	};
+}
+/** This function gives the HTML of the home page, or an empty text when the request fails. */
+async function homeText(home) {
+	try {
+		const response = await fetch(home);
+		return response.ok ? await response.text() : "";
+	} catch {
+		return "";
+	}
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {
@@ -8493,7 +8648,8 @@ async function shot(page, file, width) {
 * This function makes the browser write the bar into each HTML document of the site, at the response stage of the
 * request. A response that is not HTML, or a redirect, goes on with no change.
 */
-async function previewBar(page, home, bar) {
+async function previewBar(page, home, options, other) {
+	const bar = splitSites(options, other);
 	const fulfill = async (paused) => {
 		const status = paused.responseStatusCode ?? 200;
 		const headers = paused.responseHeaders ?? [];
@@ -8550,17 +8706,23 @@ async function crawlSite(options) {
 	const clicks = [];
 	let sitemap = [];
 	let left = [];
+	const others = /* @__PURE__ */ new Set();
 	try {
+		const { out } = options;
+		const pattern = otherPaths(await homeText(home));
+		const other = otherSites(home.pathname, pattern, out === void 0 ? void 0 : (path) => existsSync(join(out, path)));
 		browser = await launch(executable);
 		const { page } = browser;
 		await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
-		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar);
+		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar, other);
 		try {
 			const response = await fetch(new URL("sitemap.xml", home));
 			if (response.ok) sitemap = sitemapPaths(await response.text(), home);
 		} catch {
 			sitemap = [];
 		}
+		for (const site of sitemap.map(other)) if (site !== void 0) others.add(site);
+		sitemap = sitemap.filter((path) => other(path) === void 0);
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		const queue = [{
 			path: "",
@@ -8574,9 +8736,11 @@ async function crawlSite(options) {
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, time, log);
+			const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
 			const phone = await open(page, target, 360, options);
-			const phoneOpens = await openedPaths(page, phone.scan, home, 360, time, log);
+			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
+			const links = markSites(desktop.scan.links, home, other);
+			for (const { site } of links) if (site !== void 0) others.add(site);
 			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
 			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
 			const entry = {
@@ -8584,7 +8748,7 @@ async function crawlSite(options) {
 				clicks: next.clicks,
 				status: desktop.status,
 				from: next.from,
-				links: desktop.scan.links,
+				links,
 				homeAtPhone,
 				bar: desktop.scan.bar,
 				opens: {
@@ -8601,11 +8765,11 @@ async function crawlSite(options) {
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
 			if (desktop.status >= 400) continue;
 			for (const path of [
-				...desktop.scan.links.map((link) => sitePath(link.href, home)),
+				...ownPaths(links.map((link) => link.href), home, other),
 				...desktopOpens.paths,
 				...phoneOpens.paths
 			]) {
-				if (path === void 0 || seen.has(path)) continue;
+				if (seen.has(path)) continue;
 				seen.add(path);
 				queue.push({
 					path,
@@ -8656,6 +8820,7 @@ async function crawlSite(options) {
 		home: home.href,
 		pages,
 		sitemap,
+		...others.size > 0 ? { others: [...others].sort() } : {},
 		clicks,
 		problems,
 		...warnings.length > 0 ? { warnings } : {},
@@ -8682,6 +8847,7 @@ function navSummary(result) {
 		""
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
+	if (result.others !== void 0 && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
 	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
 	const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
@@ -8700,6 +8866,9 @@ the page after the click does not have the header of site-pages.
 It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
 From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
 the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+
+The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
+The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.
 
 Options:
   --out <dir>          The built site folder. The crawl serves it at --base.

@@ -54,6 +54,8 @@ The file `patches.md` has the result of 2026-12-28: 48 sites have a patch, 16 si
 - The repair reads only HTML files. A header that a program writes needs a person: Astro, React or a build script.
 - The command does not read the live site. The gate `site-pages nav --require-bar` finds a link that a script adds to the header.
 
+In 18 of the 48 sites, each repaired header holds only the theme button, so the page has one bar. The other 30 sites keep a header with other content: links to the parts of the page, or a title. The probe `one-bar` of the site check then reports two bars on such a page. Its default is a report, so the check does not fail. To pass this probe, a person moves the content of the header into the main part of the page.
+
 The checks of the 48 patches on 2026-12-28:
 
 - Each patch applies to a copy of its site at its commit.

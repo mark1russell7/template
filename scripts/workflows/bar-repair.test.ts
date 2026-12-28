@@ -185,6 +185,11 @@ test("a class that a program uses keeps its rules, and the result tells it", () 
   assert.deepEqual(result.notes, ["src/index.ts selects an element that the header had", "no test of the page holds the bar, so only the gate of the deploy does"]);
 });
 
+test("the result tells the pages that keep a header below the bar, because the site check then reports two bars", () => {
+  const result = repairSite(source({ "index.html": page(header('    <a href="#demo">Demo</a>\n')), "docs/index.html": page(header("", "../")), "src/page.test.ts": pageTest }));
+  assert.deepEqual(result.notes, ["1 of 2 changed pages keeps its own header for its other content, so the site check reports two bars there"]);
+});
+
 test("a site that needs a person gets a reason and no file", () => {
   const cases: [SiteSource, RegExp][] = [
     [source({ "src/Header.astro": header() }), /a program writes the header/],

@@ -258,7 +258,9 @@ export function repairSite(source: SiteSource): SiteRepair {
   if (homePage === undefined || homePage.removed.length === 0) return byHand("the header of the home page has no link of the bar in its HTML file, so a program writes the links");
 
   const out = new Map<string, string>([[SITE_FILE, turnOn(site)]]);
-  const notes: string[] = [];
+  // The probe of the bars in the site check (one-bar.ts) counts each header with content. Its default is a report, not a fail.
+  const heads = changed.filter(([, page]) => !page.tool && /<header\b/i.test(page.html)).length;
+  const notes: string[] = heads === 0 ? [] : [`${String(heads)} of ${String(changed.length)} changed pages ${heads === 1 ? "keeps its" : "keep their"} own header for its other content, so the site check reports two bars there`];
   const put = (file: string, text: string): void => {
     if (text !== files.get(file)) out.set(posix.join(folder, file), text);
   };
