@@ -191,7 +191,8 @@ export function barRepeats(page: Pick<NavPage, "bar" | "links">, home: URL): Nav
     const path = href.includes("?") ? undefined : sitePath(href, home);
     return path === undefined ? href : new URL(path, home).href;
   };
-  const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => target(link.href)));
+  // The skip link of the bar goes to a part of the current page, so the current page is not a target of the bar
+  const bar = new Set(page.links.filter((link) => link.place === "bar" && link.inPage !== true).map((link) => target(link.href)));
   return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(target(link.href)));
 }
 

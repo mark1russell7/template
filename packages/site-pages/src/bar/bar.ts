@@ -8,6 +8,9 @@
  *
  * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
  * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
+ *
+ * The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
+ * has no such link at its start, the bar has one of its own.
  */
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,8 +48,11 @@ export interface BarOptions {
 export const BAR_ATTRIBUTE = "data-site-bar";
 
 /**
- * The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. The reset of the bar has the weight of
+ * The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
  * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
+ *
+ * The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
+ * has no layer of its own. Thus the link shows over the bar.
  */
 export const BAR_CSS = `
 .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
@@ -71,6 +77,9 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
 .spb-out{color:var(--spb-muted)!important}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
+.spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
+.spb a.spb-skip:focus{left:8px;top:6px}
+a:focus~.spb{position:static;z-index:auto}
 @media print{.spb{display:none}}
 `;
 
@@ -130,7 +139,7 @@ const TOOLS_SLOT = '<div class="spb-tools" data-site-bar-tools></div>';
 const BAR_END = "<!--/site-bar-->";
 const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/nav><!--\/site-bar-->/;
 // The controls in the slot of a bar from an earlier start
-const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div><\/nav><!--\/site-bar-->$/;
+const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div>(?:<span id="spb-end" tabindex="-1"><\/span>)?<\/nav><!--\/site-bar-->$/;
 // An element with the attribute data-site-bar-tool, up to its end tag. The attribute data-site-bar-tools does not match.
 const TOOL_PATTERN = /<([a-z][a-z0-9-]*)\b(?=[^>]*\sdata-site-bar-tool(?=[\s=>/]))[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 
@@ -152,9 +161,50 @@ const STYLE_PATTERN = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 // The header of the Releases page and the Status page of site-pages. The bar takes its place.
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
 
+// The start of a bar and its end, for the skip link of the bar
+const BAR_START = '<div class="spb-in">';
+const BAR_LAST = `</div></nav>${BAR_END}`;
+/** The mark at the end of the bar. The skip link of the bar goes to it on a page whose `<main>` has no id. */
+const SKIP_MARK = '<span id="spb-end" tabindex="-1"></span>';
+// The parts that can come before the skip link of a page: white space, comments, scripts and styles
+const BEFORE_SKIP = /\s+|<!--[\s\S]*?-->|<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+// A link to a part of the same page, for example <a class="skip" href="#main">Skip</a>
+const SKIP_LINK = /<a\b(?=[^>]*\shref=(?:"#[^"]+"|'#[^']+'|#[^\s>"']+))[^>]*>[\s\S]*?<\/a\s*>/iy;
+const MAIN_ID = /<main\b[^>]*?\sid=(?:"([^"\s]+)"|'([^'\s]+)'|([^\s>"']+))/i;
+
 /**
- * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
- * `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+ * This function gives the end of the skip links at the start of the HTML, or undefined when the HTML does not start with one.
+ * A skip link is a link to a part of the same page. White space, comments, scripts and styles can come before it.
+ */
+export function skipLinksEnd(html: string): number | undefined {
+  let at = 0;
+  let end: number | undefined;
+  for (;;) {
+    BEFORE_SKIP.lastIndex = at;
+    SKIP_LINK.lastIndex = at;
+    const before = BEFORE_SKIP.exec(html);
+    const link = before === null ? SKIP_LINK.exec(html) : null;
+    const part = before ?? link;
+    if (part === null) return end;
+    at += part[0].length;
+    if (link !== null) end = at;
+  }
+}
+
+/**
+ * This function gives the bar with a skip link as its first link. The link goes to the `<main>` of the page when it has an
+ * id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control of the page.
+ */
+function withSkipLink(bar: string, html: string): string {
+  const main = MAIN_ID.exec(html);
+  const id = main?.[1] ?? main?.[2] ?? main?.[3];
+  const linked = bar.replace(BAR_START, () => `<a class="spb-skip" href="#${id ?? "spb-end"}">Skip to the content</a>${BAR_START}`);
+  return id === undefined ? linked.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : linked;
+}
+
+/**
+ * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
+ * A page that does not start with a skip link gets one in the bar. The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
  * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
  * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
  * a CSP `meta`, its policy gets the hash of the CSS.
@@ -167,10 +217,14 @@ export function injectBar(html: string, bar: string): string {
   const taken = takeTools(html.replace(STYLE_PATTERN, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
   let out = taken.html;
   const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
-  const filled = bar.replace(TOOLS_SLOT, () => slot);
   const style = `<style id="${STYLE_ID}">${BAR_CSS}</style>`;
   out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-  out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${filled}`);
+  const tag = /<body\b[^>]*>/i.exec(out);
+  const start = tag === null ? 0 : tag.index + tag[0].length;
+  const skip = skipLinksEnd(out.slice(start));
+  const filled = (skip === undefined ? withSkipLink(bar, out.slice(start)) : bar).replace(TOOLS_SLOT, () => slot);
+  const at = start + (skip ?? 0);
+  out = `${out.slice(0, at)}\n${filled}${out.slice(at)}`;
   return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 
@@ -211,8 +265,9 @@ export interface BarIo {
 export const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
-body of the page. It has the portfolio of the owner, the name of the site, a link to each page of
-the site, GitHub and npm. The bar takes the place of the header of the pages of site-pages.
+body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
+GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 
 Options:
   --out <dir>          The built site folder

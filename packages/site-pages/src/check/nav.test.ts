@@ -205,6 +205,11 @@ describe("barRepeats", () => {
     expect(barRepeats({ bar: true, links: [...bar, brand, link("releases/", { text: "Releases", place: "header" })] }, home)).toEqual([brand, link("releases/", { text: "Releases", place: "header" })]);
   });
 
+  it("does not read the skip link of the bar as a link to the current page, so a header can name its own page", () => {
+    const skip = link("docs/", { text: "Skip to the content", place: "bar", visible: false, inPage: true });
+    expect(barRepeats({ bar: true, links: [skip, ...bar, link("docs/", { text: "Docs", place: "header" })] }, home)).toEqual([]);
+  });
+
   it("compares the pages and not the text of the URLs: the home with no / at its end is a repeat, and a URL with a query is not", () => {
     const brand = link("https://owner.github.io/repo", { text: "repo", place: "header" });
     const query = link("https://owner.github.io/repo/?targets", { text: "targets", place: "header" });
