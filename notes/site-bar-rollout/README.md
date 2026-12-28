@@ -83,20 +83,13 @@ The command made these three files. The preset `site` has the same header, so a 
 
 `mark1russell7/mark1russell7.github.io` is at the root of the host, so the other sites of the owner are folders of it. The bar and the gate now know them as other sites. The home page names their paths in the meta tag `site-check-other-paths`. A folder of the built site is always a page of the site. A crawl of the live address has no built site, so it has only the pattern of the tag. That pattern also takes the pages of the site with one folder, for example `/sms/`. A program writes the header of this site, so its change is by hand.
 
-## The patch for `site-audit.yml`
+## The weekly run of `site-audit.yml`
 
-The file `site-audit.yml.patch` makes these changes:
-
-1. The run skips no site. The input `skip` has an empty default, and each entry needs a reason: `name=reason`.
+1. The run skips no site. The input `skip` has an empty default, and each entry needs a reason: `name=reason`. The test `site-list.test.ts` holds this.
 2. The weekly run also crawls each site with the bar.
 3. The table and `nav.json` show the warnings: the problems of a new check before its day.
 4. The job `nav-report` adds this list to the summary of the run.
 5. A change of `other-sites.ts` starts the crawl of the pull request.
-6. A new test in `site-list.test.ts` holds the first change.
-
-Apply this patch before the merge. The workflow still gives the entry `typeset` with no reason, and `site-list.ts` now refuses such an entry. Thus the job `sites` fails until the patch is in.
-
-The entry `typeset` came with the first version of the workflow, on 2026-11-03. The first commit of that site is from one hour before. No text gives a reason. The site is live today, so the audit can read it.
 
 ## The list
 

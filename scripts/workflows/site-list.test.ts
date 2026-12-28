@@ -118,6 +118,12 @@ test("shardsOf refuses a size that is not a positive integer, and a site with no
 
 const workflow = readFileSync(join(root, ".github/workflows/site-audit.yml"), "utf8");
 
+test("site-audit.yml skips no site: only the input skip of a run by hand takes a site out", () => {
+  const input = workflow.slice(workflow.indexOf("\n      skip:\n"), workflow.indexOf("\n      preview-bar:\n"));
+  assert.ok(input.includes('\n        default: ""'), input);
+  assert.deepEqual(workflow.match(/^ +SKIP: .*$/gm), ["          SKIP: ${{ inputs.skip }}"]);
+});
+
 test("the job nav of site-audit.yml runs one job for each shard of the job sites", () => {
   const has = (part: string, line: string): void => assert.ok(part.split("\n").includes(line), `no line ${JSON.stringify(line)}`);
   has(workflow, "      shards: ${{ steps.sites.outputs.shards }}");
