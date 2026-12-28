@@ -35,7 +35,6 @@ const KNOWN: ReadonlyMap<string, string> = new Map([
   ["scripts/homes/exports.test.ts", "it reads homes-npm.yml as text"],
   ["scripts/release/release-mode.test.ts", "it parses the release workflows with the yaml package itself"],
   ["scripts/stamp/settings.test.ts", "it copies the workflows into a fixture"],
-  ["scripts/stamp/stamp.test.ts", "it reads the stamped workflows as text"],
   ["scripts/workflows/conventions-audit-upcoming.test.ts", "a fake gh of the test serves ci.yml"],
   ["scripts/workflows/locked-version.test.ts", "lockedVersion runs before the install, so its test reads the text that it reads"],
   ["scripts/workflows/mutation-plan.test.ts", "it parses reusable-mutation.yml with the yaml package itself"],
