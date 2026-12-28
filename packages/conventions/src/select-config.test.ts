@@ -49,6 +49,12 @@ describe("configFacts", () => {
     expect(configFacts({ path: "packages/a/package.json", before, after })).toEqual({ path: "packages/a/package.json", dependencies: ["lib"], scripts: ["lint"], fields: ["tool"], words: ["lib", "lint", "tool"] });
   });
 
+  it("gives the commands of a changed field bin as words", () => {
+    const words = (before: unknown, after: unknown) => configFacts({ path: "a/package.json", before: json(before), after: json(after) })?.words;
+    expect(words({ name: "@s/a", bin: { run: "./a.js", same: "./s.js" } }, { name: "@s/a", bin: { run: "./b.js", same: "./s.js" } })).toEqual(["bin", "run"]);
+    expect(words({ name: "@s/tool", bin: "./a.js" }, { name: "@s/tool", bin: "./b.js" })).toEqual(["bin", "tool"]);
+  });
+
   it("gives the folder of a change of the module resolution", () => {
     expect(configFacts({ path: "packages/a/package.json", before: json({ exports: "./a.js" }), after: json({ exports: "./b.js" }) })?.folder).toBe("packages/a");
     expect(configFacts({ path: "package.json", before: json({ name: "a" }), after: json({ name: "b" }) })?.folder).toBe("");

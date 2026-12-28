@@ -148,13 +148,16 @@ function loadsFrom(test: ReachTest, folder: string): boolean {
 /** This function tells if the caller gives a fact of the change, so the file has a place without a test. */
 const hasFact = (change: ReachChange): boolean => change.users !== undefined || change.words !== undefined || change.folder !== undefined;
 
+/** This function gives a text for the facts of a change. It sets the order of two changes of one path. */
+const factsText = (change: ReachChange): string => JSON.stringify([change.every, change.folder, change.words, change.dependencies, change.users === undefined ? undefined : [...change.users].sort(byCode)]);
+
 /**
  * This function gives the tests that the changes can affect. It is a pure function. The order of the changes has no effect:
  * the change of a pick is the first one in the order of the paths. One more change does not take a test out.
  */
 export function selectReach(input: ReachInput): ReachChoice {
   const { tests, always = [], known = [] } = input;
-  const changes = [...input.changes].sort((a, b) => byCode(a.path, b.path));
+  const changes = [...input.changes].sort((a, b) => byCode(a.path, b.path) || (a === b ? 0 : byCode(factsText(a), factsText(b))));
   const picks = new Map<string, ReachPick>();
   const global: { path: string; reason: string }[] = [];
   const unplaced: string[] = [];
@@ -250,6 +253,9 @@ function globHead(glob: string): string {
 /**
  * This function gives a function from a changed path to the tests that it selects. They are the tests of `selectReach` for a
  * change with no facts and with a place. It reads each path one time, so the answer for thousands of paths is fast.
+ *
+ * The table has no rule of a place. So an empty set does not tell that the change is safe: the path can be a file that no
+ * rule knows. A caller of the table selects each test for such a path, or it uses `selectReach`, which has that rule.
  */
 export function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<string> {
   const files = new Map(Object.entries(table.files));
@@ -285,9 +291,21 @@ export function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<s
   };
 }
 
-/** This function tells if a value, for example of a saved file, has the form of a reach table. */
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/**
+ * This function tells if a value, for example of a saved file, is a complete reach table. Each number names a set, each set
+ * has a bit for each test, and each gate has its globs. A cut table is not a table, so it cannot give fewer tests.
+ */
 export function isReachTable(value: unknown): value is ReachTable {
   if (!isRecord(value)) return false;
   const { tests, sets, gates, files, globs } = value;
-  return [tests, sets, gates].every((item) => Array.isArray(item)) && isRecord(files) && isRecord(globs);
+  if (!isTexts(tests) || !isTexts(sets) || !Array.isArray(gates) || !isRecord(files) || !isRecord(globs)) return false;
+  const size = Math.ceil(tests.length / 8);
+  const isSet = (id: unknown): boolean => typeof id === "number" && Number.isInteger(id) && id >= 0 && id < sets.length;
+  return (
+    sets.every((set) => Buffer.from(set, "base64").length === size) &&
+    [...Object.values(files), ...Object.values(globs)].every(isSet) &&
+    gates.every((gate) => isRecord(gate) && typeof gate["file"] === "string" && isTexts(gate["globs"]) && isTexts(gate["excludes"]))
+  );
 }

@@ -68,6 +68,19 @@ describe("selectReach", () => {
     expect(isReachTable({ tests: [], sets: [], gates: [], files: [], globs: {} })).toBe(false);
     expect(isReachTable(null)).toBe(false);
   });
+
+  it("refuses a table with a part that is not there", () => {
+    const table = reachTable(TESTS, ["*.lock"]);
+    expect(isReachTable(table)).toBe(true);
+    for (const cut of [{ files: { "a.ts": table.sets.length } }, { globs: { "*.lock": -1 } }, { sets: table.sets.map(() => "") }, { sets: table.sets.slice(1) }, { gates: [{}] }, { gates: [{ file: "a", globs: [1], excludes: [] }] }, { tests: [1] }]) {
+      expect(isReachTable({ ...table, ...cut }), JSON.stringify(cut)).toBe(false);
+    }
+  });
+
+  it("gives the same choice for two changes of one path in each order", () => {
+    const twice: readonly ReachChange[] = [{ path: "b/shared.ts", users: new Set(["a/one.test.ts"]) }, { path: "b/shared.ts" }, { path: "b/shared.ts", folder: "b" }];
+    expect(reach([...twice].reverse())).toEqual(reach(twice));
+  });
 });
 
 describe("the laws of selectReach", () => {
@@ -85,7 +98,7 @@ describe("the laws of selectReach", () => {
     fc.record({ path, folder: fc.constantFrom("", "a", "b") }),
     fc.record({ path, dependencies: fc.uniqueArray(fc.constantFrom("alpha", "beta")) }),
   );
-  const changes = fc.uniqueArray(change, { maxLength: 5, selector: (item) => item.path });
+  const changes = fc.array(change, { maxLength: 5 });
   const rules = fc.record({ always: globs, known: globs });
   const running = (input: Parameters<typeof selectReach>[0]): Set<string> => {
     const choice = selectReach(input);

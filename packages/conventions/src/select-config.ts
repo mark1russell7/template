@@ -29,7 +29,10 @@ export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "ever
   readonly scripts: readonly string[];
   /** The other fields of a `package.json` that changed: the settings of a tool. A module that reads one can change. */
   readonly fields: readonly string[];
-  /** The words of the change: the dependencies, the scripts, the fields, and the name of a workflow file. */
+  /**
+   * The words of the change: the dependencies, the scripts, the fields and the commands of the field `bin`. A workflow
+   * gives the name of its file.
+   */
   readonly words: readonly string[];
 }
 
@@ -48,6 +51,12 @@ const RESOLUTION_FIELDS: ReadonlySet<string> = new Set(["name", "type", "main", 
 
 const changedKeys = (before: Fields, after: Fields): string[] => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key])).sort(byCode);
 
+/** This function gives the commands of the field `bin`. A text names one command: the last part of the name of the package. */
+function commandsOf(fields: Fields): Fields {
+  const { bin, name } = fields;
+  return typeof bin === "string" ? { [typeof name === "string" ? posix.basename(name) : "bin"]: bin } : fieldsOf(bin);
+}
+
 /** This function gives the facts of a `package.json`. */
 function manifestFacts({ path, before, after }: ConfigTexts): ConfigFacts {
   const folder = posix.dirname(path) === "." ? "" : posix.dirname(path);
@@ -64,7 +73,7 @@ function manifestFacts({ path, before, after }: ConfigTexts): ConfigFacts {
   const scripts = changedKeys(fieldsOf(was["scripts"]), fieldsOf(is["scripts"]));
   const other = changedKeys(was, is).filter((key) => !TEXT_FIELDS.has(key) && key !== "scripts" && !DEPENDENCY_FIELDS.includes(key));
   const fields = other.filter((key) => !RESOLUTION_FIELDS.has(key));
-  return { path, dependencies, scripts, fields, words: [...new Set([...dependencies, ...scripts, ...fields])], ...(other.length > fields.length ? { folder } : {}) };
+  return { path, dependencies, scripts, fields, words: [...new Set([...dependencies, ...scripts, ...fields, ...changedKeys(commandsOf(was), commandsOf(is))])], ...(other.length > fields.length ? { folder } : {}) };
 }
 
 /**
