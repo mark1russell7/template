@@ -38,6 +38,11 @@ describe("configFacts", () => {
     expect(configFacts({ path: "pnpm-workspace.yaml", before: "a: 1", after: "a: 2" })?.every).toBe("the packages and the settings of the workspace");
   });
 
+  it("selects each test for a package.json with no text on the two sides", () => {
+    expect(configFacts({ path: "a/package.json" })?.every).toBe("a package.json with no text");
+    expect(configFacts({ path: "a/package.json", after: "{}" })?.every).toBeUndefined();
+  });
+
   it("gives the dependencies, the scripts and the fields of a package.json", () => {
     const before = json({ name: "a", version: "1.0.0", dependencies: { lib: "1", same: "1" }, scripts: { lint: "a", test: "b" }, tool: { rule: 1 } });
     const after = json({ name: "a", version: "1.0.1", dependencies: { lib: "2", same: "1" }, scripts: { lint: "c", test: "b" }, tool: { rule: 2 } });

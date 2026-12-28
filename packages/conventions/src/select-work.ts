@@ -53,9 +53,9 @@ export interface ScriptPick extends Omit<ScriptChoice, "because"> {
  * `graph` tells that the graph of the names comes from the change to the test.
  */
 export interface TestPick {
-  /** The path of the test file. */
+  /** The path of the test file. It starts at the workspace root, as in the tree and in the graph. */
   readonly path: string;
-  /** The changed file that selects the test. */
+  /** The changed file that selects the test. It starts at the repository root, as in the input. */
   readonly via: string;
   /** The way from the changed file to the test. */
   readonly way: ReachWay | "graph" | "everything";
@@ -157,12 +157,13 @@ function treeTests(tree: WorkTree, input: WorkInput, selection: Selection, prefi
   const { because, ...facts } = testFacts(selection, input.packages, prefix, input.versions);
   if (because !== undefined) return everyTest(all, firstOf(because));
   const choice = selectTests({ ...tree, ...facts });
-  if (choice.everything) return everyTest(all, firstOf(choice.because));
+  if (choice.everything) return everyTest(all, prefix + firstOf(choice.because));
   const scans = new Map(choice.scans.map((scan) => [scan.path, scan]));
   const picks = choice.selected.map(({ path, via }): TestPick => {
     const scan = scans.get(path);
-    if (path === via) return { path, via, way: "test" };
-    return scan?.via === via ? { path, via, way: "scan", match: scan.glob } : { path, via, way: "graph" };
+    const from = prefix + via;
+    if (path === via) return { path, via: from, way: "test" };
+    return scan?.via === via ? { path, via: from, way: "scan", match: scan.glob } : { path, via: from, way: "graph" };
   });
   return { picks, count: all.length };
 }
@@ -180,9 +181,9 @@ function reachTests(reach: WorkReach, selection: Selection, prefix: string): Wor
   const first = selection.global[0]?.path ?? selection.unplaced[0]?.path;
   if (first !== undefined) return everyTest(all, first);
   const { because, selected } = selectReach({ ...rest, changes: reachChanges(selection, prefix, facts) });
-  if (because.kind === "global") return everyTest(all, because.files[0]?.path ?? "");
-  if (because.kind === "unplaced") return everyTest(all, because.files[0] ?? "");
-  return { picks: selected, count: all.length };
+  if (because.kind === "global") return everyTest(all, prefix + (because.files[0]?.path ?? ""));
+  if (because.kind === "unplaced") return everyTest(all, prefix + (because.files[0] ?? ""));
+  return { picks: selected.map((pick) => ({ ...pick, via: prefix + pick.via })), count: all.length };
 }
 
 /**

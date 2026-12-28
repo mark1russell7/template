@@ -156,6 +156,7 @@ describe("selectWork", () => {
     const choice = selectWork(input(changed("web/packages/core/src/core.ts"), { root: "web" }));
     expect(scriptsOf(choice)).toEqual(["lint:code", "typecheck packages/core"]);
     expect(testsOf(choice.tests)).toEqual(["packages/app/src/app.test.ts", "packages/core/src/core.test.ts"]);
+    expect(choice.tests.map((test) => test.via)).toEqual(["web/packages/core/src/core.ts", "web/packages/core/src/core.ts"]);
     expect(selectWork(input(changed("other/a.ts"), { root: "web" })).everything).toBe(true);
   });
 
@@ -210,9 +211,10 @@ describe("the laws of selectWork", () => {
 
   it("gives a reason with a changed file for each thing that runs", () => {
     fc.assert(
-      fc.property(files, tests, (list, graph) => {
-        const paths = new Set(list.map((item) => item.path));
-        const choice = selectWork(input(list, { tests: graph }));
+      fc.property(files, tests, fc.constantFrom("", "web"), (list, graph, root) => {
+        const changes = list.map((item) => ({ ...item, path: root === "" ? item.path : `${root}/${item.path}` }));
+        const paths = new Set(changes.map((item) => item.path));
+        const choice = selectWork(input(changes, { tests: graph, root }));
         for (const test of choice.tests) expect(paths).toContain(test.via);
         for (const { run, because } of [...choice.jobs, ...choice.scripts]) {
           expect(run).toBe(because.kind !== "none");

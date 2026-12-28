@@ -6,6 +6,7 @@
  * The functions are pure, and they fail open: a text that they cannot read selects each test.
  */
 import { posix } from "node:path";
+import { isRecord } from "@mark1russell7/optional/read";
 import { lockfileChange } from "./select-lockfile.ts";
 import type { ReachChange } from "./select-reach.ts";
 import { byCode } from "./workspace.ts";
@@ -19,7 +20,10 @@ export interface ConfigTexts {
 
 /** The facts of a changed config, in the form of a change of `selectReach`. */
 export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "every"> {
-  /** The direct dependencies with a new version, or with a change at a depth. A test that imports one can change. */
+  /**
+   * The direct dependencies with a new version, or with a change at a depth. A caller that finds the tests of each one gives
+   * them as `users` of the change. With no `users`, one dependency selects each test.
+   */
   readonly dependencies: readonly string[];
   /** The scripts of a `package.json` with a new command. */
   readonly scripts: readonly string[];
@@ -31,7 +35,7 @@ export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "ever
 
 type Fields = Readonly<Record<string, unknown>>;
 
-const fieldsOf = (value: unknown): Fields => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Fields) : {});
+const fieldsOf = (value: unknown): Fields => (isRecord(value) ? value : {});
 
 /** The fields of a `package.json` that change no test: no install and no module resolution uses them. */
 const TEXT_FIELDS: ReadonlySet<string> = new Set(["version", "description", "keywords", "license", "author", "contributors", "repository", "bugs", "homepage", "funding", "private"]);
@@ -47,6 +51,7 @@ const changedKeys = (before: Fields, after: Fields): string[] => [...new Set([..
 /** This function gives the facts of a `package.json`. */
 function manifestFacts({ path, before, after }: ConfigTexts): ConfigFacts {
   const folder = posix.dirname(path) === "." ? "" : posix.dirname(path);
+  if (before === undefined && after === undefined) return { path, every: "a package.json with no text", dependencies: [], scripts: [], fields: [], words: [] };
   let was: Fields;
   let is: Fields;
   try {

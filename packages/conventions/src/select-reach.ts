@@ -12,6 +12,7 @@
  * one path without the graph.
  */
 import { posix } from "node:path";
+import { isRecord } from "@mark1russell7/optional/read";
 import { namesWord } from "./select-text.ts";
 import type { ScanGlobs } from "./select-tests.ts";
 import { byCode } from "./workspace.ts";
@@ -44,6 +45,11 @@ export interface ReachChange {
   readonly words?: readonly string[];
   /** A folder whose module resolution changed. Each test that loads a file of the folder is selected. The value `""` is the root. */
   readonly folder?: string;
+  /**
+   * The dependencies that the change gives a new version (`configFacts`). The import closures do not show their tests, and a
+   * test can start a dependency as a tool. So with one dependency and no `users`, the change selects each test.
+   */
+  readonly dependencies?: readonly string[];
   /** The reason why the change selects each test. */
   readonly every?: string;
 }
@@ -157,7 +163,8 @@ export function selectReach(input: ReachInput): ReachChoice {
     const matches = globsOn(path);
     let placed = hasFact(change) || known.some(matches);
     const glob = always.find(matches);
-    const reason = change.every ?? (glob === undefined ? undefined : `each test reads ${glob}`);
+    const blind = change.users === undefined ? change.dependencies?.[0] : undefined;
+    const reason = change.every ?? (glob === undefined ? undefined : `each test reads ${glob}`) ?? (blind === undefined ? undefined : `the caller gives no users of the dependency ${blind}`);
     if (reason !== undefined) {
       global.push({ path, reason });
       placed = true;
@@ -280,8 +287,7 @@ export function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<s
 
 /** This function tells if a value, for example of a saved file, has the form of a reach table. */
 export function isReachTable(value: unknown): value is ReachTable {
-  if (typeof value !== "object" || value === null) return false;
-  const { tests, sets, gates, files, globs } = value as Record<string, unknown>;
-  const isRecord = (item: unknown): boolean => typeof item === "object" && item !== null && !Array.isArray(item);
+  if (!isRecord(value)) return false;
+  const { tests, sets, gates, files, globs } = value;
   return [tests, sets, gates].every((item) => Array.isArray(item)) && isRecord(files) && isRecord(globs);
 }

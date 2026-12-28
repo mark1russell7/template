@@ -3121,6 +3121,7 @@ export interface ReachChange {
   readonly users?: ReadonlySet<string>;
   readonly words?: readonly string[];
   readonly folder?: string;
+  readonly dependencies?: readonly string[];
   readonly every?: string;
 }
 

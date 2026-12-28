@@ -1,6 +1,7 @@
 import { seedOf } from "@mark1russell7/rigor-generators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { configFacts } from "./select-config.ts";
 import { isReachTable, reachOfTable, reachTable, type ReachChange, type ReachTest, selectReach, testOfSnapshot } from "./select-reach.ts";
 
 const TESTS: readonly ReachTest[] = [
@@ -40,6 +41,15 @@ describe("selectReach", () => {
     expect(reach([{ path: "b/shared.ts", users: new Set(["a/two.test.ts"]) }]).selected).toEqual([{ path: "a/two.test.ts", via: "b/shared.ts", way: "user" }]);
   });
 
+  it("selects each test for a changed dependency, unless the caller gives its users", () => {
+    const facts = configFacts({ path: "package.json", before: '{"devDependencies":{"tool":"1"}}', after: '{"devDependencies":{"tool":"2"}}' });
+    if (facts === undefined) throw new Error("the file package.json is a config");
+    expect(reach([facts]).because).toEqual({ kind: "global", files: [{ path: "package.json", reason: "the caller gives no users of the dependency tool" }] });
+    expect(reach([{ ...facts, users: new Set(["a/two.test.ts"]) }])).toMatchObject({ everything: false, selected: [{ path: "a/two.test.ts", way: "user" }] });
+    const script = configFacts({ path: "package.json", before: "{}", after: '{"scripts":{"lint:text":"x"}}' });
+    expect(script === undefined ? undefined : reach([script])).toMatchObject({ everything: false, selected: [{ path: "a/one.test.ts", way: "word" }] });
+  });
+
   it("reads the words, the folder and the snapshot of a change", () => {
     expect(reach([{ path: "package.json", words: ["lint", "lint:text"] }]).selected).toEqual([{ path: "a/one.test.ts", via: "package.json", way: "word", match: "lint:text" }]);
     expect(reach([{ path: "b/package.json", folder: "b" }]).selected.map((pick) => [pick.path, pick.way])).toEqual([["a/one.test.ts", "folder"], ["b/scan.test.ts", "folder"]]);
@@ -73,6 +83,7 @@ describe("the laws of selectReach", () => {
     fc.record({ path, users: fc.uniqueArray(fc.constantFrom("a/t0.test.ts", "a/t1.test.ts")).map((list) => new Set(list)) }),
     fc.record({ path, words: fc.uniqueArray(fc.constantFrom("alpha", "beta", "gamma")) }),
     fc.record({ path, folder: fc.constantFrom("", "a", "b") }),
+    fc.record({ path, dependencies: fc.uniqueArray(fc.constantFrom("alpha", "beta")) }),
   );
   const changes = fc.uniqueArray(change, { maxLength: 5, selector: (item) => item.path });
   const rules = fc.record({ always: globs, known: globs });

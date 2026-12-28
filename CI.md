@@ -858,7 +858,7 @@ The choice fails open:
 A caller with a more exact graph gives its facts to `selectReach`:
 
 - `users` has the tests that use the changed part of a file, from a graph of the exports. The import closures then have no effect for that file.
-- `configFacts` reads the two texts of a changed config. It gives the changed dependencies, scripts and fields of a `package.json`, the changed dependencies of the lockfile, and the name of a workflow file. A text that it cannot read selects each test.
+- `configFacts` reads the two texts of a changed config. It gives the changed dependencies, scripts and fields of a `package.json`, the changed dependencies of the lockfile, and the name of a workflow file. A text that it cannot read selects each test. A changed dependency with no `users` also selects each test, because the import closures do not show it.
 - `reachTable` turns the closures and the globs around one time, as plain JSON data. A process can save it, and `reachOfTable` then answers for one path without the graph.
 
 ### The change selection
