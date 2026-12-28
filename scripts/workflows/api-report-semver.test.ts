@@ -92,4 +92,13 @@ describe("the step of the semver gate in reusable-ci.yml", { skip: process.platf
     assert.equal(old.status, 0, old.out);
     assert.match(old.out, /::notice title=Version bump of the API change::No read: the installed api-report has no command semver/);
   });
+
+  it("gives a notice for api-report 0.5.40, which answers semver --help with its general help and the exit code 0", () => {
+    const help = "Usage: api-report <check | update> [options] [<package folder>...]";
+    const pnpm = `#!/usr/bin/env bash\nfor each in "$@"; do if [ "$each" = "--help" ]; then echo "${help}"; exit 0; fi; done\necho "An unknown option: --base" >&2\nexit 2\n`;
+    const { status, out, summary } = run("general-help", { version: "1.2.1", exports: REMOVED }, { pnpm });
+    assert.equal(status, 0, out);
+    assert.match(out, /::notice title=Version bump of the API change::No read: the installed api-report has no command semver/);
+    assert.equal(summary, "");
+  });
 });
