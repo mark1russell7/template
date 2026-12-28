@@ -2,7 +2,7 @@
  * The navigation crawl in a browser, at the two widths, on small sites with one fault each (`test/nav-sites`). The bar of
  * these sites is the bar of `site-pages bar`, as the Pages workflow writes it.
  */
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +64,32 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     const result = await crawl(built("no-home"), false, before);
     expect(result.problems).toEqual(["/lost/ shows no link back to home at 1280 px", "/phone/ shows no link back to home at 360 px"]);
     expect(result.ok).toBe(false);
+  }, 60_000);
+
+  it("names a page whose menus stayed closed: a control that leaves the page, and more menus than the time allows", async () => {
+    const out = join(root, "menus");
+    const page = (body: string): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>M</title></head><body>${body}</body></html>`;
+    for (const path of ["", "leaves", "many", "hidden"]) {
+      mkdirSync(join(out, path), { recursive: true });
+      const body = {
+        "": '<a href="leaves/">Leaves</a> <a href="many/">Many</a>',
+        leaves: `<a href="../">Home</a><button aria-expanded="false" onclick="location.href='../'">Menu</button>`,
+        many: `<a href="../">Home</a>${'<button aria-expanded="false">Part</button>'.repeat(60)}<a hidden href="../hidden/">Hidden</a>`,
+        hidden: '<a href="../">Home</a>',
+      }[path];
+      writeFileSync(join(out, path, "index.html"), page(body ?? ""));
+    }
+    const lines: string[] = [];
+    const result = await crawlSite({ out, base: "/site/", maxClicks: 2, maxPages: 20, requireBar: false, shotPages: [], settleMs: 50, timeoutMs: 20_000, today: day, log: (line) => lines.push(line) });
+    expect(result.pages.map((entry) => [entry.path, entry.opens.phone, entry.menusLeft])).toEqual([
+      ["", ["leaves/", "many/"], undefined],
+      ["leaves/", [""], [1280, 360]],
+      ["many/", [""], [1280, 360]],
+      ["hidden/", [""], undefined],
+    ]);
+    expect(lines.filter((line) => line.startsWith("the crawl could not open the menus of /leaves/ at "))).toHaveLength(2);
+    expect(lines.filter((line) => /^the crawl did not open \d+ menus of \/many\/ at /.test(line))).toHaveLength(2);
+    expect(result.problems).toContain("no chain of links that a reader can open reaches /hidden/ from home at 360 px. The crawl did not open each menu of /leaves/, /many/, so the way can be in a menu");
   }, 60_000);
 
   it("fails a site bar that is wider than the screen of a phone, and warns before the day of the check", async () => {

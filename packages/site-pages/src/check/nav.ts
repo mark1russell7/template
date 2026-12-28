@@ -72,6 +72,8 @@ export interface NavPage {
   readonly opens: NavWidths<readonly string[]>;
   /** The number of CSS pixels of the site bar past the right edge of the screen. It is 0 for a bar that fits, and for no bar. */
   readonly barPast: NavWidths<number>;
+  /** The widths at which a menu of the page stayed closed. Then `opens` can have no entry for a link in a menu. */
+  readonly menusLeft?: readonly number[] | undefined;
 }
 
 /** The result of a click on a link to a page of site-pages. */
@@ -234,13 +236,17 @@ export function navFindings(result: Pick<NavResult, "pages" | "sitemap" | "click
   // A crawl with a no-read does not know each way to a page, and it fails by its no-read
   if (unread.size === 0) {
     const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
-    const counts = WIDTHS.map(([width, pixels]) => ({ pixels, clicks: clicksFromHome(result.pages, width) }));
+    const counts = WIDTHS.map(([width, pixels]) => {
+      const left = result.pages.filter((page) => page.menusLeft?.includes(pixels)).map((page) => named(page.path));
+      const cause = left.length === 0 ? "" : `. The crawl did not open each menu of ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}, so the way can be in a menu`;
+      return { pixels, clicks: clicksFromHome(result.pages, width), cause };
+    });
     for (const page of result.pages) {
       if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
-      for (const { pixels, clicks } of counts) {
+      for (const { pixels, clicks, cause } of counts) {
         const count = clicks.get(page.path);
-        if (count === undefined) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
-        else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
+        if (count === undefined) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px${cause}`);
+        else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}${cause}`);
       }
     }
   }
@@ -313,10 +319,12 @@ const NAV_SCAN = `function (width) {
     return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
   });
   const bar = document.querySelector("[data-site-bar]");
+  // A phone shows a page with no meta viewport at a larger width, and makes it smaller to fit in the screen
+  const room = Math.max(width, document.documentElement.clientWidth);
   let barPast = 0;
   for (const el of bar ? [bar, ...bar.querySelectorAll("*:not(svg *)")] : []) {
     const box = el.getBoundingClientRect();
-    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - width));
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - room));
   }
   return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
 }`;
@@ -353,7 +361,9 @@ const NAV_OPENS = `async function (width, limit, most) {
       if (scrolls(style.overflowY)) { top = own.top; bottom = own.bottom; }
       if (right - left < 1 || bottom - top < 1) return false;
     }
-    return right > 0 && left < width;
+    // A fixed box does not move with a scroll, and no scroll shows a box over the top of the page
+    if (position === "fixed" ? top >= innerHeight || bottom <= 0 : bottom + scrollY <= 0) return false;
+    return right > 0 && left < Math.max(width, document.documentElement.clientWidth);
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const found = new Set();
@@ -376,7 +386,8 @@ const NAV_OPENS = `async function (width, limit, most) {
   };
   read();
   parts();
-  const end = performance.now() + limit;
+  const start = performance.now();
+  const end = start + limit;
   let [el] = closed("[aria-expanded=false]");
   for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
     used.add(el);
@@ -387,7 +398,7 @@ const NAV_OPENS = `async function (width, limit, most) {
     read();
     parts();
   }
-  return { hrefs: [...found], left: closed("[aria-expanded=false]").length };
+  return { hrefs: [...found], left: closed("[aria-expanded=false]").length, spent: performance.now() - start };
 }`;
 
 /** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
@@ -395,6 +406,12 @@ const MENU_LIMIT = 100;
 
 /** The most time in milliseconds for the clicks on the menus of one page at one width. A site with many menus thus stays in the time of its crawl. */
 const MENU_TIME_MS = 2000;
+
+/**
+ * The most time in milliseconds for the clicks on the menus of one crawl. A site has 12 minutes for its two crawls. In the
+ * runs of `site-audit.yml` of 2026-12-23, the longest site took 6.6 minutes. So two crawls with this time stay in the limit.
+ */
+const MENU_CRAWL_MS = 120_000;
 
 interface Scan {
   links: NavLink[];
@@ -416,19 +433,31 @@ async function open(page: Page, target: string, width: number, options: NavOptio
   return { status: await documentStatus(target), scan: await page.call<Scan>(NAV_SCAN, width) };
 }
 
-/** This function gives the paths of the pages of the site that a reader can open from the page of the browser. The scan of the page comes first, because this function opens the menus of the page. */
-async function openedPaths(page: Page, scan: Scan, home: URL, width: number, log: (line: string) => void): Promise<string[]> {
+/** The time that a crawl has for the clicks on the menus. Each page takes its part. */
+interface MenuTime {
+  leftMs: number;
+}
+
+/**
+ * This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
+ * when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
+ */
+async function openedPaths(page: Page, scan: Scan, home: URL, width: number, time: MenuTime, log: (line: string) => void): Promise<{ paths: string[]; all: boolean }> {
   let hrefs: readonly string[];
+  let all = false;
+  const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
   try {
-    const opened = await page.call<{ hrefs: string[]; left: number }>(NAV_OPENS, width, MENU_TIME_MS, MENU_LIMIT);
+    const opened = await page.call<{ hrefs: string[]; left: number; spent: number }>(NAV_OPENS, width, Math.min(MENU_TIME_MS, time.leftMs), MENU_LIMIT);
     hrefs = opened.hrefs;
-    if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px: the time or the count has a limit`);
+    all = opened.left === 0;
+    time.leftMs = Math.max(0, time.leftMs - opened.spent);
+    if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${name} at ${width} px: the time or the count has a limit`);
   } catch (error) {
     // For example, a control of the page went to another page. Then only the links that the page showed are known
     hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
-    log(`the crawl could not open the menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
+    log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path): path is string => path !== undefined))];
+  return { paths: [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path): path is string => path !== undefined))], all };
 }
 
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
@@ -531,21 +560,23 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     if (options.shots) mkdirSync(options.shots, { recursive: true });
     const queue: { path: string; clicks: number; from: string | undefined }[] = [{ path: "", clicks: 0, from: undefined }];
     const seen = new Set<string>([""]);
+    const time: MenuTime = { leftMs: MENU_CRAWL_MS };
     while (queue.length > 0 && pages.length < options.maxPages) {
       const next = queue.shift();
       if (next === undefined) break;
       const target = new URL(next.path, home).href;
       const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-      const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, log);
+      const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, time, log);
       const phone = await open(page, target, NAV_PHONE_WIDTH, options);
-      const phoneOpens = await openedPaths(page, phone.scan, home, NAV_PHONE_WIDTH, log);
+      const phoneOpens = await openedPaths(page, phone.scan, home, NAV_PHONE_WIDTH, time, log);
       const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
-      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links: desktop.scan.links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens, phone: phoneOpens }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast } };
+      const menusLeft = [...(desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH]), ...(phoneOpens.all ? [] : [NAV_PHONE_WIDTH])];
+      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links: desktop.scan.links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(menusLeft.length > 0 ? { menusLeft } : {}) };
       pages.push(entry);
       log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
       if (desktop.status >= 400) continue;
       // A menu can make its links only when it opens, so the opened links also go into the queue
-      for (const path of [...desktop.scan.links.map((link) => sitePath(link.href, home)), ...desktopOpens, ...phoneOpens]) {
+      for (const path of [...desktop.scan.links.map((link) => sitePath(link.href, home)), ...desktopOpens.paths, ...phoneOpens.paths]) {
         if (path === undefined || seen.has(path)) continue;
         seen.add(path);
         queue.push({ path, clicks: next.clicks + 1, from: next.path });

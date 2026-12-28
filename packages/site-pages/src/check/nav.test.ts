@@ -121,6 +121,14 @@ describe("navProblems", () => {
     ]);
   });
 
+  it("tells which menus the crawl did not open, when a page is too far from home", () => {
+    const pages = [page("", 0, [link("a/")], { menusLeft: [360] }), page("a/", 1, [back, link("c/")]), page("c/", 2, [back, link("d/")]), page("d/", 3, [back])];
+    expect(navProblems({ pages, sitemap: [], clicks: [] }, home, rules)).toEqual([
+      "/d/ is 3 clicks from home at 1280 px, over the limit of 2",
+      "/d/ is 3 clicks from home at 360 px, over the limit of 2. The crawl did not open each menu of the home page, so the way can be in a menu",
+    ]);
+  });
+
   it("counts the clicks at each of the two widths, and not only through the links of the desktop", () => {
     const pages = [
       page("", 0, [link("a/"), link("c/")], { opens: { desktop: ["a/", "c/"], phone: ["a/"] } }),

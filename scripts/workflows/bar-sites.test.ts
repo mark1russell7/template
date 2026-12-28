@@ -50,6 +50,10 @@ test("a site with a budget of its first screen needs a repair first, also when t
   assert.deepEqual(barState(own("{}", budget), row("a")), { state: "repair", pages: 3, reasons: ["the budget of the first screen of / does not have the words and links of the bar"] });
 });
 
+test("a repository that GitHub does not give has no read, also when the crawl has a problem", () => {
+  assert.deepEqual(barState(undefined, row("a", ["x"])), { state: "no-read", pages: 3, reasons: ["GitHub gave no files of the repository"] });
+});
+
 test("a repository with no site.json needs a repair first, because it has no place for the key", () => {
   const { state, reasons } = barState(own(null), row("a"));
   assert.equal(state, "repair");

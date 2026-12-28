@@ -89,11 +89,12 @@ const budgetReason = (page: string): string => `the budget of the first screen o
 
 /** This function gives the state of one site from its files and its row of the crawl. */
 export function barState(files: SiteFiles | undefined, row: NavRow | undefined): Pick<BarSite, "state" | "pages" | "reasons"> {
-  const on = barOn(files?.site);
   const pages = row?.pages ?? 0;
+  if (files === undefined) return { state: "no-read", pages, reasons: ["GitHub gave no files of the repository"] };
+  const on = barOn(files.site);
   if (on === true) return { state: "has", pages, reasons: [] };
   const reasons = [
-    ...budgetPages(files?.manifest).map(budgetReason),
+    ...budgetPages(files.manifest).map(budgetReason),
     ...(on === undefined ? ["the repository has no .github/site.json that the query can read"] : []),
     ...(row?.bar?.problems ?? []),
     ...(row?.bar?.warnings ?? []),
@@ -167,7 +168,8 @@ function filesOf(sites: readonly Site[]): Map<string, SiteFiles> {
     const { data } = JSON.parse(text) as { data: Record<string, Partial<Record<keyof SiteFiles, { text?: string } | null>> | null> };
     for (const [at, { owner, name }] of part.entries()) {
       const own = data[`r${String(at)}`];
-      files.set(`${owner}/${name}`, { site: own?.site?.text ?? null, manifest: own?.manifest?.text ?? null });
+      // A repository that GitHub does not give has no entry, so its state is a no-read and not a repair
+      if (own !== null && own !== undefined) files.set(`${owner}/${name}`, { site: own.site?.text ?? null, manifest: own.manifest?.text ?? null });
     }
   }
   return files;

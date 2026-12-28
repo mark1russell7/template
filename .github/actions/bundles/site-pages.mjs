@@ -7965,16 +7965,21 @@ function navFindings(result, home, options) {
 	}
 	if (unread.size === 0) {
 		const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
-		const counts = WIDTHS.map(([width, pixels]) => ({
-			pixels,
-			clicks: clicksFromHome(result.pages, width)
-		}));
+		const counts = WIDTHS.map(([width, pixels]) => {
+			const left = result.pages.filter((page) => page.menusLeft?.includes(pixels)).map((page) => named(page.path));
+			const cause = left.length === 0 ? "" : `. The crawl did not open each menu of ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}, so the way can be in a menu`;
+			return {
+				pixels,
+				clicks: clicksFromHome(result.pages, width),
+				cause
+			};
+		});
 		for (const page of result.pages) {
 			if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
-			for (const { pixels, clicks } of counts) {
+			for (const { pixels, clicks, cause } of counts) {
 				const count = clicks.get(page.path);
-				if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
-				else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
+				if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px${cause}`);
+				else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}${cause}`);
 			}
 		}
 	}
@@ -8036,10 +8041,12 @@ const NAV_SCAN = `function (width) {
     return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
   });
   const bar = document.querySelector("[data-site-bar]");
+  // A phone shows a page with no meta viewport at a larger width, and makes it smaller to fit in the screen
+  const room = Math.max(width, document.documentElement.clientWidth);
   let barPast = 0;
   for (const el of bar ? [bar, ...bar.querySelectorAll("*:not(svg *)")] : []) {
     const box = el.getBoundingClientRect();
-    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - width));
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - room));
   }
   return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
 }`;
@@ -8075,7 +8082,9 @@ const NAV_OPENS = `async function (width, limit, most) {
       if (scrolls(style.overflowY)) { top = own.top; bottom = own.bottom; }
       if (right - left < 1 || bottom - top < 1) return false;
     }
-    return right > 0 && left < width;
+    // A fixed box does not move with a scroll, and no scroll shows a box over the top of the page
+    if (position === "fixed" ? top >= innerHeight || bottom <= 0 : bottom + scrollY <= 0) return false;
+    return right > 0 && left < Math.max(width, document.documentElement.clientWidth);
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const found = new Set();
@@ -8098,7 +8107,8 @@ const NAV_OPENS = `async function (width, limit, most) {
   };
   read();
   parts();
-  const end = performance.now() + limit;
+  const start = performance.now();
+  const end = start + limit;
   let [el] = closed("[aria-expanded=false]");
   for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
     used.add(el);
@@ -8109,12 +8119,17 @@ const NAV_OPENS = `async function (width, limit, most) {
     read();
     parts();
   }
-  return { hrefs: [...found], left: closed("[aria-expanded=false]").length };
+  return { hrefs: [...found], left: closed("[aria-expanded=false]").length, spent: performance.now() - start };
 }`;
 /** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
 const MENU_LIMIT = 100;
 /** The most time in milliseconds for the clicks on the menus of one page at one width. A site with many menus thus stays in the time of its crawl. */
 const MENU_TIME_MS = 2e3;
+/**
+* The most time in milliseconds for the clicks on the menus of one crawl. A site has 12 minutes for its two crawls. In the
+* runs of `site-audit.yml` of 2026-12-23, the longest site took 6.6 minutes. So two crawls with this time stay in the limit.
+*/
+const MENU_CRAWL_MS = 12e4;
 async function open(page, target, width, options) {
 	await page.send("Emulation.setDeviceMetricsOverride", {
 		width,
@@ -8140,18 +8155,28 @@ async function open(page, target, width, options) {
 		scan: await page.call(NAV_SCAN, width)
 	};
 }
-/** This function gives the paths of the pages of the site that a reader can open from the page of the browser. The scan of the page comes first, because this function opens the menus of the page. */
-async function openedPaths(page, scan, home, width, log) {
+/**
+* This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
+* when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
+*/
+async function openedPaths(page, scan, home, width, time, log) {
 	let hrefs;
+	let all = false;
+	const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
 	try {
-		const opened = await page.call(NAV_OPENS, width, MENU_TIME_MS, MENU_LIMIT);
+		const opened = await page.call(NAV_OPENS, width, Math.min(MENU_TIME_MS, time.leftMs), MENU_LIMIT);
 		hrefs = opened.hrefs;
-		if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px: the time or the count has a limit`);
+		all = opened.left === 0;
+		time.leftMs = Math.max(0, time.leftMs - opened.spent);
+		if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${name} at ${width} px: the time or the count has a limit`);
 	} catch (error) {
 		hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
-		log(`the crawl could not open the menus of ${named(sitePath(new URL(scan.path, home).href, home) ?? scan.path)} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
+		log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
 	}
-	return [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path) => path !== void 0))];
+	return {
+		paths: [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path) => path !== void 0))],
+		all
+	};
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {
@@ -8257,15 +8282,17 @@ async function crawlSite(options) {
 			from: void 0
 		}];
 		const seen = /* @__PURE__ */ new Set([""]);
+		const time = { leftMs: MENU_CRAWL_MS };
 		while (queue.length > 0 && pages.length < options.maxPages) {
 			const next = queue.shift();
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, log);
+			const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, time, log);
 			const phone = await open(page, target, 360, options);
-			const phoneOpens = await openedPaths(page, phone.scan, home, 360, log);
+			const phoneOpens = await openedPaths(page, phone.scan, home, 360, time, log);
 			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
 			const entry = {
 				path: next.path,
 				clicks: next.clicks,
@@ -8275,21 +8302,22 @@ async function crawlSite(options) {
 				homeAtPhone,
 				bar: desktop.scan.bar,
 				opens: {
-					desktop: desktopOpens,
-					phone: phoneOpens
+					desktop: desktopOpens.paths,
+					phone: phoneOpens.paths
 				},
 				barPast: {
 					desktop: desktop.scan.barPast,
 					phone: phone.scan.barPast
-				}
+				},
+				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
 			pages.push(entry);
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
 			if (desktop.status >= 400) continue;
 			for (const path of [
 				...desktop.scan.links.map((link) => sitePath(link.href, home)),
-				...desktopOpens,
-				...phoneOpens
+				...desktopOpens.paths,
+				...phoneOpens.paths
 			]) {
 				if (path === void 0 || seen.has(path)) continue;
 				seen.add(path);
