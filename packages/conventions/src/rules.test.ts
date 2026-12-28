@@ -2275,7 +2275,7 @@ describe("main-runs-finish", () => {
     const breaks = failed?.breaks ?? [];
     expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3", ".github/workflows/shared.yml:3"]);
     expect(breaks[1]?.message).toContain("ci.yml gives each commit of main its own concurrency group. Each merge of a batch starts a full run");
-    // The fix knows only its own old form. A person changes the other form
+    // The fix knows its own old form and two earlier forms. A person changes another form
     const fixed = runFix({ root, only: [ID_RUNS] });
     expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml", ".github/workflows/shared.yml"]);
     expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
