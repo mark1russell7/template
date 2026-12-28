@@ -763,6 +763,21 @@ parseReviews: ./home-shape-measure#parseReviews
 reportText: ./home-shape-measure#reportText
 shapesFor: ./home-shape-measure#shapesFor
 
+## ./procedures (build/procedures.d.ts): names
+
+GeneratedFilesInput: ./procedures#GeneratedFilesInput
+GeneratedFilesOutput: ./procedures#GeneratedFilesOutput
+GeneratedMergeCase: ./procedures#GeneratedMergeCase
+GeneratedMergeInput: ./procedures#GeneratedMergeInput
+GeneratedMergeOutput: ./procedures#GeneratedMergeOutput
+GeneratedViewTexts: ./procedures#GeneratedViewTexts
+checkGeneratedFiles: ./procedures#checkGeneratedFiles
+checkGeneratedMerge: ./procedures#checkGeneratedMerge
+conventionsModule: ./procedures#conventionsModule
+conventionsRegistry: ./procedures#conventionsRegistry
+generatedFilesCheck: ./procedures#generatedFilesCheck
+generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
+
 ## bin: 1 commands
 
 conventions: ./build/cli.js
@@ -2092,13 +2107,13 @@ declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): read
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
 
 ### .#mergeProblems
-export declare function mergeProblems(results: readonly MergeResult[]): string[];
+declare function mergeProblems(results: readonly MergeResult[]): string[];
 
 ### .#mergeTemplate
 export declare function mergeTemplate(path: string, template: string, own: string, has?: HasFile): TemplateMerge;
 
 ### .#mergeViews
-export declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
+declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
 
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
@@ -2977,6 +2992,70 @@ export declare function walkGaps(calls: readonly (TemplateCall & {
 
 ### ./permissions#workflowGaps
 export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
+
+### ./procedures#GeneratedFilesInput
+export interface GeneratedFilesInput {
+  readonly root: string;
+  readonly today?: string | undefined;
+}
+
+### ./procedures#GeneratedFilesOutput
+export interface GeneratedFilesOutput {
+  readonly status: string;
+  readonly note?: string | undefined;
+  readonly failsFrom?: string | undefined;
+  readonly breaks: readonly {
+    readonly file: string;
+    readonly line?: number | undefined;
+    readonly message: string;
+  }[];
+}
+
+### ./procedures#GeneratedMergeCase
+export interface GeneratedMergeCase {
+  readonly name: string;
+  readonly base: Readonly<Record<string, string>>;
+  readonly a: Readonly<Record<string, string>>;
+  readonly b: Readonly<Record<string, string>>;
+  readonly views?: Readonly<Record<string, GeneratedViewTexts>> | undefined;
+}
+
+### ./procedures#GeneratedMergeInput
+export interface GeneratedMergeInput {
+  readonly cases: readonly GeneratedMergeCase[];
+}
+
+### ./procedures#GeneratedMergeOutput
+export interface GeneratedMergeOutput {
+  readonly results: readonly MergeResult[];
+  readonly problems: readonly string[];
+}
+
+### ./procedures#GeneratedViewTexts
+export interface GeneratedViewTexts {
+  readonly base: string;
+  readonly a: string;
+  readonly b: string;
+  readonly merged: string;
+}
+
+### ./procedures#checkGeneratedFiles
+export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput;
+
+### ./procedures#checkGeneratedMerge
+export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
+
+### ./procedures#conventionsModule
+export declare const conventionsModule: ProcedureModule;
+
+### ./procedures#conventionsRegistry
+export declare function conventionsRegistry(): ProcedureRegistry;
+
+### ./procedures#generatedFilesCheck
+export declare const generatedFilesCheck: Procedure<GeneratedFilesInput, GeneratedFilesOutput>;
+
+### ./procedures#generatedFilesMergeCheck
+export declare const generatedFilesMergeCheck: Procedure<GeneratedMergeInput, GeneratedMergeOutput>;
 
 ### ./select#AffectedPackage
 export interface AffectedPackage {

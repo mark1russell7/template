@@ -38,6 +38,7 @@
     "./missing-package": "./src/missing-package.ts",
     "./source-scan": "./src/source-scan.ts",
     "./home-shape-measure": "./src/home-shape-measure.ts",
+    "./procedures": "./src/procedures.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -107,6 +108,11 @@
         "import": "./build/home-shape-measure.js",
         "default": "./build/home-shape-measure.js"
       },
+      "./procedures": {
+        "types": "./build/procedures.d.ts",
+        "import": "./build/procedures.js",
+        "default": "./build/procedures.js"
+      },
       "./package.json": "./package.json"
     },
     "bin": {
@@ -127,13 +133,20 @@
     "@mark1russell7/cue": "^7.0.0",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@mark1russell7/site-pages": "workspace:*",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
+    "@procedures/client": "^0.77.0",
     "@types/node": "^26.6.4",
     "@vitest/coverage-v8": "^5.0.3",
     "fast-check": "^4.11.0",
     "tsdown": "^0.23.1",
     "typescript": "^7.0.2",
     "typescript-7-1": "npm:typescript@^7.1.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@mark1russell7/code-shape": "^0.0.4",
@@ -145,5 +158,17 @@
     "acorn": "^8.19.0",
     "semver": "^7.8.6",
     "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@procedures/client": "^0.77.0",
+    "zod": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@procedures/client": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

@@ -26,6 +26,7 @@
     "src/pnpm-install.test.ts": 20,
     "src/pnpm-yaml-parses.test.ts": 20,
     "src/pre-push.test.ts": 470,
+    "src/procedures.test.ts": 40,
     "src/push-main-only.test.ts": 280,
     "src/release-mode.test.ts": 20,
     "src/renovate-schedule.test.ts": 20,
