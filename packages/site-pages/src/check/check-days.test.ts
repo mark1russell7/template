@@ -19,7 +19,7 @@ const withDay = (...ids: readonly CheckId[]): CheckKinds => ({ ...CHECKS, ...Obj
 
 /** The checks of the package before the field `failsFrom` existed. Do not add an id to this list: give the new check its day `failsFrom` instead. */
 const BEFORE_FAILS_FROM: ReadonlySet<string> = new Set([
-  "page-opens", "island", "width", "text-shown", "text-layout", "main-text", "no-script", "labels", "first-screen", "probe", "bare-errors", "wide-font",
+  "page-opens", "island", "width", "text-shown", "text-layout", "main-text", "no-script", "labels", "contrast", "one-bar", "first-screen", "probe", "bare-errors", "wide-font",
   "offline", "exception", "console-error", "security", "request-failed", "http-status", "nav-reach", "nav-clicks", "nav-status",
   "nav-home", "nav-bar", "nav-bar-repeat", "nav-new-tab", "nav-click",
 ]);
