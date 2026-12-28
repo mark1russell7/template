@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { random, seedOf } from "@mark1russell7/rigor-generators";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   browserReadProblems,
   fixedChannelLines,
@@ -374,7 +374,23 @@ describe("readSourcesAt", () => {
   });
 
   it("reads the files in groups, and the groups have no effect on the result", () => {
-    expect(readSourcesAt(repository(), "HEAD", (path) => SCRIPT_FILE.test(path), 13)).toEqual(texts);
+    const root = repository();
+    const trace = join(root, "trace.txt");
+    /** The number of the starts of `git cat-file` in one read, from the trace of git. */
+    const starts = (groupBytes: number): number => {
+      rmSync(trace, { force: true });
+      vi.stubEnv("GIT_TRACE", trace);
+      try {
+        expect(readSourcesAt(root, "HEAD", (path) => SCRIPT_FILE.test(path), groupBytes)).toEqual(texts);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      return readFileSync(trace, "utf8").split("\n").filter((line) => line.includes("cat-file --batch")).length;
+    };
+    const sizes = texts.map(({ text }) => Buffer.byteLength(text));
+    expect(starts(1)).toBe(texts.length);
+    expect(starts(sizes.reduce((sum, size) => sum + size, 0))).toBe(1);
+    expect(starts(sizes.reduce((sum, size) => sum + size, 0) - 1)).toBe(2);
   });
 
   it("throws for a commit that git does not have, and for a name that starts with a hyphen", () => {

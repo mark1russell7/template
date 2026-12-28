@@ -730,6 +730,7 @@ addedLinesOfPatch: ./home-shape-measure#addedLinesOfPatch
 gateOf: ./home-shape-measure#gateOf
 hitId: ./home-shape-measure#hitId
 hitsOfCase: ./home-shape-measure#hitsOfCase
+isMeasured: ./home-shape-measure#isMeasured
 parseReviews: ./home-shape-measure#parseReviews
 reportText: ./home-shape-measure#reportText
 shapesFor: ./home-shape-measure#shapesFor
@@ -2706,6 +2707,9 @@ export declare function hitId(repo: string, kind: Case["kind"], ref: string, fil
 
 ### ./home-shape-measure#hitsOfCase
 export declare function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor?: number): Hit[];
+
+### ./home-shape-measure#isMeasured
+export declare function isMeasured(path: string): boolean;
 
 ### ./home-shape-measure#parseReviews
 export declare function parseReviews(text: string): Review[];

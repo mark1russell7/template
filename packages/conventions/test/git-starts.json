@@ -3,7 +3,7 @@
   "files": {
     "src/call-permissions.test.ts": 20,
     "src/change.test.ts": 40,
-    "src/source-scan.test.ts": 20,
+    "src/source-scan.test.ts": 24,
     "src/dispatch-check-name.test.ts": 60,
     "src/skip-says-why.test.ts": 20,
     "src/draft-skips-ci.test.ts": 30,

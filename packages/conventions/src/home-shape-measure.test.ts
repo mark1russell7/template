@@ -1,6 +1,6 @@
 import { random, seedOf } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
-import { addedLinesOfPatch, gateOf, hitId, hitsOfCase, parseReviews, reportText, shapesFor, type Case, type Hit, type RepoSample, type Review } from "./home-shape-measure.ts";
+import { addedLinesOfPatch, gateOf, hitId, hitsOfCase, isMeasured, parseReviews, reportText, shapesFor, type Case, type Hit, type RepoSample, type Review } from "./home-shape-measure.ts";
 import { HOMES } from "./map.ts";
 import { homeShapesOf } from "./rules/home-shape.ts";
 
@@ -11,6 +11,18 @@ const OTHER = `export function double(value: number) {\n  return value * 2;\n}\n
 
 const file = (path: string, after: string | undefined, added: readonly number[], before?: string) => ({ path, after, added, before });
 const change = (files: Case["files"], repo = "someone/app", kind: Case["kind"] = "commit", ref = "abc123"): Case => ({ repo, kind, ref, files });
+
+describe("isMeasured", () => {
+  it.each(["src/a.ts", "src/a.mjs", "a.cts", "lib/a.jsx", "src/builder/a.ts"])("takes the code file %s, and a copy in it is a hit", (path) => {
+    expect(isMeasured(path)).toBe(true);
+    expect(hitsOfCase(change([file(path, COPY, [1])]), SHAPES)).toHaveLength(1);
+  });
+
+  it.each(["README.md", "src/a.d.ts", "src/a.d.mts", "dist/a.js", "packages/x/build/a.js", "node_modules/x/a.ts", "vendor/a.js"])("leaves out %s, and a copy in it is no hit", (path) => {
+    expect(isMeasured(path)).toBe(false);
+    expect(hitsOfCase(change([file(path, COPY, [1])]), SHAPES)).toEqual([]);
+  });
+});
 
 describe("addedLinesOfPatch", () => {
   it("gives the lines of the new text that the hunks add", () => {

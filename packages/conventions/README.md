@@ -612,7 +612,7 @@ Three functions give the sources to a gate of your own:
 - `readSourcesAt(root, ref, pick)` reads the files of a commit from the objects of git. Thus a gate can read another repository with no change of its work tree.
 - `literalsOf(text)` gives the string literals and the code with no comment. Its field `texts` has each piece of text with its offset, also the parts of a template.
 
-The subpath `@mark1russell7/conventions/home-shape-measure` measures the false breaks of the rule `home-shape`. `hitsOfCase(change, shapes)` gives the breaks of one pull request or commit. A person reads each hit, and `gateOf(hits, reviews, samples)` passes only with 0 false hits and a whole sample.
+The subpath `@mark1russell7/conventions/home-shape-measure` measures the false breaks of the rule `home-shape`. `hitsOfCase(change, shapes)` gives the breaks of one pull request or commit. A person reads each hit, and `gateOf(hits, reviews, samples)` passes only with 0 false hits and a whole sample. `isMeasured(path)` tells if the measure examines a file.
 
 ## Add a rule
 
