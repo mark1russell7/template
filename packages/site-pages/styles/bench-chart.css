@@ -4,13 +4,13 @@
  * Use: import this file before the style sheet of the site, so the rules of the site come last.
  *   import "@mark1russell7/site-pages/bench-chart.css";
  *
- * The chart reads the tokens --muted, --rule and --accent or --focus of a site when they exist. Without them, each
+ * The chart reads the tokens --muted, --rule and --accent or --focus of a site when they exist, and then the --color-* tokens of tokens.css. Without them, each
  * color comes from the text color of the page, so the chart needs no dark rule of its own.
  */
 .paired-chart {
-  --pc-muted: var(--muted, color-mix(in srgb, currentColor 75%, transparent));
-  --pc-rule: var(--rule, color-mix(in srgb, currentColor 25%, transparent));
-  --pc-accent: var(--accent, var(--focus, currentColor));
+  --pc-muted: var(--muted, var(--color-ink-muted, color-mix(in srgb, currentColor 75%, transparent)));
+  --pc-rule: var(--rule, var(--color-rule, color-mix(in srgb, currentColor 25%, transparent)));
+  --pc-accent: var(--accent, var(--focus, var(--color-accent, currentColor)));
   container-type: inline-size;
   margin: 1.5rem 0;
   min-width: 0;

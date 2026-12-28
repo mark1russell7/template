@@ -504,11 +504,19 @@ type AppMount: ./react#AppMount
 Callout: ./react#Callout
 type CalloutProps: ./react#CalloutProps
 type CalloutType: ./react#CalloutType
+Card: ./react#Card
+CardGrid: ./react#CardGrid
+type CardGridProps: ./react#CardGridProps
+type CardProps: ./react#CardProps
+CodeBlock: ./react#CodeBlock
+type CodeBlockProps: ./react#CodeBlockProps
 type ContentEntry: ./react#ContentEntry
 type ContentPage: ./react#ContentPage
 type ContentProblem: ./react#ContentProblem
 type ContentRegistry: ./react#ContentRegistry
 ContentRegistryProvider: ./react#ContentRegistryProvider
+DocsPage: ./react#DocsPage
+type DocsPageProps: ./react#DocsPageProps
 type FrontmatterResult: ./react#FrontmatterResult
 HANDOFF_ID_PREFIX: ./react#HANDOFF_ID_PREFIX
 HANDOFF_MEASURE: ./react#HANDOFF_MEASURE
@@ -516,6 +524,8 @@ type HandoffCause: ./react#HandoffCause
 type HandoffState: ./react#HandoffState
 type HandoffTimes: ./react#HandoffTimes
 LIGHT_THEME_COLORS: ./react#LIGHT_THEME_COLORS
+MAIN_ID: ./react#MAIN_ID
+MarkdownTable: ./react#MarkdownTable
 type MountAppOptions: ./react#MountAppOptions
 PageFooter: ./react#PageFooter
 type PageFooterProps: ./react#PageFooterProps
@@ -527,15 +537,25 @@ PreferenceStoreProvider: ./react#PreferenceStoreProvider
 REACT_TOKENS: ./react#REACT_TOKENS
 type RegistryOptions: ./react#RegistryOptions
 type ResolvedTheme: ./react#ResolvedTheme
+ScrollTable: ./react#ScrollTable
+type ScrollTableProps: ./react#ScrollTableProps
 SectionSidebar: ./react#SectionSidebar
 type SectionSidebarProps: ./react#SectionSidebarProps
 type SidebarGroupItem: ./react#SidebarGroupItem
 type SidebarItem: ./react#SidebarItem
 type SidebarPageItem: ./react#SidebarPageItem
+SiteFooter: ./react#SiteFooter
+type SiteFooterLink: ./react#SiteFooterLink
+type SiteFooterProps: ./react#SiteFooterProps
+SiteHead: ./react#SiteHead
+type SiteHeadItem: ./react#SiteHeadItem
+type SiteHeadProps: ./react#SiteHeadProps
 type SiteLinkProps: ./react#SiteLinkProps
 SiteLinkProvider: ./react#SiteLinkProvider
 type SiteLinkProviderProps: ./react#SiteLinkProviderProps
 type SiteLinks: ./react#SiteLinks
+SiteShell: ./react#SiteShell
+type SiteShellProps: ./react#SiteShellProps
 Tab: ./react#Tab
 type TabProps: ./react#TabProps
 TableOfContents: ./react#TableOfContents
@@ -718,6 +738,14 @@ file ./bench-chart.css: styles/bench-chart.css
 ## ./react.css: no declaration file for ./styles/react.css
 
 file ./react.css: styles/react.css
+
+## ./tokens.css: no declaration file for ./styles/tokens.css
+
+file ./tokens.css: styles/tokens.css
+
+## ./base.css: no declaration file for ./styles/base.css
+
+file ./base.css: styles/base.css
 
 ## bin: 1 commands
 
@@ -3491,6 +3519,37 @@ interface CalloutProps {
 ### ./react#CalloutType
 type CalloutType = "note" | "warning" | "caution";
 
+### ./react#Card
+export declare function Card({ title, href, level, text, badge, children }: CardProps): ReactElement;
+
+### ./react#CardGrid
+export declare function CardGrid({ label, className, children }: CardGridProps): ReactElement;
+
+### ./react#CardGridProps
+interface CardGridProps {
+  readonly label?: string | undefined;
+  readonly className?: string | undefined;
+  readonly children?: ReactNode;
+}
+
+### ./react#CardProps
+interface CardProps {
+  readonly title: string;
+  readonly href?: string | undefined;
+  readonly level?: 2 | 3 | 4 | undefined;
+  readonly text?: ReactNode;
+  readonly badge?: ReactNode;
+  readonly children?: ReactNode;
+}
+
+### ./react#CodeBlock
+export declare function CodeBlock({ label, className, ...rest }: CodeBlockProps): ReactElement;
+
+### ./react#CodeBlockProps
+interface CodeBlockProps extends ComponentProps<"pre"> {
+  readonly label?: string | undefined;
+}
+
 ### ./react#ContentEntry
 interface ContentEntry<M> {
   readonly key: string;
@@ -3531,6 +3590,24 @@ export declare function ContentRegistryProvider<M>({ registry, children }: {
   readonly children?: ReactNode;
 }): ReactElement;
 
+### ./react#DocsPage
+export declare function DocsPage(props: DocsPageProps): ReactElement;
+
+### ./react#DocsPageProps
+interface DocsPageProps {
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly group?: ReactNode;
+  readonly sidebar?: ReactNode;
+  readonly toc?: ReactNode;
+  readonly footer?: ReactNode;
+  readonly wide?: boolean | undefined;
+  readonly busy?: boolean | undefined;
+  readonly bodyClassName?: string | undefined;
+  readonly className?: string | undefined;
+  readonly children?: ReactNode;
+}
+
 ### ./react#FrontmatterResult
 interface FrontmatterResult {
   readonly meta: PageMeta;
@@ -3558,6 +3635,12 @@ interface HandoffTimes {
 
 ### ./react#LIGHT_THEME_COLORS
 export declare const LIGHT_THEME_COLORS: ThemeColors;
+
+### ./react#MAIN_ID
+export declare const MAIN_ID = "main";
+
+### ./react#MarkdownTable
+export declare function MarkdownTable(props: TableHTMLAttributes<HTMLTableElement>): ReactElement;
 
 ### ./react#MountAppOptions
 interface MountAppOptions extends HandoffTimes {
@@ -3616,6 +3699,16 @@ interface RegistryOptions {
 ### ./react#ResolvedTheme
 type ResolvedTheme = Exclude<Theme, "auto">;
 
+### ./react#ScrollTable
+export declare function ScrollTable({ label, className, children }: ScrollTableProps): ReactElement;
+
+### ./react#ScrollTableProps
+interface ScrollTableProps {
+  readonly label?: string | undefined;
+  readonly className?: string | undefined;
+  readonly children?: ReactNode;
+}
+
 ### ./react#SectionSidebar
 export declare function SectionSidebar<M>({ label, items, className }: SectionSidebarProps<M>): ReactElement;
 
@@ -3643,6 +3736,41 @@ interface SidebarPageItem<M> {
   readonly page: ContentPage<M>;
 }
 
+### ./react#SiteFooter
+export declare function SiteFooter({ links, className, children }: SiteFooterProps): ReactElement;
+
+### ./react#SiteFooterLink
+interface SiteFooterLink {
+  readonly href: string;
+  readonly label: string;
+}
+
+### ./react#SiteFooterProps
+interface SiteFooterProps {
+  readonly links?: readonly SiteFooterLink[] | undefined;
+  readonly className?: string | undefined;
+  readonly children?: ReactNode;
+}
+
+### ./react#SiteHead
+export declare function SiteHead({ name, homeHref, mark, items, tools, className }: SiteHeadProps): ReactElement;
+
+### ./react#SiteHeadItem
+interface SiteHeadItem {
+  readonly href: string;
+  readonly label: string;
+}
+
+### ./react#SiteHeadProps
+interface SiteHeadProps {
+  readonly name: string;
+  readonly homeHref?: string | undefined;
+  readonly mark?: ReactNode;
+  readonly items: readonly SiteHeadItem[];
+  readonly tools?: ReactNode;
+  readonly className?: string | undefined;
+}
+
 ### ./react#SiteLinkProps
 interface SiteLinkProps {
   readonly href: string;
@@ -3667,6 +3795,16 @@ interface SiteLinkProviderProps {
 interface SiteLinks {
   readonly Link: ComponentType<SiteLinkProps>;
   readonly path: string | undefined;
+}
+
+### ./react#SiteShell
+export declare function SiteShell({ head, footer, children }: SiteShellProps): ReactElement;
+
+### ./react#SiteShellProps
+interface SiteShellProps {
+  readonly head: ReactNode;
+  readonly footer?: ReactNode;
+  readonly children?: ReactNode;
 }
 
 ### ./react#Tab
