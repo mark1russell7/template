@@ -1,0 +1,74 @@
+# The names of buttons on the sites
+
+A button that shows a text must have a name that contains that text. A person who controls a page by voice says the text on the screen (WCAG 2.5.3, "Label in Name"). This page is of 2026-12-28.
+
+## The read of 2026-12-28
+
+The probe of the site check read the 65 public sites at 360 and 1280 px. It read at most 6 pages of each site, 478 views in total, and no view had a load error.
+
+- 21 sites have a control whose name leaves out its text. On the home pages only, the count is 18.
+- 8 of the 21 sites have the fault in a theme button or a search button. Their patches are in this folder.
+- 15 of the 21 sites have the fault in a control of their own page. Two sites are in both groups.
+
+From 2027-01-25 (`LABELS_FAILS_FROM`), the site check fails such a control. Before that day it only reports the control, unless the site sets `sitePages.labels` to `"fail"`.
+
+## The order of the work
+
+1. This change of `@mark1russell7/site-pages` goes to npm as 0.13.0.
+2. Each site takes its patch, then `pnpm install` writes the new lockfile. The range `^0.12.0` or older does not take 0.13.0, so each patch raises the range.
+3. Each site repairs the controls of its own page.
+4. A site that has no such control can set `sitePages.labels` to `"fail"` before the day.
+
+Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, because the version is not on npm yet. No type check or test of a site ran with its patch.
+
+## The theme button
+
+| Repository | Commit | Today | The change |
+| --- | --- | --- | --- |
+| `mark1russell7/headroom` | `e60aa47` | Fails | `setupTheme` replaces the local theme code. |
+| `metrograph-labs/packing` | `53383cb` | Fails | `setupTheme` replaces the local theme code. The saved theme still applies first. |
+| `mark1russell7/release-train` | `55616a1` | Fails | `setupTheme` replaces the local theme code. The site gets the dependency. |
+| `mark1russell7/splay-react` | `87ae2d7` | Passes | `themeButtonName` gives the name. |
+
+## The search button
+
+| Repository | Commit | Today | The change |
+| --- | --- | --- | --- |
+| `mark1russell7/crawler` | `8a9aa77` | Fails | The copy of the Starlight search calls `setupSearchButton`. |
+| `mark1russell7/render` | `65957d0` | Fails | A new `Search.astro` calls `setupSearchButton`. The site gets the dependency. |
+| `metrograph-labs/systems` | `2efd205` | Fails | A new `Search.astro` calls `setupSearchButton`. |
+| `metrograph-labs/vex` | `899d9d7` | Fails | A new `Search.astro` calls `setupSearchButton`. The accessibility test no longer accepts the fault. |
+| `mark1russell7/page-lifecycle-tracker` | `44db919` | Fails | `SearchButton` of the React kit replaces the local button. |
+| `mark1russell7/AsyncBrowserContext` | `c6eeb32` | Passes | `SearchButton` of the React kit replaces the local button. The button then has a name on a phone. |
+| `mark1russell7/coeval` | `ab41599` | Passes | `setupSearchButton` replaces the local function, its test and its style. |
+| `metrograph-labs/ireko` | `aeba3b8` | Passes | `setupSearchButton` replaces the local script. The site gets the dependency. |
+
+The site of `mark1russell7/client` has its own theme button and its own search button. Both pass today, and their themes and styles are different from the kit. This folder has no patch for them.
+
+The functions of this change also ran on the 11 live home pages of the sites above, without `splay-react`, at both widths. The theme button had its text in its name in each state. No theme button and no search button had the fault.
+
+## The controls that each site repairs itself
+
+| Site | Control | Name today | Text on the screen |
+| --- | --- | --- | --- |
+| `TinyImages` | `button.tile` | "Byte 0, value 47. Header, Signature." | "47", "G" |
+| `alerts` | `button.step` | "Step 1 of 10: Before the storm, 11:55 UTC" | "1", "Before the storm" |
+| `collections` | the operations of `/structures/` | "push, cost O(1)" | "push", "O(1)" |
+| `cue` | `button.feature` | "git: included, included: ts, cue, vitest needs it" | "git", "included: ts, cue, vitest needs it" |
+| `grafana-infra` | `button.node`, `button.tile` | "Browser, OpenTelemetry JS SDK" | "Browser", "localhost:4318" |
+| `highways` | `button.res-cell` | "keys, R1: worse, better on 0 of 15 (12 ties)" | "▼ worse", "better on 0 of 15 (12 ties)" |
+| `mark1russell7.github.io` | `a.card` | "systems: How long until a client knows that its peer is gone" | "systems", "Time to detect a dead peer" |
+| `pairrank` | `button.card` | "One is better: Rain radar" | "1", "rain-radar.example", "Rain radar" |
+| `release-train` | `g` of the drawing | "Wave 1, New package of kit" | "kit", "New package", "kit-react 0.1.0" |
+| `room-view` | `button.swap` | "Measure door 1 from the other corner of its wall" | "Use the other corner" |
+| `ste-lint` | `button.jump`, `button.try` | "Try the bad example of sentence-length in the playground" | "Try in the playground" |
+| `system-stack` | `g` of the drawing | "Payment card: Works" | "Payment", "card" |
+| `systems` | `g` of `/lab/request/` | "Connection tracking: has room" | "conntrack" |
+| `typeset` | `button.heat-cell` | "latin-han, covered texts, on Linux (linux-1). pass: 144 of 1…" | "144/144 pass" |
+| `visuals` | `button.capacity-card`, "Select all" | "Select each job of the step Build" | "Select all" |
+
+Start the name with the text on the screen, then add the other words: "Select all, the jobs of the step Build". Remove the `aria-label` when the text is a good name without it. The probe joins two elements with no space, as axe-core does. So put a space between the elements when the name has a space there.
+
+## The count in the site audit
+
+`template-site-audit.patch` changes `.github/workflows/site-audit.yml` of this repository. The audit reads each site at 360 and 1280 px. The patch adds these controls to each row of `audit.json`, and it adds one line and one column to the summary. It also gives the audit the option `--labels report`. The audit does not read the `package.json` of a site, so it does not know the accepted controls of that site. Without the option, the audit fails such a site from 2027-01-25. The patch starts no more runs. The step ran on three sample reports with the patch.

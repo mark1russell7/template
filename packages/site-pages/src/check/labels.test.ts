@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
 import { checkSite, runCheckCli, summary, type CheckOptions } from "./check.ts";
-import { labelProblem, readAcceptedLabels, readLabelMode } from "./labels.ts";
+import { LABELS_FAILS_FROM, labelProblem, readAcceptedLabels, readLabelMode } from "./labels.ts";
 
 /** The controls that fail the rule, with the id of each. */
 const BAD = `
@@ -52,8 +52,12 @@ afterAll(() => {
 describe("the fields of package.json", () => {
   const manifest = (name: string, sitePages: unknown) => folder(name, JSON.stringify({ sitePages }), "package.json");
 
-  it("reads the mode, with report as the default", () => {
-    expect(readLabelMode(join(root, "none"))).toBe("report");
+  it("reports before the day LABELS_FAILS_FROM and fails from that day, and the field of the site wins", () => {
+    const from = new Date(`${LABELS_FAILS_FROM}T00:00:00Z`);
+    const before = new Date(from.getTime() - 1);
+    expect([readLabelMode(join(root, "none"), before), readLabelMode(join(root, "none"), from)]).toEqual(["report", "fail"]);
+    const report = manifest("mode-report", { labels: "report" });
+    expect([readLabelMode(report, before), readLabelMode(report, from)]).toEqual(["report", "report"]);
     expect(readLabelMode(manifest("mode-fail", { labels: "fail" }))).toBe("fail");
     expect(readLabelMode(manifest("mode-bad", { labels: "warn" }))).toEqual(new Error('the field sitePages.labels of package.json must be fail, report or off, not "warn"'));
   });

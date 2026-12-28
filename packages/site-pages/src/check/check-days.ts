@@ -3,9 +3,10 @@
  * repository through an update pull request. A new check that fails at once blocks that pull request in each repository
  * that breaks it. Thus a new check warns first, as a new rule of `@mark1russell7/conventions` does.
  *
- * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `labels`, `contrast`, `oneBar`, `notFound`) fails only when a site
+ * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `notFound`) fails only when a site
  * asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
- * The mode field `noScript` has its own day, `NO_SCRIPT_FAILS_FROM`: from that day, its default is `fail`.
+ * Two mode fields have a day of their own, and from that day their default is `fail`: `noScript` has `NO_SCRIPT_FAILS_FROM`, and
+ * `labels` has `LABELS_FAILS_FROM`.
  */
 
 /** The id of a check. A new measure is a new check: it gets its own id. */

@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.74.15
+
+### Patch Changes
+
+- ccf3c1b: A download of a rule tries again after a fault of the server (for example HTTP 503) or a cut. It has two new tries in the same time limit. So one bad answer of GitHub or npm does not fail the check.
+- b7155a3: The fix of the rule `main-runs-finish` changes two earlier forms of the concurrency group. It also writes a new comment in place of an earlier comment above the group, because the new group makes that comment false. A different comment stays.
+
 ## 0.74.14
 
 ### Patch Changes

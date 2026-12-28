@@ -74,7 +74,7 @@ A view fails for each of these problems:
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
 - With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text. The option `--main-text` and the key `site-check-main` of `.github/site.json` override the field.
-- With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
+- The label of a control leaves out its visible text. Before 2027-01-25, only a site with `sitePages.labels` set to `"fail"` fails.
 - With `sitePages.contrast` set to `"fail"`, a text has a contrast below 4.5 to 1 to its background, or a large text below 3 to 1.
 - With `sitePages.oneBar` set to `"fail"`, the page has no bar at its top, or more than one.
 - The page does not fit at 390 px, the width of a common phone. From 2027-01-25 this problem fails the view. Before that day, it is a warning.
@@ -282,16 +282,18 @@ The check reads each control with an `aria-label` or an `aria-labelledby`. A vis
 a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
 ```
 
-By default, the check only reports each problem. To make each problem fail its view, set the field `sitePages.labels` to `"fail"`. A control of a package that the site cannot change goes to the accepted list, with a reason:
+Before 2027-01-25 (`LABELS_FAILS_FROM`), the check only reports each problem. From that day, each problem fails its view. To start before that day, set the field `sitePages.labels` to `"fail"`. The value `"report"` keeps the report after that day. A control of a package that the site cannot change goes to the accepted list, with a reason:
 
 ```json
 {
   "sitePages": {
     "labels": "fail",
-    "labelsAccept": [{ "selector": "site-search button[data-open-modal]", "reason": "The search button of Starlight has a label with no shortcut keys." }]
+    "labelsAccept": [{ "selector": "#vendor-help", "reason": "The package of the help button sets its label." }]
   }
 }
 ```
+
+The shared theme button and the shared search button pass the check (refer to "The page helpers"). The search button of Starlight fails it, and `setupSearchButton` repairs its name.
 
 The value `"off"` skips the probe. The option `--labels fail`, `--labels report` or `--labels off` overrides the field. The probe reads no icon font, so the name of an icon in the text can give a false problem.
 
@@ -782,7 +784,9 @@ The entry `@mark1russell7/site-pages/chrome` has small helpers for the script of
 | `h(tag, attrs, ...children)` | Makes an element. The attribute `class` sets the class name. `false`, `null` and `undefined` give no attribute and no child. |
 | `svg(tag, attrs, ...children)` | Makes an SVG element, with the rules of `h`. The attribute `class` sets the attribute `class`. |
 | `byId(id)` | Gives the element with the ID. It throws when the page has no such element. |
-| `setupTheme(button, storageKey)` | Makes a theme button: auto, light, dark, in turn. It sets `data-theme` on the `html` element and keeps the choice in `localStorage`. |
+| `setupTheme(button, storageKey)` | Makes a theme button: auto, light, dark, in turn. It sets `data-theme` on the `html` element and keeps the choice in `localStorage`. The name of the button starts with its text. |
+| `themeButtonName(theme)` | Gives the name of a button that shows "Theme: auto", "Theme: light" or "Theme: dark". A site with its own button uses it. |
+| `setupSearchButton(button)` | Gives a search button a name with its word and its shortcut keys, for example "Search Ctrl K". The keys are `kbd` elements. |
 | `currentTheme()`, `nextTheme(storageKey)`, `applyTheme(theme, storageKey)` | Read the theme, set the next theme, or set one theme. A site with its own button, for example a React component, uses them. |
 | `copyText(button, text, options)` | Copies a text. The button shows "Copied" or "Copy failed" for 1600 ms. |
 | `copyToClipboard(text)` | Copies a text with the Clipboard API, else with `document.execCommand`. It gives `true` after a copy. |
@@ -800,6 +804,21 @@ setupTheme(byId<HTMLButtonElement>("theme"), "my-site-theme");
 const copy = h("button", { type: "button", class: "copy" }, "Copy");
 copy.addEventListener("click", () => void copyText(copy, "pnpm add my-package"));
 byId("install").append(copy);
+```
+
+A site with Starlight puts this component at `src/components/Search.astro`. Its config names the component in `components: { Search: "./src/components/Search.astro" }`:
+
+```astro
+---
+import Default from "@astrojs/starlight/components/Search.astro";
+---
+
+<Default {...Astro.props} />
+<script>
+  import { setupSearchButton } from "@mark1russell7/site-pages/chrome";
+  const button = document.querySelector<HTMLElement>("site-search button[data-open-modal]");
+  if (button !== null) setupSearchButton(button);
+</script>
 ```
 
 The theme `auto` removes `data-theme`, and the CSS of the site then obeys `prefers-color-scheme`. Put this script in the `head` of the page, with the same key. It sets the theme before the first paint, so a dark page does not show white for a moment. A site with the plugin `siteShell` does not need this script, because the plugin adds it:
@@ -1213,6 +1232,7 @@ const store = createBrowserPreferenceStore();
 | Export | What it does |
 | --- | --- |
 | `ThemeProvider`, `useTheme`, `ThemeToggle` | Keep the theme `auto`, `light` or `dark` in the store, and in the attribute `data-theme` of the root element. The themes are the themes of the entry `./chrome`. |
+| `SearchButton` | Shows the search button of a header. Its name has its word and its keys, for example "Search Ctrl K". The site gives `onOpen`, and `onPrepare` for the load of its index. |
 | `readThemeColors`, `useThemeColors`, `seriesColor` | Give the colors of the theme as values, for a chart or a diagram. |
 | `createBrowserPreferenceStore`, `createMemoryPreferenceStore`, `PreferenceStoreProvider`, `useStoredFlag` | Keep the preferences of a reader. The browser store works when the browser blocks the storage. |
 | `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |

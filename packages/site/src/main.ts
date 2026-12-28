@@ -3,7 +3,7 @@
  * (`virtual:site-data`). This module connects the model (`model.ts`) to the DOM.
  */
 
-import { byId, copyText, currentTheme, h, nextTheme } from "@mark1russell7/site-pages/chrome";
+import { byId, copyText, currentTheme, h, nextTheme, themeButtonName } from "@mark1russell7/site-pages/chrome";
 import data from "virtual:site-data";
 import { highlight } from "./highlight.ts";
 import { compareFiles, conditionInputs, EVENTS, explore, inputDefault, lineMarks, personalize, treeRows, type EventName, type FileMark, type RunState } from "./model.ts";
@@ -20,7 +20,7 @@ void Promise.all([import("@mark1russell7/site-pages/explorer"), import("./packin
 // The theme: the choice of the visitor is stored by the theme helper. Without a choice, the page follows the system.
 const THEME_KEY = "theme";
 const themeButton = $<HTMLButtonElement>("theme");
-const showTheme = (): void => themeButton.setAttribute("aria-label", `Color theme: ${currentTheme()}. Select to change.`);
+const showTheme = (): void => themeButton.setAttribute("aria-label", themeButtonName(currentTheme()));
 themeButton.addEventListener("click", () => {
   nextTheme(THEME_KEY);
   showTheme();

@@ -5,8 +5,9 @@
  * The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
  * install. A test compares the copy with the real axe-core on the same page.
  *
- * The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
- * failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+ * The mode `report` gives the problems in `labels` of the view, and the view does not fail. The mode `fail` fails the view, and
+ * the mode `off` skips the probe. The command has the default `report` before the day `LABELS_FAILS_FROM`, and `fail` from that
+ * day. A site chooses its mode with the field `sitePages.labels` of its package.json, or with `--labels`.
  * A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
  */
 import { readFileSync } from "node:fs";
@@ -19,6 +20,14 @@ export type LabelMode = "fail" | "report" | "off";
 
 /** The modes, for the CLI and package.json. */
 export const LABEL_MODES: readonly LabelMode[] = ["fail", "report", "off"];
+
+/**
+ * The first day, in UTC, on which the command fails a page with such a control. It applies to a site that gives no mode.
+ *
+ * On 2026-12-28, a read of the 65 public sites at 360 and 1280 px found 21 sites with such a control. The read had at most 6
+ * pages of each site. The day gives each of them four weeks for its repair.
+ */
+export const LABELS_FAILS_FROM = "2027-01-25";
 
 /** A control with an accessible name that leaves out its visible text. */
 export interface Label {
@@ -125,11 +134,11 @@ export function labelProblem(label: Label): string {
 }
 
 /**
- * This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
- * `report`. A field with another value gives an Error.
+ * This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives the
+ * default of the day `now`. A field with another value gives an Error.
  */
-export function readLabelMode(cwd: string): LabelMode | Error {
-  return readModeField(cwd, "labels", LABEL_MODES, "report");
+export function readLabelMode(cwd: string, now: Date = new Date()): LabelMode | Error {
+  return readModeField(cwd, "labels", LABEL_MODES, now.toISOString().slice(0, 10) < LABELS_FAILS_FROM ? "report" : "fail");
 }
 
 /**

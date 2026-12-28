@@ -1,0 +1,35 @@
+diff --git a/site/package.json b/site/package.json
+index ca8277e..0373fbc 100644
+--- a/site/package.json
++++ b/site/package.json
+@@ -13,7 +13,7 @@
+     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+   },
+   "dependencies": {
+-    "@mark1russell7/site-pages": "^0.9.2",
++    "@mark1russell7/site-pages": "^0.13.0",
+     "@mark1russell7/splay-react": "workspace:*",
+     "react": "^19.3.1",
+     "react-dom": "^19.3.1"
+diff --git a/site/src/App.tsx b/site/src/App.tsx
+index 7662264..2e1ede3 100644
+--- a/site/src/App.tsx
++++ b/site/src/App.tsx
+@@ -1,7 +1,7 @@
+ // The page: a React 19 app that uses splay-react. The demo shows the two phases live, in three panels.
+ 
+ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+-import { copyToClipboard } from "@mark1russell7/site-pages/chrome";
++import { copyToClipboard, themeButtonName } from "@mark1russell7/site-pages/chrome";
+ import type { ComponentOutput } from "@mark1russell7/splay-react";
+ import { hydrateSite } from "./hydration";
+ import {
+@@ -295,7 +295,7 @@ export function App(): ReactNode {
+       <header className="top">
+         <Brand />
+         <SiteLinks>
+-          <button type="button" className="theme" id="theme" onClick={nextTheme} aria-label={`Color theme: ${theme}. Select to change.`}>
++          <button type="button" className="theme" id="theme" onClick={nextTheme} aria-label={themeButtonName(theme)}>
+             Theme: {theme}
+           </button>
+         </SiteLinks>

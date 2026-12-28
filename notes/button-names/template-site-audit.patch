@@ -1,0 +1,36 @@
+diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
+index 44239ae..00a4a56 100644
+--- a/.github/workflows/site-audit.yml
++++ b/.github/workflows/site-audit.yml
+@@ -193,7 +193,7 @@ jobs:
+             # The shell of the step has -e: a failed site must not end the loop. The check ignores the input, which has the
+             # other sites. After STOP_LIMIT, a check that does not end at SIGTERM gets SIGKILL (exit code 137).
+             code=0
+-            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --shots "$out/$repo" --timeout 45000 < /dev/null > "$out/$repo.log" 2>&1 || code=$?
++            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --labels report --shots "$out/$repo" --timeout 45000 < /dev/null > "$out/$repo.log" 2>&1 || code=$?
+             [ "$code" -ne 137 ] || code=124
+             echo "$repo $code $url" >> "$out/codes.txt"
+             echo "$repo: exit $code, $(tail -1 "$out/$repo.log")"
+@@ -218,7 +218,9 @@ jobs:
+             const late = code === "124" ? ["the check did not end in its time, or it had no time to start"] : [];
+             const problems = [...new Set([...late, ...views.flatMap((view) => view.problems)])];
+             const gaps = report === null ? [] : scrollGaps(report);
+-            return { repo, url, code: Number(code), ok: report?.ok ?? false, views: views.length, failed: views.filter((view) => !view.ok).length, problems, gaps };
++            // The controls with a name that leaves out its visible text. The value null says that no view was read.
++            const labels = views.length === 0 ? null : [...new Set(views.flatMap((view) => view.labels ?? []))];
++            return { repo, url, code: Number(code), ok: report?.ok ?? false, views: views.length, failed: views.filter((view) => !view.ok).length, problems, gaps, labels };
+           });
+           rows.sort((a, b) => b.failed - a.failed || b.problems.length - a.problems.length || a.repo.localeCompare(b.repo));
+           writeFileSync(join(out, "audit.json"), JSON.stringify({ date: new Date().toISOString(), sites: rows }, null, 2) + "\n");
+@@ -227,8 +229,9 @@ jobs:
+           const lines = [
+             `## Site audit: ${rows.filter((row) => row.ok).length} of ${rows.length} sites pass`, "",
+             `Code blocks and tables with no scroll cue on a phone: ${gaps.length}.`, "",
+-            "| Site | Views that fail | Blocks with no cue | Problems |", "| --- | --- | --- | --- |",
+-            ...rows.map((row) => `| [${row.repo}](${row.url}) | ${row.failed} of ${row.views} | ${row.gaps.length} | ${row.problems.slice(0, 4).map(cell).join("<br>") || "none"} |`),
++            `Sites with a control whose name leaves out its text: ${rows.filter((row) => (row.labels ?? []).length > 0).length} of ${rows.filter((row) => row.labels !== null).length} read.`, "",
++            "| Site | Views that fail | Blocks with no cue | Names that leave out text | Problems |", "| --- | --- | --- | --- | --- |",
++            ...rows.map((row) => `| [${row.repo}](${row.url}) | ${row.failed} of ${row.views} | ${row.gaps.length} | ${row.labels?.length ?? "not read"} | ${row.problems.slice(0, 4).map(cell).join("<br>") || "none"} |`),
+           ];
+           if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+           console.log(lines.join("\n"));

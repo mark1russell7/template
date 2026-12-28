@@ -74,7 +74,9 @@ type KpiInput: .#KpiInput
 type KpiMeasure: .#KpiMeasure
 type KpiRules: .#KpiRules
 type KpiTarget: .#KpiTarget
+LABELS_FAILS_FROM: .#LABELS_FAILS_FROM
 LAST_LIMIT_START: .#LAST_LIMIT_START
+type LabelMode: .#LabelMode
 type Link: .#Link
 type LinkOptions: .#LinkOptions
 MAX_DATA_AGE_DAYS: .#MAX_DATA_AGE_DAYS
@@ -343,9 +345,11 @@ offlineForgetTelemetry: ./chrome#offlineForgetTelemetry
 parseTheme: ./chrome#parseTheme
 rovingIndex: ./chrome#rovingIndex
 setThemeAttribute: ./chrome#setThemeAttribute
+setupSearchButton: ./chrome#setupSearchButton
 setupTheme: ./chrome#setupTheme
 showBuild: ./chrome#showBuild
 svg: ./chrome#svg
+themeButtonName: ./chrome#themeButtonName
 watchOffline: ./chrome#watchOffline
 watchOfflineForget: ./chrome#watchOfflineForget
 
@@ -539,6 +543,8 @@ type RegistryOptions: ./react#RegistryOptions
 type ResolvedTheme: ./react#ResolvedTheme
 ScrollTable: ./react#ScrollTable
 type ScrollTableProps: ./react#ScrollTableProps
+SearchButton: ./react#SearchButton
+type SearchButtonProps: ./react#SearchButtonProps
 SectionSidebar: ./react#SectionSidebar
 type SectionSidebarProps: ./react#SectionSidebarProps
 type SidebarGroupItem: ./react#SidebarGroupItem
@@ -1231,8 +1237,14 @@ interface KpiTarget {
   by: string;
 }
 
+### .#LABELS_FAILS_FROM
+export declare const LABELS_FAILS_FROM = "2027-01-25";
+
 ### .#LAST_LIMIT_START
 declare const LAST_LIMIT_START = "2026-12-07T00:00:00Z";
+
+### .#LabelMode
+type LabelMode = "fail" | "report" | "off";
 
 ### .#Link
 interface Link {
@@ -2565,6 +2577,9 @@ declare function rovingIndex(key: string, index: number, count: number, axis?: R
 ### ./chrome#setThemeAttribute
 declare function setThemeAttribute(theme: Theme): void;
 
+### ./chrome#setupSearchButton
+declare function setupSearchButton(button: HTMLElement): void;
+
 ### ./chrome#setupTheme
 declare function setupTheme(button: HTMLButtonElement, storageKey: string): void;
 
@@ -2573,6 +2588,9 @@ declare function showBuild(element: HTMLElement, build: BuildInfo, repository: s
 
 ### ./chrome#svg
 declare function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Readonly<Record<string, AttributeValue>>, ...children: readonly (Child | readonly Child[])[]): SVGElementTagNameMap[K];
+
+### ./chrome#themeButtonName
+declare function themeButtonName(theme: Theme): string;
 
 ### ./chrome#watchOffline
 declare function watchOffline(listener: (state: OfflineState) => void): () => void;
@@ -3707,6 +3725,18 @@ interface ScrollTableProps {
   readonly label?: string | undefined;
   readonly className?: string | undefined;
   readonly children?: ReactNode;
+}
+
+### ./react#SearchButton
+export declare function SearchButton({ label, keys, shortcuts, onOpen, onPrepare }: SearchButtonProps): ReactElement;
+
+### ./react#SearchButtonProps
+interface SearchButtonProps {
+  readonly label?: string;
+  readonly keys?: string;
+  readonly shortcuts?: string;
+  readonly onOpen: () => void;
+  readonly onPrepare?: () => void;
 }
 
 ### ./react#SectionSidebar
