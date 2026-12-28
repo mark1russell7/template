@@ -132,6 +132,7 @@
     "fast-check": "^4.11.0",
     "tsdown": "^0.23.1",
     "typescript": "^7.0.2",
+    "typescript-7-1": "npm:typescript@^7.1.2",
     "vitest": "^5.0.3"
   },
   "dependencies": {

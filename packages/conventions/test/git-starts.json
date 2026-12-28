@@ -29,7 +29,7 @@
     "src/push-main-only.test.ts": 280,
     "src/release-mode.test.ts": 20,
     "src/renovate-schedule.test.ts": 20,
-    "src/rules.test.ts": 670,
+    "src/rules.test.ts": 690,
     "src/run.test.ts": 30,
     "src/runner-peak.test.ts": 30,
     "src/schedule-dispatch.test.ts": 70,
