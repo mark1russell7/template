@@ -9,7 +9,7 @@ const CSS = readFileSync(join(ROOT, "styles", "react.css"), "utf8");
 const RULES = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The root class of each part. Each selector of the stylesheet starts with one of them. */
-const PARTS = ["sp-callout", "sp-tabs", "sp-theme-toggle", "sp-sidebar", "sp-toc", "sp-page-footer"];
+const PARTS = ["sp-callout", "sp-tabs", "sp-theme-toggle", "sp-search-button", "sp-sidebar", "sp-toc", "sp-page-footer"];
 
 /** This function gives each selector of the stylesheet, also the selectors in a media query. */
 function selectors(rules: string): string[] {

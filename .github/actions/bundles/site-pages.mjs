@@ -5064,8 +5064,9 @@ function readBareErrorMode(cwd) {
 * The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
 * install. A test compares the copy with the real axe-core on the same page.
 *
-* The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
-* failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+* The mode `report` gives the problems in `labels` of the view, and the view does not fail. The mode `fail` fails the view, and
+* the mode `off` skips the probe. The command has the default `report` before the day `LABELS_FAILS_FROM`, and `fail` from that
+* day. A site chooses its mode with the field `sitePages.labels` of its package.json, or with `--labels`.
 * A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
 */
 /** The modes, for the CLI and package.json. */
@@ -5074,6 +5075,13 @@ const LABEL_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a page with such a control. It applies to a site that gives no mode.
+*
+* On 2026-12-28, a read of the 65 public sites at 360 and 1280 px found 21 sites with such a control. The read had at most 6
+* pages of each site. The day gives each of them four weeks for its repair.
+*/
+const LABELS_FAILS_FROM = "2027-01-25";
 /** The largest number of controls that the page expression gives. */
 const LABEL_LIMIT = 8;
 /**
@@ -5158,11 +5166,11 @@ function labelProblem(label) {
 	return `a label leaves out the visible text: ${label.element} has the label "${label.label}" and shows "${label.text}". Start the label with the visible text, and put a space between elements.`;
 }
 /**
-* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
-* `report`. A field with another value gives an Error.
+* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives the
+* default of the day `now`. A field with another value gives an Error.
 */
-function readLabelMode(cwd) {
-	return readModeField(cwd, "labels", LABEL_MODES, "report");
+function readLabelMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "labels", LABEL_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 /**
 * This function reads the accepted list from the field `sitePages.labelsAccept` of the package.json in `cwd`. No file or
@@ -6774,7 +6782,7 @@ function summary(result) {
 	const scriptOnly = result.views.filter((view) => noScriptReportedOnly(view).length > 0);
 	if (scriptOnly.length > 0) lines.push(`The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`, "", ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
-	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail for it. From ${LABELS_FAILS_FROM}, it fails a site with no field sitePages.labels in its package.json.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
 	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
@@ -6867,8 +6875,9 @@ Options:
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
                        view. report: the check reports it only. off: no such probe. Default: the
                        field sitePages.labels of the package.json in the working folder, else
-                       report. The field sitePages.labelsAccept gives the accepted controls, each
-                       with a selector and a reason.
+                       report before ${LABELS_FAILS_FROM} and fail from that day. The field
+                       sitePages.labelsAccept gives the accepted controls, each with a selector
+                       and a reason.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working

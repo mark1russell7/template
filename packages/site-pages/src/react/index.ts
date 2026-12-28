@@ -45,6 +45,7 @@ export {
 export {
   Callout,
   PageFooter,
+  SearchButton,
   SectionSidebar,
   Tab,
   TableOfContents,
@@ -53,6 +54,7 @@ export {
   type CalloutProps,
   type CalloutType,
   type PageFooterProps,
+  type SearchButtonProps,
   type SectionSidebarProps,
   type TableOfContentsForm,
   type TableOfContentsProps,

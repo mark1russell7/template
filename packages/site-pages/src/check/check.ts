@@ -28,7 +28,7 @@ import { splitFindings, type CheckDays, type CheckId, type Finding } from "./che
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
-import { LABEL_MODES, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
+import { LABEL_MODES, LABELS_FAILS_FROM, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type MainText, type MainTextMode } from "./main-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
@@ -110,7 +110,8 @@ export interface CheckOptions extends CheckDays {
   mainText?: MainTextMode | undefined;
   /**
    * What a control does whose label leaves out its visible text (`labels.ts`). `fail` fails the view. `report`, the default,
-   * gives the problem in `labels` of the view, and the view does not fail. `off` skips the probe.
+   * gives the problem in `labels` of the view, and the view does not fail. `off` skips the probe. The command has the default
+   * `fail` from the day `LABELS_FAILS_FROM`.
    */
   labels?: LabelMode | undefined;
   /** The controls that the label probe accepts, each with its reason. */
@@ -869,7 +870,7 @@ export function summary(result: CheckResult): string {
   const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
   if (labelled.length > 0) {
     lines.push(
-      `${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`,
+      `${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail for it. From ${LABELS_FAILS_FROM}, it fails a site with no field sitePages.labels in its package.json.`,
       "",
       ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
       "",
@@ -999,8 +1000,9 @@ Options:
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
                        view. report: the check reports it only. off: no such probe. Default: the
                        field sitePages.labels of the package.json in the working folder, else
-                       report. The field sitePages.labelsAccept gives the accepted controls, each
-                       with a selector and a reason.
+                       report before ${LABELS_FAILS_FROM} and fail from that day. The field
+                       sitePages.labelsAccept gives the accepted controls, each with a selector
+                       and a reason.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
