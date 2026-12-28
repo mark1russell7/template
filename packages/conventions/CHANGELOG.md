@@ -1,5 +1,30 @@
 # @mark1russell7/conventions
 
+## 0.74.13
+
+### Patch Changes
+
+- e56c57c: The entry `/import-closure` gives the parts of the closure to a tool with a walk of its own.
+  
+  - `edgesOf(reader, file, options)` gives the files that one file reads, and its imports with no file.
+  - `specifiersOf(file, text, options)` gives the module names of a text, with no read of a file.
+  - `pathOf(from, specifier, options)` gives the path that a module name names, also when no file has that path.
+  - `TEST_FILE` is the pattern of a test file.
+  - A `url( a.png )` with spaces gives the name `a.png`. A style with many spaces after `url(` needs no long time.
+  - The new option `addresses: false` follows an address of the routes only in an import, and not in quoted text.
+  
+  PATCH: new exports and a new optional option before 1.0.0. The closure of a file changes only for a `url()` with a space before its end, because the closure then has that file.
+- d36f86a: The entry `/select` has `selectWork`: for a list of changed files, it gives the jobs, the scripts and the test files, each with its reason. A file that no rule places selects everything. `selectReach` selects tests over an import graph of the caller, `reachTable` saves that graph as JSON, and `configFacts` gives the facts of a changed config.
+- e56c57c: The source gates read more, and the package gives the list of the published packages.
+  
+  - `readSourcesAt(root, ref, pick)` reads the files of a commit from the objects of git.
+  - `literalsOf(text)` has the new field `texts`: each piece of text with its offset, also the parts of a template.
+  - The new option `helperPatterns` of `browserReadProblems` gives a family of helpers that open a page.
+  - `publishedPackages(root)` gives the packages that are not private, each after its dependencies. `inDependencyOrder(packages)` gives that order for a list of packages.
+  - `isMeasured(path)` of the entry `home-shape-measure` tells if the measure examines a file.
+  
+  PATCH: new exports and a new optional option before 1.0.0. The present calls keep their results.
+
 ## 0.74.12
 
 ### Patch Changes
