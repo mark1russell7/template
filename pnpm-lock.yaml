@@ -206,6 +206,15 @@ importers:
       '@mark1russell7/cue':
         specifier: ^7.0.0
         version: 7.0.0
+      '@mark1russell7/rigor-chaos':
+        specifier: ^0.5.0
+        version: 0.5.2
+      '@mark1russell7/rigor-proxy':
+        specifier: ^0.5.3
+        version: 0.5.5(zod@4.6.7)
+      '@mark1russell7/rigor-testkit':
+        specifier: ^0.2.0
+        version: 0.2.13(@mark1russell7/rigor-chaos@0.5.2)(@mark1russell7/rigor-proxy@0.5.5(zod@4.6.7))(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)
       '@mark1russell7/service':
         specifier: ^0.13.9
         version: 0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))(ws@8.23.4)(zod@4.6.7)
@@ -3300,7 +3309,7 @@ snapshots:
   '@mark1russell7/algebra@0.9.24(zod@4.6.7)':
     dependencies:
       '@mark1russell7/quantity': 0.6.1(zod@4.6.7)
-      '@mark1russell7/rigor-statistics': 0.2.43
+      '@mark1russell7/rigor-statistics': 0.2.51
     optionalDependencies:
       zod: 4.6.7
 
@@ -3497,7 +3506,7 @@ snapshots:
   '@mark1russell7/rigor-testkit@0.2.13(@mark1russell7/rigor-chaos@0.5.2)(@mark1russell7/rigor-proxy@0.5.5(zod@4.6.7))(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)':
     dependencies:
       '@mark1russell7/files': 0.0.13
-      '@mark1russell7/rigor-generators': 0.2.10
+      '@mark1russell7/rigor-generators': 0.2.13
     optionalDependencies:
       '@mark1russell7/rigor-chaos': 0.5.2
       '@mark1russell7/rigor-proxy': 0.5.5(zod@4.6.7)
