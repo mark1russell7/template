@@ -59,6 +59,17 @@ describe("the import closure", () => {
     expect(closure(files, "p/index.html")).toEqual(Object.keys(files).sort());
   });
 
+  it("takes the name of a url() with no space at its ends, also with a space in quoted text", () => {
+    const text = "a { src: url( ./a.png ) url( \"b c.png\" ) url('d.woff2') format('woff2') url() }";
+    expect(specifiersOf("s.css", text).can).toEqual(["./a.png", "b c.png", "d.woff2"]);
+  });
+
+  it("reads a url() with many spaces and no end in a short time", () => {
+    // A pattern whose parts take the same spaces needs more than the time limit of a test for this text
+    const open = `url(${" ".repeat(6_000)}`;
+    expect(specifiersOf("s.css", `${open}\n${open}"a${" ".repeat(6_000)}`).can).toEqual([]);
+  });
+
   const routes = [{ prefix: "/shared/npm/", folder: null }, { prefix: "/shared/", folder: "src" }, { prefix: "/a/", folder: "pages", pages: true }];
   it("follows the addresses of the routes, and a page only from the start file", () => {
     const files = {

@@ -86,8 +86,8 @@ const IMPORT = /^[ \t]*(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"']+)["']|^[ 
 const PAGE_LOAD = /<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/g;
 /** An import of a style. */
 const STYLE_IMPORT = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g;
-/** A url() of a style: a font or a picture. */
-const STYLE_URL = /\burl\(\s*["']?([^"')]+)["']?\s*\)/g;
+/** A url() of a style: a font or a picture. Only one part of the pattern takes a space, so a text with many spaces stays fast. */
+const STYLE_URL = /\burl\(\s*["']?([^"'()\s][^"'()]*)(?:["']\s*)?\)/g;
 /** An address in quoted text, also after `${...}` of a template. A part `${...}` ends the address. */
 const ADDRESS = /(?<=["'`(=}])\/[^"'`\s?#)<>\\${}]+/g;
 /** A quoted file name with an extension: one or more segments, with no "/" at the start. */
@@ -193,7 +193,7 @@ export function specifiersOf(file: string, text: string, options: ClosureOptions
   if (page) must.push(...all(PAGE_LOAD));
   if (page || STYLE.test(file)) {
     must.push(...all(STYLE_IMPORT).filter((name) => !/^[a-z]+:/i.test(name)).map((name) => (/^[./]/.test(name) ? name : `./${name}`)));
-    can.push(...all(STYLE_URL));
+    can.push(...all(STYLE_URL).map((name) => name.trimEnd()));
   }
   const { routes = [], pages = true, addresses = true } = options;
   if (addresses && !STYLE.test(file) && routes.length > 0) {
