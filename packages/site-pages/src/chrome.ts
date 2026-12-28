@@ -213,15 +213,15 @@ export function setupSearchButton(button: HTMLElement): void {
     const before = key.previousSibling;
     if (before !== null && !/\s$/.test(before instanceof Element ? "" : (before.textContent ?? ""))) key.before(" ");
   }
-  const words = button.cloneNode(true) as HTMLElement;
-  for (const part of words.querySelectorAll("kbd, svg")) part.remove();
-  // An outer `kbd` has the keys as its children, so only the inner elements give a key
-  const one = (text: string): string => text.replace(/\s+/g, " ").trim();
-  const shown = one(keys.filter((key) => key.querySelector("kbd") === null).map((key) => key.textContent).join(" "));
-  const label = one(button.getAttribute("aria-label") ?? "");
-  // With no visible word, the label gives the word. After an earlier call, the label already has the keys at its end
-  const word = one(words.textContent) || (shown !== "" && label.endsWith(shown) ? label.slice(0, -shown.length) : label);
-  const name = one(`${word} ${shown}`);
+  const one = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim();
+  const copy = button.cloneNode(true) as HTMLElement;
+  for (const icon of copy.querySelectorAll("svg")) icon.remove();
+  const shown = one(copy.textContent);
+  for (const key of copy.querySelectorAll("kbd")) key.remove();
+  const label = one(button.getAttribute("aria-label"));
+  // A button that shows no word gets its word from the label. After an earlier call, the label already has the keys at its end
+  const labelled = label.endsWith(shown) ? label : one(`${label} ${shown}`);
+  const name = one(copy.textContent) === "" ? labelled : shown;
   if (name !== "") button.setAttribute("aria-label", name);
 }
 

@@ -38,6 +38,7 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <div id="other"><button type="button" aria-label="Search the documentation"><span>Search</span><kbd>Ctrl K</kbd></button></div>
 <div id="bare"><button type="button">Search<kbd>Ctrl K</kbd></button></div>
 <div id="keys"><button type="button" aria-label="Find"><svg aria-hidden="true"></svg><kbd>Ctrl K</kbd></button></div>
+<div id="order"><button type="button">Press <kbd>Ctrl+<kbd>K</kbd></kbd> to search</button></div>
 <div id="icon"><button type="button" aria-label="Find"><svg aria-hidden="true"></svg></button></div>
 <div id="root"></div></main><script type="module" src="/app.js"></script></body></html>`;
 
@@ -117,7 +118,7 @@ describe.skipIf(executable === undefined)("the names of the shared buttons", () 
       const page = await open(width);
       expect(await faults(page, "#starlight button")).toEqual(["Search | SearchCtrlK", "Search | Search⌘K"]);
       expect(await faults(page, "#other button")).toEqual(["Search the documentation | SearchCtrl K"]);
-      for (const [id, name] of [["starlight", "Search Ctrl K"], ["mac", "Search ⌘ K"], ["other", "Search Ctrl K"], ["bare", "Search Ctrl K"], ["keys", "Find Ctrl K"], ["icon", "Find"]]) {
+      for (const [id, name] of [["starlight", "Search Ctrl K"], ["mac", "Search ⌘ K"], ["other", "Search Ctrl K"], ["bare", "Search Ctrl K"], ["keys", "Find Ctrl K"], ["order", "Press Ctrl+ K to search"], ["icon", "Find"]]) {
         // The second call changes nothing
         for (let call = 0; call < 2; call += 1) await page.evaluate(`setupSearch(${JSON.stringify(id)})`);
         expect(await page.locator(`#${id!} button`).getAttribute("aria-label")).toBe(name);
