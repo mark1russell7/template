@@ -11,8 +11,7 @@
  */
 import { isObject } from "./config.ts";
 import { HOMES } from "./map.ts";
-import { CODE_FILE, SKIPPED_FILE } from "./rules/home-package.ts";
-import { containedHome, examinedShapes, homeShapesOf, isMoved, SHAPE_FLOOR, shapeMessage, shapesOfSource, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
+import { containedHome, examinedShapes, homeShapesOf, isExamined, isMoved, SHAPE_FLOOR, shapeMessage, shapesOfSource, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
 /** The merged commits that the measure reads in each repository. */
 export const COMMITS_PER_REPO: number = 200;
@@ -37,6 +36,20 @@ export interface Case {
   /** The number of the pull request, or the hash of the commit. */
   readonly ref: string;
   readonly files: readonly CaseFile[];
+}
+
+/**
+ * This function tells if the measure examines the file `path`, as the rule does. A tool that makes the cases thus reads no other text.
+ * A file that is no code, a declaration file and a file of a build folder have no examination.
+ *
+ * @example
+ * ```ts
+ * isMeasured("src/list.ts"); // true
+ * isMeasured("dist/list.js"); // false
+ * ```
+ */
+export function isMeasured(path: string): boolean {
+  return isExamined(path);
 }
 
 /** One hit of the rule in one case. A person reads it and gives its verdict. */
@@ -105,7 +118,7 @@ export function shapesFor(repo: string, shapes: readonly HomeShape[] = homeShape
 export function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor: number = SHAPE_FLOOR): Hit[] {
   const usable = shapesFor(change.repo, shapes, floor);
   if (usable.length === 0) return [];
-  const examined = change.files.filter((file) => CODE_FILE.test(file.path) && !SKIPPED_FILE.test(file.path));
+  const examined = change.files.filter((file) => isMeasured(file.path));
   // Only a match needs the functions of the other files, so the read starts at the first match
   let moved: readonly BaseFunction[] | undefined;
   const base = (): readonly BaseFunction[] =>

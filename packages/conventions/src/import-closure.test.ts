@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { random, seedOf } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
-import { importClosure, resolveImport, workTreeReader, type ClosureOptions, type FileEdges, type TreeReader } from "./import-closure.ts";
+import { edgesOf, importClosure, pathOf, resolveImport, specifiersOf, TEST_FILE, workTreeReader, type ClosureOptions, type FileEdges, type TreeReader, type UnresolvedImport } from "./import-closure.ts";
 
 /** A reader of files in memory, with the paths whose text a walk read. */
 function tree(files: Record<string, string>): TreeReader & { readonly read: string[] } {
@@ -56,6 +57,17 @@ describe("the import closure", () => {
   it("follows the scripts and the styles of a page, with the fonts of a style", () => {
     const files = { "p/index.html": '<link rel="stylesheet" href="./s.css"><script type="module" src="./m.js"></script>', "p/s.css": '@import "base.css";\n@font-face { src: url("./f.woff2") }', "p/base.css": "", "p/f.woff2": "", "p/m.ts": "" };
     expect(closure(files, "p/index.html")).toEqual(Object.keys(files).sort());
+  });
+
+  it("takes the name of a url() with no space at its ends, also with a space in quoted text", () => {
+    const text = "a { src: url( ./a.png ) url( \"b c.png\" ) url('d.woff2') format('woff2') url() }";
+    expect(specifiersOf("s.css", text).can).toEqual(["./a.png", "b c.png", "d.woff2"]);
+  });
+
+  it("reads a url() with many spaces and no end in a short time", () => {
+    // A pattern whose parts take the same spaces needs more than the time limit of a test for this text
+    const open = `url(${" ".repeat(6_000)}`;
+    expect(specifiersOf("s.css", `${open}\n${open}"a${" ".repeat(6_000)}`).can).toEqual([]);
   });
 
   const routes = [{ prefix: "/shared/npm/", folder: null }, { prefix: "/shared/", folder: "src" }, { prefix: "/a/", folder: "pages", pages: true }];
@@ -114,5 +126,83 @@ describe("the import closure", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the edges of one file", () => {
+  const routes = [{ prefix: "/shared/", folder: "lib" }, { prefix: "/", folder: "pages", pages: true }];
+
+  it("has the files that the file reads, and its imports with no file", () => {
+    const files = { "src/a.ts": 'import "./b.js";\nimport "./gone.ts";\nimport "zod";', "src/b.ts": 'import "./c.ts";', "src/c.ts": "" };
+    expect(edgesOf(tree(files), "src/a.ts")).toEqual({ to: ["src/b.ts"], unresolved: [{ from: "src/a.ts", specifier: "./gone.ts" }] });
+    expect(edgesOf(tree(files), "src/none.ts")).toEqual({ to: [], unresolved: [] });
+  });
+
+  it("follows the address of a page only with the option pages", () => {
+    const files = { "a.ts": 'const links = ["/plan/", "/shared/kit.js"];', "lib/kit.ts": "", "pages/plan/index.html": "" };
+    expect(edgesOf(tree(files), "a.ts", { routes }).to).toEqual(["lib/kit.ts", "pages/plan/index.html"]);
+    expect(edgesOf(tree(files), "a.ts", { routes, pages: false }).to).toEqual(["lib/kit.ts"]);
+  });
+
+  it("follows only the imports of an address with the option addresses false", () => {
+    const files = { "a.ts": 'import "/shared/one.js";\nconst late = "/shared/two.js";', "lib/one.ts": "", "lib/two.ts": "" };
+    expect(edgesOf(tree(files), "a.ts", { routes }).to).toEqual(["lib/one.ts", "lib/two.ts"]);
+    expect(edgesOf(tree(files), "a.ts", { routes, addresses: false }).to).toEqual(["lib/one.ts"]);
+    expect(closure(files, "a.ts", { routes, addresses: false })).toEqual(["a.ts", "lib/one.ts"]);
+  });
+
+  it("gives the closure when a walk follows them, in each generated tree", () => {
+    const draw = random(seedOf("import-closure/edges"));
+    for (let run = 0; run < 100; run++) {
+      const count = draw.int(1, 10);
+      const files = Object.fromEntries(Array.from({ length: count }, (_, index) => {
+        const imports = Array.from({ length: draw.int(0, 3) }, () => `import "./f${draw.int(0, count + 1)}.ts";`);
+        return [`src/f${index}.ts`, imports.join("\n")];
+      }));
+      const reader = tree(files);
+      const reached = new Set(["src/f0.ts"]);
+      const unresolved: UnresolvedImport[] = [];
+      for (const file of reached) {
+        const edges = edgesOf(reader, file);
+        unresolved.push(...edges.unresolved);
+        for (const next of edges.to) reached.add(next);
+      }
+      const closure = importClosure(reader, "src/f0.ts");
+      expect([...closure.files].sort()).toEqual([...reached].sort());
+      expect(closure.unresolved).toEqual(unresolved);
+    }
+  });
+});
+
+describe("the module names of a text", () => {
+  it("has the imports apart from the names that can name a file", () => {
+    const text = 'import a from "./a.ts";\nimport "zod";\n// import "./no.ts";\nconst b = await import("../b.ts");\nread("plan.html");\nfetch("/shared/kit.js");';
+    expect(specifiersOf("src/x.ts", text)).toEqual({ must: ["./a.ts", "zod", "../b.ts"], can: [] });
+    expect(specifiersOf("src/x.ts", text, { literals: true, routes: [{ prefix: "/shared/", folder: "lib" }] }).can).toEqual(expect.arrayContaining(["./plan.html", "/shared/kit.js"]));
+    expect(specifiersOf("src/x.json", '{ "page": "plan.html" }', { literals: true })).toEqual({ must: [], can: ["./plan.html"] });
+  });
+});
+
+describe("the path of a module name", () => {
+  const options: ClosureOptions = { packages: { "@example/core": { folder: "core", entry: "src/index.ts" } }, routes: [{ prefix: "/out/", folder: null }, { prefix: "/shared/", folder: "lib" }] };
+
+  it.each([
+    ["./b.js", "src/b.js"],
+    ["../c.ts?raw#top", "c.ts"],
+    ["/shared/kit.js", "lib/kit.js"],
+    ["@example/core", "core/src/index.ts"],
+    ["@example/core/src/y.ts", "core/src/y.ts"],
+    ["/shared/", null],
+    ["/out/x.js", null],
+    ["/other/x.js", null],
+    ["zod", null],
+    ["node:fs", null],
+  ])("of %s is %s, also with no such file", (specifier, path) => expect(pathOf("src/a.ts", specifier, options)).toBe(path));
+});
+
+describe("TEST_FILE", () => {
+  it("takes a test file, and no module with a word of it in its name", () => {
+    expect(["a.test.ts", "src/b.spec.mjs", "c.test.tsx"].every((path) => TEST_FILE.test(path))).toBe(true);
+    expect(["test.ts", "a.test-kit.ts", "contest.ts", "a.test.ts.snap"].some((path) => TEST_FILE.test(path))).toBe(false);
   });
 });

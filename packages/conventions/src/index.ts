@@ -291,4 +291,5 @@ export { mergeTemplate, templateGaps, workflowShape, type HasFile, type Template
 export { rootScripts, TEMPLATE_FILES, templateTexts } from "./template-files.ts";
 export { RETIRED_FILES, retiredFile, type RetiredFile } from "./retired.ts";
 export { OWNERS, ownerOf, ownersOf, repoKeyer, sharedNames, type Owner, type RepoRef } from "./owners.ts";
+export { inDependencyOrder, publishedPackages, type PublishedPackage } from "./published-packages.ts";
 export { globFolders, globToRegExp, isWorkspaceFolder, packageFolders, parseWorkspaceGlobs, workspaceGlobs } from "./workspace.ts";

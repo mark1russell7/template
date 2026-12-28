@@ -115,7 +115,7 @@ export function isMoved(name: string, shape: HomeShape, before: readonly BaseFun
 }
 
 /** This function tells if the rule reads the functions of a file: a code file that is not a test or generated. */
-const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
+export const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
 
 /** This function gives the functions at the base of each file of code that the change removes, renames or changes. */
 function baseFunctionsOf(context: RuleContext): readonly BaseFunction[] {
