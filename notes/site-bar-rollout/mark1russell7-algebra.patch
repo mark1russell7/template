@@ -1,0 +1,63 @@
+diff --git a/.github/site.json b/.github/site.json
+index 9ba2159..70e85f6 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -8,6 +8,7 @@
+   "roadmap": "docs/ROADMAP.md",
+   "packages": "@mark1russell7/rational",
+   "site-name": "algebra",
++  "site-bar": true,
+   "site-check": true,
+   "site-check-pages": "/,/releases/,/status/",
+   "site-check-probe": "packages/site/src/check-probe.ts",
+diff --git a/packages/site/index.html b/packages/site/index.html
+index ecc7fe7..015b092 100644
+--- a/packages/site/index.html
++++ b/packages/site/index.html
+@@ -10,18 +10,15 @@
+   </head>
+   <body>
+     <a class="skip" href="#main">Skip to the content</a>
++    <!-- The shared site bar of site-pages (site-bar in .github/site.json) has the name of the site, Releases, Status and GitHub. -->
+     <header class="top">
+       <div class="wrap top-row">
+-        <a class="wordmark" href="./" aria-label="algebra, home">algebra</a>
+         <nav class="links" aria-label="Sections">
+           <a href="#explorer">Explorer</a>
+           <a href="#evaluators">Evaluators</a>
+           <a href="#census">Census</a>
+           <a href="#packages">Packages</a>
+           <a href="#roadmap">Roadmap</a>
+-          <a href="releases/">Releases</a>
+-          <a href="status/">Status</a>
+-          <a href="https://github.com/mark1russell7/algebra">GitHub</a>
+         </nav>
+       </div>
+     </header>
+diff --git a/packages/site/src/style.css b/packages/site/src/style.css
+index 321cc8d..e5a5f43 100644
+--- a/packages/site/src/style.css
++++ b/packages/site/src/style.css
+@@ -160,7 +160,7 @@ h4 {
+   color: var(--muted);
+ }
+ 
+-/* The top bar. */
++/* The links to the sections of the page, under the shared site bar. */
+ .top {
+   position: sticky;
+   top: 0;
+@@ -178,13 +178,6 @@ h4 {
+   flex-wrap: wrap;
+ }
+ 
+-.wordmark {
+-  font: italic 600 1.55rem/1 var(--serif);
+-  color: var(--ink);
+-  text-decoration: none;
+-  letter-spacing: 0.01em;
+-}
+-
+ .links {
+   display: flex;
+   flex-wrap: wrap;

@@ -97,7 +97,7 @@ export function siteList(found: readonly Site[], named: readonly string[], skip:
 }
 
 /** This function reads the public sites of an owner that are not archived, with `gh api`. */
-function sitesOf(owner: string): Site[] {
+export function sitesOf(owner: string): Site[] {
   const text = execFileSync(
     "gh",
     ["api", "--paginate", `users/${owner}/repos?per_page=100`, "--jq", ".[] | select(.has_pages and (.private | not) and (.archived | not)) | {owner: .owner.login, name} | tojson"],
