@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.74.14
+
+### Patch Changes
+
+- b834ddc: The new subpath `@mark1russell7/conventions/procedures` has the rule `generated-files` and its merge check as procedures of `@procedures/client`. A call gives a span and the metrics of its duration. The packages `@procedures/client` and `zod` are optional peers, so the check itself has no new dependency.
+- b834ddc: `conventions check` starts at most five processes: four of git, and one of the compiler. A branch that merged a newer `main` needs one more start of git, for the merge base. The rule `typed-files` reads all the configs in one process with TypeScript 7.1 too. Before, it started `tsc` one time for each config. The rules `summary-check-required` and `security-bumps` read the network in a thread. The findings are the same.
+
 ## 0.74.13
 
 ### Patch Changes

@@ -3,9 +3,9 @@
  * version in the lockfile, when each parent range admits it. It is the first choice before an override of
  * `security-overrides`, because an override stays in the repository after its reason ends.
  */
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fetchTexts, type TextAnswer } from "../fetch-texts.ts";
 import { parentsToRead, planNpmLock, planPnpmLock, type LockPlan, type ParentManifest, type SharedBump } from "../lock-bump.ts";
 import { hasFile, type Break, type Rule } from "../rule.ts";
 import { NPM_REGISTRY } from "./unreleased-change.ts";
@@ -35,37 +35,24 @@ export type ManifestAnswer = { readonly manifest: ParentManifest } | { readonly 
 /** This function gives the answer of the registry for each `name@version` of `packages`. */
 export type ManifestLookup = (packages: readonly { readonly name: string; readonly version: string }[], registry: string) => ReadonlyMap<string, ManifestAnswer>;
 
-/** The script that `npmManifests` starts in a child process of Node, so that the rule stays synchronous. */
-const MANIFEST_SCRIPT = `
-const [base, ...keys] = process.argv.slice(1);
-const read = async (key) => {
-  const at = key.indexOf("@", 1);
+/** This function gives the manifest of an answer of the registry, or the reason why there is none. */
+function manifestOf(answer: TextAnswer | undefined): ManifestAnswer {
+  if (answer === undefined) return { error: "no answer" };
+  if ("error" in answer) return answer;
+  if (answer.status < 200 || answer.status > 299) return { error: `HTTP ${String(answer.status)}` };
   try {
-    const response = await fetch(base + "/" + key.slice(0, at).replace("/", "%2f") + "/" + encodeURIComponent(key.slice(at + 1)), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-    if (!response.ok) return [key, { error: "HTTP " + response.status }];
-    const { dependencies, optionalDependencies, peerDependencies } = await response.json();
-    return [key, { manifest: { dependencies, optionalDependencies, peerDependencies } }];
-  } catch (error) {
-    return [key, { error: String(error && error.message ? error.message : error) }];
-  }
-};
-const entries = [];
-const next = async () => { for (let key = keys.pop(); key !== undefined; key = keys.pop()) entries.push(await read(key)); };
-Promise.all(Array.from({ length: 8 }, next)).then(() => process.stdout.write(JSON.stringify(Object.fromEntries(entries))));
-`;
-
-/** This function asks the registry for the manifest of each version, in one child process of Node, 8 at a time. */
-export const npmManifests: ManifestLookup = (packages, registry) => {
-  if (packages.length === 0) return new Map();
-  const keys = packages.map(({ name, version }) => `${name}@${version}`);
-  const result = spawnSync(process.execPath, ["-e", MANIFEST_SCRIPT, registry, ...keys], { encoding: "utf8", timeout: 60_000, windowsHide: true });
-  let answers: Record<string, ManifestAnswer> = {};
-  try {
-    answers = JSON.parse(result.stdout) as Record<string, ManifestAnswer>;
+    const { dependencies, optionalDependencies, peerDependencies } = JSON.parse(answer.text) as ParentManifest;
+    return { manifest: { ...(dependencies && { dependencies }), ...(optionalDependencies && { optionalDependencies }), ...(peerDependencies && { peerDependencies }) } };
   } catch {
-    // A child process with no JSON gives no answer for each key
+    return { error: "the registry gave no JSON" };
   }
-  return new Map(keys.map((key) => [key, answers[key] ?? { error: "no answer" }]));
+}
+
+/** This function asks the registry for the manifest of each version, with no child process. */
+export const npmManifests: ManifestLookup = (packages, registry) => {
+  const urlOf = (name: string, version: string): string => `${registry}/${name.replaceAll("/", "%2f")}/${encodeURIComponent(version)}`;
+  const answers = fetchTexts(packages.map(({ name, version }) => urlOf(name, version)), { timeoutMs: 20_000, headers: { accept: "application/json" } });
+  return new Map(packages.map(({ name, version }) => [`${name}@${version}`, manifestOf(answers.get(urlOf(name, version)))]));
 };
 
 /** This function makes the rule with the manifest lookup `lookup` and the data `bumps`. The tests give fake ones. */

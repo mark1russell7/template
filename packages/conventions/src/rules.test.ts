@@ -502,6 +502,25 @@ describe("release-files", () => {
     expect(rule(root, "release-files", { base: "base", env: { GITHUB_EVENT_PATH: event } }).status).toBe("pass");
   });
 
+  it("leaves out a commit whose change a merge dropped, as git log does for the files", () => {
+    const bot = "mark1russell7-release-train[bot]";
+    const file = "scripts/release/x.mjs";
+    /** A side branch with a commit of a person, a merge that keeps the file or drops its change, then a commit of the bot. */
+    const merged = (drop: boolean): string => {
+      const root = changed("README.md", "docs");
+      git(root, "switch", "-q", "-c", "side", "base");
+      writeFileSync(join(root, file), "person\n");
+      git(root, "commit", "-q", "-am", "a person changes the file");
+      git(root, "switch", "-q", "main");
+      git(root, "merge", "-q", "--no-ff", ...(drop ? ["-s", "ours"] : []), "-m", "merge side", "side");
+      writeFileSync(join(root, file), "bot\n");
+      git(root, "-c", `user.name=${bot}`, "commit", "-q", "-am", "sync");
+      return root;
+    };
+    expect(rule(merged(true), "release-files", { base: "base" }).status).toBe("pass");
+    expect(rule(merged(false), "release-files", { base: "base" }).breaks.map((item) => item.file)).toEqual([file]);
+  });
+
   it("reads the body of the pull request of a dispatched run from the file of CONVENTIONS_PULL_REQUEST", () => {
     const root = changed("scripts/release/x.mjs", "change");
     const file = join(root, "..", `pull-request-${fixtures++}.json`);

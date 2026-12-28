@@ -15,6 +15,7 @@
   "include": [
     "src/**/*",
     "*.config.ts",
+    "test/count-starts.ts",
     "test/git-starts.setup.ts",
     "test/rule-on-files.ts",
     "test/runner-env.setup.ts"

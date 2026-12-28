@@ -483,6 +483,21 @@ import { mergeProblems, mergeViews } from "@mark1russell7/conventions";
 const problems = mergeProblems(mergeViews([{ name: "two new packages", base, a, b }], { "docs/CATALOG.md": renderCatalog }));
 ```
 
+The subpath `@mark1russell7/conventions/procedures` has the rule and the merge check as procedures of `@procedures/client`. A call gives a span and the metrics of its duration, in the trace of the caller:
+
+- `conventions.generatedFiles.check` runs the rule on the repository at `root`. It gives the status, the day of the failure and each break.
+- `conventions.generatedFiles.mergeCheck` runs the merge check on data. Each case has its sources, and the text of each view before and after the merge.
+
+```ts
+import { Client, LocalTransport, pathToMethod } from "@procedures/client";
+import { generatedFilesRegistry, type GeneratedFilesOutput } from "@mark1russell7/conventions/procedures";
+
+const client = new Client({ transport: new LocalTransport({ registry: generatedFilesRegistry() }), throwOnError: true });
+const { breaks } = await client.call<GeneratedFilesOutput>(pathToMethod(["conventions", "generatedFiles", "check"]), { root: "." });
+```
+
+Install `@procedures/client` and `zod` to use this subpath. They are optional peers, and the check does not load them.
+
 ## The map of homes
 
 The map gives the home package of each area of code: statistics, seeded random, exact arithmetic, geometry, text, servers, files and commands, tests and more. Before you write a helper, find its home. If the home does not have the function, add the function to the home. Do not make a local copy or a new package.
