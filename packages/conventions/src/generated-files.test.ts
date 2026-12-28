@@ -1,6 +1,8 @@
 // The rule generated-files: the registry, the finder of the files that a script writes, and the merge check of the views.
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { countProcessStarts, startsIn } from "@mark1russell7/rigor-testkit/process-starts";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   createWriteReader,
@@ -20,6 +22,7 @@ import {
 } from "./index.ts";
 import { generatedFiles } from "./rules/generated-files.ts";
 
+const counts = countProcessStarts();
 const repos = gitFixtures("conventions-generated-files-");
 afterAll(() => repos.remove());
 
@@ -124,14 +127,19 @@ describe("the mark of a generated file", () => {
 
 const ROOT_FILES = { "package.json": '{ "name": "root" }\n', "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "packages/a/package.json": '{ "name": "a" }\n' };
 
+/** This function gives the result of the rule in the repository `root`. */
+function run(root: string): RuleResult {
+  const result = runChecks({ root, only: [generatedFiles.id], today: "2027-01-11" }).rules[0];
+  if (result === undefined) throw new Error("no result");
+  return result;
+}
+
 /** This function gives the result of the rule in a repository with `files`. */
 function check(files: Readonly<Record<string, string>>): RuleResult {
   const root = repos.folder();
   repos.write(root, { ...ROOT_FILES, ...files });
   repos.stageAll(root);
-  const result = runChecks({ root, only: [generatedFiles.id], today: "2027-01-11" }).rules[0];
-  if (result === undefined) throw new Error("no result");
-  return result;
+  return run(root);
 }
 
 describe("the rule", () => {
@@ -162,6 +170,32 @@ describe("the rule", () => {
     expect(check({ ...tree, "generated-files.json": JSON.stringify({ files }, null, 2) }).breaks).toEqual([]);
     const wrong = check({ ...tree, ".gitignore": "x\n", "generated-files.json": JSON.stringify({ files }, null, 2) });
     expect(wrong.breaks).toEqual([expect.objectContaining({ file: "generated-files.json", line: 5, message: expect.stringContaining(".gitignore does not ignore it") })]);
+  });
+
+  it("reads the .gitignore files with no start of git, and gives the answer of git check-ignore", () => {
+    const paths = ["docs/VIEW.md", "out/a/x.json", "out/keep.json", "packages/p/gen/a.txt", "packages/p/gen/keep.txt", "packages/p/a.txt", "local.txt", "gen/*.md", "a [b].md", "open.md"];
+    const views = (list: readonly string[]): string => JSON.stringify({ files: list.map((path) => ({ ...VIEW, path })) }, null, 2);
+    const tree = {
+      ".gitignore": "/docs/*.md\nout/\n!out/keep.json\ngen/*.md\n*[[]b].md\n",
+      "packages/p/.gitignore": "gen/*\n!gen/keep.txt\n",
+    };
+    const root = repos.fixture({ ...ROOT_FILES, ...tree, "generated-files.json": views(paths) });
+    repos.stageAll(root);
+    mkdirSync(join(root, ".git", "info"), { recursive: true });
+    writeFileSync(join(root, ".git", "info", "exclude"), "local.txt\n");
+    const byGit = new Set(repos.git(root, "check-ignore", "--no-index", "--", ...paths).trim().split("\n"));
+    const notIgnored = (at: string): string[] => run(at).breaks.flatMap((item) => (item.message.includes(".gitignore does not ignore it") ? [item.message] : []));
+    const wanted = paths.filter((path) => !byGit.has(path) && !byGit.has(JSON.stringify(path)));
+    expect(wanted).toEqual(["packages/p/gen/keep.txt", "packages/p/a.txt", "open.md"]);
+    const found = notIgnored(root);
+    expect(wanted.filter((path) => found.some((message) => message.includes(path)))).toEqual(wanted);
+    expect(found).toHaveLength(wanted.length);
+    // Each view is in a .gitignore file: git does not start for them
+    const ignored = repos.fixture({ ...ROOT_FILES, ...tree, "generated-files.json": views(["docs/VIEW.md", "out/a/x.json", "out/keep.json", "packages/p/gen/a.txt"]) });
+    repos.stageAll(ignored);
+    const before = startsIn(counts, "git-check-ignore");
+    expect(notIgnored(ignored)).toEqual([]);
+    expect(startsIn(counts, "git-check-ignore")).toBe(before);
   });
 });
 
