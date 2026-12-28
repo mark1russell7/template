@@ -1593,6 +1593,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The audit reads each public site. The input `skip` takes a site out, and each entry has its reason: `name=reason`. An entry with no reason, or with a name that no owner has, fails the run. The log and the summary name each skipped site with its reason.
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
 - The job `nav` of the audit starts `site-pages nav` on each site. Its artifact `site-nav` has the screenshots, `report.json` of each site and `nav.json`.
+- The command `node scripts/workflows/bar-patches.ts --out <folder>` writes the patch that turns the bar on for each public site. The repair of the old header is one step of it. A site with no patch has the reason in the table.
 - The query `node scripts/workflows/bar-sites.ts --report nav.json` gives the state of the site bar on each public site. A site has it, can have it, needs a repair first, or has no read. The query needs a run that also crawled the sites with the bar (the input `preview-bar`).
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
 - Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.

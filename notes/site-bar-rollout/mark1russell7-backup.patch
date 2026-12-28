@@ -1,14 +1,14 @@
 diff --git a/.github/site.json b/.github/site.json
-index 02281c8..1baaed6 100644
+index 02281c8..caceab3 100644
 --- a/.github/site.json
 +++ b/.github/site.json
-@@ -6,6 +6,7 @@
-   "packages": "@mark1russell7/backup",
+@@ -7,5 +7,6 @@
    "site-name": "backup",
    "roadmap": "docs/ROADMAP.md",
-+  "site-bar": true,
    "site-check": true,
-   "site-check-pages": "/,/releases/,/status/"
+-  "site-check-pages": "/,/releases/,/status/"
++  "site-check-pages": "/,/releases/,/status/",
++  "site-bar": true
  }
 diff --git a/packages/site/index.html b/packages/site/index.html
 index 8719a3b..f41bc30 100644
@@ -33,29 +33,31 @@ index 8719a3b..f41bc30 100644
  <main>
    <h1>backup</h1>
 diff --git a/packages/site/src/page.test.ts b/packages/site/src/page.test.ts
-index 8cb68a7..550a1bf 100644
+index 8cb68a7..2781311 100644
 --- a/packages/site/src/page.test.ts
 +++ b/packages/site/src/page.test.ts
-@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
+@@ -2,8 +2,16 @@ import { readFileSync } from "node:fs";
  import { describe, expect, it } from "vitest";
  
  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 +const site = JSON.parse(readFileSync(new URL("../../../.github/site.json", import.meta.url), "utf8")) as Record<string, unknown>;
  
  describe("the home page", () => {
++  it("has the links of the site in the shared site bar, so its header holds only the theme button", () => {
++    expect(site["site-bar"]).toBe(true);
++    const header = /<header\b[^>]*>([\s\S]*?)<\/header>/.exec(page)?.[1] ?? "";
++    expect(header).toMatch(/^<button [^>]*data-site-bar-tool[^>]*>/);
++    expect(header).not.toContain("<a ");
++  });
++
    it("names the package and gives the install command", () => {
-@@ -13,9 +14,15 @@ describe("the home page", () => {
+     expect(page).toContain("<title>backup</title>");
+     expect(page).toContain("pnpm add @mark1russell7/backup");
+@@ -13,9 +21,8 @@ describe("the home page", () => {
      expect(page).toMatch(/<link rel="icon" href="[^"]+">/);
    });
  
 -  it("links to the pages of site-pages and to the repository", () => {
-+  it("has the links of the site in the shared site bar, so its header holds only the theme button", () => {
-+    expect(site["site-bar"]).toBe(true);
-+    const header = /<header class="top">([\s\S]*?)<\/header>/.exec(page)?.[1] ?? "";
-+    expect(header).toMatch(/^<button id="theme"[^>]* data-site-bar-tool>/);
-+    expect(header).not.toContain("<a ");
-+  });
-+
 +  it("links to the pages of site-pages", () => {
      expect(page).toContain('href="./releases/"');
      expect(page).toContain('href="./status/"');

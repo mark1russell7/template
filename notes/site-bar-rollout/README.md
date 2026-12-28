@@ -1,6 +1,6 @@
 # The site bar on the public sites
 
-This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it from a table in the log of an older run, and two reasons were added by hand. See the limits below. The folder also has one patch for each of the first three sites, and one patch for `site-audit.yml`.
+This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it from a table in the log of an older run, and two reasons were added by hand. See the limits below. The folder also has the result of the patch command for each site (`patches.md`), the patches of the first three sites, and one patch for `site-audit.yml`.
 
 ## The result
 
@@ -28,35 +28,73 @@ The report of the audit has a list of warnings only after the patch for `site-au
 - The crawl is of run 52034853843, from 2026-12-27. It is older than the checks at the two widths. Thus no site has a read of the clicks at each width or of the width of the bar. A new run gives them.
 - The numbers come from the table in the log of that run. The table shows the first 5 problems of a site and the count of all.
 - That crawl did not know `/lag` and `/AsyncBrowserContext` as the home of the site, because the address has no `/` at its end. Their headers repeat the bar, so a reason was added by hand. The new crawl finds it.
-- `site-audit.yml` skips `typeset`, so it has no read.
+- `site-audit.yml` skipped `typeset` with no written reason, so it has no read. The section on the patch for `site-audit.yml` tells more.
 - The crawl stops at 60 pages. Thus `client`, `lag` and `mark1russell7.github.io` have pages with no read.
+
+## The patches
+
+A command makes the patch of each site. Do not write such a patch by hand.
+
+```sh
+node scripts/workflows/bar-patches.ts --out <folder> [--site <owner>/<name>]
+```
+
+The command reads the files of each site at one commit of its default branch. It changes no repository. For each site it does these steps:
+
+1. It writes `"site-bar": true` into `.github/site.json`.
+2. It takes the links of the bar out of each header and each menu: the home, Releases, Status and the repository. Each other link stays.
+3. It gives a header with only the theme button the mark `data-site-bar-tool`. The build then moves the button into the bar.
+4. It takes the styles with no use away.
+5. It repairs the page test, and adds a test that holds the bar.
+
+The file `patches.md` has the result of 2026-12-28: 48 sites have a patch, 16 sites need a person, and 1 site has the bar.
+
+- A patch is for the commit in the table. After a change of the site, start the command again.
+- The template commit of the repository must have the changes of the bar. Raise it first. An older commit has no bar, or a bar before the skip link.
+- The repair reads only HTML files. A header that a program writes needs a person: Astro, React or a build script.
+- The command does not read the live site. The gate `site-pages nav --require-bar` finds a link that a script adds to the header.
+
+The checks of the 48 patches on 2026-12-28:
+
+- Each patch applies to a copy of its site at its commit.
+- 27 of these copies have a file `page.test.ts`. In 25 of them the tests pass with the patch, 158 tests in all. The other two did not start, because the copy has no packages: `collections` and `TinyImages`.
+- No browser read these pages with the patch. The site check of each repository does that in its pull request.
 
 ## The first three sites
 
 | Repository | Commit | Patch | The change |
 | --- | --- | --- | --- |
-| `mark1russell7/algebra` | `5c162aa` | `mark1russell7-algebra.patch` | Turns the bar on. Takes the name, Releases, Status and GitHub out of the header. The links to the sections stay. |
+| `mark1russell7/algebra` | `26c6df2` | `mark1russell7-algebra.patch` | Turns the bar on. Takes the name, Releases, Status and GitHub out of the header. The links to the sections stay. |
 | `mark1russell7/backup` | `d91e1c4` | `mark1russell7-backup.patch` | Turns the bar on. The header keeps only the theme button, and the build moves it into the bar. |
 | `mark1russell7/board` | `73365b4` | `mark1russell7-board.patch` | The same change as `backup`. |
 
-Each patch applies at its commit with `git apply`. With each patch, the command `site-pages bar` gives one bar, and the header of the page has no link of the bar. The page tests of `backup` and `board` pass with their patch.
-
-No browser read these pages with the patch. The site check of each repository does that in its pull request.
-
-The preset `site` in `packages/cli/src/presets/site` still has the old header. Thus each new site starts with this repair. The change of `backup` is the model for the preset too.
+The command made these three files. The preset `site` has the same header, so a new site starts with the bar.
 
 ## The sites that need a decision
 
-- `metrograph-labs/canon` has no problem in the crawl. But its first screen has an exact budget of 1 word and 0 links (`sitePages.screenBudget`). The bar adds words and links, so the site check fails. The owner of the site must choose between the budget and the bar.
-- `mark1russell7/mark1russell7.github.io` is at the root of the host. The crawl takes the other sites of the owner as its own pages. The gate must know them as other sites before this site can turn on the bar.
+`metrograph-labs/canon` has a first screen with an exact budget of 1 word and 0 links (`sitePages.screenBudget` of its `package.json`). The bar adds words and links, so the site check fails. The owner of the site has two choices:
+
+| Choice | The change | The cost |
+| --- | --- | --- |
+| Keep the budget | The site stays without the bar, and a written rule names it as the one exception. | One public site has no shared bar. A reader has no link from it to the other sites. |
+| Take the bar | `sitePages.screenBudget` goes up to the words and links of the bar. | The first screen is no longer one word. The design of that page changes. |
+
+`mark1russell7/mark1russell7.github.io` is at the root of the host, so the other sites of the owner are folders of it. The bar and the gate now know them as other sites. The home page names their paths in the meta tag `site-check-other-paths`. A folder of the built site is always a page of the site. A crawl of the live address has no built site, so it has only the pattern of the tag. That pattern also takes the pages of the site with one folder, for example `/sms/`. A program writes the header of this site, so its change is by hand.
 
 ## The patch for `site-audit.yml`
 
-The file `site-audit.yml.patch` makes three changes:
+The file `site-audit.yml.patch` makes these changes:
 
-1. The weekly run also crawls each site with the bar.
-2. The table and `nav.json` show the warnings: the problems of a new check before its day.
-3. The job `nav-report` adds this list to the summary of the run.
+1. The run skips no site. The input `skip` has an empty default, and each entry needs a reason: `name=reason`.
+2. The weekly run also crawls each site with the bar.
+3. The table and `nav.json` show the warnings: the problems of a new check before its day.
+4. The job `nav-report` adds this list to the summary of the run.
+5. A change of `other-sites.ts` starts the crawl of the pull request.
+6. A new test in `site-list.test.ts` holds the first change.
+
+Apply this patch before the merge. The workflow still gives the entry `typeset` with no reason, and `site-list.ts` now refuses such an entry. Thus the job `sites` fails until the patch is in.
+
+The entry `typeset` came with the first version of the workflow, on 2026-11-03. The first commit of that site is from one hour before. No text gives a reason. The site is live today, so the audit can read it.
 
 ## The list
 
