@@ -24,7 +24,7 @@ describe("styleRules", () => {
     const rule = ".a,\n    .b { color:  var(--ink, rgb(0 0 0)); --x: 1 }";
     const css = `/* a { b: c; } */\n@layer base {\n  @media (min-width: 48rem) {\n    ${rule}\n  }\n}\n@keyframes k { from { color: red; } }`;
     expect(styleRules(css)).toEqual([
-      { selector: ".a, .b", context: "@media (min-width: 48rem)", declarations: ["color:var(--ink)", "--x"], bytes: rule.length },
+      { selector: ".a, .b", context: "@media (min-width: 48rem)", declarations: ["color:var(--ink)", "--x"], bytes: rule.length, lines: [4, 5] },
     ]);
   });
 });
@@ -35,8 +35,8 @@ describe("siteCopies", () => {
     writeFileSync(join(site, "app", "SiteHeader.module.css"), ".x { top: 0; }\n");
     writeFileSync(join(site, "app", "SiteHeader.test.tsx"), "export {};\n");
     expect(siteCopies(site, SHARED)).toEqual([
-      { kind: "rule", by: "name", file: "app/SiteHeader.module.css", name: ".x", part: "head", bytes: 14 },
-      { kind: "component", by: "name", file: "app/SiteHeader.tsx", name: "SiteHeader", part: "head", bytes: 11 },
+      { kind: "rule", by: "name", file: "app/SiteHeader.module.css", name: ".x", part: "head", bytes: 14, lines: [1, 1] },
+      { kind: "component", by: "name", file: "app/SiteHeader.tsx", name: "SiteHeader", part: "head", bytes: 11, lines: [1, 1] },
     ]);
   });
 
@@ -57,10 +57,10 @@ describe("siteCopies", () => {
 });
 
 describe("copiesTable", () => {
-  it("gives one line for each part and file with the sum of the bytes", () => {
-    writeFileSync(join(site, "a.css"), ".cards { gap: 0; }\n.cardTitle { top: 0; }");
+  it("gives one row for each part and file, with the lines and the sum of the bytes", () => {
+    writeFileSync(join(site, "a.css"), ".cards { gap: 0; }\n\n.cardTitle { top: 0; }\n\n.own { a: b; }\n\n.cardText {\n  top: 0;\n}\n");
     const table = copiesTable("demo", siteCopies(site, SHARED));
-    expect(table).toContain("### demo: 2 copies, 40 bytes");
-    expect(table).toContain("| cards | a.css | rule | name | `.cards`, `.cardTitle` | 40 |");
+    expect(table).toContain("### demo: 3 copies, 63 bytes");
+    expect(table).toContain("| cards | a.css | rule | name | `.cards`, `.cardTitle`, `.cardText` | 1-3, 7-9 | 63 |");
   });
 });

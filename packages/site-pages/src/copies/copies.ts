@@ -1,11 +1,11 @@
 /**
- * The query of the copies. A docs site gets its shared parts from this package. This module finds the style rules and the
- * components that a site still has as a copy of a shared part, with their size in bytes.
+ * The query of the copies. A docs site gets its shared parts from this package. This module finds the
+ * style rules and the components that a site still has as a copy of a shared part. It gives the lines and the size of each one.
  *
  * A rule or a component is a copy for one of two reasons:
  *
  * - Its name has the role of a shared part: a `SiteHeader`, a `.docs-sidebar`, a `.visually-hidden`.
- * - Its declarations are those of a shared rule: at least three equal declarations, and at least three quarters of its own.
+ * - Its declarations are those of a shared rule: three or more equal declarations, and three quarters or more of its own.
  *
  * The second reason finds a copy with a new name. Two equal declarations are not a copy: a muted color and a small font size
  * are in many rules.
@@ -13,6 +13,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { ROLES } from "./roles.ts";
+
+/** The first and the last line of a part of a file. The number of the first line of a file is 1. */
+export type Lines = readonly [first: number, last: number];
 
 /** One style rule. */
 export interface StyleRule {
@@ -23,6 +26,8 @@ export interface StyleRule {
   readonly declarations: readonly string[];
   /** The size of the rule in its file, in bytes. */
   readonly bytes: number;
+  /** The first and the last line of the rule in its file. */
+  readonly lines: Lines;
 }
 
 /** One rule of a shared stylesheet with the name of its part. */
@@ -42,6 +47,8 @@ export interface Copy {
   /** The shared part, for example `sidebar`, `tokens` or `base`. */
   readonly part: string;
   readonly bytes: number;
+  /** The first and the last line in the file. */
+  readonly lines: Lines;
 }
 
 /** The least number of equal declarations that make a copy. */
@@ -54,6 +61,11 @@ function normalDeclaration(text: string): string {
   const flat = text.trim().replace(/\s+/g, " ").replace(/\s*:\s*/, ":");
   const custom = /^(--[\w-]+):/.exec(flat)?.[1];
   return custom ?? flat.replace(/var\((--[\w-]+),[^()]*(?:\([^()]*\)[^()]*)*\)/g, "var($1)");
+}
+
+/** This function gives the line of a position in a text. */
+function lineAt(text: string, position: number): number {
+  return text.slice(0, position).split("\n").length;
 }
 
 /** This function gives each rule of a stylesheet, also the rules in an at-rule. A nested rule is not part of its parent. */
@@ -77,7 +89,8 @@ export function styleRules(css: string): StyleRule[] {
         const context = open.map((entry) => entry.prelude).filter((prelude) => !prelude.startsWith("@layer")).join(" ");
         const inKeyframes = open.some((entry) => /^@(?:-\w+-)?keyframes/.test(entry.prelude));
         if (!block.prelude.startsWith("@") && !inKeyframes && block.declarations.length > 0) {
-          rules.push({ selector: block.prelude, context, declarations: block.declarations, bytes: Buffer.byteLength(css.slice(block.start, index + 1)) });
+          const lines: Lines = [lineAt(css, block.start), lineAt(css, index)];
+          rules.push({ selector: block.prelude, context, declarations: block.declarations, bytes: Buffer.byteLength(css.slice(block.start, index + 1)), lines });
         }
       }
     }
@@ -125,7 +138,7 @@ function rulesOf(file: string, css: string, shared: readonly SharedRule[]): Copy
     const part = named ?? partByDeclarations(rule, shared);
     if (part === undefined) return [];
     const name = `${rule.context} ${rule.selector}`.trim();
-    return [{ kind: "rule", by: named === undefined ? "declarations" : "name", file, name, part, bytes: rule.bytes }];
+    return [{ kind: "rule", by: named === undefined ? "declarations" : "name", file, name, part, bytes: rule.bytes, lines: rule.lines }];
   });
 }
 
@@ -137,8 +150,21 @@ export function siteCopies(folder: string, shared: readonly SharedRule[]): Copy[
     const name = /^(.+)\.tsx?$/.exec(basename(path))?.[1];
     const part = name === undefined ? undefined : ROLES.find((role) => role.components?.test(name))?.part;
     if (name === undefined || part === undefined) return [];
-    return [{ kind: "component", by: "name", file, name, part, bytes: readFileSync(path).length }];
+    const source = readFileSync(path, "utf8");
+    return [{ kind: "component", by: "name", file, name, part, bytes: Buffer.byteLength(source), lines: [1, lineAt(source.trimEnd(), source.length)] }];
   });
+}
+
+/** This function gives the lines of a list of copies as a text. */
+function linesText(copies: readonly Copy[]): string {
+  const ranges: [number, number][] = [];
+  for (const { lines: [first, last] } of copies.toSorted((a, b) => a.lines[0] - b.lines[0])) {
+    const before = ranges.at(-1);
+    // One empty line is between two rules
+    if (before !== undefined && first <= before[1] + 2) before[1] = Math.max(before[1], last);
+    else ranges.push([first, last]);
+  }
+  return ranges.map(([first, last]) => (first === last ? String(first) : `${String(first)}-${String(last)}`)).join(", ");
 }
 
 /** This function gives the Markdown table of the copies of a site, with one line for each part and file. */
@@ -147,13 +173,13 @@ export function copiesTable(site: string, copies: readonly Copy[]): string {
   const groups = Map.groupBy(copies, (copy) => [copy.part, copy.file, copy.kind, copy.by].join(" | "));
   const lines = [...groups].map(([key, group]) => {
     const names = group.map((copy) => `\`${copy.name}\``).join(", ");
-    return `| ${key} | ${names} | ${String(bytesOf(group))} |`;
+    return `| ${key} | ${names} | ${linesText(group)} | ${String(bytesOf(group))} |`;
   });
   return [
     `### ${site}: ${String(copies.length)} copies, ${String(bytesOf(copies))} bytes`,
     "",
-    "| Part | File | Kind | Found by | Names | Bytes |",
-    "| --- | --- | --- | --- | --- | ---: |",
+    "| Part | File | Kind | Found by | Names | Lines | Bytes |",
+    "| --- | --- | --- | --- | --- | --- | ---: |",
     ...lines.toSorted(),
     "",
   ].join("\n");
