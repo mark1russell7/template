@@ -511,6 +511,8 @@ ChangeCause: ./select#ChangeCause
 ChangeReads: ./select#ChangeReads
 ChangeRule: ./select#ChangeRule
 ChangedFile: ./select#ChangedFile
+ConfigFacts: ./select#ConfigFacts
+ConfigTexts: ./select#ConfigTexts
 DATA_FILE: ./select#DATA_FILE
 DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
 DEFAULT_TEST_GLOBS: ./select#DEFAULT_TEST_GLOBS
@@ -531,6 +533,15 @@ PAGE_FILE: ./select#PAGE_FILE
 PackageScriptRule: ./select#PackageScriptRule
 PageRoute: ./select#PageRoute
 REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
+ReachCause: ./select#ReachCause
+ReachChange: ./select#ReachChange
+ReachChoice: ./select#ReachChoice
+ReachGate: ./select#ReachGate
+ReachInput: ./select#ReachInput
+ReachPick: ./select#ReachPick
+ReachTable: ./select#ReachTable
+ReachTest: ./select#ReachTest
+ReachWay: ./select#ReachWay
 Readers: ./select#Readers
 References: ./select#References
 ResultLimits: ./select#ResultLimits
@@ -541,7 +552,9 @@ SHARED_JOBS: ./select#SHARED_JOBS
 SPAWNS: ./select#SPAWNS
 ScanGlobs: ./select#ScanGlobs
 ScanPick: ./select#ScanPick
+ScriptCause: ./select#ScriptCause
 ScriptChoice: ./select#ScriptChoice
+ScriptPick: ./select#ScriptPick
 ScriptRule: ./select#ScriptRule
 SelectInput: ./select#SelectInput
 SelectScriptsInput: ./select#SelectScriptsInput
@@ -558,10 +571,12 @@ TestCause: ./select#TestCause
 TestChange: ./select#TestChange
 TestChoice: ./select#TestChoice
 TestEvent: ./select#TestEvent
+TestFacts: ./select#TestFacts
 TestKey: ./select#TestKey
 TestKeyInput: ./select#TestKeyInput
 TestOutcome: ./select#TestOutcome
 TestPackage: ./select#TestPackage
+TestPick: ./select#TestPick
 TestResult: ./select#TestResult
 TestResults: ./select#TestResults
 TestRules: ./select#TestRules
@@ -570,6 +585,11 @@ TextChange: ./select#TextChange
 ToolFile: ./select#ToolFile
 TracedInputs: ./select#TracedInputs
 WALKS: ./select#WALKS
+WorkChoice: ./select#WorkChoice
+WorkInput: ./select#WorkInput
+WorkReach: ./select#WorkReach
+WorkScripts: ./select#WorkScripts
+WorkTree: ./select#WorkTree
 WorkflowClosure: ./select#WorkflowClosure
 WorkspacePackage: ./select#WorkspacePackage
 addedLines: ./select#addedLines
@@ -580,8 +600,10 @@ buildReferences: ./select#buildReferences
 changeCause: ./select#changeCause
 changeReads: ./select#changeReads
 changedLists: ./select#changedLists
+configFacts: ./select#configFacts
 dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
+isReachTable: ./select#isReachTable
 joinResults: ./select#joinResults
 knownPasses: ./select#knownPasses
 listsOf: ./select#listsOf
@@ -603,6 +625,8 @@ parseTraced: ./select#parseTraced
 pruneResults: ./select#pruneResults
 pullRequestChange: ./select#pullRequestChange
 pullRequestSkip: ./select#pullRequestSkip
+reachOfTable: ./select#reachOfTable
+reachTable: ./select#reachTable
 readJobRules: ./select#readJobRules
 readResults: ./select#readResults
 readTraced: ./select#readTraced
@@ -618,11 +642,15 @@ scanGlobs: ./select#scanGlobs
 scanPicks: ./select#scanPicks
 select: ./select#select
 selectFromGit: ./select#selectFromGit
+selectReach: ./select#selectReach
 selectScripts: ./select#selectScripts
 selectTests: ./select#selectTests
+selectWork: ./select#selectWork
 selectionSummary: ./select#selectionSummary
 skippedJobs: ./select#skippedJobs
+testFacts: ./select#testFacts
 testKeys: ./select#testKeys
+testOfSnapshot: ./select#testOfSnapshot
 testSummary: ./select#testSummary
 toolJobs: ./select#toolJobs
 workflowClosure: ./select#workflowClosure
@@ -3001,6 +3029,21 @@ export interface ChangedFile {
   readonly status: string;
 }
 
+### ./select#ConfigFacts
+export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "every"> {
+  readonly dependencies: readonly string[];
+  readonly scripts: readonly string[];
+  readonly fields: readonly string[];
+  readonly words: readonly string[];
+}
+
+### ./select#ConfigTexts
+export interface ConfigTexts {
+  readonly path: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
+}
+
 ### ./select#DATA_FILE
 export declare const DATA_FILE: RegExp;
 
@@ -3106,6 +3149,81 @@ export interface PageRoute {
 ### ./select#REPOSITORY_GLOBAL_FILES
 export declare const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[];
 
+### ./select#ReachCause
+export type ReachCause = {
+  readonly kind: "global";
+  readonly files: readonly {
+    readonly path: string;
+    readonly reason: string;
+  }[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "files";
+};
+
+### ./select#ReachChange
+export interface ReachChange {
+  readonly path: string;
+  readonly users?: ReadonlySet<string>;
+  readonly words?: readonly string[];
+  readonly folder?: string;
+  readonly dependencies?: readonly string[];
+  readonly every?: string;
+}
+
+### ./select#ReachChoice
+export interface ReachChoice {
+  readonly everything: boolean;
+  readonly because: ReachCause;
+  readonly unplaced: readonly string[];
+  readonly count: number;
+  readonly selected: readonly ReachPick[];
+}
+
+### ./select#ReachGate
+export interface ReachGate extends ScanGlobs {
+  readonly file: string;
+}
+
+### ./select#ReachInput
+export interface ReachInput {
+  readonly tests: readonly ReachTest[];
+  readonly changes: readonly ReachChange[];
+  readonly always?: readonly string[];
+  readonly known?: readonly string[];
+}
+
+### ./select#ReachPick
+export interface ReachPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay;
+  readonly match?: string;
+}
+
+### ./select#ReachTable
+export interface ReachTable {
+  readonly tests: readonly string[];
+  readonly sets: readonly string[];
+  readonly files: Readonly<Record<string, number>>;
+  readonly globs: Readonly<Record<string, number>>;
+  readonly gates: readonly ReachGate[];
+}
+
+### ./select#ReachTest
+export interface ReachTest {
+  readonly path: string;
+  readonly loads: ReadonlySet<string>;
+  readonly inputs?: readonly string[];
+  readonly scans?: ScanGlobs;
+  readonly text?: string;
+}
+
+### ./select#ReachWay
+export type ReachWay = "test" | "snapshot" | "import" | "user" | "folder" | "input" | "scan" | "word";
+
 ### ./select#Readers
 export interface Readers {
   readonly loaders: Set<string>;
@@ -3161,6 +3279,12 @@ export interface ScanPick extends SelectedTest {
   readonly glob: string;
 }
 
+### ./select#ScriptCause
+export type ScriptCause = ScriptChoice["because"] | {
+  readonly kind: "global" | "unplaced";
+  readonly files: readonly string[];
+};
+
 ### ./select#ScriptChoice
 export interface ScriptChoice {
   readonly name: string;
@@ -3172,6 +3296,11 @@ export interface ScriptChoice {
   } | {
     readonly kind: "none";
   };
+}
+
+### ./select#ScriptPick
+export interface ScriptPick extends Omit<ScriptChoice, "because"> {
+  readonly because: ScriptCause;
 }
 
 ### ./select#ScriptRule
@@ -3194,6 +3323,7 @@ export interface SelectInput {
   readonly lockfile?: LockfileChange;
   readonly versions?: readonly string[];
   readonly run?: WorkflowClosure;
+  readonly unplaced?: readonly FileReason[];
 }
 
 ### ./select#SelectScriptsInput
@@ -3318,6 +3448,11 @@ export interface TestEvent {
   readonly ms: number;
 }
 
+### ./select#TestFacts
+export interface TestFacts extends Required<Pick<TestSelectInput, "changes" | "packages" | "data" | "bumped">> {
+  readonly because?: TestCause;
+}
+
 ### ./select#TestKey
 export interface TestKey {
   readonly path: string;
@@ -3346,6 +3481,14 @@ export interface TestOutcome {
 export interface TestPackage {
   readonly folder: string;
   readonly name: string;
+}
+
+### ./select#TestPick
+export interface TestPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay | "graph" | "everything";
+  readonly match?: string;
 }
 
 ### ./select#TestResult
@@ -3400,6 +3543,40 @@ export interface TracedInputs {
 ### ./select#WALKS
 export declare const WALKS: RegExp;
 
+### ./select#WorkChoice
+export interface WorkChoice {
+  readonly everything: boolean;
+  readonly unplaced: readonly FileReason[];
+  readonly jobs: readonly JobChoice[];
+  readonly scripts: readonly ScriptPick[];
+  readonly tests: readonly TestPick[];
+  readonly testCount: number;
+  readonly selection: Selection;
+}
+
+### ./select#WorkInput
+export interface WorkInput extends Omit<SelectInput, "unplaced"> {
+  readonly scripts?: WorkScripts;
+  readonly tests?: {
+    readonly tree: WorkTree;
+  } | {
+    readonly reach: WorkReach;
+  };
+}
+
+### ./select#WorkReach
+export interface WorkReach extends Omit<ReachInput, "changes"> {
+  readonly facts?: readonly ReachChange[];
+}
+
+### ./select#WorkScripts
+export interface WorkScripts extends Pick<SelectScriptsInput, "scripts" | "packageScripts"> {
+  readonly unread?: readonly string[];
+}
+
+### ./select#WorkTree
+export type WorkTree = Pick<TestSelectInput, "paths" | "texts" | "rules" | "traced" | "refs">;
+
 ### ./select#WorkflowClosure
 export interface WorkflowClosure {
   readonly workflows: readonly string[];
@@ -3441,11 +3618,17 @@ export declare function changedLists(changes: Iterable<{
   readonly status: string;
 }>, paths: Iterable<string>): (path: string) => string[];
 
+### ./select#configFacts
+export declare function configFacts(texts: ConfigTexts): ConfigFacts | undefined;
+
 ### ./select#dependencyOnly
 export declare function dependencyOnly(path: string, base: string | undefined, head: string | undefined): boolean;
 
 ### ./select#globTest
 export declare function globTest(globs: readonly string[]): (path: string) => boolean;
+
+### ./select#isReachTable
+export declare function isReachTable(value: unknown): value is ReachTable;
 
 ### ./select#joinResults
 export declare function joinResults(stores: Iterable<TestResults>): TestResults;
@@ -3515,6 +3698,12 @@ export declare function pullRequestChange(reads?: ChangeReads): TextChange | nul
 ### ./select#pullRequestSkip
 export declare function pullRequestSkip(rules: readonly ChangeRule[], reads?: ChangeReads): string | false;
 
+### ./select#reachOfTable
+export declare function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<string>;
+
+### ./select#reachTable
+export declare function reachTable(tests: Iterable<ReachTest>, always?: readonly string[]): ReachTable;
+
 ### ./select#readJobRules
 export declare function readJobRules(text: string): JobRule[];
 
@@ -3563,11 +3752,17 @@ export declare function select(input: SelectInput): Selection;
 ### ./select#selectFromGit
 export declare function selectFromGit(input: GitSelectInput): Selection;
 
+### ./select#selectReach
+export declare function selectReach(input: ReachInput): ReachChoice;
+
 ### ./select#selectScripts
 export declare function selectScripts(input: SelectScriptsInput): ScriptChoice[];
 
 ### ./select#selectTests
 export declare function selectTests(input: TestSelectInput): TestChoice;
+
+### ./select#selectWork
+export declare function selectWork(input: WorkInput): WorkChoice;
 
 ### ./select#selectionSummary
 export declare function selectionSummary(record: Selection | SelectionNoRead): string[];
@@ -3575,8 +3770,14 @@ export declare function selectionSummary(record: Selection | SelectionNoRead): s
 ### ./select#skippedJobs
 export declare function skippedJobs(record: Selection | SelectionNoRead, workflow?: string): string[];
 
+### ./select#testFacts
+export declare function testFacts(selection: Selection, packages: readonly WorkspacePackage[], prefix: string, versions?: readonly string[]): TestFacts;
+
 ### ./select#testKeys
 export declare function testKeys(input: TestKeyInput): TestKey[];
+
+### ./select#testOfSnapshot
+export declare function testOfSnapshot(path: string): string | undefined;
 
 ### ./select#testSummary
 export declare function testSummary(choice: TestChoice): string[];

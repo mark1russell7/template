@@ -155,7 +155,7 @@ runs:
         fi
         echo "The pull request changes $(wc -l < "$RELEASE_CHECK_DIR/changed.all") paths."
     - if: steps.plan.outputs.run == 'true'
-      uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
       with:
         package-json-file: ${{ inputs.working-directory }}/package.json
     # The dependency cache of the job checks (the same key). The install still uses the lockfile only.
@@ -166,7 +166,7 @@ runs:
         cache: pnpm
         cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
     - if: steps.plan.outputs.run == 'true'
-      uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
       with:
         working-directory: ${{ inputs.working-directory }}
     # The same text as the step Build of reusable-release-build.yml (scripts/workflows/release-check.test.ts)

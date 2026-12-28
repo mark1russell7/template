@@ -100,3 +100,20 @@ export function withoutQuery(address: string): string {
   const at = address.search(/[?#]/);
   return at < 0 ? address : address.slice(0, at);
 }
+
+/** The characters that can be before a whole word of `namesWord`, and the characters that can be after it. */
+const BEFORE_WORD = "\"'`/(";
+const AFTER_WORD = "\"'`/)";
+
+/**
+ * This function tells if a text has a name as a whole word: a package, a program or a script. A quote, a space, a slash, a
+ * bracket or an end of the text is on each side. Thus `lint` is not a word of `"lint:ste"` or of `eslint`.
+ */
+export function namesWord(text: string, word: string): boolean {
+  if (word === "") return false;
+  const free = (char: string, set: string): boolean => char === "" || set.includes(char) || /\s/.test(char);
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+    if (free(text.charAt(at - 1), BEFORE_WORD) && free(text.charAt(at + word.length), AFTER_WORD)) return true;
+  }
+  return false;
+}

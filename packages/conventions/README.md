@@ -542,6 +542,25 @@ const start = choices.filter((choice) => choice.run); // lint:ste, and typecheck
 The subpath `@mark1russell7/conventions/select` gives the selector of CI. `selectScripts` tells which scripts a change can affect, for a git hook. `selectFromGit` reads a change from git, and gives the affected packages and the jobs. `selectTests` gives the test files. `pullRequestSkip` tells if one slow test can wait in a pull request run. `CI.md` of the template tells the rules ("The selection").
 
 ```ts
+import { selectWork } from "@mark1russell7/conventions/select";
+
+const work = selectWork({
+  base: "main",
+  head: "HEAD",
+  root: "",
+  files: [{ path: "packages/core/src/a.ts", status: "M" }],
+  packages: [{ id: "packages/core", name: "core", private: false, deps: [] }],
+  scripts: { scripts: [{ name: "lint:code", paths: ["packages/**"] }], unread: ["docs/images/**"] },
+  tests: { reach: { tests: [{ path: "packages/core/src/a.test.ts", loads: new Set(["packages/core/src/a.ts"]) }] } },
+});
+work.jobs; // each job, with `run` and its cause
+work.scripts; // each script, with `run` and its cause
+work.tests; // [{ path: "packages/core/src/a.test.ts", via: "packages/core/src/a.ts", way: "import" }]
+```
+
+`selectWork` joins these choices for one list of changed files: the jobs, the scripts and the test files, each with its reason. A file that no rule places selects everything. `selectReach` selects tests over an import graph of the caller, and `configFacts` gives it the facts of a changed config. `CI.md` tells the rules ("The choice of a change").
+
+```ts
 import { importClosure, workTreeReader } from "@mark1russell7/conventions/import-closure";
 
 const { files, unresolved } = importClosure(workTreeReader("."), "scripts/build.ts");
@@ -638,7 +657,7 @@ The package also exports the functions of the tool:
 - `publishedPackages(root)` gives the packages that are not private, each after its dependencies. `inDependencyOrder(packages)` gives that order for a list of packages.
 - `parseWorkspaceGlobs(text)` reads the globs of the text of `pnpm-workspace.yaml`. `isWorkspaceFolder(folder, globs)` tells if the globs take a folder. These two functions have no input or output.
 - The subpath `@mark1russell7/conventions/workspace` gives these six functions and `reportFolders(root, globs)`, and no other code. `reportFolders` adds a public root that the globs leave out. `@mark1russell7/api-report` imports them from this subpath.
-- The selector of precise CI is `src/select.ts`. It is not an export: the action `select` of the template runs a bundle of it. `CI.md` of the template tells the rules.
+- The selector of precise CI has its own subpath, `@mark1russell7/conventions/select` (see "The selection"). The action `select` of the template runs a bundle of the same code. `CI.md` of the template tells the rules.
 - `privateTextBreaks(name, text, privates, options)` gives the breaks of one text. The rule `no-local-paths` and the command `pre-push` use it. `privates` has the list (`names`) and the patterns (`patterns`).
 - `parsePrivateNames(text)` parses and checks a private name list. It throws a `PrivateNameListError` with a reason that shows no value of the list.
 - `lineNameHit(list, line, place)`, `pathNameHit(list, path)`, `firstNameMatch(line, names)`, `isCommonUse(line, index, rule)` and `isAllowedHit(allow, repo, path, id)` find the names of the list. They have no input or output.
