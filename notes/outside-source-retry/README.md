@@ -14,7 +14,7 @@ node --test scripts/workflows/presets-job.test.ts
 
 - **`ci.yml`, job `presets`, the published packages:** after the last try, the job starts `npm-read.ts explain` with the log of `pnpm add`. A version that npm published less than 10 minutes before is a no read. The job then gives a warning. Each other fault stays red.
 - **`ci.yml`, job `presets`, the Renovate validator:** the command starts through `npm-read.ts run`. The script starts it again after a late release, with a wait between the tries.
-- **`reusable-ci.yml`:** two steps keep the record of the outside reads in the cache of GitHub. The rule for linked blocks reads the day of the last good read from this record.
+- **`reusable-ci.yml`:** two steps keep the record of the outside reads in the cache of GitHub. The rule for linked blocks reads the day of the last good read from this record. The key of the cache has the number of the run, so the newest record is always the last one.
 - **`presets-job.test.ts`:** the test fails when `ci.yml` does not have these steps.
 
 Without the patch, each CI run starts with an empty record. Then a linked block with no read is always a warning, and it does not become red after seven days.
@@ -25,7 +25,7 @@ GitHub deletes a cache entry that no run used for seven days. In a repository wi
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| Tries of a linked block | 5, with waits of 1, 2, 4 and 8 s less a jitter | The waits that the rules had before, with a jitter |
+| Tries of a linked block | 5, with waits of 1, 2, 4 and 8 s less a jitter | A choice of this change. No run measured it. The rules had 3 tries before, with waits of 0.5 and 2 s. The limit of the whole time (20 or 30 s) did not change. |
 | Days with no good read | 7 | The request for this change |
 | Time after a publish in which a missing version is a no read | 10 minutes | The action `npm-publish` looks 20 times, with 30 s between two looks |
 

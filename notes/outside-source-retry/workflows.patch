@@ -65,10 +65,10 @@ index cca0406..e632630 100644
    # A new repository passes its install, conventions check, typecheck, tests, Pages build and site check with no hand edit.
    # Only the template has the stamp (scripts/stamp), so a repository from the stamp skips this job.
 diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
-index 68bac60..670d6ab 100644
+index 68bac60..930b2e9 100644
 --- a/.github/workflows/reusable-ci.yml
 +++ b/.github/workflows/reusable-ci.yml
-@@ -773,6 +773,17 @@ jobs:
+@@ -773,6 +773,18 @@ jobs:
          env:
            COMMAND: ${{ inputs.setup }}
          run: eval "$COMMAND"
@@ -76,6 +76,7 @@ index 68bac60..670d6ab 100644
 +      # from one run to the next one, so a server that is down for 7 days fails the check. The key is never equal to a saved
 +      # one, so the step gets the newest record.
 +      - name: Record of the outside reads
++        id: outside-reads
 +        if: hashFiles('**/shared.lock.json') != ''
 +        continue-on-error: true
 +        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -86,18 +87,19 @@ index 68bac60..670d6ab 100644
        # GitHub does not mask each line of a secret of more than one line, so this step masks each private pattern
        - name: Mask the private patterns
          env:
-@@ -836,6 +847,14 @@ jobs:
+@@ -836,6 +848,15 @@ jobs:
              echo "::error::These scripts failed: ${failed[*]}"
              exit 1
            fi
-+      # The key has the hash of the record, so a record with no change of a day is not saved again
++      # The key has the run, so the newest record is the last one that a run saved. It ends with the hash of the record, so a
++      # record that is equal to the restored one is not saved again.
 +      - name: Save the record of the outside reads
-+        if: ${{ !cancelled() && strategy.job-index == 0 && hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) != '' }}
++        if: ${{ !cancelled() && strategy.job-index == 0 && hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) != '' && !endsWith(steps.outside-reads.outputs.cache-matched-key, hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory))) }}
 +        continue-on-error: true
 +        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
 +        with:
 +          path: ${{ inputs.working-directory }}/node_modules/.cache/conventions/outside-reads.json
-+          key: outside-reads-${{ inputs.working-directory }}-${{ hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) }}
++          key: outside-reads-${{ inputs.working-directory }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) }}
        # The step "Private names of the change" has continue-on-error, so that a break does not stop the install and the
        # scripts. This step fails the job when that step fails. The log of that step shows each place.
        - name: Jobs that this run skips

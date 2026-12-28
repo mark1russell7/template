@@ -5,7 +5,6 @@
  * Each try of a download is a span and a point of a metric, in the trace of the caller. Each no read is a log record.
  */
 import { createRegistry, defineModule, defineProcedure, type Procedure, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
-import { logs, metrics, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { z } from "zod";
 import { compareLinked, homeAnswer, homeUrl, HOME_TIMEOUT_MS } from "./rules/shared-docs.ts";
 import { type LoadParts, loadText, serverFault } from "./text-load.ts";
@@ -69,8 +68,11 @@ const output: z.ZodType<LinkedBlocksOutput> = z.object({
 
 const SCOPE = "@mark1russell7/conventions";
 
+/** The API of the telemetry. The compare loads it at its first call, so an import of the other procedures does not need this peer. */
+type Telemetry = typeof import("@opentelemetry/api");
+
 /** This function gives a `get` for one download. Each call is a client span and a point of its duration, with the time of the body. */
-function tracedGet(get: NonNullable<LoadParts["get"]>): NonNullable<LoadParts["get"]> {
+function tracedGet({ metrics, SpanKind, SpanStatusCode, trace }: Telemetry, get: NonNullable<LoadParts["get"]>): NonNullable<LoadParts["get"]> {
   const duration = metrics.getMeter(SCOPE).createHistogram("http.client.request.duration", { unit: "s", description: "The duration of HTTP client requests." });
   let resends = 0;
   return (url, init) =>
@@ -103,8 +105,9 @@ function tracedGet(get: NonNullable<LoadParts["get"]>): NonNullable<LoadParts["g
  * gets new tries in `HOME_TIMEOUT_MS`, and it is a no read after them. A test gives the parts of the download.
  */
 export async function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get = fetch, ...parts }: LoadParts = {}): Promise<LinkedBlocksOutput> {
+  const telemetry = await import("@opentelemetry/api");
   // Two blocks of one home use one download
-  const answers = new Map([...new Set(blocks.map(homeUrl))].map((url) => [url, loadText(url, { timeoutMs: HOME_TIMEOUT_MS }, { ...parts, get: tracedGet(get) })]));
+  const answers = new Map([...new Set(blocks.map(homeUrl))].map((url) => [url, loadText(url, { timeoutMs: HOME_TIMEOUT_MS }, { ...parts, get: tracedGet(telemetry, get) })]));
   const results = await Promise.all(
     blocks.map(async (block): Promise<LinkedBlockResult> => {
       const url = homeUrl(block);
@@ -112,7 +115,7 @@ export async function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get =
       const compared = compareLinked(block.id, block.sha256, url, homeAnswer(answer));
       if (compared.kind === "equal") return { id: block.id, url, result: "equal" };
       if (compared.kind === "no read") {
-        logs.getLogger(SCOPE).emit({
+        telemetry.logs.getLogger(SCOPE).emit({
           eventName: "conventions.linked_block.no_read",
           severityNumber: 13,
           severityText: "WARN",
