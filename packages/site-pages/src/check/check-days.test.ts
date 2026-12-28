@@ -24,6 +24,9 @@ const BEFORE_FAILS_FROM: ReadonlySet<string> = new Set([
   "nav-home", "nav-bar", "nav-bar-repeat", "nav-new-tab", "nav-click",
 ]);
 
+/** The new checks that fail only when a site asks for it with a mode field of package.json. So an update of the package fails no site. */
+const FAILS_BY_MODE: ReadonlySet<string> = new Set(["contrast", "one-bar"]);
+
 const findings: readonly Finding[] = [
   { id: "width", text: "wide" },
   { id: "island", text: "stuck" },
@@ -49,7 +52,7 @@ describe("the day failsFrom of a check", () => {
   it("each new check gives a real day", () => {
     for (const [id, check] of Object.entries(CHECKS)) {
       if (check.failsFrom === undefined) {
-        expect(BEFORE_FAILS_FROM.has(id), `The new check ${id} needs the field failsFrom, a day at least 14 days after its release.`).toBe(true);
+        expect(BEFORE_FAILS_FROM.has(id) || FAILS_BY_MODE.has(id), `The new check ${id} needs the field failsFrom, a day at least 14 days after its release, or a mode field.`).toBe(true);
         continue;
       }
       expect(check.failsFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/u);

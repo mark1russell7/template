@@ -10,6 +10,8 @@
  *
  * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
  * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+ * The contrast probe (`contrast.ts`) reports a text that is too near to the color of its background, in each scheme. The bar
+ * probe (`one-bar.ts`) reports a page with no bar at its top or with more than one.
  *
  * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
  * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
@@ -26,6 +28,8 @@ import { probeScript, TYPESCRIPT_PROBE } from "./probe.ts";
 import { FALLBACK_HEADER } from "./offline-header.ts";
 import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
 import { budgetLine, checkBudgets, kilobytes, parseBudget, type Budget, type BudgetResult } from "./budget.ts";
+import { CONTRAST, CONTRAST_MODES, contrastProblems, readContrastMode, type ContrastMode, type ContrastReading } from "./contrast.ts";
+import { BARS, ONE_BAR_MODES, oneBarProblems, readOneBarMode, type OneBarMode } from "./one-bar.ts";
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 import { LABEL_MODES, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
@@ -38,6 +42,19 @@ import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, scre
 
 /** A view narrower than this width in CSS pixels is a phone. */
 export const PHONE_WIDTH = 768;
+
+/** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
+export const COMMON_PHONE_WIDTH = 390;
+
+/**
+ * This function gives the width of the phone view that also measures the page at `COMMON_PHONE_WIDTH`: the phone width that is
+ * the nearest to it. It gives undefined when `widths` has the common width, or has no phone.
+ */
+export function nearPhoneWidth(widths: readonly number[]): number | undefined {
+  if (widths.includes(COMMON_PHONE_WIDTH)) return undefined;
+  const far = (width: number): number => Math.abs(width - COMMON_PHONE_WIDTH);
+  return widths.filter((width) => width < PHONE_WIDTH).toSorted((a, b) => far(a) - far(b))[0];
+}
 
 /** The options of `checkSite`. */
 export interface CheckOptions extends CheckDays {
@@ -115,6 +132,16 @@ export interface CheckOptions extends CheckDays {
   labels?: LabelMode | undefined;
   /** The controls that the label probe accepts, each with its reason. */
   labelsAccept?: readonly AcceptedLabel[] | undefined;
+  /**
+   * What a text does with too little contrast to its background (`contrast.ts`). `fail` fails the view. `report`, the default,
+   * gives the problem in `contrast` of the view, and the view does not fail. `off` skips the probe.
+   */
+  contrast?: ContrastMode | undefined;
+  /**
+   * What a page with no bar at its top or with more than one bar does (`one-bar.ts`). `fail` fails the view. `report`, the
+   * default, gives the problem in `oneBar` of the view, and the view does not fail. `off` skips the probe.
+   */
+  oneBar?: OneBarMode | undefined;
   /**
    * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
    * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
@@ -221,6 +248,12 @@ export interface ViewResult {
   mainText?: string[] | undefined;
   /** The controls of the view whose label leaves out the visible text (`labels.ts`), in the first scheme and not offline. */
   labels?: string[] | undefined;
+  /** The texts of the view with too little contrast (`CONTRAST`), in each scheme and not offline. */
+  contrast?: string[] | undefined;
+  /** The number of texts with a background that the contrast probe cannot know: an image, a gradient or an effect. */
+  contrastUnread?: number | undefined;
+  /** The problem of the bars of the view (`BARS`), in the first scheme and not offline. */
+  oneBar?: string[] | undefined;
   /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
   screen?: ScreenMeasure | undefined;
 }
@@ -459,7 +492,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view), ...contrastReportedOnly(view), ...barReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -491,6 +524,16 @@ function noScriptReportedOnly(view: ViewResult): string[] {
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view: ViewResult): string[] {
   return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The problems of the contrast probe of a view that are not problems of the view: the mode is report. */
+function contrastReportedOnly(view: ViewResult): string[] {
+  return (view.contrast ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The problem of the bars of a view that is not a problem of the view: the mode is report. */
+function barReportedOnly(view: ViewResult): string[] {
+  return (view.oneBar ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /**
@@ -731,6 +774,32 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
         if (labelMode === "fail") add("labels", ...found);
       }
     }
+    // The contrast probe runs in each scheme, because the colors are different. A width can hide a text, so each width counts.
+    const contrastMode = options.contrast ?? "report";
+    if (contrastMode !== "off" && input.offline !== true) {
+      let found: string[];
+      try {
+        const reading = await page.evaluate<ContrastReading>(CONTRAST);
+        found = contrastProblems(reading);
+        if (reading.skipped > 0) view.contrastUnread = reading.skipped;
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`the contrast probe failed: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.contrast = found;
+        if (contrastMode === "fail") add("contrast", ...found);
+      }
+    }
+    // The bar probe. A width can hide a bar, and the scheme cannot.
+    const barMode = options.oneBar ?? "report";
+    if (barMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+      const found = oneBarProblems(await page.evaluate<string[]>(BARS));
+      if (found.length > 0) {
+        view.oneBar = found;
+        if (barMode === "fail") add("one-bar", ...found);
+      }
+    }
     // The first screen, before the probe changes the page. The counts do not depend on the scheme, so the first scheme is enough.
     // A page with no budget gets its counts too, in report.json, so a site can choose its budget from them.
     if (scheme === options.schemes[0] && input.offline !== true) {
@@ -747,6 +816,17 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       const shot = (await page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } })) as { data: string };
       writeFileSync(file, Buffer.from(shot.data, "base64"));
       view.shot = file;
+    }
+    // The width of a common phone, when the check has no view of it. The page changes its size in place, so this pass loads nothing.
+    // Before the probe of the site, because an action of the probe can change the page.
+    if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+      const resize = async (to: number): Promise<void> => {
+        await page.send("Emulation.setDeviceMetricsOverride", { width: to, height: 900, deviceScaleFactor: 1, mobile: true });
+        await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+      };
+      await resize(COMMON_PHONE_WIDTH);
+      add("width-390", ...widthProblems(await page.evaluate<Measure>(MEASURE), COMMON_PHONE_WIDTH));
+      await resize(width);
     }
     if (probe !== undefined) {
       let checks: ProbeCheck[];
@@ -875,6 +955,33 @@ export function summary(result: CheckResult): string {
       "",
     );
   }
+  const faint = result.views.filter((view) => contrastReportedOnly(view).length > 0);
+  if (faint.length > 0) {
+    lines.push(
+      `${faint.length} of ${result.views.length} views have a text with too little contrast. The check does not fail, because package.json has no field sitePages.contrast with the value fail.`,
+      "",
+      ...new Set(faint.flatMap((view) => contrastReportedOnly(view).map((entry) => `- \`${view.page}\` in ${view.scheme}: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const unread = result.views.filter((view) => (view.contrastUnread ?? 0) > 0);
+  if (unread.length > 0) {
+    lines.push(
+      `${unread.length} of ${result.views.length} views have texts with no contrast reading, because an image, a gradient or an effect is behind them. Look at these texts yourself.`,
+      "",
+      ...unread.map((view) => `- \`${view.page}\` at ${view.width} px in ${view.scheme}: ${String(view.contrastUnread)}`),
+      "",
+    );
+  }
+  const barred = result.views.filter((view) => barReportedOnly(view).length > 0);
+  if (barred.length > 0) {
+    lines.push(
+      `${barred.length} of ${result.views.length} views have no bar at the top, or more than one. The check does not fail, because package.json has no field sitePages.oneBar with the value fail.`,
+      "",
+      ...new Set(barred.flatMap((view) => barReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
+      "",
+    );
+  }
   const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
   if (warned.length > 0) {
     lines.push(
@@ -948,7 +1055,9 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --pages <paths>      The pages, from the site home, separated by commas (default: /)
-  --widths <px>        The widths, separated by commas (default: 360,400,1280)
+  --widths <px>        The widths, separated by commas (default: 360,400,1280). The check also
+                       measures each page at 390 px, in the view of the phone width that is
+                       the nearest to it
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
                        wait, until, $, $$, type and click, and with the trusted input mouse and
@@ -1001,6 +1110,14 @@ Options:
                        field sitePages.labels of the package.json in the working folder, else
                        report. The field sitePages.labelsAccept gives the accepted controls, each
                        with a selector and a reason.
+  --contrast <mode>    fail: a text with a contrast below 4.5 to 1 to its background, or below 3 to 1 for a
+                       large text, fails the view. The check reads each scheme. report: the check
+                       reports it only. off: no such probe. Default: the field sitePages.contrast
+                       of the package.json in the working folder, else report.
+  --one-bar <mode>     fail: a page with no bar at its top, or with more than one, fails the view. A bar is
+                       the site bar or a header element of the page. report: the check reports it
+                       only. off: no such probe. Default: the field sitePages.oneBar of the
+                       package.json in the working folder, else report.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
@@ -1079,6 +1196,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         "text-layout": { type: "string" },
         "main-text": { type: "string" },
         labels: { type: "string" },
+        contrast: { type: "string" },
+        "one-bar": { type: "string" },
         "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         "slow-phone": { type: "string" },
@@ -1206,6 +1325,12 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   if (!LABEL_MODES.includes(labels as LabelMode)) return usage(`--labels must be fail, report or off, not "${labels}"`);
   const labelsAccept = readAcceptedLabels(io.cwd);
   if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+  const contrast = text("contrast") ?? readContrastMode(io.cwd);
+  if (contrast instanceof Error) return usage(contrast.message);
+  if (!CONTRAST_MODES.includes(contrast as ContrastMode)) return usage(`--contrast must be fail, report or off, not "${contrast}"`);
+  const oneBar = text("one-bar") ?? readOneBarMode(io.cwd);
+  if (oneBar instanceof Error) return usage(oneBar.message);
+  if (!ONE_BAR_MODES.includes(oneBar as OneBarMode)) return usage(`--one-bar must be fail, report or off, not "${oneBar}"`);
   const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
   if (notFound instanceof Error) return usage(notFound.message);
   if (!NOT_FOUND_MODES.includes(notFound as NotFoundMode)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
@@ -1251,6 +1376,8 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     mainText: mainText as MainTextMode,
     labels: labels as LabelMode,
     labelsAccept,
+    contrast: contrast as ContrastMode,
+    oneBar: oneBar as OneBarMode,
     notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
     slowPhone,
