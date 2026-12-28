@@ -139,7 +139,7 @@ function usesPart(source: string, role: Role): boolean {
   return imports.some(([, names = ""]) => names.split(",").some((name) => name.trim().split(/\s+as\s+/)[0] === role.shared));
 }
 
-/** This function gives the role of a CSS module by its name, but not when the component next to it takes the part from the kit. */
+/** This function gives the role of a CSS module by its name. It gives none when the component next to it takes the part from the kit. */
 function roleOfModule(path: string): string | undefined {
   const module = /^(.+)\.module\.css$/.exec(basename(path))?.[1];
   const role = module === undefined ? undefined : ROLES.find((entry) => entry.components?.test(module));
