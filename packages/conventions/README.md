@@ -171,7 +171,7 @@ A repository that collects changes and raises the version in a separate pull req
 
 ### The group of a run of main
 
-The rule `main-runs-finish` examines the concurrency group at the top of a workflow. The fix writes the form of the table.
+The rule `main-runs-finish` examines the concurrency group at the top of a workflow. The fix writes the form of the table. It also replaces the comment that the template had above the old group, because the new group makes that comment false.
 
 | The workflow | The end of the group |
 | --- | --- |

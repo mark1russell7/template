@@ -37,6 +37,44 @@ const RELEASE_NAME = "Release";
  */
 export const CALLED_PUSH_GROUP: string = `\${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != '${RELEASE_NAME}') && github.ref || github.sha }}`;
 
+/** The groups that repositories wrote before the form of the template. The fix knows them, because the new form keeps their one group for a pull request. */
+const EARLIER_GROUPS: readonly string[] = ["${{ github.event.pull_request.number || github.ref }}", "${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}"];
+
+/** The comments above the old groups, on one line. Each one tells that each commit of main has a run of its own. */
+const OLD_COMMENTS: readonly RegExp[] = [
+  /^A newer push cancels the run of a pull request\. Each (?:commit of main|other run) has its own group, so (?:its run|it) ends with a result(?: \((?:the rule )?main-runs-finish\))?\.$/,
+  /^A new push to a pull request cancels the old run\. Each commit on main gets its full run\.$/,
+];
+
+/** The comment above the new group, on two lines. For `CALLED_PUSH_GROUP` it is the comment of `ci.yml` of the template. */
+const newComment = (wanted: string): readonly string[] => [
+  "# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two",
+  `# runs, and no run that started stops (main-runs-finish). ${wanted === CALLED_PUSH_GROUP ? "The gates of a release and a run by hand have the group of their commit." : "Each other run has the group of its commit."}`,
+];
+
+/**
+ * This function gives a workflow with `newComment` in place of an old comment of the group at the index `group`. It reads the
+ * comment lines from the key before `concurrency` (at the index `top`) to the group, thus the comment of a job stays. An old
+ * comment is false after the change of the group. A comment that is not in `OLD_COMMENTS` stays.
+ */
+function withNewComment(text: string, top: number, group: number, wanted: string): string {
+  const lines = text.split(/\r?\n/);
+  const isComment = (line: string | undefined): boolean => /^\s*#/.test(line ?? "");
+  let from = top;
+  while (from > 0 && (isComment(lines[from - 1]) || (lines[from - 1] ?? "").trim() === "")) from -= 1;
+  for (let first = from; first < group; first += 1) {
+    let comment = "";
+    for (let end = first; end < group && isComment(lines[end]); end += 1) {
+      comment = `${comment} ${(lines[end] ?? "").replace(/^\s*#\s*/, "").trimEnd()}`.trimStart();
+      if (!OLD_COMMENTS.some((old) => old.test(comment))) continue;
+      const indent = /^\s*/.exec(lines[first] ?? "")?.[0] ?? "";
+      lines.splice(first, end - first + 1, ...newComment(wanted).map((line) => indent + line));
+      return lines.join(text.includes("\r\n") ? "\r\n" : "\n");
+    }
+  }
+  return text;
+}
+
 /** The end of a concurrency group that a run of each event of one branch shares. */
 const SHARED_GROUP = "${{ github.ref }}";
 
@@ -204,7 +242,10 @@ export const mainRunsFinish: Rule = {
         const group = keyValue(line, "group");
         const original = text.split(/\r?\n/)[index] ?? line;
         if (shares && index === topGroup && group !== undefined) {
-          const rewrite = (from: string): Edit[] => (original.includes(from) ? [{ file, before: text, after: replaceLine(text, index + 1, [original.replace(from, () => wanted)]) }] : []);
+          const rewrite = (...forms: readonly string[]): Edit[] => {
+            const from = forms.find((form) => original.includes(form));
+            return from === undefined ? [] : [{ file, before: text, after: withNewComment(replaceLine(text, index + 1, [original.replace(from, () => wanted)]), top, index, wanted) }];
+          };
           const apart = APART.filter((event) => startsOn(lines, event));
           if (group.includes(SHARED_GROUP) && apart.length > 0 && !group.includes("github.event_name")) {
             breaks.push({
@@ -224,7 +265,7 @@ export const mainRunsFinish: Rule = {
               fault === "each-commit"
                 ? `${eachCommitMessage(file)} Each merge of a batch starts a full run, and only the run of the last merge is of use.`
                 : `${releaseMessage(file)} GitHub cancels the older release that waits, and its version can stay unpublished.`,
-            edits: rewrite(fault === "each-commit" ? OWN_GROUP : PUSH_GROUP),
+            edits: rewrite(fault === "each-commit" ? OWN_GROUP : PUSH_GROUP, ...EARLIER_GROUPS),
           });
           return;
         }
