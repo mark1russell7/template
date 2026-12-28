@@ -4743,11 +4743,17 @@ const CHECKS = {
 	"page-opens": { title: "The page does not open, or the browser does not answer." },
 	island: { title: "An island of the page does not start." },
 	width: { title: "The page is wider than the screen, or a box cuts its content." },
+	"width-390": {
+		title: "The page is wider than a common phone, or a box cuts its content there.",
+		failsFrom: "2027-01-25"
+	},
 	"text-shown": { title: "The page shows no text." },
 	"text-layout": { title: "A text is past the left edge, on a text, or cut." },
 	"main-text": { title: "The page shows no main element, or its main element shows no text." },
 	"no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
 	labels: { title: "The label of a control leaves out its visible text." },
+	contrast: { title: "A text has too little contrast to its background." },
+	"one-bar": { title: "The page has no bar at its top, or more than one." },
 	"first-screen": { title: "The count of the first screen failed." },
 	probe: { title: "A check of the probe of the site failed." },
 	"bare-errors": { title: "The page shows an error text outside an error view." },
@@ -4834,6 +4840,199 @@ function budgetLine(result) {
 	const size = largest === void 0 ? "no file" : `${kilobytes(largest.gzip)} (gzip) in ${largest.file}`;
 	const problems = result.problems.length > 0 ? `\n  - ${result.problems.join("\n  - ")}` : "";
 	return `${result.ok ? "PASS" : "FAIL"} budget ${result.pattern}: ${size}, the limit is ${kilobytes(result.limit)}, ${result.files.length} file(s)${problems}`;
+}
+
+/**
+* The contrast probe of the site check. It finds a text that a visitor cannot read well. The limits are those of WCAG 1.4.3. A
+* text needs a contrast of 4.5 to 1 to its background, and a large text needs 3 to 1. The probe reads each scheme, because the
+* colors are different.
+*
+* The probe reads the computed colors, with the opacity of each element around the text. It gives no answer when it cannot know
+* the background. Examples are an image, a gradient, a filter and a blend mode. An element out of the flow with no color of its
+* own is also an example. `skipped` counts these texts. A test compares the probe with the rule `color-contrast` of axe-core on the same page.
+*
+* The mode `report`, the default, gives the problems in `contrast` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.contrast` of its package.json, or with `--contrast fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const CONTRAST_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The probe gives at most this number of entries for a view. */
+const CONTRAST_LIMIT = 10;
+/**
+* This page expression gives the `ContrastReading` of the page. It draws each computed color on a canvas of one pixel, so it
+* reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden`
+* counts, because a visitor sees it. A text of one letter and a text with no letter and no digit are symbols, so they do not
+* count. The script runs in the page, so it has its own form of the formula in `contrast-ratio.ts`. A test compares the two.
+*/
+const CONTRAST = `(() => {
+  const name = ${ELEMENT_NAME};
+  const root = document.documentElement;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const colors = new Map();
+  const rgba = (value) => {
+    let found = colors.get(value);
+    if (found === undefined) {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = "#000";
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      found = [r, g, b, a / 255];
+      colors.set(value, found);
+    }
+    return found;
+  };
+  // The color of a layer with the color of the layer below it
+  const over = (top, below) => {
+    const alpha = top[3] + below[3] * (1 - top[3]);
+    if (alpha === 0) return [0, 0, 0, 0];
+    const mix = (i) => (top[i] * top[3] + below[i] * below[3] * (1 - top[3])) / alpha;
+    return [mix(0), mix(1), mix(2), alpha];
+  };
+  const fade = (color, opacity) => [color[0], color[1], color[2], color[3] * opacity];
+  // What an element adds behind its content. The probe reads each element one time.
+  const layers = new Map();
+  const layerOf = (e) => {
+    let found = layers.get(e);
+    if (found === undefined) {
+      const s = getComputedStyle(e);
+      const painted = ["::before", "::after"].some((which) => {
+        const p = getComputedStyle(e, which);
+        return p.content !== "none" && p.position !== "static" && (p.backgroundImage !== "none" || rgba(p.backgroundColor)[3] > 0);
+      });
+      found = {
+        color: rgba(s.backgroundColor),
+        opacity: Number(s.opacity),
+        unknown: s.backgroundImage !== "none" || painted,
+        effect: s.filter !== "none" || s.mixBlendMode !== "normal" || (s.backdropFilter ?? "none") !== "none",
+        out: s.position === "absolute" || s.position === "fixed" || s.float !== "none",
+        hidden: (s.overflow !== "visible" && s.display !== "inline" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
+      };
+      layers.set(e, found);
+    }
+    return found;
+  };
+  const isOff = (e) => e.closest(":disabled, [aria-disabled=true], [inert]") !== null || (e.closest("label")?.control?.disabled ?? false);
+  // The color of the window behind the page. The system color Canvas follows the color scheme of the root.
+  const probe = document.createElement("div");
+  probe.style.cssText = "display:none;background-color:Canvas";
+  root.append(probe);
+  const base = [...rgba(getComputedStyle(probe).backgroundColor).slice(0, 3), 1];
+  probe.remove();
+  const linear = (channel) => {
+    const share = channel / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (color) => 0.2126 * linear(color[0]) + 0.7152 * linear(color[1]) + 0.0722 * linear(color[2]);
+  const hex = (color) => "#" + [0, 1, 2].map((i) => Math.round(color[i]).toString(16).padStart(2, "0")).join("");
+  const low = new Map();
+  let texts = 0;
+  let skipped = 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.nodeValue.replace(/\\s+/g, " ").trim();
+    const e = node.parentElement;
+    if (text.length < 2 || !/[\\p{L}\\p{N}]/u.test(text) || e === null || e.closest("svg, script, style, noscript, template, option") !== null) continue;
+    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || isOff(e)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) continue;
+    const s = getComputedStyle(e);
+    let front = rgba(s.webkitTextFillColor ?? s.color);
+    let back = [0, 0, 0, 0];
+    let known = s.webkitBackgroundClip !== "text" && s.backgroundClip !== "text";
+    let shown = true;
+    for (let at = e; at !== null; at = at.parentElement) {
+      const layer = layerOf(at);
+      if (layer.hidden) shown = false;
+      if (layer.effect) known = false;
+      if (back[3] < 1) {
+        if (layer.unknown) known = false;
+        front = over(front, layer.color);
+        back = over(back, layer.color);
+        // The element behind an element that is out of the flow is not always its parent
+        if (layer.out && back[3] < 1) known = false;
+      }
+      if (layer.opacity < 1) {
+        front = fade(front, layer.opacity);
+        back = fade(back, layer.opacity);
+      }
+    }
+    if (!shown) continue;
+    if (!known) {
+      skipped += 1;
+      continue;
+    }
+    texts += 1;
+    front = over(front, base);
+    back = over(back, base);
+    const [dark, light] = [luminance(front), luminance(back)].sort((a, b) => a - b);
+    const ratio = (light + 0.05) / (dark + 0.05);
+    const size = Number.parseFloat(s.fontSize);
+    const least = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio >= least) continue;
+    const entry = { element: name(e), text: text.slice(0, 60), color: hex(front), background: hex(back), ratio: Math.floor(ratio * 100) / 100, least };
+    const key = [entry.element, entry.color, entry.background, least].join(" ");
+    if (!low.has(key)) low.set(key, entry);
+  }
+  return { low: [...low.values()].sort((a, b) => a.ratio - b.ratio).slice(0, ${String(10)}), texts, skipped };
+})()`;
+/** This function gives the problems of a reading, each with the way to correct it. */
+function contrastProblems(reading) {
+	return reading.low.map((low) => `a text has a contrast of ${low.ratio.toFixed(2)} to 1, and the least is ${String(low.least)} to 1: ${low.element} shows "${low.text}" in ${low.color} on ${low.background}. Use a color that is farther from the background.`);
+}
+/**
+* This function reads the mode from the field `sitePages.contrast` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readContrastMode(cwd) {
+	return readModeField(cwd, "contrast", CONTRAST_MODES, "report");
+}
+
+/**
+* The bar probe of the site check. Each page has one bar at its top: the site bar, the head of the kit or a head of the site. Two
+* bars take the first screen of a phone, and a page with none gives no way to the rest of the site. Two bars come when a site
+* keeps its own head and the build adds the site bar.
+*
+* The mode `report`, the default, gives the problem in `oneBar` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.oneBar` of its package.json, or with `--one-bar fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const ONE_BAR_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/**
+* This page expression gives the name of each bar that shows. A bar is the site bar (`data-site-bar`), or a `header` element of
+* the page. A `header` in an article, a section, an aside or the main part is not a bar. A bar in a bar is one bar.
+*/
+const BARS = `(() => {
+  const name = ${ELEMENT_NAME};
+  const all = [...document.querySelectorAll('[data-site-bar], header, [role="banner"]')].filter((e) =>
+    (e.hasAttribute("data-site-bar") || e.closest("main, article, section, aside, dialog, [role=main], [role=dialog]") === null) &&
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().height > 1);
+  return all.filter((e) => !all.some((other) => other !== e && other.contains(e))).map(name);
+})()`;
+/** This function gives the problem of the bars of a page, or an empty list for one bar. */
+function oneBarProblems(bars) {
+	if (bars.length === 1) return [];
+	if (bars.length === 0) return ["the page has no bar at its top: no site bar and no header element. Use SiteHead of the React kit, or the site bar."];
+	return [`the page has ${String(bars.length)} bars at its top: ${bars.join(", ")}. Keep one: the site bar or the head of the site.`];
+}
+/**
+* This function reads the mode from the field `sitePages.oneBar` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readOneBarMode(cwd) {
+	return readModeField(cwd, "oneBar", ONE_BAR_MODES, "report");
 }
 
 /**
@@ -6161,12 +6360,25 @@ function screenLine(result) {
 *
 * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+* The contrast probe (`contrast.ts`) reports a text that is too near to the color of its background, in each scheme. The bar
+* probe (`one-bar.ts`) reports a page with no bar at its top or with more than one.
 *
 * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
 * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
 */
 /** A view narrower than this width in CSS pixels is a phone. */
 const PHONE_WIDTH = 768;
+/** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
+const COMMON_PHONE_WIDTH = 390;
+/**
+* This function gives the width of the phone view that also measures the page at `COMMON_PHONE_WIDTH`: the phone width that is
+* the nearest to it. It gives undefined when `widths` has the common width, or has no phone.
+*/
+function nearPhoneWidth(widths) {
+	if (widths.includes(390)) return void 0;
+	const far = (width) => Math.abs(width - 390);
+	return widths.filter((width) => width < 768).toSorted((a, b) => far(a) - far(b))[0];
+}
 /** The default time limit of the scroll and of the islands of a view, in milliseconds. */
 const ISLAND_LIMIT_MS = 1e4;
 /**
@@ -6431,6 +6643,8 @@ function viewLine(view) {
 		...mainReportedOnly(view),
 		...noScriptReportedOnly(view),
 		...labelsReportedOnly(view),
+		...contrastReportedOnly(view),
+		...barReportedOnly(view),
 		...view.warnings ?? []
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
@@ -6458,6 +6672,14 @@ function noScriptReportedOnly(view) {
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view) {
 	return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the contrast probe of a view that are not problems of the view: the mode is report. */
+function contrastReportedOnly(view) {
+	return (view.contrast ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problem of the bars of a view that is not a problem of the view: the mode is report. */
+function barReportedOnly(view) {
+	return (view.oneBar ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /**
 * This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
@@ -6683,6 +6905,30 @@ async function checkView(page, events, input) {
 				if (labelMode === "fail") add("labels", ...found);
 			}
 		}
+		const contrastMode = options.contrast ?? "report";
+		if (contrastMode !== "off" && input.offline !== true) {
+			let found;
+			try {
+				const reading = await page.evaluate(CONTRAST);
+				found = contrastProblems(reading);
+				if (reading.skipped > 0) view.contrastUnread = reading.skipped;
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the contrast probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.contrast = found;
+				if (contrastMode === "fail") add("contrast", ...found);
+			}
+		}
+		const barMode = options.oneBar ?? "report";
+		if (barMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			const found = oneBarProblems(await page.evaluate(BARS));
+			if (found.length > 0) {
+				view.oneBar = found;
+				if (barMode === "fail") add("one-bar", ...found);
+			}
+		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
@@ -6705,6 +6951,20 @@ async function checkView(page, events, input) {
 			});
 			writeFileSync(file, Buffer.from(shot.data, "base64"));
 			view.shot = file;
+		}
+		if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+			const resize = async (to) => {
+				await page.send("Emulation.setDeviceMetricsOverride", {
+					width: to,
+					height: 900,
+					deviceScaleFactor: 1,
+					mobile: true
+				});
+				await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+			};
+			await resize(390);
+			add("width-390", ...widthProblems(await page.evaluate(MEASURE), 390));
+			await resize(width);
 		}
 		if (probe !== void 0) {
 			let checks;
@@ -6783,6 +7043,12 @@ function summary(result) {
 	if (scriptOnly.length > 0) lines.push(`The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`, "", ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
 	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail for it. From ${LABELS_FAILS_FROM}, it fails a site with no field sitePages.labels in its package.json.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const faint = result.views.filter((view) => contrastReportedOnly(view).length > 0);
+	if (faint.length > 0) lines.push(`${faint.length} of ${result.views.length} views have a text with too little contrast. The check does not fail, because package.json has no field sitePages.contrast with the value fail.`, "", ...new Set(faint.flatMap((view) => contrastReportedOnly(view).map((entry) => `- \`${view.page}\` in ${view.scheme}: ${cell(entry)}`))), "");
+	const unread = result.views.filter((view) => (view.contrastUnread ?? 0) > 0);
+	if (unread.length > 0) lines.push(`${unread.length} of ${result.views.length} views have texts with no contrast reading, because an image, a gradient or an effect is behind them. Look at these texts yourself.`, "", ...unread.map((view) => `- \`${view.page}\` at ${view.width} px in ${view.scheme}: ${String(view.contrastUnread)}`), "");
+	const barred = result.views.filter((view) => barReportedOnly(view).length > 0);
+	if (barred.length > 0) lines.push(`${barred.length} of ${result.views.length} views have no bar at the top, or more than one. The check does not fail, because package.json has no field sitePages.oneBar with the value fail.`, "", ...new Set(barred.flatMap((view) => barReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
 	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
@@ -6824,7 +7090,9 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --pages <paths>      The pages, from the site home, separated by commas (default: /)
-  --widths <px>        The widths, separated by commas (default: 360,400,1280)
+  --widths <px>        The widths, separated by commas (default: 360,400,1280). The check also
+                       measures each page at 390 px, in the view of the phone width that is
+                       the nearest to it
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
                        wait, until, $, $$, type and click, and with the trusted input mouse and
@@ -6878,6 +7146,14 @@ Options:
                        report before ${LABELS_FAILS_FROM} and fail from that day. The field
                        sitePages.labelsAccept gives the accepted controls, each with a selector
                        and a reason.
+  --contrast <mode>    fail: a text with a contrast below 4.5 to 1 to its background, or below 3 to 1 for a
+                       large text, fails the view. The check reads each scheme. report: the check
+                       reports it only. off: no such probe. Default: the field sitePages.contrast
+                       of the package.json in the working folder, else report.
+  --one-bar <mode>     fail: a page with no bar at its top, or with more than one, fails the view. A bar is
+                       the site bar or a header element of the page. report: the check reports it
+                       only. off: no such probe. Default: the field sitePages.oneBar of the
+                       package.json in the working folder, else report.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
@@ -6963,6 +7239,8 @@ async function runCheckCli(argv, io) {
 				"text-layout": { type: "string" },
 				"main-text": { type: "string" },
 				labels: { type: "string" },
+				contrast: { type: "string" },
+				"one-bar": { type: "string" },
 				"not-found": { type: "string" },
 				"screen-budget": {
 					type: "string",
@@ -7098,6 +7376,12 @@ async function runCheckCli(argv, io) {
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
 	const labelsAccept = readAcceptedLabels(io.cwd);
 	if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+	const contrast = text("contrast") ?? readContrastMode(io.cwd);
+	if (contrast instanceof Error) return usage(contrast.message);
+	if (!CONTRAST_MODES.includes(contrast)) return usage(`--contrast must be fail, report or off, not "${contrast}"`);
+	const oneBar = text("one-bar") ?? readOneBarMode(io.cwd);
+	if (oneBar instanceof Error) return usage(oneBar.message);
+	if (!ONE_BAR_MODES.includes(oneBar)) return usage(`--one-bar must be fail, report or off, not "${oneBar}"`);
 	const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
 	if (notFound instanceof Error) return usage(notFound.message);
 	if (!NOT_FOUND_MODES.includes(notFound)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
@@ -7146,6 +7430,8 @@ async function runCheckCli(argv, io) {
 		mainText,
 		labels,
 		labelsAccept,
+		contrast,
+		oneBar,
 		notFound,
 		screenBudgets: [...screenBudgets.values()],
 		slowPhone,

@@ -3,7 +3,7 @@
  * repository through an update pull request. A new check that fails at once blocks that pull request in each repository
  * that breaks it. Thus a new check warns first, as a new rule of `@mark1russell7/conventions` does.
  *
- * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `notFound`) fails only when a site
+ * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `notFound`) fails only when a site
  * asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
  * Two mode fields have a day of their own, and from that day their default is `fail`: `noScript` has `NO_SCRIPT_FAILS_FROM`, and
  * `labels` has `LABELS_FAILS_FROM`.
@@ -14,11 +14,14 @@ export type CheckId =
   | "page-opens"
   | "island"
   | "width"
+  | "width-390"
   | "text-shown"
   | "text-layout"
   | "main-text"
   | "no-script"
   | "labels"
+  | "contrast"
+  | "one-bar"
   | "first-screen"
   | "probe"
   | "bare-errors"
@@ -58,11 +61,14 @@ export const CHECKS: CheckKinds = {
   "page-opens": { title: "The page does not open, or the browser does not answer." },
   island: { title: "An island of the page does not start." },
   width: { title: "The page is wider than the screen, or a box cuts its content." },
+  "width-390": { title: "The page is wider than a common phone, or a box cuts its content there.", failsFrom: "2027-01-25" },
   "text-shown": { title: "The page shows no text." },
   "text-layout": { title: "A text is past the left edge, on a text, or cut." },
   "main-text": { title: "The page shows no main element, or its main element shows no text." },
   "no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
   labels: { title: "The label of a control leaves out its visible text." },
+  contrast: { title: "A text has too little contrast to its background." },
+  "one-bar": { title: "The page has no bar at its top, or more than one." },
   "first-screen": { title: "The count of the first screen failed." },
   probe: { title: "A check of the probe of the site failed." },
   "bare-errors": { title: "The page shows an error text outside an error view." },

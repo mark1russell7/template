@@ -75,6 +75,9 @@ A view fails for each of these problems:
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
 - With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text. The option `--main-text` and the key `site-check-main` of `.github/site.json` override the field.
 - The label of a control leaves out its visible text. Before 2027-01-25, only a site with `sitePages.labels` set to `"fail"` fails.
+- With `sitePages.contrast` set to `"fail"`, a text has a contrast below 4.5 to 1 to its background, or a large text below 3 to 1.
+- With `sitePages.oneBar` set to `"fail"`, the page has no bar at its top, or more than one.
+- The page does not fit at 390 px, the width of a common phone. From 2027-01-25 this problem fails the view. Before that day, it is a warning.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The first view of each page also reads the HTML that the server sent, before any script started. The check reports an HTML with no `h1`. It also reports an HTML with less than 200 characters of text (`NO_SCRIPT_MIN_CHARS`). The text in `head`, `script`, `style`, `template` and `noscript` does not count.
@@ -293,6 +296,28 @@ Before 2027-01-25 (`LABELS_FAILS_FROM`), the check only reports each problem. Fr
 The shared theme button and the shared search button pass the check (refer to "The page helpers"). The search button of Starlight fails it, and `setupSearchButton` repairs its name.
 
 The value `"off"` skips the probe. The option `--labels fail`, `--labels report` or `--labels off` overrides the field. The probe reads no icon font, so the name of an icon in the text can give a false problem.
+
+### Contrast, one bar and the width of a common phone
+
+The contrast probe reads the color of each text and the color behind it, in each scheme of `--schemes`. The least contrast is 4.5 to 1, and 3 to 1 for a text of 24 px or a bold text of 18.66 px. A test compares the probe with the rule `color-contrast` of axe-core.
+
+```text
+a text has a contrast of 4.47 to 1, and the least is 4.5 to 1: p#note shows "A gray text" in #777777 on #ffffff. Use a color that is farther from the background.
+```
+
+The probe gives no answer for a text on an image, a gradient or a filter. The summary names each page with such texts and their number. Look at these texts yourself.
+
+The bar probe counts the bars of the page: the site bar, and each `header` element outside the main part. Each page has one. A page with no bar gives no way to the other pages, and two bars fill the first screen of a phone.
+
+By default, the check only reports these problems. To make each problem fail its view, set the fields in `package.json`:
+
+```json
+{ "sitePages": { "contrast": "fail", "oneBar": "fail" } }
+```
+
+The value `"off"` skips the probe. The options `--contrast` and `--one-bar` override the fields.
+
+The check also measures each page at 390 px when `--widths` does not have this width. It changes the size of the open page, so this measure loads nothing. It uses the view of the nearest phone width and the first scheme.
 
 ### The first screen
 
@@ -1201,11 +1226,74 @@ const store = createBrowserPreferenceStore();
 | `createBrowserPreferenceStore`, `createMemoryPreferenceStore`, `PreferenceStoreProvider`, `useStoredFlag` | Keep the preferences of a reader. The browser store works when the browser blocks the storage. |
 | `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |
 | `SiteLinkProvider` | Give the link component of the router and the path of the page to the parts. The parts import no router. |
+| `SiteShell`, `SiteHead`, `SiteFooter` | Show the frame of each page: the link to the content, the head with its menu, the main part and the footer. |
+| `DocsPage` | Puts the sidebar, the title, the table of contents and the text of a page in their places. |
+| `CardGrid`, `Card` | Show cards in columns. The full card is the target of its link. |
+| `CodeBlock` | Shows code with a button that copies it. It is also the `pre` component of an MDX page. |
+| `ScrollTable`, `MarkdownTable` | Put a table in a box that scrolls. `MarkdownTable` is the `table` component of an MDX page. With it and `CodeBlock`, a site does not need `rehypeScrollCue`. |
 | `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
 | `mountApp`, `routePathOf` | Change a prerendered page to the live app with no flash. Refer to the next section. |
 | `getHandoffState`, `subscribeHandoff` | Give the state of this change (`none`, `pending` or `done`) for `useSyncExternalStore`. |
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
+
+### The frame and the design of a site
+
+Four stylesheets have the design of a docs site. Import them in this order, and then the stylesheet of the site:
+
+```ts
+import "@mark1russell7/site-pages/tokens.css";
+import "@mark1russell7/site-pages/base.css";
+import "@mark1russell7/site-pages/scroll-cue.css";
+import "@mark1russell7/site-pages/react.css";
+```
+
+| Stylesheet | Contents | Cascade layer |
+| --- | --- | --- |
+| `tokens.css` | One set of colors with a light and a dark value, one type scale, the spaces, the radii and the shadows. | `sp-tokens` |
+| `base.css` | The styles of the elements, the focus ring, the buttons and the text of a page (`prose`). | `sp-base` |
+| `scroll-cue.css` | The cue of a code block or a table that scrolls. | none |
+| `react.css` | The styles of the parts. | none |
+
+A rule of the site wins over each rule in a layer. So a site keeps its own color with one line for each theme:
+
+```css
+:root { --color-accent: #7a2e8e; }
+:root[data-theme="dark"] { --color-accent: #d6a2e4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --color-accent: #d6a2e4; } }
+```
+
+The frame of a page needs only the data of the site:
+
+```tsx
+<SiteShell
+  head={<SiteHead name="My library" items={[{ href: "/docs", label: "Docs" }]} tools={<ThemeToggle />} />}
+  footer={<SiteFooter links={[{ href: `${import.meta.env.BASE_URL}llms.txt`, label: "llms.txt" }]}>MIT license.</SiteFooter>}
+>
+  <DocsPage title={page.title} sidebar={<SectionSidebar label="Docs" items={items} />} toc={<TableOfContents entries={headings} />}>
+    <Content components={{ pre: CodeBlock, table: MarkdownTable }} />
+  </DocsPage>
+</SiteShell>
+```
+
+The parts obey these rules, and tests hold each one:
+
+- The head has the height of the token `--header-height` at each width. No script measures it, so the page does not move at the load.
+- Each text has a contrast of 4.5 to 1 or more, in the light and the dark theme.
+- Each control shows a focus ring for the keyboard.
+- On a touch screen, each target is 44 px or more.
+
+### The copies of the parts in a site
+
+A site that has a copy of a part does not get the corrections of the part. This query lists the rules and the components of a site that are copies, each with its size in bytes. It is in the repository, not in the npm package:
+
+```sh
+node src/copies/main.ts my-site=../my-site/src
+```
+
+With `--check`, the command fails when a site has a copy.
+
+### The rules of the parts
 
 `TableOfContents` has the property `form`. The form `auto` is a box on a narrow screen and a column on a wide screen. The form `column` or `box` is the same at each width.
 
