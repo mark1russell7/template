@@ -46,6 +46,8 @@
     "./demo.css": "./styles/demo.css",
     "./bench-chart.css": "./styles/bench-chart.css",
     "./react.css": "./styles/react.css",
+    "./tokens.css": "./styles/tokens.css",
+    "./base.css": "./styles/base.css",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -131,6 +133,8 @@
       "./demo.css": "./styles/demo.css",
       "./bench-chart.css": "./styles/bench-chart.css",
       "./react.css": "./styles/react.css",
+      "./tokens.css": "./styles/tokens.css",
+      "./base.css": "./styles/base.css",
       "./package.json": "./package.json"
     },
     "bin": {

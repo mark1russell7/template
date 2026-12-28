@@ -1,7 +1,8 @@
 /**
  * The design tokens that the stylesheet `react.css` reads, with the value that it uses when a
  * site does not set the token. The values are the light theme. A site sets each token for its
- * light and dark themes. A test holds this list and the stylesheet in step.
+ * light and dark themes, or it imports `tokens.css`, which has all of them. A test holds this list, `react.css` and
+ * `tokens.css` in step.
  */
 export const REACT_TOKENS: Readonly<Record<`--${string}`, string>> = {
   "--color-surface": "#ffffff",

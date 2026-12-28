@@ -9,6 +9,9 @@
  * - An element in a part has two classes, for example `.sp-sidebar .sp-sidebar__link`. Thus an element rule of a
  *   site (`a`, `button`, `p`) loses, also with a state or a class of the content (`a:hover`, `.prose p`).
  * A test examines these two forms of the selectors.
+ *
+ * Each link and button of a part has a focus ring of its own, so a site with no base styles has it too. On a touch screen
+ * and on a narrow screen, each one has a height of at least 44 pixels (2.75rem).
  */
 .sp-callout {
   --sp-callout-color: var(--color-accent, #2346c4);
@@ -101,6 +104,17 @@
   color: var(--color-ink, #151c2e);
 }
 
+.sp-tabs .sp-tabs__tab:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .sp-tabs .sp-tabs__tab {
+    min-height: 2.75rem;
+  }
+}
+
 .sp-tabs .sp-tabs__tab[aria-selected="true"] {
   border-color: var(--color-rule, #d6dbe5);
   border-bottom-color: var(--color-surface, #ffffff);
@@ -144,6 +158,19 @@
   color: var(--color-ink, #151c2e);
 }
 
+.sp-theme-toggle:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .sp-theme-toggle {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+}
+
 .sp-theme-toggle .sp-theme-toggle__label {
   min-width: 3.5em;
   text-align: left;
@@ -161,6 +188,7 @@
 
 .sp-sidebar .sp-sidebar__toggle {
   width: 100%;
+  min-height: 2.75rem;
   padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
   border: 1px solid var(--color-control-border, #7a8399);
   border-radius: var(--radius, 6px);
@@ -170,6 +198,11 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+.sp-sidebar .sp-sidebar__toggle:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: 2px;
 }
 
 .sp-sidebar .sp-sidebar__lists {
@@ -187,6 +220,7 @@
     top: calc(var(--header-height, 3.5rem) + var(--space-4, 1rem));
     max-height: calc(100vh - var(--header-height, 3.5rem) - var(--space-6, 2rem));
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding-right: var(--space-2, 0.5rem);
   }
 
@@ -228,7 +262,21 @@
   border-left: 2px solid transparent;
   color: var(--color-ink-secondary, #454f67);
   line-height: 1.35;
+  overflow-wrap: anywhere;
   text-decoration: none;
+}
+
+.sp-sidebar .sp-sidebar__link:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .sp-sidebar .sp-sidebar__link {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
 }
 
 .sp-sidebar .sp-sidebar__link:hover {
@@ -258,6 +306,7 @@
   top: calc(var(--header-height, 3.5rem) + var(--space-4, 1rem));
   max-height: calc(100vh - var(--header-height, 3.5rem) - var(--space-6, 2rem));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 0 0 var(--space-4, 1rem);
   border: 0;
   border-left: 1px solid var(--color-rule, #d6dbe5);
@@ -271,6 +320,7 @@
     top: calc(var(--header-height, 3.5rem) + var(--space-4, 1rem));
     max-height: calc(100vh - var(--header-height, 3.5rem) - var(--space-6, 2rem));
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0 0 0 var(--space-4, 1rem);
     border: 0;
     border-left: 1px solid var(--color-rule, #d6dbe5);
@@ -319,9 +369,28 @@
 }
 
 .sp-toc .sp-toc__link {
+  display: block;
   color: var(--color-ink-secondary, #454f67);
   line-height: 1.35;
+  overflow-wrap: anywhere;
   text-decoration: none;
+}
+
+.sp-toc .sp-toc__link:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .sp-toc .sp-toc__link {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .sp-toc .sp-toc__list li + li {
+    margin-top: 0;
+  }
 }
 
 .sp-toc .sp-toc__link:hover {
@@ -357,6 +426,11 @@
   background: var(--color-surface, #ffffff);
   color: var(--color-ink, #151c2e);
   text-decoration: none;
+}
+
+.sp-page-footer .sp-page-footer__neighbor:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: 2px;
 }
 
 .sp-page-footer .sp-page-footer__neighbor:hover {
