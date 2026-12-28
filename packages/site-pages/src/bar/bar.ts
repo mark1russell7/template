@@ -11,13 +11,17 @@
  *
  * The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
  * has no such link at its start, the bar has one of its own.
+ *
+ * The site of an owner is at the root of its host, and the other sites of the owner are in the folders of that host. The bar
+ * names them as other sites, apart from the pages of the site.
  */
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { escapeHtml, safeUrl } from "../render/html.ts";
 import { permitInlineInPage } from "./csp.ts";
+import { otherPaths, otherSites, type OtherSite } from "./other-sites.ts";
 
 /** One link of the bar to a page of the site. */
 export interface BarPage {
@@ -36,6 +40,8 @@ export interface BarOptions {
   readonly siteName?: string | undefined;
   /** The pages of the site, after the home and before Releases and Status. */
   readonly pages: readonly BarPage[];
+  /** The other sites of the same host, each with its path from the site home. The bar names them apart from the pages. */
+  readonly sites?: readonly BarPage[] | undefined;
   /** True when the site has the Releases page and the Status page of site-pages. */
   readonly sitePages: boolean;
   /** The npm name of the package of the site, or undefined for no npm link. */
@@ -76,6 +82,7 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb-links a{display:inline-block;padding:4px 8px;min-height:32px;line-height:24px;border-radius:6px;color:var(--spb-accent);text-decoration:none;white-space:nowrap}
 .spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
 .spb-out{color:var(--spb-muted)!important}
+.spb-sites{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;color:var(--spb-muted)}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
 .spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
 .spb a.spb-skip:focus{left:8px;top:6px}
@@ -113,6 +120,14 @@ export function barPages(options: BarOptions): BarPage[] {
   });
 }
 
+/**
+ * This function gives the options with each page of another site in `sites` and not in `pages`. The label in the bar stays.
+ */
+export function splitSites(options: BarOptions, other: OtherSite): BarOptions {
+  const sites = options.pages.filter((entry) => other(entry.path) !== undefined);
+  return sites.length === 0 ? options : { ...options, pages: options.pages.filter((entry) => !sites.includes(entry)), sites: [...(options.sites ?? []), ...sites] };
+}
+
 /** This function gives the HTML of the bar for the page at `path`. */
 export function barHtml(options: BarOptions, path: string): string {
   const [owner = "", name = ""] = options.repository.split("/");
@@ -130,7 +145,9 @@ export function barHtml(options: BarOptions, path: string): string {
   });
   links.push(`<li><a class="spb-out" href="https://github.com/${escapeHtml(options.repository)}">GitHub</a></li>`);
   if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeHtml(options.npm)}">npm</a></li>`);
-  return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
+  const sites = (options.sites ?? []).map((entry) => `<li><a class="spb-out" href="${href(entry.path)}">${escapeHtml(entry.label)}</a></li>`);
+  const others = sites.length === 0 ? "" : `<div class="spb-sites"><span>Other sites</span><ul class="spb-links" aria-label="Other sites">${sites.join("")}</ul></div>`;
+  return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${others}${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
 
 /** The marker attribute of a control of the site that moves into the bar, for example a theme button. */
@@ -242,8 +259,19 @@ export function htmlFiles(root: string): string[] {
   return files;
 }
 
+/**
+ * This function gives the options for a built site folder. A page that the home page of the folder names as another site
+ * (`site-check-other-paths`) goes into `sites`, unless the folder has it.
+ */
+export function barOptionsOf(out: string, options: BarOptions): BarOptions {
+  const home = join(out, "index.html");
+  const pattern = existsSync(home) ? otherPaths(readFileSync(home, "utf8")) : undefined;
+  return splitSites(options, otherSites(options.base, pattern, (path) => existsSync(join(out, path))));
+}
+
 /** This function writes the bar into each HTML page of the built site folder, and gives the number of pages. */
-export function applyBar(out: string, options: BarOptions): number {
+export function applyBar(out: string, given: BarOptions): number {
+  const options = barOptionsOf(out, given);
   const files = htmlFiles(out);
   for (const file of files) {
     const full = join(out, file);
@@ -275,7 +303,9 @@ Options:
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --site-name <name>   The name of the site in the bar (default: the name of the repository)
   --pages <list>       The pages of the site after the home, as label=path pairs separated by
-                       commas, for example "Demo=demo/,Docs=docs/"
+                       commas, for example "Demo=demo/,Docs=docs/". A page that the home page names
+                       as another site (the meta tag site-check-other-paths) shows apart, under
+                       "Other sites".
   --site-pages         Adds the links to releases/ and status/
   --npm <name>         The npm name of the package, for the npm link
   --portfolio <url>    The portfolio of the owner (default: https://<owner>.github.io/, and no
@@ -341,11 +371,19 @@ export function runBarCli(argv: readonly string[], io: BarIo): number {
   const portfolio = text("portfolio") ?? (ownerSite ? undefined : `https://${owner.toLowerCase()}.github.io/`);
   const options: BarOptions = { repository, base, siteName: text("site-name"), pages, sitePages: values["site-pages"] === true, npm: text("npm"), portfolio };
   const folder = isAbsolute(out) ? out : resolve(io.cwd, out);
-  const count = applyBar(folder, options);
+  let shown: BarOptions;
+  let count: number;
+  try {
+    shown = barOptionsOf(folder, options);
+    count = applyBar(folder, options);
+  } catch (error) {
+    io.stderr(`site-pages bar: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
   if (count === 0) {
     io.stderr(`site-pages bar: ${out} has no HTML page\n`);
     return 1;
   }
-  io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(options).map((entry) => entry.label).join(", ")}.\n`);
+  io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(shown).map((entry) => entry.label).join(", ")}.${shown.sites ? ` Other sites: ${shown.sites.map((entry) => entry.label).join(", ")}.` : ""}\n`);
   return 0;
 }

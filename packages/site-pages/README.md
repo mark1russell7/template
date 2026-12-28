@@ -358,6 +358,7 @@ site-pages bar --out dist --repo owner/name --pages "Demo=demo/,Docs=docs/" --si
 - The bar has the portfolio of the owner and the name of the site. The name links to the home.
 - It has a link to the home, to each page of `--pages`, and to Releases and Status with `--site-pages`. The link of the current page has `aria-current="page"`.
 - It also links to the repository on GitHub, and to npm with `--npm`.
+- The site of an owner is at the root of its host, and the other sites of the owner are folders of the same host. The home page names their paths in the meta tag `site-check-other-paths`. A page of `--pages` that matches shows apart, under "Other sites". A folder of the built site is always a page of the site.
 - The bar takes the place of the header of the Releases page and the Status page.
 - The first stop of the keyboard on each page is a skip link. The bar comes after each skip link at the start of the body. A skip link is a link to a part of the same page, for example `<a class="skip" href="#main">`.
 - A page with no skip link at its start gets one in the bar. The link goes to the `<main>` of the page when it has an `id`. Otherwise it goes to the end of the bar (`#spb-end`).
@@ -410,6 +411,8 @@ The command fails for each of these problems:
 The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary` or an element with `aria-expanded="false"`. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
 
 The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
+
+The home page can name the paths of the other sites of its host in the meta tag `site-check-other-paths`. The crawl gives these sites in `others` of `report.json`, and it does not open them. The site can link to them in a new tab. The Releases page, the Status page and each folder of `--out` are pages of the site, also when the pattern matches. A crawl of a live site has no such folder. Thus the pattern must leave out the pages of the site itself, for example `^/(?!about/)[^/]+/$`.
 
 The crawl opens at most `--max-pages` pages (default: 60). When it stops at this limit, the pages that it did not open are a "no read". A no-read is not a pass: the command fails, and `report.json` lists the pages in `unread`. The summary shows their count and their paths. In `site-audit.yml`, each no-read is a warning on the check of the pull request.
 

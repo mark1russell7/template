@@ -13,13 +13,17 @@
  * The check clicks each link to the Releases page and the Status page.
  * A single-page application can catch such a click and show its own page in place of the page of site-pages.
  * A page with the site bar fails when its own header shows a link of the bar again.
+ *
+ * The site of an owner links to the other sites of its host. The home page names their paths in the meta tag
+ * `site-check-other-paths`. The crawl gives these sites in `others`, and it does not open them.
  * The rules are functions with no I/O, so the tests call them with no browser.
  */
 
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { barHtml, injectBar, parsePages, type BarOptions } from "../bar/bar.ts";
+import { barHtml, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
+import { otherPaths, otherSites, type OtherSite } from "../bar/other-sites.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
 import { cell, PHONE_WIDTH, pageSlug, type CheckIo } from "./check.ts";
 import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
@@ -42,6 +46,8 @@ export interface NavLink {
   readonly place?: "bar" | "header" | undefined;
   /** True when the link goes to a part of the current page, for example `#use`. */
   readonly inPage?: boolean | undefined;
+  /** The path of the other site that the link goes to, from the site home. Undefined is a page of the site, or another host. */
+  readonly site?: string | undefined;
 }
 
 /** One value for each width of the crawl. */
@@ -124,6 +130,8 @@ export interface NavResult {
   readonly pages: readonly NavPage[];
   /** The paths of the sitemap, or an empty list when the site has no sitemap. */
   readonly sitemap: readonly string[];
+  /** The other sites of the same host that a link or the sitemap names, each as a path from the site home. The crawl does not open them. */
+  readonly others?: readonly string[] | undefined;
   readonly clicks: readonly NavClick[];
   readonly problems: readonly string[];
   /** The problems of a check before its day `failsFrom` (`check-days.ts`). They do not fail the crawl. */
@@ -175,6 +183,21 @@ export function sitePath(href: string, home: URL): string | undefined {
 export function sitemapPaths(xml: string, home: URL): string[] {
   const paths = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => sitePath(match[1] ?? "", home));
   return [...new Set(paths.filter((path): path is string => path !== undefined))];
+}
+
+/** This function gives the paths of the URLs that are pages of the site, one time each. A page of another site of the host is not one. */
+export function ownPaths(hrefs: readonly string[], home: URL, other: OtherSite): string[] {
+  const paths = hrefs.map((href) => sitePath(href, home));
+  return [...new Set(paths.filter((path): path is string => path !== undefined && other(path) === undefined))];
+}
+
+/** This function gives the links of a page, each with the other site of the host that it goes to. */
+export function markSites(links: readonly NavLink[], home: URL, other: OtherSite): NavLink[] {
+  return links.map((link) => {
+    const path = sitePath(link.href, home);
+    const site = path === undefined ? undefined : other(path);
+    return site === undefined ? link : { ...link, site };
+  });
 }
 
 /** The name of a page in a message: its path, or "the home page". */
@@ -271,7 +294,7 @@ export function navFindings(result: Pick<NavResult, "pages" | "sitemap" | "click
       add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
     }
     for (const link of page.links) {
-      if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== undefined) {
+      if (link.site === undefined && link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== undefined) {
         add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
       }
     }
@@ -443,7 +466,7 @@ interface MenuTime {
  * This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
  * when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
  */
-async function openedPaths(page: Page, scan: Scan, home: URL, width: number, time: MenuTime, log: (line: string) => void): Promise<{ paths: string[]; all: boolean }> {
+async function openedPaths(page: Page, scan: Scan, home: URL, other: OtherSite, width: number, time: MenuTime, log: (line: string) => void): Promise<{ paths: string[]; all: boolean }> {
   let hrefs: readonly string[];
   let all = false;
   const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
@@ -458,7 +481,17 @@ async function openedPaths(page: Page, scan: Scan, home: URL, width: number, tim
     hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
     log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return { paths: [...new Set(hrefs.map((href) => sitePath(href, home)).filter((path): path is string => path !== undefined))], all };
+  return { paths: ownPaths(hrefs, home, other), all };
+}
+
+/** This function gives the HTML of the home page, or an empty text when the request fails. */
+async function homeText(home: URL): Promise<string> {
+  try {
+    const response = await fetch(home);
+    return response.ok ? await response.text() : "";
+  } catch {
+    return "";
+  }
 }
 
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
@@ -490,7 +523,8 @@ interface PausedResponse {
  * This function makes the browser write the bar into each HTML document of the site, at the response stage of the
  * request. A response that is not HTML, or a redirect, goes on with no change.
  */
-async function previewBar(page: Page, home: URL, bar: BarOptions): Promise<void> {
+async function previewBar(page: Page, home: URL, options: BarOptions, other: OtherSite): Promise<void> {
+  const bar = splitSites(options, other);
   const fulfill = async (paused: PausedResponse) => {
     const status = paused.responseStatusCode ?? 200;
     const headers = paused.responseHeaders ?? [];
@@ -547,17 +581,23 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   const clicks: NavClick[] = [];
   let sitemap: string[] = [];
   let left: string[] = [];
+  const others = new Set<string>();
   try {
+    const { out } = options;
+    const pattern = otherPaths(await homeText(home));
+    const other = otherSites(home.pathname, pattern, out === undefined ? undefined : (path) => existsSync(join(out, path)));
     browser = await launch(executable);
     const { page } = browser;
     await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
-    if (options.previewBar !== undefined) await previewBar(page, home, options.previewBar);
+    if (options.previewBar !== undefined) await previewBar(page, home, options.previewBar, other);
     try {
       const response = await fetch(new URL("sitemap.xml", home));
       if (response.ok) sitemap = sitemapPaths(await response.text(), home);
     } catch {
       sitemap = [];
     }
+    for (const site of sitemap.map(other)) if (site !== undefined) others.add(site);
+    sitemap = sitemap.filter((path) => other(path) === undefined);
     if (options.shots) mkdirSync(options.shots, { recursive: true });
     const queue: { path: string; clicks: number; from: string | undefined }[] = [{ path: "", clicks: 0, from: undefined }];
     const seen = new Set<string>([""]);
@@ -567,18 +607,20 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
       if (next === undefined) break;
       const target = new URL(next.path, home).href;
       const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-      const desktopOpens = await openedPaths(page, desktop.scan, home, NAV_DESKTOP_WIDTH, time, log);
+      const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
       const phone = await open(page, target, NAV_PHONE_WIDTH, options);
-      const phoneOpens = await openedPaths(page, phone.scan, home, NAV_PHONE_WIDTH, time, log);
+      const phoneOpens = await openedPaths(page, phone.scan, home, other, NAV_PHONE_WIDTH, time, log);
+      const links = markSites(desktop.scan.links, home, other);
+      for (const { site } of links) if (site !== undefined) others.add(site);
       const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
       const menusLeft = [...(desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH]), ...(phoneOpens.all ? [] : [NAV_PHONE_WIDTH])];
-      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links: desktop.scan.links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(menusLeft.length > 0 ? { menusLeft } : {}) };
+      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(menusLeft.length > 0 ? { menusLeft } : {}) };
       pages.push(entry);
       log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
       if (desktop.status >= 400) continue;
       // A menu can make its links only when it opens, so the opened links also go into the queue
-      for (const path of [...desktop.scan.links.map((link) => sitePath(link.href, home)), ...desktopOpens.paths, ...phoneOpens.paths]) {
-        if (path === undefined || seen.has(path)) continue;
+      for (const path of [...ownPaths(links.map((link) => link.href), home, other), ...desktopOpens.paths, ...phoneOpens.paths]) {
+        if (seen.has(path)) continue;
         seen.add(path);
         queue.push({ path, clicks: next.clicks + 1, from: next.path });
       }
@@ -616,7 +658,7 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   }
   const unread = navUnread(left, pages, sitemap);
   const { problems, warnings } = splitFindings(navFindings({ pages, sitemap, clicks, unread }, home, options), options);
-  const result: NavResult = { ok: problems.length === 0 && unread.length === 0, home: home.href, pages, sitemap, clicks, problems, ...(warnings.length > 0 ? { warnings } : {}), unread };
+  const result: NavResult = { ok: problems.length === 0 && unread.length === 0, home: home.href, pages, sitemap, ...(others.size > 0 ? { others: [...others].sort() } : {}), clicks, problems, ...(warnings.length > 0 ? { warnings } : {}), unread };
   if (options.shots) {
     writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
     writeFileSync(join(options.shots, "summary.md"), navSummary(result));
@@ -635,6 +677,7 @@ export function navUnreadText(result: Pick<NavResult, "pages" | "unread">): stri
 export function navSummary(result: NavResult): string {
   const lines = [`### Navigation of ${result.home}`, "", `${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"} opened, ${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`, ""];
   if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
+  if (result.others !== undefined && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
   for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
   for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
   const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
@@ -654,6 +697,9 @@ the page after the click does not have the header of site-pages.
 It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
 From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
 the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+
+The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
+The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.
 
 Options:
   --out <dir>          The built site folder. The crawl serves it at --base.

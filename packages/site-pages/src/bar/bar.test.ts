@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { applyBar, BAR_CSS, barHtml, barPages, currentLink, htmlFiles, injectBar, pagePath, parsePages, runBarCli, skipLinksEnd, takeTools, type BarOptions } from "./bar.ts";
+import { applyBar, BAR_CSS, barHtml, barPages, currentLink, htmlFiles, injectBar, pagePath, parsePages, runBarCli, skipLinksEnd, takeTools, type BarOptions, type BarPage } from "./bar.ts";
 
 const options: BarOptions = {
   repository: "owner/packing",
@@ -244,6 +244,38 @@ describe("applyBar", () => {
     expect(readFileSync(join(root, "docs", "index.html"), "utf8")).toContain('aria-current="page">Docs</a>');
     expect(readFileSync(join(root, "index.html"), "utf8")).toContain('aria-current="page">Home</a>');
     expect(readFileSync(join(root, "data", "x.json"), "utf8")).toBe("{}");
+  });
+});
+
+describe("the other sites of the host", () => {
+  const home = '<html><head><meta name="site-check-other-paths" content="^/[^/]+/$"></head><body></body></html>';
+  const empty = "<html><head></head><body></body></html>";
+
+  it("have a list of their own in the bar of the site of the owner, and are not pages of it", () => {
+    const root = site({ "index.html": home, "about/index.html": empty });
+    const run = io();
+    expect(runBarCli(["--out", root, "--repo", "owner/owner.github.io", "--pages", "About=about/,Packing=packing/,Routes=routes/docs/", "--site-pages"], run.io)).toBe(0);
+    const html = readFileSync(join(root, "index.html"), "utf8");
+    const [pages = "", sites = ""] = html.split('<div class="spb-sites">');
+    expect(pages).toContain('<a href="/about/" target="_self">About</a>');
+    expect(pages).not.toContain("Packing");
+    expect(sites).toMatch(/^<span>Other sites<\/span><ul class="spb-links" aria-label="Other sites"><li><a class="spb-out" href="\/packing\/">Packing<\/a><\/li><li><a class="spb-out" href="\/routes\/docs\/">Routes<\/a><\/li><\/ul><\/div>/);
+    expect(run.out.join("")).toContain("with Home, About, Releases, Status. Other sites: Packing, Routes.");
+    // A second start reads the same pages, and gives the same bar
+    expect(applyBar(root, { repository: "owner/owner.github.io", base: "/", pages: parsePages("About=about/,Packing=packing/,Routes=routes/docs/") as BarPage[], sitePages: true })).toBe(2);
+    expect(readFileSync(join(root, "index.html"), "utf8")).toBe(html);
+  });
+
+  it("are pages of a site whose home page names no other site", () => {
+    const root = site({ "index.html": empty });
+    applyBar(root, { ...options, base: "/" });
+    expect(readFileSync(join(root, "index.html"), "utf8")).not.toContain("Other sites");
+  });
+
+  it("stop the command when their pattern is wrong", () => {
+    const run = io();
+    expect(runBarCli(["--out", site({ "index.html": home.replace("^/[^/]+/$", "(") }), "--repo", "o/r"], run.io)).toBe(1);
+    expect(run.err.join("")).toContain("site-pages bar: the meta tag site-check-other-paths");
   });
 });
 

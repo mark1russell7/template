@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { barRepeats, clicksFromHome, crawlSite, navProblems, navSummary, navUnread, navUnreadText, repositoryOfUrl, runNavCli, sitemapPaths, sitePath, type NavLink, type NavPage } from "./nav.ts";
+import { otherSites } from "../bar/other-sites.ts";
+import { barRepeats, clicksFromHome, crawlSite, markSites, navProblems, navSummary, navUnread, navUnreadText, ownPaths, repositoryOfUrl, runNavCli, sitemapPaths, sitePath, type NavLink, type NavPage } from "./nav.ts";
 
 const home = new URL("https://owner.github.io/repo/");
 
@@ -63,6 +64,21 @@ describe("sitemapPaths", () => {
   it("gives the pages of the site in the sitemap, one time each", () => {
     const xml = "<urlset><url><loc>https://owner.github.io/repo/</loc></url><url><loc> https://owner.github.io/repo/releases/ </loc></url><url><loc>https://owner.github.io/repo/releases/</loc></url><url><loc>https://example.com/</loc></url></urlset>";
     expect(sitemapPaths(xml, home)).toEqual(["", "releases/"]);
+  });
+});
+
+describe("the links of a page to the other sites of the host", () => {
+  const root = new URL("https://owner.github.io/");
+  const other = otherSites("/", /^\/[^/]+\/$/, (path) => path === "about/");
+  const hrefs = ["https://owner.github.io/", "https://owner.github.io/about/", "https://owner.github.io/packing/docs/", "https://owner.github.io/releases/", "https://owner.github.io/about/", "https://example.com/packing/"];
+
+  it("are not pages of the site, so the crawl does not open them", () => {
+    expect(ownPaths(hrefs, root, other)).toEqual(["", "about/", "releases/"]);
+    expect(ownPaths(hrefs, root, () => undefined)).toEqual(["", "about/", "packing/docs/", "releases/"]);
+  });
+
+  it("have the path of the other site", () => {
+    expect(markSites(hrefs.map((href) => link(href)), root, other).map((entry) => entry.site)).toEqual([undefined, undefined, "packing/", undefined, undefined, undefined]);
   });
 });
 
@@ -159,6 +175,13 @@ describe("navProblems", () => {
   it("asks each page for the site bar with requireBar", () => {
     const pages = [page("", 0, [link("a/")], { bar: true }), page("a/", 1, [back])];
     expect(navProblems({ pages, sitemap: [], clicks: [] }, home, { maxClicks: 2, requireBar: true })).toEqual(["/a/ has no site bar"]);
+  });
+
+  it("lets a link to another site of the host open a new tab, and not a link to a page of the site", () => {
+    const pages = [page("", 0, [link("packing/", { target: "_blank", site: "packing/" }), link("a/", { target: "_blank" })]), page("a/", 1, [back])];
+    expect(navProblems({ pages: [{ ...(pages[0] as NavPage), opens: { desktop: ["a/"], phone: ["a/"] } }, pages[1] as NavPage], sitemap: [], clicks: [] }, home, rules)).toEqual([
+      'the link "a/" of the home page opens /a/ in a new tab, so the back button of the browser does not go back',
+    ]);
   });
 
   it("fails a page whose header shows a link of the site bar again, with one problem for each page", () => {

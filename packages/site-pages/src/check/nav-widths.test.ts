@@ -92,6 +92,29 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     expect(result.problems).toContain("no chain of links that a reader can open reaches /hidden/ from home at 360 px. The crawl did not open each menu of /leaves/, /many/, so the way can be in a menu");
   }, 60_000);
 
+  it("names the other sites of the host of an owner site, and does not read them as pages of the site", async () => {
+    const out = join(root, "owner");
+    const page = (body: string, head = ""): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${head}<title>O</title></head><body>${body}</body></html>`;
+    mkdirSync(join(out, "about"), { recursive: true });
+    const links = '<a href="/about/">About</a> <a href="/packing/" target="_blank">Packing</a> <a href="/routes/status/">Routes</a>';
+    // A path with no host is on the host of the crawl
+    writeFileSync(join(out, "sitemap.xml"), `<urlset>${["/", "/about/", "/packing/", "/text/"].map((path) => `<url><loc>${path}</loc></url>`).join("")}</urlset>`);
+    writeFileSync(join(out, "about", "index.html"), page('<a href="/">Home</a>'));
+    const start = (head: string): Promise<NavResult> => {
+      writeFileSync(join(out, "index.html"), page(links, head));
+      return crawlSite({ out, base: "/", maxClicks: 2, maxPages: 20, requireBar: false, shotPages: [], settleMs: 50, timeoutMs: 20_000, today: day });
+    };
+    const result = await start('<meta name="site-check-other-paths" content="^/[^/]+/$">');
+    expect(result.problems).toEqual([]);
+    expect(result.others).toEqual(["packing/", "routes/", "text/"]);
+    expect(result.pages.map((entry) => entry.path)).toEqual(["", "about/"]);
+    // With no names of the other sites, each of them is a page of the site
+    const taken = await start("");
+    expect(taken.others).toBeUndefined();
+    expect(taken.pages.map((entry) => entry.path)).toEqual(["", "about/", "packing/", "routes/status/"]);
+    expect(taken.problems).toContain("a link of the home page goes to /packing/, which gives HTTP 404");
+  }, 60_000);
+
   it("fails a site bar that is wider than the screen of a phone, and warns before the day of the check", async () => {
     const out = built("wide-bar", [{ label: "The documentation of each part of the site, with all of its examples", path: "docs/" }]);
     const past = (page: string): unknown => expect.stringMatching(new RegExp(`^the site bar of ${page} goes \\d+ px past the right edge of the screen at 360 px$`));
