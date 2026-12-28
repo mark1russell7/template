@@ -1047,3 +1047,70 @@
   overflow-wrap: normal;
   white-space: nowrap;
 }
+
+.sp-foot {
+  border-top: 1px solid var(--color-rule, #d6dbe5);
+  background: var(--color-surface, #ffffff);
+  color: var(--color-ink-secondary, #454f67);
+  font-size: var(--text-sm, 0.9375rem);
+}
+
+.sp-foot .sp-foot__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 0.5rem) var(--space-6, 2rem);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--page-width, 82rem);
+  margin: 0 auto;
+  padding: var(--space-4, 1rem) var(--gutter, clamp(1rem, 3vw, 2rem));
+}
+
+.sp-foot .sp-foot__text {
+  min-width: 0;
+  max-width: var(--measure, 68ch);
+}
+
+.sp-foot .sp-foot__text > :first-child {
+  margin-top: 0;
+}
+
+.sp-foot .sp-foot__text > :last-child {
+  margin-bottom: 0;
+}
+
+.sp-foot .sp-foot__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-foot .sp-foot__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  color: var(--color-ink-secondary, #454f67);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.sp-foot .sp-foot__link:hover {
+  color: var(--color-accent-strong, #172f8f);
+}
+
+.sp-foot .sp-foot__link:focus-visible {
+  outline: 2px solid var(--color-accent, #2346c4);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 48rem) {
+  .sp-foot .sp-foot__link {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
