@@ -8357,7 +8357,7 @@ const named = (path) => path === "" ? "the home page" : `/${path}`;
 /**
 * This function gives the visible links of the header of a page that go to the same page as a link of the site bar.
 * Thus `/name`, `/name/` and `/name/index.html` are one page. A URL with a query is a page of its own.
-* A link to a part of the current page is not a repeat. A page with no bar has no repeat.
+* A link to a part of a page is not a repeat, because no link of the bar goes there. A page with no bar has no repeat.
 */
 function barRepeats(page, home) {
 	if (!page.bar) return [];
@@ -8366,7 +8366,7 @@ function barRepeats(page, home) {
 		return path === void 0 ? href : new URL(path, home).href;
 	};
 	const bar = new Set(page.links.filter((link) => link.place === "bar" && link.inPage !== true).map((link) => target(link.href)));
-	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(target(link.href)));
+	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && link.part !== true && bar.has(target(link.href)));
 }
 /**
 * This function gives the smallest number of clicks from home to each page at one width. It follows only the links that a
@@ -8399,19 +8399,21 @@ function navFindings(result, home, options) {
 		const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
 		const counts = WIDTHS.map(([width, pixels]) => {
 			const left = result.pages.filter((page) => page.menusLeft?.includes(pixels)).map((page) => named(page.path));
-			const cause = left.length === 0 ? "" : `. The crawl did not open each menu of ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}, so the way can be in a menu`;
+			const closed = `${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`;
 			return {
 				pixels,
 				clicks: clicksFromHome(result.pages, width),
-				cause
+				closed
 			};
 		});
 		for (const page of result.pages) {
 			if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
-			for (const { pixels, clicks, cause } of counts) {
+			for (const { pixels, clicks, closed } of counts) {
 				const count = clicks.get(page.path);
-				if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px${cause}`);
-				else if (count > options.maxClicks) add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}${cause}`);
+				if (count !== void 0 && count <= options.maxClicks) continue;
+				if (closed !== "") add("nav-depth", `no read of the clicks from home to ${named(page.path)} at ${pixels} px: the crawl did not open each menu of ${closed}, and it found ${count === void 0 ? "no way" : `a way of ${count} clicks`}. The limit is ${options.maxClicks}`);
+				else if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
+				else add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
 			}
 		}
 	}
@@ -8469,8 +8471,9 @@ const NAV_SCAN = `function (width) {
     url.hash = "";
     // A link with a fragment (also an empty one, "#") to the current page goes to a part of the page
     const inPage = full !== url.href && url.href === here.href;
+    const part = !inPage && new URL(full).hash !== "";
     const text = (a.textContent || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
+    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage, part };
   });
   const bar = document.querySelector("[data-site-bar]");
   // A phone shows a page with no meta viewport at a larger width, and makes it smaller to fit in the screen
@@ -8610,14 +8613,21 @@ async function openedPaths(page, scan, home, other, width, time, log) {
 		all
 	};
 }
-/** This function gives the HTML of the home page, or an empty text when the request fails. */
+/**
+* This function gives the HTML of the home page. A home that it cannot read is an error. The home names the other sites of
+* the host, so a crawl with no home takes them as pages of the site.
+*/
 async function homeText(home) {
+	let cause;
 	try {
 		const response = await fetch(home);
-		return response.ok ? await response.text() : "";
-	} catch {
-		return "";
+		if (response.ok) return await response.text();
+		await response.body?.cancel();
+		cause = `HTTP ${response.status}`;
+	} catch (error) {
+		cause = error instanceof Error ? error.message : String(error);
 	}
+	throw new Error(`no read of the home page ${home.href}: ${cause}`);
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {

@@ -46,10 +46,12 @@ if (args[1] === "graphql") {
 `,
 );
 chmodSync(gh, 0o755);
+/** Windows does not start a file through its shebang. */
+const fake = { skip: process.platform === "win32" && "the fake gh is a script with a shebang" };
 const start = (args: readonly string[], names?: string) =>
   spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${temp}${delimiter}${process.env["PATH"] ?? ""}`, ...(names === undefined ? {} : { NAMES: names }) } });
 
-test("the command writes one patch for each site that the repair can change, and git applies it", () => {
+test("the command writes one patch for each site that the repair can change, and git applies it", fake, () => {
   const out = join(temp, "out");
   const run = start(["--out", out, "--json"]);
   assert.equal(run.status, 0, run.stderr);
@@ -70,7 +72,7 @@ test("the command writes one patch for each site that the repair can change, and
   assert.match(readFileSync(join(work, "site", "index.html"), "utf8"), /<header class="top"><button id="theme" data-site-bar-tool>Theme<\/button><\/header>/);
 });
 
-test("the option --site takes only the named site, and a name that is no public site is an error", () => {
+test("the option --site takes only the named site, and a name that is no public site is an error", fake, () => {
   const run = start(["--out", join(temp, "named"), "--site", "Mark1russell7/One"]);
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /1 public sites: 1 have a patch, 0 need a person/);
@@ -79,7 +81,7 @@ test("the option --site takes only the named site, and a name that is no public 
   assert.match(none.stderr, /mark1russell7\/three is not a public site/);
 });
 
-test("a site that GitHub does not give makes the command fail, after the patches of the other sites", () => {
+test("a site that GitHub does not give makes the command fail, after the patches of the other sites", fake, () => {
   const out = join(temp, "gone");
   const run = start(["--out", out], "gone one");
   assert.equal(run.status, 1);

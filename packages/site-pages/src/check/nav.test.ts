@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -137,11 +139,11 @@ describe("navProblems", () => {
     ]);
   });
 
-  it("tells which menus the crawl did not open, when a page is too far from home", () => {
+  it("gives a no-read of the clicks when a menu stayed closed, and not a page that is too far from home", () => {
     const pages = [page("", 0, [link("a/")], { menusLeft: [360] }), page("a/", 1, [back, link("c/")]), page("c/", 2, [back, link("d/")]), page("d/", 3, [back])];
     expect(navProblems({ pages, sitemap: [], clicks: [] }, home, rules)).toEqual([
       "/d/ is 3 clicks from home at 1280 px, over the limit of 2",
-      "/d/ is 3 clicks from home at 360 px, over the limit of 2. The crawl did not open each menu of the home page, so the way can be in a menu",
+      "no read of the clicks from home to /d/ at 360 px: the crawl did not open each menu of the home page, and it found a way of 3 clicks. The limit is 2",
     ]);
   });
 
@@ -221,6 +223,10 @@ describe("barRepeats", () => {
       link("status/", { text: "Status", place: "header" }),
     ];
     expect(barRepeats({ bar: true, links }, home)).toEqual([]);
+  });
+
+  it("gives no repeat for a link of the header to a part of another page, because the bar has no such link", () => {
+    expect(barRepeats({ bar: true, links: [...bar, link(home.href, { text: "Install", place: "header", part: true })] }, home)).toEqual([]);
   });
 
   it("gives each visible link of the header to a URL of the bar", () => {
@@ -314,5 +320,21 @@ describe("crawlSite", () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
+  });
+});
+
+describe("crawlSite with a home that gives no page", () => {
+  it("stops with a no-read of the home before it starts the browser, and does not go on with no names of other sites", async () => {
+    const server = createServer((_request, response) => void response.writeHead(503).end());
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    // The file of Node is there, so the crawl takes it as its browser. The crawl stops before it starts that file
+    const options = { url, maxClicks: 2, maxPages: 1, requireBar: false, shotPages: [], browser: process.execPath, settleMs: 0, timeoutMs: 1000 };
+    try {
+      await expect(crawlSite(options)).rejects.toThrow(`no read of the home page ${url}: HTTP 503`);
+    } finally {
+      await new Promise((done) => server.close(done));
+    }
+    await expect(crawlSite(options)).rejects.toThrow(`no read of the home page ${url}: `);
   });
 });

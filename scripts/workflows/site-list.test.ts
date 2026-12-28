@@ -46,7 +46,7 @@ test("a site to skip that no owner has is an error, so an old entry does not sta
   assert.deepEqual(siteList(found, [], ["nowhere=it has no page"]).errors, ["No owner has a public site with the name nowhere, so the audit cannot skip it. Remove the entry."]);
 });
 
-test("the script fails for a skip with no reason, and names each skipped site with its reason in the log and in the summary", () => {
+test("the script fails for a skip with no reason, and names each skipped site with its reason in the log and in the summary", { skip: process.platform === "win32" && "the fake gh is a script with a shebang" }, () => {
   const work = mkdtempSync(join(tmpdir(), "site-list-"));
   after(() => rmSync(work, { recursive: true, force: true }));
   // A gh with no network: each owner has the same two sites under a name of its own

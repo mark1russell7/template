@@ -104,10 +104,10 @@ export function repairPage(html: string, path: string, { owner, name }: Site): P
   const inBar = (href: string): boolean => {
     if (href.startsWith("#") || href.includes("?") || !URL.canParse(href, page.href)) return false;
     const url = new URL(href, page);
+    // A link to a part of a page stays, because no link of the bar goes there
+    if (url.hash !== "") return false;
     if (`${url.origin}${url.pathname}`.replace(/\/$/, "").toLowerCase() === repository) return true;
     const target = sitePath(url.href, home);
-    // A link to a part of the current page stays, also when it has the address of the page
-    if (url.hash !== "" && target === path) return false;
     return target !== undefined && ["", "releases/", "status/"].includes(target);
   };
   const use = (element: string): string => {

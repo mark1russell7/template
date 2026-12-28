@@ -89,7 +89,7 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     ]);
     expect(lines.filter((line) => line.startsWith("the crawl could not open the menus of /leaves/ at "))).toHaveLength(2);
     expect(lines.filter((line) => /^the crawl did not open \d+ menus of \/many\/ at /.test(line))).toHaveLength(2);
-    expect(result.problems).toContain("no chain of links that a reader can open reaches /hidden/ from home at 360 px. The crawl did not open each menu of /leaves/, /many/, so the way can be in a menu");
+    expect(result.problems).toContain("no read of the clicks from home to /hidden/ at 360 px: the crawl did not open each menu of /leaves/, /many/, and it found no way. The limit is 2");
   }, 60_000);
 
   it("names the other sites of the host of an owner site, and does not read them as pages of the site", async () => {
@@ -99,7 +99,7 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     const links = '<a href="/about/">About</a> <a href="/packing/" target="_blank">Packing</a> <a href="/routes/status/">Routes</a>';
     // A path with no host is on the host of the crawl
     writeFileSync(join(out, "sitemap.xml"), `<urlset>${["/", "/about/", "/packing/", "/text/"].map((path) => `<url><loc>${path}</loc></url>`).join("")}</urlset>`);
-    writeFileSync(join(out, "about", "index.html"), page('<a href="/">Home</a>'));
+    writeFileSync(join(out, "about", "index.html"), page('<a href="/">Home</a> <a href="/#sites">Sites</a>'));
     const start = (head: string): Promise<NavResult> => {
       writeFileSync(join(out, "index.html"), page(links, head));
       return crawlSite({ out, base: "/", maxClicks: 2, maxPages: 20, requireBar: false, shotPages: [], settleMs: 50, timeoutMs: 20_000, today: day });
@@ -108,6 +108,8 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     expect(result.problems).toEqual([]);
     expect(result.others).toEqual(["packing/", "routes/", "text/"]);
     expect(result.pages.map((entry) => entry.path)).toEqual(["", "about/"]);
+    // A link to a part of another page has a mark, so it is not a repeat of a link of the bar
+    expect(result.pages[1]?.links.map((entry) => [entry.part, entry.inPage])).toEqual([[false, false], [true, false]]);
     // With no names of the other sites, each of them is a page of the site
     const taken = await start("");
     expect(taken.others).toBeUndefined();

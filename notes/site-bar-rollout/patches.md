@@ -25,7 +25,7 @@ The command `scripts/workflows/bar-patches.ts` wrote this table on 2026-12-28. T
 | [mark1russell7/Funk](https://mark1russell7.github.io/Funk/) | `182145c` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [mark1russell7/geo](https://mark1russell7.github.io/geo/) | `f900a34` | patch | none |
 | [mark1russell7/grafana-infra](https://mark1russell7.github.io/grafana-infra/) | `2fb2ac5` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
-| [mark1russell7/guidebook](https://mark1russell7.github.io/guidebook/) | `e278964` | patch | none |
+| [mark1russell7/guidebook](https://mark1russell7.github.io/guidebook/) | `a3afd5e` | patch | none |
 | [mark1russell7/headroom](https://mark1russell7.github.io/headroom/) | `e60aa47` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [mark1russell7/lag](https://mark1russell7.github.io/lag/) | `e1460bd` | by-hand | no HTML file has a header with a link of the bar, so a program writes the header |
 | [mark1russell7/lag-hud](https://mark1russell7.github.io/lag-hud/) | `d92123d` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
@@ -51,9 +51,9 @@ The command `scripts/workflows/bar-patches.ts` wrote this table on 2026-12-28. T
 | [mark1russell7/ste-lint](https://mark1russell7.github.io/ste-lint/) | `39d27c3` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [mark1russell7/stock](https://mark1russell7.github.io/stock/) | `2649086` | patch | none |
 | [mark1russell7/strategy-space](https://mark1russell7.github.io/strategy-space/) | `a11e5cb` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there |
-| [mark1russell7/system-stack](https://mark1russell7.github.io/system-stack/) | `63c6f63` | patch | none |
+| [mark1russell7/system-stack](https://mark1russell7.github.io/system-stack/) | `8a82277` | patch | none |
 | [mark1russell7/template](https://mark1russell7.github.io/template/) | `979c660` | has | none |
-| [mark1russell7/text](https://mark1russell7.github.io/text/) | `3c301d6` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there |
+| [mark1russell7/text](https://mark1russell7.github.io/text/) | `5bef033` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there |
 | [mark1russell7/TinyImages](https://mark1russell7.github.io/TinyImages/) | `a048606` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [mark1russell7/ts-base](https://mark1russell7.github.io/ts-base/) | `8727edc` | patch | 1 of 1 changed pages keeps its own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [mark1russell7/visuals](https://mark1russell7.github.io/visuals/) | `be94620` | patch | 2 of 2 changed pages keep their own header for its other content, so the site check reports two bars there |
@@ -62,7 +62,7 @@ The command `scripts/workflows/bar-patches.ts` wrote this table on 2026-12-28. T
 | [metrograph-labs/canon](https://metrograph-labs.github.io/canon/) | `83ec9da` | by-hand | the budget of the first screen of / does not have the words and links of the bar, so the owner must choose between the two |
 | [metrograph-labs/capacity](https://metrograph-labs.github.io/capacity/) | `b4a5238` | patch | none |
 | [metrograph-labs/codeatlas](https://metrograph-labs.github.io/codeatlas/) | `49271a7` | by-hand | no HTML file has a header with a link of the bar, so a program writes the header |
-| [metrograph-labs/highways](https://metrograph-labs.github.io/highways/) | `db53c1a` | patch | 8 of 8 changed pages keep their own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
+| [metrograph-labs/highways](https://metrograph-labs.github.io/highways/) | `c642377` | patch | 8 of 8 changed pages keep their own header for its other content, so the site check reports two bars there. no test of the page holds the bar, so only the gate of the deploy does |
 | [metrograph-labs/ireko](https://metrograph-labs.github.io/ireko/) | `aeba3b8` | by-hand | no HTML file has a header with a link of the bar, so a program writes the header |
 | [metrograph-labs/layout-contract](https://metrograph-labs.github.io/layout-contract/) | `69f8de1` | patch | 1 of 5 changed pages keeps its own header for its other content, so the site check reports two bars there. src/news.ts reads a link to Releases or Status. src/render.test.ts reads a link that the header had. no test of the page holds the bar, so only the gate of the deploy does |
 | [metrograph-labs/netdiag](https://metrograph-labs.github.io/netdiag/) | `7619e6e` | patch | none |

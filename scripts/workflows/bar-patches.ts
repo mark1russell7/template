@@ -6,7 +6,7 @@
 //
 // It prints a Markdown table, or JSON with --json: the commit and the result of each site. A site with no patch has the reason
 // and needs a person. A wrong option gives exit code 2. A site that the command cannot read gives exit code 1, after the patches
-// of the other sites. The script needs no install, so it can start in a checkout only.
+// of the other sites. The script needs the packages of `pnpm install`.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

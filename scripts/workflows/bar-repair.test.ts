@@ -87,6 +87,8 @@ test("a page in a folder has its own addresses of the home, Releases and Status"
   const { removed, tool } = repairPage(page(header("", "../")), "docs/", site);
   assert.deepEqual(removed, ["../", "../releases/", "../status/", "https://github.com/owner/repo"]);
   assert.equal(tool, true);
+  // A link to a part of another page stays, because the bar has no such link
+  assert.deepEqual(repairPage(page('<nav><a href="../#install">Install</a><a href="https://github.com/owner/repo#use">Use</a></nav>'), "docs/", site).removed, []);
   // The address "./" of a page in a folder is that page, and not the home
   assert.deepEqual(repairPage(page('<nav><a href="./">Docs</a><a href="releases/">Notes</a></nav>'), "docs/", site).removed, []);
 });
