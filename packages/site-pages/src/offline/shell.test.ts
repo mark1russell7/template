@@ -165,6 +165,8 @@ function startWorker(source: string, stores: Map<string, FakeCache>, network: Fa
       if (!stores.has(name)) stores.set(name, new Map());
       return cacheOf(stores.get(name)!);
     },
+    has: async (name: string) => stores.has(name),
+    match: async (input: string, { cacheName }: { cacheName: string }) => stores.get(cacheName)?.get(pathOf(input))?.clone(),
     keys: async () => [...stores.keys()],
     delete: async (name: string) => stores.delete(name),
   };
@@ -523,6 +525,25 @@ describe("serviceWorkerSource", () => {
     expect(await (await worker.request("/site/", { mode: "navigate", window: "closed window" }))!.text()).toBe("<h1>Home</h1>");
     await worker.settle();
     expect(worker.calls.filter((call) => call.startsWith("navigate"))).toEqual([]);
+  });
+
+  // A page can take the offline copy away: it removes the caches and the registration. The worker answers that page until it closes.
+  it.each([
+    ["a kept file", "/site/app.js", "cors", 200, "run()"],
+    ["a kept page", "/site/notes/index.html", "navigate", 200, "<h1>Notes</h1>"],
+    ["the home page", "/site/index.html", "navigate", 200, "<h1>Home</h1>"],
+    ["a kept page that is gone", "/site/notes/index.html", "navigate", 404, "server error"],
+    ["the home page that is gone", "/site/index.html", "navigate", 404, "server error"],
+  ])("makes no cache again for %s after the page removed the caches", async (_title, url, mode, status, text) => {
+    const stores = new Map<string, FakeCache>();
+    const network: FakeNetwork = { on: true, served };
+    const worker = startWorker(serviceWorkerSource({ base: "/site/", cache, urls }), stores, network);
+    await worker.lifecycle("install");
+    stores.clear();
+    if (status !== 200) network.status = status;
+    expect(await (await worker.request(url, { mode }))!.text()).toBe(text);
+    await worker.settle();
+    expect([...stores.keys()]).toEqual([]);
   });
 
   it("refuses a grace time that is negative or not finite", () => {
