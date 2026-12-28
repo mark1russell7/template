@@ -45,7 +45,7 @@ const checkOutput: z.ZodType<GeneratedFilesOutput> = z.object({
     .describe("One entry for each wrong entry of the registry, and for each generated file that no entry names."),
 });
 
-/** This function runs the rule `generated-files` on a repository, with the configuration of its `package.json`. */
+/** This function applies the rule `generated-files` on a repository, with the configuration of its `package.json`. */
 export function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput {
   const [result] = runChecks({ root, only: [generatedFiles.id], ...(today === undefined ? {} : { today }) }).rules;
   if (result === undefined) throw new Error(`The check gave no result for the rule ${generatedFiles.id}.`);
@@ -125,7 +125,7 @@ const CASE_FILE = ".generated-merge-case";
 const keyOf = (tree: Tree): string => JSON.stringify([...tree].sort(([x], [y]) => (x < y ? -1 : 1)));
 
 /**
- * This function runs the merge check on data. `mergeViews` takes a function that renders a view, and a call has only
+ * This function does the merge check on data. `mergeViews` takes a function that renders a view, and a call has only
  * data. So the caller gives the text of each view for each tree, and the renderer of this function looks the text up.
  */
 export function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput {

@@ -301,8 +301,8 @@ function openSession(compiler: Compiler, root: string): CompilerSession | undefi
 }
 
 /**
- * This function gives the text of a fault in the form of the first line of `tsc`: the file from `root`, the line and the
- * column when the fault has a file, then the code and the text.
+ * This function gives the text of a fault in the form of the first line of `tsc`. A fault with a file starts with the
+ * file from `root`, the line and the column. The code and the text come after them.
  */
 function diagnosticLine(root: string, diagnostic: CompilerDiagnostic): string {
   const text = `${diagnostic.category === 0 ? "warning" : "error"} TS${String(diagnostic.code)}: ${diagnostic.text.split(/\r?\n/)[0] ?? ""}`;
