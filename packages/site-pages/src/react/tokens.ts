@@ -6,6 +6,7 @@
  */
 export const REACT_TOKENS: Readonly<Record<`--${string}`, string>> = {
   "--color-surface": "#ffffff",
+  "--color-surface-sunken": "#eef1f6",
   "--color-ink": "#151c2e",
   "--color-ink-secondary": "#454f67",
   "--color-ink-muted": "#5f6880",

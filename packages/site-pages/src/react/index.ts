@@ -81,5 +81,6 @@ export {
   type ThemeValue,
 } from "./providers.tsx";
 export { resolveTheme, themeLabel, type ResolvedTheme } from "./theme.ts";
+export { MarkdownTable, ScrollTable, type ScrollTableProps } from "./scroll-table.tsx";
 export { MAIN_ID, SiteHead, SiteShell, type SiteHeadItem, type SiteHeadProps, type SiteShellProps } from "./site-shell.tsx";
 export { REACT_TOKENS } from "./tokens.ts";
