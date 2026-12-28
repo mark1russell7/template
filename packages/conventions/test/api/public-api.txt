@@ -773,10 +773,10 @@ GeneratedMergeOutput: ./procedures#GeneratedMergeOutput
 GeneratedViewTexts: ./procedures#GeneratedViewTexts
 checkGeneratedFiles: ./procedures#checkGeneratedFiles
 checkGeneratedMerge: ./procedures#checkGeneratedMerge
-conventionsModule: ./procedures#conventionsModule
-conventionsRegistry: ./procedures#conventionsRegistry
 generatedFilesCheck: ./procedures#generatedFilesCheck
 generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
+generatedFilesModule: ./procedures#generatedFilesModule
+generatedFilesRegistry: ./procedures#generatedFilesRegistry
 
 ## bin: 1 commands
 
@@ -3045,17 +3045,17 @@ export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput
 ### ./procedures#checkGeneratedMerge
 export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
 
-### ./procedures#conventionsModule
-export declare const conventionsModule: ProcedureModule;
-
-### ./procedures#conventionsRegistry
-export declare function conventionsRegistry(): ProcedureRegistry;
-
 ### ./procedures#generatedFilesCheck
 export declare const generatedFilesCheck: Procedure<GeneratedFilesInput, GeneratedFilesOutput>;
 
 ### ./procedures#generatedFilesMergeCheck
 export declare const generatedFilesMergeCheck: Procedure<GeneratedMergeInput, GeneratedMergeOutput>;
+
+### ./procedures#generatedFilesModule
+export declare const generatedFilesModule: ProcedureModule;
+
+### ./procedures#generatedFilesRegistry
+export declare function generatedFilesRegistry(): ProcedureRegistry;
 
 ### ./select#AffectedPackage
 export interface AffectedPackage {

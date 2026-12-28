@@ -223,6 +223,11 @@ interface StableSnapshot {
 
 /** One process of the compiler. It keeps one project open at a time, so its memory is the memory of one program. */
 interface CompilerSession {
+  /**
+   * When true, a program whose only faults are parse errors gives its files. The rule always read TypeScript 7.0 in this
+   * way. With each other version, it gives the parse error of `tsc`.
+   */
+  readonly takesParseErrors: boolean;
   /** This function closes the last project, opens the project of a config, and gives its program. */
   open(config: string): CompilerProgram | undefined;
   close(): void;
@@ -243,6 +248,7 @@ function stableSession(compiler: Compiler, root: string): CompilerSession {
   let last: string | undefined;
   let snapshot: StableSnapshot | undefined;
   return {
+    takesParseErrors: false,
     open(config) {
       const before = snapshot;
       const change = changeTo(config, last);
@@ -264,6 +270,7 @@ function unstableSession(compiler: Compiler, root: string): CompilerSession {
   let last: string | undefined;
   let snapshot: UnstableSnapshot | undefined;
   return {
+    takesParseErrors: true,
     open(config) {
       const before = snapshot;
       snapshot = api.updateSnapshot(changeTo(config, last));
@@ -314,11 +321,13 @@ function diagnosticLine(root: string, diagnostic: CompilerDiagnostic): string {
 /**
  * This function gives the fault that `tsc --listFilesOnly` tells first, or undefined for a program with no fault. Like
  * `tsc`, it reads the faults of the options only when each file parses. The faults with no file come first, and then the
- * faults in the order of their files and places.
+ * faults in the order of their files and places. A session can take a program that has only parse errors.
  */
-function firstFault(program: CompilerProgram): CompilerDiagnostic | undefined {
+function firstFault(program: CompilerProgram, takesParseErrors: boolean): CompilerDiagnostic | undefined {
+  const ofConfig = program.getConfigFileParsingDiagnostics();
+  if (takesParseErrors && ofConfig.length === 0 && program.getProgramDiagnostics().length === 0) return undefined;
   const syntax = program.getSyntacticDiagnostics();
-  const faults = [...program.getConfigFileParsingDiagnostics(), ...(syntax.length > 0 ? syntax : program.getProgramDiagnostics())];
+  const faults = [...ofConfig, ...(syntax.length > 0 ? syntax : program.getProgramDiagnostics())];
   return faults.sort((a, b) => byCode(a.fileName ?? "", b.fileName ?? "") || a.pos - b.pos || a.code - b.code)[0];
 }
 
@@ -338,7 +347,7 @@ export function listPrograms(
     for (const config of session === undefined ? [] : configs) {
       const program = session?.open(config);
       if (program === undefined) continue;
-      const fault = firstFault(program);
+      const fault = firstFault(program, session?.takesParseErrors ?? false);
       listed.set(
         config,
         fault === undefined

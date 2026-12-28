@@ -3,6 +3,7 @@
   "files": {
     "src/call-permissions.test.ts": 20,
     "src/change.test.ts": 40,
+    "src/check-one-process.test.ts": 30,
     "src/source-scan.test.ts": 24,
     "src/dispatch-check-name.test.ts": 60,
     "src/skip-says-why.test.ts": 20,
@@ -26,7 +27,7 @@
     "src/pnpm-install.test.ts": 20,
     "src/pnpm-yaml-parses.test.ts": 20,
     "src/pre-push.test.ts": 470,
-    "src/procedures.test.ts": 40,
+    "src/procedures.test.ts": 60,
     "src/push-main-only.test.ts": 280,
     "src/release-mode.test.ts": 20,
     "src/renovate-schedule.test.ts": 20,

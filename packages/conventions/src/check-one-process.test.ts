@@ -15,6 +15,8 @@ afterAll(() => repos.remove());
 
 /** git ls-files, git log, git diff, git cat-file and one compiler. */
 const LIMIT = 5;
+/** A branch that merged main has two commits under it, and only git knows which one is the merge base. */
+const LIMIT_AFTER_MERGE = LIMIT + 1;
 const PACKAGES = 12;
 /** An address with no server: a rule that reads the network gets an error at once. */
 const NO_SERVER = "http://127.0.0.1:1";
@@ -22,8 +24,11 @@ const NO_SERVER = "http://127.0.0.1:1";
 const cli = fileURLToPath(new URL("cli.ts", import.meta.url));
 const preload = new URL("../test/count-starts.ts", import.meta.url).href;
 
-/** This function makes the repository. Its change has two commits of a branch and the merge of the branch. */
-function repository(): { readonly root: string; readonly base: string } {
+/**
+ * This function makes the repository. Its change has two commits of a branch and the merge of the branch. With
+ * `mergedMain`, the change is the branch itself, after a merge of a newer main.
+ */
+function repository(mergedMain: boolean): { readonly root: string; readonly base: string } {
   const root = repos.folder();
   const packages = Array.from({ length: PACKAGES }, (_, index) => `packages/p${String(index)}`);
   const sources = (version: string): Record<string, unknown> =>
@@ -52,17 +57,25 @@ function repository(): { readonly root: string; readonly base: string } {
   repos.write(root, sources("0.1.1"));
   repos.git(root, "commit", "-q", "-am", "feat: a change of each package");
   repos.git(root, "switch", "-q", "main");
-  repos.git(root, "merge", "-q", "--no-ff", "-m", "merge flow", "flow");
+  if (mergedMain) {
+    repos.write(root, { "docs.txt": "a newer main\n" });
+    repos.commitAll(root, "second");
+    repos.git(root, "switch", "-q", "flow");
+    repos.git(root, "merge", "-q", "--no-ff", "-m", "merge main", "main");
+  } else repos.git(root, "merge", "-q", "--no-ff", "-m", "merge flow", "flow");
   repos.git(root, "remote", "add", "origin", "https://github.com/octo/one.git");
   mkdirSync(join(root, "node_modules"));
-  const compiler = dirname(createRequire(import.meta.url).resolve("typescript-7-1/package.json"));
+  const compiler = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
   symlinkSync(realpathSync(compiler), join(root, "node_modules", "typescript"), "junction");
-  return { root, base };
+  return { root, base: mergedMain ? "main" : base };
 }
 
-it("starts at most 5 child processes", () => {
-  const { root, base } = repository();
-  const counted = join(repos.temp, "starts.json");
+it.each([
+  ["a merge of a branch", false, LIMIT],
+  ["a branch that merged main", true, LIMIT_AFTER_MERGE],
+])("starts few child processes for %s", (_change, mergedMain, limit) => {
+  const { root, base } = repository(mergedMain);
+  const counted = join(repos.temp, `starts-${String(limit)}.json`);
   const run = spawnSync(process.execPath, ["--import", preload, cli, "check", "--base", base, "--json"], {
     cwd: root,
     encoding: "utf8",
@@ -79,6 +92,6 @@ it("starts at most 5 child processes", () => {
   expect(JSON.stringify(result("summary-check-required"))).toContain("could not read the rules");
   const starts = JSON.parse(readFileSync(counted, "utf8")) as Record<string, number>;
   const sum = Object.values(starts).reduce((total, count) => total + count, 0);
-  expect(sum, JSON.stringify(starts)).toBeLessThanOrEqual(LIMIT);
+  expect(sum, JSON.stringify(starts)).toBeLessThanOrEqual(limit);
   expect(sum).toBeGreaterThan(1);
 }, 60_000);

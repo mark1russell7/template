@@ -118,29 +118,24 @@ const mergeOutput: z.ZodType<GeneratedMergeOutput> = z.object({
   problems: z.array(z.string()).describe("One text for each conflict and for each stale view."),
 });
 
-/** The path of the source that holds the number of a case. */
-const CASE_FILE = ".generated-merge-case";
-
 /** This function gives a text that is the same for two trees with the same files. */
 const keyOf = (tree: Tree): string => JSON.stringify([...tree].sort(([x], [y]) => (x < y ? -1 : 1)));
+
+/** This function merges one case, with a renderer that looks up the text of each view of the case. */
+function mergeOne({ name, base, a, b, views = {} }: GeneratedMergeCase): MergeResult[] {
+  const each: MergeCase = { name, base: new Map(Object.entries(base)), a: new Map(Object.entries(a)), b: new Map(Object.entries(b)) };
+  const sides = new Map([[keyOf(each.base), "base"], [keyOf(each.a), "a"], [keyOf(each.b), "b"]] as const);
+  const renderers: ViewRenderers = Object.fromEntries(Object.entries(views).map(([path, texts]) => [path, (sources: Tree) => texts[sides.get(keyOf(sources)) ?? "merged"]]));
+  return mergeViews([each], renderers);
+}
 
 /**
  * This function does the merge check on data. `mergeViews` takes a function that renders a view, and a call has only
  * data. So the caller gives the text of each view for each tree, and the renderer of this function looks the text up.
+ * Each case has its own fixture repository, because a view of one case can be a source of another case.
  */
 export function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput {
-  // Each tree has a source with the number of its case, so one fixture repository serves all the cases
-  const treeOf = (sources: Readonly<Record<string, string>>, index: number): Tree => new Map([...Object.entries(sources), [CASE_FILE, String(index)]]);
-  const cases = input.cases.map(({ name, base, a, b }, index): MergeCase => ({ name, base: treeOf(base, index), a: treeOf(a, index), b: treeOf(b, index) }));
-  const sides = cases.map((each) => new Map([[keyOf(each.base), "base"], [keyOf(each.a), "a"], [keyOf(each.b), "b"]] as const));
-  const render = (path: string) => (sources: Tree): string => {
-    const index = Number(sources.get(CASE_FILE));
-    // A case with no such view has the same empty text in each tree, so its merge has no problem
-    return input.cases[index]?.views?.[path]?.[sides[index]?.get(keyOf(sources)) ?? "merged"] ?? "";
-  };
-  const paths = new Set(input.cases.flatMap((each) => Object.keys(each.views ?? {})));
-  const views: ViewRenderers = Object.fromEntries([...paths].map((path) => [path, render(path)]));
-  const results = mergeViews(cases, views);
+  const results = input.cases.flatMap(mergeOne);
   return { results, problems: mergeProblems(results) };
 }
 
@@ -173,10 +168,10 @@ export const generatedFilesMergeCheck: Procedure<GeneratedMergeInput, GeneratedM
   handler: async (input) => checkGeneratedMerge(input),
 });
 
-/** The module of the procedures of the conventions. */
-export const conventionsModule: ProcedureModule = defineModule("@mark1russell7/conventions", [generatedFilesCheck, generatedFilesMergeCheck]);
+/** The module of the procedures of the generated files. */
+export const generatedFilesModule: ProcedureModule = defineModule("@mark1russell7/conventions", [generatedFilesCheck, generatedFilesMergeCheck]);
 
-/** This function gives a new registry with the procedures of the conventions. */
-export function conventionsRegistry(): ProcedureRegistry {
-  return createRegistry(conventionsModule);
+/** This function gives a new registry with the procedures of the generated files. */
+export function generatedFilesRegistry(): ProcedureRegistry {
+  return createRegistry(generatedFilesModule);
 }

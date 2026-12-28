@@ -490,9 +490,9 @@ The subpath `@mark1russell7/conventions/procedures` has the rule and the merge c
 
 ```ts
 import { Client, LocalTransport, pathToMethod } from "@procedures/client";
-import { conventionsRegistry, type GeneratedFilesOutput } from "@mark1russell7/conventions/procedures";
+import { generatedFilesRegistry, type GeneratedFilesOutput } from "@mark1russell7/conventions/procedures";
 
-const client = new Client({ transport: new LocalTransport({ registry: conventionsRegistry() }), throwOnError: true });
+const client = new Client({ transport: new LocalTransport({ registry: generatedFilesRegistry() }), throwOnError: true });
 const { breaks } = await client.call<GeneratedFilesOutput>(pathToMethod(["conventions", "generatedFiles", "check"]), { root: "." });
 ```
 

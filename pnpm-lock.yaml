@@ -318,7 +318,7 @@ importers:
         version: 0.16.9(112b8bbef8d89536b875a4ba7e7d9795)
       '@mark1russell7/service':
         specifier: ^0.13.9
-        version: 0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))
+        version: 0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))(ws@8.23.4)(zod@4.6.7)
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -463,13 +463,13 @@ importers:
         version: 4.11.0
       tsdown:
         specifier: ^0.23.1
-        version: 0.23.10(publint@0.3.25)(tsx@4.23.16)(typescript@7.0.2)
+        version: 0.23.10(publint@0.3.25)(tsx@4.23.16)(typescript@7.1.2)
       typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      typescript-7-1:
-        specifier: npm:typescript@^7.1.2
-        version: typescript@7.1.2
+        specifier: ^7.1.2
+        version: 7.1.2
+      typescript-7-0:
+        specifier: npm:typescript@~7.0.2
+        version: typescript@7.0.2
       vitest:
         specifier: ^5.0.3
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
@@ -542,7 +542,7 @@ importers:
         version: 7.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.13
-        version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)
+        version: 0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -3259,20 +3259,11 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@mark1russell7/algebra@0.8.10':
-    dependencies:
-      '@mark1russell7/quantity': 0.4.8
-
   '@mark1russell7/algebra@0.8.10(zod@4.6.7)':
     dependencies:
       '@mark1russell7/quantity': 0.4.8(zod@4.6.7)
     optionalDependencies:
       zod: 4.6.7
-
-  '@mark1russell7/algebra@0.9.18':
-    dependencies:
-      '@mark1russell7/quantity': 0.5.4
-      '@mark1russell7/rigor-statistics': 0.2.43
 
   '@mark1russell7/algebra@0.9.18(zod@4.6.7)':
     dependencies:
@@ -3294,14 +3285,6 @@ snapshots:
     dependencies:
       '@mark1russell7/collections': 0.11.6(zod@4.6.7)
       '@mark1russell7/rigor-generators': 0.2.10
-    transitivePeerDependencies:
-      - zod
-
-  '@mark1russell7/collections@0.11.6':
-    dependencies:
-      '@mark1russell7/algebra': 0.8.10
-      '@mark1russell7/optional': 1.10.1
-      '@mark1russell7/rigor-statistics': 0.2.43
     transitivePeerDependencies:
       - zod
 
@@ -3437,19 +3420,11 @@ snapshots:
       '@mark1russell7/layout-contract': 0.3.12
       '@mark1russell7/rigor-generators': 0.1.19
 
-  '@mark1russell7/quantity@0.4.8':
-    dependencies:
-      '@mark1russell7/rational': 0.1.5
-
   '@mark1russell7/quantity@0.4.8(zod@4.6.7)':
     dependencies:
       '@mark1russell7/rational': 0.1.5
     optionalDependencies:
       zod: 4.6.7
-
-  '@mark1russell7/quantity@0.5.4':
-    dependencies:
-      '@mark1russell7/rational': 0.1.5
 
   '@mark1russell7/quantity@0.5.4(zod@4.6.7)':
     dependencies:
@@ -3487,32 +3462,6 @@ snapshots:
       '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
       fast-check: 4.11.0
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
-
-  '@mark1russell7/rigor-testkit@0.2.13(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(vitest@5.1.2)':
-    dependencies:
-      '@mark1russell7/files': 0.0.13
-      '@mark1russell7/rigor-generators': 0.2.10
-    optionalDependencies:
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/api-logs': 0.223.2
-      '@opentelemetry/sdk-logs': 3.1.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-metrics': 3.1.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
-
-  '@mark1russell7/service@0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))':
-    dependencies:
-      '@mark1russell7/algebra': 0.9.18
-      '@mark1russell7/collections': 0.11.6
-      '@mark1russell7/files': 0.0.3
-      '@mark1russell7/quantity': 0.5.4
-      '@mark1russell7/rational': 0.1.5
-      '@mark1russell7/rigor-generators': 0.1.19
-      '@mark1russell7/text': 0.0.6
-    optionalDependencies:
-      '@mark1russell7/otel-ts': 0.16.9(112b8bbef8d89536b875a4ba7e7d9795)
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/instrumentation-runtime-node': 0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
 
   '@mark1russell7/service@0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))(ws@8.23.4)(zod@4.6.7)':
     dependencies:
@@ -4600,6 +4549,17 @@ snapshots:
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
 
+  rolldown-plugin-dts@0.31.0(rolldown@1.5.0)(typescript@7.1.2):
+    dependencies:
+      get-tsconfig: 5.0.0-beta.7
+      obug: 3.0.0
+      rolldown: 1.5.0
+      yuku: 0.30.2
+    optionalDependencies:
+      typescript: 7.1.2
+    transitivePeerDependencies:
+      - '@yuku-toolchain/wasm'
+
   rolldown@1.5.0:
     dependencies:
       '@oxc-project/types': 0.162.0
@@ -4702,6 +4662,33 @@ snapshots:
       publint: 0.3.25
       tsx: 4.23.16
       typescript: 7.0.2
+    transitivePeerDependencies:
+      - '@volar/typescript'
+      - '@vue/language-core'
+      - '@yuku-toolchain/wasm'
+      - tsrs
+      - vue-tsc
+
+  tsdown@0.23.10(publint@0.3.25)(tsx@4.23.16)(typescript@7.1.2):
+    dependencies:
+      cac: 7.1.1
+      defu: 6.1.7
+      empathic: 2.1.0
+      hookable: 6.1.2
+      import-without-cache: 0.4.1
+      obug: 3.0.0
+      picomatch: 4.0.7
+      rolldown: 1.5.0
+      rolldown-plugin-dts: 0.31.0(rolldown@1.5.0)(typescript@7.1.2)
+      tinyexec: 1.5.1
+      tinyglobby: 0.2.17
+      tinyps: 0.5.2
+      unconfig-core: 7.5.0
+      verkit: 0.5.0
+    optionalDependencies:
+      publint: 0.3.25
+      tsx: 4.23.16
+      typescript: 7.1.2
     transitivePeerDependencies:
       - '@volar/typescript'
       - '@vue/language-core'

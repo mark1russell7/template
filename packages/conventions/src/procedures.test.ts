@@ -7,7 +7,7 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { Client, LocalTransport, pathToMethod } from "@procedures/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mergeProblems, mergeViews, type Tree } from "./index.ts";
-import { conventionsRegistry, generatedFilesCheck, generatedFilesMergeCheck, type GeneratedFilesOutput, type GeneratedMergeInput, type GeneratedMergeOutput } from "./procedures.ts";
+import { generatedFilesRegistry, generatedFilesCheck, generatedFilesMergeCheck, type GeneratedFilesOutput, type GeneratedMergeInput, type GeneratedMergeOutput } from "./procedures.ts";
 
 const repos = gitFixtures("conventions-procedures-");
 const capture = captureTelemetry();
@@ -26,7 +26,7 @@ afterAll(async () => {
 });
 beforeEach(() => capture.reset());
 
-const client = new Client({ transport: new LocalTransport({ registry: conventionsRegistry() }), throwOnError: true });
+const client = new Client({ transport: new LocalTransport({ registry: generatedFilesRegistry() }), throwOnError: true });
 const check = (input: unknown): Promise<GeneratedFilesOutput> => client.call(pathToMethod([...generatedFilesCheck.path]), input);
 const mergeCheck = (input: GeneratedMergeInput): Promise<GeneratedMergeOutput> => client.call(pathToMethod([...generatedFilesMergeCheck.path]), input);
 
@@ -72,7 +72,7 @@ describe("conventions.generatedFiles.check", () => {
 
 describe("conventions.generatedFiles.mergeCheck", () => {
   it("gives the conflicts and the stale views that mergeViews gives with a renderer", async () => {
-    // The third case has no view, and it shares the repository of the other cases
+    // The third case has no view
     const { views: _views, ...plain } = mergeCase("plain", "fghijk", "a", "b");
     const cases = [mergeCase("near", "fghijk", "a", "b"), mergeCase("far", "fghijk", "a", "z")];
     const direct = mergeViews(
@@ -84,6 +84,12 @@ describe("conventions.generatedFiles.mergeCheck", () => {
     expect(answer.results).toEqual([{ name: "near", conflicts: [VIEW], stale: [] }, { name: "far", conflicts: [], stale: [VIEW] }]);
     expect(await mergeCheck({ cases: [...cases, plain] })).toEqual({ ...answer, results: [...answer.results, { name: "plain", conflicts: [], stale: [] }] });
     expect((await mergeCheck({ cases: [plain] })).problems).toEqual([]);
+  });
+
+  it("keeps the conflict of a source that is a view of another case", async () => {
+    const source = { name: "source", base: { [VIEW]: "a\n" }, a: { [VIEW]: "b\n" }, b: { [VIEW]: "c\n" } };
+    const { results } = await mergeCheck({ cases: [mergeCase("near", "fghijk", "a", "b"), source] });
+    expect(results[1]).toEqual({ name: "source", conflicts: [VIEW], stale: [] });
   });
 });
 
