@@ -1,5 +1,11 @@
 # @mark1russell7/site-pages
 
+## 0.12.1
+
+### Patch Changes
+
+- 9d031df: The offline worker makes no cache again after a page removed its caches. The worker answers an open page until the page closes, also after the page removed the registration. A request of that page made an empty cache with the old name, and the cache stayed on the device.
+
 ## 0.12.0
 
 ### Minor Changes
