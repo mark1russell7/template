@@ -25,10 +25,47 @@ test("listOf reads a list with commas", () => {
 });
 
 test("with no names, the list has each site of each owner in order, less the sites to skip", () => {
-  const result = siteList(found, [], ["typeset"]);
+  const result = siteList(found, [], ["Typeset = the site moves: a=b"]);
   assert.deepEqual(result.list, ["codeatlas", "mark1russell7.github.io", "vex"]);
+  assert.deepEqual(result.skipped, [{ name: "typeset", reason: "the site moves: a=b" }]);
   assert.deepEqual(result.owners, { codeatlas: "metrograph-labs", "mark1russell7.github.io": "mark1russell7", vex: "mark1russell7" });
   assert.deepEqual(result.errors, []);
+});
+
+// The first version of the audit named a site to skip and gave no reason. So the audit did not read that site for 8 weeks.
+test("a site to skip with no written reason is an error, and the site stays in the list", () => {
+  for (const entry of ["typeset", "typeset=", "typeset= "]) {
+    const result = siteList(found, [], [entry]);
+    assert.deepEqual(result.errors, ["The audit cannot skip the site typeset with no written reason. Write typeset=<reason>, with no comma in the reason, or remove the entry."], entry);
+    assert.ok(result.list.includes("typeset"), entry);
+    assert.deepEqual(result.skipped, [], entry);
+  }
+});
+
+test("a site to skip that no owner has is an error, so an old entry does not stay", () => {
+  assert.deepEqual(siteList(found, [], ["nowhere=it has no page"]).errors, ["No owner has a public site with the name nowhere, so the audit cannot skip it. Remove the entry."]);
+});
+
+test("the script fails for a skip with no reason, and names each skipped site with its reason in the log and in the summary", () => {
+  const work = mkdtempSync(join(tmpdir(), "site-list-"));
+  after(() => rmSync(work, { recursive: true, force: true }));
+  // A gh with no network: each owner has the same two sites under a name of its own
+  writeFileSync(join(work, "gh"), `#!/usr/bin/env bash\nowner="\${3#users/}"\nowner="\${owner%%/*}"\nprintf '{"owner":"%s","name":"a-%s"}\\n{"owner":"%s","name":"b-%s"}\\n' "$owner" "$owner" "$owner" "$owner"\n`);
+  chmodSync(join(work, "gh"), 0o755);
+  const start = (skip: string): { status: number | null; stdout: string; summary: string } => {
+    const summary = join(work, "summary.md");
+    writeFileSync(summary, "");
+    const result = spawnSync(process.execPath, [join(root, "scripts/workflows/site-list.ts")], { encoding: "utf8", env: { ...process.env, PATH: `${work}${delimiter}${process.env["PATH"] ?? ""}`, SITES: "", SKIP: skip, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: "" } });
+    return { status: result.status, stdout: result.stdout, summary: readFileSync(summary, "utf8") };
+  };
+  const none = start("a-mark1russell7");
+  assert.equal(none.status, 1);
+  assert.match(none.stdout, /::error title=Site audit%3A the sites::The audit cannot skip the site a-mark1russell7 with no written reason/);
+  const reason = start("a-mark1russell7=the site moves");
+  assert.equal(reason.status, 0, reason.stdout);
+  assert.equal(reason.summary, "- The audit skips the site a-mark1russell7: the site moves\n");
+  assert.match(reason.stdout, /::warning title=Site audit%3A a site with no read::The audit skips the site a-mark1russell7: the site moves/);
+  assert.equal(start("").status, 0);
 });
 
 test("with names, the list has the named sites in their order, with the name of GitHub", () => {

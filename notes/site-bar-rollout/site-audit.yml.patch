@@ -1,8 +1,37 @@
 diff --git a/.github/workflows/site-audit.yml b/.github/workflows/site-audit.yml
-index 44239ae..84a86ac 100644
+index 44239ae..a7ed2e1 100644
 --- a/.github/workflows/site-audit.yml
 +++ b/.github/workflows/site-audit.yml
-@@ -300,7 +300,7 @@ jobs:
+@@ -31,9 +31,9 @@ on:
+         type: string
+         default: "360,1280"
+       skip:
+-        description: The repositories to skip, with commas.
++        description: "The repositories to skip, with commas, each with its reason: name=reason. An entry with no reason fails the run."
+         type: string
+-        default: "typeset"
++        default: ""
+       preview-bar:
+         description: "true: the job nav also crawls each site with a preview of the shared site bar, with screenshots."
+         type: boolean
+@@ -85,6 +85,7 @@ jobs:
+           paths: |
+             .github/workflows/site-audit.yml
+             packages/site-pages/src/bar/bar.ts
++            packages/site-pages/src/bar/other-sites.ts
+             packages/site-pages/src/check/nav.ts
+       # The files of the site check: main.ts imports nav.ts, nav.ts imports bar.ts, and bar.ts imports render/html.ts
+       - id: check
+@@ -129,7 +130,7 @@ jobs:
+         env:
+           GH_TOKEN: ${{ github.token }}
+           SITES: ${{ inputs.sites }}
+-          SKIP: ${{ github.event_name == 'workflow_dispatch' && inputs.skip || 'typeset' }}
++          SKIP: ${{ inputs.skip }}
+         run: node scripts/workflows/site-list.ts
+ 
+   audit:
+@@ -300,7 +301,7 @@ jobs:
            SHARD: ${{ matrix.shard.name }}
            SITES: ${{ join(matrix.shard.sites, ' ') }}
            URLS: ${{ join(matrix.shard.urls, ' ') }}
@@ -11,7 +40,7 @@ index 44239ae..84a86ac 100644
            CRAWL_LIMIT: "600"
            SITE_LIMIT: "720"
            SHARD_LIMIT: "2400"
-@@ -379,6 +379,19 @@ jobs:
+@@ -379,6 +380,19 @@ jobs:
      permissions:
        contents: read
      steps:
@@ -31,7 +60,7 @@ index 44239ae..84a86ac 100644
        - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
          with:
            pattern: site-nav-*
-@@ -396,7 +409,7 @@ jobs:
+@@ -396,7 +410,7 @@ jobs:
              const report = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
              const barFile = join(out, name, "bar", "report.json");
              const bar = existsSync(barFile) ? JSON.parse(readFileSync(barFile, "utf8")) : null;
@@ -40,7 +69,7 @@ index 44239ae..84a86ac 100644
            });
            // A no-read is never a pass: each one is a warning on the check of the pull request, with its count and its pages
            for (const row of rows) {
-@@ -411,12 +424,20 @@ jobs:
+@@ -411,12 +425,20 @@ jobs:
            const cell = (text) => String(text).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
            const lines = [
              `## Site navigation: ${rows.filter((row) => row.ok).length} of ${rows.length} sites pass, ${rows.filter((row) => row.unread.length > 0).length} with no read`, "",
@@ -63,3 +92,20 @@ index 44239ae..84a86ac 100644
        - name: The navigation reports of all sites
          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
          with:
+diff --git a/scripts/workflows/site-list.test.ts b/scripts/workflows/site-list.test.ts
+index a398607..4b7d821 100644
+--- a/scripts/workflows/site-list.test.ts
++++ b/scripts/workflows/site-list.test.ts
+@@ -118,6 +118,12 @@ test("shardsOf refuses a size that is not a positive integer, and a site with no
+ 
+ const workflow = readFileSync(join(root, ".github/workflows/site-audit.yml"), "utf8");
+ 
++test("site-audit.yml skips no site: only the input skip of a run by hand takes a site out", () => {
++  const input = workflow.slice(workflow.indexOf("\n      skip:\n"), workflow.indexOf("\n      preview-bar:\n"));
++  assert.ok(input.includes('\n        default: ""'), input);
++  assert.deepEqual(workflow.match(/^ +SKIP: .*$/gm), ["          SKIP: ${{ inputs.skip }}"]);
++});
++
+ test("the job nav of site-audit.yml runs one job for each shard of the job sites", () => {
+   const has = (part: string, line: string): void => assert.ok(part.split("\n").includes(line), `no line ${JSON.stringify(line)}`);
+   has(workflow, "      shards: ${{ steps.sites.outputs.shards }}");
