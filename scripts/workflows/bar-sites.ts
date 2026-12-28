@@ -102,8 +102,8 @@ export function barState(files: SiteFiles | undefined, row: NavRow | undefined):
 }
 
 /**
- * This function gives the state of each site, with the sites of the next change first: the sites that can have the bar,
- * then the sites to repair with the fewest reasons first. Then the pages and the name give the order. A site with a
+ * This function gives the state of each site, with the sites of the next change first. The sites that can have the bar are
+ * first. The sites to repair follow, with the fewest reasons first, then the fewest pages, then the name. A site with a
  * budget of its first screen is the last of its state, because a person must first decide on that budget.
  */
 export function barSites(sites: readonly Site[], files: ReadonlyMap<string, SiteFiles>, rows: readonly NavRow[]): BarSite[] {
