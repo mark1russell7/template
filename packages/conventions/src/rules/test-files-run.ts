@@ -5,6 +5,7 @@
  * The rule compares two sets with no run. The first set is the files that git keeps with a name that looks like a test.
  * The second set is what the runners of the package read. It holds the globs of `include` and `exclude` in the config
  * of Vitest, and `testMatch` of Jest and of Playwright. It holds the globs of `node --test` and the default of each runner too.
+ * It also holds each file that a script of a package starts by its name (`node src/e2e/browser.e2e.ts`).
  *
  * A look-alike file in no second set breaks the rule. The rule cannot read some runners: a function in the config, or
  * a list of projects in files. Such a runner gives "no read" with the packages, and no break.
@@ -47,6 +48,8 @@ export interface RunnerSpec {
   readonly include: readonly RegExp[];
   /** The files that the runner leaves out. */
   readonly exclude: readonly RegExp[];
+  /** The globs of `include` and of `exclude` as the config has them, for a message. */
+  readonly lists: { readonly include: readonly string[]; readonly exclude: readonly string[] };
   /** The text of the spec for a message: the runner and where its globs come from. */
   readonly label: string;
   /** Why the rule cannot read this runner, or undefined. */
@@ -85,10 +88,11 @@ const makeSpec = (runner: RunnerName, base: string, include: readonly string[], 
   base,
   include: include.map(runnerGlob),
   exclude: exclude.map(runnerGlob),
+  lists: { include, exclude },
   label,
 });
 
-const unreadable = (runner: RunnerName, base: string, label: string, reason: string): RunnerSpec => ({ runner, base, include: [], exclude: [], label, unreadable: reason });
+const unreadable = (runner: RunnerName, base: string, label: string, reason: string): RunnerSpec => ({ runner, base, include: [], exclude: [], lists: { include: [], exclude: [] }, label, unreadable: reason });
 
 /** The result of a read of one key of a config. */
 type ListRead = { readonly kind: "absent" } | { readonly kind: "list"; readonly items: readonly string[] } | { readonly kind: "unreadable" };
@@ -132,6 +136,9 @@ function withoutBlocks(text: string, keys: readonly string[]): string {
   }
   return result;
 }
+
+/** The blocks of a Vitest config that have an `include` or an `exclude` of their own. No one of them finds tests. */
+const OTHER_BLOCKS = ["coverage", "typecheck", "benchmark", "browser", "css", "optimizeDeps", "optimizer", "esbuild", "oxc", "forceRerunTriggers"];
 
 /** This function reads each list of strings under `key` in a config, with one value as a list too. A list with something else than strings is unreadable. */
 function readLists(source: string, key: string): ListRead {
@@ -257,11 +264,31 @@ function topLevelItems(list: string): string[] {
 
 /** This function reads the `include` and the `exclude` of one config text (a config, or one inline project) into a spec. */
 function vitestTextSpec(base: string, text: string, where: string): RunnerSpec {
-  if (/\b(?:dir|root)\s*:/.test(text) || /\bmergeConfig\s*\(/.test(text)) return unreadable("vitest", base, where, "the config sets a root, a dir, or a merge");
+  if (ROOT.test(text) || /\bmergeConfig\s*\(/.test(text)) return unreadable("vitest", base, where, "the config sets a root, a dir, or a merge");
   const include = readLists(text, "include");
   const exclude = readLists(text, "exclude");
   if (include.kind === "unreadable" || exclude.kind === "unreadable") return unreadable("vitest", base, where, "the include or the exclude of the config is not a list of strings");
   return makeSpec("vitest", base, include.kind === "list" ? include.items : VITEST_INCLUDE, exclude.kind === "list" ? exclude.items : VITEST_EXCLUDE, where);
+}
+
+/** The setting that moves the root of a runner. */
+const ROOT = /\b(?:dir|root)\s*:/;
+
+/**
+ * This function takes the call `mergeConfig(base, defineConfig({ ... }))` out of a config when the base has no key for the tests.
+ * The base is a file of the repository, for example `vite.config.ts`. The lists of the config are then the lists of the runner.
+ */
+function withoutPlainMerge(reading: Reading, config: string, text: string): string {
+  const call = /\bmergeConfig\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*(?=defineConfig\s*\(\s*\{|\{)/.exec(text);
+  if (call === null) return text;
+  const from = new RegExp(`\\bimport\\s+${(call[1] ?? "").replace(/\$/g, "\\$&")}\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s+["'](\\.{1,2}/[^"']+)["']`).exec(text)?.[1];
+  const path = from === undefined ? undefined : joinPath(dirOf(config), from);
+  const file = path === undefined ? undefined : [path, ...CONFIG_EXTENSIONS.map((ext) => `${path}.${ext}`)].find((name) => reading.files.has(name));
+  const base = file === undefined ? undefined : reading.text(file);
+  if (base === undefined) return text;
+  const plain = stripJsoncComments(base);
+  if (/\btest\s*:|\bmergeConfig\b/.test(plain) || ROOT.test(withoutBlocks(plain, OTHER_BLOCKS))) return text;
+  return `${text.slice(0, call.index)}(${text.slice(call.index + call[0].length)}`;
 }
 
 /** This function reads the config of Vitest into the specs of its projects, or one spec for a config with no projects. */
@@ -276,16 +303,36 @@ function vitestSpecs(reading: Reading, base: string, command: readonly string[],
   if (config === undefined) return [makeSpec("vitest", base, VITEST_INCLUDE, VITEST_EXCLUDE, `${label}, with the default globs`)];
   const raw = reading.text(config);
   if (raw === undefined) return [unreadable("vitest", base, label, `the config ${config} has no text`)];
-  const text = withoutBlocks(stripJsoncComments(raw), ["coverage", "typecheck", "benchmark", "browser", "forceRerunTriggers"]);
+  const text = withoutPlainMerge(reading, config, withoutBlocks(stripJsoncComments(raw), OTHER_BLOCKS));
   const where = `${label}, config ${config}`;
-  const folder = dirOf(config);
   const projects = /\b(?:projects|workspace)\s*:\s*\[/.exec(text);
-  if (projects === null) return [vitestTextSpec(folder, text, where)];
-  // Each project is an object with its own include and exclude. A project by path or by name is not readable here.
-  const list = balanced(text, projects.index + projects[0].length - 1);
+  // The globs start in the folder of the command, also with --config <folder>/<file>
+  if (projects === null) return [vitestTextSpec(base, text, where)];
+  // A project is an object with its own include and exclude, or a glob of folders that each have a config
+  const open = projects.index + projects[0].length - 1;
+  const list = balanced(text, open);
   const items = list === undefined ? [] : topLevelItems(list.slice(1, -1));
-  if (items.length === 0 || items.some((item) => !item.startsWith("{"))) return [unreadable("vitest", folder, where, "the config sets projects by path or by name")];
-  return items.map((item, index) => vitestTextSpec(folder, item, `${where}, project ${index + 1}`));
+  const isFolder = (item: string): boolean => /^(["'])[^"'\\]+\1$/.test(item) && !/\.[cm]?[jt]s.$/.test(item);
+  if (list === undefined || items.length === 0 || items.some((item) => !item.startsWith("{") && !isFolder(item))) return [unreadable("vitest", base, where, "the config sets projects by a file or by a name")];
+  const shared = `${text.slice(0, projects.index)}${text.slice(open + list.length)}`;
+  const inline = items.flatMap((item, index) => (item.startsWith("{") ? [vitestTextSpec(base, /\bextends\s*:\s*true\b/.test(item) ? `${item} ${shared}` : item, `${where}, project ${index + 1}`)] : []));
+  const folders = projectFolders(reading, base, items.filter(isFolder).map((item) => item.slice(1, -1)));
+  const specs = [...inline, ...folders.flatMap((folder) => vitestSpecs(reading, folder, ["vitest"], 0))];
+  return specs.length > 0 ? specs : [unreadable("vitest", base, where, "the projects of the config match no folder")];
+}
+
+/** This function gives the folders of the projects that the globs of a config name. A glob with `!` takes folders out. */
+function projectFolders(reading: Reading, base: string, globs: readonly string[]): string[] {
+  const clean = (glob: string): RegExp => runnerGlob(glob.replace(/\/$/, ""));
+  const take = globs.filter((glob) => !glob.startsWith("!")).map(clean);
+  const leave = globs.filter((glob) => glob.startsWith("!")).map((glob) => clean(glob.slice(1)));
+  const folders = new Set<string>();
+  for (const file of reading.files) for (let folder = dirOf(file); folder !== base && folder !== ""; folder = dirOf(folder)) folders.add(folder);
+  return [...folders].filter((folder) => {
+    if (base !== "" && !folder.startsWith(`${base}/`)) return false;
+    const relative = base === "" ? folder : folder.slice(base.length + 1);
+    return take.some((glob) => glob.test(relative)) && !leave.some((glob) => glob.test(relative));
+  }).sort(byCode);
 }
 
 /** This function reads the config of Jest, or the field `jest` of a package, into a spec. */
@@ -339,7 +386,7 @@ function nodeSpec(base: string, command: readonly string[]): RunnerSpec {
   if (patterns.length === 0) return makeSpec("node", base, NODE_INCLUDE, ["**/node_modules/**"], `${label}, with the default patterns`);
   // A word with no glob character and no extension is a folder: node reads each file under it
   const globs = patterns.map((pattern) => (/[*?{[]/.test(pattern) || /\.[cm]?[jt]sx?$/.test(pattern) ? pattern : `${pattern.replace(/\/$/, "")}/**/*`));
-  return makeSpec("node", base, globs.map((glob) => (glob.startsWith("/") ? glob.slice(1) : glob)), ["**/node_modules/**"], `${label}, patterns ${patterns.join(" ")}`);
+  return makeSpec("node", base, globs.map((glob) => (glob.startsWith("/") ? glob.slice(1) : glob)), ["**/node_modules/**"], label);
 }
 
 /** This function gives the specs of the runners that the scripts of a package start. */
@@ -368,6 +415,76 @@ export function specsOfPackage(reading: Reading, info: Pick<PackageInfo, "folder
     }
   }
   return specs;
+}
+
+/** The programs that start one file of code. */
+const PROGRAMS = new Set(["node", "tsx", "ts-node", "bun", "deno", "electron"]);
+/** The words of a program that stand before the name of the file, for example `tsx watch` and `deno run`. */
+const PROGRAM_WORDS = new Set(["run", "watch"]);
+/** The programs that build files from the entries of a config, each with the name of its config. */
+const BUILDERS: ReadonlyMap<string, string> = new Map(["tsdown", "tsup", "rollup", "vite", "esbuild", "webpack"].map((name) => [name, `${name}.config`]));
+
+/** This function gives the file that a command starts with a program, as the command names it, or undefined. */
+function programFile(command: readonly string[]): string | undefined {
+  if (command.includes("--test")) return undefined;
+  // A launcher such as xvfb-run has options of its own, so the program is the first word of the list at any place
+  let at = command.findIndex((word) => PROGRAMS.has(word)) + 1;
+  if (at === 0) return undefined;
+  for (; at < command.length; at++) {
+    const word = command[at] ?? "";
+    if (NODE_VALUE_OPTIONS.has(word)) at++;
+    else if (!word.startsWith("-") && !PROGRAM_WORDS.has(word)) return SCRIPT.test(word) ? word : undefined;
+  }
+  return undefined;
+}
+
+/** This function gives the config of a build command, or undefined for a different command. */
+function buildConfig(reading: Reading, base: string, command: readonly string[]): string | undefined {
+  const at = runnerAt(command, (word) => BUILDERS.has(word));
+  if (at < 0) return undefined;
+  const given = optionValue(command.slice(at + 1), ["--config", "-c"]);
+  if (given !== undefined) return joinPath(base, given);
+  const name = BUILDERS.get(command[at] ?? "") ?? "";
+  return CONFIG_EXTENSIONS.map((ext) => inFolder(base, `${name}.${ext}`)).find((path) => reading.files.has(path));
+}
+
+/**
+ * This function gives the files that the scripts of a package start by their names. A script can also build a file first
+ * and then start the output (`tsdown -c e2e.config.ts && electron build/capture.js`). The entries of that config count too.
+ */
+export function startedFiles(reading: Reading, info: Pick<PackageInfo, "folder" | "manifest">): string[] {
+  const scripts = info.manifest["scripts"];
+  if (typeof scripts !== "object" || scripts === null) return [];
+  const started: string[] = [];
+  for (const script of Object.values(scripts as Record<string, unknown>)) {
+    if (typeof script !== "string") continue;
+    const commands = commandsOf(script);
+    const paths = commands.map(programFile).flatMap((file) => (file === undefined ? [] : [joinPath(info.folder, file)])).filter((path) => path !== undefined);
+    started.push(...paths.filter((path) => reading.files.has(path)));
+    // A file that git does not keep is the output of a build
+    if (paths.every((path) => reading.files.has(path))) continue;
+    for (const command of commands) {
+      const config = buildConfig(reading, info.folder, command);
+      const text = config === undefined ? undefined : reading.text(config);
+      if (config === undefined || text === undefined) continue;
+      for (const quoted of stripJsoncComments(text).matchAll(QUOTED)) {
+        const entry = joinPath(dirOf(config), quoted[1] ?? quoted[2] ?? quoted[3] ?? "");
+        if (entry !== undefined && reading.files.has(entry)) started.push(entry);
+      }
+    }
+  }
+  return started;
+}
+
+/** This function tells if the file is in the folder of the runner. */
+const covers = (spec: RunnerSpec, file: string): boolean => spec.base === "" || file.startsWith(`${spec.base}/`);
+
+/** This function tells why a runner in the folder of the file does not read it. An `exclude` takes the file out, or no glob of `include` takes it. */
+function missOf(spec: RunnerSpec, file: string): string {
+  const relative = spec.base === "" ? file : file.slice(spec.base.length + 1);
+  const taken = spec.include.some((test) => test.test(relative)) ? spec.exclude.findIndex((test) => test.test(relative)) : -1;
+  if (taken >= 0) return `${spec.label}, whose exclude \`${spec.lists.exclude[taken] ?? ""}\` takes the file out`;
+  return `${spec.label}, whose list is ${spec.lists.include.map((glob) => `\`${glob}\``).join(", ")}`;
 }
 
 /** This function tells if a spec reads the file: a glob of `include` matches the path, and no glob of `exclude` does. Each path is relative to the base. */
@@ -404,23 +521,26 @@ export function scanTestFiles(context: RuleContext, words: readonly string[]): S
   };
   const packages = rootAndCodePackages(context);
   const specsOf = new Map<string, RunnerSpec[]>(packages.map((info) => [info.folder, specsOfPackage(reading, info)]));
+  const started = new Set(packages.flatMap((info) => startedFiles(reading, info)));
   const breaks: Break[] = [];
   const unread = new Map<string, string>();
   for (const file of tracked.filter((path) => looksLikeTest(path, words)).sort(byCode)) {
     // The owner is the package with the longest folder; each runner of a package above it also starts in its folders
     const owners = packages.filter((info) => info.folder === "" || file.startsWith(`${info.folder}/`)).sort((a, b) => b.folder.length - a.folder.length);
     const owner = owners[0];
-    if (owner === undefined) continue;
+    if (owner === undefined || started.has(file)) continue;
     const chain = owners.flatMap((info) => specsOf.get(info.folder) ?? []);
     if (chain.some((spec) => specReads(spec, file))) continue;
-    const bad = chain.find((spec) => spec.unreadable !== undefined);
+    // A runner that starts in a different folder, for example a project of another package, tells nothing of this file
+    const bad = chain.find((spec) => spec.unreadable !== undefined && covers(spec, file));
     const where = owner.folder === "" ? "the root" : owner.folder;
     if (chain.length === 0) {
       unread.set(where, "no script of the package or of a package above it starts a runner that the rule knows (vitest, jest, playwright, node --test)");
     } else if (bad !== undefined) {
       unread.set(where, `${bad.label}: ${bad.unreadable ?? ""}`);
     } else {
-      const readers = [...new Set(chain.map((spec) => spec.label))].join("; ");
+      const elsewhere = new Set(chain.filter((spec) => !covers(spec, file)).map((spec) => spec.base)).size;
+      const readers = [...new Set(chain.filter((spec) => covers(spec, file)).map((spec) => missOf(spec, file))), ...(elsewhere === 0 ? [] : [`the runners of ${elsewhere} other folder${elsewhere === 1 ? "" : "s"}`])].join("; ");
       breaks.push({ file, message: `${file} looks like a test, and no runner reads it. The runners are: ${readers}.` });
     }
   }
@@ -432,7 +552,7 @@ export const testFilesRun: Rule = {
   title: "Each file that looks like a test is read by a test runner of its package.",
   reason:
     "A file for example `store.unit.ts` is in no list of the runner of its package, which reads `*.test.ts` only. The runner never starts the file, and each check stays green with no test behind it. A false green stays for days, because no run shows the gap.",
-  fix: "Rename the file to the form that the runner reads (`*.test.ts`), or add its glob to `include` of the runner. A file that no runner must read goes in `ignore` of the rule, with its reason in `reason`: an entry that matches no break fails too.",
+  fix: "Rename the file to the form that the runner reads (`*.test.ts`), or add its glob to `include` of the runner. A file that a script of the package starts by its name is read too. A file that no runner must read goes in `ignore` of the rule, with its reason in `reason`: an entry that matches no break fails too.",
   sources: [
     { repo: "vex", rule: "lane-test-files-read", doc: "tools/mutation/load-check.ts: each test file on the disk that the selection of Vitest leaves out fails the check, unless an allow list states why, and a stale entry fails too" },
     { repo: "client", rule: "e2e-files-read-by-a-job", doc: "packages/server/vitest.config.ts: the files of e2e/ are in no list of the script test, and only a CI job starts them with a second config" },

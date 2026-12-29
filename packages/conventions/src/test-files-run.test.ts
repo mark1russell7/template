@@ -141,12 +141,89 @@ describe("the rule test-files-run: what a runner reads", () => {
   });
 });
 
+describe("the rule test-files-run: files that a script starts by their names", () => {
+  const E2E = "import assert from \"node:assert/strict\";\nassert.ok(true);\n";
+  const unit = 'export default { test: { include: ["src/**/*.test.ts"] } };\n';
+
+  it("reads the file of a program in a script, and breaks when no script names it", () => {
+    const body = { "vitest.config.ts": unit, "src/e2e/page.e2e.ts": E2E, "src/e2e/look.e2e.ts": E2E };
+    const scripts = { test: "vitest run", e2e: "tsdown && tsx src/e2e/page.e2e.ts && xvfb-run --auto-servernum node --import ./hook.ts ./src/e2e/look.e2e.ts" };
+    expect(check(repository(body, { name: "one", scripts })).breaks).toEqual([]);
+    expect(files(check(repository(body, { name: "one", scripts: { test: "vitest run" } })))).toEqual(["src/e2e/look.e2e.ts", "src/e2e/page.e2e.ts"]);
+  });
+
+  it("does not take a file that a linter or a build names as a started file", () => {
+    const scripts = { test: "vitest run", lint: "eslint src/e2e/page.e2e.ts", build: "tsdown src/e2e/page.e2e.ts" };
+    expect(files(check(repository({ "vitest.config.ts": unit, "src/e2e/page.e2e.ts": E2E }, { name: "one", scripts })))).toEqual(["src/e2e/page.e2e.ts"]);
+  });
+
+  it("reads the entry of a build whose output the same script starts, and breaks with no start", () => {
+    const body = { "vitest.config.ts": unit, "tsdown.e2e.config.ts": 'export default { entry: { capture: "src/e2e/capture.e2e.ts" }, outDir: "build/e2e" };\n', "src/e2e/capture.e2e.ts": E2E };
+    const scripts = { test: "vitest run", e2e: "tsdown -c tsdown.e2e.config.ts && electron build/e2e/capture.js" };
+    expect(check(repository(body, { name: "one", scripts })).breaks).toEqual([]);
+    expect(files(check(repository(body, { name: "one", scripts: { test: "vitest run", e2e: "tsdown -c tsdown.e2e.config.ts" } })))).toEqual(["src/e2e/capture.e2e.ts"]);
+  });
+});
+
+describe("the rule test-files-run: the lists of a config", () => {
+  it("does not take the lists of css and optimizeDeps as lists of tests", () => {
+    // visuals, 2026-12-29: the include of css made the config unreadable, and test/less-motion.test.ts had no runner
+    const config = 'export default { optimizeDeps: { include: ["react"] }, test: { include: ["src/**/*.test.ts"], css: { include: [/styles\\/(labels|floor)\\.css/] } } };\n';
+    const result = check(repository({ "vitest.config.ts": config, "src/a.test.ts": TEST, "test/less-motion.test.ts": TEST }));
+    expect(files(result)).toEqual(["test/less-motion.test.ts"]);
+    expect(result.noRead).toBeUndefined();
+  });
+
+  it("reads projects by a glob of folders next to an inline project", () => {
+    const config = 'export default { test: { projects: [{ test: { name: "scripts", include: ["scripts/**/*.test.ts"] } }, "packages/*", "!packages/old"] } };\n';
+    const own = 'export default { test: { include: ["src/**/*.test.ts"] } };\n';
+    const result = check(
+      workspace(
+        { "vitest.config.ts": config, "packages/a/vitest.config.ts": own, "scripts/a.test.ts": TEST, "packages/a/src/b.test.ts": TEST, "packages/a/e2e/c.test.ts": TEST, "packages/old/d.test.ts": TEST, "loose.test.ts": TEST },
+        {},
+        { name: "root", private: true, scripts: { test: "vitest run" } },
+      ),
+    );
+    expect(files(result)).toEqual(["loose.test.ts", "packages/a/e2e/c.test.ts", "packages/old/d.test.ts"]);
+    expect(result.noRead).toBeUndefined();
+  });
+
+  it("starts the globs in the folder of the command, not in the folder of the config", () => {
+    const manifest = { name: "one", scripts: { test: "vitest run --config config/unit.config.ts" } };
+    const result = check(repository({ "config/unit.config.ts": 'export default { test: { include: ["src/**/*.test.ts"] } };\n', "src/a.test.ts": TEST, "config/src/b.test.ts": TEST }, manifest));
+    expect(files(result)).toEqual(["config/src/b.test.ts"]);
+  });
+
+  it("reads a merge with a base that has no tests, and gives no read for a base with tests", () => {
+    const config = 'import { defineConfig, mergeConfig } from "vitest/config";\nimport site, { PORT } from "./vite.config";\nexport default mergeConfig(site, defineConfig({ test: { include: ["src/**/*.test.ts"] } }));\n';
+    const body = { "vitest.config.ts": config, "src/a.test.ts": TEST, "src/b.unit.ts": TEST };
+    expect(files(check(repository({ ...body, "vite.config.ts": 'export default { base: "/x/" };\n' })))).toEqual(["src/b.unit.ts"]);
+    for (const base of ['export default { test: { include: ["src/**/*.unit.ts"] } };\n', 'export default { root: "app" };\n']) {
+      const result = check(repository({ ...body, "vite.config.ts": base }));
+      expect(result.breaks).toEqual([]);
+      expect(result.noRead).toContain("a merge");
+    }
+  });
+
+  it("adds the lists of the root to a project with extends", () => {
+    const config = 'export default { test: { include: ["src/**/*.test.ts"], projects: [{ extends: true, test: { name: "a", exclude: ["src/slow/**"] } }] } };\n';
+    expect(files(check(repository({ "vitest.config.ts": config, "src/a.test.ts": TEST, "src/slow/b.test.ts": TEST, "e2e/c.test.ts": TEST })))).toEqual(["e2e/c.test.ts", "src/slow/b.test.ts"]);
+  });
+
+  it("names the list that misses the file, and the exclude that takes it out", () => {
+    const config = 'export default { test: { include: ["src/**/*.test.ts"], exclude: ["src/slow/**"] } };\n';
+    const [out, form] = check(repository({ "vitest.config.ts": config, "src/slow/a.test.ts": TEST, "src/z.unit.ts": TEST })).breaks.map((item) => item.message);
+    expect(out).toContain("config vitest.config.ts, whose exclude `src/slow/**` takes the file out");
+    expect(form).toContain("config vitest.config.ts, whose list is `src/**/*.test.ts`");
+  });
+});
+
 describe("the rule test-files-run: what the rule does not read", () => {
   it("gives no read, and no break, for a runner that the rule cannot read", () => {
-    const projects = 'export default { test: { projects: ["packages/*"] } };\n';
+    const projects = 'export default { test: { projects: ["./unit.config.ts"] } };\n';
     const result = check(repository({ "vitest.config.ts": projects, "src/a.unit.ts": TEST }));
     expect(result.status).toBe("pass");
-    expect(result.noRead).toContain("projects by path");
+    expect(result.noRead).toContain("projects by a file or by a name");
   });
 
   it("gives no read for a package with no known runner", () => {
