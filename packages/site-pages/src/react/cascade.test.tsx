@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser, launch, type Browser } from "../check/browser.ts";
-import { createContentRegistry, type ContentEntry } from "./content.ts";
+import { createContentRegistry, type ContentEntry } from "../mdx/content.ts";
 import { Callout, PageFooter, SearchButton, SectionSidebar, Tab, TableOfContents, Tabs, ThemeToggle } from "./parts.tsx";
 import { ContentRegistryProvider, SiteLinkProvider } from "./providers.tsx";
 

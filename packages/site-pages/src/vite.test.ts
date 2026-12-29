@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { build as viteBuild, resolveConfig, type InlineConfig, type Plugin, type Rolldown } from "vite";
+import { build as viteBuild, createServer, resolveConfig, type InlineConfig, type Plugin, type Rolldown } from "vite";
 import { cspHash } from "./bar/csp.ts";
 import { applyTheme } from "./chrome.ts";
 import { iconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import type { DataStamps } from "./check/freshness.ts";
-import { buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, type SiteKpiInput, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
+import { BROWSER_API, buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, type SiteKpiInput, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
 
 // The compiler examines this line: Vite accepts the plugin without a cast.
 const asVitePlugin = (options: Parameters<typeof siteShell>[0]): Plugin => siteShell(options);
@@ -316,5 +316,20 @@ describe("commitTime", () => {
 
   it("stops the build when git cannot read the commit", () => {
     expect(() => commitTime({ GITHUB_SHA: "0000000000000000000000000000000000000000" })).toThrow(/cannot read the commit/);
+  });
+});
+
+describe("BROWSER_API", () => {
+  it("gives two servers of one computer two ports on 127.0.0.1", async () => {
+    const start = async () => (await createServer({ configFile: false, logLevel: "silent", server: { ...BROWSER_API, ws: false } })).listen();
+    const servers = [await start(), await start()];
+    try {
+      const ports = servers.map((server) => Number(new URL(server.resolvedUrls?.local[0] ?? "").port));
+      expect(ports[0]).toBeGreaterThanOrEqual(BROWSER_API.port);
+      expect(ports[1]).toBeGreaterThan(ports[0] ?? 0);
+      expect(servers.map((server) => new URL(server.resolvedUrls?.local[0] ?? "").hostname)).toEqual(["127.0.0.1", "127.0.0.1"]);
+    } finally {
+      await Promise.all(servers.map((server) => server.close()));
+    }
   });
 });

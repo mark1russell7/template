@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
-import { cell } from "../../packages/site-pages/src/check/check.ts";
+import { cell } from "../../packages/site-pages/src/check/audit-parts.ts";
 import { repairSite, SITE_FILE, siteFolder, type SiteRepair, type SiteSource } from "./bar-repair.ts";
 import { siteList, siteUrl, sitesOf, type Site } from "./site-list.ts";
 

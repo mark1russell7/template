@@ -88,7 +88,7 @@ export { declarationKind, referenceLead, renderDoc, renderReferencePage, REFEREN
 export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, type BoardSection, type ItemGroup } from "./render/status.ts";
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
 export { TEXT_LAYOUT, TEXT_LAYOUT_LIMIT, textLayoutProblems, type TextLayout } from "./check/text-layout.ts";
-export { hasNoindex, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
+export { hasNoindex, NOT_FOUND_FAILS_FROM, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
 export { LABELS_FAILS_FROM, type LabelMode } from "./check/labels.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
 export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, type NoScriptMode } from "./check/noscript-mode.ts";

@@ -19,6 +19,17 @@ import { normalizeBase } from "./site/site-url.ts";
 
 export type { BuildInfo } from "./chrome.ts";
 
+/**
+ * The address where the browser API server of Vitest starts its search for a port. Give it to the option `api` of the browser
+ * tests, or to a Vite server of a test. When a program holds the port, Vite takes the next free port. Thus no other program can
+ * take the port between a search and a listen. Read the port from the server, because it can be a later one.
+ *
+ * - Do not set `strictPort`. With it, Vite does not try the next port.
+ * - The host is `127.0.0.1`, not `localhost`. On Windows, `localhost` can be `::1`, and another program can listen there.
+ * - The port is below the ports that an operating system gives for the port 0. It is not one of the default ports of Vitest.
+ */
+export const BROWSER_API = { host: "127.0.0.1", port: 28_400 } as const;
+
 /** The environment variables that this module reads. */
 export type SiteEnv = Readonly<Record<string, string | undefined>>;
 

@@ -41,6 +41,25 @@ const SMALL_TARGETS = `[...document.querySelectorAll('[class*="sp-"]:is(a, butto
 const BOXES = `[...document.querySelectorAll(".sp-table, .sp-code__pre")].filter((box) => box.checkVisibility())
   .map((box) => ({ scrolls: box.scrollWidth > box.clientWidth + 1, name: box.getAttribute("aria-label"), tab: box.tabIndex }))`;
 
+/** The shape of the table of contents: a box has a border at its top, and a column stays on the screen in a scroll. */
+const TOC_SHAPE = `(() => {
+  const toc = document.querySelector(".sp-toc");
+  const style = getComputedStyle(toc);
+  const starts = new Set([...toc.querySelectorAll("li")].map((item) => Math.round(item.getBoundingClientRect().left)));
+  return {
+    border: Number.parseFloat(style.borderTopWidth) > 0,
+    sticky: style.position === "sticky",
+    columns: starts.size,
+    inside: toc.scrollWidth <= toc.clientWidth && toc.getBoundingClientRect().right <= document.documentElement.clientWidth,
+  };
+})()`;
+
+const TOC_BOX = { border: true, sticky: false, inside: true };
+
+/** Two faults: the box loses its second column of links, and it gets the form of the column. */
+const ONE_COLUMN = `.sp-toc .sp-toc__list { columns: auto !important; }`;
+const NO_BOX = `.sp-toc { position: sticky !important; border-top: 0 !important; }`;
+
 // Some cases open six pages
 describe.skipIf(executable === undefined)("the gallery of the kit", { timeout: 60_000 }, () => {
   let browser: Browser;
@@ -192,6 +211,23 @@ describe.skipIf(executable === undefined)("the gallery of the kit", { timeout: 6
       await page.keyboard.press("Enter");
       expect(await page.evaluate("document.activeElement.id")).toBe("main");
     });
+  });
+
+  it("shows the form box of the table of contents as a box at each width, with two columns of links on a desktop", async () => {
+    const shape = async (path: string, viewport: typeof PHONE, fault = ""): Promise<unknown> => {
+      let found: unknown;
+      await open(path, { viewport }, async (page) => void (found = await page.evaluate(TOC_SHAPE)), fault);
+      return found;
+    };
+    const [box, auto] = ["/docs/guide/wide", "/docs/guide/start"];
+    expect(await shape(box, PHONE)).toEqual({ ...TOC_BOX, columns: 1 });
+    expect(await shape(box, DESKTOP)).toEqual({ ...TOC_BOX, columns: 2 });
+    // The form auto is a box on a phone, and a column next to the text on a desktop
+    expect(await shape(auto, PHONE)).toEqual({ ...TOC_BOX, columns: 1 });
+    expect(await shape(auto, DESKTOP)).toEqual({ border: false, sticky: true, columns: 1, inside: true });
+    // The same reads see the two faults
+    expect(await shape(box, DESKTOP, ONE_COLUMN)).toEqual({ ...TOC_BOX, columns: 1 });
+    expect(await shape(box, DESKTOP, NO_BOX)).toEqual({ ...TOC_BOX, border: false, sticky: true, columns: 2 });
   });
 
   it("copies the code, and says so with no change of the size", async () => {

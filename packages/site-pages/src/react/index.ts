@@ -28,7 +28,7 @@ export {
   type SidebarItem,
   type SidebarPageItem,
   type TocEntry,
-} from "./content.ts";
+} from "../mdx/content.ts";
 export { DocsPage, type DocsPageProps } from "./docs-page.tsx";
 export {
   findCounterpart,

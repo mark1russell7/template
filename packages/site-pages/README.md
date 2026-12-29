@@ -273,7 +273,9 @@ GitHub Pages serves `404.html` for each unknown path. With `--out`, the check re
 - The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
 - The page has no title, or it has the title of the home page.
 
-By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes the check.
+
+Before 2027-01-25 (`NOT_FOUND_FAILS_FROM`), the check only reports a problem. From that day, a problem fails the check. To start before that day, set the field `sitePages.notFound` to `"fail"`. The value `"report"` keeps the report, and the value `"off"` skips the read. The option `--not-found` overrides the field.
 
 ### A new check warns first
 
@@ -1392,36 +1394,51 @@ The module of a page is a type parameter of the registry. An MDX site gives the 
 The entry `@mark1russell7/site-pages/mdx` has the build tools of MDX pages for `vite.config.ts`. It imports no Vite, no MDX and no unified. The site gives its own compiler, so the site owns the versions.
 
 ```ts
+import { join } from "node:path";
 import { createProcessor } from "@mdx-js/mdx";
 import mdx from "@mdx-js/rollup";
+import rehypeShiki from "@shikijs/rehype";
+import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
 import remarkFrontmatter from "remark-frontmatter";
-import { mdxFrontmatterPlugin, mdxPagePlugin, readPageTrees, rehypeExportToc, remarkMermaid, searchEntry, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
+import remarkGfm from "remark-gfm";
+import remarkMdxFrontmatter from "remark-mdx-frontmatter";
+import { contentSearchIndex, mdxFrontmatterPlugin, mdxPagePlugin, mdxPlugins, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
 
-const remarkPlugins = [remarkFrontmatter, remarkMermaid];
+const { remarkPlugins, rehypePlugins, treeOptions } = mdxPlugins({ remarkFrontmatter, remarkMdxFrontmatter, remarkGfm, rehypeSlug, rehypeAutolinkHeadings, rehypeShiki });
 
 export const plugins = [
   mdxFrontmatterPlugin(),
-  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins: [rehypeSlug, rehypeExportToc] })),
-  searchIndexPlugin(async (root) => {
-    const pages = await readContent(root); // The content files of the site.
-    const createTreeReader = (last) => createProcessor({ remarkPlugins, rehypePlugins: [rehypeSlug, last] });
-    const entries = await readPageTrees(createTreeReader, pages, (tree, index) => searchEntry(pages[index], tree));
-    return { entries, files: pages.map((page) => page.path) };
-  }),
+  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins })),
+  searchIndexPlugin((root) => contentSearchIndex(join(root, "content"), (last) => createProcessor(treeOptions(last)))),
 ];
 ```
 
+Each page module exports its component, its `frontmatter` and its headings as `toc`. The site can do more with the lists:
+
+- Without `rehypeShiki`, the code blocks have no colors. The options `languages` and `themes` change the languages and the themes.
+- The option `mermaid: false` is for a site with no component `Mermaid`.
+- The option `anchorClass` gives the class of the link of a heading. The default is `heading-anchor`.
+- To add a plug-in, make a new list: `rehypePlugins: [...rehypePlugins, rehypeScrollCue]`.
+
 | Export | What it does |
 | --- | --- |
+| `mdxPlugins(packages, options)` | Gives the remark and rehype lists of a page, and the lists of the compiler for the search index. |
 | `mdxFrontmatterPlugin()` | Serves `page.mdx?frontmatter`: a small module with only the frontmatter. A registry imports it, so each page stays in its own chunk. |
 | `mdxPagePlugin(compiler)` | Gives each `.mdx` file to the compiler of the site. It leaves out `?frontmatter` and `?raw`. |
 | `extractFrontmatter(source)`, `isFrontmatterRequest(id)`, `isRawRequest(id)` | Read the YAML block of a source, and know the two requests. |
 | `rehypeExportToc()`, `collectToc(tree)`, `tocExportNode(name, entries)` | Export the `h2` and `h3` headings of a page as `toc`. `TableOfContents` of the React kit shows them. |
 | `remarkMermaid()`, `replaceMermaidFences(tree)`, `parseFenceMeta(meta)` | Change a `mermaid` code fence into the component `Mermaid` of the site. |
+| `readContentFiles(contentDir)` | Reads each page of the content folder: its route, its section, its frontmatter, its problems and if it is a draft. |
+| `contentSearchIndex(contentDir, createProcessor, options)` | Makes the search index of the content folder with no draft. |
 | `searchIndexPlugin(build)` | Serves `virtual:search-index`: the title, the headings and the text of each page. |
 | `searchEntry(page, tree, limits)`, `pageText(tree)`, `searchText(text, limits)`, `readPageTrees(createProcessor, sources, read)` | Make the entry of a page from its HTML tree, so the headings have the `id` values of the page. |
 | `CODE_THEMES`, `CODE_LANGUAGES` | Give the light and dark themes and the languages of the code blocks to Shiki. |
+| `codeTokenLines(lines)` | Makes the tokens of Shiki small, so a page shows highlighted code with no Shiki in the browser. |
+
+### The port of a browser test
+
+The constant `BROWSER_API` of `@mark1russell7/site-pages/vite` is the address where the browser API server of Vitest starts its search for a port. Give it to the option `browser.api`. Vite takes the next port when a program holds the port, so two test runs on one computer do not stop each other. Do not set `strictPort`.
 
 ## The response explorer
 
@@ -1459,6 +1476,19 @@ The explorer obeys these rules:
 The view draws SVG, and it needs no framework, no font and no script from another server. It reads the tokens of a site when they exist, and it has its own colors for the light and the dark scheme. The keyboard reaches each control, and the arrow keys move a cursor on a chart. "Show the numbers" opens a table of the values.
 
 The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
+
+## The site config of a workflow
+
+The command `site-pages config` reads `.github/site.json`, checks each value, and writes the outputs `config` and `source` of a workflow step. It has no options and reads the environment. `site-pages config --help` gives the variables.
+
+```yaml
+- id: config
+  env:
+    INPUTS: ${{ toJSON(inputs) }}
+  run: pnpm exec site-pages config
+```
+
+A repository with no such file gets the values of `INPUTS`. A wrong file or a wrong input gives exit code 1 and an annotation with the reason.
 
 ## A GitHub Pages workflow
 

@@ -21,6 +21,8 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { withEndSlash } from "@mark1russell7/files/url-path";
+import { pathFromHome, sitePathOf } from "../bar/site-paths.ts";
 import { CALL_LIMIT_MS, findBrowser, launch, NoReplyError, type Browser, type Page } from "./browser.ts";
 import { MEASURE, probeExpression, type Cut, type Measure, type ProbeCheck } from "./measure.ts";
 import { enablePointerInput, type PointerInput } from "./input.ts";
@@ -38,12 +40,12 @@ import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type Wid
 import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type MainText, type MainTextMode } from "./main-text.ts";
 import { NULL_TEXT, NULL_TEXT_MODES, nullTextProblems, readNullTextMode, type NullText, type NullTextMode } from "./null-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
-import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
+import { checkNotFound, NOT_FOUND_FAILS_FROM, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
 import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
+import { cell, PHONE_WIDTH } from "./audit-parts.ts";
 
-/** A view narrower than this width in CSS pixels is a phone. */
-export const PHONE_WIDTH = 768;
+export { cell, PHONE_WIDTH, scrollGaps, type ScrollGap } from "./audit-parts.ts";
 
 /** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
 export const COMMON_PHONE_WIDTH = 390;
@@ -152,7 +154,8 @@ export interface CheckOptions extends CheckDays {
   nullText?: NullTextMode | undefined;
   /**
    * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
-   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
+   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read. The command has the
+   * default `fail` from the day `NOT_FOUND_FAILS_FROM`.
    */
   notFound?: NotFoundMode | undefined;
   /**
@@ -313,38 +316,6 @@ export function widthProblems(measure: Measure, width: number): string[] {
   return problems;
 }
 
-/** A code block or a table that goes out of view on a phone with no scroll cue that shows. */
-export interface ScrollGap {
-  page: string;
-  /** The box that scrolls. */
-  box: string;
-  /** The code block or the table. */
-  element: string;
-  /** The smallest width of a view with the gap, in CSS pixels. */
-  width: number;
-  /** True when the box has the class `scroll-cue`, but the served CSS gives it no animation and no shade. */
-  deadCue: boolean;
-}
-
-/**
- * This function gives each code block and each table of a check that goes out of view on a phone with no cue that shows.
- * It gives each block one time, also when more views (widths and schemes) find it. The site audit fails on a gap.
- */
-export function scrollGaps(result: Pick<CheckResult, "views">): ScrollGap[] {
-  const gaps = new Map<string, ScrollGap>();
-  for (const view of result.views) {
-    if (view.width >= PHONE_WIDTH) continue;
-    for (const cut of view.measure?.cut ?? []) {
-      if (cut.kind === "clip") continue;
-      const key = JSON.stringify([view.page, cut.box, cut.element]);
-      const seen = gaps.get(key);
-      if (seen === undefined) gaps.set(key, { page: view.page, box: cut.box, element: cut.element, width: view.width, deadCue: cut.deadCue === true });
-      else if (view.width < seen.width) seen.width = view.width;
-    }
-  }
-  return [...gaps.values()];
-}
-
 /** This function gives the file name part of a page: `/` is `home`, `/releases/` is `releases`. */
 export function pageSlug(page: string): string {
   // The split keeps the time linear. The time of /^\/+|\/+$/g grows as the square of the count of "/" (CodeQL js/polynomial-redos).
@@ -398,7 +369,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   // The server stops also when the browser does not start. An open server keeps the process alive, and the check does not end.
   try {
     const home = server?.url ?? options.url ?? "";
-    homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+    homeUrl = new URL(withEndSlash(home));
     const origin = homeUrl.origin;
     const start = async (): Promise<{ page: Page; events: Events }> => {
       browser = await launch(executable, undefined, options.callMs);
@@ -423,7 +394,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
     }
     for (const [index, path] of options.pages.entries()) {
-      const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+      const target = new URL(pathFromHome(path), homeUrl).href;
       for (const width of options.widths) {
         for (const scheme of options.schemes) {
           const probe = scheme === options.schemes[0] ? probes[index] : undefined;
@@ -461,7 +432,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
       const width = options.widths[0] ?? 1280;
       const scheme = options.schemes[0] ?? "light";
       for (const path of options.pages) {
-        const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+        const target = new URL(pathFromHome(path), homeUrl).href;
         const view: ViewResult =
           notReady === undefined
             ? (await checkView(page, events, { target, path, width, scheme, probe: undefined, noScriptChars: undefined, options, offline: true })).view
@@ -908,11 +879,6 @@ function offlineProblems(answer: DocumentAnswer | undefined): string[] {
   return [];
 }
 
-/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
-export function cell(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
-}
-
 /** This function gives the Markdown summary of a result, for the job summary of a workflow. */
 export function summary(result: CheckResult): string {
   const failed = result.views.filter((view) => !view.ok);
@@ -1031,7 +997,7 @@ export function summary(result: CheckResult): string {
     );
   }
   if (result.notFound !== undefined && result.notFound.problems.length > 0) {
-    const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+    const effect = result.notFound.mode === "fail" ? "The check fails." : `The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.`;
     lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
   }
   if (result.screens !== undefined && result.screens.length > 0) {
@@ -1165,7 +1131,7 @@ Options:
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${NOT_FOUND_FAILS_FROM} and fail from that day.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -1309,7 +1275,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
     base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
   }
-  if (base !== undefined) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+  if (base !== undefined) base = sitePathOf(base);
   const at = (file: string) => (isAbsolute(file) ? file : resolve(io.cwd, file));
   /** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
   const readProbe = (file: string): string | Error => {

@@ -15,7 +15,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
-import { cell } from "../../packages/site-pages/src/check/check.ts";
+import { cell } from "../../packages/site-pages/src/check/audit-parts.ts";
 import { siteList, siteUrl, sitesOf, type Site } from "./site-list.ts";
 
 /** The state of the site bar on one site. */
