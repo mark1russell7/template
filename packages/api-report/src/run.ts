@@ -8,6 +8,7 @@ import { unifiedDiff } from "./diff.ts";
 import { byCode, relativePath, type Manifest } from "./entries.ts";
 import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId } from "./failures.ts";
 import { pageFaults, type ApiPage, type FrontmatterValue } from "./page.ts";
+import { REPORT_FORM, reportForm } from "./links.ts";
 import { apiModel } from "./model.ts";
 import { referencePage } from "./reference.ts";
 import { DEFAULT_TOOL, documentedPackageReport, withoutCount, type DocumentedReport } from "./report.ts";
@@ -71,6 +72,8 @@ export interface PackageResult {
   /** The change from the committed report to the new report, in the unified format. */
   readonly diff?: string;
   readonly error?: string;
+  /** The form of the committed report, when it is not the form that `update` writes (`REPORT_FORM`). The command `check` accepts the form 1. */
+  readonly oldForm?: number;
   /** The faults of the hand-written pages of this package against its report. */
   readonly pageFaults?: readonly string[];
   /** The failures that only warn until their day (`failsFrom` of `FAILURE_KINDS`). They do not fail the command. */
@@ -294,7 +297,9 @@ export function runReports(options: RunOptions): RunResult {
       results.push({ folder: shown, file: shownFile, status: "error", error: error instanceof Error ? error.message : String(error) });
       continue;
     }
-    const { text } = documented;
+    // A committed report of the form 1 is current when its text is the same without the sections of the form 2
+    const oldForm = options.mode === "check" && current !== undefined && reportForm(current) === 1 && documented.text !== documented.firstForm;
+    const text = oldForm ? documented.firstForm : documented.text;
     const ownPages = (options.pages ?? []).filter((entry) => resolve(root, entry.package) === folder);
     const written = options.mode === "update" ? ownPages.flatMap((entry) => writeReference(root, entry, documented, manifest.name ?? "")) : [];
     const found = options.mode === "check" ? ownPages.flatMap((entry) => faultsOfPages(root, entry, documented, manifest.name ?? "")) : [];
@@ -304,6 +309,7 @@ export function runReports(options: RunOptions): RunResult {
       return day === undefined ? [] : [warningText(fault.text, day)];
     });
     const onPages = {
+      ...(oldForm ? { oldForm: 1 } : {}),
       ...(faults.length > 0 ? { pageFaults: faults } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
       ...(written.length > 0 ? { writtenPages: written } : {}),
@@ -379,6 +385,8 @@ export function formatResult(result: RunResult, tool: string = DEFAULT_TOOL): st
     if ((item.pageFaults?.length ?? 0) > 0) out.push(`The page of the API of ${item.folder} differs from its report:`, ...(item.pageFaults ?? []).map((fault) => `  ${fault}`));
   }
   list("Warnings", result.packages.filter((item) => (item.warnings?.length ?? 0) > 0), (item) => `${item.folder}: ${(item.warnings ?? []).join(" ")}`);
+  const old = result.packages.filter((item) => item.oldForm !== undefined).length;
+  if (old > 0) out.push(`${old} reports have an old form. The command check accepts them. ${tool} update writes the form ${REPORT_FORM}, and the semver gate then sees more changes.`);
   let text = `${out.join("\n")}\n`;
   if (!update) {
     for (const item of by("changed")) text += `\n${shortDiff(item.diff ?? "")}`;
@@ -414,6 +422,7 @@ export interface CliIo {
 /** The help text of the bin. */
 export const USAGE: string = `Usage: api-report <check | update> [options] [<package folder>...]
        api-report semver [--base <commit>] [options] [<package folder>...]
+       api-report semver --self [options] [<package folder>...]
 
   check                  Compare each report with the built .d.ts files. Exit code 1 when a report differs, is missing or has no
                          package that the command reads, or when the command finds no package.

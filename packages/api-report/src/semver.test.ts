@@ -157,17 +157,29 @@ describe("fitChanges", () => {
     expect(apiLevel(classifyReports(base, head), fits)).toBe("break");
   });
 
-  it("gives unchecked when the declarations do not compile", () => {
-    const fits = fitChanges(report([["T", "type T = Missing.Deep.Name;"]]), report([["T", "type T = Missing.Deep.Name | 1;"]]), typecheck);
-    expect(fits.map((fit) => fit.verdict)).toEqual(["unchecked"]);
+  it("gives a member of a missing namespace at each depth a stub", () => {
+    expect(verdictOf([["T", "type T = Missing.Deep.Name<1>[];"]], [["T", "type T = Missing.Deep.Name<1>[] | Missing.Deep[];"]])).toBe("fits");
+    expect(verdictOf([["T", "type T = Missing.Deep.Name<1>[];"]], [["T", "type T = Missing.Deep.Name<1>[] | 1;"]])).toBe("breaks");
   });
 
-  it("puts each check on its own line of old.ts, after the old declarations", () => {
-    const changes = classifyReports(report([["f", "declare function f(): void;"]]), report([["f", "declare function f(): string;"]]));
-    const program = fitProgram(report([["f", "declare function f(): void;"]]), report([["f", "declare function f(): string;"]]), changes);
-    const lines = (program.files["old.ts"] ?? "").split("\n");
-    expect(lines[program.firstCheckLine - 1]).toBe("function __fit0v(__n: typeof __New.f): typeof f { return __n; }");
-    expect(program.files["new.ts"]).toContain("export { f };");
+  it("gives unchecked when the declarations do not compile", () => {
+    expect(verdictOf([["T", "type T = string<1>;"]], [["T", "type T = string<1> | 1;"]])).toBe("unchecked");
+  });
+
+  it("gives each declaration a file, and puts the check in the file of the old declaration", () => {
+    const dep: Decl = ["Dep", "interface Dep {\n    a: 1;\n}"];
+    const base = report([dep, ["f", "declare function f(): Dep;"]]);
+    const head = report([dep, ["f", "declare function f(): Dep | 1;"]]);
+    const program = fitProgram(base, head, classifyReports(base, head));
+    expect(program.checks).toHaveLength(1);
+    const [{ file, line, changes } = { file: "", line: 0, changes: [] }] = program.checks;
+    expect(program.files[file]?.split("\n")[line - 1]).toBe("function __fitV(__n: typeof __New.f): typeof f { return __n; }");
+    expect(changes.map((change) => change.name)).toEqual(["f"]);
+    // Dep is the same in the two reports, so the two sides import one file
+    const same = Object.keys(program.files).filter((name) => name.startsWith("same"));
+    expect(same).toHaveLength(1);
+    const users = Object.values(program.files).filter((text) => text.includes(`import { Dep as Dep } from "./${same[0] ?? ""}";`));
+    expect(users).toHaveLength(2);
   });
 });
 
@@ -222,7 +234,7 @@ describe("a finding in the declarations", () => {
         expect(fit.notes?.[0]).toContain(`TS${code}: `);
         expect(fit.notes?.[0]).toContain(NOTE_CODES[Number(code)]);
       }
-      expect(fitOf(at(noted), at(broken))).toMatchObject({ verdict: "breaks", notes: [expect.stringMatching(/^new\.ts/), expect.stringMatching(/^old\.ts/)] });
+      expect(fitOf(at(noted), at(broken))).toMatchObject({ verdict: "breaks", notes: expect.arrayContaining([expect.stringMatching(/^new\d+\.ts/), expect.stringMatching(/^old\d+\.ts/)]) });
       expect(fitOf(at(plain), at(broken)).verdict).toBe("breaks");
       expect(fitOf(at(broken), at(plain)).verdict).toBe("breaks");
     });
@@ -239,7 +251,7 @@ describe("a finding in the declarations", () => {
     expect(direct).toMatchObject({ change: { name: "Direct" }, verdict: "unchecked" });
     expect(far).toMatchObject({ change: { name: "Far" }, verdict: "unchecked", reason: direct?.reason });
     const line = report(after).split("\n").indexOf("type Broken = Plain<string>;") + 1;
-    expect(direct?.reason).toMatch(/^The declarations do not compile in the check: new\.ts\(1\): TS2315: /);
+    expect(direct?.reason).toMatch(/^The declarations do not compile in the check: same\d+\.ts\(2\): TS2315: /);
     expect(direct?.reason).toContain(`The place is line ${line} of the report at the head, in index.d.ts#Broken.`);
   });
 
@@ -250,28 +262,34 @@ describe("a finding in the declarations", () => {
     expect(fitOf(before, after).reason).toContain(`The place is line ${line} of the report at the head, in index.d.ts#Use.`);
   });
 
-  it("does not hide a missing module or an unresolved name behind a note", () => {
+  it("does not hide an unknown type behind a note", () => {
     const text = (last: string): string => `type Read = ({ a: renamed }: Input) => ${last};`;
     const deps = NOTE_CASES[2842]?.deps ?? [];
-    expect(fitOf([...deps, ["Read", text("Missing.Deep.Name")]], [...deps, ["Read", text("1")]]).verdict).toBe("unchecked");
-    const missing: TypeDiagnostic = { file: "new.ts", line: 5, code: 2307, text: "Cannot find module 'x' or its corresponding type declarations." };
+    expect(fitOf([...deps, ["Read", text("string<1>")]], [...deps, ["Read", text("1")]]).verdict).toBe("unchecked");
+    const missing: TypeDiagnostic = { file: "stubs.d.ts", line: 5, code: 2307, text: "Cannot find module 'x' or its corresponding type declarations." };
     const [fit] = fitChanges(report([...deps, ["Read", text("1")]]), report([...deps, ["Read", text("2")]]), () => [missing]);
-    expect(fit).toMatchObject({ verdict: "unchecked", reason: expect.stringContaining("new.ts(5): TS2307: Cannot find module 'x'") });
+    expect(fit).toMatchObject({ verdict: "unchecked", reason: expect.stringContaining("stubs.d.ts(5): TS2307: Cannot find module 'x'") });
   });
 
   it("gives no verdict after a syntax error, a limit of the checker or an error outside each declaration", () => {
-    const before: Decl[] = [["A", "type A = 1;"], ["B", "type B = 1;"]];
-    const after: Decl[] = [["A", "type A = 1;"], ["B", "type B = 1 | 1;"]];
-    const verdict = (item: Partial<TypeDiagnostic>): string | undefined =>
-      fitChanges(report(before), report(after), () => [{ file: "new.ts", line: 1, code: 2315, text: "An error.", ...item }])[0]?.verdict;
-    expect(verdict({}), "an error of a declaration that B does not use").toBe("fits");
-    expect(verdict({ line: 2 })).toBe("unchecked");
-    expect(verdict({ line: 3 }), "the export list after the declarations").toBe("unchecked");
-    expect(verdict({ file: "stubs.d.ts" })).toBe("unchecked");
-    expect(verdict({ file: "old.ts" }), "the import before the declarations").toBe("unchecked");
+    const before: Decl[] = [["A", "type A = 1;"], ["B", "type B = 1;"], ["C", "type C = A;"]];
+    const after: Decl[] = [["A", "type A = 1 | 1;"], ["B", "type B = 1 | 1;"], ["C", "type C = A | A;"]];
+    /** This function gives the verdict of `B` after an error in the file that starts with `place` and has the text `has`. */
+    const verdict = (item: Partial<TypeDiagnostic>, place = "new", has = "type B "): string | undefined =>
+      fitChanges(report(before), report(after), (files) => {
+        const file = Object.keys(files).find((name) => name.startsWith(place) && files[name]?.includes(has)) ?? "";
+        expect(file).not.toBe("");
+        return [{ file, line: 1, code: 2315, text: "An error.", ...item }];
+      }).find((fit) => fit.change.name === "B")?.verdict;
+    expect(verdict({}, "new", "type A "), "an error of a declaration that B does not use").toBe("fits");
+    expect(verdict({}, "new", "type C "), "an error of a declaration that B does not use").toBe("fits");
+    expect(verdict({})).toBe("unchecked");
+    expect(verdict({ line: 2 }), "the export after the declaration").toBe("unchecked");
+    expect(verdict({}, "old")).toBe("unchecked");
+    expect(verdict({}, "stubs", "")).toBe("unchecked");
     for (const code of [1005, 1128, ...Object.keys(LIMIT_CODES).map(Number)]) {
       expect(findingRole(code)).toBe("whole");
-      expect(verdict({ code }), `TS${code}`).toBe("unchecked");
+      expect(verdict({ code }, "new", "type A "), `TS${code}`).toBe("unchecked");
     }
   });
 
@@ -326,7 +344,7 @@ describe("a finding in the declarations", () => {
       // `Broken` is in the clean pair too, and no change of that pair uses it. Without it, no declaration has a finding, so the verdicts are the verdicts of the old rule
       const alone = sides.clean.map((side) => side.filter(([name]) => name !== "Broken")) as [Decl[], Decl[]];
       const clean = verdicts(alone);
-      expect(findings.filter((item) => item.file !== "old.ts" || !item.text.includes("not assignable") && ![2739, 2740, 2741].includes(item.code)), `seed ${rng.seed}, run ${run}`).toEqual([]);
+      expect(findings.filter((item) => !item.file.startsWith("old") || !item.text.includes("not assignable") && ![2739, 2740, 2741].includes(item.code)), `seed ${rng.seed}, run ${run}`).toEqual([]);
       const cleanNow = verdicts(sides.clean);
       const noted = verdicts(sides.noted);
       expect(findings.some((item) => item.code === 2842)).toBe(true);
@@ -474,7 +492,7 @@ describe("api-report semver", () => {
     const files = { "test/api/public-api.txt": report([input, use, ...read("string | number")]), "package.json": '{ "version": "0.5.0" }' };
     const fits = await start("0.5.1", files, [], report([input, use, ...read("string")]));
     expect(fits.out).toContain("pkg (.): pass: a new feature of the API: the bump patch from 0.5.0 is sufficient.");
-    expect(fits.out.match(/ {2}note: new\.ts\(\d+\): TS2842: /g)).toHaveLength(1);
+    expect(fits.out.match(/ {2}note: same\d+\.ts\(\d+\): TS2842: /g)).toHaveLength(1);
     expect(fits.code).toBe(0);
     const breaks = await start("0.5.1", files, [], report([input, use, ...read("boolean")]));
     expect(breaks.out).toContain("pkg (.): FAIL: a break of the API needs a MINOR bump from 0.5.0");

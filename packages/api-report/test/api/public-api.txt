@@ -28,11 +28,11 @@ type DiffLine: .#DiffLine
 type Entry: .#Entry
 type EntryFile: .#EntryFile
 FAILURE_KINDS: .#FAILURE_KINDS
-FIT_FILES: .#FIT_FILES
 type FailureDays: .#FailureDays
 type FailureId: .#FailureId
 type FailureKind: .#FailureKind
 type FailureKinds: .#FailureKinds
+type FitCheck: .#FitCheck
 type FitProgram: .#FitProgram
 type FitResult: .#FitResult
 type FitStubs: .#FitStubs
@@ -48,11 +48,16 @@ PUBLISH_CONFIG_FIELDS: .#PUBLISH_CONFIG_FIELDS
 type PackageReportOptions: .#PackageReportOptions
 type PackageResult: .#PackageResult
 REPORT_FILE: .#REPORT_FILE
+REPORT_FORM: .#REPORT_FORM
 type Reexport: .#Reexport
+type ReportGraph: .#ReportGraph
+type ReportNode: .#ReportNode
 type ReportOptions: .#ReportOptions
 type RunOptions: .#RunOptions
 type RunResult: .#RunResult
 SEMVER_USAGE: .#SEMVER_USAGE
+type SelfOptions: .#SelfOptions
+type SelfPackage: .#SelfPackage
 type SemverOptions: .#SemverOptions
 type SemverPackage: .#SemverPackage
 type SemverResult: .#SemverResult
@@ -76,7 +81,9 @@ diffLines: .#diffLines
 entriesOf: .#entriesOf
 fitChanges: .#fitChanges
 fitProgram: .#fitProgram
+fitSelf: .#fitSelf
 formatResult: .#formatResult
+formatSelf: .#formatSelf
 formatSemver: .#formatSemver
 gitRead: .#gitRead
 globFolders: @mark1russell7/conventions/workspace#globFolders (external)
@@ -96,8 +103,11 @@ readConfig: .#readConfig
 referencePage: .#referencePage
 reportEntries: .#reportEntries
 reportFolders: @mark1russell7/conventions/workspace#reportFolders (external)
+reportForm: .#reportForm
+reportGraph: .#reportGraph
 runCli: .#runCli
 runReports: .#runReports
+runSelf: .#runSelf
 runSemver: .#runSemver
 runSemverCli: .#runSemverCli
 statementsOf: .#statementsOf
@@ -113,6 +123,8 @@ workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 ## bin: commands
 
 api-report: ./build/cli.js
+
+## Names: form 2
 
 ## Declarations
 
@@ -266,13 +278,6 @@ interface EntryFile {
 ### .#FAILURE_KINDS
 export declare const FAILURE_KINDS: FailureKinds;
 
-### .#FIT_FILES
-export declare const FIT_FILES: {
-  readonly old: "old.ts";
-  readonly new: "new.ts";
-  readonly stubs: "stubs.d.ts";
-};
-
 ### .#FailureDays
 interface FailureDays {
   readonly today?: string;
@@ -291,11 +296,17 @@ interface FailureKind {
 ### .#FailureKinds
 type FailureKinds = Readonly<Record<FailureId, FailureKind>>;
 
+### .#FitCheck
+interface FitCheck {
+  readonly file: string;
+  readonly line: number;
+  readonly changes: readonly ApiChange[];
+}
+
 ### .#FitProgram
 interface FitProgram {
   readonly files: Readonly<Record<string, string>>;
-  readonly firstCheckLine: number;
-  readonly checkLines: ReadonlyMap<number, ApiChange>;
+  readonly checks: readonly FitCheck[];
   readonly decided: readonly FitResult[];
 }
 
@@ -310,8 +321,7 @@ interface FitResult {
 ### .#FitStubs
 interface FitStubs {
   readonly names: readonly string[];
-  readonly namespaces: Readonly<Record<string, readonly string[]>>;
-  readonly modules: Readonly<Record<string, readonly string[]>>;
+  readonly modules: readonly string[];
 }
 
 ### .#FitVerdict
@@ -374,6 +384,7 @@ interface PackageResult {
   readonly status: "same" | "changed" | "new" | "stale" | "private" | "error";
   readonly diff?: string;
   readonly error?: string;
+  readonly oldForm?: number;
   readonly pageFaults?: readonly string[];
   readonly warnings?: readonly string[];
   readonly writtenPages?: readonly string[];
@@ -382,12 +393,30 @@ interface PackageResult {
 ### .#REPORT_FILE
 export declare const REPORT_FILE = "test/api/public-api.txt";
 
+### .#REPORT_FORM
+export declare const REPORT_FORM = 2;
+
 ### .#Reexport
 interface Reexport {
   readonly imported: string;
   readonly exported: string;
   readonly typeOnly: boolean;
   readonly from: string;
+}
+
+### .#ReportGraph
+interface ReportGraph {
+  readonly form: number;
+  readonly nodes: ReadonlyMap<string, ReportNode>;
+  readonly lines: ReadonlyMap<string, string>;
+}
+
+### .#ReportNode
+interface ReportNode {
+  readonly key: string;
+  readonly local: string;
+  readonly text: string;
+  readonly links: ReadonlyMap<string, string>;
 }
 
 ### .#ReportOptions
@@ -414,6 +443,19 @@ interface RunResult {
 
 ### .#SEMVER_USAGE
 export declare const SEMVER_USAGE: string;
+
+### .#SelfOptions
+type SelfOptions = Pick<SemverOptions, "root" | "packages" | "folders" | "report" | "typecheck">;
+
+### .#SelfPackage
+interface SelfPackage {
+  readonly folder: string;
+  readonly status: "pass" | "fail" | "skip" | "error";
+  readonly exports: number;
+  readonly faults: readonly FitResult[];
+  readonly notes: readonly string[];
+  readonly error?: string;
+}
 
 ### .#SemverOptions
 interface SemverOptions extends FailureDays {
@@ -519,8 +561,14 @@ export declare function fitChanges(base: string, head: string, typecheck: Typech
 ### .#fitProgram
 export declare function fitProgram(base: string, head: string, changes: readonly ApiChange[], stubs?: FitStubs): FitProgram;
 
+### .#fitSelf
+export declare function fitSelf(report: string, typecheck: Typecheck): FitResult[];
+
 ### .#formatResult
 export declare function formatResult(result: RunResult, tool?: string): string;
+
+### .#formatSelf
+export declare function formatSelf(packages: readonly SelfPackage[]): string;
 
 ### .#formatSemver
 export declare function formatSemver(result: SemverResult): string;
@@ -568,11 +616,20 @@ export declare function referencePage(report: string, packageName: string, front
 ### .#reportEntries
 export declare function reportEntries(report: string): ReadonlyMap<string, ReadonlySet<string>>;
 
+### .#reportForm
+export declare function reportForm(report: string): number;
+
+### .#reportGraph
+export declare function reportGraph(report: string, other?: string): ReportGraph;
+
 ### .#runCli
 export declare function runCli(args: readonly string[], io: CliIo): number;
 
 ### .#runReports
 export declare function runReports(options: RunOptions): RunResult;
+
+### .#runSelf
+export declare function runSelf(options: SelfOptions): SelfPackage[];
 
 ### .#runSemver
 export declare function runSemver(options: SemverOptions): SemverResult;
@@ -593,7 +650,7 @@ export declare function summaryMarkdown(result: RunResult): string;
 export declare function targetOf(value: unknown): string | null | undefined;
 
 ### .#tscTypecheck
-export declare function tscTypecheck(root: string): Typecheck;
+export declare function tscTypecheck(root: string, folder?: string): Typecheck;
 
 ### .#typeParametersOf
 export declare function typeParametersOf(text: string, name: string): {

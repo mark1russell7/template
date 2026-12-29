@@ -10,6 +10,8 @@ Each public package has its report in `test/api/public-api.txt`. The report has 
 - The ambient declarations (`declare module`, `declare global`, `export as namespace`) of each file that an entry reaches.
 - The files of each entry without a declaration file, for example `./tsconfig/*.json`. Thus the removal of a file changes the report.
 - The commands of the `bin` field. A report of version 0.7.4 or earlier has the count of the commands in the heading. The check accepts that heading, and `api-report update` writes the heading with no count.
+- The target of each name that the text of a declaration does not tell. Refer to [The names of a report](#the-names-of-a-report).
+- The private declarations: each declaration that an export uses and that no entry exports.
 - The declaration of each name, without comments and without private members.
 
 The tool reads the fields of `publishConfig` as pnpm publishes them. Thus a source package (`main` is `src/index.ts`) gets the report of its built entries. The text is the same on Windows and on Linux. A change of a comment or of a private field does not change the report.
@@ -36,6 +38,46 @@ Two limits apply:
 
 - A declaration can name a chunk in its text, for example `import("./html-o5bDHjNi.mjs")`. The report gives each such chunk the name `chunk`. A hash of small letters and hyphens only reads as a word, so it stays in the report until the next build.
 - A bundler can add a number to a local name, for example `Options$1`. The report keeps that name, so a change of that number changes the report. The field `uniqueNames` makes such a name an error. Refer to [A name with a number](#a-name-with-a-number).
+
+### The names of a report
+
+A name has its meaning from the module that declares it. For example, `Node` can be a type of the package `unist`, a type of an entry or the global type of the browser. The text of a declaration does not tell which one. So a report has the target of such a name:
+
+```text
+## Names: form 2
+
+Lens in ./lens#LensStage: ./lens#Lens
+Node: unist#Node
+core.Context: .#Context
+
+## Private declarations
+
+### ~#Slots
+interface Slots {
+    header: Node;
+}
+```
+
+| Line | What it tells |
+|---|---|
+| `Node: unist#Node` | Each `Node` of the report is the export `Node` of the module `unist`. |
+| `Lens in ./lens#LensStage: ./lens#Lens` | In the declaration `./lens#LensStage`, the name `Lens` is the declaration `./lens#Lens`. |
+| `Text: global` | The name is the global `Text`, although the report has a declaration with that name. |
+
+A name with no line has its usual target. That is the one declaration of the report with that name, or else a global name. Thus the section has only the names that can be wrong.
+
+The key of a private declaration starts with `~`. A second one with the same name has the key `~2#Slots`. The order of the two comes from their text, and then from the declarations that use them. So a new name of a chunk does not change the keys.
+
+### The two forms of a report
+
+The versions before 0.8.0 write the form 1, which has no names and no private declarations. This version reads the two forms:
+
+- The command `check` compares a report of the form 1 with the same text of the build. It passes when the two are equal, and it tells how many reports have the old form.
+- The command `update` writes the form 2.
+- The semver gate compares a report of the form 1 with a report of the form 2. The names and the private declarations of the second one then also apply to the first one. Thus the new form is not a change of the API.
+- An older version of the tool ignores the two sections, but its `check` fails for a report of the form 2.
+
+A repository moves in one step: raise the version, build, start `api-report update` and commit the reports. The step can wait, because the form 1 stays valid. Until then, the gate does not see a change of a private declaration. It can also read a name wrongly when two declarations have that name.
 
 ### A number in each form
 
@@ -131,6 +173,8 @@ pnpm exec api-report semver --base origin/main
 
 The command reads the report and the `version` of each package at the merge base of `--base` and `HEAD` with git. It reads the report and the version at the head from the files.
 
+The type check reads the packages that are installed for the head. Thus the old and the new declarations use the same version of each dependency.
+
 The default base is `origin/$GITHUB_BASE_REF` in a pull request, and `origin/main` in other runs. In a repository with Changesets, the largest bump of the changesets of a package also counts.
 
 Each export of a report gets one of these classes:
@@ -145,7 +189,11 @@ Each export of a report gets one of these classes:
 
 A line diff is not sufficient. For example, a `Pick` that adds an optional member changes a line, and it breaks nothing. So the gate asks the TypeScript checker.
 
-The gate writes the old declarations and the new declarations into two modules. For each changed export, a check assigns the new export to the old type: each old use of the value still compiles. An interface or a type alias can also be an input, so a second check assigns the old type to the new type. A class gets the check of its value and of its instance type, from new to old.
+The gate gives each declaration its own module, with an import for each name. Thus each name has the meaning that it has in the source. A declaration that is equal in the two reports, with all that it uses, has one module for the two sides. A type with a `unique symbol` and a conditional type are equal only to themselves, so they need this rule.
+
+For each changed export, a check assigns the new export to the old type: each old use of the value still compiles. An interface or a type alias can also be an input, so a second check assigns the old type to the new type. A class gets the check of its value and of its instance type, from new to old. For a namespace that a bundler writes (`export * as ns`), the gate checks each of its names.
+
+An export is also changed when a private declaration that it uses changes, or when a name in it gets a different target.
 
 | Change | Result |
 |---|---|
@@ -172,15 +220,27 @@ The output gives a finding only when a changed export uses its declaration. It g
 
 The gate has these limits:
 
-- A name that the report does not declare gets the type `any` in the two versions. Examples are a name of a different package and `Buffer`. Thus the gate does not see a change of that name.
+- A name of a package that is not installed gets the type `any` in the two versions. Thus the gate does not see a change of that name. For a report of the form 2, a note gives the name of each such module.
+- A change of a dependency itself is not in the report, so the gate does not see it.
 - The gate does not check an enum, a namespace with no value or an ambient declaration. A change of one of them is unclear, so it is a break.
 - An interface that is only an output still counts as an input. Thus a new member with no `?` is a break.
-- The gate puts the declarations of the package into one module. When two exports have the same name in two entries, only the first one is in it. A declaration that uses the second one is compared with the first one. Thus its verdict can be wrong, and the output gives no warning.
+- A report of the form 1 does not tell which of two declarations with one name a text uses. The gate then takes the one in the same entry, or in the entry with the most similar name. Thus its verdict can be wrong. The form 2 has no such limit.
 - The type check uses the package `typescript` of the root of the repository.
+
+### A report compared with itself
+
+Each export of a report fits itself. An export that does not fit shows a name or a type that the reader cannot read. The gate cannot check a change of such an export. The comparison does not find a name with a wrong target that also compiles. The option `--self` makes this comparison for each package, with no base and no git:
+
+```sh
+pnpm exec api-report semver --self
+```
+
+The exit code is 1 when an export does not fit itself.
 
 | Option | What it sets |
 |---|---|
 | `--base <commit>` | The base commit or branch. |
+| `--self` | It compares each report with itself. It does not go with `--base`. |
 | `--root <folder>` | The root of the repository. The default is the current folder. |
 | `--packages <glob>` | A glob of package folders. Use it again for more globs. |
 | `--report <path>` | The path of the report in each package folder. |
@@ -331,5 +391,6 @@ The package also exports the functions of the tool:
 - `pageFaults(report, packageName, pages, except, complete)` and `reportEntries(report)` hold a hand-written page against a report.
 - `referencePage(model, frontmatter)` and `referencePage(report, packageName, frontmatter)` give the Markdown of the page of each export. The argument `frontmatter` is optional.
 - `packageModel(folder)` and `apiModel(report, packageName, docs)` give the model of the API.
-- `classifyReports(base, head)` gives each removed, changed and added export between two reports. `fitChanges(base, head, typecheck)` gives the fit of each changed export. `tscTypecheck(root)` gives the type check of `tsc`.
-- `apiLevel(changes, fits)`, `neededBump(level, version)`, `bumpOf(base, head)` and `checkBump(level, version, bump)` apply the rules of Semantic Versioning. `runSemver(options)` is the command `semver`.
+- `classifyReports(base, head)` gives each removed, changed and added export between two reports. `fitChanges(base, head, typecheck)` gives the fit of each changed export, and `fitSelf(report, typecheck)` compares a report with itself. `tscTypecheck(root, folder)` gives the type check of `tsc`, with the packages that are installed for `folder`.
+- `reportForm(report)` gives the form of a report. `reportGraph(report)` gives each declaration, exported or private, with the target of each name in it.
+- `apiLevel(changes, fits)`, `neededBump(level, version)`, `bumpOf(base, head)` and `checkBump(level, version, bump)` apply the rules of Semantic Versioning. `runSemver(options)` is the command `semver`, and `runSelf(options)` is `semver --self`.
