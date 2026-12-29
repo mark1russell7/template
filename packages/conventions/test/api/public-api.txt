@@ -302,6 +302,7 @@ moduleUses: .#moduleUses
 modulesOf: .#modulesOf
 nameMatches: .#nameMatches
 namedVersions: .#namedVersions
+networkStepLimit: .#networkStepLimit
 noBuildOutput: .#noBuildOutput
 noConsole: .#noConsole
 noLocalPaths: .#noLocalPaths
@@ -1404,6 +1405,7 @@ interface ParsedStep {
   readonly id: string;
   readonly env: Readonly<Record<string, string>>;
   readonly line: number;
+  readonly timeoutMinutes?: string;
 }
 
 ### .#ParsedWorkflow
@@ -2206,6 +2208,9 @@ export declare function nameMatches(line: string, names: readonly NameRule[]): N
 
 ### .#namedVersions
 export declare function namedVersions(title: string): string[];
+
+### .#networkStepLimit
+export declare const networkStepLimit: Rule;
 
 ### .#noBuildOutput
 export declare const noBuildOutput: Rule;

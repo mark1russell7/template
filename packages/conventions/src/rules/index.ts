@@ -98,6 +98,7 @@ import { unreleasedChange } from "./unreleased-change.ts";
 import { changesetsConfig } from "./changesets-config.ts";
 import { versionTitle } from "./version-title.ts";
 import { workflowParses } from "./workflow-parses.ts";
+import { networkStepLimit } from "./network-step-limit.ts";
 import { workspaceProtocol } from "./workspace-protocol.ts";
 
 /** Each rule of the check. */
@@ -148,6 +149,7 @@ export const RULES: readonly Rule[] = [
   testFilesRun,
   roadmapParses,
   workflowParses,
+  networkStepLimit,
   pnpmYamlParses,
   noStrayLockfiles,
   runnerBudget,
@@ -208,4 +210,4 @@ export const RULES: readonly Rule[] = [
 export { noStrayLockfiles, publishedMinor };
 export { appBrowserTest, libraryMutated, packageTested };
 export { contextGated, contextRange, errorKinds, ladderFile, metricPlan, oneServer, otelOneContext, serviceOtel, telemetryTested };
-export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, draftSkipsCi, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateRecordRule, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryFailsClosed, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseCheckInCi, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, lockInGatePaths, manifestInGatePaths, dispatchCheckName, skipSaysWhy, windowGate, testFilesRun, replaceFunction, templateCurrent };
+export { apiReportScript, callPermissions, changelogVersion, changesetsConfig, coverageProvider, cuePreset, draftSkipsCi, exportsRequire, filteredInstall, followHashRule, gateAfterCancel, gateRecordRule, gateTrigger, generatedFiles, gitPinOnNpm, securityBumps, securityGate, securityOneJob, securityOverrides, serviceRunMain, setupCue, setupPnpm, sharedCi, summaryFailsClosed, summaryJobRule, releaseModeRule, homeModule, homePackage, homeShape, jobFails, jobInstall, jobLimitFloor, licenseFile, mainCheck, mainRunsFinish, movedRepoCalls, movedRepoNames, mutationPlan, networkStepLimit, noBuildOutput, noConsole, noLocalPaths, noRawLoop, packNoBuildinfo, packSourceMaps, pagesAfterRelease, pagesSite, pinnedGitDeps, pipeFails, playwrightInstall, pnpmInstall, pnpmYamlParses, pushMainOnly, releaseCheckInCi, releaseFiles, renovateSchedule, requiredScripts, retiredFiles, roadmapParses, runnerBudget, runnerPeak, scheduleLiterals, sharedDocs, siteCheckInCi, sourceMain, testPorts, testsRequired, trustPolicy, tsconfigTest, typedFiles, typedScripts, unreleasedChange, versionTitle, workflowParses, workspaceProtocol, publishTextSafe, releaseBreakMark, summaryCheckRequiredRule, scheduleDispatch, lockInGatePaths, manifestInGatePaths, dispatchCheckName, skipSaysWhy, windowGate, testFilesRun, replaceFunction, templateCurrent };

@@ -5,6 +5,7 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | Action | What it does |
 |---|---|
 | `site-pages` | Writes `releases/index.html`, `status/index.html`, `data/releases.json` and `data/status.json` into the built site (`@mark1russell7/site-pages`). |
+| `apt-install` | Installs Ubuntu packages with `apt-get`. Each command has a time limit (`limit`, 240 seconds), and the install has a count of tries (`tries`, 5). |
 | `green-main` | Gives the commit for a scheduled build: the newest commit of `main`, or the newest commit that passed CI when the newest one failed. The site does not get a red commit at any time. It does not step back behind a push deploy at any time. `pending: green` waits for CI in place of the newest commit. With `commit`, it reads the CI state of that commit. |
 | `give-way` | Counts the open runs of a heavy workflow that come before this run. A late schedule gives way to the runs of pull requests (`clear=false`). A run waits for a slot while `slots` earlier runs are open. The wait has a limit (`wait-minutes`, 60): at the limit, the run goes on with `timed-out=true` and a notice. A failed read gives `clear=true`. The script `give-way.ts` uses `waitWhileOpen` of `release-check`. |
 | `build-ref` | Decides if `reusable-pages.yml` builds and deploys the commit of the event. The job build checks out that commit with no ref. The action reads the event file and fails closed: it stops the job for an event or a field that it does not know. A `workflow_run` takes only a passed run of a push or of `workflow_dispatch`, on the default branch, of the same repository. Thus a run of a fork does not deploy at any time. |
@@ -47,7 +48,7 @@ files=$(github_read --paginate "repos/$REPO/pulls/$NUMBER/files?per_page=100" --
 - A failed read gives an exit code that is not 0 and no output, also when a later page fails. The token comes from `GH_TOKEN`.
 - The function is in the `run` block of each step, because the rule `typed-scripts` refuses a new shell file. The test `github-read.test.ts` holds all copies to the same text. Copy the function from `changes/action.yml`.
 
-The actions `build-ref`, `deploy-retry`, `give-way`, `security-scan` and `site-config` start a script with Node.js. Each one installs Node.js only when the runner has none, and `security-scan` installs it on each own runner.
+The actions `apt-install`, `build-ref`, `deploy-retry`, `give-way`, `security-scan` and `site-config` start a script with Node.js. Each one installs Node.js only when the runner has none, and `security-scan` installs it on each own runner.
 
 A heavy workflow uses `give-way` as the first step of the job that plans its matrix. The schedule gives way, and each other run waits for one of 3 slots:
 
@@ -75,6 +76,19 @@ A heavy workflow uses `give-way` as the first step of the job that plans its mat
 - Each read is 2 requests or more, and a waiting run reads every 120 seconds: 60 requests in an hour.
 - The token of a job has 1,000 requests in an hour for each repository, and `release-check` uses the same limit. So 8 waiting runs use approximately half of it.
 - Before you change the slots, the poll time or the queries, calculate the requests again.
+
+A job that needs a package of Ubuntu uses `apt-install`, and not a raw step with `apt-get`:
+
+```yaml
+      - uses: mark1russell7/template/.github/actions/apt-install@<commit> # main
+        with:
+          packages: tshark iperf3
+```
+
+- A command that passes its limit counts as a failure. The action then waits (`wait`, 30 seconds), and the next try starts.
+- With the defaults, the longest time is approximately 23 minutes with no `update`. Set the time limit of the job above it, or give fewer tries.
+- `limit: 0` is an error, because the program `timeout` reads 0 as no limit.
+- The values come from systems. There a normal install uses 20 to 40 seconds, and one install without a limit used 45 minutes (run 52578551157).
 
 A browser job uses `setup-playwright` after the install of its dependencies:
 

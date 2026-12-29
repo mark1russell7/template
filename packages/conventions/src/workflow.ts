@@ -565,6 +565,8 @@ export interface ParsedStep {
   readonly env: Readonly<Record<string, string>>;
   /** The line (from 1) of the first key of the step. A rule gives the line of a break of the step from it. */
   readonly line: number;
+  /** The time limit of the step in minutes (`timeout-minutes`), as text, or an empty text. An expression stays as it is. The reader always gives it. The field is optional, so an object that a caller made before stays valid. */
+  readonly timeoutMinutes?: string;
 }
 
 /** The `concurrency` of a workflow or of a job. GitHub runs at most one run of a group, and one more run of it waits. */
@@ -821,7 +823,7 @@ function parsedStep(value: unknown, line: number): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), directory: optionalText(step["working-directory"]), id: optionalText(step["id"]), env: envOf(step), line };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), directory: optionalText(step["working-directory"]), id: optionalText(step["id"]), env: envOf(step), line, timeoutMinutes: optionalText(step["timeout-minutes"]) };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */
