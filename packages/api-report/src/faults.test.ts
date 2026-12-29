@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { random } from "@mark1russell7/rigor-generators";
 import { afterAll, describe, expect, it } from "vitest";
-import { apiModel, classifyReports, fitChanges, packageReport, tscTypecheck, type ApiChange, type ApiExport, type FitResult } from "./index.ts";
+import { classifyReports, fitChanges, fitSelf, packageReport, reportGraph, tscTypecheck, type FitResult } from "./index.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "api-report-faults-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -37,18 +37,6 @@ const dependency = (name: string, text: string): Files => ({
 /** This function gives each result as `name: verdict`, with the entry before the name when it is not the root entry. */
 const shown = (fits: readonly FitResult[]): string[] =>
   fits.map(({ change, verdict, reason }) => `${change.subpath === "." ? "" : `${change.subpath} `}${change.name}: ${verdict}${verdict === "unchecked" ? ` ${/TS\d+/.exec(reason)?.[0] ?? ""}` : ""}`).sort();
-
-/** This function compares each export of a report with itself. */
-function selfOf(report: string, folder: string): FitResult[] {
-  const { entries, declarations } = apiModel(report, "");
-  const changes = entries.flatMap(({ subpath, names }) =>
-    names.map(({ name, key, isType, kind }): ApiChange => {
-      const value: ApiExport = { key, isType, kind, text: declarations[key]?.text ?? "" };
-      return { change: "changed", subpath, name, before: value, after: value };
-    }),
-  );
-  return fitChanges(report, report, tscTypecheck(folder, folder), changes);
-}
 
 /** One fault: a package before and after a change. */
 interface Fault {
@@ -131,7 +119,7 @@ describe("the five faults of the reader", () => {
     const report = packageReport(folder);
 
     it(`${title}: a report compared with itself has no break`, () => {
-      const fits = shown(selfOf(report, folder));
+      const fits = shown(fitSelf(report, tscTypecheck(folder, folder)));
       expect(fits.filter((line) => !line.endsWith(": fits"))).toEqual([]);
       expect(fits.length).toBeGreaterThan(1);
       for (const line of old.self) expect(fits).not.toContain(line);
@@ -183,6 +171,37 @@ function generated(rng: ReturnType<typeof random>): Record<string, string[]> {
   return files;
 }
 
+/**
+ * This function gives each name of a public declaration whose target is not the declaration that the source names. The
+ * comparison of a report with itself does not find such a name, because the two sides have the same wrong target.
+ */
+function wrongTargets(report: string, files: Readonly<Record<string, readonly string[]>>): string[] {
+  const { nodes } = reportGraph(report);
+  /** This function gives the declaration `name` of a file, as the report writes it. */
+  const declared = (file: string, name: string): string => (files[file] ?? []).find((part) => new RegExp(`^(?:export )?(?:interface|type) ${name}\\b`).test(part)) ?? "";
+  const wrong: string[] = [];
+  for (const [key, { text, links }] of nodes) {
+    const [, entry = "index", own = ""] = /^\.(?:\/([ab]))?#(.+)$/.exec(key) ?? [];
+    if (own === "") continue;
+    const targets: Readonly<Record<string, string>> = {
+      Node: entry === "index" ? "dep#Node" : declared(entry, "Node"),
+      Item: declared(entry, "Item"),
+      Hidden: declared(entry, "Hidden"),
+      Wide: declared(entry, "Wide"),
+      Near: declared("shared", "Far"),
+      "space.Item": declared("shared", "Item"),
+      "dep.Node": "dep#Node",
+    };
+    for (const [name, right] of Object.entries(targets)) {
+      if (name === own || !new RegExp(`(?<![.\\w])${name}\\b`).test(text)) continue;
+      // A namespace import of a package has one target for all its members: `dep: dep#*`
+      const target = links.get(name) ?? links.get(name.replace(/\..*/, ""))?.replace("#*", "#Node") ?? "global";
+      if ((nodes.get(target)?.text ?? target) !== right) wrong.push(`${name} in ${key}: ${target}`);
+    }
+  }
+  return wrong;
+}
+
 /** This function writes a generated package. */
 const written = (files: Record<string, string[]>): string =>
   folderOf(
@@ -200,7 +219,7 @@ describe("the laws of a report (property, seeded)", () => {
       const where = `seed ${rng.seed}, run ${run}`;
       const folder = written(files);
       const report = packageReport(folder);
-      const self = selfOf(report, folder);
+      const self = fitSelf(report, tscTypecheck(folder, folder));
       exports += self.length;
       expect(shown(self).filter((line) => !line.endsWith(": fits")), where).toEqual([]);
       expect(self.flatMap((fit) => fit.notes ?? []), where).toEqual([]);
@@ -213,6 +232,17 @@ describe("the laws of a report (property, seeded)", () => {
     }
     expect(exports).toBeGreaterThan(PACKAGES * 10);
   }, 120_000);
+
+  it("gives each name the declaration that the source names", () => {
+    let old = 0;
+    for (const [run, files] of cases.entries()) {
+      const report = packageReport(written(files));
+      expect(wrongTargets(report, files), `seed ${rng.seed}, run ${run}`).toEqual([]);
+      // The report of the form 1 has no targets, so the law must find wrong ones there
+      old += wrongTargets(report.replace(/\n## Names: form 2\n[\s\S]*?(?=\n## Private declarations\n)/, "\n## Names: form 2\n"), files).length;
+    }
+    expect(old).toBeGreaterThan(PACKAGES);
+  });
 
   it("gives a fit for an optional member of a type, and a break for a required one", () => {
     for (const [run, files] of cases.entries()) {

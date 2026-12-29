@@ -299,14 +299,19 @@ class ProgramWriter {
       const file = `space${this.#spaces++}`;
       const parts: string[] = [];
       for (const [name, member] of inside) {
-        if (member.target !== undefined) parts.push(importOf(`__${name}`, member.target).text, `export { __${name} as ${name} };`);
-        else {
+        if (member.target !== undefined) {
+          const line = importOf(`__${name}`, member.target);
+          parts.push(line.text, `export { __${name} as ${name} };`);
+          if (line.module !== undefined) this.moduleLines.set(`${file}.ts(${parts.length - 1})`, line.module);
+        } else {
           const inner = spaceOf(member);
           used.add(inner);
           parts.push(`export * as ${name} from "./${inner}.ts";`);
         }
       }
       this.files.set(`${file}.ts`, `${parts.join("\n")}\n`);
+      // The declaration that uses the namespace has each of these imports too
+      this.imports.set(`${file}.ts`, []);
       return file;
     };
     let text = moduleText(node) ?? "";
@@ -620,7 +625,7 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
   const missingOf = (files: readonly string[]): Set<string> => new Set(stubbed.size === 0 ? [] : files.flatMap((file) => [...reach(file)].flatMap((own) => [...(stubbed.get(own) ?? [])])));
   const results = [...program.filesOf].map(([change, files]): FitResult => {
     /** This function is true when the change uses the declaration of an error. An error in no declaration is an error of each change. */
-    const uses = ({ file }: TypeDiagnostic): boolean => !program.sources.has(file) || files.some((own) => reach(own).has(file));
+    const uses = ({ file }: TypeDiagnostic): boolean => !program.imports.has(file) || files.some((own) => reach(own).has(file));
     const notes = findings.filter((item) => findingRole(item.code) === "note" && uses(item)).map((item) => `${placedText(item)} ${NOTE_CODES[item.code] ?? ""}`);
     for (const name of missingOf(files)) notes.push(`The checker does not find ${name}, so its type is any: the gate does not see a change of it.`);
     const noted = notes.length === 0 ? {} : { notes };
@@ -637,7 +642,8 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
 
 /**
  * This function compares a report with itself: the fit of each export with its own declaration. Each result is a
- * fit. A different result is a fault of the report or of the gate, and not a change of the API.
+ * fit. A different result is a fault of the report or of the gate, and not a change of the API. The function finds a
+ * name that the checker cannot read. It does not find a name with a wrong target that also compiles.
  */
 export function fitSelf(report: string, typecheck: Typecheck): FitResult[] {
   const { entries, declarations } = apiModel(report, "");

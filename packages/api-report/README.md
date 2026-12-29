@@ -64,7 +64,7 @@ interface Slots {
 
 A name with no line has its usual target. That is the one declaration of the report with that name, or else a global name. Thus the section has only the names that can be wrong.
 
-The key of a private declaration starts with `~`. A second one with the same name has the key `~2#Slots`. The order of the two comes from their text, so a new name of a chunk does not change the keys.
+The key of a private declaration starts with `~`. A second one with the same name has the key `~2#Slots`. The order of the two comes from their text, and then from the declarations that use them. So a new name of a chunk does not change the keys.
 
 ### The two forms of a report
 
@@ -227,7 +227,7 @@ The gate has these limits:
 
 ### A report compared with itself
 
-A report compared with itself has no break. An export that breaks here shows a fault of the reader, and the gate cannot check a change of it. The option `--self` makes this comparison for each package, with no base and no git:
+Each export of a report fits itself. An export that does not fit shows a name or a type that the reader cannot read. The gate cannot check a change of such an export. The comparison does not find a name with a wrong target that also compiles. The option `--self` makes this comparison for each package, with no base and no git:
 
 ```sh
 pnpm exec api-report semver --self

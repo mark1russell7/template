@@ -44,6 +44,7 @@ try {
     { name: "check, new version, form 1", cli: newCli, args: ["check"], report: first },
     { name: "check, new version, form 2", cli: newCli, args: ["check"], report: second },
     { name: "semver, old version", cli: oldCli, args: semver, report: first },
+    { name: "semver, old version again", cli: oldCli, args: semver, report: first },
     { name: "semver, new version, form 1", cli: newCli, args: semver, report: first },
     { name: "semver, new version, form 2", cli: newCli, args: semver, report: second },
     { name: "semver --self, new version, form 2", cli: newCli, args: ["semver", "--self"], report: second },

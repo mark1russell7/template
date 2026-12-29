@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { apiLevel, apiModel, classifyReports, fitChanges, fitSelf, packageReport, REPORT_FORM, reportForm, reportGraph, runCli, tscTypecheck } from "./index.ts";
+import { apiLevel, apiModel, classifyReports, fitChanges, fitSelf, formatSelf, packageReport, REPORT_FORM, reportForm, reportGraph, runCli, runSelf, tscTypecheck } from "./index.ts";
 import { innerTypeParameters, nameUses } from "./names.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "api-report-forms-"));
@@ -69,6 +69,20 @@ describe("the form 2 of a report", () => {
     expect(sectionsOf(report)).toContain("Slots in .#f: ~2#Slots\nSlots in ~#A: ~#Slots\n");
     expect(built("Ab12")).toBe(report);
   });
+
+  it("gives the same numbers to two private declarations with one text, also when the files get new names", () => {
+    const built = (first: string, second: string): string =>
+      packageReport(
+        folderOf({
+          "index.d.ts": `export { a } from "./${first}.js";\nexport { b } from "./${second}.js";\n`,
+          [`${first}.d.ts`]: "interface Item {\n    a: 1;\n}\ntype Slots = Item[];\nexport declare const a: Slots;\n",
+          [`${second}.d.ts`]: "interface Item {\n    b: 1;\n}\ntype Slots = Item[];\nexport declare const b: Slots;\n",
+        }),
+      );
+    const report = built("x", "y");
+    expect(sectionsOf(report)).toContain("Slots in .#a: ~#Slots\nSlots in .#b: ~2#Slots\n");
+    expect(built("z", "y")).toBe(report);
+  });
 });
 
 describe("a report of the form 1", () => {
@@ -122,6 +136,16 @@ describe("a report of the form 1", () => {
     expect(code).toBe(1);
     expect(out).toContain("+    page: Document;");
     expect(out).not.toContain("+## Names");
+  });
+});
+
+describe("a member of an installed module that the module does not have", () => {
+  it("gets a stub and a note, and the other exports keep their verdict", () => {
+    const at = (member: string): string =>
+      packageReport(folderOf({ "index.d.ts": `import * as core from "./core.js";\nexport interface One {\n    c: core.Context;${member}\n}\nexport interface Two {\n    a: string;${member}\n}\n`, "core.d.ts": 'export { Context } from "dep";\n' }));
+    const folder = folderOf({ "node_modules/dep/package.json": JSON.stringify({ name: "dep", version: "1.0.0", types: "./index.d.ts" }), "node_modules/dep/index.d.ts": "export interface Other {}\n" });
+    const fits = fitChanges(at(""), at("\n    d: 1;"), tscTypecheck(folder));
+    expect(fits.map(({ change, verdict, notes }) => [change.name, verdict, notes?.length ?? 0])).toEqual([["One", "breaks", 1], ["Two", "breaks", 0]]);
   });
 });
 
@@ -183,6 +207,19 @@ describe("api-report semver --self", () => {
     expect(fail.out).toContain(".: FAIL: 0 of 2 exports fit themselves.\n  Item (unchecked: The declarations do not compile in the check: same");
     expect(fail.out).toContain("TS2315");
     expect(fail.code).toBe(1);
+  });
+
+  it("passes each report of this repository", () => {
+    const packages = runSelf({ root: join(import.meta.dirname, "../../..") });
+    expect(packages.filter(({ status }) => status !== "pass" && status !== "skip"), formatSelf(packages)).toEqual([]);
+    expect(packages.length).toBeGreaterThan(3);
+  }, 60_000);
+
+  it("gives an error when tsc does not take the options, and not a pass", () => {
+    const at = (line: string): string => folderOf({ "node_modules/typescript/package.json": '{"name":"typescript","version":"9.0.0","bin":{"tsc":"./tsc.js"}}', "node_modules/typescript/tsc.js": `console.log(${JSON.stringify(line)});\nprocess.exitCode = 2;\n` });
+    for (const line of ["tsconfig.json(1,20): error TS5023: Unknown compiler option.", "error TS2318: Cannot find global type 'Array'."]) {
+      expect(() => tscTypecheck(at(`${line}\nold0.ts(1,1): error TS2304: Cannot find name 'X'.`))({ "old0.ts": "" })).toThrow(`tsc cannot do the check: ${line}`);
+    }
   });
 
   it("does not take a base", () => {

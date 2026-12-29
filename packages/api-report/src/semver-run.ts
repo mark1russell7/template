@@ -144,7 +144,11 @@ export function tscTypecheck(root: string, folder: string = root): Typecheck {
       if (run.status !== 0 && !run.stdout.includes(ERROR_MARK)) throw new Error(`tsc stopped with the code ${String(run.status)}: ${(run.stderr || run.stdout).trim()}`);
       // The text of an error names the temporary folder: the result names only the file. The path of an error is relative to the folder of the files: a path with a folder is a file of a package
       const output = [place, place.replaceAll("\\", "/")].reduce((text, path) => text.replaceAll(`${path}/`, ""), run.stdout);
-      return parseTscOutput(output.split(/\r?\n/).filter((line) => Object.hasOwn(files, line.slice(0, line.indexOf("(")))).join("\n"));
+      const lines = output.split(/\r?\n/);
+      // After a fault of the options or of the library, no type of the check is sure
+      const whole = lines.find((line) => line.startsWith("error TS") || line.startsWith("tsconfig.json("));
+      if (whole !== undefined) throw new Error(`tsc cannot do the check: ${whole.trim()}`);
+      return parseTscOutput(lines.filter((line) => Object.hasOwn(files, line.slice(0, line.indexOf("(")))).join("\n"));
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }
