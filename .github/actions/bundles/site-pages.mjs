@@ -12,6 +12,107 @@ import { createServer } from "node:http";
 import { pipeline } from "node:stream";
 
 /**
+* URL paths: the slash at the end of a path, the join of path parts, and the test of a path under a base path.
+*
+* The functions use `/` as the only separator. They do not read a query, a fragment, a percent escape or the segments
+* `.` and `..`. The entry imports no module, so a browser can load it.
+*
+* Each function reads the characters in a loop, with no regular expression. Thus a long run of slashes costs time that
+* grows linearly with the length.
+*/
+/** The character code of `/`. */
+const SLASH = 47;
+/** This function gives the index after the last character of `path` that is not a slash. It is 0 for slashes only. */
+function endOfName(path) {
+	let end = path.length;
+	while (end > 0 && path.charCodeAt(end - 1) === SLASH) end -= 1;
+	return end;
+}
+/** This function gives the index of the first character of `path` before `end` that is not a slash. */
+function startOfName(path, end) {
+	let start = 0;
+	while (start < end && path.charCodeAt(start) === SLASH) start += 1;
+	return start;
+}
+/**
+* This function gives `path` with exactly one slash at its end. A run of slashes at the end becomes one slash. The empty
+* text becomes `/`.
+*
+* @example
+* ```ts
+* withEndSlash("/docs"); // "/docs/"
+* withEndSlash("/docs/"); // "/docs/"
+* withEndSlash(""); // "/"
+* ```
+*/
+function withEndSlash(path) {
+	const end = endOfName(path);
+	if (end === path.length - 1) return path;
+	return end === 0 ? "/" : `${path.slice(0, end)}/`;
+}
+/**
+* This function joins the parts of a URL path with exactly one slash between two parts.
+*
+* - The result starts with one slash when the first part starts with a slash.
+* - The result ends with one slash when the last part ends with a slash.
+* - The function ignores each empty part. A part of slashes only adds no name.
+* - The function keeps the slashes inside a part.
+* - A run of slashes at the start becomes one slash. Thus the result is not a reference to a different host, as
+*   `//host/path` is.
+*
+* @example
+* ```ts
+* joinUrlPath("/docs/", "/guide", "start/"); // "/docs/guide/start/"
+* joinUrlPath("/", "docs"); // "/docs"
+* joinUrlPath("/docs", "", "guide"); // "/docs/guide"
+* ```
+*
+* @returns The joined path. It is the empty text when each part is empty, and `/` when each part has slashes only.
+*/
+function joinUrlPath(...parts) {
+	let seen = false;
+	let lead = false;
+	let trail = false;
+	let names = "";
+	for (const part of parts) {
+		if (part === "") continue;
+		if (!seen) lead = part.charCodeAt(0) === SLASH;
+		seen = true;
+		trail = part.charCodeAt(part.length - 1) === SLASH;
+		const end = endOfName(part);
+		const start = startOfName(part, end);
+		if (start === end) continue;
+		const name = part.slice(start, end);
+		names = names === "" ? name : `${names}/${name}`;
+	}
+	if (!seen) return "";
+	if (names === "") return "/";
+	return `${lead ? "/" : ""}${names}${trail ? "/" : ""}`;
+}
+/**
+* This function tells if `path` is the base path `base` or a path under it. A path is under the base only at a slash.
+* Thus `/docs2` is not under `/docs`.
+*
+* - The function ignores the slashes at the end of `base`. Thus `/docs` and `/docs/` are the same base.
+* - The empty base and a base of slashes only are the root. Each path is under the root.
+* - The function compares the characters exactly. It does not change the case, the percent escapes or a run of slashes.
+*
+* @example
+* ```ts
+* isUnderBase("/docs/x", "/docs/"); // true
+* isUnderBase("/docs", "/docs/"); // true
+* isUnderBase("/docs2", "/docs"); // false
+* ```
+*/
+function isUnderBase(path, base) {
+	const end = endOfName(base);
+	if (end === 0) return true;
+	if (path.length < end) return false;
+	for (let index = 0; index < end; index += 1) if (path.charCodeAt(index) !== base.charCodeAt(index)) return false;
+	return path.length === end || path.charCodeAt(end) === SLASH;
+}
+
+/**
 * This module has the English word forms: a count with a noun, a list of parts, the age of a time and a duration. It is
 * the entry `@mark1russell7/text/english`. The root entry has only `countOf`.
 */
@@ -257,6 +358,24 @@ function otherSites(base, pattern, has = () => false) {
 }
 
 /**
+* The slash rules of the paths that the commands read: the base path of a site, and a page from the site home.
+*
+* The functions of the package `@mark1russell7/files` do the work. This file has only the two joins that more than one
+* command uses.
+*/
+/**
+* This function gives a base path with one slash at its start and one slash at its end. For example, `repository`,
+* `/repository` and `repository/` give `/repository/`. An empty text gives `/`. The function does not read a full URL.
+*/
+function sitePathOf(base) {
+	return joinUrlPath("/", base, "/");
+}
+/** This function gives the path of a page from the site home, with no slash at its start. The home gives an empty text. */
+function pathFromHome(page) {
+	return joinUrlPath("/", page).slice(1);
+}
+
+/**
 * The shared site bar (`site-pages bar`). The Pages workflow writes one bar into each built HTML page of a site.
 * Thus each page of each site has the same way to each other page, and no site writes its own bar.
 *
@@ -321,7 +440,7 @@ function pagePath(file) {
 */
 function currentLink(links, path) {
 	let best;
-	for (const entry of links) if ((entry.path === "" ? path === "" : path === entry.path || entry.path.endsWith("/") && path.startsWith(entry.path)) && (best === void 0 || entry.path.length > best.path.length)) best = entry;
+	for (const entry of links) if ((entry.path === "" ? path === "" : path === entry.path || entry.path.endsWith("/") && isUnderBase(path, entry.path)) && (best === void 0 || entry.path.length > best.path.length)) best = entry;
 	return best;
 }
 /** This function gives the links of the bar to the pages of the site, in order: the home, the pages, Releases and Status. */
@@ -517,7 +636,7 @@ function parsePages(text) {
 	for (const pair of text.split(",").map((entry) => entry.trim()).filter(Boolean)) {
 		const at = pair.indexOf("=");
 		const label = at < 0 ? "" : pair.slice(0, at).trim();
-		const path = at < 0 ? "" : pair.slice(at + 1).trim().replace(/^\/+/, "");
+		const path = at < 0 ? "" : pathFromHome(pair.slice(at + 1).trim());
 		if (label === "" || path === "" || path.includes(":") || path.includes("\\")) return /* @__PURE__ */ new Error(`"${pair}" is not a pair of a label and a path from the site home, for example Docs=docs/`);
 		pages.push({
 			label,
@@ -564,7 +683,8 @@ function runBarCli(argv, io) {
 	const [owner = "", name = ""] = repository.split("/");
 	if (owner === "" || name === "") return usage("give --repo <owner/name> or set GITHUB_REPOSITORY");
 	const ownerSite = name.toLowerCase() === `${owner.toLowerCase()}.github.io`;
-	const base = `/${(text("base") ?? (ownerSite ? "/" : `/${name}/`)).replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	const rawBase = text("base") ?? (ownerSite ? "/" : `/${name}/`);
+	const base = sitePathOf(rawBase);
 	const pages = parsePages(text("pages") ?? "");
 	if (pages instanceof Error) return usage(pages.message);
 	const portfolio = text("portfolio") ?? (ownerSite ? void 0 : `https://${owner.toLowerCase()}.github.io/`);
@@ -3138,7 +3258,7 @@ function repositoryName(repository) {
 }
 /** This function makes the complete HTML document of a page. */
 function pageShell(parts, options) {
-	const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
+	const base = withEndSlash(options.base);
 	const name = options.siteName || repositoryName(options.repository);
 	const nav = (page, label) => `<a href="${escapeAttribute(`${base}${page}/`)}"${parts.current === page ? " aria-current=\"page\"" : ""}>${label}</a>`;
 	const commit = options.commit ? ` from ${link(`https://github.com/${options.repository}/commit/${options.commit}`, `<code>${escapeAttribute(options.commit.slice(0, 7))}</code>`)}` : "";
@@ -4007,6 +4127,10 @@ Usage: site-pages freshness --stamps <file> [options]
 
 Examine the data stamps of the measured pages of a site. See
 "site-pages freshness --help" for its options.
+
+Usage: site-pages config
+
+Read the site config of a repository for a workflow. See "site-pages config --help".
 `;
 /**
 * This function reads the command line into the options of `build`.
@@ -4027,9 +4151,7 @@ function parseBuildArgs(argv, io) {
 	const repository = values.repo || io.env["GITHUB_REPOSITORY"] || originRepository(io.cwd) || "";
 	if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new UsageError(repository ? `--repo must be "owner/name", not "${repository}"` : "give --repo <owner/name> or set GITHUB_REPOSITORY");
 	const name = repository.split("/")[1] ?? "";
-	let base = values.base ?? (/\.github\.io$/i.test(name) ? "/" : `/${name}/`);
-	if (!base.startsWith("/")) base = `/${base}`;
-	if (!base.endsWith("/")) base = `${base}/`;
+	const base = sitePathOf(values.base ?? (/\.github\.io$/i.test(name) ? "/" : name));
 	const packages = (values.packages ?? []).flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean);
 	const changesets = values.changesets;
 	return {
@@ -5213,7 +5335,7 @@ function resolveFile(root, base, pathname) {
 	} catch {
 		return;
 	}
-	const home = base.endsWith("/") ? base : `${base}/`;
+	const home = withEndSlash(base);
 	if (decoded === home.slice(0, -1)) decoded = home;
 	if (!decoded.startsWith(home)) return void 0;
 	const top = resolve(root);
@@ -5275,7 +5397,7 @@ const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|ima
 async function serve(root, base, headers = {}, options = {}) {
 	const server = createServer((request, response) => {
 		const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-		const home = base.endsWith("/") ? base : `${base}/`;
+		const home = withEndSlash(base);
 		if (pathname === home.slice(0, -1) && home !== "/") {
 			response.writeHead(301, { location: home }).end();
 			return;
@@ -5309,7 +5431,7 @@ async function serve(root, base, headers = {}, options = {}) {
 	const address = server.address();
 	if (address === null || typeof address === "string") throw new Error("the server has no port");
 	return {
-		url: `http://127.0.0.1:${address.port}${base.endsWith("/") ? base : `${base}/`}`,
+		url: `http://127.0.0.1:${address.port}${withEndSlash(base)}`,
 		close: () => new Promise((done) => {
 			server.close(() => done());
 			server.closeAllConnections();
@@ -5926,6 +6048,9 @@ function readTextLayoutMode(cwd) {
 * The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
 * home page gives each wrong address the title of the home page. It also has no rule for search engines.
 *
+* The command has the default mode `report` before the day `NOT_FOUND_FAILS_FROM`, and `fail` from that day. A site chooses its
+* mode with the field `sitePages.notFound` of its package.json, or with `--not-found`.
+*
 * The code reads the files on disk. It needs no browser and no npm package.
 * The shared actions start the check with no install.
 */
@@ -5935,6 +6060,12 @@ const NOT_FOUND_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a site with such a `404.html`. It applies to a site that gives no mode.
+*
+* The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes on that day.
+*/
+const NOT_FOUND_FAILS_FROM = "2027-01-25";
 /** This function gives the value of an attribute of a tag, or undefined. The value has quotes, or it ends at a space. */
 function attribute(tag, name) {
 	const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
@@ -5984,9 +6115,12 @@ function checkNotFound(out, mode) {
 		problems: notFoundProblems(html, readPage(join(out, "index.html")))
 	};
 }
-/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
-function readNotFoundMode(cwd) {
-	return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+/**
+* This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. No file or no field gives the
+* default of the day `now`. A field with another value gives an Error.
+*/
+function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
 /**
@@ -6568,6 +6702,11 @@ function screenLine(result) {
 	return `${result.ok ? "PASS" : "FAIL"} first screen ${result.page}${result.exact ? " (exact)" : ""}: ${counts}${problems}`;
 }
 
+/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
+function cell(text) {
+	return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
+}
+
 /**
 * The `site-pages check` command. It opens the pages of a built site (or of a live URL) in a
 * headless Chromium at phone and desktop widths, in the light and the dark scheme.
@@ -6587,8 +6726,6 @@ function screenLine(result) {
 * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
 * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
 */
-/** A view narrower than this width in CSS pixels is a phone. */
-const PHONE_WIDTH = 768;
 /** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
 const COMMON_PHONE_WIDTH = 390;
 /**
@@ -6715,7 +6852,7 @@ async function checkSite(options) {
 	let browser;
 	try {
 		const home = server?.url ?? options.url ?? "";
-		homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+		homeUrl = new URL(withEndSlash(home));
 		const origin = homeUrl.origin;
 		const start = async () => {
 			browser = await launch(executable, void 0, options.callMs);
@@ -6749,7 +6886,7 @@ async function checkSite(options) {
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		if (options.noScriptProblems === void 0 && options.noScriptChars !== false && options.noScript !== "off") log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
 		for (const [index, path] of options.pages.entries()) {
-			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+			const target = new URL(pathFromHome(path), homeUrl).href;
 			for (const width of options.widths) for (const scheme of options.schemes) {
 				const probe = scheme === options.schemes[0] ? probes[index] : void 0;
 				const first = width === options.widths[0] && scheme === options.schemes[0];
@@ -6792,7 +6929,7 @@ async function checkSite(options) {
 			const width = options.widths[0] ?? 1280;
 			const scheme = options.schemes[0] ?? "light";
 			for (const path of options.pages) {
-				const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+				const target = new URL(pathFromHome(path), homeUrl).href;
 				const view = notReady === void 0 ? (await checkView(page, events, {
 					target,
 					path,
@@ -7253,10 +7390,6 @@ function offlineProblems(answer) {
 	if (answer.fallback) return ["the service worker does not keep the page: it gave the home page in its place"];
 	return [];
 }
-/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
-function cell(text) {
-	return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
-}
 /** This function gives the Markdown summary of a result, for the job summary of a workflow. */
 function summary(result) {
 	const failed = result.views.filter((view) => !view.ok);
@@ -7294,7 +7427,7 @@ function summary(result) {
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
 	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
-		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+		const effect = result.notFound.mode === "fail" ? "The check fails." : `The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.`;
 		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
 	}
 	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
@@ -7403,7 +7536,7 @@ Options:
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${NOT_FOUND_FAILS_FROM} and fail from that day.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -7558,7 +7691,7 @@ async function runCheckCli(argv, io) {
 		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
 		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
 	}
-	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	if (base !== void 0) base = sitePathOf(base);
 	const at = (file) => isAbsolute(file) ? file : resolve(io.cwd, file);
 	/** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
 	const readProbe = (file) => {
@@ -8835,7 +8968,7 @@ async function crawlSite(options) {
 	const server = options.out !== void 0 ? await serve(options.out, options.base ?? "/") : void 0;
 	const start = server?.url ?? options.url;
 	if (start === void 0) throw new Error("give out or url");
-	const home = new URL(start.endsWith("/") ? start : `${start}/`);
+	const home = new URL(withEndSlash(start));
 	let browser;
 	const pages = [];
 	const clicks = [];
@@ -8935,8 +9068,7 @@ async function crawlSite(options) {
 			}
 		}
 		if (options.shots) for (const path of options.shotPages) for (const width of [NAV_DESKTOP_WIDTH, 360]) {
-			const clean = path.replace(/^\/+/, "");
-			await open(page, new URL(clean, home).href, width, options);
+			await open(page, new URL(pathFromHome(path), home).href, width, options);
 			await shot(page, join(options.shots, `${pageSlug(path)}-${width}.png`), width);
 		}
 	} finally {
@@ -9085,14 +9217,14 @@ async function runNavCli(argv, io) {
 		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
 		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
 	}
-	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	if (base !== void 0) base = sitePathOf(base);
 	let preview;
 	if (values["preview-bar"] === true) {
 		const repository = text("repo") ?? (url === void 0 ? io.env["GITHUB_REPOSITORY"] : repositoryOfUrl(url));
 		if (repository === void 0 || !repository.includes("/")) return usage("--preview-bar needs --repo for a site that is not on github.io");
 		const pages = parsePages(text("bar-pages") ?? "");
 		if (pages instanceof Error) return usage(pages.message);
-		const previewBase = base ?? (url === void 0 ? "/" : new URL(url.endsWith("/") ? url : `${url}/`).pathname);
+		const previewBase = base ?? (url === void 0 ? "/" : new URL(withEndSlash(url)).pathname);
 		const [owner = ""] = repository.split("/");
 		const ownerSite = repository.toLowerCase() === `${owner.toLowerCase()}/${owner.toLowerCase()}.github.io`;
 		preview = {
@@ -9172,6 +9304,299 @@ function noScriptProblems(html, minChars = 200) {
 	return problems;
 }
 
+/**
+* The site config of a repository: the one home of the inputs of its site build (CI.md, "The site config").
+*
+* The file `.github/site.json` of the repository holds them. `reusable-pages.yml` (build and deploy) and
+* `reusable-pages-check.yml` (the check of a pull request) read it with `main.ts` of this folder. Thus the two
+* workflows build the same site, and each value has one home. The rules of `@mark1russell7/conventions` read it too.
+*
+* A repository with no file gives the old inputs of `reusable-pages.yml`, and the resolver takes them. Thus an old
+* caller keeps its site. A repository that has the file and also gives a site input gets an error.
+*
+* In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. This file imports nothing,
+* so the workflow starts it from the template commit with no install.
+*/
+/** The path of the site config in a repository. */
+const SITE_CONFIG_PATH = ".github/site.json";
+/** The keys of the site config, with their types and their defaults. */
+const SITE_CONFIG_KEYS = {
+	build: {
+		kind: "string",
+		default: ""
+	},
+	out: {
+		kind: "string",
+		default: ""
+	},
+	env: {
+		kind: "env",
+		default: {}
+	},
+	"github-token": {
+		kind: "boolean",
+		default: false
+	},
+	"node-version": {
+		kind: "string",
+		default: "26"
+	},
+	"node-version-file": {
+		kind: "string",
+		default: ""
+	},
+	"site-pages": {
+		kind: "boolean",
+		default: true
+	},
+	"site-pages-version": {
+		kind: "string",
+		default: ""
+	},
+	roadmap: {
+		kind: "string",
+		default: ""
+	},
+	base: {
+		kind: "string",
+		default: ""
+	},
+	packages: {
+		kind: "string",
+		default: ""
+	},
+	changesets: {
+		kind: "string",
+		default: ""
+	},
+	group: {
+		kind: "string",
+		default: ""
+	},
+	css: {
+		kind: "string",
+		default: ""
+	},
+	"site-name": {
+		kind: "string",
+		default: ""
+	},
+	"data-only": {
+		kind: "boolean",
+		default: false
+	},
+	"data-stamps": {
+		kind: "string",
+		default: ""
+	},
+	"site-check": {
+		kind: "boolean",
+		default: false
+	},
+	"site-check-pages": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-widths": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-probe": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-bare-errors": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-wide-font": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-main": {
+		kind: "string",
+		default: "",
+		fileOnly: true
+	},
+	"site-check-playwright": {
+		kind: "string",
+		default: "1.64.1"
+	},
+	"playwright-browsers": {
+		kind: "string",
+		default: ""
+	},
+	"playwright-command": {
+		kind: "string",
+		default: "npx --no-install playwright"
+	},
+	artifacts: {
+		kind: "string",
+		default: "",
+		fileOnly: true
+	},
+	"artifacts-path": {
+		kind: "string",
+		default: "artifacts",
+		fileOnly: true
+	},
+	"site-bar": {
+		kind: "boolean",
+		default: false
+	},
+	"site-bar-pages": {
+		kind: "string",
+		default: ""
+	},
+	"site-bar-npm": {
+		kind: "string",
+		default: ""
+	},
+	"scroll-cue": {
+		kind: "boolean",
+		default: true
+	},
+	"indexnow-key": {
+		kind: "string",
+		default: ""
+	}
+};
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** This function puts the owner and the name of the repository in for {owner} and {repo}. */
+function fillRepository(value, repository) {
+	const [owner = "", repo = ""] = repository.split("/");
+	return value.replaceAll("{owner}", () => owner).replaceAll("{repo}", () => repo);
+}
+/** This function checks one value against the type of its key, and gives the value or an error. */
+function check(key, value, where, repository) {
+	const kind = SITE_CONFIG_KEYS[key].kind;
+	if (kind === "boolean") return typeof value === "boolean" ? { value } : { error: `${where}: "${key}" must be true or false.` };
+	if (kind === "string") return typeof value === "string" ? { value: fillRepository(value, repository) } : { error: `${where}: "${key}" must be a string.` };
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: `${where}: "env" must be an object of strings.` };
+	const env = {};
+	for (const [name, text] of Object.entries(value)) {
+		if (!NAME.test(name)) return { error: `${where}: "${name}" of "env" is not a name of an environment variable.` };
+		if (typeof text !== "string") return { error: `${where}: the value of "${name}" of "env" must be a string.` };
+		env[name] = fillRepository(text, repository);
+	}
+	return { value: env };
+}
+/**
+* This function gives the keys of the site config that the inputs of a workflow give with a value other than the default.
+* The input `env` of `reusable-pages.yml` is a JSON string, and `"{}"` or an empty string is its default.
+*/
+function inputsGiven(inputs) {
+	return Object.keys(SITE_CONFIG_KEYS).filter((key) => {
+		const value = inputs[key];
+		if (value === void 0) return false;
+		if (key === "env") return !(value === "" || typeof value === "string" && value.replace(/\s/g, "") === "{}");
+		return value !== SITE_CONFIG_KEYS[key].default;
+	});
+}
+/**
+* This function gives the site config of a repository from its file, or from the old inputs when it has no file. The
+* workflow uses only the file. Thus a repository with the file gets an error for a site input that is not its default.
+*/
+function resolveSiteConfig(input) {
+	const config = Object.fromEntries(Object.entries(SITE_CONFIG_KEYS).map(([key, spec]) => [key, spec.default]));
+	let source;
+	if (input.file !== void 0) {
+		const given = input.inputs === void 0 ? [] : inputsGiven(input.inputs);
+		if (given.length > 0) return { error: `The repository has ${input.path} and the workflow also gives the inputs ${given.join(", ")}. Give the site values only in ${input.path}.` };
+		let data;
+		try {
+			data = JSON.parse(input.file);
+		} catch (error) {
+			return { error: `${input.path} is not JSON: ${error.message}` };
+		}
+		if (data === null || typeof data !== "object" || Array.isArray(data)) return { error: `${input.path} must be a JSON object.` };
+		for (const [key, value] of Object.entries(data)) {
+			if (key === "$schema" || key === "$comment") continue;
+			if (!Object.hasOwn(SITE_CONFIG_KEYS, key)) return { error: `${input.path}: "${key}" is not a key of the site config. CI.md tells the keys.` };
+			const checked = check(key, value, input.path, input.repository);
+			if ("error" in checked) return checked;
+			config[key] = checked.value;
+		}
+		source = "file";
+	} else if (input.inputs !== void 0) {
+		for (const key of Object.keys(SITE_CONFIG_KEYS)) {
+			let value = input.inputs[key];
+			if (value === void 0) continue;
+			if (key === "env") {
+				if (value === "") continue;
+				try {
+					value = JSON.parse(String(value));
+				} catch (error) {
+					return { error: `The input env is not JSON: ${error.message}` };
+				}
+			}
+			const checked = check(key, value, "the inputs", input.repository);
+			if ("error" in checked) return checked;
+			config[key] = checked.value;
+		}
+		source = "inputs";
+	} else return { error: `The repository has no ${input.path}. The check of the site needs the file (CI.md, "The site config").` };
+	for (const key of ["build", "out"]) if (config[key] === "") return { error: `${source === "file" ? input.path : "the inputs of the workflow"} gives no "${key}". The site config needs "build" and "out".` };
+	return {
+		config,
+		source
+	};
+}
+
+/** The help text of the command `site-pages config`. */
+const CONFIG_HELP = `Usage: site-pages config
+
+Reads the site config of a repository, or the inputs of a workflow when the repository has no
+such file. The step of the shared action site-config starts it. It has no options and reads the
+environment:
+  CONFIG_ROOT        The folder of the checkout (default: this folder)
+  CONFIG_PATH        The path of the file in it (default: ${SITE_CONFIG_PATH})
+  INPUTS             The inputs of the workflow as JSON
+  GITHUB_REPOSITORY  The repository as owner/name
+  GITHUB_OUTPUT      The file that gets the outputs config and source (necessary)
+`;
+/** This function starts the command `config` with its arguments, without the word `config`. It gives the exit code. */
+function runConfigCli(argv, io) {
+	if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+		io.stdout(CONFIG_HELP);
+		return 0;
+	}
+	if (argv.length > 0) {
+		io.stderr(`site-pages config: the command has no options, not "${argv.join(" ")}"\n\n${CONFIG_HELP}`);
+		return 2;
+	}
+	if (!io.env["GITHUB_OUTPUT"]) {
+		io.stderr(`site-pages config: GITHUB_OUTPUT must name the file that gets the outputs\n\n${CONFIG_HELP}`);
+		return 2;
+	}
+	return runSiteConfigStep(io.env, (line) => io.stdout(`${line}\n`));
+}
+/** This function starts the step, and gives its exit code. */
+function runSiteConfigStep(env, log) {
+	const path = env["CONFIG_PATH"] || ".github/site.json";
+	const full = join(env["CONFIG_ROOT"] || ".", path);
+	let inputs;
+	if (env["INPUTS"] !== void 0 && env["INPUTS"] !== "") try {
+		inputs = JSON.parse(env["INPUTS"]);
+	} catch (error) {
+		log(`::error::The inputs are not JSON: ${error.message}`);
+		return 1;
+	}
+	const result = resolveSiteConfig({
+		file: existsSync(full) ? readFileSync(full, "utf8") : void 0,
+		path,
+		inputs,
+		repository: env["GITHUB_REPOSITORY"] ?? ""
+	});
+	if ("error" in result) {
+		log(`::error::${result.error}`);
+		return 1;
+	}
+	log(result.source === "file" ? `The site config is ${path}.` : `The repository has no ${path}, so the site config is the inputs of the workflow.`);
+	appendFileSync(env["GITHUB_OUTPUT"] ?? "", `config=${JSON.stringify(result.config)}\nsource=${result.source}\n`);
+	return 0;
+}
+
 const argv = process.argv.slice(2);
 const io = {
 	cwd: process.cwd(),
@@ -9180,7 +9605,7 @@ const io = {
 	stderr: (text) => process.stderr.write(text),
 	noScriptProblems
 };
-(argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
+(argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : argv[0] === "config" ? Promise.resolve(runConfigCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
 	process.exitCode = code;
 }, (error) => {
 	process.stderr.write(`site-pages: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);

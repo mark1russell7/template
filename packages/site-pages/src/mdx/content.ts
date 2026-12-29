@@ -5,7 +5,7 @@
  */
 import { isRecord } from "@mark1russell7/optional/read";
 
-export type { TocEntry } from "../mdx/toc.ts";
+export type { TocEntry } from "./toc.ts";
 
 /** The states of a page. A page with a problem in its frontmatter is a draft. */
 export type PageStatus = "draft" | "final";

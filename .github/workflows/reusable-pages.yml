@@ -288,20 +288,17 @@ jobs:
         with:
           fetch-depth: ${{ inputs.fetch-depth }}
           persist-credentials: false
-      # The actions site-config and pages-build, and the source of the site config, the Releases and Status pages, the
-      # site check, the site bar, the scroll cue and the freshness gate, from the same template commit. The cone mode
-      # also gives the files directly in packages/site-pages/src, with the bin src/cli.ts. src/cli.ts imports only
-      # Node.js and the folders below, and the cue reads styles/scroll-cue.css. Thus they need no npm release of
-      # site-pages. src/cli.test.ts holds the rule.
+      # The actions site-config and pages-build, and the bundle of site-pages, from the same template commit. The bundle
+      # has the site config, the Releases and Status pages, the site check, the site bar, the scroll cue and the
+      # freshness gate, with each dependency. Thus the job needs no install and no npm release of site-pages.
+      # packages/site-pages/src/cli.test.ts holds the rule.
       - name: Shared actions (the site config, site-pages and the site check)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .shared-actions
-          sparse-checkout: |
-            .github/actions
-            packages/site-pages/src/config
+          sparse-checkout: .github/actions
           persist-credentials: false
       # The values of .github/site.json, or the inputs of this workflow when the repository has no such file
       - id: config

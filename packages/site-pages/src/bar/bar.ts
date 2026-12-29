@@ -19,9 +19,11 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { isUnderBase } from "@mark1russell7/files/url-path";
 import { escapeHtml, safeUrl } from "../render/html.ts";
 import { permitInlineInPage } from "./csp.ts";
 import { otherPaths, otherSites, type OtherSite } from "./other-sites.ts";
+import { pathFromHome, sitePathOf } from "./site-paths.ts";
 
 /** One link of the bar to a page of the site. */
 export interface BarPage {
@@ -102,7 +104,7 @@ export function pagePath(file: string): string {
 export function currentLink(links: readonly BarPage[], path: string): BarPage | undefined {
   let best: BarPage | undefined;
   for (const entry of links) {
-    const match = entry.path === "" ? path === "" : path === entry.path || (entry.path.endsWith("/") && path.startsWith(entry.path));
+    const match = entry.path === "" ? path === "" : path === entry.path || (entry.path.endsWith("/") && isUnderBase(path, entry.path));
     if (match && (best === undefined || entry.path.length > best.path.length)) best = entry;
   }
   return best;
@@ -319,7 +321,7 @@ export function parsePages(text: string): BarPage[] | Error {
   for (const pair of text.split(",").map((entry) => entry.trim()).filter(Boolean)) {
     const at = pair.indexOf("=");
     const label = at < 0 ? "" : pair.slice(0, at).trim();
-    const path = at < 0 ? "" : pair.slice(at + 1).trim().replace(/^\/+/, "");
+    const path = at < 0 ? "" : pathFromHome(pair.slice(at + 1).trim());
     if (label === "" || path === "" || path.includes(":") || path.includes("\\")) return new Error(`"${pair}" is not a pair of a label and a path from the site home, for example Docs=docs/`);
     pages.push({ label, path });
   }
@@ -365,7 +367,7 @@ export function runBarCli(argv: readonly string[], io: BarIo): number {
   if (owner === "" || name === "") return usage("give --repo <owner/name> or set GITHUB_REPOSITORY");
   const ownerSite = name.toLowerCase() === `${owner.toLowerCase()}.github.io`;
   const rawBase = text("base") ?? (ownerSite ? "/" : `/${name}/`);
-  const base = `/${rawBase.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+  const base = sitePathOf(rawBase);
   const pages = parsePages(text("pages") ?? "");
   if (pages instanceof Error) return usage(pages.message);
   const portfolio = text("portfolio") ?? (ownerSite ? undefined : `https://${owner.toLowerCase()}.github.io/`);

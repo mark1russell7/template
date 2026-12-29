@@ -120,7 +120,7 @@ describe("the plan of actions-test.yml", () => {
       // The actions start the bundle of site-pages, not its source. The check check:actions fails when a change of the source has no new bundle
       ".github/actions/bundles/site-pages.mjs": ["cue-ci", "data-stamps", "pages", "pages-check"],
       "packages/site-pages/src/render/html.ts": [],
-      "packages/site-pages/src/config/site-config.ts": ["pages", "pages-check"],
+      "packages/site-pages/src/config/site-config.ts": [],
       ".github/actions/clock-forward/clock.ts": ["clock-forward"],
       ".github/workflows/reusable-stamp.yml": ["stamp-runner", "stamp-runner-artifact"],
       "scripts/workflows/verified-tree.ts": ["release-tree", "release-tree-check"],

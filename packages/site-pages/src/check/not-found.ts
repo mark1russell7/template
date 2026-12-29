@@ -2,6 +2,9 @@
  * The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
  * home page gives each wrong address the title of the home page. It also has no rule for search engines.
  *
+ * The command has the default mode `report` before the day `NOT_FOUND_FAILS_FROM`, and `fail` from that day. A site chooses its
+ * mode with the field `sitePages.notFound` of its package.json, or with `--not-found`.
+ *
  * The code reads the files on disk. It needs no browser and no npm package.
  * The shared actions start the check with no install.
  */
@@ -14,6 +17,13 @@ export type NotFoundMode = "fail" | "report" | "off";
 
 /** The modes, for the CLI and package.json. */
 export const NOT_FOUND_MODES: readonly NotFoundMode[] = ["fail", "report", "off"];
+
+/**
+ * The first day, in UTC, on which the command fails a site with such a `404.html`. It applies to a site that gives no mode.
+ *
+ * The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes on that day.
+ */
+export const NOT_FOUND_FAILS_FROM = "2027-01-25";
 
 /** The result of the read of `404.html`. */
 export interface NotFoundResult {
@@ -75,7 +85,10 @@ export function checkNotFound(out: string, mode: NotFoundMode): NotFoundResult |
   return html === undefined ? undefined : { mode, problems: notFoundProblems(html, readPage(join(out, "index.html"))) };
 }
 
-/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
-export function readNotFoundMode(cwd: string): NotFoundMode | Error {
-  return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+/**
+ * This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. No file or no field gives the
+ * default of the day `now`. A field with another value gives an Error.
+ */
+export function readNotFoundMode(cwd: string, now: Date = new Date()): NotFoundMode | Error {
+  return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < NOT_FOUND_FAILS_FROM ? "report" : "fail");
 }
