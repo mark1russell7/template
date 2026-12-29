@@ -288,7 +288,7 @@ export {
 } from "./run.ts";
 export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, npmDrift, npmNames, npmPackagesOf, readOverlay, type Home, type HomeState, type NpmDrift, type NpmDriftKind, type NpmPresence } from "./map.ts";
 export { changelogSection, MAX_NOTES, npmUrl, releaseNotes, tagName } from "./release-text.ts";
-export { mergeTemplate, templateGaps, workflowShape, type HasFile, type TemplateGap, type TemplateMerge } from "./template-current.ts";
+export { mergeTemplate, repositoryWorkflow, templateGaps, workflowShape, type HasFile, type TemplateGap, type TemplateMerge } from "./template-current.ts";
 export { rootScripts, TEMPLATE_FILES, templateTexts } from "./template-files.ts";
 export { RETIRED_FILES, retiredFile, type RetiredFile } from "./retired.ts";
 export { OWNERS, ownerOf, ownersOf, repoKeyer, sharedNames, type Owner, type RepoRef } from "./owners.ts";

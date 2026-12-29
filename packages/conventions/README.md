@@ -685,6 +685,7 @@ The package also exports the functions of the tool:
 - `mergePrivateNames(lists)` merges the lists in order. It throws a `PrivateNameListError` when two lists have the same id.
 - `readWorkflow(file, text)` and `readAction(file, text)` read a workflow or a composite action by the indent of its lines. The site of the template shows their result.
 - `parseWorkflow(file, text)` reads a workflow with the YAML parser. It gives the triggers, the inputs of `workflow_call`, the permissions, the jobs and their steps, and the secrets that each job and each step read. The field `runsOn` of a job gives the labels and the group of its runner. A gate uses this reader.
+- `repositoryWorkflow(text, sha)` gives a workflow file of the template as a different repository has it. It removes each step that runs only in the template, and it pins each shared workflow and action to the commit.
 - `parseAction(file, text)` reads an action file with the same parser. It gives the inputs and the steps of a composite action in the form of the steps of a job.
 - The scripts and tests of the template read each workflow with these readers. The test `scripts/workflows/one-reader.test.ts` fails on a file with its own parser.
   - `permissions` is `null` when the key is not there. Else it is a text (for example `read-all`) or a record (for example `{}`).

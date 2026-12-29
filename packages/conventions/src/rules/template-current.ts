@@ -4,9 +4,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergeTemplate, templateGaps, templatePin, type TemplateGap } from "../template-current.ts";
+import { mergeTemplate, repositoryWorkflow, templateGaps, templatePin, type TemplateGap } from "../template-current.ts";
 import { templateTexts } from "../template-files.ts";
-import { pinWorkflow } from "../pin-workflow.ts";
 import type { Break, Edit, Rule } from "../rule.ts";
 
 /** The most places that the message of a break names. */
@@ -60,7 +59,7 @@ export function templateCurrentRule(texts: () => Readonly<Record<string, string>
         if (own.includes(file)) continue;
         if (!has(file)) {
           const workflow = file.startsWith(".github/workflows/");
-          const after = workflow ? (pin === undefined ? undefined : pinWorkflow(text, pin)) : text;
+          const after = workflow ? (pin === undefined ? undefined : repositoryWorkflow(text, pin)) : text;
           breaks.push({ file, message: `The template gives ${file} to each repository, and this repository does not have it.`, ...(after === undefined ? {} : { edits: [{ file, before: "", after }] }) });
           continue;
         }

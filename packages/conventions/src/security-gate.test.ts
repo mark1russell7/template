@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
-import { runChecks, runFix, type RuleResult } from "./index.ts";
+import { repositoryWorkflow, runChecks, runFix, type RuleResult } from "./index.ts";
 import { scheduleMinute } from "./rules/runner-budget.ts";
 import { SECURITY_FILE, isSecurityGate, securityGate, securityWorkflow } from "./rules/security-gate.ts";
 import { SECURITY_SCAN_COMMIT } from "./rules/security-one-job.ts";
@@ -46,9 +46,16 @@ function check(root: string, env: Readonly<Record<string, string>> = PUBLIC): Ru
 describe("the rule security-gate", () => {
   it("writes the file of the template, as the stamp writes it: the action pinned, the minute of the template", () => {
     const template = readFileSync(new URL("../../../.github/workflows/security.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const stamped = template.replace("      - uses: ./.github/actions/security-scan\n", `      - uses: mark1russell7/template/.github/actions/security-scan@${COMMIT} # main\n`);
-    expect(stamped).not.toBe(template);
-    expect(securityWorkflow("mark1russell7/template", COMMIT)).toBe(stamped);
+    expect(securityWorkflow("mark1russell7/template", COMMIT)).toBe(repositoryWorkflow(template, COMMIT));
+  });
+
+  it("writes no step that only the template needs, and the template keeps its step", () => {
+    const template = readFileSync(new URL("../../../.github/workflows/security.yml", import.meta.url), "utf8");
+    expect(template).toContain("sparse-checkout: .github/actions");
+    const text = securityWorkflow("o/one");
+    expect(text).not.toMatch(/sparse-checkout|github\.repository ==/);
+    // The steps of the job: only the pinned action
+    expect(text.split("    steps:\n")[1]).toBe(`      - uses: mark1russell7/template/.github/actions/security-scan@${SECURITY_SCAN_COMMIT} # main\n`);
   });
 
   it("gives each repository the minute of its file, and pins the commit of security-one-job by default", () => {

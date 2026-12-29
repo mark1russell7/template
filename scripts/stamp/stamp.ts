@@ -10,8 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkOwner, DEFAULT_OWNER, writePackage } from "../../packages/cli/src/commands/package/add.ts";
-import { pinWorkflow } from "../../packages/conventions/src/pin-workflow.ts";
-import { templateGaps } from "../../packages/conventions/src/template-current.ts";
+import { repositoryWorkflow, templateGaps } from "../../packages/conventions/src/template-current.ts";
 import { rootScripts, TEMPLATE_FILES } from "../../packages/conventions/src/template-files.ts";
 
 /** The files that each new repository gets from the template. The list is in conventions, because the rule `template-current` reads it too. */
@@ -212,7 +211,7 @@ export async function stamp({ name, description, npm, template, out, ref, latest
     const target = join(out, path);
     mkdirSync(dirname(target), { recursive: true });
     const blob = git(template, "show", `${sha}:${path}`);
-    writeFileSync(target, path.startsWith(".github/workflows/") ? pinWorkflow(blob.toString("utf8"), sha) : blob);
+    writeFileSync(target, path.startsWith(".github/workflows/") ? repositoryWorkflow(blob.toString("utf8"), sha) : blob);
   }
 
   const folders = templatePackages(template, sha, tracked);
