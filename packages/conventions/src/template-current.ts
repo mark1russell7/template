@@ -77,23 +77,25 @@ function templateSteps(text: string): StepRange[] {
   if (!isMap(jobs)) return [];
   return jobs.items.flatMap(({ value: job }) => {
     const steps = isMap(job) ? job.get("steps") : undefined;
-    if (!isSeq(steps)) return [];
+    // A job with no step is not a workflow that GitHub starts. The steps of such a job stay, and each run skips them
+    if (!isSeq(steps) || steps.items.every((step) => isMap(step) && templateOnly(step.toJSON()))) return [];
     return steps.items.flatMap((step): StepRange[] => (isMap(step) && step.range && templateOnly(step.toJSON()) ? [{ start: step.range[0], end: step.range[1] }] : []));
   });
 }
 
 /**
  * This function removes each step of a workflow that runs in the template only, with the comment lines directly above it.
- * Such a comment tells about the step. Each other line stays as it is.
+ * Such a comment has the indent of the step. A line with a larger indent can be a line of the script above, so it stays.
  */
 function withoutTemplateSteps(text: string): string {
   let out = text;
   // From the last step to the first, so each earlier place stays correct
   for (const { start, end } of templateSteps(text).reverse()) {
     let from = out.lastIndexOf("\n", start) + 1;
+    const comment = `${/^ */.exec(out.slice(from))?.[0] ?? ""}#`;
     while (from > 0) {
       const above = out.lastIndexOf("\n", from - 2) + 1;
-      if (!out.slice(above, from).trimStart().startsWith("#")) break;
+      if (!out.slice(above, from).startsWith(comment)) break;
       from = above;
     }
     // The value of a block text ends after its line end. Each other value can have a comment on its line

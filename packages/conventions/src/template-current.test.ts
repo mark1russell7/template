@@ -297,6 +297,16 @@ describe("repositoryWorkflow", () => {
     expect(repositoryWorkflow(crlf, NEW)).toBe(pinned(job(KEPT)).replaceAll("\n", "\r\n"));
   });
 
+  it("keeps the last line of the script above, also when the line starts with a number sign", () => {
+    const script = ["      - run: |", "          echo one", "          # a line of the script"];
+    expect(repositoryWorkflow(job(...script, "      # The comment of the step", ONLY, "        run: echo x"), NEW)).toBe(pinned(job(...script)));
+  });
+
+  it("keeps the steps of a job that has only steps of the template, because a job with no step does not start", () => {
+    const text = job(ONLY, "        run: echo x", ONLY, "        run: echo y");
+    expect(repositoryWorkflow(text, NEW)).toBe(pinned(text));
+  });
+
   it("changes no job of a file of the template, and leaves no gap", () => {
     for (const [path, text] of Object.entries(templateTexts()).filter(([file]) => file.startsWith(".github/workflows/"))) {
       const own = repositoryWorkflow(text, NEW);

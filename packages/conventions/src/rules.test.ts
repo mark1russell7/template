@@ -1571,6 +1571,15 @@ describe("license-file", () => {
     expect(rule(root, "license-file", { env: visibility(false) }).breaks[0]?.edits?.[0]?.after).toContain("MIT License");
   });
 
+  it("gives no license of a public package to a root that is UNLICENSED", () => {
+    const root = workspace({ license: "UNLICENSED" }, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks.map((item) => [item.file, item.edits])).toEqual([["LICENSE", undefined]]);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    // With no event file, the visibility is not known, and a run of the fix on a computer writes no text
+    expect(rule(root, "license-file", { env: {} }).breaks).toEqual([]);
+  });
+
   it("passes with a license file in each public package and at the root, and with no public package", () => {
     const root = workspace({ license: "MIT" }, { LICENSE: MIT, "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT, "packages/b/package.json": { name: "b", private: true } });
     expect(rule(root, "license-file").status).toBe("pass");

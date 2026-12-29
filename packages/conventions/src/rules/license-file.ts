@@ -136,9 +136,13 @@ export const licenseFile: Rule = {
     }
     // A license file at the root gives rights to all the code. In a private repository, nobody chose that for the code
     // that is not in a public package, and the folder of each public package has its own file
-    if (visibility !== false && !published.includes(context.rootPackage) && licenseFileOf(context.root) === undefined) {
-      // The field of the root is a choice of a person, so it comes before the default of the option
-      const license = published.map(licenseOf).find((item) => item !== undefined) ?? (publicRepo ? (licenseOf(context.rootPackage) ?? String(options["license"])) : undefined);
+    const own = licenseOf(context.rootPackage);
+    // With no event file, a root that says UNLICENSED is the root of a private repository
+    const closed = visibility === false || (visibility === undefined && own === UNLICENSED);
+    if (!closed && !published.includes(context.rootPackage) && licenseFileOf(context.root) === undefined) {
+      // A root that says UNLICENSED gives no rights, also when a public package has a license. The field of the root is a
+      // choice of a person, so it comes before the default of the option
+      const license = own === UNLICENSED ? own : (published.map(licenseOf).find((item) => item !== undefined) ?? (publicRepo ? (own ?? String(options["license"])) : undefined));
       const why = license === UNLICENSED ? `its package.json says ${UNLICENSED}, and the repository is public. Write the license that you choose into the field.` : "GitHub reads only the license file of the root.";
       if (license !== undefined) missing("", license, published[0]?.manifest["author"], why);
     }
