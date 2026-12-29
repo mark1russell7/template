@@ -434,6 +434,7 @@ resolveSiteConfig: ./config#resolveSiteConfig
 
 ## ./vite (build/vite.d.ts): names
 
+BROWSER_API: ./vite#BROWSER_API
 type BuildInfo: ./chrome#BuildInfo
 RehypeNode: ./vite#RehypeNode
 STAMPS_FILE: ./vite#STAMPS_FILE
@@ -610,10 +611,17 @@ ProbeHelpers: ./probe#ProbeHelpers
 
 CODE_LANGUAGES: ./mdx#CODE_LANGUAGES
 CODE_THEMES: ./mdx#CODE_THEMES
+type CodeToken: ./mdx#CodeToken
+type ContentFile: ./mdx#ContentFile
+type ContentSearchOptions: ./mdx#ContentSearchOptions
 FRONTMATTER_QUERY: ./mdx#FRONTMATTER_QUERY
 type MdxCompilerPlugin: ./mdx#MdxCompilerPlugin
 type MdxFrontmatterPlugin: ./mdx#MdxFrontmatterPlugin
+type MdxPackages: ./mdx#MdxPackages
 type MdxPagePlugin: ./mdx#MdxPagePlugin
+type MdxPluginEntry: ./mdx#MdxPluginEntry
+type MdxPluginLists: ./mdx#MdxPluginLists
+type MdxPluginOptions: ./mdx#MdxPluginOptions
 type MdxProcessor: ./mdx#MdxProcessor
 type ModuleCode: ./mdx#ModuleCode
 type PageText: ./mdx#PageText
@@ -624,19 +632,24 @@ type SearchIndex: ./mdx#SearchIndex
 type SearchIndexPlugin: ./mdx#SearchIndexPlugin
 type SearchLimits: ./mdx#SearchLimits
 type SearchPage: ./mdx#SearchPage
+type ThemedToken: ./mdx#ThemedToken
 type TocEntry: ./react#TocEntry
 type TreeNode: ./mdx#TreeNode
 type WatchContext: ./mdx#WatchContext
+codeTokenLines: ./mdx#codeTokenLines
 collectToc: ./mdx#collectToc
+contentSearchIndex: ./mdx#contentSearchIndex
 expressionText: ./mdx#expressionText
 extractFrontmatter: ./mdx#extractFrontmatter
 isFrontmatterRequest: ./mdx#isFrontmatterRequest
 isRawRequest: ./mdx#isRawRequest
 mdxFrontmatterPlugin: ./mdx#mdxFrontmatterPlugin
 mdxPagePlugin: ./mdx#mdxPagePlugin
+mdxPlugins: ./mdx#mdxPlugins
 nodeText: ./mdx#nodeText
 pageText: ./mdx#pageText
 parseFenceMeta: ./mdx#parseFenceMeta
+readContentFiles: ./mdx#readContentFiles
 readPageTrees: ./mdx#readPageTrees
 rehypeExportToc: ./mdx#rehypeExportToc
 remarkMermaid: ./mdx#remarkMermaid
@@ -789,11 +802,17 @@ interface ImageSize {
   readonly height?: number | undefined;
 }
 
+### ~#LastPlugin
+type LastPlugin = () => (tree: TreeNode) => void;
+
 ### ~#PanelBase
 interface PanelBase {
   readonly title: string;
   readonly level: ResponseValue | null;
 }
+
+### ~#PluginOf
+type PluginOf<T extends MdxPackages> = Exclude<T[keyof T & keyof MdxPackages], undefined>;
 
 ### ~#SignalAttributes
 type SignalAttributes = Record<string, string | number | boolean>;
@@ -2964,6 +2983,28 @@ export declare const CODE_THEMES: {
   readonly dark: "github-dark-default";
 };
 
+### ./mdx#CodeToken
+type CodeToken = readonly [text: string, light: string, dark: string, italic?: 1];
+
+### ./mdx#ContentFile
+interface ContentFile {
+  readonly file: string;
+  readonly path: string;
+  readonly route: string;
+  readonly section: string;
+  readonly source: string;
+  readonly frontmatter: Readonly<Record<string, unknown>>;
+  readonly meta: PageMeta;
+  readonly errors: readonly string[];
+  readonly draft: boolean;
+}
+
+### ./mdx#ContentSearchOptions
+interface ContentSearchOptions {
+  readonly section?: ((page: ContentFile) => string) | undefined;
+  readonly limits?: SearchLimits | undefined;
+}
+
 ### ./mdx#FRONTMATTER_QUERY
 export declare const FRONTMATTER_QUERY = "frontmatter";
 
@@ -2983,6 +3024,16 @@ interface MdxFrontmatterPlugin {
   load(this: WatchContext, id: string): Promise<ModuleCode | null>;
 }
 
+### ./mdx#MdxPackages
+interface MdxPackages {
+  readonly remarkFrontmatter: unknown;
+  readonly remarkMdxFrontmatter: unknown;
+  readonly remarkGfm: unknown;
+  readonly rehypeSlug: unknown;
+  readonly rehypeAutolinkHeadings: unknown;
+  readonly rehypeShiki?: unknown;
+}
+
 ### ./mdx#MdxPagePlugin
 interface MdxPagePlugin {
   readonly name: string;
@@ -2992,6 +3043,27 @@ interface MdxPagePlugin {
     code: string;
     map?: string;
   } | undefined>;
+}
+
+### ./mdx#MdxPluginEntry
+type MdxPluginEntry<P> = P | [plugin: P, options: object];
+
+### ./mdx#MdxPluginLists
+interface MdxPluginLists<P> {
+  readonly remarkPlugins: MdxPluginEntry<P | typeof remarkMermaid>[];
+  readonly rehypePlugins: MdxPluginEntry<P | typeof rehypeExportToc>[];
+  readonly treeOptions: (last: LastPlugin) => {
+    remarkPlugins: MdxPluginEntry<P | typeof remarkMermaid>[];
+    rehypePlugins: (P | LastPlugin)[];
+  };
+}
+
+### ./mdx#MdxPluginOptions
+interface MdxPluginOptions {
+  readonly mermaid?: boolean | undefined;
+  readonly languages?: readonly string[] | undefined;
+  readonly themes?: Readonly<Record<string, string>> | undefined;
+  readonly anchorClass?: string | undefined;
 }
 
 ### ./mdx#MdxProcessor
@@ -3059,6 +3131,15 @@ interface SearchPage {
   readonly description: string;
 }
 
+### ./mdx#ThemedToken
+interface ThemedToken {
+  readonly content: string;
+  readonly variants: Readonly<Record<string, {
+    readonly color?: string | undefined;
+    readonly fontStyle?: number | undefined;
+  }>>;
+}
+
 ### ./mdx#TreeNode
 interface TreeNode {
   type: string;
@@ -3082,8 +3163,14 @@ interface WatchContext {
   addWatchFile(file: string): void;
 }
 
+### ./mdx#codeTokenLines
+export declare function codeTokenLines(lines: readonly (readonly ThemedToken[])[]): CodeToken[][];
+
 ### ./mdx#collectToc
 declare function collectToc(tree: TreeNode): TocEntry[];
+
+### ./mdx#contentSearchIndex
+export declare function contentSearchIndex(contentDir: string, createProcessor: (lastRehypePlugin: () => (tree: TreeNode) => void) => MdxProcessor, options?: ContentSearchOptions): Promise<SearchIndex>;
 
 ### ./mdx#expressionText
 declare function expressionText(node: TreeNode): string;
@@ -3103,6 +3190,9 @@ export declare function mdxFrontmatterPlugin(): MdxFrontmatterPlugin;
 ### ./mdx#mdxPagePlugin
 export declare function mdxPagePlugin(compiler: MdxCompilerPlugin): MdxPagePlugin;
 
+### ./mdx#mdxPlugins
+export declare function mdxPlugins<const T extends MdxPackages>(packages: T, options?: MdxPluginOptions): MdxPluginLists<PluginOf<T>>;
+
 ### ./mdx#nodeText
 declare function nodeText(node: TreeNode): string;
 
@@ -3111,6 +3201,9 @@ export declare function pageText(tree: TreeNode): PageText;
 
 ### ./mdx#parseFenceMeta
 export declare function parseFenceMeta(meta: string | null | undefined): Record<string, string>;
+
+### ./mdx#readContentFiles
+export declare function readContentFiles(contentDir: string): Promise<ContentFile[]>;
 
 ### ./mdx#readPageTrees
 export declare function readPageTrees<T>(createProcessor: (lastRehypePlugin: () => (tree: TreeNode) => void) => MdxProcessor, sources: readonly {
@@ -3974,19 +4067,19 @@ interface TocEntry {
 export declare function createBrowserPreferenceStore(getStorage?: () => Storage | undefined): PreferenceStore;
 
 ### ./react#createContentRegistry
-export declare function createContentRegistry<M>(entries: readonly ContentEntry<M>[], options: RegistryOptions): ContentRegistry<M>;
+declare function createContentRegistry<M>(entries: readonly ContentEntry<M>[], options: RegistryOptions): ContentRegistry<M>;
 
 ### ./react#createMemoryPreferenceStore
 export declare function createMemoryPreferenceStore(initial?: Readonly<Record<string, string>>): PreferenceStore;
 
 ### ./react#fallbackTitle
-export declare function fallbackTitle(file: string): string;
+declare function fallbackTitle(file: string): string;
 
 ### ./react#findCounterpart
 export declare function findCounterpart(from: Element, to: Element, element: Element): HTMLElement | undefined;
 
 ### ./react#folderLabel
-export declare function folderLabel(folder: string): string;
+declare function folderLabel(folder: string): string;
 
 ### ./react#getHandoffState
 export declare function getHandoffState(): HandoffState;
@@ -3995,13 +4088,13 @@ export declare function getHandoffState(): HandoffState;
 export declare function mountApp(container: HTMLElement, routePath: string, options?: MountAppOptions): AppMount;
 
 ### ./react#parseContentKey
-export declare function parseContentKey(key: string): {
+declare function parseContentKey(key: string): {
   readonly section: string;
   readonly file: string;
 } | undefined;
 
 ### ./react#parsePageMeta
-export declare function parsePageMeta(data: unknown, fallbackTitle: string): FrontmatterResult;
+declare function parsePageMeta(data: unknown, fallbackTitle: string): FrontmatterResult;
 
 ### ./react#readThemeColors
 export declare function readThemeColors(root?: Element): ThemeColors;
@@ -4016,7 +4109,7 @@ export declare function routePathOf(pathname: string, baseUrl: string): string;
 export declare function seriesColor(colors: ThemeColors, index: number): string;
 
 ### ./react#slugOf
-export declare function slugOf(file: string): string;
+declare function slugOf(file: string): string;
 
 ### ./react#subscribeHandoff
 export declare function subscribeHandoff(listener: () => void): () => void;
@@ -4141,6 +4234,12 @@ export declare function servedSetTelemetry(telemetry: {
 
 ### ./served-data#throwingReader
 export declare function throwingReader(parse: (text: string) => unknown): DataReader;
+
+### ./vite#BROWSER_API
+export declare const BROWSER_API: {
+  readonly host: "127.0.0.1";
+  readonly port: 28400;
+};
 
 ### ./vite#RehypeNode
 export interface RehypeNode {
