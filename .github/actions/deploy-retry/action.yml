@@ -20,10 +20,31 @@ outputs:
 runs:
   using: composite
   steps:
-    # The failure of this step does not fail the job. The step refusal reads the log and decides.
+    # Node.js loads keep-errors.ts in the first try, so the errors of deploy-pages also go to a file. The log pages of the
+    # runner cannot give them: the runner holds them in a buffer until this action ends. With no script, the try starts
+    # without it, because a missing file in NODE_OPTIONS stops each deploy.
+    - id: keep
+      name: Keep the errors of the first try
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/keep-errors.ts
+      run: |
+        errors="$RUNNER_TEMP/deploy-retry-errors.log"
+        : > "$errors"
+        echo "errors=$errors" >> "$GITHUB_OUTPUT"
+        if [ -f "$SCRIPT" ]; then
+          echo "options=${NODE_OPTIONS:+$NODE_OPTIONS }--require=\"$SCRIPT\"" >> "$GITHUB_OUTPUT"
+        else
+          echo "options=${NODE_OPTIONS:-}" >> "$GITHUB_OUTPUT"
+          echo "::warning title=deploy-retry::The script keep-errors.ts is missing, so a server error gives no second try."
+        fi
+    # The failure of this step does not fail the job. The step refusal reads the errors and decides.
     - id: first
       continue-on-error: true
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      env:
+        NODE_OPTIONS: ${{ steps.keep.outputs.options }}
+        DEPLOY_RETRY_ERRORS: ${{ steps.keep.outputs.errors }}
       with:
         artifact_name: ${{ inputs.artifact-name }}
         timeout: ${{ inputs.timeout }}
@@ -47,6 +68,7 @@ runs:
       shell: bash
       env:
         WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        DEPLOY_RETRY_ERRORS: ${{ steps.keep.outputs.errors }}
         SCRIPT: ${{ github.action_path }}/classify.ts
       run: |
         if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
@@ -66,10 +88,23 @@ runs:
       with:
         artifact_name: ${{ inputs.artifact-name }}
         timeout: ${{ inputs.timeout }}
-    - if: always() && steps.refusal.outputs.retry == 'true'
-      name: Tell the outcome of the second try
+    # The log always tells which try passed. The summary tells it only after a second try.
+    - if: always() && (steps.first.outcome == 'success' || steps.refusal.outputs.retry == 'true')
+      name: Tell which try passed
       shell: bash
       env:
-        OUTCOME: ${{ steps.second.outcome }}
+        FIRST: ${{ steps.first.outcome }}
+        SECOND: ${{ steps.second.outcome }}
+        STATUS: ${{ steps.refusal.outputs.status }}
       run: |
-        echo "The second try of the Pages deploy: $OUTCOME." >> "$GITHUB_STEP_SUMMARY"
+        if [ "$FIRST" = success ]; then
+          echo "Try 1 of the Pages deploy passed."
+          exit 0
+        fi
+        if [ "$SECOND" = success ]; then
+          line="Try 2 of the Pages deploy passed. Try 1 got HTTP $STATUS."
+        else
+          line="The two tries of the Pages deploy did not pass. Try 1 got HTTP $STATUS. The outcome of try 2: $SECOND."
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"

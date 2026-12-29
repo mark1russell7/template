@@ -7,11 +7,10 @@
 //   "Failed to create deployment (status: 500) with build version <sha>. ..."   the call that creates the deployment
 //   "Failed with status code: 503"                                               too many errors while it polls the status
 //   "Failed request: (502)"                                                      the artifact service of Actions
-// The log of a step is not an output of the step, so the step reads the log pages of the runner (`_diag/pages`). The tests
-// give the text and the folders. main() reads the environment of the step. It uses only node: modules, because the step
-// starts before any install.
-import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+// The log of a step is not an output of the step. Thus keep-errors.ts keeps the errors of the first try in a file, and this
+// step reads that file. main() reads the environment of the step. It uses only node: modules, because the step starts before
+// any install.
+import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** The patterns that give the HTTP status of a refused deploy. Each has the status as its first group. */
@@ -51,42 +50,36 @@ export function statusOf(text: string): number | undefined {
   return latest?.status;
 }
 
-/** This function decides from the text of a log, or from undefined when the step found no log. */
+/** This function decides from the errors of the first try, or from undefined when the step found no error. */
 export function refusalOf(text: string | undefined): Refusal {
   if (text === undefined || text.trim() === "") {
-    return { status: undefined, retry: false, reason: "The step found no log of the first try, so it does not know the cause and tries no more." };
+    return { status: undefined, retry: false, reason: "The step found no error of the first try, so it does not know the cause and tries no more." };
   }
   const status = statusOf(text);
   if (status === undefined) {
-    return { status, retry: false, reason: "The log of the first try shows no HTTP status (a timeout or a failed deployment, for example), so the step tries no more." };
+    return { status, retry: false, reason: "The errors of the first try show no HTTP status (a timeout or a failed deployment, for example), so the step tries no more." };
   }
   if (isServerError(status)) return { status, retry: true, reason: `GitHub refused the deploy with HTTP ${String(status)}, a server error.` };
   return { status, retry: false, reason: `GitHub refused the deploy with HTTP ${String(status)}, which a second try does not fix.` };
 }
 
-/** The folders of the log pages of a runner, under a home folder. The names depend on the version of the runner. */
-export function pageFolders(home: string, list: (path: string) => readonly string[] = (path) => (existsSync(path) ? readdirSync(path) : [])): string[] {
-  const bases = [join(home, "actions-runner"), ...list(join(home, "runners")).map((name) => join(home, "runners", name))];
-  return bases.flatMap((base) => [join(base, "_diag", "pages"), join(base, "cached", "_diag", "pages")]);
-}
-
-/** This function reads the log pages of the folders in the order of their names. It gives undefined when no page exists. */
-export function readPages(folders: readonly string[], read: (path: string) => string = (path) => readFileSync(path, "utf8"), list: (path: string) => readonly string[] = (path) => (existsSync(path) ? readdirSync(path) : [])): string | undefined {
-  const parts: string[] = [];
-  for (const folder of folders) {
-    for (const name of [...list(folder)].filter((file) => file.endsWith(".log")).sort()) parts.push(read(join(folder, name)));
+/** This function reads the file of the errors that keep-errors.ts kept. It gives undefined when the file does not exist. */
+export function readErrors(file: string | undefined): string | undefined {
+  if (file === undefined || file === "") return undefined;
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return undefined;
   }
-  return parts.length === 0 ? undefined : parts.join("\n");
 }
 
 /** The environment of the step. */
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /** This function runs the step. It gives the exit code: 0 for a retry, 1 for a failure. */
-export function main(env: Environment, text?: string | undefined): number {
+export function main(env: Environment): number {
   const waitSeconds = Number(env["WAIT_SECONDS"] ?? "60");
-  const log = text ?? readPages(pageFolders(env["RUNNER_HOME"] ?? "/home/runner"));
-  const refusal = refusalOf(log);
+  const refusal = refusalOf(readErrors(env["DEPLOY_RETRY_ERRORS"]));
   const status = refusal.status === undefined ? "none" : String(refusal.status);
   const output = env["GITHUB_OUTPUT"];
   if (output !== undefined && output !== "") appendFileSync(output, `retry=${String(refusal.retry)}\nstatus=${status}\n`);

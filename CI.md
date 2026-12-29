@@ -1215,7 +1215,23 @@ The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads
 - `Date.now()`, `new Date()` and `Date()`
 - the functions of `Temporal.Now`
 
-These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+### The clocks that keep the real time
+
+A date bomb in one of these places stays hidden in this run. A test that compares one of them with `Date.now()` fails in this run. Give such a test an explicit clock.
+
+| Clock | What to do |
+|---|---|
+| Timers, `performance.now()` and `performance.timeOrigin` | They give a length, so they do not need the clock. |
+| A child process or a worker thread with its own `env` | Keep `NODE_OPTIONS` and `CLOCK_FORWARD_MS` in its environment. |
+| `Date` in a context of `node:vm`, also in the `vmThreads` and `vmForks` pools of Vitest | Give the context a `Date`, or use the `forks` pool. |
+| `Intl.DateTimeFormat` with `format()` or `formatToParts()` and no date | Give it `new Date()`. |
+| The times of files | Set them with `utimes`. |
+| A shell, git and each program that is not Node.js | Give the date as an input. git reads `GIT_COMMITTER_DATE`. |
+| The clock of SQLite, for example `unixepoch()` | Give the time as a parameter. |
+| The check of a certificate by TLS | Compare `validTo` of `X509Certificate` with `new Date()`. |
+| A browser | Set the time in the page, for example with the clock of Playwright. |
+
+`.github/actions/clock-forward.test.ts` holds each row, except timers, SQLite and the browser. A run by hand on 2026-12-29 showed that SQLite keeps the real time. No run measured a browser.
 
 ## The rig records
 
@@ -1511,7 +1527,7 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
 
 `reusable-pages.yml` has five jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
 
-The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it. A 4xx, a timeout and a failed deployment fail at once. A log with no status fails at once too. The job `indexnow` calls the search engines.
+The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it, and the log tells which try passed. A 4xx, a timeout and a failed deployment fail at once. An error with no status fails at once too. The status comes from the errors that `deploy-pages` prints, which the action keeps in a file. The log pages of the runner cannot give it, because the runner holds them in a buffer until the action ends. No run on GitHub has shown the second try yet. The folder `notes/deploy-retry-runner` has the job that shows it, as a patch. From 2026-10-29 to 2026-12-29, five Pages deploys of 95 public repositories failed with a 5xx. Four had a 500, and one had a 502. The job `indexnow` calls the search engines.
 
 The job `failure-issue` opens an issue when a run on the default branch fails ("The issue of a failed run").
 
