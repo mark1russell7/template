@@ -5335,7 +5335,7 @@ function resolveFile(root, base, pathname) {
 	} catch {
 		return;
 	}
-	const home = base.endsWith("/") ? base : `${base}/`;
+	const home = withEndSlash(base);
 	if (decoded === home.slice(0, -1)) decoded = home;
 	if (!decoded.startsWith(home)) return void 0;
 	const top = resolve(root);
@@ -5397,7 +5397,7 @@ const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|ima
 async function serve(root, base, headers = {}, options = {}) {
 	const server = createServer((request, response) => {
 		const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-		const home = base.endsWith("/") ? base : `${base}/`;
+		const home = withEndSlash(base);
 		if (pathname === home.slice(0, -1) && home !== "/") {
 			response.writeHead(301, { location: home }).end();
 			return;
@@ -5431,7 +5431,7 @@ async function serve(root, base, headers = {}, options = {}) {
 	const address = server.address();
 	if (address === null || typeof address === "string") throw new Error("the server has no port");
 	return {
-		url: `http://127.0.0.1:${address.port}${base.endsWith("/") ? base : `${base}/`}`,
+		url: `http://127.0.0.1:${address.port}${withEndSlash(base)}`,
 		close: () => new Promise((done) => {
 			server.close(() => done());
 			server.closeAllConnections();
@@ -6852,7 +6852,7 @@ async function checkSite(options) {
 	let browser;
 	try {
 		const home = server?.url ?? options.url ?? "";
-		homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+		homeUrl = new URL(withEndSlash(home));
 		const origin = homeUrl.origin;
 		const start = async () => {
 			browser = await launch(executable, void 0, options.callMs);
@@ -6886,7 +6886,7 @@ async function checkSite(options) {
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		if (options.noScriptProblems === void 0 && options.noScriptChars !== false && options.noScript !== "off") log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
 		for (const [index, path] of options.pages.entries()) {
-			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+			const target = new URL(pathFromHome(path), homeUrl).href;
 			for (const width of options.widths) for (const scheme of options.schemes) {
 				const probe = scheme === options.schemes[0] ? probes[index] : void 0;
 				const first = width === options.widths[0] && scheme === options.schemes[0];
@@ -6929,7 +6929,7 @@ async function checkSite(options) {
 			const width = options.widths[0] ?? 1280;
 			const scheme = options.schemes[0] ?? "light";
 			for (const path of options.pages) {
-				const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+				const target = new URL(pathFromHome(path), homeUrl).href;
 				const view = notReady === void 0 ? (await checkView(page, events, {
 					target,
 					path,
@@ -7691,7 +7691,7 @@ async function runCheckCli(argv, io) {
 		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
 		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
 	}
-	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	if (base !== void 0) base = sitePathOf(base);
 	const at = (file) => isAbsolute(file) ? file : resolve(io.cwd, file);
 	/** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
 	const readProbe = (file) => {
