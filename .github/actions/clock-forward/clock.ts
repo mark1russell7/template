@@ -6,7 +6,8 @@
  *
  * `--import` is not sufficient: the code of a worker thread from a string starts before the import is complete.
  *
- * Timers, `performance.now()`, the times of files and the programs that are not Node.js keep the real time.
+ * Timers, `performance.now()`, the times of files and the programs that are not Node.js keep the real time. CI.md has the
+ * list ("The clocks that keep the real time").
  */
 
 /** The parts of `Temporal.Instant` that the file uses. The types are local, because a caller can have no types of Temporal. */

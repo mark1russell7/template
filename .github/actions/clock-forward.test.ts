@@ -82,6 +82,52 @@ describe("clock-forward: the clock", () => {
     assert.equal(seen.values["moves"], true);
   });
 
+  // The table "The clocks that keep the real time" of CI.md has these programs. When one of them moves, change the table.
+  it("does not move a program with its own environment, a shell, git, a vm context, a file time, SQLite or a time of Intl with no date", () => {
+    const folder = mkdtempSync(join(temp, "real-"));
+    const seen = underClock(String(30 * DAY), `
+      const { execFileSync } = require("node:child_process");
+      const { Worker } = require("node:worker_threads");
+      const { statSync, writeFileSync } = require("node:fs");
+      const folder = ${JSON.stringify(folder)};
+      const output = (file, ...args) => execFileSync(file, args, { encoding: "utf8", env: { PATH: process.env.PATH } });
+      writeFileSync(folder + "/file", "");
+      output("git", "init", "-q", folder);
+      output("git", "-C", folder, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "t");
+      const values = {
+        environment: Number(output(process.execPath, "-p", "Date.now()")),
+        shell: Number(output("bash", "-c", "date +%s")) * 1000,
+        git: Number(output("git", "-C", folder, "log", "-1", "--format=%ct")) * 1000,
+        context: require("node:vm").runInNewContext("Date.now()"),
+        file: statSync(folder + "/file").mtimeMs,
+        sqlite: new (require("node:sqlite").DatabaseSync)(":memory:").prepare("SELECT unixepoch() AS time").get().time * 1000,
+      };
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "short", timeStyle: "medium", hourCycle: "h23" }).formatToParts().map((part) => [part.type, Number(part.value)]));
+      values.intl = Date.UTC(2000 + parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+      new Worker('require("node:worker_threads").parentPort.postMessage(Date.now())', { eval: true, env: {} })
+        .on("message", (worker) => console.log(JSON.stringify({ ...values, worker })));`);
+    for (const name of ["environment", "shell", "git", "context", "file", "sqlite", "intl", "worker"]) moved(seen, 0, name);
+  });
+
+  it("moves a check of the end of a certificate in JavaScript, and not the check of TLS", () => {
+    const folder = mkdtempSync(join(temp, "tls-"));
+    const made = spawnSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "10", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", join(folder, "key"), "-out", join(folder, "cert")], { encoding: "utf8" });
+    assert.equal(made.status, 0, made.stderr);
+    const { values } = underClock(String(30 * DAY), `
+      const { readFileSync } = require("node:fs");
+      const tls = require("node:tls");
+      const [key, cert] = ["key", "cert"].map((name) => readFileSync(${JSON.stringify(folder)} + "/" + name));
+      const ended = new Date(new (require("node:crypto").X509Certificate)(cert).validTo) < new Date();
+      const server = tls.createServer({ key, cert }, (socket) => socket.end()).listen(0, () => {
+        const client = tls.connect({ port: server.address().port, host: "localhost", ca: cert }, () => {
+          console.log(JSON.stringify({ ended, accepted: client.authorized }));
+          client.destroy();
+          server.close();
+        });
+      });`);
+    assert.deepEqual(values, { ended: true, accepted: true });
+  });
+
   it("changes nothing with no value and with 0, and refuses a value that is not a whole number", () => {
     for (const ms of ["", "0"]) {
       const seen = underClock(ms, "console.log(JSON.stringify({ now: Date.now(), native: Function.prototype.toString.call(Date.now).includes('[native code]') }))");

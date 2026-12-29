@@ -1189,7 +1189,23 @@ The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads
 - `Date.now()`, `new Date()` and `Date()`
 - the functions of `Temporal.Now`
 
-These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+### The clocks that keep the real time
+
+A date bomb in one of these places stays hidden in this run. A test that compares one of them with `Date.now()` fails in this run. Give such a test an explicit clock.
+
+| Clock | What to do |
+|---|---|
+| Timers, `performance.now()` and `performance.timeOrigin` | They give a length, so they do not need the clock. |
+| A child process or a worker thread with its own `env` | Keep `NODE_OPTIONS` and `CLOCK_FORWARD_MS` in its environment. |
+| `Date` in a context of `node:vm`, also in the `vmThreads` and `vmForks` pools of Vitest | Give the context a `Date`, or use the `forks` pool. |
+| `Intl.DateTimeFormat` with `format()` or `formatToParts()` and no date | Give it `new Date()`. |
+| The times of files | Set them with `utimes`. |
+| A shell, git and each program that is not Node.js | Give the date as an input. git reads `GIT_COMMITTER_DATE`. |
+| The clock of SQLite, for example `unixepoch()` | Give the time as a parameter. |
+| The check of a certificate by TLS | Compare `validTo` of `X509Certificate` with `new Date()`. |
+| A browser | Set the time in the page, for example with the clock of Playwright. |
+
+`.github/actions/clock-forward.test.ts` holds each row, except the first one and the browser.
 
 ## The rig records
 
