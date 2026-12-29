@@ -65,7 +65,9 @@ jobs:
       # Each preset starts from the tree of the commit, so it does not see a package or a version of another preset. A
       # preset that fails does not stop the next one. The new package changes the lockfile, so an install comes after it.
       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
-      # Then the step resets the tree and tries again. Each other fault fails the preset at once.
+      # Then the step resets the tree and tries again. Each other fault fails the preset at once. After the last try, the
+      # script npm-read.ts reads the publish time from the registry. A version that is new is a no read: a warning, and the
+      # preset has no result. A version that npm does not have is a failure.
       # The last check of a preset is its wraps gate. The gate must fail on an export with no procedure, and `pnpm wraps`
       # gives that export its procedure. The gate must also fail on an export that cannot be a procedure and has no entry
       # in the list. The exit code 1 is a gate that finds a fault. The code 2 is a gate that cannot start, so it is a fault here.
@@ -88,7 +90,9 @@ jobs:
               echo "::warning::Attempt $attempt: the registry does not serve a new version yet. The step tries again in 60 s."
               sleep 60
             done
-            return 1
+            node scripts/workflows/npm-read.ts explain "$log" || return 1
+            reset
+            return 3
           }
           refuses() {
             code=0
@@ -111,9 +115,13 @@ jobs:
             pnpm exec rigor-mutation load-check --lane mutation.json
           }
           failed=""
+          unread=""
           for preset in $PRESETS; do
             echo "::group::$preset"
-            add "$preset" \
+            code=0
+            add "$preset" || code=$?
+            if [ "$code" = 3 ]; then unread="$unread $preset"; echo "::endgroup::"; continue; fi
+            [ "$code" = 0 ] \
               && node .github/actions/pnpm-install/install.ts \
               && pnpm --filter "@template/demo-$preset" typecheck \
               && pnpm --filter "@template/demo-$preset" test \
@@ -122,6 +130,7 @@ jobs:
               || failed="$failed $preset"
             echo "::endgroup::"
           done
+          if [ -n "$unread" ]; then echo "::warning title=presets::No read of these presets, because npm has only a part of a release:$unread"; fi
           if [ -n "$failed" ]; then echo "::error title=presets::These presets failed:$failed"; exit 1; fi
       # Electron downloads its binary at its first start. This step gets it from a cache first, with more tries.
       - if: ${{ !cancelled() && hashFiles('packages/demo-electron/package.json') != '' }}
@@ -137,13 +146,14 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           xvfb-run --auto-servernum pnpm --filter @template/demo-electron smoke
       # The validator of Renovate reads each preset of renovate/ (renovate/README.md). Each repository of the account
-      # extends these presets, so a fault in one of them stops Renovate in each repository.
+      # extends these presets, so a fault in one of them stops Renovate in each repository. The script npm-read.ts starts the
+      # validator again after a fault of the registry, and gives a warning when the registry stays the cause.
       - name: Validate the presets of Renovate
         if: ${{ !cancelled() }}
         env:
           # A custom manager of renovate/base updates this version.
           RENOVATE_VERSION: 45.4.0
-        run: npx --yes --package "renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict renovate/*.json
+        run: node scripts/workflows/npm-read.ts run -- npx --yes --package "renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict renovate/*.json
 
   # A new repository passes its install, conventions check, typecheck, tests, Pages build and site check with no hand edit.
   # Only the template has the stamp (scripts/stamp), so a repository from the stamp skips this job.

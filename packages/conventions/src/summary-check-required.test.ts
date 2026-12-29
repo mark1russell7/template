@@ -272,7 +272,8 @@ http.createServer((request, response) => {
     expect(githubRules("example/none", "main", { GITHUB_API_URL: url })).toEqual({ error: expect.stringContaining("HTTP 404") });
   });
 
+  // The read itself has a limit of 20 s, and it starts a worker. A loaded runner needed more than the 5 s of a test
   it("gives an error when the server is not there", () => {
-    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String) });
-  });
+    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String), noRead: true });
+  }, 30_000);
 });
