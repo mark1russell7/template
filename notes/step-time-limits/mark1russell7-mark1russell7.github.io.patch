@@ -1,0 +1,30 @@
+diff --git a/.github/workflows/lag-budget.yml b/.github/workflows/lag-budget.yml
+index 84db7ce..ceb39df 100644
+--- a/.github/workflows/lag-budget.yml
++++ b/.github/workflows/lag-budget.yml
+@@ -66,10 +66,10 @@ jobs:
+         run: |
+           nohup pnpm --filter @portfolio/site exec vite preview --port 4173 --strictPort > preview.log 2>&1 &
+           for attempt in $(seq 1 40); do
+-            curl -fsS http://localhost:4173/ > /dev/null && break
++            curl --max-time 5 -fsS http://localhost:4173/ > /dev/null && break
+             sleep 1
+           done
+-          curl -fsS http://localhost:4173/ > /dev/null
++          curl --max-time 5 -fsS http://localhost:4173/ > /dev/null
+       - name: Check the limits
+         timeout-minutes: 25
+         env:
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 53dd8e9..99f6be9 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -52,7 +52,7 @@ jobs:
+           if [ "$(date -u +%H)" = "06" ]; then
+             echo "changed=true" >> "$GITHUB_OUTPUT"
+             echo "::notice::The daily run deploys, for the Status page."
+-          elif curl -fsS https://mark1russell7.github.io/discovered.json -o live.json && cmp -s <(jq -S . live.json) <(jq -S . packages/site/src/discovered.json); then
++          elif curl --max-time 30 -fsS https://mark1russell7.github.io/discovered.json -o live.json && cmp -s <(jq -S . live.json) <(jq -S . packages/site/src/discovered.json); then
+             echo "changed=false" >> "$GITHUB_OUTPUT"
+           else
+             echo "changed=true" >> "$GITHUB_OUTPUT"

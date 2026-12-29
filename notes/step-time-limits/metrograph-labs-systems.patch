@@ -93,8 +93,24 @@ index 2ca7798..0000000
 -  limited("dpkg", "--configure", "-a");
 -  spawnSync("sleep", [WAIT], { stdio: "inherit" });
 -}
+diff --git a/.github/workflows/bgp.yml b/.github/workflows/bgp.yml
+index fc2e974..cb7ac7e 100644
+--- a/.github/workflows/bgp.yml
++++ b/.github/workflows/bgp.yml
+@@ -63,9 +63,9 @@ jobs:
+       - name: The pinned containerlab
+         run: |
+           deb=containerlab_0.82.0_linux_amd64.deb
+-          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
++          curl --max-time 120 -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
+           echo "770e18f19ef75732eb9f4e362541f509abb2b6eeadde2d5c98140190b19b519a  $RUNNER_TEMP/$deb" | sha256sum -c -
+-          sudo apt-get install -y -qq "$RUNNER_TEMP/$deb"
++          sudo timeout 120 apt-get install -y -qq "$RUNNER_TEMP/$deb"
+           echo "containerlab: $(containerlab version | sed -n 's/^ *version: *//p')"
+       - name: The drains behind the VIP
+         env:
 diff --git a/.github/workflows/cells.yml b/.github/workflows/cells.yml
-index d23c2c6..445184a 100644
+index d23c2c6..ae3a8a7 100644
 --- a/.github/workflows/cells.yml
 +++ b/.github/workflows/cells.yml
 @@ -319,7 +319,7 @@ jobs:
@@ -106,6 +122,34 @@ index d23c2c6..445184a 100644
          with:
            packages: conntrack
        # The router of a middlebox lists the conntrack table each 50 to 100 ms to evict its expired
+@@ -420,9 +420,9 @@ jobs:
+         if: steps.needs.outputs.containerlab == 'true'
+         run: |
+           deb=containerlab_0.82.0_linux_amd64.deb
+-          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
++          curl --max-time 120 -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
+           echo "770e18f19ef75732eb9f4e362541f509abb2b6eeadde2d5c98140190b19b519a  $RUNNER_TEMP/$deb" | sha256sum -c -
+-          sudo apt-get install -y -qq "$RUNNER_TEMP/$deb"
++          sudo timeout 120 apt-get install -y -qq "$RUNNER_TEMP/$deb"
+           echo "containerlab: $(containerlab version | sed -n 's/^ *version: *//p')" | tee -a "$RUNNER_TEMP/cells/runner.txt"
+       - name: The cells
+         env:
+diff --git a/.github/workflows/fabric.yml b/.github/workflows/fabric.yml
+index b8ea566..28fdbea 100644
+--- a/.github/workflows/fabric.yml
++++ b/.github/workflows/fabric.yml
+@@ -100,9 +100,9 @@ jobs:
+       - name: The pinned containerlab
+         run: |
+           deb=containerlab_0.82.0_linux_amd64.deb
+-          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
++          curl --max-time 120 -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$RUNNER_TEMP/$deb" "https://github.com/srl-labs/containerlab/releases/download/v0.82.0/$deb"
+           echo "770e18f19ef75732eb9f4e362541f509abb2b6eeadde2d5c98140190b19b519a  $RUNNER_TEMP/$deb" | sha256sum -c -
+-          sudo apt-get install -y -qq "$RUNNER_TEMP/$deb"
++          sudo timeout 120 apt-get install -y -qq "$RUNNER_TEMP/$deb"
+           echo "containerlab: $(containerlab version | sed -n 's/^ *version: *//p')"
+       # The image of the harness builds once in the step. One lab serves each case.
+       - name: The self-test of the fabric tier
 diff --git a/.github/workflows/k3s.yml b/.github/workflows/k3s.yml
 index 1f95866..b49ef05 100644
 --- a/.github/workflows/k3s.yml
@@ -146,9 +190,18 @@ index b80d229..f1e6634 100644
            packages: cmake findutils libclang-dev libc-dbg libglib2.0-0 libglib2.0-dev make netbase python3 python3-networkx xz-utils util-linux gcc g++
            update: "true"
 diff --git a/.github/workflows/vm-run.yml b/.github/workflows/vm-run.yml
-index 0229e13..0bd0688 100644
+index 0229e13..050c3ad 100644
 --- a/.github/workflows/vm-run.yml
 +++ b/.github/workflows/vm-run.yml
+@@ -135,7 +135,7 @@ jobs:
+           commit=""
+           if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+             # the payload is the second part of the token, in base64url with no padding. The token itself is not in the log
+-            payload="$(curl -fsS --retry 5 --retry-all-errors -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vm-run" | jq -r .value | cut -d . -f 2 | tr -- '-_' '+/')"
++            payload="$(curl --max-time 120 -fsS --retry 5 --retry-all-errors -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=vm-run" | jq -r .value | cut -d . -f 2 | tr -- '-_' '+/')"
+             while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload="$payload="; done
+             commit="$(base64 -d <<< "$payload" | jq -r '.job_workflow_sha // ""')"
+           fi
 @@ -227,7 +227,7 @@ jobs:
            fi
        - name: The tools of the host

@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/e2e.yml b/.github/workflows/e2e.yml
+index 1615722..71b67c9 100644
+--- a/.github/workflows/e2e.yml
++++ b/.github/workflows/e2e.yml
+@@ -44,7 +44,7 @@ jobs:
+         shell: bash
+         run: |
+           for i in $(seq 1 60); do
+-            if curl -fsS http://localhost:9009/ready && curl -fsS http://localhost:12345/-/ready; then exit 0; fi
++            if curl --max-time 5 -fsS http://localhost:9009/ready && curl --max-time 5 -fsS http://localhost:12345/-/ready; then exit 0; fi
+             sleep 5
+           done
+           echo "The Grafana stack did not become ready in 5 minutes" >&2
