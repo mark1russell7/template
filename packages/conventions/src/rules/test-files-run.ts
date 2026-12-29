@@ -316,8 +316,11 @@ function vitestSpecs(reading: Reading, base: string, command: readonly string[],
   if (list === undefined || items.length === 0 || items.some((item) => !item.startsWith("{") && !isFolder(item))) return [unreadable("vitest", base, where, "the config sets projects by a file or by a name")];
   const shared = `${text.slice(0, projects.index)}${text.slice(open + list.length)}`;
   const inline = items.flatMap((item, index) => (item.startsWith("{") ? [vitestTextSpec(base, /\bextends\s*:\s*true\b/.test(item) ? `${item} ${shared}` : item, `${where}, project ${index + 1}`)] : []));
-  const folders = projectFolders(reading, base, items.filter(isFolder).map((item) => item.slice(1, -1)));
-  const specs = [...inline, ...folders.flatMap((folder) => vitestSpecs(reading, folder, ["vitest"], 0))];
+  const globs = items.filter(isFolder).map((item) => item.slice(1, -1).replace(/^(!?)\.\//, "$1"));
+  // A string that matches no folder is the root itself, or a name. Its files are not known, so the rule has no read of them.
+  const lost = globs.find((glob) => !glob.startsWith("!") && projectFolders(reading, base, [glob]).length === 0);
+  const folders = projectFolders(reading, base, globs).flatMap((folder) => vitestSpecs(reading, folder, ["vitest"], 0));
+  const specs = [...inline, ...folders, ...(lost === undefined ? [] : [unreadable("vitest", base, where, `the project "${lost}" of the config matches no folder`)])];
   return specs.length > 0 ? specs : [unreadable("vitest", base, where, "the projects of the config match no folder")];
 }
 
@@ -419,14 +422,20 @@ export function specsOfPackage(reading: Reading, info: Pick<PackageInfo, "folder
 
 /** The programs that start one file of code. */
 const PROGRAMS = new Set(["node", "tsx", "ts-node", "bun", "deno", "electron"]);
-/** The words of a program that stand before the name of the file, for example `tsx watch` and `deno run`. */
-const PROGRAM_WORDS = new Set(["run", "watch"]);
+/** The words of a program that stand before the name of the file, for example `deno run`. The word `watch` is not one: see `WATCH`. */
+const PROGRAM_WORDS = new Set(["run"]);
+/** The options that start a file again after each change. A person uses such a command at work, so it runs no test. */
+const WATCH = /^--watch(?:-path)?(?:=|$)/;
+/** The names of the scripts that a person uses at work, for example `dev` and `dev:store`. */
+const WORK_SCRIPT = /^(?:dev|debug|watch)(?:[:._-]|$)/;
+/** The keys of a build config that name the files to build. */
+const ENTRY_KEY = /\b(?:entry|entryPoints|input)\s*:\s*(?=(.))/g;
 /** The programs that build files from the entries of a config, each with the name of its config. */
 const BUILDERS: ReadonlyMap<string, string> = new Map(["tsdown", "tsup", "rollup", "vite", "esbuild", "webpack"].map((name) => [name, `${name}.config`]));
 
 /** This function gives the file that a command starts with a program, as the command names it, or undefined. */
 function programFile(command: readonly string[]): string | undefined {
-  if (command.includes("--test")) return undefined;
+  if (command.includes("--test") || command.some((word) => WATCH.test(word))) return undefined;
   // A launcher such as xvfb-run has options of its own, so the program is the first word of the list at any place
   let at = command.findIndex((word) => PROGRAMS.has(word)) + 1;
   if (at === 0) return undefined;
@@ -448,16 +457,27 @@ function buildConfig(reading: Reading, base: string, command: readonly string[])
   return CONFIG_EXTENSIONS.map((ext) => inFolder(base, `${name}.${ext}`)).find((path) => reading.files.has(path));
 }
 
+/** This function gives the strings of the entries of a build config. A string of a different key, for example `exclude`, is no entry. */
+function buildEntries(config: string): string[] {
+  const text = stripJsoncComments(config);
+  return [...text.matchAll(ENTRY_KEY)].flatMap((key) => {
+    const at = key.index + key[0].length;
+    const value = key[1] === "[" || key[1] === "{" ? balanced(text, at) : /^(?:"[^"]*"|'[^']*')/.exec(text.slice(at))?.[0];
+    return [...(value ?? "").matchAll(QUOTED)].map((quoted) => quoted[1] ?? quoted[2] ?? quoted[3] ?? "");
+  });
+}
+
 /**
  * This function gives the files that the scripts of a package start by their names. A script can also build a file first
  * and then start the output (`tsdown -c e2e.config.ts && electron build/capture.js`). The entries of that config count too.
+ * A script for work (`dev`, `debug`, `watch`) and a command with `--watch` do not count.
  */
 export function startedFiles(reading: Reading, info: Pick<PackageInfo, "folder" | "manifest">): string[] {
   const scripts = info.manifest["scripts"];
   if (typeof scripts !== "object" || scripts === null) return [];
   const started: string[] = [];
-  for (const script of Object.values(scripts as Record<string, unknown>)) {
-    if (typeof script !== "string") continue;
+  for (const [name, script] of Object.entries(scripts as Record<string, unknown>)) {
+    if (typeof script !== "string" || WORK_SCRIPT.test(name)) continue;
     const commands = commandsOf(script);
     const paths = commands.map(programFile).flatMap((file) => (file === undefined ? [] : [joinPath(info.folder, file)])).filter((path) => path !== undefined);
     started.push(...paths.filter((path) => reading.files.has(path)));
@@ -467,8 +487,8 @@ export function startedFiles(reading: Reading, info: Pick<PackageInfo, "folder" 
       const config = buildConfig(reading, info.folder, command);
       const text = config === undefined ? undefined : reading.text(config);
       if (config === undefined || text === undefined) continue;
-      for (const quoted of stripJsoncComments(text).matchAll(QUOTED)) {
-        const entry = joinPath(dirOf(config), quoted[1] ?? quoted[2] ?? quoted[3] ?? "");
+      for (const path of buildEntries(text)) {
+        const entry = joinPath(dirOf(config), path);
         if (entry !== undefined && reading.files.has(entry)) started.push(entry);
       }
     }

@@ -163,6 +163,24 @@ describe("the rule test-files-run: files that a script starts by their names", (
     expect(check(repository(body, { name: "one", scripts })).breaks).toEqual([]);
     expect(files(check(repository(body, { name: "one", scripts: { test: "vitest run", e2e: "tsdown -c tsdown.e2e.config.ts" } })))).toEqual(["src/e2e/capture.e2e.ts"]);
   });
+
+  it("does not take a string of the build config that is no entry as a started file", () => {
+    const config = (entry: string) => `export default { build: { rollupOptions: { input: ${entry} } }, test: { include: ["src/**/*.test.ts"], exclude: ["src/flaky.test.ts"] } };\n`;
+    const scripts = { test: "vitest run", start: "vite build && node dist/server.js" };
+    const found = (entry: string) => files(check(repository({ "vite.config.ts": config(entry), "src/flaky.test.ts": TEST, "src/a.e2e.ts": E2E }, { name: "one", scripts })));
+    expect(found('"src/a.e2e.ts"')).toEqual(["src/flaky.test.ts"]);
+    expect(found('["src/a.e2e.ts"]')).toEqual(["src/flaky.test.ts"]);
+    expect(found('"src/server.ts"')).toEqual(["src/a.e2e.ts", "src/flaky.test.ts"]);
+  });
+
+  it.each([
+    ["dev:store", "tsx src/store.unit.ts"],
+    ["store", "tsx watch src/store.unit.ts"],
+    ["store", "node --watch src/store.unit.ts"],
+  ])("does not take the script %s (%s) as a runner, because a person uses it at work", (name, command) => {
+    const body = { "vitest.config.ts": unit, "src/store.unit.ts": E2E };
+    expect(files(check(repository(body, { name: "one", scripts: { test: "vitest run", [name]: command } })))).toEqual(["src/store.unit.ts"]);
+  });
 });
 
 describe("the rule test-files-run: the lists of a config", () => {
@@ -186,6 +204,20 @@ describe("the rule test-files-run: the lists of a config", () => {
     );
     expect(files(result)).toEqual(["loose.test.ts", "packages/a/e2e/c.test.ts", "packages/old/d.test.ts"]);
     expect(result.noRead).toBeUndefined();
+  });
+
+  it("breaks on a file next to a project of a different folder that the rule cannot read", () => {
+    const body = { "vitest.config.ts": 'export default { test: { projects: ["packages/*"] } };\n', "packages/a/vitest.config.ts": 'export default { root: "x" };\n', "packages/a/src/d.unit.ts": TEST, "packages/b/vitest.config.ts": 'export default {};\n', "packages/b/src/c.unit.ts": TEST };
+    const result = check(workspace(body, {}, { name: "root", private: true, scripts: { test: "vitest run" } }));
+    expect(files(result)).toEqual(["packages/b/src/c.unit.ts"]);
+    expect(result.noRead).toContain("the config sets a root");
+  });
+
+  it.each([".", "unit"])("gives no read for a project %j that matches no folder, also next to an inline project", (name) => {
+    const config = `export default { test: { projects: [{ test: { name: "node", include: ["scripts/**/*.test.ts"] } }, "${name}"] } };\n`;
+    const result = check(repository({ "vitest.config.ts": config, "src/a.test.ts": TEST }));
+    expect(result.breaks).toEqual([]);
+    expect(result.noRead).toContain(`the project "${name}" of the config matches no folder`);
   });
 
   it("starts the globs in the folder of the command, not in the folder of the config", () => {
