@@ -5,7 +5,7 @@ These composite actions are shared by the repositories of mark1russell7. A repos
 | Action | What it does |
 |---|---|
 | `site-pages` | Writes `releases/index.html`, `status/index.html`, `data/releases.json` and `data/status.json` into the built site (`@mark1russell7/site-pages`). |
-| `apt-install` | Installs Ubuntu packages with `apt-get`. Each command has a time limit (`limit`, 240 seconds), and the install has a count of tries (`tries`, 5). |
+| `apt-install` | Installs Ubuntu packages with `apt-get`. Each command has a time limit (`limit`, 240 seconds), and the install has a count of tries (`tries`, 5). With `recommends: "false"`, it leaves out the recommended packages. |
 | `green-main` | Gives the commit for a scheduled build: the newest commit of `main`, or the newest commit that passed CI when the newest one failed. The site does not get a red commit at any time. It does not step back behind a push deploy at any time. `pending: green` waits for CI in place of the newest commit. With `commit`, it reads the CI state of that commit. |
 | `give-way` | Counts the open runs of a heavy workflow that come before this run. A late schedule gives way to the runs of pull requests (`clear=false`). A run waits for a slot while `slots` earlier runs are open. The wait has a limit (`wait-minutes`, 60): at the limit, the run goes on with `timed-out=true` and a notice. A failed read gives `clear=true`. The script `give-way.ts` uses `waitWhileOpen` of `release-check`. |
 | `build-ref` | Decides if `reusable-pages.yml` builds and deploys the commit of the event. The job build checks out that commit with no ref. The action reads the event file and fails closed: it stops the job for an event or a field that it does not know. A `workflow_run` takes only a passed run of a push or of `workflow_dispatch`, on the default branch, of the same repository. Thus a run of a fork does not deploy at any time. |
@@ -88,6 +88,7 @@ A job that needs a package of Ubuntu uses `apt-install`, and not a raw step with
 - A command that passes its limit counts as a failure. The action then waits (`wait`, 30 seconds), and the next try starts.
 - With the defaults, the longest time is approximately 23 minutes with no `update`. Set the time limit of the job above it, or give fewer tries.
 - `limit: 0` is an error, because the program `timeout` reads 0 as no limit.
+- The name in `packages` can also be the path of a `.deb` file. The action starts `sudo`, so a job in a container with no `sudo` cannot use it. There, `timeout 120 apt-get` starts each command.
 - The values come from systems. There a normal install uses 20 to 40 seconds, and one install without a limit used 45 minutes (run 52578551157).
 
 A browser job uses `setup-playwright` after the install of its dependencies:
