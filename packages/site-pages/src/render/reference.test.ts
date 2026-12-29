@@ -181,3 +181,31 @@ describe("a second name of one declaration", () => {
     for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) expect(html, id).toContain(`id="${id}"`);
   });
 });
+
+describe("the edges of the page", () => {
+  const one = (name: string, doc?: string): ReferenceFile => ({
+    format: "api-model/1",
+    packages: [{ packageName: "lib", entries: [{ subpath: ".", names: [{ name, key: `.#${name}`, isType: false, kind: "declaration" }] }], declarations: { [`.#${name}`]: { text: `declare const ${name}: 1;`, ...(doc === undefined ? {} : { doc }) } } }],
+  });
+
+  it("counts a comment that shows no text as no doc comment", () => {
+    for (const doc of [" ", "@internal The text."]) {
+      const html = renderReferencePage(one("size", doc), PAGE);
+      expect(html).toContain("0 of them have a doc comment.");
+      expect(html).not.toContain('class="sp-ref-doc"');
+    }
+    expect(referenceLead(one("size", "Text."))).toContain("1 of them have a doc comment.");
+  });
+
+  it("gives an export no id that the page itself uses", () => {
+    for (const name of ["main", "sp-ref-filter"]) {
+      const ids = [...renderReferencePage(one(name, "Text."), PAGE).matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      expect(ids).toContain(`${name}-2`);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it("reads a line that starts with the name of a scoped package as text, not as a tag", () => {
+    expect(renderDoc("The text of\n@scope/pkg goes on.\n@returns The size.")).toMatch(/^<p>The text of @scope\/pkg goes on\.<\/p><dl/);
+  });
+});

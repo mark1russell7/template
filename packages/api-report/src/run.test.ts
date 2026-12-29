@@ -588,6 +588,18 @@ describe("the command model", () => {
     expect(result.code).toBe(2);
     expect(result.stderr).toContain("--out is only for the command model");
   });
+
+  it("refuses an option that only the reports use", () => {
+    for (const option of [["--report", "api.txt"], ["--entries-only"], ["--unique-names"]]) {
+      const result = cli(workspace(), ["model", "--out", "x.json", ...option]);
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain(`The command model does not use ${option[0]}.`);
+    }
+  });
+
+  it("names each field of the settings in the help", () => {
+    expect(cli(workspace(), ["--help"]).stdout).toContain("undocumented");
+  });
 });
 
 describe("the field undocumented", () => {

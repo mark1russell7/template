@@ -515,7 +515,7 @@ export const USAGE: string = `Usage: api-report <check | update | model> [option
   -h, --help             Show this text.
 
 The field "apiReport" of the root package.json can set packages, report, includePrivate, publishConfig, entriesOnly,
-uniqueNames, tool and pages.
+uniqueNames, tool, pages and undocumented (the count of exports with no doc comment of each package folder).
 `;
 
 /** An error of the arguments: exit code 2 and the help text. */
@@ -603,7 +603,14 @@ export function runCli(args: readonly string[], io: CliIo): number {
     io.stderr(`api-report: the option --out is only for the command model.\n\n${USAGE}`);
     return 2;
   }
-  if (mode === "model") return modelCli(io, root, out, packages, folders, flags);
+  if (mode === "model") {
+    const unused = [flags.report !== undefined && "--report", flags.entriesOnly === true && "--entries-only", flags.uniqueNames === true && "--unique-names"].find((option) => option !== false);
+    if (unused !== undefined) {
+      io.stderr(`api-report: The command model does not use ${unused}.\n\n${USAGE}`);
+      return 2;
+    }
+    return modelCli(io, root, out, packages, folders, flags);
+  }
   let result: RunResult;
   let tool: string;
   try {

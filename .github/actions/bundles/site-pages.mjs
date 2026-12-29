@@ -3735,7 +3735,7 @@ function docBlocks(doc) {
 	for (const line of doc.replace(/\r\n/g, "\n").split("\n")) {
 		const mark = fenceOf(line);
 		if (fence === null) {
-			const tag = /^\s*@(\w+)\s?(.*)$/.exec(line);
+			const tag = /^\s*@(\w+)(?:\s(.*))?$/.exec(line);
 			if (tag !== null) {
 				blocks.push({
 					tag: tag[1] ?? "",
@@ -3824,7 +3824,8 @@ function noteOf(item) {
 function article(item, declaration, anchor, anchorOf) {
 	const kind = item.kind === "declaration" ? declarationKind(declaration?.text ?? "") : item.kind;
 	const pills = `<span class="sp-pill">${escapeAttribute(kind)}</span>${item.isType ? " <span class=\"sp-pill\">type only</span>" : ""}`;
-	const doc = declaration?.doc === void 0 ? "" : `<div class="sp-ref-doc">${renderDoc(declaration.doc, anchorOf)}</div>`;
+	const text = renderDoc(declaration?.doc ?? "", anchorOf);
+	const doc = text === "" ? "" : `<div class="sp-ref-doc">${text}</div>`;
 	const code = declaration === void 0 ? noteOf(item) : codeBlock([declaration.text]);
 	return `<article class="sp-ref-item" id="${escapeAttribute(anchor)}" data-sp-name="${escapeAttribute(item.name.toLowerCase())}"><h4><a href="#${escapeAttribute(anchor)}">${escapeAttribute(item.name)}</a> ${pills}</h4>${doc}${code}</article>`;
 }
@@ -3863,14 +3864,19 @@ function packageSection(model, anchors) {
 	});
 	return `<section class="sp-ref-package" data-sp-group><h2>${escapeAttribute(model.packageName)}</h2>${entries.join("")}</section>`;
 }
-/** This function gives the lead line of the reference page: the counts of the exports and of the doc comments. */
+/**
+* This function gives the lead line of the reference page: the counts of the exports and of the doc comments. A comment
+* that shows no text on the page does not count.
+*/
 function referenceLead(file) {
 	const keys = file.packages.flatMap((model) => [...new Set(model.entries.flatMap((entry) => entry.names.map((item) => item.key)))].map((key) => model.declarations[key]));
-	const documented = keys.filter((declaration) => declaration?.doc !== void 0).length;
+	const documented = keys.filter((declaration) => renderDoc(declaration?.doc ?? "") !== "").length;
 	const entries = file.packages.reduce((sum, model) => sum + model.entries.length, 0);
 	const names = listOf(file.packages.map((model) => model.packageName));
 	return `${countOf(keys.length, "export")} in ${countOf(entries, "entry point")} of ${names}. ${documented} of them have a doc comment.`;
 }
+/** The ids of the page itself. An article with such a name gets a number. */
+const PAGE_IDS = ["main", "sp-ref-filter"];
 /** The ES module of the filter of the names. */
 const REFERENCE_SCRIPT = String.raw`
 const input = document.getElementById("sp-ref-filter");
@@ -3888,7 +3894,7 @@ const show = () => {
   }
   for (const group of groups) group.hidden = query !== "" && !group.querySelector("[data-sp-name]:not([hidden])");
   for (const index of indexes) index.hidden = query !== "";
-  count.textContent = query === "" ? items.length + " exports" : shown + " of " + items.length + " exports";
+  count.textContent = query === "" ? items.length + " names" : shown + " of " + items.length + " names";
 };
 if (input && count) {
   input.addEventListener("input", show);
@@ -3901,7 +3907,7 @@ if (input && count) {
 * short article of its own, so the filter finds each name.
 */
 function renderReferencePage(file, options) {
-	const used = /* @__PURE__ */ new Set();
+	const used = new Set(PAGE_IDS);
 	const many = file.packages.length > 1;
 	const sections = file.packages.map((model) => packageSection(model, anchorsOf(model, many ? `${anchorText(model.packageName)}--` : "", used)));
 	const lead = referenceLead(file);
