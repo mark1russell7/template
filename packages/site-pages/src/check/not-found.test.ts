@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notFoundHtml } from "../site/routes.ts";
 import { staticSitePlugin } from "../site/static-site-plugin.ts";
 import { runCheckCli, summary } from "./check.ts";
@@ -40,7 +40,10 @@ describe("the read of the folder", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "site-pages-404-"));
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it("gives undefined with no file and in the mode off", () => {
     expect(checkNotFound(dir, "fail")).toBeUndefined();
@@ -72,6 +75,21 @@ describe("the read of the folder", () => {
     writeFileSync(join(dir, "package.json"), JSON.stringify({ sitePages: { notFound: "fail" } }));
     expect(readNotFoundMode(dir, before)).toBe("fail");
   });
+
+  it("gives the command the mode of the day, which the clock of the computer tells", async () => {
+    writeFileSync(join(dir, "404.html"), HOME);
+    const from = Date.parse(`${NOT_FOUND_FAILS_FROM}T00:00:00Z`);
+    // The check reads 404.html before the browser starts. Node.js is not a browser and stops at once, so the test needs none.
+    const lines = async (now: number): Promise<string> => {
+      vi.useFakeTimers({ toFake: ["Date"], now });
+      let text = "";
+      const write = (part: string) => void (text += part);
+      await expect(runCheckCli(["--out", dir, "--base", "/", "--browser", process.execPath], { cwd: dir, env: {}, stdout: write, stderr: write })).rejects.toThrow("the browser stopped");
+      return text;
+    };
+    expect(await lines(from - 1)).toContain("~ report only: 404.html has no");
+    expect(await lines(from)).toContain("FAIL 404.html has no");
+  }, 60_000);
 
   it("passes the default page of the static site plugin on that day, and fails a copy of the home page", async () => {
     const mode = readNotFoundMode(dir, new Date(`${NOT_FOUND_FAILS_FROM}T00:00:00Z`));
