@@ -1,14 +1,28 @@
+diff --git a/package.json b/package.json
+index daeea86..887feb4 100644
+--- a/package.json
++++ b/package.json
+@@ -20,7 +20,8 @@
+     "check:conventions": "conventions check"
+   },
+   "sitePages": {
+-    "bareErrors": "fail"
++    "bareErrors": "fail",
++    "labels": "fail"
+   },
+   "devDependencies": {
+     "@changesets/cli": "^3.1.0",
 diff --git a/packages/site/package.json b/packages/site/package.json
-index 57208eb..9cff152 100644
+index 070cc17..1286d6b 100644
 --- a/packages/site/package.json
 +++ b/packages/site/package.json
 @@ -17,7 +17,7 @@
    },
    "devDependencies": {
-     "@mark1russell7/cue": "^7.0.0",
+     "@mark1russell7/cue": "^8.0.0",
 -    "@mark1russell7/site-pages": "^0.10.0",
 +    "@mark1russell7/site-pages": "^0.13.0",
-     "@mark1russell7/text": "^0.0.51",
+     "@mark1russell7/text": "^0.0.52",
      "@mdx-js/mdx": "^3.1.1",
      "@mdx-js/rollup": "^3.1.1",
 diff --git a/packages/site/src/app/smoke.browser.test.tsx b/packages/site/src/app/smoke.browser.test.tsx
@@ -68,6 +82,26 @@ index dec2c2a..f0f9fb3 100644
  .dialog {
    width: min(40rem, calc(100vw - 2rem));
    max-height: min(36rem, calc(100vh - 6rem));
+diff --git a/packages/site/src/search/Search.module.css.d.ts b/packages/site/src/search/Search.module.css.d.ts
+index 54b06d4..7cb1f8a 100644
+--- a/packages/site/src/search/Search.module.css.d.ts
++++ b/packages/site/src/search/Search.module.css.d.ts
+@@ -1,15 +1,12 @@
+ // The test src/styles/css-modules.test.ts writes this file from the CSS module. Do not change it by hand.
+ declare const styles: {
+-  readonly button: string;
+   readonly dialog: string;
+   readonly field: string;
+   readonly footer: string;
+-  readonly label: string;
+   readonly panel: string;
+   readonly resultPath: string;
+   readonly resultTitle: string;
+   readonly results: string;
+-  readonly shortcut: string;
+   readonly snippet: string;
+   readonly status: string;
+ };
 diff --git a/packages/site/src/search/Search.tsx b/packages/site/src/search/Search.tsx
 index 7e617fb..956a687 100644
 --- a/packages/site/src/search/Search.tsx

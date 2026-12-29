@@ -12,6 +12,14 @@ The probe of the site check read the 65 public sites at 360 and 1280 px. It read
 
 From 2027-01-25 (`LABELS_FAILS_FROM`), the site check fails such a control. Before that day it only reports the control, unless the site sets `sitePages.labels` to `"fail"`.
 
+## The read of 2026-12-29
+
+A second read of the 65 live sites had at most 12 pages of each site, 350 views, and no load error. 18 sites have the fault: `TinyImages`, `alerts`, `crawler`, `cue`, `grafana-infra`, `headroom`, `mark1russell7.github.io`, `packing`, `page-lifecycle-tracker`, `pairrank`, `release-train`, `render`, `ste-lint`, `system-stack`, `systems`, `typeset`, `vex` and `visuals`. The read of 2026-12-28 also found `collections`, `highways` and `room-view`, on pages that the second read did not open.
+
+Each of the 21 sites has a patch for its own controls. Six of them are in the patches of the site bar: `crawler`, `highways`, `packing`, `render`, `systems` and `typeset`. Each site was built with its patch, on a computer and not in CI. The probe read at most 24 pages of each build at 360 and 1280 px, and it found 0 controls with the fault. The type check and the tests of each site passed with the patch, but not one test of `highways`. That test compares the age of the results with the release, and it also fails without the patch. The browser tests of `lag` and `AsyncBrowserContext` did not start, because the computer has no Chromium of Playwright.
+
+The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches go to their own repositories. This folder has only the ones for a button of the kit.
+
 ## The order of the work
 
 1. This change of `@mark1russell7/site-pages` goes to npm as 0.13.0.
@@ -19,15 +27,15 @@ From 2027-01-25 (`LABELS_FAILS_FROM`), the site check fails such a control. Befo
 3. Each site repairs the controls of its own page.
 4. A site that has no such control can set `sitePages.labels` to `"fail"` before the day.
 
-Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, because the version is not on npm yet. No type check or test of a site ran with its patch.
+Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, so `pnpm install` must write it. The patches of `headroom`, `release-train`, `vex` and `page-lifecycle-tracker` are of 2026-12-29. For `packing`, `crawler`, `render`, `systems` and `AsyncBrowserContext`, use the patch of the site bar, because it has this change too.
 
 ## The theme button
 
 | Repository | Commit | Today | The change |
 | --- | --- | --- | --- |
-| `mark1russell7/headroom` | `e60aa47` | Fails | `setupTheme` replaces the local theme code. |
+| `mark1russell7/headroom` | `25a22ff` | Fails | `setupTheme` replaces the local theme code. |
 | `metrograph-labs/packing` | `53383cb` | Fails | `setupTheme` replaces the local theme code. The saved theme still applies first. |
-| `mark1russell7/release-train` | `55616a1` | Fails | `setupTheme` replaces the local theme code. The site gets the dependency. |
+| `mark1russell7/release-train` | `cd02df3` | Fails | `setupTheme` replaces the local theme code. The site gets the dependency. |
 | `mark1russell7/splay-react` | `87ae2d7` | Passes | `themeButtonName` gives the name. |
 
 ## The search button
@@ -37,8 +45,8 @@ Start `git apply <file>` in the root of the repository. Each patch applies to th
 | `mark1russell7/crawler` | `8a9aa77` | Fails | The copy of the Starlight search calls `setupSearchButton`. |
 | `mark1russell7/render` | `65957d0` | Fails | A new `Search.astro` calls `setupSearchButton`. The site gets the dependency. |
 | `metrograph-labs/systems` | `2efd205` | Fails | A new `Search.astro` calls `setupSearchButton`. |
-| `metrograph-labs/vex` | `899d9d7` | Fails | A new `Search.astro` calls `setupSearchButton`. The accessibility test no longer accepts the fault. |
-| `mark1russell7/page-lifecycle-tracker` | `44db919` | Fails | `SearchButton` of the React kit replaces the local button. |
+| `metrograph-labs/vex` | `dd96af2` | Fails | A new `Search.astro` calls `setupSearchButton`. The accessibility test no longer accepts the fault. |
+| `mark1russell7/page-lifecycle-tracker` | `6e4ed85` | Fails | `SearchButton` of the React kit replaces the local button. |
 | `mark1russell7/AsyncBrowserContext` | `c6eeb32` | Passes | `SearchButton` of the React kit replaces the local button. The button then has a name on a phone. |
 | `mark1russell7/coeval` | `ab41599` | Passes | `setupSearchButton` replaces the local function, its test and its style. |
 | `metrograph-labs/ireko` | `aeba3b8` | Passes | `setupSearchButton` replaces the local script. The site gets the dependency. |
@@ -48,6 +56,8 @@ The site of `mark1russell7/client` has its own theme button and its own search b
 The functions of this change also ran on the 11 live home pages of the sites above, without `splay-react`, at both widths. The theme button had its text in its name in each state. No theme button and no search button had the fault.
 
 ## The controls that each site repairs itself
+
+This table is of 2026-12-28. Each of these sites has a patch since 2026-12-29.
 
 | Site | Control | Name today | Text on the screen |
 | --- | --- | --- | --- |
