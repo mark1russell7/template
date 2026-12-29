@@ -88,3 +88,42 @@ The rule is `manifest-in-gate-paths`. It is new, and it fails from 2027-01-15. I
 | `metrograph-labs/typeset` | `bench.yml` (two steps), `bidi-order.yml`, `fonts.yml`, `hyphen-train.yml` |
 
 `conventions fix` writes the lines for all 24. The rule reads no gate whose `paths` come from an expression. It also reads no pattern that names one file.
+
+## Browser starts of the site check
+
+The check starts its browser a second time when the first start gives no DevTools port in 30 seconds. The script `scripts/browser-starts/main.ts` counts the starts in the logs of the last 20 completed runs of `ci.yml`.
+
+- First starts: 40 checks started a browser, two in each run (the jobs `stamp` and `site`). All 40 gave a result.
+- Second starts: 0.
+- Runs red from a browser start: 0, so there is no run id to name. The one red run, 52437130591, failed in the jobs `presets` and `release-check`.
+- With 0 of 40, the 95% upper limit of the rate of a second start is 7.2%. This count does not show that the retry has no use.
+
+| Run | Started | Event | Result | Checks with a started browser | Second starts | Jobs with a failed start |
+| --- | --- | --- | --- | --- | --- | --- |
+| 52453290821 | 2026-12-29T05:02 | pull_request | success | 2 | 0 | 0 |
+| 52451878676 | 2026-12-29T04:51 | pull_request | success | 2 | 0 | 0 |
+| 52449559011 | 2026-12-29T04:33 | pull_request | cancelled | 2 | 0 | 0 |
+| 52449228003 | 2026-12-29T04:30 | pull_request | success | 2 | 0 | 0 |
+| 52444982207 | 2026-12-29T03:57 | push | success | 2 | 0 | 0 |
+| 52443332391 | 2026-12-29T03:44 | pull_request | success | 2 | 0 | 0 |
+| 52443123451 | 2026-12-29T03:43 | push | success | 2 | 0 | 0 |
+| 52441408899 | 2026-12-29T03:30 | pull_request | success | 2 | 0 | 0 |
+| 52439225944 | 2026-12-29T03:13 | pull_request | success | 2 | 0 | 0 |
+| 52437130591 | 2026-12-29T02:57 | pull_request | failure | 2 | 0 | 0 |
+| 52436785668 | 2026-12-29T02:55 | push | success | 2 | 0 | 0 |
+| 52434690059 | 2026-12-29T02:38 | pull_request | cancelled | 2 | 0 | 0 |
+| 52429734192 | 2026-12-29T02:01 | pull_request | success | 2 | 0 | 0 |
+| 52427388195 | 2026-12-29T01:43 | pull_request | success | 2 | 0 | 0 |
+| 52427215261 | 2026-12-29T01:42 | push | success | 2 | 0 | 0 |
+| 52422908176 | 2026-12-29T01:10 | pull_request | success | 2 | 0 | 0 |
+| 52422716693 | 2026-12-29T01:09 | push | success | 2 | 0 | 0 |
+| 52419968700 | 2026-12-29T00:49 | pull_request | success | 2 | 0 | 0 |
+| 52414481069 | 2026-12-29T00:09 | pull_request | success | 2 | 0 | 0 |
+| 52413869427 | 2026-12-29T00:05 | push | success | 2 | 0 | 0 |
+
+What the count does not have:
+
+- A first start that works writes no line. The count of first starts is thus the count of the checks with a result.
+- The browser tests of `site-pages` also start a browser. Their first starts are not in the count, but a second start or a failed start there is.
+- The tests make 26 faults on purpose with a script in the place of the browser. The script counts them apart.
+- `site-audit.yml` keeps the output of its checks out of the log, so this script cannot count its starts.
