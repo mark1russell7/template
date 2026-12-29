@@ -206,6 +206,8 @@ export const HOMES: readonly Home[] = [
     covers: "the atomic write of a file and a rename with a retry for Windows (entry /atomic), paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
     packages: ["@mark1russell7/files"],
     repo: "mark1russell7/files",
+    // The atomic write moves from @procedures/fs. Remove the entry when that package re-exports the functions of the home
+    alsoIn: ["mark1russell7/client"],
     state: "published",
     words: ["path", "atomic", "rename", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
     signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase", "atomicWrite[A-Za-z0-9]*", "writeFileAtomic", "writeJsonAtomic", "writeAtomic"],
@@ -322,7 +324,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/client",
     state: "published",
     words: ["file", "write", "spawn", "exec", "shell", "command", "github", "registry", "fetch", "yaml", "csv", "env"],
-    note: "The plain path, glob and walk functions and the atomic write go to the area files (mark1russell7/files). These packages wrap them as procedures.",
+    note: "The plain path, glob and walk functions and the replacement of a file in one step go to the area files (mark1russell7/files). These packages wrap them as procedures.",
   },
   {
     area: "package-id",
