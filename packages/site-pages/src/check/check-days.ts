@@ -3,8 +3,8 @@
  * repository through an update pull request. A new check that fails at once blocks that pull request in each repository
  * that breaks it. Thus a new check warns first, as a new rule of `@mark1russell7/conventions` does.
  *
- * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `notFound`) fails only when a site
- * asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
+ * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `nullText`,
+ * `notFound`) fails only when a site asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
  * Two mode fields have a day of their own, and from that day their default is `fail`: `noScript` has `NO_SCRIPT_FAILS_FROM`, and
  * `labels` has `LABELS_FAILS_FROM`.
  */
@@ -22,6 +22,7 @@ export type CheckId =
   | "labels"
   | "contrast"
   | "one-bar"
+  | "null-text"
   | "first-screen"
   | "probe"
   | "bare-errors"
@@ -71,6 +72,7 @@ export const CHECKS: CheckKinds = {
   labels: { title: "The label of a control leaves out its visible text." },
   contrast: { title: "A text has too little contrast to its background." },
   "one-bar": { title: "The page has no bar at its top, or more than one." },
+  "null-text": { title: "The page shows the word null or undefined." },
   "first-screen": { title: "The count of the first screen failed." },
   probe: { title: "A check of the probe of the site failed." },
   "bare-errors": { title: "The page shows an error text outside an error view." },
