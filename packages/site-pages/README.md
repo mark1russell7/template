@@ -413,6 +413,9 @@ site-pages bar --out dist --repo owner/name --pages "Demo=demo/,Docs=docs/" --si
 - The bar ends with a slot for the controls of the site. The command moves each element with the attribute `data-site-bar-tool` into the slot, in the order of the page. Thus a theme button stays, and the site needs no header of its own.
 - A single-page application makes its controls in the browser. It can put them into the slot `[data-site-bar-tools]` at run time.
 - Its CSS has its own class names, so the CSS of the site does not change the bar. It follows the light and the dark scheme. Its rows wrap at 360 px.
+- A site can give the bar the background of its own pages. Set `--site-bar-bg` for the background and `--site-bar-rule` for the line below the bar, on `:root` in each theme.
+- A header that is fixed to the top of the screen lies over the start of the body. Put an empty `<div data-site-bar-place></div>` below such a header. The command writes the bar into that element. The skip link of the bar then goes to the start of the body, before the header.
+- A Starlight site has such a header. Its component `Banner` is the correct location for the element.
 - The command can start two times on one folder. The second start gives the same pages.
 
 In `reusable-pages.yml`, the input `site-bar: true` starts the command before the upload. Then `site-pages nav --require-bar` crawls the built site, and a failure stops the deploy. Thus a site that turns on the bar removes the links of the bar from its own header in the same change. Then each page has one row of links.
@@ -454,9 +457,10 @@ The command fails for each of these problems:
 - A click on a link to `releases/` or `status/` does not show the page of site-pages. A single-page application can catch the click and show its own page.
 - With `--require-bar`, a page has no shared site bar.
 - The site bar of a page goes past the right edge of the screen at 1280 px or at 360 px.
+- The site bar covers a control of the page, or the page covers a link of the bar. This rule gives a warning before 2027-01-25, and it fails from that day.
 - A page with the bar shows a link of the bar again in its own header or navigation. The check compares the target pages. The name of the site that links to the home counts too. A link to a part of the same page, for example `#use`, does not count. A link in a footer does not count.
 
-The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary` or an element with `aria-expanded="false"`. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
+The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary`, an element with `aria-expanded="false"` or a button with `popovertarget`. A closed popover with a text and no link is a tip, so its button does not count. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
 
 The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
 

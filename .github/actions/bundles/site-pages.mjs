@@ -386,6 +386,9 @@ function pathFromHome(page) {
 * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
 * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
 *
+* The header of some sites is fixed to the top of the screen. A bar at the start of the body covers it. Such a site
+* names a place for the bar with the attribute `data-site-bar-place`, below its header.
+*
 * The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
 * has no such link at its start, the bar has one of its own.
 *
@@ -394,21 +397,26 @@ function pathFromHome(page) {
 */
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 const BAR_ATTRIBUTE = "data-site-bar";
+/** The marker attribute of the element that holds the bar, on a site whose own header is fixed to the top of the screen. */
+const BAR_PLACE_ATTRIBUTE = "data-site-bar-place";
 /**
 * The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
 * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
 *
 * The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
 * has no layer of its own. Thus the link shows over the bar.
+*
+* A site gives the bar the colors of its page with `--site-bar-bg` and `--site-bar-rule`, on `:root` or on `body`. The bar keeps
+* its own colors with no such value. A bar in a place of the site (`data-site-bar-place`) has no layer, so a fixed header stays over it.
 */
 const BAR_CSS = `
-.spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
+.spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;
 color-scheme:light;position:relative;z-index:2147483000;display:block;margin:0;padding:0;background:var(--spb-bg);color:var(--spb-fg);
 border-bottom:1px solid var(--spb-rule);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 text-align:left;letter-spacing:normal;text-transform:none}
-@media (prefers-color-scheme:dark){.spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
-:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
-:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
+@media (prefers-color-scheme:dark){.spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
+:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
+:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
 .spb :where(*:not(.spb-tools *)){box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
 .spb-tools{display:flex;align-items:center;gap:8px}
 .spb-tools:empty{display:none}
@@ -427,7 +435,10 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
 .spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
 .spb a.spb-skip:focus{left:8px;top:6px}
+a.spb-first{position:fixed;left:-9999px;top:6px;z-index:2147483647;padding:4px 12px;background:Canvas;color:LinkText}
+a.spb-first:focus{left:8px}
 a:focus~.spb{position:static;z-index:auto}
+[${BAR_PLACE_ATTRIBUTE}] .spb{z-index:auto}
 @media print{.spb{display:none}}
 `;
 /** This function gives the path of a page from the site home, with no `index.html`. The home is an empty text. */
@@ -512,6 +523,7 @@ function takeTools(html) {
 		tools
 	};
 }
+const PLACE_PATTERN = new RegExp(`<[a-z][a-z0-9-]*\\b(?=[^>]*\\s${BAR_PLACE_ATTRIBUTE}(?=[\\s=>/]))[^>]*>`, "i");
 const STYLE_ID$1 = "site-bar-css";
 const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
@@ -540,19 +552,31 @@ function skipLinksEnd(html) {
 		if (link !== null) end = at;
 	}
 }
+const FIRST_PATTERN = /\n<a class="spb-first"[^>]*>[^<]*<\/a>/;
 /**
-* This function gives the bar with a skip link as its first link. The link goes to the `<main>` of the page when it has an
-* id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control of the page.
+* This function gives a skip link and the bar for a page that starts with no skip link. The link goes to the `<main>` of the
+* page when it has an id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control
+* after the bar. The link is the first link of the bar. On a page with a place, the bar comes after the header of the page.
+* Then `first` has the link, for the start of the body.
 */
-function withSkipLink(bar, html) {
+function withSkipLink(bar, html, placed) {
 	const main = MAIN_ID.exec(html);
 	const id = main?.[1] ?? main?.[2] ?? main?.[3];
-	const linked = bar.replace(BAR_START, () => `<a class="spb-skip" href="#${id ?? "spb-end"}">Skip to the content</a>${BAR_START}`);
-	return id === void 0 ? linked.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : linked;
+	const link = `<a class="${placed ? "spb-first" : "spb-skip"}" href="#${id ?? "spb-end"}">Skip to the content</a>`;
+	const marked = id === void 0 ? bar.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : bar;
+	return placed ? {
+		first: `\n${link}`,
+		bar: marked
+	} : {
+		first: "",
+		bar: marked.replace(BAR_START, () => `${link}${BAR_START}`)
+	};
 }
 /**
 * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
-* A page that does not start with a skip link gets one in the bar. The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+* On a page with an element `data-site-bar-place`, the bar goes into that element.
+* A page that does not start with a skip link gets one in the bar. With a place, that link is the first part of the body.
+* The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
 * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
 * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
 * a CSP `meta`, its policy gets the hash of the CSS.
@@ -561,7 +585,7 @@ function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
 	const old = BAR_PATTERN.exec(html)?.[0] ?? "";
 	const kept = BAR_TOOLS_PATTERN.exec(old)?.[1] ?? "";
-	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
+	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(FIRST_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
 	let out = taken.html;
 	const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
@@ -569,9 +593,14 @@ function injectBar(html, bar) {
 	const tag = /<body\b[^>]*>/i.exec(out);
 	const start = tag === null ? 0 : tag.index + tag[0].length;
 	const skip = skipLinksEnd(out.slice(start));
-	const filled = (skip === void 0 ? withSkipLink(bar, out.slice(start)) : bar).replace(TOOLS_SLOT, () => slot);
-	const at = start + (skip ?? 0);
-	out = `${out.slice(0, at)}\n${filled}${out.slice(at)}`;
+	const place = PLACE_PATTERN.exec(out);
+	const linked = skip === void 0 ? withSkipLink(bar, out.slice(start), place !== null) : {
+		first: "",
+		bar
+	};
+	const filled = linked.bar.replace(TOOLS_SLOT, () => slot);
+	const at = place === null ? start + (skip ?? 0) : place.index + place[0].length;
+	out = `${out.slice(0, start)}${linked.first}${out.slice(start, at)}\n${filled}${out.slice(at)}`;
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
@@ -612,6 +641,8 @@ const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
 body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+A site with a header that is fixed to the top names a place for the bar below that header, with
+the attribute data-site-bar-place.
 The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
 GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 
@@ -5791,6 +5822,10 @@ const CHECKS = {
 	"nav-bar-width": {
 		title: "The site bar goes past the right edge of the screen.",
 		failsFrom: "2027-01-18"
+	},
+	"nav-bar-cover": {
+		title: "The site bar covers a control of the page, or the page covers a link of the bar.",
+		failsFrom: "2027-01-25"
 	}
 };
 /** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
@@ -9309,7 +9344,7 @@ async function runFreshnessCli(argv, io, fetcher) {
 * The crawl reads each page at `NAV_DESKTOP_WIDTH` and at `NAV_PHONE_WIDTH`. It counts the clicks at each of the two widths.
 * The count uses the links that a reader can open: a link that the page shows, or a link in a menu.
 * Each page of the crawl has the limit `maxClicks` at the two widths, also a page that the sitemap does not have.
-* The site bar of each page must fit in the screen at the two widths.
+* The site bar of each page must fit in the screen at the two widths, and it must not cover a control of the page.
 *
 * The check clicks each link to the Releases page and the Status page.
 * A single-page application can catch such a click and show its own page in place of the page of site-pages.
@@ -9448,6 +9483,15 @@ function navFindings(result, home, options) {
 		}
 		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
 		for (const [width, pixels] of WIDTHS) if (page.barPast[width] > 0) add("nav-bar-width", `the site bar of ${named(page.path)} goes ${page.barPast[width]} px past the right edge of the screen at ${pixels} px`);
+		for (const [width, pixels] of WIDTHS) {
+			const { under, over } = page.barCover?.[width] ?? {
+				under: [],
+				over: []
+			};
+			const texts = (names) => `${names.slice(0, 4).map((name) => `"${name}"`).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+			if (under.length > 0) add("nav-bar-cover", `the site bar covers ${under.length === 1 ? "a control" : `${under.length} controls`} of ${named(page.path)} at ${pixels} px: ${texts(under)}. Give the bar a place below the fixed header (${BAR_PLACE_ATTRIBUTE})`);
+			if (over.length > 0) add("nav-bar-cover", `${named(page.path)} covers ${over.length === 1 ? "a link" : `${over.length} links`} of the site bar at ${pixels} px: ${texts(over)}`);
+		}
 		const repeats = barRepeats(page, home);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
@@ -9506,14 +9550,67 @@ const NAV_SCAN = `function (width) {
   return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
 }`;
 /**
+* The function that gives the controls under the site bar, and the links of the bar under the page. It asks the browser for the
+* top element at the center of each control. It reads the page at its top. Then it scrolls until the bar is in the middle of
+* the space above it, where a fixed header is. That header can correctly be over the bar, so only the controls under the bar
+* count there.
+*
+* A control with a clip is a skip link for the keyboard, so it does not count. A control in a closed `details` has a box, but the
+* browser does not draw it, so it does not count. A control also does not count when a parent with an `overflow` cuts its center away.
+*/
+const NAV_COVER = `function () {
+  const bar = document.querySelector("[data-site-bar]");
+  const under = new Map();
+  const over = new Map();
+  const name = (el) => [el.getAttribute("aria-label"), el.textContent, el.getAttribute("title"), el.getAttribute("placeholder"), el.localName].map((text) => (text ?? "").replace(/\\s+/g, " ").trim()).find((text) => text !== "").slice(0, 40);
+  const seen = (el, x, y) => {
+    if (!el.checkVisibility()) return false;
+    let position = "static";
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0 || style.clip !== "auto" || style.clipPath !== "none") return false;
+      if (node === document.body || node === document.documentElement || position === "fixed") continue;
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      const own = node.getBoundingClientRect();
+      if (node !== el && style.overflowX !== "visible" && (x < own.left || x > own.right)) return false;
+      if (node !== el && style.overflowY !== "visible" && (y < own.top || y > own.bottom)) return false;
+      position = style.position;
+    }
+    return true;
+  };
+  const read = (all) => {
+    for (const el of document.querySelectorAll("a[href], button, input, select, textarea, summary, [role=button]")) {
+      const box = el.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) continue;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const top = document.elementFromPoint(x, y);
+      if (top === null || el.contains(top) || !seen(el, x, y)) continue;
+      if (!bar.contains(el) && bar.contains(top)) under.set(el, name(el));
+      if (all && bar.contains(el) && !bar.contains(top)) over.set(el, name(el));
+    }
+  };
+  if (bar !== null) {
+    const { scrollX: x, scrollY: y } = window;
+    scrollTo({ left: x, top: 0, behavior: "instant" });
+    read(true);
+    scrollTo({ left: x, top: bar.getBoundingClientRect().bottom / 2, behavior: "instant" });
+    read(false);
+    scrollTo({ left: x, top: y, behavior: "instant" });
+  }
+  return { under: [...under.values()], over: [...over.values()] };
+}`;
+/**
 * The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
 * on the page and no `visibility: hidden`. A box that an `overflow: hidden` cuts away does not count, and a box in an
 * area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
 *
-* The function also opens each closed `details` and clicks each shown control with `aria-expanded="false"`, one after the
-* other. After each click it waits for the end of the transitions and adds the links that then show. A control in a link
-* stays closed, because its click leaves the page. The clicks stop at the time `limit`, and `left` gives the controls that
-* the function did not click.
+* The function also opens each closed `details`. It clicks each shown control with `aria-expanded="false"`, one after the
+* other. Then it clicks each shown button of a closed popover that has a link or is empty.
+* A popover with a text and no link is a tip, so it stays closed. After each click it waits for the end of the transitions and adds the
+* links that then show. A control in a link stays closed, because its click leaves the page. The clicks stop at the time
+* `limit`, and `left` gives the controls that the function did not click.
 */
 const NAV_OPENS = `async function (width, limit, most) {
   const has = (el) => {
@@ -9560,12 +9657,19 @@ const NAV_OPENS = `async function (width, limit, most) {
       read();
     }
   };
+  // The browser opens a popover, so its button has no aria-expanded
+  const popover = (el) => {
+    const menu = document.getElementById(el.getAttribute("popovertarget"));
+    // An empty popover can get its links when it opens
+    return menu !== null && menu.matches("[popover]:not(:popover-open)") && (menu.querySelector("a[href]") !== null || menu.textContent.trim() === "");
+  };
+  const menus = () => [...new Set([...closed("[aria-expanded=false]"), ...closed("[popovertarget]:not([popovertargetaction=hide])").filter(popover)])];
   read();
   parts();
   const start = performance.now();
   const end = start + limit;
-  let [el] = closed("[aria-expanded=false]");
-  for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
+  let [el] = menus();
+  for (; el && used.size < most && performance.now() < end; [el] = menus()) {
     used.add(el);
     el.click();
     const last = performance.now() + 500;
@@ -9574,7 +9678,7 @@ const NAV_OPENS = `async function (width, limit, most) {
     read();
     parts();
   }
-  return { hrefs: [...found], left: closed("[aria-expanded=false]").length, spent: performance.now() - start };
+  return { hrefs: [...found], left: menus().length, spent: performance.now() - start };
 }`;
 /** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
 const MENU_LIMIT = 100;
@@ -9766,8 +9870,10 @@ async function crawlSite(options) {
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
+			const desktopCover = await page.call(NAV_COVER);
 			const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
 			const phone = await open(page, target, 360, options);
+			const phoneCover = await page.call(NAV_COVER);
 			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
 			const links = markSites(desktop.scan.links, home, other);
 			for (const { site } of links) if (site !== void 0) others.add(site);
@@ -9789,6 +9895,10 @@ async function crawlSite(options) {
 					desktop: desktop.scan.barPast,
 					phone: phone.scan.barPast
 				},
+				...desktop.scan.bar ? { barCover: {
+					desktop: desktopCover,
+					phone: phoneCover
+				} } : {},
 				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
 			pages.push(entry);
@@ -9895,6 +10005,9 @@ the page after the click does not have the header of site-pages.
 It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
 From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
 the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+From 2027-01-25, it fails when the site bar covers a control of the page, or when the page covers a link
+of the bar. Before that day, this is a warning. On a site with a fixed header, the attribute
+data-site-bar-place marks the element below the header that gets the bar.
 
 The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
 The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.

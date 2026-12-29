@@ -132,6 +132,14 @@ describe("the CSS of the bar", () => {
     expect(rules[reset]?.selectors.map(weight)).toEqual([[0, 1, 0]]);
   });
 
+  it("takes the background and the rule of the site in each theme, and keeps its own colors with no such value", () => {
+    for (const name of ["bg", "rule"]) {
+      const values = [...BAR_CSS.matchAll(new RegExp(`--spb-${name}:([^;]+);`, "g"))].map((match) => match[1] ?? "");
+      expect(values).toHaveLength(4);
+      for (const value of values) expect(value).toMatch(new RegExp(`^var\\(--site-bar-${name},#[0-9a-f]{6}\\)$`));
+    }
+  });
+
   it("lets each later rule win over the reset, so a link keeps its padding", () => {
     const floor = weight(rules[reset]?.selectors[0] ?? "");
     const lighter = rules.slice(reset + 1).flatMap((rule) => rule.selectors.filter((selector) => compareWeight(weight(selector), floor) < 0));
@@ -160,6 +168,17 @@ describe("injectBar", () => {
     const html = injectBar(releases, barHtml(options, "releases/"));
     expect(html).not.toContain("sp-header");
     expect(html).toContain('<body>\n<a class="sp-skip" href="#main">Skip</a>\n<nav class="spb"');
+  });
+
+  it("goes into the place that the site gives it, below a fixed header, and stays there when it starts two times", () => {
+    const own = '<html><head></head><body><a href="#main">Skip</a><header class="fixed"></header><div class="frame"><div data-site-bar-place></div><main id="main"></main></div></body></html>';
+    const once = injectBar(own, barHtml(options, ""));
+    expect(once).toContain('<header class="fixed"></header><div class="frame"><div data-site-bar-place>\n<nav class="spb"');
+    expect(once).toContain('<!--/site-bar--></div><main id="main">');
+    expect(once.match(/<nav class="spb"/g)).toHaveLength(1);
+    expect(injectBar(once, barHtml(options, ""))).toBe(once);
+    // An attribute with only a similar name is no place
+    expect(injectBar(own.replace("data-site-bar-place", "data-site-bar-placed"), barHtml(options, ""))).toContain('<a href="#main">Skip</a>\n<nav class="spb"');
   });
 
   it("changes no page with no body", () => {
@@ -207,6 +226,19 @@ describe("the skip link of a page with the bar", () => {
       expect(stops(html)[0]).toBe('<a class="spb-skip" href="#spb-end">');
       expect(html).toContain(`<span id="spb-end" tabindex="-1"></span></nav><!--/site-bar-->${content}`);
       expect(injectBar(html, barHtml(options, "docs/"))).toBe(html);
+    }
+  });
+
+  it("comes before the fixed header on a page with a place, where the bar comes after it", () => {
+    const header = '<header><a href="#use">Use</a></header><div data-site-bar-place></div>';
+    for (const [main, id] of [['<main id="content"></main>', "content"], ["<main></main>", "spb-end"]]) {
+      const html = injectBar(body(`${header}${main}`), barHtml(options, ""));
+      expect(stops(html).slice(0, 2)).toEqual([`<a class="spb-first" href="#${id}">`, '<a href="#use">']);
+      expect(html).not.toContain('class="spb-skip"');
+      expect(html.match(/id="spb-end"/g) ?? []).toHaveLength(id === "spb-end" ? 1 : 0);
+      expect(injectBar(html, barHtml(options, ""))).toBe(html);
+      // The page can lose its place later. The link then goes back into the bar
+      expect(stops(injectBar(html.replace(" data-site-bar-place", ""), barHtml(options, "")))[0]).toBe(`<a class="spb-skip" href="#${id}">`);
     }
   });
 

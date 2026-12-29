@@ -2,7 +2,7 @@
  * The navigation crawl in a browser, at the two widths, on small sites with one fault each (`test/nav-sites`). The bar of
  * these sites is the bar of `site-pages bar`, as the Pages workflow writes it.
  */
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ if (executable === undefined && process.env["CI"]) throw new Error("CI has no Ch
 /** The day from which the new checks of this file fail, and a day before it. */
 const day = CHECKS["nav-depth"].failsFrom as string;
 const before = "2026-12-28";
+const coverDay = CHECKS["nav-bar-cover"].failsFrom as string;
 
 describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", () => {
   const root = mkdtempSync(join(tmpdir(), "nav-widths-"));
@@ -47,6 +48,62 @@ describe.skipIf(executable === undefined)("the crawl at 1280 px and at 360 px", 
     const io = { cwd: ".", env: {}, stdout: (text: string) => lines.push(text), stderr: (text: string) => lines.push(text) };
     expect(await runNavCli(["--out", out, "--base", "/site/", "--require-bar", "--settle", "50"], io), lines.join("")).toBe(0);
   }, 60_000);
+
+  it("passes a page behind a menu of the popover kind, which has no `aria-expanded`", async () => {
+    const result = await crawl(built("popover", []), true, day);
+    expect(result.problems).toEqual([]);
+    expect(result.pages.map((page) => [page.path, page.opens.phone])).toEqual([["", ["", "far/"]], ["far/", [""]]]);
+  }, 60_000);
+
+  it("clicks a popover menu that gets its links after the click, also behind many tips with no link", async () => {
+    const result = await crawl(built("popover-late", []), true, day);
+    expect(result.problems).toEqual([]);
+    expect(result.pages.map((page) => [page.path, page.opens.phone, page.menusLeft])).toEqual([["", ["", "far/"], undefined], ["far/", [""], undefined]]);
+  }, 60_000);
+
+  it("fails a page with no site bar, also when each other page has it", async () => {
+    const out = built("no-bar", []);
+    // The build of the bar left one page out
+    cpSync(join(sites, "no-bar", "docs", "index.html"), join(out, "docs", "index.html"));
+    const lines: string[] = [];
+    const io = { cwd: ".", env: {}, stdout: (text: string) => lines.push(text), stderr: (text: string) => lines.push(text) };
+    const args = ["--out", out, "--base", "/site/", "--settle", "50"];
+    expect(await runNavCli([...args, "--require-bar"], io), lines.join("")).toBe(1);
+    expect(lines.join("")).toContain("/docs/ has no site bar");
+    expect(lines.join("")).not.toContain("the home page has no site bar");
+    // The bar is the only fault of the site
+    expect(await runNavCli(args, io), lines.join("")).toBe(0);
+  }, 60_000);
+
+  it("fails a site bar that covers a fixed header, and passes the bar in the place that the site gives it", async () => {
+    const none = { under: [], over: [] };
+    const placed = await crawl(built("fixed", []), true, coverDay);
+    expect(placed.problems).toEqual([]);
+    expect(placed.pages.map((page) => [page.path, page.bar, page.barCover])).toEqual(["", "docs/"].map((path) => [path, true, { desktop: none, phone: none }]));
+
+    const out = join(root, "covered");
+    cpSync(join(sites, "fixed"), out, { recursive: true });
+    for (const page of ["index.html", "docs/index.html"]) writeFileSync(join(out, page), readFileSync(join(out, page), "utf8").replace(" data-site-bar-place", ""));
+    applyBar(out, { repository: "owner/site", base: "/site/", pages: [], sitePages: false });
+    const covered = await crawl(out, true, coverDay);
+    expect(covered.problems).toEqual([
+      expect.stringMatching(/^the site bar covers 5 controls of the home page at 1280 px: "Docs", "Search", "Theme", "Theme" and 1 more\. /),
+      expect.stringMatching(/^the site bar covers 5 controls of the home page at 360 px: "Docs", "Search", "Theme", "Theme" and 1 more\. /),
+      expect.stringMatching(/^the site bar covers a control of \/docs\/ at 1280 px: "Search"\. /),
+      expect.stringMatching(/^the site bar covers a control of \/docs\/ at 360 px: "Search"\. /),
+    ]);
+    expect(covered.ok).toBe(false);
+    const early = await crawl(out, true, before);
+    expect([early.ok, early.problems, early.warnings?.length]).toEqual([true, [], 4]);
+
+    // The bar is in its place and has a layer, so it goes over the fixed header after a scroll
+    const withStyle = (style: string): void => writeFileSync(join(out, "index.html"), readFileSync(join(root, "fixed", "index.html"), "utf8").replace("</body>", `<style>${style}</style></body>`));
+    withStyle(".frame [data-site-bar-place] .spb{z-index:99}");
+    expect((await crawl(out, true, coverDay)).problems[0]).toMatch(/^the site bar covers 5 controls of the home page at 1280 px/);
+    // The frame has no room for the header, so the header covers the links of the bar
+    withStyle(".frame{padding-top:0} header{left:50%}");
+    expect((await crawl(out, true, coverDay)).problems[0]).toMatch(/^the home page covers \d links of the site bar at 1280 px: /);
+  }, 120_000);
 
   it("fails a page that is 3 clicks from home, a page that has no way at 360 px, and a page behind a link that a box cuts away", async () => {
     const result = await crawl(built("deep", []), true, day);
