@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { applyBar, BAR_CSS, barHtml, barPages, currentLink, htmlFiles, injectBar, pagePath, parsePages, runBarCli, takeTools, type BarOptions } from "./bar.ts";
+import { applyBar, BAR_CSS, barHtml, barPages, currentLink, htmlFiles, injectBar, pagePath, parsePages, runBarCli, skipLinksEnd, takeTools, type BarOptions, type BarPage } from "./bar.ts";
 
 const options: BarOptions = {
   repository: "owner/packing",
@@ -159,7 +159,7 @@ describe("injectBar", () => {
     const releases = '<html><head></head><body>\n<a class="sp-skip" href="#main">Skip</a>\n<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="/packing/">packing</a></nav></header>\n<main id="main"></main></body></html>';
     const html = injectBar(releases, barHtml(options, "releases/"));
     expect(html).not.toContain("sp-header");
-    expect(html).toContain('<a class="sp-skip" href="#main">Skip</a>');
+    expect(html).toContain('<body>\n<a class="sp-skip" href="#main">Skip</a>\n<nav class="spb"');
   });
 
   it("changes no page with no body", () => {
@@ -168,7 +168,7 @@ describe("injectBar", () => {
 
   it("has an empty slot for the controls of the site, and ends with its marker", () => {
     const html = injectBar(page, barHtml(options, ""));
-    expect(html).toContain('</ul><div class="spb-tools" data-site-bar-tools></div></div></nav><!--/site-bar-->');
+    expect(html).toContain('</ul><div class="spb-tools" data-site-bar-tools></div></div><span id="spb-end" tabindex="-1"></span></nav><!--/site-bar-->');
   });
 
   it("moves each control of the site into the slot, in order, and keeps them when it starts two times", () => {
@@ -176,11 +176,48 @@ describe("injectBar", () => {
     const lang = '<a href="./fr/" data-site-bar-tool="">FR $& $1</a>';
     const own = `<html><head></head><body>\n<header class="top">${theme}</header>\n<main>${lang}<p>x</p></main></body></html>`;
     const once = injectBar(own, barHtml(options, ""));
-    expect(once).toContain(`<div class="spb-tools" data-site-bar-tools>${theme}${lang}</div></div></nav><!--/site-bar-->`);
+    expect(once).toContain(`<div class="spb-tools" data-site-bar-tools>${theme}${lang}</div></div><span id="spb-end" tabindex="-1"></span></nav><!--/site-bar-->`);
     expect(once).toContain('<header class="top"></header>\n<main><p>x</p></main>');
     expect(once.match(/data-site-bar-tool\b(?!s)/g)).toHaveLength(2);
     expect(injectBar(once, barHtml(options, ""))).toBe(once);
     expect(injectBar(once, barHtml(options, "releases/"))).toContain(`${theme}${lang}</div>`);
+  });
+});
+
+describe("the skip link of a page with the bar", () => {
+  const body = (content: string): string => `<html><head></head><body class="x">${content}</body></html>`;
+  /** This function gives the start tag of each link of the page, in the order of the keyboard. */
+  const stops = (html: string): string[] => html.match(/<a\b[^>]*>/g) ?? [];
+
+  it("stays the first stop of a page that starts with it, and the bar comes after it", () => {
+    const skip = '<a class="skip" href="#main">Skip to the content</a>';
+    const html = injectBar(body(`\n<!-- The start --><script>go("<a href='#x'>");</script>\n${skip}\n<header>x</header><main id="main"></main>`), barHtml(options, ""));
+    expect(html).toContain(`${skip}\n<nav class="spb" data-site-bar`);
+    expect(stops(html.slice(html.indexOf("</script>")))[0]).toBe('<a class="skip" href="#main">');
+    expect(html).not.toContain('class="spb-skip"');
+    expect(injectBar(html, barHtml(options, ""))).toBe(html);
+  });
+
+  it("is a part of the bar on a page with no skip link, and goes to the main part or to the end of the bar", () => {
+    const named = injectBar(body('<header><a href="#use">Use</a></header><main class="m" id="content"></main>'), barHtml(options, ""));
+    expect(stops(named)[0]).toBe('<a class="spb-skip" href="#content">');
+    expect(named).not.toContain('id="spb-end"');
+    for (const content of ['<div id="root"></div>', "<main><h1>x</h1></main>"]) {
+      const html = injectBar(body(content), barHtml(options, "docs/"));
+      expect(stops(html)[0]).toBe('<a class="spb-skip" href="#spb-end">');
+      expect(html).toContain(`<span id="spb-end" tabindex="-1"></span></nav><!--/site-bar-->${content}`);
+      expect(injectBar(html, barHtml(options, "docs/"))).toBe(html);
+    }
+  });
+
+  it("is a link to a part of the page, with nothing before it that a reader sees", () => {
+    const end = (html: string): string | undefined => {
+      const at = skipLinksEnd(html);
+      return at === undefined ? undefined : html.slice(0, at);
+    };
+    expect(end("\n<a href=#main>Skip</a><p>x</p>")).toBe("\n<a href=#main>Skip</a>");
+    expect(end("<a class='s' href='#a'>A</a> <a href=\"#b\">B</a>\n<a href=\"/c\">C</a>")).toBe("<a class='s' href='#a'>A</a> <a href=\"#b\">B</a>");
+    for (const html of ["", '<a href="#">Top</a>', '<a href="./docs/">Docs</a>', '<p>x</p><a href="#main">Skip</a>', '<a data-href="#x" href="/">Home</a>', '<!-- <a href="#main">Skip</a> -->']) expect(end(html), html).toBeUndefined();
   });
 });
 
@@ -207,6 +244,38 @@ describe("applyBar", () => {
     expect(readFileSync(join(root, "docs", "index.html"), "utf8")).toContain('aria-current="page">Docs</a>');
     expect(readFileSync(join(root, "index.html"), "utf8")).toContain('aria-current="page">Home</a>');
     expect(readFileSync(join(root, "data", "x.json"), "utf8")).toBe("{}");
+  });
+});
+
+describe("the other sites of the host", () => {
+  const home = '<html><head><meta name="site-check-other-paths" content="^/[^/]+/$"></head><body></body></html>';
+  const empty = "<html><head></head><body></body></html>";
+
+  it("have a list of their own in the bar of the site of the owner, and are not pages of it", () => {
+    const root = site({ "index.html": home, "about/index.html": empty });
+    const run = io();
+    expect(runBarCli(["--out", root, "--repo", "owner/owner.github.io", "--pages", "About=about/,Packing=packing/,Routes=routes/docs/", "--site-pages"], run.io)).toBe(0);
+    const html = readFileSync(join(root, "index.html"), "utf8");
+    const [pages = "", sites = ""] = html.split('<div class="spb-sites">');
+    expect(pages).toContain('<a href="/about/" target="_self">About</a>');
+    expect(pages).not.toContain("Packing");
+    expect(sites).toMatch(/^<span>Other sites<\/span><ul class="spb-links" aria-label="Other sites"><li><a class="spb-out" href="\/packing\/">Packing<\/a><\/li><li><a class="spb-out" href="\/routes\/docs\/">Routes<\/a><\/li><\/ul><\/div>/);
+    expect(run.out.join("")).toContain("with Home, About, Releases, Status. Other sites: Packing, Routes.");
+    // A second start reads the same pages, and gives the same bar
+    expect(applyBar(root, { repository: "owner/owner.github.io", base: "/", pages: parsePages("About=about/,Packing=packing/,Routes=routes/docs/") as BarPage[], sitePages: true })).toBe(2);
+    expect(readFileSync(join(root, "index.html"), "utf8")).toBe(html);
+  });
+
+  it("are pages of a site whose home page names no other site", () => {
+    const root = site({ "index.html": empty });
+    applyBar(root, { ...options, base: "/" });
+    expect(readFileSync(join(root, "index.html"), "utf8")).not.toContain("Other sites");
+  });
+
+  it("stop the command when their pattern is wrong", () => {
+    const run = io();
+    expect(runBarCli(["--out", site({ "index.html": home.replace("^/[^/]+/$", "(") }), "--repo", "o/r"], run.io)).toBe(1);
+    expect(run.err.join("")).toContain("site-pages bar: the meta tag site-check-other-paths");
   });
 });
 

@@ -120,9 +120,10 @@ describe("each file of src that a shared action or a workflow names", () => {
 
   // The folders are the sparse checkouts of the site audit, of the action site-config and of the job indexnow.
   // Each start stops at its first check of the input, after Node.js loaded each module of the entry.
+  // The crawl reads the home page before it starts the browser, and no server is at this address.
   it.each([
     { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["--url", "http://127.0.0.1:9/", "--browser", "no-such-browser"], says: "no-such-browser" },
-    { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["nav", "--url", "http://127.0.0.1:9/", "--preview-bar", "--repo", "owner/name", "--browser", "no-such-browser"], says: "no-such-browser" },
+    { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["nav", "--url", "http://127.0.0.1:9/", "--preview-bar", "--repo", "owner/name", "--browser", "no-such-browser"], says: "no read of the home page http://127.0.0.1:9/" },
     { entry: "config/main.ts", folders: [], args: [], says: "The inputs are not JSON" },
     { entry: "indexnow/main.ts", folders: [], args: ["--site", "no-url", "--key", "no-key"], says: "site-pages indexnow" },
   ])("starts $entry $args in a checkout with no install", ({ entry, folders, args, says }) => {

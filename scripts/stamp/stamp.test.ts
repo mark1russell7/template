@@ -213,7 +213,8 @@ describe("the owner of the stamp", () => {
     const { out } = await stamped(undefined, { owner: "acme-labs" });
     const home = read(out, "packages/site/index.html");
     assert.match(home, /git clone https:\/\/github\.com\/acme-labs\/demo-repo\.git/);
-    assert.match(home, /<a href="https:\/\/github\.com\/acme-labs\/demo-repo">GitHub<\/a>/);
+    // The link to the repository is in the shared site bar. The Pages workflow makes the bar from the name of the repository
+    assert.equal((JSON.parse(read(out, ".github/site.json")) as Record<string, unknown>)["site-bar"], true);
     assert.match(read(out, "packages/site/src/page.test.ts"), /github\.com\/acme-labs\/demo-repo/);
     assert.match(read(out, ".github/workflows/pages.yml"), /https:\/\/acme-labs\.github\.io\/demo-repo\//);
     // The files that the stamp copies keep their prose about the template, and the jobs of ci.yml for the template do not run here
