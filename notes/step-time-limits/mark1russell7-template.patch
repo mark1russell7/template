@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/reusable-release-tag.yml b/.github/workflows/reusable-release-tag.yml
+index 5f0fe0bd..debe01ed 100644
+--- a/.github/workflows/reusable-release-tag.yml
++++ b/.github/workflows/reusable-release-tag.yml
+@@ -113,7 +113,7 @@ jobs:
+           # The commit of the npm provenance statement of a version, when this repository published it
+           provenance_commit() {
+             local status
+-            status=$(curl -sS -o attestations.json -w '%{http_code}' "https://registry.npmjs.org/-/npm/v1/attestations/${1//\//%2f}@$2") || return 1
++            status=$(curl -sS --connect-timeout 20 --max-time 120 -o attestations.json -w '%{http_code}' "https://registry.npmjs.org/-/npm/v1/attestations/${1//\//%2f}@$2") || return 1
+             [ "$status" = 404 ] && return 0
+             if [ "$status" != 200 ]; then
+               echo "The registry gave HTTP $status for the attestations of $1@$2." >&2
+diff --git a/packages/conventions/src/network-step-counts.ts b/packages/conventions/src/network-step-counts.ts
+index f96c8f9c..7859cb6f 100644
+--- a/packages/conventions/src/network-step-counts.ts
++++ b/packages/conventions/src/network-step-counts.ts
+@@ -53,7 +53,7 @@ export const NETWORK_STEP_COUNTS: Readonly<Record<string, number>> = {
+   "mark1russell7/stock": 0,
+   "mark1russell7/strategy-space": 0,
+   "mark1russell7/system-stack": 24,
+-  "mark1russell7/template": 1,
++  "mark1russell7/template": 0,
+   "mark1russell7/text": 0,
+   "mark1russell7/ts-base": 3,
+   "mark1russell7/visuals": 0,

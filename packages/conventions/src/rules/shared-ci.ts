@@ -30,7 +30,13 @@ export const SHARED_WORKFLOWS: readonly string[] = [
 ];
 
 /** The folders of `.github/actions` of the template: the shared actions, the folder `bundles` of their bundles, and the folder `clock-forward` of a clock. */
-export const SHARED_ACTIONS: readonly string[] = ["build-ref", "bundles", "changes", "changeset-check", "clock-forward", "coverage", "data-stamps", "deploy-retry", "env-json", "flip-tests", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "nightly-tick", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
+export const SHARED_ACTIONS: readonly string[] = ["apt-install", "build-ref", "bundles", "changes", "changeset-check", "clock-forward", "coverage", "data-stamps", "deploy-retry", "env-json", "flip-tests", "gate-record", "gate-summary", "give-way", "green-main", "merge-parents", "nightly-tick", "npm-publish", "pages-build", "pass-stamp", "pnpm-install", "pull-of-run", "release-check", "repeat-tests", "security-scan", "select", "setup-cue", "setup-electron", "setup-playwright", "setup-pnpm", "site-check", "site-config", "site-pages", "stamp-gate", "upload-retry"];
+
+/**
+ * The day from which a local copy of a newer shared action fails, by the name of the action. The template took
+ * `apt-install` from systems, so systems has the folder until its workflows call the shared action.
+ */
+const LATER_ACTIONS: Readonly<Record<string, string>> = { "apt-install": "2027-01-18" };
 
 /** The `uses` value of a job that calls the shared CI, with no pin. */
 export const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
@@ -62,6 +68,12 @@ export const sharedCi: Rule = {
   options: {
     home: { type: "strings", default: ["template-monorepo"], description: "The names of the root packages that own the shared workflows. The rule does not examine them." },
     ciFile: { type: "string", default: ".github/workflows/ci.yml", description: "The workflow file that must call the shared CI." },
+  },
+  // A name of LATER_ACTIONS is newer than the rule. Such a break warns until its day, so an update of this package blocks no repository
+  decide(_options, { breaks, today }) {
+    const names = breaks.map((item) => ACTION.exec(`${item.file}/`)?.[1] ?? "");
+    if (names.some((name) => today >= (LATER_ACTIONS[name] ?? ""))) return undefined;
+    return names.map((name) => `A local copy of the shared action \`${name}\` is a warning until ${LATER_ACTIONS[name] ?? ""}.`).join(" ");
   },
   check(context, options) {
     const home = options["home"] as readonly string[];

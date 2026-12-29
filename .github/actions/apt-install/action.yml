@@ -1,0 +1,50 @@
+name: apt-install
+description: >-
+  Installs Ubuntu packages with apt-get. Each command has a time limit, and the install has a count of tries. A runner
+  can lose the name service of the archive for more than a minute, so the action waits before it tries again (systems
+  run 43021405719). A command can also hang with no end: one install used 45 minutes, until the time limit of its job
+  (systems run 52578551157). A command that passes its limit counts as a failure, and the next try starts.
+inputs:
+  packages:
+    description: The names of the packages, with a space between two names.
+    required: true
+  update:
+    description: With "true", apt-get update starts before each try of the install.
+    default: "false"
+  tries:
+    description: The count of tries of the install, a whole number of 1 or more.
+    default: "5"
+  wait:
+    description: The wait between two tries, in seconds.
+    default: "30"
+  limit:
+    description: The time limit of each command, in seconds, a whole number of 1 or more. A normal install uses 20 to 40 seconds.
+    default: "240"
+runs:
+  using: composite
+  steps:
+    # The script needs a Node.js that starts TypeScript with no build. A Node.js on the PATH that can do this stays.
+    - id: node
+      name: Look for a Node.js that starts TypeScript
+      shell: bash
+      run: |
+        ready=false
+        if command -v node > /dev/null; then
+          if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then ready=true; fi
+        fi
+        echo "ready=$ready" >> "$GITHUB_OUTPUT"
+    - if: steps.node.outputs.ready == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+        package-manager-cache: false
+    - name: Install the packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        UPDATE: ${{ inputs.update }}
+        TRIES: ${{ inputs.tries }}
+        WAIT: ${{ inputs.wait }}
+        LIMIT: ${{ inputs.limit }}
+        SCRIPT: ${{ github.action_path }}/install.ts
+      run: node "$SCRIPT"
