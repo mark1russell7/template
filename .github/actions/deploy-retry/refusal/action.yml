@@ -1,0 +1,9 @@
+name: deploy-retry-refusal
+description: Prints the errors that actions/deploy-pages prints for a refused deploy, and fails. Only the test of deploy-retry uses it.
+inputs:
+  status:
+    description: The HTTP status of the refusal.
+    default: "500"
+runs:
+  using: node24
+  main: refuse.ts
