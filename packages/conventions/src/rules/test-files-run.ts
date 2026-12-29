@@ -14,6 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { escapeRegExp } from "@mark1russell7/text";
 import { byCode, globToRegExp } from "../workspace.ts";
 import { inFolder, rootAndCodePackages, stripJsoncComments, type Break, type Manifest, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
 
@@ -281,7 +282,7 @@ const ROOT = /\b(?:dir|root)\s*:/;
 function withoutPlainMerge(reading: Reading, config: string, text: string): string {
   const call = /\bmergeConfig\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*(?=defineConfig\s*\(\s*\{|\{)/.exec(text);
   if (call === null) return text;
-  const from = new RegExp(`\\bimport\\s+${(call[1] ?? "").replace(/\$/g, "\\$&")}\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s+["'](\\.{1,2}/[^"']+)["']`).exec(text)?.[1];
+  const from = new RegExp(`\\bimport\\s+${escapeRegExp(call[1] ?? "")}\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s+["'](\\.{1,2}/[^"']+)["']`).exec(text)?.[1];
   const path = from === undefined ? undefined : joinPath(dirOf(config), from);
   const file = path === undefined ? undefined : [path, ...CONFIG_EXTENSIONS.map((ext) => `${path}.${ext}`)].find((name) => reading.files.has(name));
   const base = file === undefined ? undefined : reading.text(file);
