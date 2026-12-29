@@ -4,6 +4,18 @@ import { readFileSync } from "node:fs";
 /** The state of a home: on npm, in a repository but not on npm, only on a roadmap, or with no package. */
 export type HomeState = "published" | "unpublished" | "planned" | "none";
 
+/** A function that a home has as a member of an export, and the name that a local copy of it has. */
+export interface HomeMember {
+  /** The whole name of a local copy, for example `mixColor`. */
+  readonly name: string;
+  /** The member that does the work of the copy, for example `Color.mix`. */
+  readonly use: string;
+  /** The package that exports the member. */
+  readonly package: string;
+  /** The first day (`YYYY-MM-DD`, UTC) on which a copy fails the check. Before that day, a copy is a warning. */
+  readonly failsFrom: string;
+}
+
 /** One area of code and its home. */
 export interface Home {
   /** The id of the area, in kebab case of lower-case letters and digits, for example `3d-stages`. */
@@ -40,6 +52,11 @@ export interface Home {
    * areas use (for example `parse` or `record`) are not signatures: they give false breaks.
    */
   readonly signatures?: readonly string[];
+  /**
+   * The functions that the home has as members of an export, for example `Color.mix`. The index of the exports has only
+   * the names of a module, so it cannot tell them. The rule home-package breaks on a local copy with the name of a member.
+   */
+  readonly members?: readonly HomeMember[];
   /**
    * The modules that only the home imports at run time, for example `node:sqlite`. The rule home-module of conventions
    * breaks on a value import of such a module in another repository. An `import type` does not break.
@@ -688,6 +705,14 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/vex",
     state: "published",
     words: ["formula", "spreadsheet", "roll-up", "aggregate", "per record", "grid"],
+    members: (
+      [
+        ["mixColor", "Color.mix"],
+        ["relativeLuminance", "Color.relativeLuminance"],
+        ["contrastRatio", "Color.contrast"],
+        ["readableOn", "Color.readableOn"],
+      ] as const
+    ).map(([name, use]) => ({ name, use, package: "@mark1russell7/vex-domains", failsFrom: "2027-01-19" })),
   },
   {
     area: "reactive-ui",

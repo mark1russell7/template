@@ -8,7 +8,7 @@ import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, messageOf, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type Break, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
 import { OWNERS } from "./owners.ts";
 import { matrixLimit, minuteField, planLimit, runnerBudget } from "./rules/runner-budget.ts";
@@ -1323,6 +1323,36 @@ describe("home-package", () => {
     const message = rule(changed("function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\n"), "home-package", { base: "base", env: {} }).breaks[0]?.message;
     expect(message).toContain("does not export `medianOf` yet: add it to the home in a pull request of mark1russell7/rigor");
     expect(rule(changed("function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\n", "mark1russell7/rigor"), "home-package", { base: "base", env: {} }).status).toBe("pass");
+  });
+
+  describe("a function that its home has as a member of a class", () => {
+    const COLORS = "function mixColor(a: number, b: number): number {\n  return a + b;\n}\nconst relativeLuminance = (c: number): number => c;\nexport function contrastRatio(a: number, b: number): number {\n  return a / b;\n}\nexport const readableOn = (c: number): number => c;\n";
+    const day = "2027-01-19";
+    /** The reason of a warning on a day, or undefined when the breaks fail the check. It starts no git. */
+    const decide = (breaks: readonly Break[], today: string): string | undefined => RULES.find((item) => item.id === "home-package")?.decide?.({}, { breaks, today });
+
+    it("warns until its day for the four color functions, and names the member to use", () => {
+      const result = rule(changed(COLORS), "home-package", { base: "base", env: {}, today: "2027-01-18" });
+      expect(result.status).toBe("warn");
+      expect(result.note).toBe(`A break of \`mixColor\`, \`relativeLuminance\`, \`contrastRatio\`, \`readableOn\` is a warning until ${day}.`);
+      expect(result.breaks.map((item) => /Use `([^`]+)` of `@mark1russell7\/vex-domains`/.exec(item.message)?.[1])).toEqual(["Color.mix", "Color.relativeLuminance", "Color.contrast", "Color.readableOn"]);
+      expect(decide(result.breaks, day)).toBeUndefined();
+    });
+
+    it("breaks at once when a different copy is in the same change", () => {
+      const home = (area: string): Home => HOMES.find((item) => item.area === area) as Home;
+      const color = { file: "src/a.ts", message: messageOf("src/a.ts", "mixColor", home("formulas")) };
+      const median = { file: "src/a.ts", message: messageOf("src/a.ts", "median", home("statistics")) };
+      expect(decide([color], "2027-01-18")).toBe(`A break of \`mixColor\` is a warning until ${day}.`);
+      expect(decide([color, median], "2027-01-18")).toBeUndefined();
+      expect(decide([median], "2027-01-18")).toBeUndefined();
+    });
+
+    it("takes only the whole name, in one home", () => {
+      const areas = (name: string): string[] => signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home.area);
+      for (const name of ["mixColor", "relativeLuminance", "contrastRatio", "readableOn"]) expect(areas(name), name).toEqual(["formulas"]);
+      for (const name of ["mixColors", "contrast", "mix", "readable"]) expect(areas(name), name).toEqual([]);
+    });
   });
 
   it("passes in a repository of alsoIn, where the code of a home moves", () => {

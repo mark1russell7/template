@@ -513,7 +513,7 @@ conventions map --markdown       # the table with the rule, for a CLAUDE.md
 conventions map --overlay homes.json --markdown   # with more homes from a JSON file
 ```
 
-Each home can give `signatures`: the names of functions that only the home has, as regular expressions of a whole name. The rule `home-package` breaks on a new function with such a name in another repository. Its message says if the home already exports the name. The index of the exports is `src/home-exports.ts`. The script `scripts/homes/exports.ts` of the template writes it from the latest version of each home on npm.
+Each home can give `signatures`: the names of functions that only the home has, as regular expressions of a whole name. The rule `home-package` breaks on a new function with such a name in another repository. Its message says if the home already exports the name. A home can also give `members`: the functions that it has as members of an export, for example `Color.mix` for a local `mixColor`. Each member has a day `failsFrom`, and a copy is a warning before that day. The index of the exports is `src/home-exports.ts`. The script `scripts/homes/exports.ts` of the template writes it from the latest version of each home on npm.
 
 The job `exports` of the workflow Homes npm compares the index with npm each day. When the index is old, the job uploads a new index as the artifact `home-exports`. On main, the job also opens a pull request with the new index. Auto-merge merges it when its checks pass.
 
