@@ -142,7 +142,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           # A custom manager of renovate/base updates this version.
-          RENOVATE_VERSION: 45.4.0
+          RENOVATE_VERSION: 45.52.0
         run: npx --yes --package "renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict renovate/*.json
 
   # A new repository passes its install, conventions check, typecheck, tests, Pages build and site check with no hand edit.
