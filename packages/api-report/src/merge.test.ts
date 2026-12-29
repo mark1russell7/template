@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { REPORT_FILE, runReports } from "./index.ts";
+import { REPORT_FORM } from "./links.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "api-report-merge-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -107,7 +108,7 @@ describe("two branches that each add to one report", () => {
 
   it("the report has no line with a count of names or commands", () => {
     const { root } = repository([]);
-    expect(read(root).split("\n").filter((line) => line.startsWith("## "))).toEqual(["## . (index.d.ts): names", "## bin: commands", "## Declarations"]);
+    expect(read(root).split("\n").filter((line) => line.startsWith("## "))).toEqual(["## . (index.d.ts): names", "## bin: commands", `## Names: form ${REPORT_FORM}`, "## Declarations"]);
   });
 });
 
