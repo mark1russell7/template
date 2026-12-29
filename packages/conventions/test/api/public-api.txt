@@ -790,7 +790,7 @@ linkedBlocksCompare: ./procedures#linkedBlocksCompare
 linkedBlocksModule: ./procedures#linkedBlocksModule
 linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
 
-## bin: 1 commands
+## bin: commands
 
 conventions: ./build/cli.js
 

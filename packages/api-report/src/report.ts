@@ -14,8 +14,8 @@
  * still changes the report. With the option `entriesOnly`, a declaration in a chunk is an error. With the
  * option `uniqueNames`, a declaration that the bundler renamed with `$` and a number is an error.
  *
- * The heading of an entry does not give a count of names. Two pull requests that each add a name
- * change different lines, so they do not conflict on a count.
+ * The heading of an entry does not give a count of names, and the heading of the commands does not give a count of
+ * commands. Two pull requests that each add a name change different lines, so they do not conflict on a count.
  *
  * The text is the same on Windows and on Linux. The line ends
  * are LF, the paths use `/`, and the sort does not use the locale.
@@ -469,7 +469,7 @@ export function documentedReport(packageName: string, root: string, entries: rea
   }
   const bins = binsOf(manifest);
   if (bins.length > 0) {
-    lines.push("", `## bin: ${bins.length} commands`, "");
+    lines.push("", BIN_HEADING, "");
     for (const bin of bins) lines.push(`${bin.name}: ${bin.path}`);
   }
   if (declarations.size > 0 || entries.some((entry) => entry.types !== undefined)) {
@@ -479,6 +479,19 @@ export function documentedReport(packageName: string, root: string, entries: rea
   const faults = [...(outside.size > 0 ? [entriesOnlyText(packageName, outside)] : []), ...(numbered.size > 0 ? [uniqueNamesText(packageName, numbered)] : [])];
   if (faults.length > 0) throw new Error(faults.join(" "));
   return { packageName, text: `${lines.join("\n")}\n`, docs };
+}
+
+/** The heading of the commands of a report. It has no count, as the heading of an entry has none. */
+const BIN_HEADING = "## bin: commands";
+/** The heading of the commands in a report of version 0.7.4 or earlier. */
+const COUNTED_BIN_HEADING = /^## bin: \d+ commands$/m;
+
+/**
+ * This function gives a committed report in the form with no count. A report of version 0.7.4 or earlier has a count of
+ * the commands. The check compares the names and the files of the commands, so a merged count that is wrong fails nothing.
+ */
+export function withoutCount(text: string): string {
+  return text.replace(COUNTED_BIN_HEADING, BIN_HEADING);
 }
 
 /** The options of the report of a package folder. */

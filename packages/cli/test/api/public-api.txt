@@ -6,6 +6,6 @@
 
 This package has no type declarations: no entry of its package.json gives a .d.ts file.
 
-## bin: 1 commands
+## bin: commands
 
 template: ./build/index.js
