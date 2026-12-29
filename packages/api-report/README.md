@@ -166,14 +166,14 @@ The checker can also give a finding in the declarations themselves. The list `NO
 | An error that can make a type unknown, for example a missing module or a type that is not generic | No verdict for each change that uses the declaration, directly or through a different declaration. The other changes get a verdict. |
 | A syntax error, or a limit of the checker (`TS2321`, `TS2589`, `TS2590`) | No verdict for each change of the package. |
 
-The output gives the code, the text, the line of the report and the key of the declaration for each finding. A change with no verdict counts as a break.
+The output gives a finding only when a changed export uses its declaration. It gives the code, the text, the line of the report and the key of the declaration. A change with no verdict counts as a break.
 
 The gate has these limits:
 
 - A name that the report does not declare gets the type `any` in the two versions. Examples are a name of a different package and `Buffer`. Thus the gate does not see a change of that name.
 - The gate does not check an enum, a namespace with no value or an ambient declaration. A change of one of them is unclear, so it is a break.
 - An interface that is only an output still counts as an input. Thus a new member with no `?` is a break.
-- The gate puts the declarations of the package into one module. When two exports have the same name in two entries, only the first one is in it. A declaration that uses the second one can get no verdict.
+- The gate puts the declarations of the package into one module. When two exports have the same name in two entries, only the first one is in it. A declaration that uses the second one is compared with the first one. Thus its verdict can be wrong, and the output gives no warning.
 - The type check uses the package `typescript` of the root of the repository.
 
 | Option | What it sets |
