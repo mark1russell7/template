@@ -7,6 +7,7 @@ describe("withJsonValue", () => {
   it.each([
     ["a new member on its own line", '{\n  "a": [1, 2]\n}\n', ["b"], 1, '{\n  "a": [1, 2],\n  "b": 1\n}\n'],
     ["the objects of a new path", '{\n\t"a": 1\n}', ["b", "c"], { d: 1 }, '{\n\t"a": 1,\n\t"b": {\n\t\t"c": {\n\t\t\t"d": 1\n\t\t}\n\t}\n}'],
+    ["a member of an empty object, with the indent of the file", '{\n\t"a": {}\n}', ["a", "b"], { c: 1 }, '{\n\t"a": {\n\t\t"b": {\n\t\t\t"c": 1\n\t\t}\n\t}\n}'],
     ["a value that is there", '{\n  "a": { "b": 1, "c": [1] }\n}', ["a", "b"], 2, '{\n  "a": { "b": 2, "c": [1] }\n}'],
     ["a member of an object on one line", '{ "a": { "b": 1 } }', ["a", "c"], { d: 2 }, '{ "a": { "b": 1, "c": {"d":2} } }'],
     ["a member of an empty object", '{\n  "a": {}\n}', ["a", "b"], 1, '{\n  "a": {\n    "b": 1\n  }\n}'],

@@ -218,6 +218,21 @@ export function withSiteLimits(file: string, text: string): string {
   return after;
 }
 
+/** This function gives the breaks of `networkBreaks`. A break that the limit for a deployed site removes also has the edit of the file. */
+export function fixableBreaks(file: string, text: string): Break[] {
+  const found = networkBreaks(file, text);
+  const after = found.length === 0 ? text : withSiteLimits(file, text);
+  if (after === text) return found;
+  // The edits add no line, so a break that stays has the same message in the new text
+  const stays = networkBreaks(file, after).map((item) => item.message);
+  return found.map((item) => {
+    const at = stays.indexOf(item.message);
+    if (at < 0) return { ...item, edits: [{ file, before: text, after }] };
+    stays.splice(at, 1);
+    return item;
+  });
+}
+
 /**
  * This function gives the break of a count that is not the baseline, or undefined for the same count. With `complete` false,
  * the rule did not read each file. A count below the baseline then tells nothing, and it is no break.
@@ -285,9 +300,7 @@ export const networkStepLimit: Rule = {
       }
       // A file with a YAML fault gives no step: the rule workflow-parses names the fault
       if (githubYamlFaults(file, text).length > 0) complete = false;
-      const found = networkBreaks(file, text);
-      const after = found.length === 0 ? text : withSiteLimits(file, text);
-      breaks.push(...(after === text ? found : found.map((item) => ({ ...item, edits: [{ file, before: text, after }] }))));
+      breaks.push(...fixableBreaks(file, text));
     }
     const remote = context.git(["remote", "get-url", "origin"]);
     const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));

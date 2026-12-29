@@ -99,6 +99,7 @@ The other 17 repositories have no break of the four rules.
 - `metrograph-labs/packing`: two `curl` commands of `circles.yml` read the tables of a site of another person. That workflow has no run in CI, so no measured time gives a limit. Start it one time, and then set the limit.
 - `mark1russell7/client` and `mark1russell7/crawler`: three breaks of `skip-says-why` are in `release.yml`. The fix does not change that file. The owner of the releases decides.
 - The patch of `mark1russell7/crawler` changes only `release.yml`, so the owner of the releases applies it.
+- Some `apt-get` commands get a limit and no second try: the containers of system-stack with no `sudo`, the `.deb` file of systems, and a command inside a shell condition (client and guidebook). Such a command failed at the time limit of its job before. Now it fails after 120 s.
 
 ## How each limit was set
 

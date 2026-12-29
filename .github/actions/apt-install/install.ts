@@ -20,6 +20,9 @@ for (const [name, value] of [["tries", TRIES], ["limit", LIMIT]] as const) {
   if (!/^[1-9]\d*$/u.test(value)) fail(`the input "${name}" is "${value}", and it must be a whole number of 1 or more`);
 }
 if (!/^\d+$/u.test(WAIT)) fail(`the input "wait" is "${WAIT}", and it must be a whole number of seconds`);
+for (const [name, value] of [["recommends", RECOMMENDS], ["update", UPDATE]] as const) {
+  if (value !== "true" && value !== "false") fail(`the input "${name}" is "${value}", and it must be "true" or "false"`);
+}
 const tries = Number(TRIES);
 const options = RECOMMENDS === "false" ? ["--no-install-recommends"] : [];
 

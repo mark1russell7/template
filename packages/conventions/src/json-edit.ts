@@ -26,6 +26,8 @@ export function withJsonValue(text: string, path: readonly [string, ...string[]]
     return undefined;
   }
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  // The first line with an indent is a member of the outer object, so it has one step of the indent
+  const step = /\n([ \t]+)\S/.exec(text)?.[1] ?? "  ";
   for (const [index, key] of path.entries()) {
     if (node.type !== "ObjectExpression") return undefined;
     const member = memberOf(node, key);
@@ -38,8 +40,8 @@ export function withJsonValue(text: string, path: readonly [string, ...string[]]
     // An object on one line stays on one line
     const flat = last !== undefined && !text.slice(node.start, last.start).includes("\n");
     const outer = indentAt(text, node.start);
-    const own = last === undefined || flat ? `${outer}  ` : indentAt(text, last.start);
-    const unit = own.startsWith(outer) && own.length > outer.length ? own.slice(outer.length) : "  ";
+    const own = last === undefined || flat ? `${outer}${step}` : indentAt(text, last.start);
+    const unit = own.startsWith(outer) && own.length > outer.length ? own.slice(outer.length) : step;
     const print = (item: unknown): string => (flat ? JSON.stringify(item) : JSON.stringify(item, null, unit).replaceAll("\n", `${eol}${own}`));
     if (member !== undefined) return `${text.slice(0, member.value.start)}${print(value)}${text.slice(member.value.end)}`;
     const added = `${JSON.stringify(key)}: ${print(rest.reduceRight<unknown>((inner, name) => ({ [name]: inner }), value))}`;

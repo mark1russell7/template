@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type FixResult, type RuleResult } from "./index.ts";
 import { NETWORK_STEP_COUNTS } from "./network-step-counts.ts";
-import { NETWORK_LIMIT_DAY, SITE_SECONDS, countBreak, networkBreaks, networkStepLimit, unlimitedCommands, withSiteLimits } from "./rules/network-step-limit.ts";
+import { fixableBreaks, NETWORK_LIMIT_DAY, SITE_SECONDS, countBreak, networkBreaks, networkStepLimit, unlimitedCommands, withSiteLimits } from "./rules/network-step-limit.ts";
 import { shellScript } from "./shell-commands.ts";
 
 const repos = gitFixtures("conventions-network-");
@@ -251,6 +251,11 @@ describe("conventions fix of network-step-limit", () => {
     expect(own.read("package.json")).toBe(manifest(0, "Two old steps."));
     const earlier = fix("o/new", manifest(2, "The count of the network commands that still have no time limit. It only goes down."), workflow(...siteStep));
     expect(earlier.read("package.json")).toBe(manifest(0, "Each network command of a step has a time limit."));
+  });
+
+  it("offers no fix for a command that the fix does not change", () => {
+    const steps = fixableBreaks(FILE, workflow(...siteStep, "      - run: docker pull alpine"));
+    expect(steps.map((item) => [/starts `([^`]+)`/.exec(item.message)?.[1], item.edits !== undefined])).toEqual([["curl", true], ["curl", true], ["docker pull", false]]);
   });
 
   it("raises no baseline for a new command", () => {

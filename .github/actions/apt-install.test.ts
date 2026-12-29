@@ -70,6 +70,21 @@ describe("the action apt-install", { skip: process.platform === "linux" ? false 
     assert.deepEqual(start({ inputs: { RECOMMENDS: "true" } }).calls, [INSTALL]);
   });
 
+  it("refuses a value of recommends and of update that is not true or false", () => {
+    for (const name of ["recommends", "update"]) {
+      const { code, calls, out } = start({ inputs: { [name.toUpperCase()]: "no" } });
+      assert.deepEqual([code, calls], [1, []]);
+      assert.ok(out.includes(`the input "${name}" is "no", and it must be "true" or "false"`));
+    }
+  });
+
+  it("gets each input of the action in its environment", () => {
+    const action = readFileSync(new URL("apt-install/action.yml", import.meta.url), "utf8");
+    const names = [...(/^inputs:\n([\s\S]*?)^\S/mu.exec(action)?.[1] ?? "").matchAll(/^ {2}([a-z]+):$/gmu)].map(([, name = ""]) => name);
+    assert.ok(names.includes("recommends"));
+    for (const name of names) assert.ok(action.includes(`${name.toUpperCase()}: \${{ inputs.${name} }}`), name);
+  });
+
   it("tries again after a failure, and it configures the packages and waits first", () => {
     const { code, calls, out } = start({ install: [100, 0] });
     assert.equal(code, 0);
