@@ -5613,12 +5613,9 @@ function readMainTextMode(cwd) {
 }
 
 /**
-* The probes of the text "null" and the text "undefined" on a page. A DOM insert writes a null argument as the text "null", so a part
-* of a page with no data can show that word.
-*
-* - The static probe: `nullInserts` finds a DOM insert with an argument that can be null. The argument is a branch, or a call of a
-*   function that can return null.
-* - The visible probe: `nullTexts` finds the word in the text that a person reads. `visibleText` gives that text in a browser.
+* The rule of the words null and undefined in a visible text. The null probe of the site check (`null-text.ts`) and the page probes
+* (`../page-probes/null-text.ts`) use this one rule. The file is in this folder, because some workflows get only the folder
+* `check` of the package. It has no import, so a browser can load it too.
 */
 /** The words that a DOM write of null or undefined shows. A word inside a name (`nullable`, `a.null`, `un-defined`) is not a hit. */
 const NULL_WORD = /(?<![\w.$-])(null|undefined)(?![\w-])/;
@@ -5643,7 +5640,7 @@ function nullTexts(text, allow = []) {
 /**
 * The probe of the text "null" and the text "undefined" of the site check. A write of a null value into a page shows that word, and
 * the page still opens, fits and logs nothing. This probe finds the word in the text that a person reads. The rule of the word is
-* `NULL_WORD` of the page probes (`../page-probes/null-text.ts`), so this check and a browser test of an app agree.
+* `NULL_WORD` of `null-word.ts`. The page probes use it too, so this check and a browser test of an app agree.
 *
 * The word is also correct in many texts, for example "the null hypothesis". So the mode `off` is the default. A site turns the probe
 * on with the field `sitePages.nullText` of its package.json, or with `--null-text`. The mode `report` gives the texts in `nullText`
