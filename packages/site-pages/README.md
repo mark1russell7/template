@@ -272,7 +272,9 @@ GitHub Pages serves `404.html` for each unknown path. With `--out`, the check re
 - The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
 - The page has no title, or it has the title of the home page.
 
-By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes the check.
+
+Before 2027-01-25 (`NOT_FOUND_FAILS_FROM`), the check only reports a problem. From that day, a problem fails the check. To start before that day, set the field `sitePages.notFound` to `"fail"`. The value `"report"` keeps the report, and the value `"off"` skips the read. The option `--not-found` overrides the field.
 
 ### A new check warns first
 

@@ -38,7 +38,7 @@ import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type Wid
 import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type MainText, type MainTextMode } from "./main-text.ts";
 import { NULL_TEXT, NULL_TEXT_MODES, nullTextProblems, readNullTextMode, type NullText, type NullTextMode } from "./null-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
-import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
+import { checkNotFound, NOT_FOUND_FAILS_FROM, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
 import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 
@@ -152,7 +152,8 @@ export interface CheckOptions extends CheckDays {
   nullText?: NullTextMode | undefined;
   /**
    * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
-   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
+   * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read. The command has the
+   * default `fail` from the day `NOT_FOUND_FAILS_FROM`.
    */
   notFound?: NotFoundMode | undefined;
   /**
@@ -1031,7 +1032,7 @@ export function summary(result: CheckResult): string {
     );
   }
   if (result.notFound !== undefined && result.notFound.problems.length > 0) {
-    const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+    const effect = result.notFound.mode === "fail" ? "The check fails." : `The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.`;
     lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
   }
   if (result.screens !== undefined && result.screens.length > 0) {
@@ -1165,7 +1166,7 @@ Options:
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${NOT_FOUND_FAILS_FROM} and fail from that day.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example

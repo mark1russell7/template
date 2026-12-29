@@ -5,8 +5,8 @@
  *
  * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `nullText`,
  * `notFound`) fails only when a site asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
- * Two mode fields have a day of their own, and from that day their default is `fail`: `noScript` has `NO_SCRIPT_FAILS_FROM`, and
- * `labels` has `LABELS_FAILS_FROM`.
+ * Three mode fields have a day of their own, and from that day their default is `fail`. The field `noScript` has
+ * `NO_SCRIPT_FAILS_FROM`, `labels` has `LABELS_FAILS_FROM`, and `notFound` has `NOT_FOUND_FAILS_FROM`.
  */
 
 /** The id of a check. A new measure is a new check: it gets its own id. */

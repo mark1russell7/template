@@ -5926,6 +5926,9 @@ function readTextLayoutMode(cwd) {
 * The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
 * home page gives each wrong address the title of the home page. It also has no rule for search engines.
 *
+* The command has the default mode `report` before the day `NOT_FOUND_FAILS_FROM`, and `fail` from that day. A site chooses its
+* mode with the field `sitePages.notFound` of its package.json, or with `--not-found`.
+*
 * The code reads the files on disk. It needs no browser and no npm package.
 * The shared actions start the check with no install.
 */
@@ -5935,6 +5938,12 @@ const NOT_FOUND_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a site with such a `404.html`. It applies to a site that gives no mode.
+*
+* The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes on that day.
+*/
+const NOT_FOUND_FAILS_FROM = "2027-01-25";
 /** This function gives the value of an attribute of a tag, or undefined. The value has quotes, or it ends at a space. */
 function attribute(tag, name) {
 	const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
@@ -5984,9 +5993,12 @@ function checkNotFound(out, mode) {
 		problems: notFoundProblems(html, readPage(join(out, "index.html")))
 	};
 }
-/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
-function readNotFoundMode(cwd) {
-	return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+/**
+* This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. No file or no field gives the
+* default of the day `now`. A field with another value gives an Error.
+*/
+function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
 /**
@@ -7294,7 +7306,7 @@ function summary(result) {
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
 	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
-		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+		const effect = result.notFound.mode === "fail" ? "The check fails." : `The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.`;
 		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
 	}
 	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
@@ -7403,7 +7415,7 @@ Options:
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${NOT_FOUND_FAILS_FROM} and fail from that day.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example

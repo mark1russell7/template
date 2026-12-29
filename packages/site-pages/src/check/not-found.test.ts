@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { notFoundHtml } from "../site/routes.ts";
+import { staticSitePlugin } from "../site/static-site-plugin.ts";
 import { runCheckCli, summary } from "./check.ts";
-import { checkNotFound, hasNoindex, notFoundProblems, readNotFoundMode } from "./not-found.ts";
+import { NOT_FOUND_FAILS_FROM, checkNotFound, hasNoindex, notFoundProblems, readNotFoundMode } from "./not-found.ts";
 
 const HOME = '<!doctype html>\n<html lang="en">\n  <head>\n    <title>lib: a library</title>\n    <meta name="description" content="A library." />\n  </head>\n  <body><div id="root"></div></body>\n</html>\n';
 
@@ -50,7 +51,6 @@ describe("the read of the folder", () => {
   });
 
   it("reads the mode from package.json, and refuses another word", async () => {
-    expect(readNotFoundMode(dir)).toBe("report");
     writeFileSync(join(dir, "package.json"), JSON.stringify({ sitePages: { notFound: "fail" } }));
     expect(readNotFoundMode(dir)).toBe("fail");
     writeFileSync(join(dir, "package.json"), JSON.stringify({ sitePages: { notFound: "yes" } }));
@@ -62,9 +62,37 @@ describe("the read of the folder", () => {
     expect(errors[1]).toContain('--not-found must be fail, report or off, not "no"');
   });
 
+  it("reports before the day NOT_FOUND_FAILS_FROM and fails from that day, and the field of the site wins", () => {
+    const from = new Date(`${NOT_FOUND_FAILS_FROM}T00:00:00Z`);
+    const before = new Date(from.getTime() - 1);
+    expect(readNotFoundMode(dir, before)).toBe("report");
+    expect(readNotFoundMode(dir, from)).toBe("fail");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ sitePages: { notFound: "report" } }));
+    expect(readNotFoundMode(dir, from)).toBe("report");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ sitePages: { notFound: "fail" } }));
+    expect(readNotFoundMode(dir, before)).toBe("fail");
+  });
+
+  it("passes the default page of the static site plugin on that day, and fails a copy of the home page", async () => {
+    const mode = readNotFoundMode(dir, new Date(`${NOT_FOUND_FAILS_FROM}T00:00:00Z`));
+    if (mode instanceof Error) throw mode;
+    writeFileSync(join(dir, "index.html"), HOME);
+    const plugin = staticSitePlugin({
+      env: { SITE_PRERENDER: "off" },
+      launch: () => Promise.reject(new Error("The test needs no browser.")),
+      pages: () => ({ site: { name: "lib", url: "https://owner.github.io/lib/", softwareDescription: "A library.", repository: "https://github.com/owner/lib", license: "https://github.com/owner/lib/blob/main/LICENSE" }, routes: [{ path: "/", heading: "lib", title: "lib: a library", description: "A library." }], head: () => "" }),
+    });
+    plugin.configResolved({ root: dir, base: "/lib/", build: { outDir: "." }, logger: { info: () => {}, warn: () => {} } });
+    await plugin.writeBundle();
+    expect(readFileSync(join(dir, "404.html"), "utf8")).toContain("<title>Page not found – lib</title>");
+    expect(checkNotFound(dir, mode)).toEqual({ mode: "fail", problems: [] });
+    writeFileSync(join(dir, "404.html"), HOME);
+    expect(checkNotFound(dir, mode)).toEqual({ mode: "fail", problems: [expect.stringContaining("noindex"), expect.stringContaining("the title of the home page")] });
+  });
+
   it("shows the problems and the effect of the mode in the summary", () => {
     const result = { ok: true, url: "https://owner.github.io/repo/", browser: "", views: [] };
-    expect(summary({ ...result, notFound: { mode: "report", problems: ["a problem"] } })).toContain("The check does not fail, because package.json has no field sitePages.notFound with the value fail.\n\n- a problem\n");
+    expect(summary({ ...result, notFound: { mode: "report", problems: ["a problem"] } })).toContain(`The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.\n\n- a problem\n`);
     expect(summary({ ...result, notFound: { mode: "fail", problems: ["a problem"] } })).toContain("The check fails.\n\n- a problem\n");
     expect(summary({ ...result, notFound: { mode: "fail", problems: [] } })).not.toContain("unknown path");
   });
