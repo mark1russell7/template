@@ -9,10 +9,12 @@ Each public package has its report in `test/api/public-api.txt`. The report has 
 - The names of each entry of the `exports` field, with the key of the declaration of each name. A subpath pattern (`./*`) gives one entry for each file that it matches.
 - The ambient declarations (`declare module`, `declare global`, `export as namespace`) of each file that an entry reaches.
 - The files of each entry without a declaration file, for example `./tsconfig/*.json`. Thus the removal of a file changes the report.
-- The commands of the `bin` field.
+- The commands of the `bin` field. A report of version 0.7.4 or earlier has the count of the commands in the heading. The check accepts that heading, and `api-report update` writes the heading with no count.
 - The declaration of each name, without comments and without private members.
 
 The tool reads the fields of `publishConfig` as pnpm publishes them. Thus a source package (`main` is `src/index.ts`) gets the report of its built entries. The text is the same on Windows and on Linux. A change of a comment or of a private field does not change the report.
+
+No heading has a count of names or commands. Two branches that each add a name at a different place of the sorted list merge with no conflict, and the check passes. Two new names at the same place still give a conflict of their own lines: join the sources, then run `api-report update`. With a count, Git merges two equal new counts with no conflict, and then the count is wrong.
 
 TypeScript 7 has no stable compiler API. Thus the tool reads the declaration files as text. It knows the output of `tsc` and of `tsdown`. An unknown form of statement gives an error, not a wrong report.
 

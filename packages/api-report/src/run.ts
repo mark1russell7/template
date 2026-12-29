@@ -10,7 +10,7 @@ import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureI
 import { pageFaults, type ApiPage, type FrontmatterValue } from "./page.ts";
 import { apiModel } from "./model.ts";
 import { referencePage } from "./reference.ts";
-import { DEFAULT_TOOL, documentedPackageReport, type DocumentedReport } from "./report.ts";
+import { DEFAULT_TOOL, documentedPackageReport, withoutCount, type DocumentedReport } from "./report.ts";
 import { runSemverCli } from "./semver-run.ts";
 import { globFolders, reportFolders, workspaceGlobs } from "@mark1russell7/conventions/workspace";
 
@@ -308,7 +308,8 @@ export function runReports(options: RunOptions): RunResult {
       ...(warnings.length > 0 ? { warnings } : {}),
       ...(written.length > 0 ? { writtenPages: written } : {}),
     };
-    if (current === text) {
+    // The command update writes the new heading, and the command check accepts the old one
+    if (current === text || (options.mode === "check" && current !== undefined && withoutCount(current) === text)) {
       results.push({ folder: shown, file: shownFile, status: "same", ...onPages });
       continue;
     }

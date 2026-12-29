@@ -217,7 +217,7 @@ export interface RefusedArguments {
   readonly first: string;
   readonly second: string;
   /** The name of the one program that takes them safely, for example a wrapper. A variable that starts with the name counts too. */
-  readonly through?: string;
+  readonly through?: string | undefined;
   /** The reason and the repair. The problem ends with this text. */
   readonly why: string;
 }
@@ -251,7 +251,7 @@ export interface ProgramStartOptions {
   readonly use: string;
   /** The files that can use the module, each with its reason. The list only shrinks: an entry with no use is a problem. */
   readonly allowed?: ReadonlyMap<string, string>;
-  readonly refused?: readonly RefusedArguments[];
+  readonly refused?: readonly RefusedArguments[] | undefined;
 }
 
 /** The files that the gate of the program starts reads. */
@@ -415,10 +415,16 @@ const CLOCK_TIMER = /\b(?:\w*[cC]lock|ticks)\.after\(/;
 /** The release of a timer: a clock with no hold, the option `unref: true` or a call of `unref`. */
 const RELEASE = /\bunrefClock\(|\bunref:\s*true\b|\.unref\(/;
 
+/** This function gives the line of the first held timer of a text, or undefined when the text has none. */
+function heldTimerLine(text: string): number | undefined {
+  const code = maskText(text, { expressions: true });
+  const start = CLOCK_TIMER.exec(code);
+  return start === null || RELEASE.test(code) ? undefined : lineAt(text, start.index);
+}
+
 /** This function tells if a text starts a timer on a clock and releases no timer. Such a timer keeps a process of Node.js alive. */
 export function startsHeldTimer(text: string): boolean {
-  const code = maskText(text, { expressions: true });
-  return CLOCK_TIMER.test(code) && !RELEASE.test(code);
+  return heldTimerLine(text) !== undefined;
 }
 
 /**
@@ -426,10 +432,13 @@ export function startsHeldTimer(text: string): boolean {
  * with no held timer is a problem too. An entry of `kept` gives the reason, for example the owner that cancels the timer.
  */
 export function heldTimerProblems(sources: Iterable<SourceText>, kept: ReadonlyMap<string, string> = new Map()): string[] {
-  const held = new Set<string>();
-  for (const { path, text } of sources) if (SCRIPT_FILE.test(path) && startsHeldTimer(text)) held.add(path);
+  const held = new Map<string, number>();
+  for (const { path, text } of sources) {
+    const line = SCRIPT_FILE.test(path) ? heldTimerLine(text) : undefined;
+    if (line !== undefined) held.set(path, line);
+  }
   return [
-    ...[...held].filter((path) => !kept.has(path)).sort().map((path) => `${path}: the file starts a timer on a clock and does not release it, so a process can stay alive. Use an unref clock, or add the file to the list with the owner that cancels the timer.`),
+    ...[...held.keys()].filter((path) => !kept.has(path)).sort().map((path) => `${path}:${String(held.get(path))}: the file starts a timer on a clock and does not release it, so a process can stay alive. Use an unref clock, or add the file to the list with the owner that cancels the timer.`),
     ...[...kept.keys()].filter((path) => !held.has(path)).map((path) => `${path}: the list names this file, but the file has no held timer. Remove its entry.`),
   ];
 }
@@ -470,9 +479,9 @@ export interface WholeReadEntry {
   readonly class: WholeReadClass;
   readonly why: string;
   /** The size where the read fails. Each class but `bounded` needs it. */
-  readonly rung?: string;
+  readonly rung?: string | undefined;
   /** The test that holds the read. The classes `chunked`, `limit-param` and `loud-limit` need it. */
-  readonly test?: string;
+  readonly test?: string | undefined;
 }
 
 const STDIN_WHOLE = /readFileSync\(\s*(?:0|(["'])\/dev\/stdin\1|process\.stdin\.fd)\s*[,)]/;
@@ -519,18 +528,22 @@ export function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly Wh
   const faults: string[] = [];
   const found = new Map(groupWholeReads(reads).map((group) => [`${group.file} ${group.kind}`, group.count]));
   const listed = new Set<string>();
+  const linesOf = (key: string): string => {
+    const lines = reads.filter((read) => `${read.file} ${read.kind}` === key).map((read) => read.line);
+    return `at the ${lines.length === 1 ? "line" : "lines"} ${lines.join(", ")}`;
+  };
   const isEmpty = (text: string | undefined): boolean => (text ?? "").trim() === "";
   for (const entry of ledger) {
     const key = `${entry.file} ${entry.kind}`;
     if (listed.has(key)) faults.push(`${key}: the ledger has two entries`);
     listed.add(key);
     const count = found.get(key);
-    if (count === undefined) faults.push(`${key}: the ledger has an entry, and the file has no such read`);
-    else if (count !== entry.count) faults.push(`${key}: the file has ${count} reads, and the ledger has ${entry.count}`);
+    if (count === undefined) faults.push(`${key}: the ledger has an entry, and the file has no such read. Remove the entry`);
+    else if (count !== entry.count) faults.push(`${key}: the file has ${count} ${count === 1 ? "read" : "reads"}, ${linesOf(key)}, and the ledger has ${entry.count}. Correct the entry`);
     if (isEmpty(entry.why)) faults.push(`${key}: the entry gives no reason`);
     if (entry.class !== "bounded" && isEmpty(entry.rung)) faults.push(`${key}: a ${entry.class} read gives the size where it fails`);
     if (entry.class !== "bounded" && entry.class !== "open" && isEmpty(entry.test)) faults.push(`${key}: a ${entry.class} read names its test`);
   }
-  for (const [key, count] of found) if (!listed.has(key)) faults.push(`${key}: ${count} whole ${count === 1 ? "read" : "reads"} with no entry in the ledger`);
+  for (const [key, count] of found) if (!listed.has(key)) faults.push(`${key}: ${count} whole ${count === 1 ? "read" : "reads"} with no entry in the ledger, ${linesOf(key)}. Read the output in chunks, or add an entry with its class and its reason`);
   return faults;
 }

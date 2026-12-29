@@ -753,7 +753,7 @@ file ./tokens.css: styles/tokens.css
 
 file ./base.css: styles/base.css
 
-## bin: 1 commands
+## bin: commands
 
 site-pages: ./build/cli.js
 

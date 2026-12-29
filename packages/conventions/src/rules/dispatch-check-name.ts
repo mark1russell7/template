@@ -12,6 +12,9 @@
  * step, a job or the workflow. A smaller number in a run by hand tells that the run does less work. A number
  * that changes only the pace does not count, for example `PARALLEL` or `TIMEOUT_MINUTES`.
  *
+ * A person can type each count into an input that is not a `choice`, so `${{ inputs.rounds || '5' }}` counts. A list of counts, for example
+ * `10,100`, is not a number and has no read.
+ *
  * The option `checks` names the checks of the ruleset that are not a summary job. An example is `ci / checks` of a job that calls a
  * shared workflow. Such a job also gives its inputs (`with`) to the called workflow. The rule cannot read what that workflow does
  * with them, so each input of the run in `with` counts.
@@ -96,6 +99,15 @@ export function reducingInputs(condition: string, inputs: Inputs, repository?: s
   return reducers(condition, inputs, repository, levelOf);
 }
 
+/**
+ * This function gives the texts of an input that the rule tries. A person selects a `choice` from its options. For a
+ * text or a number, the rule tries these values: no text, an unknown text, the count `1` and the `texts` of the condition.
+ */
+function valuesOf(input: ParsedInput | undefined, texts: readonly string[]): readonly string[] {
+  if (input?.type === "boolean") return ["true", "false"];
+  return input?.options ?? ["", "a value of a person", "1", ...texts];
+}
+
 /** This function gives the inputs of an expression with which a run by hand asks for less than the run of a pull request. */
 function reducers(condition: string, inputs: Inputs, repository: string | undefined, measure: Measure): string[] {
   const names = [...new Set([...condition.matchAll(INPUT)].map((match) => match[1] ?? ""))].filter((name) => Object.hasOwn(inputs, name));
@@ -104,8 +116,7 @@ function reducers(condition: string, inputs: Inputs, repository: string | undefi
   // The values that the condition compares with, and one value that it does not know
   const texts = [...condition.matchAll(/'((?:[^']|'')*)'/g)].map((match) => (match[1] ?? "").replaceAll("''", "'"));
   return names.filter((name) => {
-    const values = inputs[name]?.type === "boolean" ? ["true", "false"] : ["", "a value of a person", ...texts];
-    return values.some((value) => asksLess(condition, inputs, { ...defaults, [name]: value }, repository, measure));
+    return valuesOf(inputs[name], texts).some((value) => asksLess(condition, inputs, { ...defaults, [name]: value }, repository, measure));
   });
 }
 
