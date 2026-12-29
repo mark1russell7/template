@@ -44,6 +44,7 @@ type HiddenFailure: .#HiddenFailure
 type Home: .#Home
 type HomeAnswer: .#HomeAnswer
 type HomeFetch: .#HomeFetch
+type HomeMember: .#HomeMember
 type HomeModule: .#HomeModule
 type HomeShape: .#HomeShape
 type HomeState: .#HomeState
@@ -384,6 +385,7 @@ reposOf: .#reposOf
 repositoryIsPublic: .#repositoryIsPublic
 repositoryOfRemote: .#repositoryOfRemote
 repositoryPeak: .#repositoryPeak
+repositoryWorkflow: .#repositoryWorkflow
 requiredScripts: .#requiredScripts
 retiredFile: .#retiredFile
 retiredFiles: .#retiredFiles
@@ -1018,6 +1020,7 @@ interface Home {
   readonly state: HomeState;
   readonly words: readonly string[];
   readonly signatures?: readonly string[];
+  readonly members?: readonly HomeMember[];
   readonly modules?: readonly string[];
   readonly note?: string;
 }
@@ -1032,6 +1035,14 @@ type HomeAnswer = {
 
 ### .#HomeFetch
 type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAnswer>;
+
+### .#HomeMember
+interface HomeMember {
+  readonly name: string;
+  readonly use: string;
+  readonly package: string;
+  readonly failsFrom: string;
+}
 
 ### .#HomeModule
 interface HomeModule {
@@ -2456,6 +2467,9 @@ declare function repositoryOfRemote(url: string): string | undefined;
 
 ### .#repositoryPeak
 export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
+
+### .#repositoryWorkflow
+export declare function repositoryWorkflow(text: string, sha: string, owner?: string): string;
 
 ### .#requiredScripts
 export declare const requiredScripts: Rule;
