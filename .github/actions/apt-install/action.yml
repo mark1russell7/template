@@ -8,6 +8,9 @@ inputs:
   packages:
     description: The names of the packages, with a space between two names.
     required: true
+  recommends:
+    description: With "false", the install does not get the packages that a package only recommends (--no-install-recommends).
+    default: "true"
   update:
     description: With "true", apt-get update starts before each try of the install.
     default: "false"
@@ -42,6 +45,7 @@ runs:
       shell: bash
       env:
         PACKAGES: ${{ inputs.packages }}
+        RECOMMENDS: ${{ inputs.recommends }}
         UPDATE: ${{ inputs.update }}
         TRIES: ${{ inputs.tries }}
         WAIT: ${{ inputs.wait }}

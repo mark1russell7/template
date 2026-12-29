@@ -65,6 +65,11 @@ describe("the action apt-install", { skip: process.platform === "linux" ? false 
     assert.deepEqual(start({ inputs: { UPDATE: "true" } }), { code: 0, calls: ["apt-get update -qq", INSTALL], out: "" });
   });
 
+  it("leaves out the recommended packages only with recommends false", () => {
+    assert.deepEqual(start({ inputs: { RECOMMENDS: "false" } }).calls, ["apt-get install -y -qq --no-install-recommends one two"]);
+    assert.deepEqual(start({ inputs: { RECOMMENDS: "true" } }).calls, [INSTALL]);
+  });
+
   it("tries again after a failure, and it configures the packages and waits first", () => {
     const { code, calls, out } = start({ install: [100, 0] });
     assert.equal(code, 0);

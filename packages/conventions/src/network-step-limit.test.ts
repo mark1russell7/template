@@ -1,9 +1,11 @@
 // The rule network-step-limit: the reader of the commands, the forms of a limit, and the count that only goes down.
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { runChecks, type RuleResult } from "./index.ts";
+import { runChecks, runFix, type FixResult, type RuleResult } from "./index.ts";
 import { NETWORK_STEP_COUNTS } from "./network-step-counts.ts";
-import { NETWORK_LIMIT_DAY, countBreak, networkBreaks, networkStepLimit, unlimitedCommands } from "./rules/network-step-limit.ts";
+import { NETWORK_LIMIT_DAY, SITE_SECONDS, countBreak, networkBreaks, networkStepLimit, unlimitedCommands, withSiteLimits } from "./rules/network-step-limit.ts";
 import { shellScript } from "./shell-commands.ts";
 
 const repos = gitFixtures("conventions-network-");
@@ -170,5 +172,90 @@ describe("the rule network-step-limit", () => {
     expect(result(NETWORK_LIMIT_DAY)?.breaks.map((item) => item.message)).toEqual([expect.stringContaining("Set the option baseline to 0")]);
     repos.write(root, { ".github/workflows/ci.yml": "on: push\njobs: [\n" });
     expect(result(NETWORK_LIMIT_DAY)?.status).toBe("pass");
+  });
+});
+
+/** The step that 18 public repositories have in their pages.yml, with two of its requests. */
+const siteStep = [
+  "      - name: The site has its pages",
+  "        env:",
+  "          SITE: ${{ needs.pages.outputs.page-url || 'https://a.test/' }}",
+  "        run: |",
+  '          for f in "" status/; do',
+  '            if curl -fsS -o /dev/null "${SITE%/}/$f"; then echo "The site has /$f."; fi',
+  "          done",
+  '          curl -fsS "$SITE/data/status.json" | jq .',
+];
+
+describe("conventions fix of network-step-limit", () => {
+  const FILE = ".github/workflows/pages.yml";
+
+  it("gives a limit to each request of a deployed site, and changes no other text", () => {
+    const text = workflow(...siteStep);
+    const after = withSiteLimits(FILE, text);
+    expect(networkBreaks(FILE, text)).toHaveLength(2);
+    expect(networkBreaks(FILE, after)).toEqual([]);
+    expect(after.replaceAll(`curl --max-time ${String(SITE_SECONDS)}`, "curl")).toBe(text);
+  });
+
+  it.each([
+    ["a comment", '          # curl "$SITE" gives the page'],
+    ["a text", "          echo 'curl \"$SITE\"'"],
+    ["a request with a limit", '          curl -m 5 "$SITE"'],
+    ["another server", '          curl -s https://b.test; echo "$SITE"'],
+    ["another variable", '          curl -s "$SITES"'],
+  ])("does not change %s", (_name, line) => {
+    const text = workflow(...siteStep.slice(0, 4), line);
+    expect(withSiteLimits(FILE, text)).toBe(text);
+  });
+
+  it("does not change the same variable in a step where it is not the address of the site", () => {
+    const text = workflow("      - env:", "          SITE: https://b.test", '        run: curl -s "$SITE"', ...siteStep.slice(0, 4), "          true");
+    expect(withSiteLimits(FILE, text)).toBe(text);
+  });
+
+  const root = repos.folder();
+  repos.write(root, { "package.json": "{}", [FILE]: "" });
+  repos.stageAll(root);
+
+  /** This function starts the fix in a repository with the workflow and the package.json. `repository` gives the count of the package. */
+  const fix = (repository: string, manifest: string, text: string): { readonly fixed: FixResult; readonly read: (file: string) => string } => {
+    repos.write(root, { "package.json": manifest, [FILE]: text });
+    const fixed = runFix({ root, only: [networkStepLimit.id], today: NETWORK_LIMIT_DAY, env: { GITHUB_REPOSITORY: repository } });
+    return { fixed, read: (file) => readFileSync(join(root, file), "utf8") };
+  };
+
+  it("lowers the baseline to the new count, so the check passes after the fix", () => {
+    const [repository] = Object.entries(NETWORK_STEP_COUNTS).find(([, count]) => count === 3) ?? [""];
+    const { fixed, read } = fix(repository, '{\n  "name": "one",\n  "files": ["a", "b"]\n}\n', workflow(...siteStep, "      - run: docker pull alpine"));
+    expect(fixed.result.failed).toBe(false);
+    expect(fixed.changed).toEqual([FILE, "package.json"]);
+    expect(read("package.json")).toBe(`{
+  "name": "one",
+  "files": ["a", "b"],
+  "conventions": {
+    "rules": {
+      "network-step-limit": {
+        "baseline": 1,
+        "reason": "The count of the network commands that still have no time limit. It only goes down."
+      }
+    }
+  }
+}
+`);
+  });
+
+  it("changes only the baseline of an entry, and the reason that an earlier fix wrote", () => {
+    const manifest = (baseline: number, reason: string): string => JSON.stringify({ conventions: { rules: { [networkStepLimit.id]: { baseline, reason } } } }, null, 2);
+    const own = fix("o/new", manifest(2, "Two old steps."), workflow(...siteStep));
+    expect(own.read("package.json")).toBe(manifest(0, "Two old steps."));
+    const earlier = fix("o/new", manifest(2, "The count of the network commands that still have no time limit. It only goes down."), workflow(...siteStep));
+    expect(earlier.read("package.json")).toBe(manifest(0, "Each network command of a step has a time limit."));
+  });
+
+  it("raises no baseline for a new command", () => {
+    const { fixed } = fix("o/new", '{ "name": "one" }\n', workflow("      - run: docker pull alpine"));
+    expect(fixed.changed).toEqual([]);
+    expect(fixed.result.failed).toBe(true);
   });
 });

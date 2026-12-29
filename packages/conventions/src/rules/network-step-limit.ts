@@ -14,11 +14,16 @@
  *
  * The rule reads only the text of `run`. It does not read a script that a step starts (`node scripts/get.ts`).
  * It also does not read a script in an input (`with`), or an action of another repository.
+ *
+ * `conventions fix` writes two changes. A `curl` that asks a deployed site (the output `page-url` of the shared Pages
+ * workflow) gets `--max-time`. A count that is lower than the baseline becomes the new baseline in the root `package.json`.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseRuleConfig } from "../config.ts";
+import { withJsonValue } from "../json-edit.ts";
 import { NETWORK_STEP_COUNTS } from "../network-step-counts.ts";
-import { repositoryOfRemote, type Break, type Options, type Rule } from "../rule.ts";
+import { repositoryOfRemote, type Break, type Manifest, type Options, type Rule } from "../rule.ts";
 import { expandWords, shellScript } from "../shell-commands.ts";
 import { WORKFLOW, parseAction, parseWorkflow, type ParsedStep } from "../workflow.ts";
 import { byCode } from "../workspace.ts";
@@ -156,15 +161,61 @@ export function unlimitedCommands(script: string, env: Readonly<Record<string, s
   return found;
 }
 
+/** A step of a file, with the variables that its script gets. */
+interface ScriptStep {
+  readonly step: ParsedStep;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/** This function gives each step of a workflow or an action file. */
+function scriptSteps(file: string, text: string): ScriptStep[] {
+  if (!WORKFLOW.test(file)) return parseAction(file, text).steps.map((step) => ({ step, env: step.env }));
+  const workflow = parseWorkflow(file, text);
+  return workflow.jobs.flatMap((job) => job.steps.map((step) => ({ step, env: { ...workflow.env, ...job.env, ...step.env } })));
+}
+
 /** This function gives a break for each network command with no time limit in the steps of a workflow or an action file. */
 export function networkBreaks(file: string, text: string): Break[] {
-  const stepsOf = (steps: readonly ParsedStep[], env: Readonly<Record<string, string>>): Break[] =>
-    steps
-      .filter((step) => step.run !== "" && !isLimit(step.timeoutMinutes))
-      .flatMap((step) => unlimitedCommands(step.run, { ...env, ...step.env }).map((name) => ({ file, line: step.line, message: `${file}:${String(step.line)}: the step "${step.label.split("\n")[0] ?? ""}" starts \`${name}\` with no time limit.` })));
-  if (!WORKFLOW.test(file)) return stepsOf(parseAction(file, text).steps, {});
-  const workflow = parseWorkflow(file, text);
-  return workflow.jobs.flatMap((job) => stepsOf(job.steps, { ...workflow.env, ...job.env }));
+  return scriptSteps(file, text)
+    .filter(({ step }) => step.run !== "" && !isLimit(step.timeoutMinutes))
+    .flatMap(({ step, env }) => unlimitedCommands(step.run, env).map((name) => ({ file, line: step.line, message: `${file}:${String(step.line)}: the step "${step.label.split("\n")[0] ?? ""}" starts \`${name}\` with no time limit.` })));
+}
+
+/** The value of a variable that has the address of a deployed site: the output `page-url` of the shared Pages workflow. */
+const SITE_ADDRESS = /\.page-url\b/;
+
+/**
+ * The time limit that the fix writes for one request to a deployed site, in seconds. In 66 runs of 22 public repositories
+ * (2026-12-29), the longest step used 7 seconds for all its requests. A step makes 6 requests or more.
+ */
+export const SITE_SECONDS = 30;
+
+/**
+ * This function gives the text of the file with a time limit for each `curl` that asks a deployed site. No other command has
+ * a limit that is right in each repository, so a person writes it. An edit stays only when the rule then finds fewer commands.
+ */
+export function withSiteLimits(file: string, text: string): string {
+  let after = text;
+  let count = networkBreaks(file, text).length;
+  // The edits add no line, so the line of a step stays correct
+  const starts = scriptSteps(file, text).map(({ step }) => step.line).sort((a, b) => a - b);
+  for (const { step, env } of scriptSteps(file, text)) {
+    const names = Object.keys(env).filter((name) => SITE_ADDRESS.test(env[name] ?? ""));
+    if (names.length === 0) continue;
+    const call = new RegExp(`\\bcurl(?= [^\\n;|&]*\\$\\{?(?:${names.join("|")})\\b)`, "g");
+    const last = starts.find((line) => line > step.line) ?? Number.POSITIVE_INFINITY;
+    const lines = after.split("\n");
+    for (let line = step.line; line < last && line <= lines.length; line++) {
+      const old = lines[line - 1] ?? "";
+      lines[line - 1] = old.replace(call, `curl --max-time ${String(SITE_SECONDS)}`);
+      if (lines[line - 1] === old) continue;
+      const left = networkBreaks(file, lines.join("\n")).length;
+      if (left < count) count = left;
+      else lines[line - 1] = old;
+    }
+    after = lines.join("\n");
+  }
+  return after;
 }
 
 /**
@@ -180,13 +231,29 @@ export function countBreak(count: number, option: number, packaged: number | und
   return undefined;
 }
 
+/** The reason that the fix writes for a count that is not 0. */
+const COUNT_REASON = "The count of the network commands that still have no time limit. It only goes down.";
+
+/** This function gives the edit that sets the option `baseline` of the root `package.json` to a lower count. A rule with no options there also gets a reason. */
+function loweredBaseline(root: string, count: number): Pick<Break, "edits"> {
+  const before = readFileSync(join(root, CONFIG_FILE), "utf8");
+  // Each option of an entry needs a reason, so an entry with no reason has no options
+  const { reason: given } = parseRuleConfig((JSON.parse(before) as Manifest)["conventions"], networkStepLimit);
+  const path = ["conventions", "rules", networkStepLimit.id] as const;
+  const reason = count === 0 ? "Each network command of a step has a time limit." : COUNT_REASON;
+  const lowered = given === undefined ? withJsonValue(before, path, { baseline: count, reason }) : withJsonValue(before, [...path, "baseline"], count);
+  // The reason of an earlier fix is wrong for the count 0. The reason of a person stays
+  const after = lowered !== undefined && given === COUNT_REASON ? withJsonValue(lowered, [...path, "reason"], reason) : lowered;
+  return after === undefined ? {} : { edits: [{ file: CONFIG_FILE, before, after }] };
+}
+
 /** This rule names each network command of a workflow step that has no time limit of its own. */
 export const networkStepLimit: Rule = {
   id: "network-step-limit",
   title: "Each `apt-get`, `curl`, `wget` and `docker pull` of a `run` step has a time limit.",
   reason:
     "A server that does not answer holds a command with no end. The step then stays in progress until the time limit of its job, and no second try starts. On 2026-12-29 one `apt-get install` held a job of systems for 45 minutes. The limit of a job does not help: it stops the job, and the next steps do not run.",
-  fix: "Install Ubuntu packages with the shared action mark1russell7/template/.github/actions/apt-install: it has a limit for each command and a count of tries. Give `curl` the option `--max-time <seconds>`, with `--retry` for more tries. Give `wget` the option `--timeout=<seconds>` with `--tries`. Start `docker pull` with `timeout <seconds>` in a loop of tries. The key `timeout-minutes` of the step is also a limit. After each fix, set the option baseline to the new count.",
+  fix: "Install Ubuntu packages with the shared action mark1russell7/template/.github/actions/apt-install: it has a limit for each command and a count of tries. Give `curl` the option `--max-time <seconds>`, with `--retry` for more tries. Give `wget` the option `--timeout=<seconds>` with `--tries`. Start `docker pull` with `timeout <seconds>` in a loop of tries. The key `timeout-minutes` of the step is also a limit. `conventions fix` writes the limit of a `curl` that asks a deployed site (`page-url`), and it sets the option baseline to the new count after each fix.",
   sources: [
     { repo: "systems", rule: "apt-install", doc: "run 52578551157 (2026-12-29): one install used 45 minutes, until the time limit of its job" },
     { repo: "systems", rule: "apt-install", doc: "run 43021405719: an install failed, and no second try started" },
@@ -218,13 +285,18 @@ export const networkStepLimit: Rule = {
       }
       // A file with a YAML fault gives no step: the rule workflow-parses names the fault
       if (githubYamlFaults(file, text).length > 0) complete = false;
-      breaks.push(...networkBreaks(file, text));
+      const found = networkBreaks(file, text);
+      const after = found.length === 0 ? text : withSiteLimits(file, text);
+      breaks.push(...(after === text ? found : found.map((item) => ({ ...item, edits: [{ file, before: text, after }] }))));
     }
     const remote = context.git(["remote", "get-url", "origin"]);
     const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
     const packaged = repository !== undefined && Object.hasOwn(NETWORK_STEP_COUNTS, repository) ? NETWORK_STEP_COUNTS[repository] : undefined;
-    const wrong = countBreak(breaks.length, Number(options["baseline"] ?? -1), packaged, complete);
-    return wrong === undefined ? breaks : [...breaks, wrong];
+    const option = Number(options["baseline"] ?? -1);
+    const wrong = countBreak(breaks.length, option, packaged, complete);
+    if (wrong === undefined) return breaks;
+    const lower = breaks.length < (option >= 0 ? option : (packaged ?? 0));
+    return [...breaks, lower ? { ...wrong, ...loweredBaseline(context.root, breaks.length) } : wrong];
   },
   decide(_options: Options, { breaks, today }) {
     if (today < NETWORK_LIMIT_DAY) return `The rule fails from ${NETWORK_LIMIT_DAY}.`;
