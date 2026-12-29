@@ -2,8 +2,8 @@
  * The fit of a changed export: each old use of it still compiles, or not.
  *
  * The check is a program of the TypeScript checker. Each declaration of a report gets a module of its own, and
- * that module imports each name that the declaration uses: from the module of a different declaration, or from the
- * package that the report names. So two entries can have one name for two types, and a name of a package has the
+ * that module imports each name that the declaration uses. The import is from the module of a different
+ * declaration, or from the package that the report names. So two entries can have one name for two types, and a name of a package has the
  * type of that package. The program has only the declarations that a changed export uses.
  *
  * A declaration that is the same in the two reports, with each declaration that it uses, has one module for the
@@ -32,8 +32,8 @@ export interface FitResult {
   /** The reason of a verdict `breaks` or `unchecked`, for example the error of the checker. A verdict `fits` has an empty reason. */
   readonly reason: string;
   /**
-   * The findings of the checker in the declarations that this export uses, when the findings change no type
-   * (`NOTE_CODES`), and each package that the checker does not find. Each is one sentence. They do not change the
+   * The findings of the checker that change no type (`NOTE_CODES`), in the declarations that this export uses. Each
+   * package that the checker does not find is also here. Each is one sentence. They do not change the
    * verdict. A result with no note has no field.
    */
   readonly notes?: readonly string[];
@@ -108,9 +108,9 @@ function moduleText({ local, text }: ReportNode): string | undefined {
 const plainText = (text: string): string => text.replace(/^(?:export )?(?:default )?(?:declare )?(?=\S)/gm, "");
 
 /**
- * This function gives the pairs of declarations that are the same in the two graphs: the text is the same, and
+ * This function gives the pairs of declarations that are the same in the two graphs. The text is the same, and
  * each name has the same target or a target that is also the same. The search starts at the pairs of `changes`,
- * because the key of an export can change, and then at each key of the two graphs. It takes a pair as the same until
+ * because the key of an export can change. Then it takes each key of the two graphs. It takes a pair as the same until
  * it finds a difference, so a circle of declarations is no problem. One declaration is in one pair at most.
  */
 function samePairs(old: ReportGraph, current: ReportGraph, changes: readonly ApiChange[]): SamePairs {
@@ -399,9 +399,9 @@ function decide(change: ApiChange, before: ApiExport, after: ApiExport): FitResu
 
 /**
  * This function gives the program that checks each change `changed`. Each declaration that a change uses has a
- * file: `old<number>.ts` for the base, `new<number>.ts` for the head and `same<number>.ts` for a declaration that
- * is the same in the two reports. For each change, the file of the old declaration has a function that assigns the
- * new export to the old type: each use of the old value still compiles. An interface or a type alias is also an
+ * file: `old<number>.ts` for the base and `new<number>.ts` for the head. A declaration that is the same in the two
+ * reports has the file `same<number>.ts`. For each change, the file of the old declaration has a
+ * function that assigns the new export to the old type. Thus each use of the old value still compiles. An interface or a type alias is also an
  * input, so a second function assigns the old type to the new type. A class has a value and an instance type: the
  * gate checks the two in the direction from new to old.
  */
@@ -609,7 +609,7 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
     reached.set(file, all);
     return all;
   };
-  /** The names and the modules with a stub, by the file that uses them. A report of the form 1 does not tell the module of a name, so there each foreign name has a stub and a note tells nothing. */
+  /** The names and the modules with a stub, by the file that uses them. A report of the form 1 does not tell the module of a name. So each foreign name there has a stub, and no note tells it. */
   const stubbed = new Map<string, Set<string>>();
   const addStub = (file: string, text: string): void => void stubbed.set(file, (stubbed.get(file) ?? new Set<string>()).add(text));
   for (const [place, module] of program.moduleLines) if (stubs.modules.includes(module)) addStub(place.slice(0, place.indexOf("(")), `the module ${module} or a name of it`);

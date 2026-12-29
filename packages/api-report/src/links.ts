@@ -1,7 +1,7 @@
 /**
  * The links of a report: the target of each name in the text of a declaration.
  *
- * A name has its meaning from the module that declares it. The text of a report is one page, so two entries can
+ * A name has its meaning from the module that declares it. The text of a report is one page. So two entries can
  * use one name for two types, and a type of a different package has only its name. The form 2 of a report has two
  * more sections, before the section of the declarations:
  *
@@ -202,9 +202,9 @@ function readSections(report: string): { readonly names: NameLines; readonly tex
  * This function gives the declarations of a report with the targets of their names. A report of the form 1 has no
  * lines. There a name goes to the declaration with that name in the same entry, or else in the entry with the most similar name.
  *
- * `other` is the report on the other side of a comparison. When only one of the two has the form 2, the report of
- * the form 1 takes the lines and the private declarations of the other one: the change of the form is not a change
- * of the API.
+ * `other` is the report on the other side of a comparison. One of the two can have the form 1. Then it
+ * takes the lines and the private declarations of the report of the form 2. Thus the change of the form is not a
+ * change of the API.
  */
 export function reportGraph(report: string, other?: string): ReportGraph {
   const text = report.replace(/\r\n/g, "\n");

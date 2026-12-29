@@ -794,6 +794,22 @@ linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
 
 conventions: ./build/cli.js
 
+## Names: form 2
+
+Clock: @mark1russell7/service#Clock
+FunctionShape: @mark1russell7/code-shape#FunctionShape
+Procedure: @procedures/client#Procedure
+ProcedureModule: @procedures/client#ProcedureModule
+ProcedureRegistry: @procedures/client#ProcedureRegistry
+
+## Private declarations
+
+### ~#Signature
+interface Signature {
+  readonly home: Home;
+  readonly pattern: RegExp;
+}
+
 ## Declarations
 
 ### .#ACTIONS_COMMIT

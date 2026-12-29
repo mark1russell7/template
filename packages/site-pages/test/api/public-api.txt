@@ -757,6 +757,49 @@ file ./base.css: styles/base.css
 
 site-pages: ./build/cli.js
 
+## Names: form 2
+
+ComponentProps: react#ComponentProps
+ComponentType: react#ComponentType
+DecodeError: @mark1russell7/optional/read#DecodeError
+MarkdownTable: .#MarkdownTable
+ParsedResponseRecord: @mark1russell7/rigor-statistics#ParsedResponseRecord
+ReactElement: react#ReactElement
+ReactNode: react#ReactNode
+ResponseCurvePoint: @mark1russell7/rigor-statistics#ResponseCurvePoint
+ResponseHeldOutError: @mark1russell7/rigor-statistics#ResponseHeldOutError
+ResponseMeasure: @mark1russell7/rigor-statistics#ResponseMeasure
+ResponseRecord: @mark1russell7/rigor-statistics#ResponseRecord
+ResponseSlice: @mark1russell7/rigor-statistics#ResponseSlice
+ResponseSurface: @mark1russell7/rigor-statistics#ResponseSurface
+ResponseValue: @mark1russell7/rigor-statistics#ResponseValue
+Result: @mark1russell7/optional#Result
+SignalAttributes in ./chrome#OfflineLogger: ~#SignalAttributes
+SignalAttributes in ./chrome#OfflineMeter: ~#SignalAttributes
+SignalAttributes in ./served-data#ServedDataLogger: ~2#SignalAttributes
+SignalAttributes in ./served-data#ServedDataMeter: ~2#SignalAttributes
+TableHTMLAttributes: react#TableHTMLAttributes
+
+## Private declarations
+
+### ~#ImageSize
+interface ImageSize {
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+}
+
+### ~#PanelBase
+interface PanelBase {
+  readonly title: string;
+  readonly level: ResponseValue | null;
+}
+
+### ~#SignalAttributes
+type SignalAttributes = Record<string, string | number | boolean>;
+
+### ~2#SignalAttributes
+type SignalAttributes = Record<string, string | number | boolean>;
+
 ## Declarations
 
 ### .#ATKINSON_FAMILIES

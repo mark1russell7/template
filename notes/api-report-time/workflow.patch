@@ -1,0 +1,83 @@
+diff --git a/.github/workflows/api-report-time.yml b/.github/workflows/api-report-time.yml
+new file mode 100644
+index 00000000..bd1673fe
+--- /dev/null
++++ b/.github/workflows/api-report-time.yml
+@@ -0,0 +1,77 @@
++# The time of api-report for the largest report of a repository, with the version on npm and with the version of this
++# branch. A person starts it by hand. It is not a gate, and it changes nothing.
++name: API report time
++
++on:
++  workflow_dispatch:
++    inputs:
++      old:
++        description: The version on npm to compare with.
++        type: string
++        default: "0.7.4"
++      base:
++        description: The commit of mark1russell7/client that the semver gate takes as the base.
++        type: string
++        default: 94ba144cf315216c90e352d1004b847d8ee93eb3
++      ref:
++        description: The commit of mark1russell7/client. Its reports have the form 1.
++        type: string
++        default: 2405872baa8ac76498b07e38be5a19c3d708435f
++      rounds:
++        description: The number of rounds.
++        type: string
++        default: "15"
++
++permissions: {}
++
++concurrency:
++  group: api-report-time-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  time:
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    permissions:
++      contents: read
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: mark1russell7/client
++          ref: ${{ inputs.ref }}
++          path: measured
++          fetch-depth: 0
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: 26
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
++      - name: Build the two versions and the package
++        shell: bash
++        env:
++          OLD: ${{ inputs.old }}
++        run: |
++          set -euo pipefail
++          pnpm --filter @mark1russell7/conventions --filter @mark1russell7/api-report run build
++          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/old" "@mark1russell7/api-report@$OLD"
++          cd measured
++          pnpm install --frozen-lockfile --ignore-scripts
++          pnpm --filter "./packages/client..." run build
++      - name: Time
++        shell: bash
++        env:
++          BASE: ${{ inputs.base }}
++          ROUNDS: ${{ inputs.rounds }}
++        run: |
++          set -euo pipefail
++          node notes/api-report-time/time.ts --old "$RUNNER_TEMP/old/node_modules/@mark1russell7/api-report/build/cli.js" --new packages/api-report/build/cli.js --root measured --package packages/client --base "$BASE" --rounds "$ROUNDS" --out "$RUNNER_TEMP/times.json"
++      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        with:
++          name: api-report-time
++          path: ${{ runner.temp }}/times.json
++          if-no-files-found: error

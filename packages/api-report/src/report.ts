@@ -549,7 +549,7 @@ export function documentedReport(packageName: string, root: string, entries: rea
  * This function gives the sections of the names and of the private declarations. `starts` has each declaration of
  * the report, and `keys` has the key of each exported declaration by its identity. The search follows each name
  * to its declaration. A declaration that no entry exports gets the key `~#Name`. When two of them have one name,
- * the order of their texts gives the number, so no file name and no hash of a chunk decides it.
+ * the order of their texts gives the number. So no file name and no hash of a chunk decides it.
  */
 function linksOfReport(reader: Reader, starts: ReadonlyMap<string, { readonly file: string; readonly local: string }>, keys: ReadonlyMap<string, string>, plain: (text: string) => string): string[] {
   const found = new Map<string, { readonly file: string; readonly local: string; readonly links: ReturnType<Reader["linksOf"]> }>();

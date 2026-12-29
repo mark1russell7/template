@@ -250,7 +250,7 @@ export interface SelfPackage {
 
 /**
  * This function compares the report of each package with itself (`fitSelf`). A report that is current and does not
- * pass has a declaration that the gate cannot read, so the gate does not see a change of it.
+ * pass has a declaration that the gate cannot read. So the gate does not see a change of it.
  */
 export function runSelf(options: SelfOptions): SelfPackage[] {
   const root = resolve(options.root);

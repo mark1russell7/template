@@ -20,11 +20,11 @@ export interface NameUse {
   readonly start: number;
   /** The index after the last character of the root. */
   readonly end: number;
-  /** True when the text can use the root as a value: after `typeof`, `extends`, `=` or `default`, or in the brackets of a computed name. */
+  /** True when the text can use the root as a value: after `typeof`, `extends`, `=` or `default`, or in the brackets of a computed name. A name in the list of an `export { a, b }` is also such a use. */
   readonly value: boolean;
 }
 
-/** The words of a declaration that are never a name of a type or a value. */
+/** The words of a declaration that are not a name of a type or a value. */
 const RESERVED: ReadonlySet<string> = new Set(
   (
     "abstract any asserts bigint boolean break case catch class const constructor continue declare default delete do else enum export extends false finally for " +
@@ -57,7 +57,8 @@ function afterString(text: string, start: number): number {
 
 /**
  * This function gives each use of a name in the text of a declaration, in the order of the text. It leaves out
- * the words of the language, the names of members and of parameters, the members of a path and the text of a string.
+ * the words of the language and the names of members and of parameters. It also leaves out the members of a path
+ * and the text of a string.
  */
 export function nameUses(text: string): NameUse[] {
   const uses: NameUse[] = [];
@@ -69,6 +70,8 @@ export function nameUses(text: string): NameUse[] {
   // The last character that is not a space, and the last word when no character is between
   let before = "";
   let word = "";
+  // The depth of the braces in the list of an `export { a, b as c }`, as the namespace of a bundler has it
+  let list = -1;
   while (index < text.length) {
     const char = text.charAt(index);
     if (inTemplate) {
@@ -115,6 +118,8 @@ export function nameUses(text: string): NameUse[] {
     const contextual = before === "." ? null : matchAt(WORD_AT, text, index);
     if (contextual !== null) {
       index += contextual[0].length;
+      // The name after `as` in a list is the name outside, and not a use
+      if (list >= 0 && contextual[0].startsWith("as")) index += matchAt(IDENTIFIER_AT, text, index)?.[0].length ?? 0;
       before = "a";
       word = "";
       continue;
@@ -130,8 +135,11 @@ export function nameUses(text: string): NameUse[] {
       }
       // The three dots of a rest element are not the dot of a member
       const rest = text.startsWith("...", index);
-      if (char === "{") depth++;
-      else if (char === "}") {
+      if (char === "{") {
+        depth++;
+        if (word === "export") list = depth;
+      } else if (char === "}") {
+        if (depth === list) list = -1;
         if (parts.length > 0 && parts.at(-1) === depth) {
           parts.pop();
           inTemplate = true;
@@ -150,7 +158,7 @@ export function nameUses(text: string): NameUse[] {
     const isParameter = /^ is\s/.test(text.slice(end, end + 4));
     if (before !== "." && !label && !isParameter && !RESERVED.has(name)) {
       const computed = before === "[" && text.charAt(path.end) === "]";
-      uses.push({ root: name, path: path.names, start: index, end, value: computed || before === "=" || ["typeof", "extends", "default"].includes(word) });
+      uses.push({ root: name, path: path.names, start: index, end, value: computed || list >= 0 || before === "=" || ["typeof", "extends", "default"].includes(word) });
     }
     // The word after the parameter of a type predicate, `value is Part`, is a word of the language
     index = path.end + (isParameter ? 3 : 0);

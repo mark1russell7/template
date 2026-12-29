@@ -124,8 +124,8 @@ function differs(a: ApiExport, b: ApiExport, subpath: string): boolean {
  * added export, in the order of the subpath and the name. A removed or added entry gives one change with an
  * empty name, and no change for each of its names. A command of the field `bin` has the subpath `bin`.
  *
- * When the two reports have the form 2, an export with the same text is also `changed` when a name in the text has
- * a new target, or when a private declaration that it uses changes.
+ * When the two reports have the form 2, an export with the same text can also be `changed`. Then a name in the text
+ * has a new target, or a private declaration that it uses changes.
  */
 export function classifyReports(base: string, head: string): ApiChange[] {
   const before = reportApi(base);

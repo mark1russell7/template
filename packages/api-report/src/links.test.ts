@@ -139,6 +139,37 @@ describe("a private declaration", () => {
   });
 });
 
+describe("a declaration with a new key", () => {
+  /** This function gives the report with a key for each file, as api-report before 0.4.0 wrote it. */
+  const byFile = (report: string): string => report.replaceAll(".#", "build/index.d.ts#");
+
+  it("is the same declaration, also when it has a unique symbol", () => {
+    const files = { "index.d.ts": "declare const MARK: unique symbol;\nexport interface Marked {\n    [MARK]: 1;\n}\nexport declare function pack(value: Marked): Marked;\n" };
+    const head = packageReport(folderOf(files));
+    const base = byFile(head);
+    const changes = classifyReports(base, head).map((change) => change);
+    expect(fitChanges(base, head, tscTypecheck(temp), changes).filter(({ verdict }) => verdict !== "fits")).toEqual([]);
+    const next = packageReport(folderOf({ "index.d.ts": files["index.d.ts"].replace("    [MARK]: 1;", "    [MARK]: 1;\n    b: 1;") }));
+    expect(fitChanges(base, next, tscTypecheck(temp)).map(({ change, verdict }) => `${change.name} ${verdict}`)).toContain("Marked breaks");
+  });
+});
+
+describe("a namespace of a bundler", () => {
+  const at = (more: string, names: string): string =>
+    packageReport(folderOf({ "index.d.ts": `interface Part {\n    a: string;${more}\n}\ndeclare function make(part: Part): void;\ndeclare const size: number;\ndeclare namespace kit {\n    export { ${names} };\n}\nexport { kit };\n` }));
+  const base = at("", "Part, make as build, size");
+
+  it.each([
+    ["an optional member of a type", at(" b?: 1;", "Part, make as build, size"), "fits"],
+    ["a required member of a type", at(" b: 1;", "Part, make as build, size"), "breaks"],
+    ["a removed name", at("", "Part, make as build"), "breaks"],
+    ["a new type of a private value", at("", "Part, make as build, size").replace("size: number", "size: string"), "breaks"],
+  ])("gets the verdict of its members: %s", (_title, head, verdict) => {
+    expect(sectionsOf(base)).toContain("### ~#make\ndeclare function make(part: Part): void;");
+    expect(fitChanges(base, head, tscTypecheck(temp)).map((fit) => `${fit.change.name} ${fit.verdict}`)).toEqual([`kit ${verdict}`]);
+  });
+});
+
 describe("api-report semver --self", () => {
   it("passes a report that fits itself, and fails one with a type that the checker cannot read", () => {
     const root = folderOf(FILES);
