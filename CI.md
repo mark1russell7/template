@@ -181,7 +181,7 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
   - A version that goes down passes. It takes a wrong number back.
   - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
 
-Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from the root `package.json`.
+Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from `pnpm-lock.yaml`, or else from the root `package.json`.
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 
