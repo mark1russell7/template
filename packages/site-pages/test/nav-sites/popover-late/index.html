@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Late</title>
+  </head>
+  <body>
+    <div id="tips"></div>
+    <button type="button" id="open" popovertarget="menu" aria-expanded="false">Menu</button>
+    <nav id="menu" popover></nav>
+    <main id="main"><h1>Late</h1></main>
+    <script>
+      // 120 buttons, each with a tip that has no link, and one menu that gets its link after the click
+      for (let i = 0; i < 120; i++) document.getElementById("tips").insertAdjacentHTML("beforeend", `<button type="button" popovertarget="tip-${i}">?</button><div id="tip-${i}" popover>A tip</div>`);
+      document.getElementById("open").addEventListener("click", () => setTimeout(() => { document.getElementById("menu").innerHTML = '<a href="far/">Far</a>'; }, 20));
+    </script>
+  </body>
+</html>
