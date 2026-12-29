@@ -20,17 +20,29 @@ after(() => rmSync(temp, { recursive: true, force: true }));
 /** The environment of this process with no variable of a test runner, so a runner in a child process starts as from a shell. */
 const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(NODE_OPTIONS|NODE_TEST_CONTEXT|VITEST.*|CLOCK_FORWARD_MS)$/.test(name)));
 
-/** This function starts Node.js code with the clock, and gives its JSON output. */
-function underClock(ms: string, code: string): Record<string, unknown> {
-  const run = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", env: { ...clean, TZ: "UTC", NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: ms } });
-  assert.equal(run.status, 0, run.stderr);
-  return JSON.parse(run.stdout) as Record<string, unknown>;
+/** The JSON output of a program under the clock, and the real times before its start and after its end. */
+interface Seen {
+  readonly values: Record<string, unknown>;
+  readonly before: number;
+  readonly after: number;
 }
 
-/** The time must be the real time plus the days, with a tolerance of a minute for a slow computer. */
-function near(value: unknown, days: number, name: string): void {
-  const off = Number(value) - (realNow() + days * DAY);
-  assert.ok(Math.abs(off) < 60_000, `${name} is ${String(off)} ms from the expected time`);
+/** This function starts Node.js code with the clock, and gives its JSON output. */
+function underClock(ms: string, code: string): Seen {
+  const before = realNow();
+  const run = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", env: { ...clean, TZ: "UTC", NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: ms } });
+  assert.equal(run.status, 0, run.stderr);
+  return { values: JSON.parse(run.stdout) as Record<string, unknown>, before, after: realNow() };
+}
+
+/**
+ * The program reads its clock after its start and before its end. Thus the time that it gives is between these two real
+ * times, plus the days. This needs no limit of time, so a slow computer or a stopped process cannot fail it. Some clocks give
+ * whole seconds, so a value can be one second below the start.
+ */
+function moved({ values, before, after: end }: Seen, days: number, name: string): void {
+  const real = Number(values[name]) - days * DAY;
+  assert.ok(real > before - 1000 && real <= end, `${name} is ${String((real - before) / DAY)} days from the start plus ${String(days)} days`);
 }
 
 describe("clock-forward: the clock", () => {
@@ -43,18 +55,19 @@ describe("clock-forward: the clock", () => {
         now: Date.now(), made: new Date().getTime(), text: Date.parse(Date()), own: new Own().getTime(),
         copied: new (new Date(0).constructor)().getTime(),
         instant: T?.Now.instant().epochMilliseconds, zoned: zoned?.epochMilliseconds,
-        day: T?.Now.plainDateISO("UTC").toString(), dayOfDate: new Date().toISOString().slice(0, 10),
+        day: T?.Now.plainDateISO("UTC").toString(),
         time: T ? Date.parse(T.Now.plainDateTimeISO("UTC").toString() + "Z") : undefined,
         fixed: [new Date(5).getTime(), new Date("2020-01-02").toISOString(), new Date(2020, 0, 2).getTime(), Date.UTC(2020, 0, 2)],
         kinds: [new Date() instanceof Date, new Own() instanceof Own, new Own() instanceof Date, typeof Date()],
       }));`);
-    for (const name of ["now", "made", "text", "own", "copied"]) near(seen[name], 30, name);
-    if (seen["instant"] !== undefined) {
-      for (const name of ["instant", "zoned", "time"]) near(seen[name], 30, name);
-      assert.equal(seen["day"], seen["dayOfDate"]);
+    for (const name of ["now", "made", "text", "own", "copied"]) moved(seen, 30, name);
+    if (seen.values["instant"] !== undefined) {
+      for (const name of ["instant", "zoned", "time"]) moved(seen, 30, name);
+      const days = [seen.before, seen.after].map((time) => new Date(time + 30 * DAY).toISOString().slice(0, 10));
+      assert.ok(days.includes(String(seen.values["day"])), `${String(seen.values["day"])} is not ${days.join(" or ")}`);
     }
-    assert.deepEqual(seen["fixed"], [5, "2020-01-02T00:00:00.000Z", Date.UTC(2020, 0, 2), Date.UTC(2020, 0, 2)]);
-    assert.deepEqual(seen["kinds"], [true, true, true, "string"]);
+    assert.deepEqual(seen.values["fixed"], [5, "2020-01-02T00:00:00.000Z", Date.UTC(2020, 0, 2), Date.UTC(2020, 0, 2)]);
+    assert.deepEqual(seen.values["kinds"], [true, true, true, "string"]);
   });
 
   it("moves the clock of a child process and of a worker thread by the same number, and the time continues", () => {
@@ -65,16 +78,15 @@ describe("clock-forward: the clock", () => {
       const start = Date.now();
       new Worker('require("node:worker_threads").parentPort.postMessage(new Date().getTime())', { eval: true })
         .on("message", (worker) => setTimeout(() => console.log(JSON.stringify({ child, worker, moves: Date.now() > start })), 5));`);
-    near(seen["child"], 365, "the child process");
-    near(seen["worker"], 365, "the worker thread");
-    assert.equal(seen["moves"], true);
+    for (const name of ["child", "worker"]) moved(seen, 365, name);
+    assert.equal(seen.values["moves"], true);
   });
 
   it("changes nothing with no value and with 0, and refuses a value that is not a whole number", () => {
     for (const ms of ["", "0"]) {
       const seen = underClock(ms, "console.log(JSON.stringify({ now: Date.now(), native: Function.prototype.toString.call(Date.now).includes('[native code]') }))");
-      near(seen["now"], 0, "Date.now");
-      assert.equal(seen["native"], true);
+      moved(seen, 0, "now");
+      assert.equal(seen.values["native"], true);
     }
     const wrong = spawnSync(process.execPath, ["-e", ""], { encoding: "utf8", env: { ...clean, NODE_OPTIONS: `--require=${clock}`, CLOCK_FORWARD_MS: "30 days" } });
     assert.notEqual(wrong.status, 0);
