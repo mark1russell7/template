@@ -10,6 +10,7 @@ import { after, describe, it } from "node:test";
 import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
 import { parseAction, type ParsedStep } from "../../packages/conventions/src/workflow.ts";
 import { isServerError, main, readErrors, refusalOf, statusOf } from "./deploy-retry/classify.ts";
+import { CASES, faultsOf } from "./deploy-retry/refusal/runner-test.ts";
 
 const here = new URL(".", import.meta.url);
 const action = readFileSync(new URL("deploy-retry/action.yml", here), "utf8");
@@ -280,5 +281,45 @@ describe("the steps of action.yml", () => {
     const job = deploy([passed], { path: temp });
     assert.equal(job.green, true, job.log);
     assert.match(job.log, /::warning title=deploy-retry::The script keep-errors\.ts is missing/u);
+  });
+});
+
+describe("the test on a real runner (refusal/runner-test.ts)", () => {
+  const script = join(folder, "refusal", "runner-test.ts");
+  const right = Object.fromEntries(Object.entries(CASES).map(([id, { outcome, count }]) => [id, { outcome, outputs: { tries: count ?? "2", "page-url": count === undefined ? "" : "https://example.com/" } }]));
+  const check = (steps: object) => spawnSync(process.execPath, [script, "check"], { encoding: "utf8", env: { PATH: process.env["PATH"], STEPS: JSON.stringify(steps) } });
+
+  it("writes the real action for each case, and only the deploys are different", () => {
+    const out = join(temp, "cases");
+    const written = spawnSync(process.execPath, [script, "write", out], { encoding: "utf8" });
+    assert.equal(written.status, 0, written.stderr);
+    const real = parseAction("action.yml", action);
+    for (const [id, { tries }] of Object.entries(CASES)) {
+      const text = readFileSync(join(out, id, "action.yml"), "utf8");
+      const made = parseAction("action.yml", text);
+      assert.deepEqual(made.faults, []);
+      assert.deepEqual(made.steps.map((step) => step.uses.startsWith("./") ? "deploy" : step.run + step.uses), real.steps.map((step) => step.uses.startsWith("actions/deploy-pages") ? "deploy" : step.run + step.uses));
+      assert.deepEqual([...text.matchAll(/^ +status: "(\d+)"$/gmu)].map((match) => Number(match[1])), [...tries]);
+      for (const file of ["classify.ts", "keep-errors.ts"]) assert.equal(readFileSync(join(out, id, file), "utf8"), readFileSync(join(folder, file), "utf8"));
+    }
+  });
+
+  it("the action refusal prints a refusal and fails, or gives a page and passes", () => {
+    for (const [status, code, output] of [["500", 1, ""], ["200", 0, "page_url=https://example.com/\n"]] as const) {
+      const file = join(mkdtempSync(join(temp, "refuse-")), "output");
+      writeFileSync(file, "");
+      const run = spawnSync(process.execPath, [join(folder, "refusal", "refuse.ts")], { encoding: "utf8", env: { PATH: process.env["PATH"], INPUT_STATUS: status, GITHUB_OUTPUT: file } });
+      assert.deepEqual([run.status, readFileSync(file, "utf8"), statusOf(run.stdout)], [code, output, code === 1 ? 500 : undefined]);
+    }
+  });
+
+  it("the check passes with the right results, and names each case with a wrong result", () => {
+    assert.equal(check(right).status, 0);
+    // The version before the file of the errors gave this result: it found no error, so a 500 was red at the first try
+    const before = check({ ...right, "server-error-once": { outcome: "failure", outputs: { tries: "1", "page-url": "" } } });
+    assert.equal(before.status, 1);
+    assert.match(before.stdout, /^::error title=deploy-retry::server-error-once: the tries get HTTP 500 and 200\. The result is "failure 1 ", not "success 2 https/mu);
+    assert.deepEqual(faultsOf({ ...right, "not-found": { outcome: "success", outputs: {} } }).length, 1);
+    assert.equal(check({}).stdout.trimEnd().split("\n").length, Object.keys(CASES).length);
   });
 });
