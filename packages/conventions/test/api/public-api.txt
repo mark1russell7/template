@@ -62,6 +62,7 @@ LADDER_FORMAT: .#LADDER_FORMAT
 LICENSE_TEXTS: .#LICENSE_TEXTS
 LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
 type LinePlace: .#LinePlace
+type LinkedResult: .#LinkedResult
 type LockPlan: .#LockPlan
 MAP_RULE: .#MAP_RULE
 MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
@@ -75,6 +76,7 @@ type MergeResult: .#MergeResult
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
+NO_READ_DAYS: .#NO_READ_DAYS
 NO_READ_LINE: .#NO_READ_LINE
 NPM_REGISTRY: .#NPM_REGISTRY
 type NameHit: .#NameHit
@@ -200,6 +202,7 @@ callsSharedCi: .#callsSharedCi
 changelogSection: .#changelogSection
 cleanPath: .#cleanPath
 codePackages: .#codePackages
+compareLinked: .#compareLinked
 configsOfScript: .#configsOfScript
 consoleBreaks: .#consoleBreaks
 consoleGate: .#consoleGate
@@ -771,12 +774,21 @@ GeneratedMergeCase: ./procedures#GeneratedMergeCase
 GeneratedMergeInput: ./procedures#GeneratedMergeInput
 GeneratedMergeOutput: ./procedures#GeneratedMergeOutput
 GeneratedViewTexts: ./procedures#GeneratedViewTexts
+type LinkedBlockInput: ./procedures#LinkedBlockInput
+type LinkedBlockResult: ./procedures#LinkedBlockResult
+type LinkedBlocksInput: ./procedures#LinkedBlocksInput
+type LinkedBlocksOutput: ./procedures#LinkedBlocksOutput
+type LoadParts: ./procedures#LoadParts
 checkGeneratedFiles: ./procedures#checkGeneratedFiles
 checkGeneratedMerge: ./procedures#checkGeneratedMerge
+compareLinkedBlocks: ./procedures#compareLinkedBlocks
 generatedFilesCheck: ./procedures#generatedFilesCheck
 generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
 generatedFilesModule: ./procedures#generatedFilesModule
 generatedFilesRegistry: ./procedures#generatedFilesRegistry
+linkedBlocksCompare: ./procedures#linkedBlocksCompare
+linkedBlocksModule: ./procedures#linkedBlocksModule
+linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
 
 ## bin: 1 commands
 
@@ -992,6 +1004,7 @@ type HomeAnswer = {
   readonly text: string;
 } | {
   readonly error: string;
+  readonly noRead?: true;
 };
 
 ### .#HomeFetch
@@ -1079,6 +1092,17 @@ interface LinePlace {
   readonly path?: string;
 }
 
+### .#LinkedResult
+type LinkedResult = {
+  readonly kind: "equal";
+} | {
+  readonly kind: "different";
+  readonly message: string;
+} | {
+  readonly kind: "no read";
+  readonly message: string;
+};
+
 ### .#LockPlan
 type LockPlan = {
   readonly kind: "none";
@@ -1147,6 +1171,9 @@ interface ModuleUse {
 ### .#NOT_SOURCE
 export declare const NOT_SOURCE: readonly string[];
 
+### .#NO_READ_DAYS
+export declare const NO_READ_DAYS = 7;
+
 ### .#NO_READ_LINE
 export declare const NO_READ_LINE: string;
 
@@ -1195,7 +1222,7 @@ export declare const OTEL_HOME = "@mark1russell7/otel-ts";
 export declare const OTEL_REGISTRARS: readonly string[];
 
 ### .#OWNERS
-export declare const OWNERS: readonly Owner[];
+declare const OWNERS: readonly Owner[];
 
 ### .#OptionSpec
 interface OptionSpec {
@@ -1211,7 +1238,7 @@ type OptionValue = string | number | boolean | readonly string[];
 type Options = Readonly<Record<string, OptionValue>>;
 
 ### .#Owner
-export interface Owner {
+interface Owner {
   readonly login: string;
   readonly kind: "user" | "organization";
   readonly plan: "pro" | "team";
@@ -1504,7 +1531,7 @@ interface ReplaceCall {
 }
 
 ### .#RepoRef
-export interface RepoRef {
+interface RepoRef {
   readonly owner: string;
   readonly name: string;
 }
@@ -1844,6 +1871,9 @@ declare const cleanPath: (path: string) => string;
 
 ### .#codePackages
 declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
+
+### .#compareLinked
+export declare function compareLinked(id: string, sha256: string, url: string, answer: HomeAnswer): LinkedResult;
 
 ### .#configsOfScript
 export declare function configsOfScript(script: string): string[];
@@ -2188,10 +2218,10 @@ export declare function otelRegistrations(text: string): {
 }[];
 
 ### .#ownerOf
-export declare function ownerOf(login: string): Owner | undefined;
+declare function ownerOf(login: string): Owner | undefined;
 
 ### .#ownersOf
-export declare function ownersOf(value: string | undefined): string[];
+declare function ownersOf(value: string | undefined): string[];
 
 ### .#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
@@ -2386,7 +2416,7 @@ export declare const replaceFunction: Rule;
 declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
 
 ### .#repoKeyer
-export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
+declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
 
 ### .#repoOf
 export declare function repoOf(context: RuleContext): string | undefined;
@@ -2503,7 +2533,7 @@ export declare const sharedCi: Rule;
 export declare function sharedDocsRule(fetchHomes?: HomeFetch): Rule;
 
 ### .#sharedNames
-export declare function sharedNames(repos: readonly RepoRef[]): string[];
+declare function sharedNames(repos: readonly RepoRef[]): string[];
 
 ### .#showFiles
 declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
@@ -3039,11 +3069,54 @@ export interface GeneratedViewTexts {
   readonly merged: string;
 }
 
+### ./procedures#LinkedBlockInput
+interface LinkedBlockInput {
+  readonly id: string;
+  readonly repo: string;
+  readonly path: string;
+  readonly commit: string;
+  readonly sha256: string;
+}
+
+### ./procedures#LinkedBlockResult
+interface LinkedBlockResult {
+  readonly id: string;
+  readonly url: string;
+  readonly result: "equal" | "different" | "no read";
+  readonly message?: string | undefined;
+}
+
+### ./procedures#LinkedBlocksInput
+interface LinkedBlocksInput {
+  readonly blocks: readonly LinkedBlockInput[];
+}
+
+### ./procedures#LinkedBlocksOutput
+interface LinkedBlocksOutput {
+  readonly results: readonly LinkedBlockResult[];
+}
+
+### ./procedures#LoadParts
+interface LoadParts {
+  readonly clock?: Clock | undefined;
+  readonly random?: (() => number) | undefined;
+  readonly get?: ((url: string, init: {
+    readonly headers: Readonly<Record<string, string>>;
+    readonly signal: AbortSignal;
+  }) => Promise<{
+    readonly status: number;
+    text(): Promise<string>;
+  }>) | undefined;
+}
+
 ### ./procedures#checkGeneratedFiles
 export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput;
 
 ### ./procedures#checkGeneratedMerge
 export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
+
+### ./procedures#compareLinkedBlocks
+export declare function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get, ...parts }?: LoadParts): Promise<LinkedBlocksOutput>;
 
 ### ./procedures#generatedFilesCheck
 export declare const generatedFilesCheck: Procedure<GeneratedFilesInput, GeneratedFilesOutput>;
@@ -3056,6 +3129,15 @@ export declare const generatedFilesModule: ProcedureModule;
 
 ### ./procedures#generatedFilesRegistry
 export declare function generatedFilesRegistry(): ProcedureRegistry;
+
+### ./procedures#linkedBlocksCompare
+export declare const linkedBlocksCompare: Procedure<LinkedBlocksInput, LinkedBlocksOutput>;
+
+### ./procedures#linkedBlocksModule
+export declare const linkedBlocksModule: ProcedureModule;
+
+### ./procedures#linkedBlocksRegistry
+export declare function linkedBlocksRegistry(): ProcedureRegistry;
 
 ### ./select#AffectedPackage
 export interface AffectedPackage {

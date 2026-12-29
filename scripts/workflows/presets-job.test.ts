@@ -14,7 +14,7 @@ const presets = (/\n {6}PRESETS: (.+)\n/u.exec(ci)?.[1] ?? "").split(" ");
 const temp = mkdtempSync(join(tmpdir(), "presets-job-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
 
-// pnpm fails for the call in FAIL. For the call in LAG, it fails one time with the error of a registry lag. The add makes
+// pnpm fails for the call in FAIL. For the call in LAG, it fails LAGS times with the error of a registry lag. The add makes
 // the entry of the package. The gate fails with 1 on `shout` before `wraps` writes it to the manifest, and on `each`. The
 // variable GATE gives the gate another exit code: 0 is a gate that sees nothing, and 2 is a gate that cannot start.
 const PNPM = `#!/usr/bin/env bash
@@ -31,7 +31,7 @@ if [ "$1" = "--dir" ]; then
   if grep -q '"shout"' "$2/src/manifest.ts" 2>/dev/null; then exit 0; fi
   exit 1
 fi
-if [ "$*" = "$LAG" ] && [ "$(grep -cx "pnpm $*" "$CALLS")" = 1 ]; then echo ERR_PNPM_FETCH_404; exit 1; fi
+if [ "$*" = "$LAG" ] && [ "$(grep -cx "pnpm $*" "$CALLS")" -le "$LAGS" ]; then echo ERR_PNPM_FETCH_404; exit 1; fi
 if [ "$*" = "$FAIL" ]; then exit 1; fi
 `;
 
@@ -40,14 +40,16 @@ function start(env: Readonly<Record<string, string>>): { status: number | null; 
   const bin = join(folder, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "pnpm"), PNPM);
-  for (const name of ["git", "node", "sleep"]) writeFileSync(join(bin, name), "#!/usr/bin/env bash\n");
+  for (const name of ["git", "sleep"]) writeFileSync(join(bin, name), "#!/usr/bin/env bash\n");
+  // The script npm-read.ts gives the code in EXPLAIN: 0 is a no read, and 1 is a failure
+  writeFileSync(join(bin, "node"), `#!/usr/bin/env bash\nif [ "$1 $2" = "scripts/workflows/npm-read.ts explain" ]; then grep -q ERR_PNPM_FETCH_404 "$3" && exit "$EXPLAIN"; exit 1; fi\n`);
   for (const name of ["pnpm", "git", "node", "sleep"]) chmodSync(join(bin, name), 0o755);
   const calls = join(folder, "calls");
   writeFileSync(calls, "");
   const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
     cwd: folder,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", BROKEN: "", GATE: "", LANE_FAIL: "", LANE_RUNS: "", ...env },
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`, PRESETS: presets.join(" "), RUNNER_TEMP: folder, CALLS: calls, FAIL: "", LAG: "", LAGS: "1", EXPLAIN: "1", BROKEN: "", GATE: "", LANE_FAIL: "", LANE_RUNS: "", ...env },
   });
   return { status: run.status, output: run.stdout + run.stderr, calls: readFileSync(calls, "utf8").trim().split("\n") };
 }
@@ -113,8 +115,20 @@ describe("the loop of the job presets", { skip: process.platform === "win32" && 
     const lag = start({ LAG: "package add demo-vite --preset=vite" });
     assert.equal(lag.status, 0, lag.output);
     assert.equal(lag.calls.filter((call) => call === passed("vite")[0]).length, 2);
+    const always = { LAG: "package add demo-vite --preset=vite", LAGS: "9" };
+    const unread = start({ ...always, EXPLAIN: "0" });
+    assert.equal(unread.status, 0, unread.output);
+    assert.match(unread.output, /^::warning title=presets::No read of these presets, because npm has only a part of a release: vite$/mu);
+    assert.deepEqual(unread.calls, presets.flatMap((preset) => (preset === "vite" ? Array.from({ length: 5 }, () => passed("vite")[0]) : passed(preset))));
+    const lacks = start({ ...always, EXPLAIN: "1" });
+    assert.equal(lacks.status, 1);
+    assert.match(lacks.output, /^::error title=presets::These presets failed: vite$/mu);
     const fail = start({ FAIL: "package add demo-vite --preset=vite" });
     assert.equal(fail.status, 1);
     assert.equal(fail.calls.filter((call) => call === passed("vite")[0]).length, 1);
+  });
+
+  it("the validator of Renovate starts through the script that tells a late release from a fault", () => {
+    assert.match(ci, /run: node scripts\/workflows\/npm-read\.ts run -- npx --yes --package "renovate@\$\{RENOVATE_VERSION\}" -- renovate-config-validator --strict/u);
   });
 });
