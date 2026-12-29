@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.74.19
+
+### Patch Changes
+
+- 5ed5ba9: `template-current`: a repository gets no `apiReport.undocumented` of the template. Its limits name the packages of the template, so the API check of the repository refuses them.
+
 ## 0.74.18
 
 ### Patch Changes
