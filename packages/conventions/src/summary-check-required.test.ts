@@ -273,6 +273,6 @@ http.createServer((request, response) => {
   });
 
   it("gives an error when the server is not there", () => {
-    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String) });
+    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String), noRead: true });
   });
 });

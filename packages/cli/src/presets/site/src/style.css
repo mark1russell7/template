@@ -48,28 +48,17 @@ a {
   color: var(--link);
 }
 
+/* The header holds only the theme button. The build moves the button into the shared site bar, so the empty header goes away. */
 .top {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
+  justify-content: flex-end;
   max-width: 44rem;
   margin: 0 auto;
   padding: 1rem;
 }
 
-.brand {
-  color: var(--ink);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
+.top:empty {
+  display: none;
 }
 
 main {

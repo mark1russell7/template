@@ -216,6 +216,46 @@ function permitInlineInPage(html, content) {
 	return out + edit(html.slice(at));
 }
 
+/** The folders of the pages of site-pages. They are always a part of the site. */
+const SITE_PAGES = ["releases/", "status/"];
+/**
+* This function gives the pattern of the meta tag `site-check-other-paths` of an HTML page, or undefined for a page with no
+* such tag. It throws an error for a text that is not a regular expression.
+*/
+function otherPaths(html) {
+	for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+		const value = (name) => {
+			const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
+			return match?.[1] ?? match?.[2];
+		};
+		if (value("name") !== "site-check-other-paths") continue;
+		const content = value("content") ?? "";
+		if (content === "") return void 0;
+		try {
+			return new RegExp(content);
+		} catch {
+			throw new Error(`the meta tag site-check-other-paths has "${content}", which is not a regular expression`);
+		}
+	}
+}
+/**
+* This function gives the rule of the other sites, from the path of the site home (`base`) and the pattern of the site.
+* Each folder of a path counts, so `/packing/docs/` is a page of the site `/packing/`. A path that the built site has is
+* a page of the site, also when the pattern matches. The Releases page and the Status page are pages of the site too.
+*/
+function otherSites(base, pattern, has = () => false) {
+	if (pattern === void 0) return () => void 0;
+	return (path) => {
+		const parts = path.split("/").filter(Boolean);
+		if (!path.endsWith("/") && parts.at(-1)?.includes(".")) parts.pop();
+		for (let count = 1; count <= parts.length; count++) {
+			const folder = `${parts.slice(0, count).join("/")}/`;
+			if (SITE_PAGES.includes(folder) || has(folder)) return void 0;
+			if (pattern.test(`${base}${folder}`)) return folder;
+		}
+	};
+}
+
 /**
 * The shared site bar (`site-pages bar`). The Pages workflow writes one bar into each built HTML page of a site.
 * Thus each page of each site has the same way to each other page, and no site writes its own bar.
@@ -226,12 +266,21 @@ function permitInlineInPage(html, content) {
 *
 * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
 * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
+*
+* The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
+* has no such link at its start, the bar has one of its own.
+*
+* The site of an owner is at the root of its host, and the other sites of the owner are folders of that host. The bar shows
+* these sites apart from the pages of the site.
 */
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 const BAR_ATTRIBUTE = "data-site-bar";
 /**
-* The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. The reset of the bar has the weight of
+* The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
 * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
+*
+* The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
+* has no layer of its own. Thus the link shows over the bar.
 */
 const BAR_CSS = `
 .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
@@ -255,7 +304,11 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb-links a{display:inline-block;padding:4px 8px;min-height:32px;line-height:24px;border-radius:6px;color:var(--spb-accent);text-decoration:none;white-space:nowrap}
 .spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
 .spb-out{color:var(--spb-muted)!important}
+.spb-sites{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;color:var(--spb-muted)}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
+.spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
+.spb a.spb-skip:focus{left:8px;top:6px}
+a:focus~.spb{position:static;z-index:auto}
 @media print{.spb{display:none}}
 `;
 /** This function gives the path of a page from the site home, with no `index.html`. The home is an empty text. */
@@ -291,6 +344,17 @@ function barPages(options) {
 		return true;
 	});
 }
+/**
+* This function gives the options with each page of another site in `sites` and not in `pages`. The label in the bar stays.
+*/
+function splitSites(options, other) {
+	const sites = options.pages.filter((entry) => other(entry.path) !== void 0);
+	return sites.length === 0 ? options : {
+		...options,
+		pages: options.pages.filter((entry) => !sites.includes(entry)),
+		sites: [...options.sites ?? [], ...sites]
+	};
+}
 /** This function gives the HTML of the bar for the page at `path`. */
 function barHtml(options, path) {
 	const [owner = "", name = ""] = options.repository.split("/");
@@ -305,12 +369,14 @@ function barHtml(options, path) {
 	});
 	links.push(`<li><a class="spb-out" href="https://github.com/${escapeAttribute(options.repository)}">GitHub</a></li>`);
 	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeAttribute(options.npm)}">npm</a></li>`);
-	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
+	const sites = (options.sites ?? []).map((entry) => `<li><a class="spb-out" href="${href(entry.path)}">${escapeAttribute(entry.label)}</a></li>`);
+	const others = sites.length === 0 ? "" : `<div class="spb-sites"><span>Other sites</span><ul class="spb-links" aria-label="Other sites">${sites.join("")}</ul></div>`;
+	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${others}${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
 const TOOLS_SLOT = "<div class=\"spb-tools\" data-site-bar-tools></div>";
 const BAR_END = "<!--/site-bar-->";
 const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/nav><!--\/site-bar-->/;
-const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div><\/nav><!--\/site-bar-->$/;
+const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div>(?:<span id="spb-end" tabindex="-1"><\/span>)?<\/nav><!--\/site-bar-->$/;
 const TOOL_PATTERN = /<([a-z][a-z0-9-]*)\b(?=[^>]*\sdata-site-bar-tool(?=[\s=>/]))[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 /**
 * This function takes each control of the site (`data-site-bar-tool`) out of the HTML, and gives the HTML and the
@@ -330,9 +396,44 @@ function takeTools(html) {
 const STYLE_ID$1 = "site-bar-css";
 const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
+const BAR_START = "<div class=\"spb-in\">";
+const BAR_LAST = `</div></nav>${BAR_END}`;
+/** The mark at the end of the bar. The skip link of the bar goes to it on a page whose `<main>` has no id. */
+const SKIP_MARK = "<span id=\"spb-end\" tabindex=\"-1\"></span>";
+const BEFORE_SKIP = /\s+|<!--[\s\S]*?-->|<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+const SKIP_LINK = /<a\b(?=[^>]*\shref=(?:"#[^"]+"|'#[^']+'|#[^\s>"']+))[^>]*>[\s\S]*?<\/a\s*>/iy;
+const MAIN_ID = /<main\b[^>]*?\sid=(?:"([^"\s]+)"|'([^'\s]+)'|([^\s>"']+))/i;
 /**
-* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
-* `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+* This function gives the end of the skip links at the start of the HTML, or undefined when the HTML does not start with one.
+* A skip link is a link to a part of the same page. White space, comments, scripts and styles can come before it.
+*/
+function skipLinksEnd(html) {
+	let at = 0;
+	let end;
+	for (;;) {
+		BEFORE_SKIP.lastIndex = at;
+		SKIP_LINK.lastIndex = at;
+		const before = BEFORE_SKIP.exec(html);
+		const link = before === null ? SKIP_LINK.exec(html) : null;
+		const part = before ?? link;
+		if (part === null) return end;
+		at += part[0].length;
+		if (link !== null) end = at;
+	}
+}
+/**
+* This function gives the bar with a skip link as its first link. The link goes to the `<main>` of the page when it has an
+* id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control of the page.
+*/
+function withSkipLink(bar, html) {
+	const main = MAIN_ID.exec(html);
+	const id = main?.[1] ?? main?.[2] ?? main?.[3];
+	const linked = bar.replace(BAR_START, () => `<a class="spb-skip" href="#${id ?? "spb-end"}">Skip to the content</a>${BAR_START}`);
+	return id === void 0 ? linked.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : linked;
+}
+/**
+* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
+* A page that does not start with a skip link gets one in the bar. The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
 * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
 * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
 * a CSP `meta`, its policy gets the hash of the CSS.
@@ -344,10 +445,14 @@ function injectBar(html, bar) {
 	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
 	let out = taken.html;
 	const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
-	const filled = bar.replace(TOOLS_SLOT, () => slot);
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${filled}`);
+	const tag = /<body\b[^>]*>/i.exec(out);
+	const start = tag === null ? 0 : tag.index + tag[0].length;
+	const skip = skipLinksEnd(out.slice(start));
+	const filled = (skip === void 0 ? withSkipLink(bar, out.slice(start)) : bar).replace(TOOLS_SLOT, () => slot);
+	const at = start + (skip ?? 0);
+	out = `${out.slice(0, at)}\n${filled}${out.slice(at)}`;
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
@@ -363,8 +468,18 @@ function htmlFiles(root) {
 	walk(root);
 	return files;
 }
+/**
+* This function gives the options for a built site folder. A page that the home page of the folder names as another site
+* (`site-check-other-paths`) goes into `sites`, unless the folder has it.
+*/
+function barOptionsOf(out, options) {
+	const home = join(out, "index.html");
+	const pattern = existsSync(home) ? otherPaths(readFileSync(home, "utf8")) : void 0;
+	return splitSites(options, otherSites(options.base, pattern, (path) => existsSync(join(out, path))));
+}
 /** This function writes the bar into each HTML page of the built site folder, and gives the number of pages. */
-function applyBar(out, options) {
+function applyBar(out, given) {
+	const options = barOptionsOf(out, given);
 	const files = htmlFiles(out);
 	for (const file of files) {
 		const full = join(out, file);
@@ -377,8 +492,9 @@ function applyBar(out, options) {
 const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
-body of the page. It has the portfolio of the owner, the name of the site, a link to each page of
-the site, GitHub and npm. The bar takes the place of the header of the pages of site-pages.
+body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
+GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 
 Options:
   --out <dir>          The built site folder
@@ -386,7 +502,9 @@ Options:
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --site-name <name>   The name of the site in the bar (default: the name of the repository)
   --pages <list>       The pages of the site after the home, as label=path pairs separated by
-                       commas, for example "Demo=demo/,Docs=docs/"
+                       commas, for example "Demo=demo/,Docs=docs/". A page that the home page names
+                       as another site (the meta tag site-check-other-paths) shows apart, under
+                       "Other sites".
   --site-pages         Adds the links to releases/ and status/
   --npm <name>         The npm name of the package, for the npm link
   --portfolio <url>    The portfolio of the owner (default: https://<owner>.github.io/, and no
@@ -459,12 +577,21 @@ function runBarCli(argv, io) {
 		npm: text("npm"),
 		portfolio
 	};
-	const count = applyBar(isAbsolute(out) ? out : resolve(io.cwd, out), options);
+	const folder = isAbsolute(out) ? out : resolve(io.cwd, out);
+	let shown;
+	let count;
+	try {
+		shown = barOptionsOf(folder, options);
+		count = applyBar(folder, options);
+	} catch (error) {
+		io.stderr(`site-pages bar: ${error instanceof Error ? error.message : String(error)}\n`);
+		return 1;
+	}
 	if (count === 0) {
 		io.stderr(`site-pages bar: ${out} has no HTML page\n`);
 		return 1;
 	}
-	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(options).map((entry) => entry.label).join(", ")}.\n`);
+	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(shown).map((entry) => entry.label).join(", ")}.${shown.sites ? ` Other sites: ${shown.sites.map((entry) => entry.label).join(", ")}.` : ""}\n`);
 	return 0;
 }
 
@@ -4771,7 +4898,15 @@ const CHECKS = {
 	"nav-bar": { title: "A page has no site bar." },
 	"nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
 	"nav-new-tab": { title: "A link of the site opens a new tab." },
-	"nav-click": { title: "A click on a link does not show its page." }
+	"nav-click": { title: "A click on a link does not show its page." },
+	"nav-depth": {
+		title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.",
+		failsFrom: "2027-01-18"
+	},
+	"nav-bar-width": {
+		title: "The site bar goes past the right edge of the screen.",
+		failsFrom: "2027-01-18"
+	}
 };
 /** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
 function splitFindings(findings, days = {}) {
@@ -8160,9 +8295,17 @@ async function runFreshnessCli(argv, io, fetcher) {
 * It also fails when a page has no visible link back to home, or when a link of the site opens a new tab.
 * A link to a missing page fails too.
 *
+* The crawl reads each page at `NAV_DESKTOP_WIDTH` and at `NAV_PHONE_WIDTH`. It counts the clicks at each of the two widths.
+* The count uses the links that a reader can open: a link that the page shows, or a link in a menu.
+* Each page of the crawl has the limit `maxClicks` at the two widths, also a page that the sitemap does not have.
+* The site bar of each page must fit in the screen at the two widths.
+*
 * The check clicks each link to the Releases page and the Status page.
 * A single-page application can catch such a click and show its own page in place of the page of site-pages.
 * A page with the site bar fails when its own header shows a link of the bar again.
+*
+* The site of an owner links to the other sites of its host. The home page names their paths in the meta tag
+* `site-check-other-paths`. The crawl gives these sites in `others`, and it does not open them.
 * The rules are functions with no I/O, so the tests call them with no browser.
 */
 /**
@@ -8189,7 +8332,9 @@ function sitePath(href, home) {
 	} catch {
 		return;
 	}
-	if (url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return void 0;
+	if (url.origin !== home.origin) return void 0;
+	if (`${url.pathname}/` === home.pathname) return "";
+	if (!url.pathname.startsWith(home.pathname)) return void 0;
 	const path = url.pathname.slice(home.pathname.length).replace(/(^|\/)index\.html$/, "$1");
 	const last = path.split("/").at(-1) ?? "";
 	if (last.includes(".") && !last.endsWith(".html")) return void 0;
@@ -8200,17 +8345,50 @@ function sitemapPaths(xml, home) {
 	const paths = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => sitePath(match[1] ?? "", home));
 	return [...new Set(paths.filter((path) => path !== void 0))];
 }
+/** This function gives the paths of the URLs that are pages of the site, one time each. A page of another site of the host is not one. */
+function ownPaths(hrefs, home, other) {
+	const paths = hrefs.map((href) => sitePath(href, home));
+	return [...new Set(paths.filter((path) => path !== void 0 && other(path) === void 0))];
+}
+/** This function gives the links of a page, each with the other site of the host that it goes to. */
+function markSites(links, home, other) {
+	return links.map((link) => {
+		const path = sitePath(link.href, home);
+		const site = path === void 0 ? void 0 : other(path);
+		return site === void 0 ? link : {
+			...link,
+			site
+		};
+	});
+}
 /** The name of a page in a message: its path, or "the home page". */
 const named = (path) => path === "" ? "the home page" : `/${path}`;
 /**
-* This function gives the visible links of the header of a page that go to the same URL as a link of the site bar.
-* A link to a part of the current page is not a repeat. A page with no bar has no repeat.
+* This function gives the visible links of the header of a page that go to the same page as a link of the site bar.
+* Thus `/name`, `/name/` and `/name/index.html` are one page. A URL with a query is a page of its own.
+* A link to a part of a page is not a repeat, because no link of the bar goes there. A page with no bar has no repeat.
 */
-function barRepeats(page) {
+function barRepeats(page, home) {
 	if (!page.bar) return [];
-	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
-	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
+	const target = (href) => {
+		const path = href.includes("?") ? void 0 : sitePath(href, home);
+		return path === void 0 ? href : new URL(path, home).href;
+	};
+	const bar = new Set(page.links.filter((link) => link.place === "bar" && link.inPage !== true).map((link) => target(link.href)));
+	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && link.part !== true && bar.has(target(link.href)));
 }
+/**
+* This function gives the smallest number of clicks from home to each page at one width. It follows only the links that a
+* reader can open at that width (`opens`). A page that no such link reaches is not in the result.
+*/
+function clicksFromHome(pages, width) {
+	const opens = new Map(pages.map((page) => [page.path, page.opens[width]]));
+	const clicks = /* @__PURE__ */ new Map([["", 0]]);
+	for (const [path, count] of clicks) for (const next of opens.get(path) ?? []) if (!clicks.has(next)) clicks.set(next, count + 1);
+	return clicks;
+}
+/** The two widths of the crawl, with their number of CSS pixels. */
+const WIDTHS = [["desktop", NAV_DESKTOP_WIDTH], ["phone", 360]];
 /** This function gives the problems of a crawl, each with the id of its check. */
 function navFindings(result, home, options) {
 	const problems = [];
@@ -8226,6 +8404,28 @@ function navFindings(result, home, options) {
 		if (page === void 0) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
 		else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
 	}
+	if (unread.size === 0) {
+		const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
+		const counts = WIDTHS.map(([width, pixels]) => {
+			const left = result.pages.filter((page) => page.menusLeft?.includes(pixels)).map((page) => named(page.path));
+			const closed = `${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`;
+			return {
+				pixels,
+				clicks: clicksFromHome(result.pages, width),
+				closed
+			};
+		});
+		for (const page of result.pages) {
+			if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
+			for (const { pixels, clicks, closed } of counts) {
+				const count = clicks.get(page.path);
+				if (count !== void 0 && count <= options.maxClicks) continue;
+				if (closed !== "") add("nav-depth", `no read of the clicks from home to ${named(page.path)} at ${pixels} px: the crawl did not open each menu of ${closed}, and it found ${count === void 0 ? "no way" : `a way of ${count} clicks`}. The limit is ${options.maxClicks}`);
+				else if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
+				else add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
+			}
+		}
+	}
 	for (const page of result.pages) {
 		if (page.status >= 400) {
 			add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
@@ -8236,12 +8436,13 @@ function navFindings(result, home, options) {
 			else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${360} px`);
 		}
 		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
-		const repeats = barRepeats(page);
+		for (const [width, pixels] of WIDTHS) if (page.barPast[width] > 0) add("nav-bar-width", `the site bar of ${named(page.path)} goes ${page.barPast[width]} px past the right edge of the screen at ${pixels} px`);
+		const repeats = barRepeats(page, home);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
 			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
 		}
-		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+		for (const link of page.links) if (link.site === void 0 && link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
 	}
 	for (const click of result.clicks) if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
 	else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
@@ -8256,8 +8457,11 @@ const CLICK_LINK = `function (pathname) {
   if (a) { a.removeAttribute("target"); a.click(); }
   return Boolean(a);
 }`;
-/** The expression that gives the links of the page and the marks of its header. */
-const NAV_SCAN = `(() => {
+/**
+* The function that gives the links of the page and the marks of its header. Its argument is the width of the screen. The
+* script does not read that width from the page, because a phone makes `innerWidth` larger for a page that is too wide.
+*/
+const NAV_SCAN = `function (width) {
   const shown = (el) => {
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) return false;
@@ -8276,11 +8480,100 @@ const NAV_SCAN = `(() => {
     url.hash = "";
     // A link with a fragment (also an empty one, "#") to the current page goes to a part of the page
     const inPage = full !== url.href && url.href === here.href;
+    const part = !inPage && new URL(full).hash !== "";
     const text = (a.textContent || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
+    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage, part };
   });
-  return { links, bar: document.querySelector("[data-site-bar]") !== null, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
-})()`;
+  const bar = document.querySelector("[data-site-bar]");
+  // A phone shows a page with no meta viewport at a larger width, and makes it smaller to fit in the screen
+  const room = Math.max(width, document.documentElement.clientWidth);
+  let barPast = 0;
+  for (const el of bar ? [bar, ...bar.querySelectorAll("*:not(svg *)")] : []) {
+    const box = el.getBoundingClientRect();
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - room));
+  }
+  return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
+}`;
+/**
+* The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
+* on the page and no `visibility: hidden`. A box that an `overflow: hidden` cuts away does not count, and a box in an
+* area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
+*
+* The function also opens each closed `details` and clicks each shown control with `aria-expanded="false"`, one after the
+* other. After each click it waits for the end of the transitions and adds the links that then show. A control in a link
+* stays closed, because its click leaves the page. The clicks stop at the time `limit`, and `left` gives the controls that
+* the function did not click.
+*/
+const NAV_OPENS = `async function (width, limit, most) {
+  const has = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return false;
+    let style = getComputedStyle(el);
+    if (style.visibility === "hidden") return false;
+    let { left, right, top, bottom } = box;
+    let position = style.position;
+    for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement && position !== "fixed"; node = node.parentElement) {
+      style = getComputedStyle(node);
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      position = style.position;
+      const own = node.getBoundingClientRect();
+      const cut = (value) => value === "hidden" || value === "clip";
+      const scrolls = (value) => value === "auto" || value === "scroll";
+      if (cut(style.overflowX)) { left = Math.max(left, own.left); right = Math.min(right, own.right); }
+      if (cut(style.overflowY)) { top = Math.max(top, own.top); bottom = Math.min(bottom, own.bottom); }
+      if (scrolls(style.overflowX)) { left = own.left; right = own.right; }
+      if (scrolls(style.overflowY)) { top = own.top; bottom = own.bottom; }
+      if (right - left < 1 || bottom - top < 1) return false;
+    }
+    // A fixed box does not move with a scroll, and no scroll shows a box over the top of the page
+    if (position === "fixed" ? top >= innerHeight || bottom <= 0 : bottom + scrollY <= 0) return false;
+    return right > 0 && left < Math.max(width, document.documentElement.clientWidth);
+  };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const found = new Set();
+  const read = () => {
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (!has(a) || !URL.canParse(a.getAttribute("href"), location.href)) continue;
+      const url = new URL(a.getAttribute("href"), location.href);
+      url.hash = "";
+      found.add(url.href);
+    }
+  };
+  const used = new Set();
+  const closed = (what) => [...document.querySelectorAll(what)].filter((el) => !used.has(el) && has(el) && !el.closest("a[href]"));
+  const parts = () => {
+    for (let [el] = closed("details:not([open]) > summary"); el && used.size < most; [el] = closed("details:not([open]) > summary")) {
+      used.add(el);
+      el.parentElement.open = true;
+      read();
+    }
+  };
+  read();
+  parts();
+  const start = performance.now();
+  const end = start + limit;
+  let [el] = closed("[aria-expanded=false]");
+  for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
+    used.add(el);
+    el.click();
+    const last = performance.now() + 500;
+    do await wait(50);
+    while (performance.now() < last && document.getAnimations().some((one) => one.playState === "running" && one.effect?.getComputedTiming().endTime !== Infinity));
+    read();
+    parts();
+  }
+  return { hrefs: [...found], left: closed("[aria-expanded=false]").length, spent: performance.now() - start };
+}`;
+/** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
+const MENU_LIMIT = 100;
+/** The most time in milliseconds for the clicks on the menus of one page at one width. A site with many menus thus stays in the time of its crawl. */
+const MENU_TIME_MS = 2e3;
+/**
+* The most time in milliseconds for the clicks on the menus of one crawl. A site has 12 minutes for its two crawls. In the
+* runs of `site-audit.yml` of 2026-12-23, the longest site took 6.6 minutes. So two crawls with this time stay in the limit.
+*/
+const MENU_CRAWL_MS = 12e4;
 async function open(page, target, width, options) {
 	await page.send("Emulation.setDeviceMetricsOverride", {
 		width,
@@ -8294,6 +8587,7 @@ async function open(page, target, width, options) {
 		scan: {
 			links: [],
 			bar: false,
+			barPast: 0,
 			spHeader: false,
 			path: ""
 		}
@@ -8302,8 +8596,47 @@ async function open(page, target, width, options) {
 	await new Promise((done) => setTimeout(done, options.settleMs));
 	return {
 		status: await documentStatus(target),
-		scan: await page.evaluate(NAV_SCAN)
+		scan: await page.call(NAV_SCAN, width)
 	};
+}
+/**
+* This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
+* when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
+*/
+async function openedPaths(page, scan, home, other, width, time, log) {
+	let hrefs;
+	let all = false;
+	const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
+	try {
+		const opened = await page.call(NAV_OPENS, width, Math.min(MENU_TIME_MS, time.leftMs), MENU_LIMIT);
+		hrefs = opened.hrefs;
+		all = opened.left === 0;
+		time.leftMs = Math.max(0, time.leftMs - opened.spent);
+		if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${name} at ${width} px: the time or the count has a limit`);
+	} catch (error) {
+		hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
+		log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return {
+		paths: ownPaths(hrefs, home, other),
+		all
+	};
+}
+/**
+* This function gives the HTML of the home page. A home that it cannot read is an error. The home names the other sites of
+* the host, so a crawl with no home takes them as pages of the site.
+*/
+async function homeText(home) {
+	let cause;
+	try {
+		const response = await fetch(home);
+		if (response.ok) return await response.text();
+		await response.body?.cancel();
+		cause = `HTTP ${response.status}`;
+	} catch (error) {
+		cause = error instanceof Error ? error.message : String(error);
+	}
+	throw new Error(`no read of the home page ${home.href}: ${cause}`);
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {
@@ -8334,7 +8667,8 @@ async function shot(page, file, width) {
 * This function makes the browser write the bar into each HTML document of the site, at the response stage of the
 * request. A response that is not HTML, or a redirect, goes on with no change.
 */
-async function previewBar(page, home, bar) {
+async function previewBar(page, home, options, other) {
+	const bar = splitSites(options, other);
 	const fulfill = async (paused) => {
 		const status = paused.responseStatusCode ?? 200;
 		const headers = paused.responseHeaders ?? [];
@@ -8391,17 +8725,23 @@ async function crawlSite(options) {
 	const clicks = [];
 	let sitemap = [];
 	let left = [];
+	const others = /* @__PURE__ */ new Set();
 	try {
+		const { out } = options;
+		const pattern = otherPaths(await homeText(home));
+		const other = otherSites(home.pathname, pattern, out === void 0 ? void 0 : (path) => existsSync(join(out, path)));
 		browser = await launch(executable);
 		const { page } = browser;
 		await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
-		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar);
+		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar, other);
 		try {
 			const response = await fetch(new URL("sitemap.xml", home));
 			if (response.ok) sitemap = sitemapPaths(await response.text(), home);
 		} catch {
 			sitemap = [];
 		}
+		for (const site of sitemap.map(other)) if (site !== void 0) others.add(site);
+		sitemap = sitemap.filter((path) => other(path) === void 0);
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		const queue = [{
 			path: "",
@@ -8409,27 +8749,46 @@ async function crawlSite(options) {
 			from: void 0
 		}];
 		const seen = /* @__PURE__ */ new Set([""]);
+		const time = { leftMs: MENU_CRAWL_MS };
 		while (queue.length > 0 && pages.length < options.maxPages) {
 			const next = queue.shift();
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const homeAtPhone = (await open(page, target, 360, options)).scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
+			const phone = await open(page, target, 360, options);
+			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
+			const links = markSites(desktop.scan.links, home, other);
+			for (const { site } of links) if (site !== void 0) others.add(site);
+			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
 			const entry = {
 				path: next.path,
 				clicks: next.clicks,
 				status: desktop.status,
 				from: next.from,
-				links: desktop.scan.links,
+				links,
 				homeAtPhone,
-				bar: desktop.scan.bar
+				bar: desktop.scan.bar,
+				opens: {
+					desktop: desktopOpens.paths,
+					phone: phoneOpens.paths
+				},
+				barPast: {
+					desktop: desktop.scan.barPast,
+					phone: phone.scan.barPast
+				},
+				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
 			pages.push(entry);
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
 			if (desktop.status >= 400) continue;
-			for (const link of desktop.scan.links) {
-				const path = sitePath(link.href, home);
-				if (path === void 0 || seen.has(path)) continue;
+			for (const path of [
+				...ownPaths(links.map((link) => link.href), home, other),
+				...desktopOpens.paths,
+				...phoneOpens.paths
+			]) {
+				if (seen.has(path)) continue;
 				seen.add(path);
 				queue.push({
 					path,
@@ -8448,7 +8807,7 @@ async function crawlSite(options) {
 				await page.call(CLICK_LINK, new URL(to, home).pathname);
 				await Promise.race([landed, new Promise((done) => setTimeout(done, 3e3))]);
 				await new Promise((done) => setTimeout(done, options.settleMs));
-				const scan = await page.evaluate(NAV_SCAN);
+				const scan = await page.call(NAV_SCAN, NAV_DESKTOP_WIDTH);
 				const click = {
 					from: from.path,
 					to,
@@ -8480,6 +8839,7 @@ async function crawlSite(options) {
 		home: home.href,
 		pages,
 		sitemap,
+		...others.size > 0 ? { others: [...others].sort() } : {},
 		clicks,
 		problems,
 		...warnings.length > 0 ? { warnings } : {},
@@ -8506,10 +8866,12 @@ function navSummary(result) {
 		""
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
+	if (result.others !== void 0 && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
 	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
-	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
-	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
+	const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
+	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar | Clicks at 1280 px | Clicks at 360 px |", "|---|---|---|---|---|---|---|");
+	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
 	return `${lines.join("\n")}\n`;
 }
 const NAV_HELP = `Usage: site-pages nav (--out <dir> | --url <url>) [options]
@@ -8519,6 +8881,13 @@ page by page. It fails when a page of sitemap.xml is more than --max-clicks clic
 a page shows no link back to home at 1280 px or at 360 px, when a link of the site opens a new tab,
 or when a link goes to a missing page. It clicks each link to releases/ and status/, and fails when
 the page after the click does not have the header of site-pages.
+
+It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
+From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
+the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+
+The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
+The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.
 
 Options:
   --out <dir>          The built site folder. The crawl serves it at --base.

@@ -1,14 +1,13 @@
 # A fault of an outside server is not a fault of the change
 
 A check that reads a server of others has three results: equal, different and no read.
-This folder has the workflow change that a person applies, and the list of the other checks that read such a server.
+This page tells how the workflows use these results, and it lists the other checks that read such a server.
 
 ## The workflow change
 
-`workflows.patch` changes two workflow files and one test. Apply it from the root of the repository:
+Two workflow files and one test have the change. This command runs the test:
 
 ```sh
-git apply notes/outside-source-retry/workflows.patch
 node --test scripts/workflows/presets-job.test.ts
 ```
 
@@ -17,7 +16,7 @@ node --test scripts/workflows/presets-job.test.ts
 - **`reusable-ci.yml`:** two steps keep the record of the outside reads in the cache of GitHub. The rule for linked blocks reads the day of the last good read from this record. The key of the cache has the number of the run, so the newest record is always the last one.
 - **`presets-job.test.ts`:** the test fails when `ci.yml` does not have these steps.
 
-Without the patch, each CI run starts with an empty record. Then a linked block with no read is always a warning, and it does not become red after seven days.
+Without these two steps, each CI run starts with an empty record. Then a linked block with no read is always a warning, and it does not become red after seven days.
 
 GitHub deletes a cache entry that no run used for seven days. In a repository with no run in that time, the count of the days starts again. The result is then a warning for a longer time.
 
