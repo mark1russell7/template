@@ -412,7 +412,11 @@ export function writeModel(options: ModelOptions): ApiModelFile {
   for (const folder of folders) {
     const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Manifest;
     if (manifest.private === true && !named && options.includePrivate !== true) continue;
-    packages.push(packageModel(folder, options.publishConfig === undefined ? {} : { publishConfig: options.publishConfig }));
+    try {
+      packages.push(packageModel(folder, options.publishConfig === undefined ? {} : { publishConfig: options.publishConfig }));
+    } catch (error) {
+      throw new Error(`${relativePath(root, folder) || "."}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
   }
   if (packages.length === 0) throw new Error("no package for the model. Name a package folder, or check the globs of the workspace.");
   const file: ApiModelFile = { format: MODEL_FORMAT, packages };

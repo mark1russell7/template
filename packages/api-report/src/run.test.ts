@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import * as home from "@mark1russell7/conventions/workspace";
-import { globFolders, globToRegExp, MODEL_FORMAT, packageFolders, readConfig, REPORT_FILE, reportFolders, runCli, runReports, summaryMarkdown, workspaceGlobs, writeModel, type ApiModelFile, type CliIo } from "./index.ts";
+import { globFolders, globToRegExp, MODEL_FORMAT, packageFolders, readConfig, REPORT_FILE, reportFolders, runCli, runReports, summaryMarkdown, undocumentedExports, workspaceGlobs, writeModel, type ApiModelFile, type CliIo } from "./index.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "api-report-run-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -597,6 +597,17 @@ describe("the command model", () => {
     }
   });
 
+  it("names the package that has no build", () => {
+    const root = fixture({
+      "package.json": { name: "root", private: true },
+      "pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
+      "packages/lib/package.json": { name: "lib", exports: { ".": { types: "./build/index.d.ts" } } },
+    });
+    const result = cli(root, ["model", "--out", "x.json"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("packages/lib: ");
+  });
+
   it("names each field of the settings in the help", () => {
     expect(cli(workspace(), ["--help"]).stdout).toContain("undocumented");
   });
@@ -654,5 +665,14 @@ describe("the field undocumented", () => {
       writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, apiReport: { undocumented: wrong } }));
       expect(() => readConfig(root), JSON.stringify(wrong)).toThrow(/^apiReport\.undocumented/);
     }
+  });
+});
+
+describe("undocumentedExports", () => {
+  it("counts a comment that a reader does not see as no doc comment", () => {
+    const base = { packageName: "lib", entries: [{ subpath: ".", names: [{ name: "a", key: ".#a", isType: false, kind: "declaration" as const }] }] };
+    const missing = (doc: string): number => undocumentedExports({ ...base, declarations: { ".#a": { text: "declare const a: 1;", doc } } }).length;
+    expect(["@internal Only for tests.", "@privateRemarks A note.\nMore.", "@hidden", "@beta", " "].map(missing)).toEqual([1, 1, 1, 1, 1]);
+    expect(["The text.\n@internal", "@internal A note.\n@returns The size.", "The name @internal in a text."].map(missing)).toEqual([0, 0, 0]);
   });
 });

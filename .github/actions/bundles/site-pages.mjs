@@ -3866,14 +3866,15 @@ function packageSection(model, anchors) {
 }
 /**
 * This function gives the lead line of the reference page: the counts of the exports and of the doc comments. A comment
-* that shows no text on the page does not count.
+* that shows no text on the page does not count. An external name and a namespace have no declaration of the package.
 */
 function referenceLead(file) {
 	const keys = file.packages.flatMap((model) => [...new Set(model.entries.flatMap((entry) => entry.names.map((item) => item.key)))].map((key) => model.declarations[key]));
 	const documented = keys.filter((declaration) => renderDoc(declaration?.doc ?? "") !== "").length;
+	const own = keys.filter((declaration) => declaration !== void 0).length;
 	const entries = file.packages.reduce((sum, model) => sum + model.entries.length, 0);
 	const names = listOf(file.packages.map((model) => model.packageName));
-	return `${countOf(keys.length, "export")} in ${countOf(entries, "entry point")} of ${names}. ${documented} of them have a doc comment.`;
+	return `${countOf(keys.length, "export")} in ${countOf(entries, "entry point")} of ${names}. ${documented} of the ${own} declarations have a doc comment.`;
 }
 /** The ids of the page itself. An article with such a name gets a number. */
 const PAGE_IDS = ["main", "sp-ref-filter"];

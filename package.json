@@ -32,7 +32,7 @@
   },
   "apiReport": {
     "uniqueNames": true,
-    "undocumented": { "packages/api-report": 0, "packages/boundaries": 1, "packages/conventions": 79, "packages/site-pages": 0 }
+    "undocumented": { "packages/api-report": 0, "packages/boundaries": 1, "packages/cli": 0, "packages/conventions": 79, "packages/site-pages": 0 }
   },
   "devDependencies": {
     "@actions/expressions": "^0.3.62",

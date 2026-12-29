@@ -102,7 +102,7 @@ describe("the reference page", () => {
   });
 
   it("has the lead, the filter, the script and the current link of the navigation", () => {
-    expect(referenceLead(FILE)).toBe("5 exports in 3 entry points of @acme/lib. 2 of them have a doc comment.");
+    expect(referenceLead(FILE)).toBe("5 exports in 3 entry points of @acme/lib. 2 of the 3 declarations have a doc comment.");
     expect(html).toContain('<input class="sp-ref-input" id="sp-ref-filter" type="search"');
     expect(html).toContain(REFERENCE_SCRIPT);
     expect(html).toContain('<a href="/widgets/reference/" aria-current="page">Reference</a>');
@@ -191,10 +191,10 @@ describe("the edges of the page", () => {
   it("counts a comment that shows no text as no doc comment", () => {
     for (const doc of [" ", "@internal The text."]) {
       const html = renderReferencePage(one("size", doc), PAGE);
-      expect(html).toContain("0 of them have a doc comment.");
+      expect(html).toContain("0 of the 1 declarations have a doc comment.");
       expect(html).not.toContain('class="sp-ref-doc"');
     }
-    expect(referenceLead(one("size", "Text."))).toContain("1 of them have a doc comment.");
+    expect(referenceLead(one("size", "Text."))).toContain("1 of the 1 declarations have a doc comment.");
   });
 
   it("gives an export no id that the page itself uses", () => {

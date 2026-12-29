@@ -378,6 +378,7 @@ The field `undocumented` gives the count of exports with no doc comment for each
 - A count below the limit is also a fault, and the output gives the new limit. Thus the limit can only go down.
 - A package that the field does not name has no check of its doc comments.
 - A folder that the command does not read is an error, so a renamed package does not lose its limit.
+- A comment with no text for a reader is no doc comment, for example a comment with only `@internal`.
 - A name from another package does not count. Two names of one declaration count one time.
 
 ## The model of the API
