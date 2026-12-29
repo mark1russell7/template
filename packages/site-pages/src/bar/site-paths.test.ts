@@ -78,8 +78,7 @@ describe("the URL paths of the commands", () => {
     expect(wrong).toEqual([]);
   });
 
-  // The two files that the site audit starts with no install are in notes/site-config-bundle.
-  it.each(["bar/bar.ts", "build.ts", "render/theme.ts", "check/nav.ts"])("keeps no slash rule of its own in %s", (file) => {
+  it.each(["bar/bar.ts", "build.ts", "render/theme.ts", "check/nav.ts", "check/check.ts", "check/serve.ts"])("keeps no slash rule of its own in %s", (file) => {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     const own = source.split("\n").filter((line) => /\.replace\(\/(?:\^\\\/|\\\/[+*]?\$)|endsWith\("\/"\) \?|!\w+\.(?:starts|ends)With\("\/"\)\) \w+ =/u.test(line));
     expect(own).toEqual([]);

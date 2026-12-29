@@ -49,7 +49,8 @@ describe("cli.ts, the bin site-pages", () => {
     expect(action("data-stamps")).toContain(`${bundle} freshness --stamps "$STAMPS"`);
     expect(action("pages-build")).toContain('node .shared-actions/.github/actions/bundles/site-pages.mjs "${args[@]}"');
     expect(action("pages-build")).toContain('node .shared-actions/.github/actions/bundles/site-pages.mjs cue --out "$OUT"');
-    for (const name of ["site-pages", "site-check", "data-stamps", "pages-build"]) expect(action(name), name).not.toContain("packages/site-pages/src/");
+    expect(action("site-config")).toContain(`run: ${bundle} config\n`);
+    for (const name of ["site-pages", "site-check", "data-stamps", "pages-build", "site-config"]) expect(action(name), name).not.toContain("packages/site-pages/src/");
   });
 
   it("reaches the text package and the glob entry of the files package, which a start from the source with no install cannot find", () => {
@@ -145,8 +146,8 @@ function scriptEntries(): string[] {
 }
 
 describe("each file of src that a shared action or a workflow names", () => {
-  it("finds the entries of the action site-config, the site audit and the job indexnow", () => {
-    expect(namedEntries()).toEqual(expect.arrayContaining(["check/check.ts", "check/main.ts", "config/main.ts", "indexnow/main.ts"]));
+  it("finds the entries of the site audit and the job indexnow", () => {
+    expect(namedEntries()).toEqual(expect.arrayContaining(["check/audit-parts.ts", "check/main.ts", "indexnow/main.ts"]));
   });
 
   // An npm import stops the action: Node.js cannot find the package in a checkout with no install.
@@ -157,20 +158,19 @@ describe("each file of src that a shared action or a workflow names", () => {
     expect(entries.flatMap((entry) => reachable(entry).outside.map((found) => `${entry} reaches ${found}`))).toEqual([]);
   });
 
-  // The folders are the sparse checkouts of the site audit, of the action site-config and of the job indexnow.
+  // The folders are the sparse checkouts of the site audit and of the job indexnow.
   // Each start stops at its first check of the input, after Node.js loaded each module of the entry.
   // The crawl reads the home page before it starts the browser, and no server is at this address.
   it.each([
     { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["--url", "http://127.0.0.1:9/", "--browser", "no-such-browser"], says: "no-such-browser" },
     { entry: "check/main.ts", folders: [".github/actions/bundles"], args: ["nav", "--url", "http://127.0.0.1:9/", "--preview-bar", "--repo", "owner/name", "--browser", "no-such-browser"], says: "no read of the home page http://127.0.0.1:9/" },
-    { entry: "config/main.ts", folders: [], args: [], says: "The inputs are not JSON" },
     { entry: "indexnow/main.ts", folders: [], args: ["--site", "no-url", "--key", "no-key"], says: "site-pages indexnow" },
   ])("starts $entry $args in a checkout with no install", ({ entry, folders, args, says }) => {
     const temp = mkdtempSync(join(tmpdir(), "site-pages-no-install-"));
     try {
       const folder = join("packages/site-pages/src", dirname(entry));
       for (const path of [folder, ...folders]) cpSync(join(ROOT, path), join(temp, path), { recursive: true });
-      const run = spawnSync(process.execPath, [join(temp, "packages/site-pages/src", entry), ...args], { cwd: temp, encoding: "utf8", timeout: 30_000, env: { ...process.env, INPUTS: "{" } });
+      const run = spawnSync(process.execPath, [join(temp, "packages/site-pages/src", entry), ...args], { cwd: temp, encoding: "utf8", timeout: 30_000 });
       const text = `${run.stdout}${run.stderr}`;
       expect(text).not.toContain("ERR_MODULE_NOT_FOUND");
       expect(text).toContain(says);

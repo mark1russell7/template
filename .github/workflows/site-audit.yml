@@ -205,12 +205,12 @@ jobs:
             # Exit code 2 is a wrong command line: the audit itself is wrong, not the site.
             [ "$code" -ne 2 ] || broken=1
           done < "$RUNNER_TEMP/audit-sites.txt"
-          node --input-type=module - "$out" "$PWD/packages/site-pages/src/check/check.ts" <<'EOF'
+          node --input-type=module - "$out" "$PWD/packages/site-pages/src/check/audit-parts.ts" <<'EOF'
           import { readFileSync, existsSync, writeFileSync, appendFileSync } from "node:fs";
           import { join } from "node:path";
           import { pathToFileURL } from "node:url";
-          const [out, check] = process.argv.slice(2);
-          const { scrollGaps } = await import(pathToFileURL(check).href);
+          const [out, parts] = process.argv.slice(2);
+          const { scrollGaps } = await import(pathToFileURL(parts).href);
           const rows = readFileSync(join(out, "codes.txt"), "utf8").trim().split("\n").filter(Boolean).map((line) => {
             const [repo, code, url] = line.split(" ");
             const file = join(out, repo, "report.json");

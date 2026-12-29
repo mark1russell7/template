@@ -1,4 +1,4 @@
-// The step of the action site-config. The command `site-pages config` starts it, and main.ts starts it with no install.
+// The step of the action site-config. The command `site-pages config` starts it.
 //
 // The environment: CONFIG_ROOT (the folder of the checkout), CONFIG_PATH (the path of the file in it), INPUTS (the
 // inputs of the workflow as JSON, or empty), GITHUB_REPOSITORY and GITHUB_OUTPUT. The step writes the outputs config
