@@ -7,7 +7,7 @@
  */
 import { createRegistry, defineModule, defineProcedure, type Procedure, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
 import { z } from "zod";
-import { matchesAny } from "./rule.ts";
+import { matchesAny, runGit } from "./rule.ts";
 import {
   browserReadProblems,
   heldTimerProblems,
@@ -25,7 +25,7 @@ import { globToRegExp } from "./workspace.ts";
 
 /** The input of the check. A gate with no key does not start. */
 export interface SourceGatesInput {
-  /** The folder of the repository. */
+  /** The folder of the repository, or a folder in it. Each path of the input and of the output is from this folder. */
   readonly root: string;
   /** The commit whose files the gates read. With no commit, the gates read the work tree. */
   readonly ref?: string | undefined;
@@ -68,7 +68,7 @@ const reasons = z.record(z.string(), z.string().min(1));
 
 const input: z.ZodType<SourceGatesInput> = z
   .object({
-    root: z.string().min(1).describe("The folder of the repository. Git keeps its files."),
+    root: z.string().min(1).describe("The folder of the repository, or a folder in it. Git keeps its files. Each path of the input and of the output is from this folder."),
     ref: z.string().min(1).optional().describe("The commit whose files the gates read. With no commit, the gates read the work tree."),
     ignore: z.array(z.string().min(1)).optional().describe("The globs of the files that no gate reads."),
     programStarts: z
@@ -126,10 +126,17 @@ function specifierPattern(glob: string): RegExp {
   return glob.startsWith("./") ? new RegExp(`^\\./${source.slice(1)}`) : new RegExp(source);
 }
 
+/** This function reads the files of a commit below `root`, with paths from `root` as in the work tree. Git lists a commit from the top of the repository. */
+function sourcesAt(root: string, ref: string, pick: (path: string) => boolean): SourceText[] {
+  const folder = runGit(root, ["rev-parse", "--show-prefix"])?.trim();
+  if (folder === undefined) throw new Error(`git gave no place of ${root} in its repository`);
+  return readSourcesAt(root, ref, (path) => path.startsWith(folder) && pick(path.slice(folder.length))).map(({ path, text }) => ({ path: path.slice(folder.length), text }));
+}
+
 /** This function reads the source files of the input. It throws when git gives no list, no text or no file, because no read is no pass. */
 function sourcesOf({ root, ref, ignore = [] }: SourceGatesInput): SourceText[] {
   const pick = (path: string): boolean => SCRIPT_FILE.test(path) && !matchesAny(path, ignore);
-  const sources = ref === undefined ? readSources(root, pick) : readSourcesAt(root, ref, pick);
+  const sources = ref === undefined ? readSources(root, pick) : sourcesAt(root, ref, pick);
   if (sources.length === 0) throw new Error(`The gates read no source file of ${root}${ref === undefined ? "" : ` at ${ref}`}. No read is no pass. Correct the root or the globs of ignore.`);
   return sources;
 }

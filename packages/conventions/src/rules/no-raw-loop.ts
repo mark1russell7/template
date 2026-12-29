@@ -69,8 +69,12 @@ export function maskText(text: string, options: { readonly expressions?: boolean
   const blank = (char: string): string => (char === "\n" || char === "\r" ? char : " ");
   let index = 0;
 
-  /** This function gives the last characters of the code up to here, with no space at the end. */
-  const tailOf = (): string => out.slice(-TAIL).join("").trimEnd();
+  /** This function gives the last characters of the code up to here. The spaces, line breaks and comments at the end do not count. */
+  const tailOf = (): string => {
+    let end = out.length;
+    while (end > 0 && /\s/.test(out[end - 1] ?? "")) end--;
+    return out.slice(Math.max(0, end - TAIL), end).join("");
+  };
 
   /**
    * This function tells if the `/` after the code up to here starts a regular expression. The character `previous` is the last one

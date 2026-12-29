@@ -59,6 +59,13 @@ describe("maskText", () => {
     for (const start of starts) expect(maskText(`${start}/"x"/.test(b)`), start).toBe(`${start}/   /.test(b)`);
   });
 
+  it("reads the code before a slash past a long comment, a line break and an indent", () => {
+    const gap = `\n${" ".repeat(40)}`;
+    expect(maskText(`size[i]!${gap}/ 2; f(/x/);`)).toBe(`size[i]!${gap}/ 2; f(/ /);`);
+    expect(maskText(`return /* ${"a".repeat(40)} */ /"/.test(b)`)).toBe(`return ${" ".repeat(46)} / /.test(b)`);
+    expect(maskText(`if${gap}(a) /"/.test(b)`)).toBe(`if${gap}(a) / /.test(b)`);
+  });
+
   it("keeps the code after a template with a division of a non-null value", () => {
     const text = ["log(`${(load[shard]! / 60000).toFixed(1)} minutes`);", "setInterval(f, 1);", "const name = `x`;"].join("\n");
     expect(maskText(text, { expressions: true })).toBe(["log(`${(load[shard]! / 60000).toFixed(1)}        `);", "setInterval(f, 1);", "const name = ` `;"].join("\n"));

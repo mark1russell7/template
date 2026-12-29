@@ -1,5 +1,6 @@
 // The procedure of the source gates: its answers through a client against the plain functions, one read of each file, and the
 // telemetry of a call.
+import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { context, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -76,6 +77,12 @@ describe("conventions.sourceGates.check", () => {
     const now = await timers();
     expect(now.files).toBe(6);
     expect(now.gates[0]?.problems).toEqual([expect.stringMatching(/^src\/late\.ts:1: /)]);
+  });
+
+  it("reads the same files with the same paths in the work tree and in a commit, also in a folder of the repository", async () => {
+    const input = { root: join(root, "src"), ignore: ["late.ts"], heldTimers: { kept: { "timer.ts": "its owner cancels it" } } };
+    const answers = [await check(input), await check({ ...input, ref: "HEAD" })];
+    expect(answers).toEqual(answers.map(() => ({ files: 5, gates: [{ gate: "heldTimers", problems: [] }] })));
   });
 
   it("refuses an input with no gate, because a check with no gate is no pass", async () => {
