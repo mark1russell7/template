@@ -1,5 +1,12 @@
 # @mark1russell7/api-report
 
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [ef983fb]
+  - @mark1russell7/conventions@0.75.0
+
 ## 0.8.1
 
 ### Patch Changes
