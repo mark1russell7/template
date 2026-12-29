@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, runFix, type RuleResult } from "./index.ts";
-import { dispatchCheckName, dispatchGap, reducingInputs } from "./rules/dispatch-check-name.ts";
+import { dispatchCheckName, dispatchGap, nameOfRun, reducingInputs } from "./rules/dispatch-check-name.ts";
 import { summaryNameOf } from "./summary-checks.ts";
 import { evaluateExpression } from "./workflow-expression.ts";
 import { parseWorkflow, type ParsedInput } from "./workflow.ts";
@@ -202,6 +202,24 @@ describe("dispatch-check-name", () => {
     ];
     expect(places.map((text) => dispatchGap(parseWorkflow(FILE, text))?.inputs)).toEqual(places.map(() => ["all"]));
     expect(dispatchGap(parseWorkflow(FILE, literal))).toBeUndefined();
+  });
+
+  it("reports a count that a person types, because the person can type a smaller one (the flip)", () => {
+    const COUNT = "${{ inputs.all || '5' }}";
+    const workflow = parseWorkflow(FILE, rows(COUNT, ['default: ""']));
+    const gap = dispatchGap(workflow);
+    expect(gap).toMatchObject({ inputs: ["all"], byDefault: false });
+    // A run by hand with only defaults is a full run, so it keeps the check
+    const name = gap === undefined ? "" : nameOfRun("Xplat OK", gap, workflow.dispatchInputs);
+    expect(["", "1"].map((all) => nameOn("workflow_dispatch", name, { all }))).toEqual(["Xplat OK", "Xplat part"]);
+    const inputsOf = (count: string, all: readonly string[]): readonly string[] | undefined => dispatchGap(parseWorkflow(FILE, rows(count, all)))?.inputs;
+    expect(inputsOf(COUNT, ["type: number", "default: 5"])).toEqual(["all"]);
+    // A choice gives only its options
+    expect(inputsOf(COUNT, ["type: choice", "options: [5, 1]"])).toEqual(["all"]);
+    expect(inputsOf(COUNT, ["type: choice", "options: [5, 50]"])).toBeUndefined();
+    // The full run has the smallest count, and a list of counts is not a number
+    expect(inputsOf("${{ inputs.all || '1' }}", ['default: ""'])).toBeUndefined();
+    expect(inputsOf("${{ inputs.all || '10,100' }}", ['default: ""'])).toBeUndefined();
   });
 
   it("is a warning before its day and a failure from it", () => {
