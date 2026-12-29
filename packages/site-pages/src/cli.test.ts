@@ -85,6 +85,8 @@ describe("cli.ts, the bin site-pages", () => {
       expect(good.output).toMatch(/^config=\{.*"base":"\/demo\/".*\}\nsource=inputs\n$/u);
       expect(config("{")).toMatchObject({ status: 1, stdout: expect.stringMatching(/^::error::The inputs are not JSON/u) as string, output: "" });
       expect(config("", "--path", "x")).toMatchObject({ status: 2, stdout: "", output: "" });
+      const noOutput = spawnSync(process.execPath, [bundle, "config"], { cwd: temp, encoding: "utf8", timeout: 30_000, env: { ...process.env, INPUTS: "", GITHUB_OUTPUT: "" } });
+      expect(noOutput).toMatchObject({ status: 2, stdout: "", stderr: expect.stringMatching(/^site-pages config: GITHUB_OUTPUT must name the file[^\n]*\n\nUsage: site-pages config/u) as string });
       expect(config("", "--help")).toMatchObject({ status: 0, stdout: expect.stringContaining("Usage: site-pages config") as string, output: "" });
     } finally {
       rmSync(temp, { recursive: true, force: true });

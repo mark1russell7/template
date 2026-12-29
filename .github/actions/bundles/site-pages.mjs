@@ -9565,6 +9565,10 @@ function runConfigCli(argv, io) {
 		io.stderr(`site-pages config: the command has no options, not "${argv.join(" ")}"\n\n${CONFIG_HELP}`);
 		return 2;
 	}
+	if (!io.env["GITHUB_OUTPUT"]) {
+		io.stderr(`site-pages config: GITHUB_OUTPUT must name the file that gets the outputs\n\n${CONFIG_HELP}`);
+		return 2;
+	}
 	return runSiteConfigStep(io.env, (line) => io.stdout(`${line}\n`));
 }
 /** This function starts the step, and gives its exit code. */
