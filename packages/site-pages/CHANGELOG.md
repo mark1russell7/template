@@ -1,5 +1,18 @@
 # @mark1russell7/site-pages
 
+## 0.14.0
+
+### Minor Changes
+
+- cbd0104: `site-pages check` fails a site from 2027-01-25 when its `404.html` has no `noindex` rule, no title or the title of the home page. Before that day, it only reports the problem. This changes a default, thus the version is a MINOR. The page that `staticSitePlugin` writes by default passes. The field `sitePages.notFound` of package.json keeps the value of the site: `"fail"`, `"report"` or `"off"`.
+
+### Patch Changes
+
+- cbd0104: The new command `site-pages config` reads the site config of a repository (`.github/site.json`), or the inputs of a workflow. It writes the outputs `config` and `source` to the file of `GITHUB_OUTPUT`. A shared action can start it from the bundle, with each dependency in it.
+  
+  The commands `build`, `bar` and `nav` read their base paths and page paths with the URL path functions of `@mark1russell7/files`. Each path stays the same, with two exceptions. A run of slashes at the end of a path becomes one slash. For `build`, a base that starts with two slashes gets one slash, so a link does not go to a different host.
+- cbd0104: The entry `/mdx` has the build tools that the docs sites kept as copies. `mdxPlugins` gives the remark and rehype lists of a page: the frontmatter, the headings as `toc`, the anchors, the diagrams and the code colors. `readContentFiles` reads the content folder, and `contentSearchIndex` makes the search index of it. `codeTokenLines` makes the tokens of Shiki small for the browser. The entry `/vite` has `BROWSER_API`, the address where the server of a browser test starts its search for a port.
+
 ## 0.13.2
 
 ### Patch Changes
