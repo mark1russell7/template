@@ -238,6 +238,8 @@ export function formatSemver(result: SemverResult): string {
       const verdict = fit === undefined ? "" : ` (${fit.verdict}${fit.reason === "" ? "" : `: ${fit.reason}`})`;
       out.push(`  ${change.change}: ${exportText(change)}${verdict}`);
     }
+    // Many exports can use one declaration, so a note shows one time
+    for (const note of new Set((item.fits ?? []).flatMap((fit) => fit.notes ?? []))) out.push(`  note: ${note}`);
   }
   if (out.length === 0) out.push("No package with a report of the API.");
   if (result.failed) out.push("", "A break of the API needs MAJOR (MINOR before 1.0.0). A new feature needs MINOR (PATCH before 1.0.0).");

@@ -304,6 +304,7 @@ interface FitResult {
   readonly change: ApiChange;
   readonly verdict: FitVerdict;
   readonly reason: string;
+  readonly notes?: readonly string[];
 }
 
 ### .#FitStubs

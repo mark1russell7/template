@@ -10,8 +10,10 @@
  * The functions of this module do no I/O. The type check is a parameter: `tscTypecheck` of
  * `semver-run.ts` starts `tsc` on the files of `fitProgram`.
  */
+import { getAncestors } from "@mark1russell7/collections/dag";
 import { afterGroup, declarationKinds, splitTopLevel, statementsOf } from "./declarations.ts";
 import { byCode } from "./entries.ts";
+import { findingRole, NOTE_CODES } from "./findings.ts";
 import { apiModel, type ApiDeclaration, type ApiNameKind } from "./model.ts";
 
 /** One export of a report: a name of an entry with its declaration, or a command of the field `bin`. */
@@ -119,6 +121,11 @@ export interface FitResult {
   readonly verdict: FitVerdict;
   /** The reason of a verdict `breaks` or `unchecked`, for example the error of the checker. A verdict `fits` has an empty reason. */
   readonly reason: string;
+  /**
+   * The findings of the checker in the declarations that this export uses, when the findings change no type
+   * (`NOTE_CODES`). Each is one sentence. They do not change the verdict. A result with no note has no field.
+   */
+  readonly notes?: readonly string[];
 }
 
 /** One error of the type check: the file of `fitProgram`, the line (1 is the first line), the code `TS2322` as 2322, and the text. */
@@ -160,9 +167,24 @@ export interface FitProgram {
 
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
 
+/** The place of one declaration in the text of a module. The first line of the text is 1. */
+interface DeclarationPlace {
+  readonly key: string;
+  /** The local name of the declaration in the module. */
+  readonly local: string;
+  /** The text of the declaration in the module. */
+  readonly text: string;
+  /** The first line of the declaration. */
+  readonly line: number;
+  /** The line after the last line of the declaration. */
+  readonly end: number;
+}
+
 /** The text of a set of declarations in one module. It has the local name of each key, and the reason of each key that the text does not have. */
 interface ModuleText {
   readonly text: string;
+  /** The place of each declaration, in the order of the lines. */
+  readonly places: readonly DeclarationPlace[];
   readonly locals: ReadonlyMap<string, string>;
   readonly dropped: ReadonlyMap<string, string>;
 }
@@ -180,6 +202,8 @@ function moduleText(declarations: Readonly<Record<string, ApiDeclaration>>): Mod
   const dropped = new Map<string, string>();
   const used = new Map<string, string>();
   const parts: string[] = [];
+  const places: DeclarationPlace[] = [];
+  let line = 1;
   for (const key of Object.keys(declarations).sort(byCode)) {
     const local = localOf(key);
     if (!IDENTIFIER.test(local) || local === "default") {
@@ -202,8 +226,11 @@ function moduleText(declarations: Readonly<Record<string, ApiDeclaration>>): Mod
       })
       .join("\n");
     parts.push(text);
+    const end = line + text.split("\n").length;
+    places.push({ key, local, text, line, end });
+    line = end;
   }
-  return { text: parts.join("\n"), locals, dropped };
+  return { text: parts.join("\n"), places, locals, dropped };
 }
 
 /** This function gives the type parameters of the interface, type or class `name` in `text`: the list as text and the names. */
@@ -240,6 +267,35 @@ function stubText(stubs: FitStubs): string {
 /** The empty set of stubs. */
 const NO_STUBS: FitStubs = { names: [], namespaces: {}, modules: {} };
 
+/** One of the two modules of a fit: its file, its declarations, and its place in the file and in the report. */
+interface FitSide {
+  readonly file: string;
+  /** The report of the module, in words. */
+  readonly report: string;
+  readonly module: ModuleText;
+  /** The number of lines of the file before the text of the module. */
+  readonly before: number;
+  /** The line of each declaration in the report, by its key. */
+  readonly reportLines: ReadonlyMap<string, number>;
+}
+
+/** The program of a fit with its two modules: `fitChanges` finds the declaration of each error with them. */
+interface PlacedProgram extends FitProgram {
+  readonly old: FitSide;
+  readonly current: FitSide;
+}
+
+/** This function gives the line of the first text line of each declaration of a report, by its key. */
+function reportLinesOf(report: string): Map<string, number> {
+  const lines = new Map<string, number>();
+  let inDeclarations = false;
+  for (const [index, line] of report.split("\n").entries()) {
+    if (line.trimEnd() === "## Declarations") inDeclarations = true;
+    else if (inDeclarations && line.startsWith("### ")) lines.set(line.slice(4).trimEnd(), index + 2);
+  }
+  return lines;
+}
+
 /** This function gives the verdict of a change that needs no type check, or undefined. */
 function decide(change: ApiChange, before: ApiExport, after: ApiExport): FitResult | undefined {
   const what = change.subpath === "." ? change.name : `${change.name} of ${change.subpath}`;
@@ -259,6 +315,12 @@ function decide(change: ApiChange, before: ApiExport, after: ApiExport): FitResu
  * an instance type: the gate checks the two in the direction from new to old.
  */
 export function fitProgram(base: string, head: string, changes: readonly ApiChange[], stubs: FitStubs = NO_STUBS): FitProgram {
+  const { files, firstCheckLine, checkLines, decided } = placedProgram(base, head, changes, stubs);
+  return { files, firstCheckLine, checkLines, decided };
+}
+
+/** This function gives the program of `fitProgram` with its two modules. */
+function placedProgram(base: string, head: string, changes: readonly ApiChange[], stubs: FitStubs): PlacedProgram {
   const old = moduleText(reportApi(base).declarations);
   const current = moduleText(reportApi(head).declarations);
   const decided: FitResult[] = [];
@@ -316,7 +378,50 @@ export function fitProgram(base: string, head: string, changes: readonly ApiChan
     [FIT_FILES.stubs]: stubText(stubs),
     "package.json": '{ "type": "module" }\n',
   };
-  return { files, firstCheckLine, checkLines, decided };
+  return {
+    files,
+    firstCheckLine,
+    checkLines,
+    decided,
+    old: { file: FIT_FILES.old, report: "the report at the base", module: old, before: 1, reportLines: reportLinesOf(base) },
+    current: { file: FIT_FILES.new, report: "the report at the head", module: current, before: 0, reportLines: reportLinesOf(head) },
+  };
+}
+
+/** One error of the checker in the declarations: the side and the declaration that hold it. An error outside each declaration has no place. */
+interface PlacedFinding {
+  readonly item: TypeDiagnostic;
+  readonly side?: FitSide;
+  readonly place?: DeclarationPlace;
+}
+
+/** This function finds the declaration of the error `item` by its file and its line. */
+function placeOf(program: PlacedProgram, item: TypeDiagnostic): PlacedFinding {
+  const side = [program.old, program.current].find(({ file }) => file === item.file);
+  const place = side?.module.places.find(({ line, end }) => line <= item.line - side.before && item.line - side.before < end);
+  return side === undefined || place === undefined ? { item } : { item, side, place };
+}
+
+/** Each name in a text. It also finds words in strings and names of members, so it finds each name that the declaration uses. */
+const NAMES = /[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*/gu;
+
+/**
+ * This function gives a search of the declarations that one declaration of a module uses, directly or through
+ * a different declaration. The declaration itself is in the answer. The search reads names in the text, so the
+ * answer can have more declarations than the checker reads. It does not have fewer.
+ */
+function usesOf(module: ModuleText): (local: string) => ReadonlySet<string> {
+  const nodes = new Map(module.places.map(({ local, text }) => [local, { id: local, dependencies: [...new Set(text.match(NAMES))] }]));
+  return (local) => getAncestors(nodes, local).add(local);
+}
+
+/** This function gives the text of an error with its place: the file of the check, and the line and the key of the report. */
+function findingText({ item, side, place }: PlacedFinding): string {
+  const where = `${item.file}(${item.line}): TS${item.code}: ${item.text}`;
+  if (side === undefined || place === undefined) return where;
+  const first = side.reportLines.get(place.key);
+  const line = first === undefined ? "" : `line ${first + item.line - side.before - place.line} of `;
+  return `${where} The place is ${line}${side.report}, in ${place.key}.`;
 }
 
 /** This function gives the stubs that the errors `diagnostics` ask for, added to `stubs`. */
@@ -353,12 +458,16 @@ const MAX_ROUNDS = 6;
 /**
  * This function gives the fit of each change `changed` between the reports `base` and `head`. It starts
  * `typecheck` on the program of `fitProgram`. A name that the declarations use and the reports do not
- * declare gets a stub of the type `any`, and the check starts again. When the declarations themselves do
- * not compile, each change of the check is `unchecked`.
+ * declare gets a stub of the type `any`, and the check starts again.
+ *
+ * An error in the declarations has one of three roles (`findingRole`). A note changes no type, so it goes to
+ * the field `notes` and the comparison continues. An error that can make a type unknown gives `unchecked` to
+ * each change that uses its declaration, directly or through a different declaration. A syntax error or a
+ * limit of the checker gives `unchecked` to each change of the check.
  */
 export function fitChanges(base: string, head: string, typecheck: Typecheck, changes: readonly ApiChange[] = classifyReports(base, head)): FitResult[] {
   let stubs = NO_STUBS;
-  let program = fitProgram(base, head, changes, stubs);
+  let program = placedProgram(base, head, changes, stubs);
   if (program.checkLines.size === 0) return [...program.decided];
   let diagnostics: readonly TypeDiagnostic[] = [];
   const inDeclarations = (item: TypeDiagnostic): boolean => item.file !== FIT_FILES.old || item.line < program.firstCheckLine;
@@ -367,23 +476,31 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
     const next = moreStubs(stubs, diagnostics.filter(inDeclarations));
     if (stubCount(next) === stubCount(stubs)) break;
     stubs = next;
-    program = fitProgram(base, head, changes, stubs);
+    program = placedProgram(base, head, changes, stubs);
   }
   const checked = [...new Set(program.checkLines.values())];
-  const broken = diagnostics.filter(inDeclarations);
-  if (broken.length > 0) {
-    const first = broken[0] as TypeDiagnostic;
-    const reason = `The declarations do not compile in the check: ${first.file}(${first.line}): TS${first.code}: ${first.text}`;
-    return [...program.decided, ...checked.map((change): FitResult => ({ change, verdict: "unchecked", reason }))];
-  }
+  const findings = diagnostics.filter(inDeclarations).map((item) => placeOf(program, item));
   const errors = new Map<ApiChange, string>();
   for (const item of diagnostics) {
-    const change = program.checkLines.get(item.line);
+    const change = inDeclarations(item) ? undefined : program.checkLines.get(item.line);
     if (change !== undefined && !errors.has(change)) errors.set(change, `TS${item.code}: ${item.text}`);
   }
+  const usesOld = usesOf(program.old.module);
+  const usesCurrent = usesOf(program.current.module);
   const results = checked.map((change): FitResult => {
+    const old = findings.length === 0 ? undefined : usesOld(localOf(change.before?.key ?? ""));
+    const current = findings.length === 0 ? undefined : usesCurrent(localOf(change.after?.key ?? ""));
+    /** This function is true when the change uses the declaration of a finding. A finding with no place is a finding of each change. */
+    const uses = ({ side, place }: PlacedFinding): boolean => place === undefined || (side === program.old ? old : current)?.has(place.local) === true;
+    const notes = findings.filter((finding) => findingRole(finding.item.code) === "note" && uses(finding)).map((finding) => `${findingText(finding)} ${NOTE_CODES[finding.item.code] ?? ""}`);
+    const noted = notes.length === 0 ? {} : { notes };
+    const fault = findings.find((finding) => {
+      const role = findingRole(finding.item.code);
+      return role === "whole" || (role === "unknown" && uses(finding));
+    });
+    if (fault !== undefined) return { change, verdict: "unchecked", reason: `The declarations do not compile in the check: ${findingText(fault)}`, ...noted };
     const error = errors.get(change);
-    return error === undefined ? { change, verdict: "fits", reason: "" } : { change, verdict: "breaks", reason: error };
+    return error === undefined ? { change, verdict: "fits", reason: "", ...noted } : { change, verdict: "breaks", reason: error, ...noted };
   });
   return [...program.decided, ...results];
 }
