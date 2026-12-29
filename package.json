@@ -69,6 +69,12 @@
         ],
         "reason": "The job rules of ci.yml compares the rules of two commits over each public repository, with a limit of 60 minutes. Its result comes from the source of the rules, and a new version of a dependency does not change that source."
       },
+      "manifest-in-gate-paths": {
+        "ignore": [
+          ".github/workflows/ci.yml"
+        ],
+        "reason": "The job rules of ci.yml starts the source of the rules of two commits by the path of the file. No field of the package.json of conventions or of boundaries selects that file."
+      },
       "skip-says-why": {
         "ignore": [
           ".github/workflows/reusable-clock-forward.yml",

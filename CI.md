@@ -447,7 +447,10 @@ jobs:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
             packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
             .github/workflows/bench.yml
+          version-bumps: skip
 
   bench:
     needs: changes
@@ -471,13 +474,30 @@ jobs:
 
 A `push` filter can stay, because the ruleset reads only pull requests. With the patterns of the old filter, the gate runs on the same pull requests as before. `changes` also reads the old name of a moved file, so a move out of the gate paths starts the gate too. A pull request with 3000 files or more always starts the gate, because the API gives no more files. The conventions rule `gate-trigger` finds a pull request trigger with `paths` or `paths-ignore`. `actions-test.yml` of the template is an example.
 
+A gate that installs packages has two more files in its `paths`:
+
+- `pnpm-lock.yaml`: a dependency update changes this file. The conventions rule `lock-in-gate-paths` finds a gate with no lock file in its `paths`.
+- The `package.json` of each package whose code the gate has: a change of `exports`, `type` or `scripts` changes no lock file. The conventions rule `manifest-in-gate-paths` finds a gate without it. Give `version-bumps: skip` too, so a release pull request does not start the gate.
+
+A gate that these files cannot change gets an entry in `ignore` of the rule, with its reason. `conventions fix` writes the lines of the two rules.
+
+A gate that compares the base with the head reads a dependency only when each arm has its own install. With one install, a new version of a dependency is in the two arms, so the gate shows only that the code starts. These paired gates of the public repositories have one install for the two arms (2026-12-29):
+
+| Repository | Gate | What the two arms share |
+| --- | --- | --- |
+| `mark1russell7/coeval` | `bench.yml` | The two arms are bundles, and each bundle takes its packages from the install of the head. Each arm builds with the `esbuild` of its own lock file. |
+| `mark1russell7/client` | `ci.yml`, the speed gate of the store, and `stream-cost.yml`, only by `workflow_dispatch` | The source of the base is a folder in the package of the head. |
+| `metrograph-labs/highways` | `scale.yml`, only by `workflow_dispatch` | The worktree of the base has a link to `node_modules` of the head. |
+
+`speedGate` and `checkoutArm` of `@mark1russell7/rigor-bench` install each arm from its own lock file. The speed gates of rigor, headroom and visuals use them. The paired gates of vex, scheduler and packing install the base in a step of its own.
+
 ### A pass stamp of a timed gate
 
 A timed gate costs many runner minutes. A rebase of a pull request starts it again, but often the timed code is the same. The action `pass-stamp` skips a run whose inputs already passed:
 
 - The mode `check` makes the stamp: the SHA-256 of each tree entry that the patterns of `paths` keep, and of the lines of `extra`. A `pull_request` run stamps the merge commit and its base, so the checkout needs `fetch-depth: 2`.
 - It reads the cache key `pass-<name>-<stamp>`. A hit gives `hit=true` and the URL of the passed run in `run`.
-- Give each input of the timed code to `paths`. These are the code, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
+- Give each input of the timed code to `paths`. These are the code, the `package.json` of its packages, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
 - On a hit, the job `changes` gives `match: false` and the output `pass`. Then `gate-summary` passes the skipped jobs, and its verdict names the passed run.
 - The summary job keeps the pass with the mode `save`, after `gate-summary`. Start it only when the gate jobs ran, not on a skip or a smoke run.
 - Each fault gives no stamp, so the gate runs. A cache entry of a pull request is only for that pull request. An entry of the default branch is for each pull request.
@@ -496,7 +516,12 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
       - id: changes
         uses: mark1russell7/template/.github/actions/changes@<commit> # main
         with:
-          paths: packages/core/src/**
+          paths: |
+            packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
+            .github/workflows/bench.yml
+          version-bumps: skip
       - id: pass
         if: steps.changes.outputs.match == true
         uses: mark1russell7/template/.github/actions/pass-stamp@<commit> # main
@@ -505,6 +530,7 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
           name: bench
           paths: |
             packages/core/src/**
+            packages/core/package.json
             pnpm-lock.yaml
             .github/workflows/bench.yml
           extra: ubuntu-26.04
@@ -1426,6 +1452,7 @@ jobs:
           paths: |
             mutation.json
             mutation-disables.json
+            pnpm-lock.yaml
             .github/workflows/mutation.yml
   mutation:
     needs: changes
