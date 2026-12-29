@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import * as home from "@mark1russell7/conventions/workspace";
-import { globFolders, globToRegExp, packageFolders, readConfig, REPORT_FILE, reportFolders, runCli, runReports, summaryMarkdown, workspaceGlobs, type CliIo } from "./index.ts";
+import { globFolders, globToRegExp, MODEL_FORMAT, packageFolders, readConfig, REPORT_FILE, reportFolders, runCli, runReports, summaryMarkdown, workspaceGlobs, writeModel, type ApiModelFile, type CliIo } from "./index.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "api-report-run-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -347,6 +347,34 @@ describe("check and update", () => {
     expect(() => readConfig(workspace({ apiReport: { pages: [{ package: "packages/a", pages: ["a.md"], docs: true }] } }))).toThrow("docs needs the field reference");
   });
 
+  it("writes the model of each public package with the command model, with the doc comments", () => {
+    const root = workspace();
+    writeFileSync(join(root, "packages/a/index.d.ts"), "/** The value a. */\nexport declare const a: 1;\n");
+    const result = cli(root, ["model", "--out", "site/reference.json"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("api-report: wrote the model of a, b to site");
+    const file = JSON.parse(readFileSync(join(root, "site/reference.json"), "utf8")) as ApiModelFile;
+    expect(file.format).toBe(MODEL_FORMAT);
+    expect(file.packages.map((model) => model.packageName)).toEqual(["a", "b"]);
+    expect(file.packages[0]?.entries[0]?.names.map((name) => name.name)).toEqual(["a"]);
+    expect(Object.values(file.packages[0]?.declarations ?? {}).map((declaration) => declaration.doc)).toEqual(["The value a."]);
+    expect(file.packages[1]?.entries.map((entry) => entry.subpath)).toEqual(["./x.css"]);
+  });
+
+  it("writes the model of a named folder only, and fails without --out or without a package", () => {
+    const root = workspace();
+    expect(cli(root, ["model", "--out", "one.json", "packages/a"]).code).toBe(0);
+    expect((JSON.parse(readFileSync(join(root, "one.json"), "utf8")) as ApiModelFile).packages.map((model) => model.packageName)).toEqual(["a"]);
+    const missing = cli(root, ["model"]);
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toContain("the command model needs --out <file>");
+    const closed = fixture({ "package.json": { name: "root", private: true }, "pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n', "packages/p/package.json": { name: "p", private: true } });
+    const none = cli(closed, ["model", "--out", "none.json"]);
+    expect(none.code).toBe(1);
+    expect(none.stderr).toContain("no package for the model");
+    expect(existsSync(join(closed, "none.json"))).toBe(false);
+  });
+
   it("gives exit code 2 and the help for wrong arguments", () => {
     expect(cli(temp, []).code).toBe(2);
     expect(cli(temp, ["check", "--bad"]).stderr).toContain("An unknown option: --bad");
@@ -473,5 +501,146 @@ describe("the option uniqueNames", () => {
     const check = cli(dir, ["check", "--unique-names"]);
     expect(check.code).toBe(1);
     expect(check.stdout).toContain(error);
+  });
+});
+
+/**
+ * The file of the format `api-model/1` that two packages hold: api-report writes it, and site-pages reads it. A
+ * change of the writer fails this test, and a change of the reader fails the test of site-pages on the same file.
+ */
+const MODEL_FIXTURE = fileURLToPath(new URL("../test/fixtures/api-model-1.json", import.meta.url));
+
+/** The package of the shared file: an interface, overloads, a namespace, an external name and a second entry. */
+const MODEL_PACKAGE = {
+  "package.json": {
+    name: "@acme/lib",
+    version: "1.0.0",
+    exports: { ".": { types: "./build/index.d.ts" }, "./svg": { types: "./build/svg.d.ts" }, "./x.css": "./x.css" },
+    dependencies: { "other-pkg": "^1.0.0" },
+  },
+  "build/index.d.ts": [
+    "import * as ns from \"./ns.js\";",
+    "/** The options of {@link layout}. */",
+    "export interface Options {",
+    "  /** The gap between two boxes. */",
+    "  readonly gap?: number;",
+    "}",
+    "/**",
+    " * The layout of a tree.",
+    " *",
+    " * - It reads the options.",
+    " * - It gives nothing.",
+    " *",
+    " * @param options - The <options>.",
+    " * @returns Nothing.",
+    " * @example",
+    " * layout({ gap: 2 });",
+    " */",
+    "export declare function layout(options: Options): void;",
+    "/**",
+    " * The text of a value.",
+    " *",
+    " * @deprecated Use {@link layout}.",
+    " */",
+    "export declare function many(a: string): string;",
+    "export declare function many(a: number): number;",
+    "/**",
+    " * The version of the package.",
+    " *",
+    " * @internal Only for the tests.",
+    " */",
+    "export declare const version: string;",
+    "export { ns };",
+    "export type { Other } from \"other-pkg\";",
+    "",
+  ].join("\n"),
+  "build/ns.d.ts": "/** The inner value. */\nexport declare const inner: number;\n",
+  "build/svg.d.ts": "export { layout } from \"./index.js\";\nexport declare function toSvg(): string;\n",
+};
+
+describe("the shared file of the format api-model/1", () => {
+  it("is the output of the command model on the package of the file", () => {
+    const root = fixture(MODEL_PACKAGE);
+    writeModel({ root, out: "reference.json", folders: ["."] });
+    const text = readFileSync(join(root, "reference.json"), "utf8");
+    if (process.env["UPDATE_API_MODEL_FIXTURE"] === "1") writeFileSync(MODEL_FIXTURE, text);
+    expect(text, "Start the test with UPDATE_API_MODEL_FIXTURE=1 to write the file, and examine its diff.").toBe(readFileSync(MODEL_FIXTURE, "utf8"));
+  });
+});
+
+describe("the command model", () => {
+  it("writes each public package of the workspace, and leaves out a private one", () => {
+    const root = workspace();
+    const result = cli(root, ["model", "--out", "site/dist/reference.json"]);
+    expect(result, result.stderr).toMatchObject({ code: 0, stdout: "api-report: wrote the model of a, b to site/dist/reference.json.\n" });
+    const file = JSON.parse(readFileSync(join(root, "site/dist/reference.json"), "utf8")) as ApiModelFile;
+    expect(file.format).toBe(MODEL_FORMAT);
+    expect(file.packages.map((model) => model.packageName)).toEqual(["a", "b"]);
+  });
+
+  it("gives the exit code 2 without --out, and 1 when there is no package", () => {
+    expect(cli(workspace(), ["model"]).code).toBe(2);
+    expect(cli(fixture({ "package.json": { name: "root", private: true }, "pnpm-workspace.yaml": "packages:\n  - \"packages/*\"\n" }), ["model", "--out", "x.json"]).code).toBe(1);
+  });
+
+  it("refuses --out with the command check", () => {
+    const result = cli(workspace(), ["check", "--out", "x.json"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("--out is only for the command model");
+  });
+});
+
+describe("the field undocumented", () => {
+  /** A workspace with one package: two documented exports, two with no doc comment, a namespace, an external name and a private name. */
+  const library = (undocumented?: unknown, extra = ""): string => {
+    const root = fixture({
+      "package.json": { name: "root", private: true, ...(undocumented === undefined ? {} : { apiReport: { undocumented } }) },
+      "pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
+      "packages/lib/package.json": { name: "lib", exports: { ".": { types: "./index.d.ts" }, "./sub": { types: "./sub.d.ts" } } },
+      "packages/lib/index.d.ts": [
+        "/** A documented name. */",
+        "export declare const good: 1;",
+        "/** */",
+        "export declare const blank: 1;",
+        "interface Hidden {\n  readonly a: 1;\n}",
+        "export declare function bare(value: Hidden): void;",
+        'export { Other } from "other-pkg";',
+        extra,
+        "",
+      ].join("\n"),
+      // A second entry with the same declaration: the count has it one time
+      "packages/lib/sub.d.ts": 'export { bare } from "./index.js";\n/** A second documented name. */\nexport declare const more: 2;\n',
+    });
+    expect(cli(root, ["update"]).code, "update").toBe(0);
+    return root;
+  };
+
+  it("passes when the count is the limit, and a repository with no field has no limit", () => {
+    expect(cli(library({ "packages/lib": 2 }), ["check"]).code).toBe(0);
+    expect(cli(library(), ["check"]).code).toBe(0);
+  });
+
+  it("fails when a new export has no doc comment, and names it", () => {
+    const result = cli(library({ "packages/lib": 2 }, "export declare const added: 3;"), ["check"]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("The doc comments of packages/lib:\n  3 exports have no doc comment, and the limit is 2: .#added, .#bare, .#blank.");
+  });
+
+  it("fails when the count is below the limit, so the limit only goes down", () => {
+    const result = cli(library({ "packages/lib": 5 }), ["check"]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain('2 exports have no doc comment, and the limit is 5. Set apiReport.undocumented["packages/lib"] to 2');
+  });
+
+  it("fails for a package that the command does not read, and for a limit that is not a count", () => {
+    const root = library();
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, apiReport: { undocumented: { "packages/lib": 2, "packages/gone": 0 } } }));
+    const gone = cli(root, ["check"]);
+    expect(gone.code).toBe(1);
+    expect(gone.stdout).toContain("packages/gone: the field undocumented names a package that the command does not read");
+    for (const wrong of [{ "packages/lib": -1 }, { "packages/lib": 1.5 }, { "packages/lib": "0" }, { "packages/lib": null }, 3, []]) {
+      writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, apiReport: { undocumented: wrong } }));
+      expect(() => readConfig(root), JSON.stringify(wrong)).toThrow(/^apiReport\.undocumented/);
+    }
   });
 });

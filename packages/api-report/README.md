@@ -141,6 +141,7 @@ Then commit the reports with the change. Put the pathspec of `git diff` in quote
 | `api-report check` | It compares each report with the built `.d.ts` files. It shows the diff of each changed report. The exit code is 1 when a report differs, is missing or has an error, when a folder has a report that the command does not read, or when the command finds no package. A repository of private packages passes. |
 | `api-report update` | It writes each report that is not current. It removes each report that the command does not read: the report of a private package, an excluded package or a removed package. The exit code is 1 when the command finds no package. |
 | `api-report semver` | It checks that the version bump of each package fits the change of its API. Refer to [The semver gate](#the-semver-gate). The exit code is 1 when a bump is too small or a check has an error, and 2 for wrong arguments. |
+| `api-report model --out <file>` | It writes the model of each package, with its doc comments, into one JSON file. The section "The model of the API" tells its format. |
 
 In GitHub Actions, `check` also writes the diff to the summary of the run (`GITHUB_STEP_SUMMARY`).
 
@@ -149,6 +150,7 @@ In GitHub Actions, `check` also writes the diff to the summary of the run (`GITH
 | `--root <folder>` | The root of the repository. The default is the current folder. |
 | `--packages <glob>` | A glob of package folders. Use it again for more globs. |
 | `--report <path>` | The path of the report in each package folder. |
+| `--out <file>` | The file of the command `model`, relative to the current folder. |
 | `--include-private` | Each private package also gets a report. |
 | `--no-publish-config` | The tool reads the fields of `package.json` without `publishConfig`. |
 | `--entries-only` | A declaration that is not in the declaration file of an entry is an error. Refer to [A report with no chunk](#a-report-with-no-chunk). |
@@ -260,6 +262,7 @@ The field `apiReport` of the root `package.json` sets the defaults. The options 
 | `uniqueNames` | `false` | A declaration that the bundler renamed with `$` and a number, for example `Pick$1`, is an error. Refer to [A name with a number](#a-name-with-a-number). |
 | `tool` | `api-report` | The command that the header of each report names. |
 | `pages` | none | The pages of an API. See [A page of the API](#a-page-of-the-api). |
+| `undocumented` | none | The count of exports with no doc comment that each package keeps. See [An export with no doc comment](#an-export-with-no-doc-comment). |
 
 A glob knows `*` (a part of one folder name), `?`, `**` (zero or more folders) and `{a,b}`. A repository with no workspace is one package: the root.
 
@@ -359,6 +362,24 @@ The field `docs` puts the doc comment of each declaration above the declaration.
 - The report does not change. A change of a doc comment changes only the page.
 - The field `docs` needs the field `reference`. Without the field, the page has no doc comments.
 
+## An export with no doc comment
+
+The field `undocumented` gives the count of exports with no doc comment for each package folder. The command `check` holds the count:
+
+```json
+{
+  "apiReport": {
+    "undocumented": { "packages/lib": 0, "packages/old": 12 }
+  }
+}
+```
+
+- A count over the limit is a fault. The output names each export with no doc comment.
+- A count below the limit is also a fault, and the output gives the new limit. Thus the limit can only go down.
+- A package that the field does not name has no check of its doc comments.
+- A folder that the command does not read is an error, so a renamed package does not lose its limit.
+- A name from another package does not count. Two names of one declaration count one time.
+
 ## The model of the API
 
 The function `packageModel(folder)` gives the public API of a package as data. A site can render it in its own shell.
@@ -378,6 +399,25 @@ const model = apiModel(readFileSync("test/api/public-api.txt", "utf8"), "my-pack
 const functions = Object.values(model.declarations).filter((declaration) => declarationKinds(declaration.text).includes("function"));
 ```
 
+The command `api-report model --out <file>` writes the model of each public package to one JSON file:
+
+```sh
+api-report model --out dist/reference.json
+```
+
+```ts
+interface ApiModelFile {
+  format: "api-model/1";
+  packages: ApiModel[]; // the packages in the sequence of the folders
+}
+```
+
+- The command reads the built `.d.ts` files and their doc comments, as `packageModel` does.
+- It takes the options `--root`, `--packages`, `--include-private`, `--no-publish-config` and the package folders.
+- The exit code is 1 when the command finds no package, and 2 without `--out`.
+- `site-pages build` reads `reference.json` from the output folder of a site and writes the reference page.
+- The file `test/fixtures/api-model-1.json` is the output of the command on a fixture package. The tests of api-report and site-pages read it, so a change of the format fails a test of each.
+
 ## Library
 
 The package also exports the functions of the tool:
@@ -391,6 +431,8 @@ The package also exports the functions of the tool:
 - `pageFaults(report, packageName, pages, except, complete)` and `reportEntries(report)` hold a hand-written page against a report.
 - `referencePage(model, frontmatter)` and `referencePage(report, packageName, frontmatter)` give the Markdown of the page of each export. The argument `frontmatter` is optional.
 - `packageModel(folder)` and `apiModel(report, packageName, docs)` give the model of the API.
+- `undocumentedExports(model)` gives the key of each exported declaration that has no doc comment.
 - `classifyReports(base, head)` gives each removed, changed and added export between two reports. `fitChanges(base, head, typecheck)` gives the fit of each changed export, and `fitSelf(report, typecheck)` compares a report with itself. `tscTypecheck(root, folder)` gives the type check of `tsc`, with the packages that are installed for `folder`.
 - `reportForm(report)` gives the form of a report. `reportGraph(report)` gives each declaration, exported or private, with the target of each name in it.
 - `apiLevel(changes, fits)`, `neededBump(level, version)`, `bumpOf(base, head)` and `checkBump(level, version, bump)` apply the rules of Semantic Versioning. `runSemver(options)` is the command `semver`, and `runSelf(options)` is `semver --self`.
+- `writeModel(options)` writes the file of the command `model`. `MODEL_FORMAT` is its format, `api-model/1`.

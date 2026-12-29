@@ -1,14 +1,16 @@
 {
-  "$comment": "The site config of the template (CI.md, \"The site config\"). pages.yml deploys this site from main, and the job site of ci.yml checks it on each pull request. The build starts the CLI for each preset and reads the shared workflows (packages/site/vite.config.ts). The probe drives the package preview and the workflow explorer. The freshness gate reads the stamp of the one fixed study of the home (packages/site/src/data-stamps.ts). The shared site bar is the one row of links of each page, and it holds the theme button of the home.",
+  "$comment": "The site config of the template (CI.md, \"The site config\"). pages.yml deploys this site from main, and the job site of ci.yml checks it on each pull request. The build starts the CLI for each preset and reads the shared workflows (packages/site/vite.config.ts). The probe drives the package preview and the workflow explorer. The freshness gate reads the stamp of the one fixed study of the home (packages/site/src/data-stamps.ts). The build also writes reference.json from the API reports and the doc comments, and site-pages makes the page /reference/ from it. The shared site bar is the one row of links of each page, and it holds the theme button of the home.",
   "build": "pnpm --filter @template/site run build",
   "out": "packages/site/dist",
   "env": { "SITE_BASE": "/{repo}" },
   "packages": "@mark1russell7/conventions,@mark1russell7/site-pages,@mark1russell7/api-report,@mark1russell7/boundaries,@mark1russell7/template-cli",
   "site-name": "Template",
   "site-bar": true,
+  "site-bar-pages": "Reference=reference/",
   "roadmap": "docs/ROADMAP.md",
   "site-check": true,
-  "site-check-pages": "/,/releases/,/status/",
+  "site-check-pages": "/,/reference/,/releases/,/status/",
+  "site-check-widths": "360,390,1280",
   "site-check-probe": "packages/site/src/check-probe.ts",
   "data-stamps": "packages/site/dist/data-stamps.json"
 }
