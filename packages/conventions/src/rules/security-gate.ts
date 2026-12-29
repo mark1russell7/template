@@ -36,9 +36,9 @@ export function isSecurityGate(text: string): boolean {
 }
 
 /**
- * The lines of `.github/workflows/security.yml` of the template, as the stamp writes them into a new repository: the
- * action is pinned to a commit, and the step that only the template needs is not there. A test of the template holds
- * them equal to its file (`repositoryWorkflow`). `@COMMIT` is the pin of the
+ * The lines of `.github/workflows/security.yml` of the template, as the stamp writes them into a new repository. The
+ * action is pinned to a commit. The step that only the template needs is not there. A test of the template holds
+ * them equal to the text that `repositoryWorkflow` gives for its file. `@COMMIT` is the pin of the
  * action, and `MINUTE` is the minute of the schedule.
  */
 const STANDARD: readonly string[] = [
@@ -89,7 +89,7 @@ const STANDARD: readonly string[] = [
   "      - uses: mark1russell7/template/.github/actions/security-scan@COMMIT # main",
 ];
 
-/** This function gives the security gate of a repository. It is the file of the template with no step for the template only, with the pin of the action and the minute of the repository. */
+/** This function gives the security gate of a repository. It is the file of the template as `repositoryWorkflow` gives it, with the minute of the repository. */
 export function securityWorkflow(repository: string, commit: string = SECURITY_SCAN_COMMIT): string {
   const minute = String(scheduleMinute(repository, SECURITY_FILE));
   return `${STANDARD.join("\n").replace("@COMMIT", () => `@${commit}`).replace('"MINUTE ', () => `"${minute} `)}\n`;

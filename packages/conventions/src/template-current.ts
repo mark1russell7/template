@@ -104,9 +104,9 @@ function withoutTemplateSteps(text: string): string {
 }
 
 /**
- * This function gives a workflow file of the template as a different repository has it: no step that runs in the template
- * only, and each shared workflow and action pinned to the commit `sha` (`pinWorkflow`). The stamp and the rules write
- * this text. A job that runs in the template only stays, because the summary job names it.
+ * This function gives a workflow file of the template as a different repository has it. The text has no step that runs in
+ * the template only. Each shared workflow and action has a pin to the commit `sha` (`pinWorkflow`). The stamp and the
+ * rules write this text. A job that runs in the template only stays, because the summary job names it.
  */
 export function repositoryWorkflow(text: string, sha: string, owner?: string): string {
   return pinWorkflow(withoutTemplateSteps(text), sha, owner);
