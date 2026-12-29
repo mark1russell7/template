@@ -33,7 +33,8 @@ export interface NullText {
 
 /**
  * This page expression gives each `NullText` of the page, at most `NULL_TEXT_LIMIT`. It also reads each open shadow root, and the value
- * and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of `NULL_TEXT_SKIP`.
+ * and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of
+ * `NULL_TEXT_SKIP`. An element with `opacity: 0` is hidden too.
  */
 export const NULL_TEXT: string = `(() => {
   const word = new RegExp(${JSON.stringify(NULL_WORD.source)});
@@ -46,7 +47,7 @@ export const NULL_TEXT: string = `(() => {
   };
   const visit = (e) => {
     if (e.matches(skip)) return;
-    const seen = e.checkVisibility({ visibilityProperty: true });
+    const seen = e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     if (e.localName === "input" || e.localName === "textarea") {
       if (seen && e.type !== "hidden" && e.type !== "password") for (const text of [e.value, e.placeholder]) look(e, text);
       return;

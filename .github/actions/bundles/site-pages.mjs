@@ -5661,7 +5661,8 @@ const NULL_TEXT_LIMIT = 20;
 const NULL_TEXT_SKIP = "pre, code, kbd, samp, script, style, template, noscript, [data-null-ok]";
 /**
 * This page expression gives each `NullText` of the page, at most `NULL_TEXT_LIMIT`. It also reads each open shadow root, and the value
-* and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of `NULL_TEXT_SKIP`.
+* and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of
+* `NULL_TEXT_SKIP`. An element with `opacity: 0` is hidden too.
 */
 const NULL_TEXT = `(() => {
   const word = new RegExp(${JSON.stringify(NULL_WORD.source)});
@@ -5674,7 +5675,7 @@ const NULL_TEXT = `(() => {
   };
   const visit = (e) => {
     if (e.matches(skip)) return;
-    const seen = e.checkVisibility({ visibilityProperty: true });
+    const seen = e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     if (e.localName === "input" || e.localName === "textarea") {
       if (seen && e.type !== "hidden" && e.type !== "password") for (const text of [e.value, e.placeholder]) look(e, text);
       return;
@@ -7212,7 +7213,13 @@ async function checkView(page, events, input) {
 		}
 		const nullMode = options.nullText ?? "off";
 		if (nullMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
-			const found = nullTextProblems(await page.evaluate(NULL_TEXT));
+			let found;
+			try {
+				found = nullTextProblems(await page.evaluate(NULL_TEXT));
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the null probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
 			if (found.length > 0) {
 				view.nullText = found;
 				if (nullMode === "fail") add("null-text", ...found);

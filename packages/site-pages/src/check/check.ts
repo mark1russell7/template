@@ -864,7 +864,13 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
     // Also after the probe. A width can hide a text, and the scheme cannot.
     const nullMode = options.nullText ?? "off";
     if (nullMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
-      const found = nullTextProblems(await page.evaluate<NullText[]>(NULL_TEXT));
+      let found: string[];
+      try {
+        found = nullTextProblems(await page.evaluate<NullText[]>(NULL_TEXT));
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`the null probe failed: ${error instanceof Error ? error.message : String(error)}`];
+      }
       if (found.length > 0) {
         view.nullText = found;
         if (nullMode === "fail") add("null-text", ...found);

@@ -183,8 +183,13 @@ down two</p>`,
     "null-text-ok/index.html",
     page(
       `<h1>Values</h1><p>The call gives <code>null</code> for no order.</p><pre>undefined</pre><p data-null-ok>The null hypothesis</p><p>A nullable field</p>` +
-        `<p hidden>null</p><p style="display: none">null</p><p style="visibility: hidden">null</p><input type="hidden" value="null"><input type="password" value="null">`,
+        `<p hidden>null</p><p style="display: none">null</p><p style="visibility: hidden">null</p><div style="opacity: 0"><p>null</p></div><input type="hidden" value="null"><input type="password" value="null">`,
     ),
+  );
+  // A page that breaks the null probe
+  write(
+    "null-text-broken/index.html",
+    page(`<h1>Find</h1><input aria-label="Find"><script>Object.defineProperty(HTMLInputElement.prototype, "placeholder", { get() { throw new Error("no placeholder"); } })</script>`),
   );
   // The islands of Astro: an island with client:visible starts when one of its children comes into view, and then removes the
   // attribute ssr. The island of coeval /learn/replay/ is below the first screen, and its content is wider than a phone.
@@ -740,6 +745,10 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(reporting.views[0]?.nullText).toHaveLength(4);
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.nullText === undefined)).toBe(true);
     expect(summary(reporting)).toContain("1 of 4 views show the word null or undefined. The check does not fail");
+
+    // A probe that fails is a problem of the probe, so the mode report keeps the view green
+    const broken = await checkSite(options(["/null-text-broken/"], { widths: [360], schemes: ["light"], nullText: "report" }));
+    expect(broken.views[0]).toMatchObject({ ok: true, problems: [], nullText: [expect.stringMatching(/^the null probe failed: [^]*no placeholder/)] });
 
     const byDefault = await checkSite(options(pages, { widths: [360], schemes: ["light"] }));
     expect(byDefault.views.every((view) => view.ok && view.nullText === undefined)).toBe(true);

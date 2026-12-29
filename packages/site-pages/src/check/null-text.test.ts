@@ -15,7 +15,7 @@ interface Fake {
 
 const text = (data: string) => ({ nodeType: 3, data });
 
-/** This function gives a false element. `more` replaces a field, for example `hidden`, `shadowRoot` or `value`. */
+/** This function gives a false element. `more` replaces a field, for example `hidden`, `clear` (opacity 0), `shadowRoot` or `value`. */
 function el(tag: string, children: readonly (string | Fake)[] = [], more: Record<string, unknown> = {}): Fake {
   const nodes = children.map((child) => (typeof child === "string" ? text(child) : child));
   return {
@@ -28,7 +28,7 @@ function el(tag: string, children: readonly (string | Fake)[] = [], more: Record
     children: nodes.filter((node) => "localName" in node),
     shadowRoot: null,
     matches: (selector: string) => selector.split(", ").some((part) => part === tag || (part === "[data-null-ok]" && more["ok"] === true)),
-    checkVisibility: () => more["hidden"] !== true,
+    checkVisibility: (rules: { opacityProperty?: boolean }) => more["hidden"] !== true && !(rules.opacityProperty === true && more["clear"] === true),
     ...more,
   } as Fake;
 }
@@ -57,7 +57,7 @@ describe("NULL_TEXT", () => {
 
   it("skips code, a marked element, a hidden element and a word that only has null in it", () => {
     for (const tag of NULL_TEXT_SKIP.split(", ").filter((part) => !part.startsWith("["))) expect(probe(el(tag, ["null"])), tag).toEqual([]);
-    expect(probe(el("p", ["The null hypothesis"], { ok: true }), el("p", ["null"], { hidden: true }), el("p", ["A nullable field, a.null and non-null"]))).toEqual([]);
+    expect(probe(el("p", ["The null hypothesis"], { ok: true }), el("p", ["null"], { hidden: true }), el("p", ["null"], { clear: true }), el("p", ["A nullable field, a.null and non-null"]))).toEqual([]);
   });
 
   it("reads a visible child of an element with visibility: hidden", () => {
