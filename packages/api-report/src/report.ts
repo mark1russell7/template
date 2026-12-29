@@ -15,7 +15,8 @@
  * option `uniqueNames`, a declaration that the bundler renamed with `$` and a number is an error.
  *
  * The heading of an entry does not give a count of names, and the heading of the commands does not give a count of
- * commands. Two pull requests that each add a name change different lines, so they do not conflict on a count.
+ * commands. Thus two pull requests that each add a name do not conflict on a count. Two new names at the same place of
+ * the list still conflict on their own lines.
  *
  * The text is the same on Windows and on Linux. The line ends
  * are LF, the paths use `/`, and the sort does not use the locale.

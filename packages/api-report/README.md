@@ -14,7 +14,7 @@ Each public package has its report in `test/api/public-api.txt`. The report has 
 
 The tool reads the fields of `publishConfig` as pnpm publishes them. Thus a source package (`main` is `src/index.ts`) gets the report of its built entries. The text is the same on Windows and on Linux. A change of a comment or of a private field does not change the report.
 
-No heading has a count of names or commands. Two branches that each add a name change different lines, so they merge with no conflict and the check passes. With a count, Git merges two equal new counts with no conflict, and then the count is wrong.
+No heading has a count of names or commands. Two branches that each add a name at a different place of the sorted list merge with no conflict, and the check passes. Two new names at the same place still give a conflict of their own lines: join the sources, then run `api-report update`. With a count, Git merges two equal new counts with no conflict, and then the count is wrong.
 
 TypeScript 7 has no stable compiler API. Thus the tool reads the declaration files as text. It knows the output of `tsc` and of `tsdown`. An unknown form of statement gives an error, not a wrong report.
 

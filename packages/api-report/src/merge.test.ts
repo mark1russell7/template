@@ -1,4 +1,5 @@
-// Two branches that each add one export or one command merge with no conflict in the report, and the check passes on the merged report.
+// Two branches that each add one export or one command at a different place merge with no conflict in the report, and the check passes
+// on the merged report. Two names at the same place conflict on their own lines, and on no count.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,6 +77,17 @@ describe("two branches that each add to one report", () => {
     const { root, branches } = repository([{ names: [], bins: ["aside"] }, { names: [], bins: ["onward"] }]);
     expect(mergeAll(root, branches)).toEqual([0, 0]);
     expect(read(root)).toContain("\n## bin: commands\n\nalpha: ./alpha.js\naside: ./aside.js\n");
+    expect(check(root)).toBe("same");
+  });
+
+  it("conflict only on their own lines when the two names stand at the same place, and update repairs the report", () => {
+    const { root, branches } = repository([{ names: ["aside"], bins: [] }, { names: ["asset"], bins: [] }]);
+    expect(mergeAll(root, branches)).toEqual([0, 1]);
+    const sides = [...read(root).matchAll(/^<{7} [^]*?^>{7} .*$/gm)].map((hunk) => hunk[0].split("\n").filter((line) => !/^(?:[<>]{7} |={7}$|$)/.test(line)));
+    expect(sides[0]).toEqual(["aside: .#aside", "asset: .#asset"]);
+    expect(sides.flat().filter((line) => line.startsWith("## "))).toEqual([]);
+    writeSource(root, { ...BASE, names: inOrder([...BASE.names, "aside", "asset"]) });
+    runReports({ mode: "update", root });
     expect(check(root)).toBe("same");
   });
 
