@@ -602,6 +602,8 @@ export interface ParsedInput {
   readonly required: boolean;
   /** The value of `default` as the parser reads it: a text, a number or a boolean. No default is null. */
   readonly default: string | number | boolean | null;
+  /** The texts of `options` of an input of the type `choice`, in the order of the file. Another input has no such key. */
+  readonly options?: readonly string[];
 }
 
 /** A job of a workflow, as the YAML parser reads it. */
@@ -795,7 +797,15 @@ function declaredInputs(value: unknown): Record<string, ParsedInput> {
   const inputs: Record<string, ParsedInput> = {};
   for (const [name, spec] of Object.entries(value)) {
     const keys = isObject(spec) ? spec : {};
-    inputs[name] = { type: optionalText(keys["type"]) || "string", description: optionalText(keys["description"]), required: keys["required"] === true, default: defaultOf(keys["default"]) };
+    const type = optionalText(keys["type"]) || "string";
+    const options = keys["options"];
+    inputs[name] = {
+      type,
+      description: optionalText(keys["description"]),
+      required: keys["required"] === true,
+      default: defaultOf(keys["default"]),
+      ...(type === "choice" && Array.isArray(options) ? { options: options.map(optionalText) } : {}),
+    };
   }
   return inputs;
 }

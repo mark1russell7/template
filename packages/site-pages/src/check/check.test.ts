@@ -170,6 +170,27 @@ down two</p>`,
         `<p hidden>Error: hidden</p><p>No error: the save worked.</p><p>The job failed, and the view shows why.</p>`,
     ),
   );
+  // The word null: in the HTML, put on the page by a script, in a shadow root and in a field
+  write(
+    "null-text/index.html",
+    page(
+      `<h1>Orders</h1><p id="owner">Owner: null</p><p id="later"></p><div id="host"></div><input id="name" value="undefined"><script>` +
+        `document.getElementById("later").append(document.querySelector("#none")); document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = "<b>undefined items</b>";</script>`,
+    ),
+  );
+  // The same word in code, in a marked text, in a name, in hidden elements, in a hidden field and in a password: no problem
+  write(
+    "null-text-ok/index.html",
+    page(
+      `<h1>Values</h1><p>The call gives <code>null</code> for no order.</p><pre>undefined</pre><p data-null-ok>The null hypothesis</p><p>A nullable field</p>` +
+        `<p hidden>null</p><p style="display: none">null</p><p style="visibility: hidden">null</p><div style="opacity: 0"><p>null</p></div><input type="hidden" value="null"><input type="password" value="null">`,
+    ),
+  );
+  // A page that breaks the null probe
+  write(
+    "null-text-broken/index.html",
+    page(`<h1>Find</h1><input aria-label="Find"><script>Object.defineProperty(HTMLInputElement.prototype, "placeholder", { get() { throw new Error("no placeholder"); } })</script>`),
+  );
   // The islands of Astro: an island with client:visible starts when one of its children comes into view, and then removes the
   // attribute ssr. The island of coeval /learn/replay/ is below the first screen, and its content is wider than a phone.
   const island = (client: string, child: string, extra = "") =>
@@ -706,6 +727,31 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(reporting)).toContain("1 of 2 views show an error text with no error view. The check does not fail");
     expect(summary(reporting)).toContain(`- \`/bare-error/\`: p#static: "TypeError: Failed to fetch"`);
     expect(summary(failing)).not.toContain("views show an error text");
+  }, 120_000);
+
+  it("finds the word null or undefined on a page only when a site asks for it, and fails it only in the mode fail", async () => {
+    const pages = ["/null-text/", "/null-text-ok/"];
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], nullText: "fail" }));
+    const [nulls, fine] = failing.views;
+    const problem = (text: string): string => `the page shows the word null or undefined: ${text}. Give a text for the empty value, or add data-null-ok to the element.`;
+    expect(nulls?.nullText).toEqual([`p#owner "Owner: null"`, `p#later "null"`, `b "undefined items"`, `input#name "undefined"`].map(problem));
+    expect(nulls?.problems).toEqual(nulls?.nullText);
+    expect(fine).toMatchObject({ ok: true, problems: [] });
+    expect(fine?.nullText).toBeUndefined();
+    expect(summary(failing)).not.toContain("views show the word null");
+
+    const reporting = await checkSite(options(pages, { widths: [360], nullText: "report" }));
+    expect(reporting.ok).toBe(true);
+    expect(reporting.views[0]?.nullText).toHaveLength(4);
+    expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.nullText === undefined)).toBe(true);
+    expect(summary(reporting)).toContain("1 of 4 views show the word null or undefined. The check does not fail");
+
+    // A probe that fails is a problem of the probe, so the mode report keeps the view green
+    const broken = await checkSite(options(["/null-text-broken/"], { widths: [360], schemes: ["light"], nullText: "report" }));
+    expect(broken.views[0]).toMatchObject({ ok: true, problems: [], nullText: [expect.stringMatching(/^the null probe failed: [^]*no placeholder/)] });
+
+    const byDefault = await checkSite(options(pages, { widths: [360], schemes: ["light"] }));
+    expect(byDefault.views.every((view) => view.ok && view.nullText === undefined)).toBe(true);
   }, 120_000);
 
   it("finds a page that fits only in its own font, fails it only in the mode fail, and passes a word with a place to break", async () => {

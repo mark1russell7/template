@@ -779,8 +779,12 @@ type LinkedBlockResult: ./procedures#LinkedBlockResult
 type LinkedBlocksInput: ./procedures#LinkedBlocksInput
 type LinkedBlocksOutput: ./procedures#LinkedBlocksOutput
 type LoadParts: ./procedures#LoadParts
+type SourceGate: ./procedures#SourceGate
+type SourceGatesInput: ./procedures#SourceGatesInput
+type SourceGatesOutput: ./procedures#SourceGatesOutput
 checkGeneratedFiles: ./procedures#checkGeneratedFiles
 checkGeneratedMerge: ./procedures#checkGeneratedMerge
+checkSourceGates: ./procedures#checkSourceGates
 compareLinkedBlocks: ./procedures#compareLinkedBlocks
 generatedFilesCheck: ./procedures#generatedFilesCheck
 generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
@@ -789,8 +793,11 @@ generatedFilesRegistry: ./procedures#generatedFilesRegistry
 linkedBlocksCompare: ./procedures#linkedBlocksCompare
 linkedBlocksModule: ./procedures#linkedBlocksModule
 linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
+sourceGatesCheck: ./procedures#sourceGatesCheck
+sourceGatesModule: ./procedures#sourceGatesModule
+sourceGatesRegistry: ./procedures#sourceGatesRegistry
 
-## bin: 1 commands
+## bin: commands
 
 conventions: ./build/cli.js
 
@@ -1343,6 +1350,7 @@ interface ParsedInput {
   readonly description: string;
   readonly required: boolean;
   readonly default: string | number | boolean | null;
+  readonly options?: readonly string[];
 }
 
 ### .#ParsedJob
@@ -3125,11 +3133,49 @@ interface LoadParts {
   }>) | undefined;
 }
 
+### ./procedures#SourceGate
+type SourceGate = "programStarts" | "browserReads" | "heldTimers" | "wholeReads";
+
+### ./procedures#SourceGatesInput
+interface SourceGatesInput {
+  readonly root: string;
+  readonly ref?: string | undefined;
+  readonly ignore?: readonly string[] | undefined;
+  readonly programStarts?: {
+    readonly use: string;
+    readonly allowed?: Readonly<Record<string, string>> | undefined;
+    readonly refused?: readonly RefusedArguments[] | undefined;
+  } | undefined;
+  readonly browserReads?: {
+    readonly helpers?: readonly string[] | undefined;
+    readonly timeout?: string | undefined;
+    readonly channel?: string | undefined;
+  } | undefined;
+  readonly heldTimers?: {
+    readonly kept?: Readonly<Record<string, string>> | undefined;
+  } | undefined;
+  readonly wholeReads?: {
+    readonly ledger: readonly WholeReadEntry[];
+  } | undefined;
+}
+
+### ./procedures#SourceGatesOutput
+interface SourceGatesOutput {
+  readonly files: number;
+  readonly gates: readonly {
+    readonly gate: SourceGate;
+    readonly problems: readonly string[];
+  }[];
+}
+
 ### ./procedures#checkGeneratedFiles
 export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput;
 
 ### ./procedures#checkGeneratedMerge
 export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
+
+### ./procedures#checkSourceGates
+export declare function checkSourceGates(value: SourceGatesInput): SourceGatesOutput;
 
 ### ./procedures#compareLinkedBlocks
 export declare function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get, ...parts }?: LoadParts): Promise<LinkedBlocksOutput>;
@@ -3154,6 +3200,15 @@ export declare const linkedBlocksModule: ProcedureModule;
 
 ### ./procedures#linkedBlocksRegistry
 export declare function linkedBlocksRegistry(): ProcedureRegistry;
+
+### ./procedures#sourceGatesCheck
+export declare const sourceGatesCheck: Procedure<SourceGatesInput, SourceGatesOutput>;
+
+### ./procedures#sourceGatesModule
+export declare const sourceGatesModule: ProcedureModule;
+
+### ./procedures#sourceGatesRegistry
+export declare function sourceGatesRegistry(): ProcedureRegistry;
 
 ### ./select#AffectedPackage
 export interface AffectedPackage {
@@ -3969,7 +4024,7 @@ export declare function workflowClosure(start: string, texts: ReadonlyMap<string
 export declare function workflowPath(ref: string | undefined): string | undefined;
 
 ### ./source-scan#BrowserReadOptions
-export interface BrowserReadOptions {
+interface BrowserReadOptions {
   readonly helpers?: readonly string[];
   readonly helperPatterns?: readonly RegExp[];
   readonly timeout?: string;
@@ -3977,16 +4032,16 @@ export interface BrowserReadOptions {
 }
 
 ### ./source-scan#Literal
-export interface Literal {
+interface Literal {
   readonly value: string;
   readonly start: number;
 }
 
 ### ./source-scan#PAGE_READS
-export declare const PAGE_READS: readonly string[];
+declare const PAGE_READS: readonly string[];
 
 ### ./source-scan#PageRead
-export interface PageRead {
+interface PageRead {
   readonly line: number;
   readonly shape: "resolves" | "await";
   readonly read: string;
@@ -3996,53 +4051,53 @@ export interface PageRead {
 }
 
 ### ./source-scan#ProgramStartOptions
-export interface ProgramStartOptions {
+interface ProgramStartOptions {
   readonly use: string;
   readonly allowed?: ReadonlyMap<string, string>;
-  readonly refused?: readonly RefusedArguments[];
+  readonly refused?: readonly RefusedArguments[] | undefined;
 }
 
 ### ./source-scan#RefusedArguments
-export interface RefusedArguments {
+interface RefusedArguments {
   readonly first: string;
   readonly second: string;
-  readonly through?: string;
+  readonly through?: string | undefined;
   readonly why: string;
 }
 
 ### ./source-scan#SCRIPT_FILE
-export declare const SCRIPT_FILE: RegExp;
+declare const SCRIPT_FILE: RegExp;
 
 ### ./source-scan#SourceLiterals
-export interface SourceLiterals {
+interface SourceLiterals {
   readonly literals: readonly Literal[];
   readonly texts: readonly TextPiece[];
   readonly code: string;
 }
 
 ### ./source-scan#SourceText
-export interface SourceText {
+interface SourceText {
   readonly path: string;
   readonly text: string;
 }
 
 ### ./source-scan#TextPiece
-export interface TextPiece {
+interface TextPiece {
   readonly value: string;
   readonly start: number;
 }
 
 ### ./source-scan#UseForm
-export type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
+type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
 
 ### ./source-scan#ValueUse
-export interface ValueUse {
+interface ValueUse {
   readonly line: number;
   readonly form: Exclude<UseForm, "type">;
 }
 
 ### ./source-scan#WholeRead
-export interface WholeRead {
+interface WholeRead {
   readonly file: string;
   readonly line: number;
   readonly kind: WholeReadKind;
@@ -4050,69 +4105,69 @@ export interface WholeRead {
 }
 
 ### ./source-scan#WholeReadClass
-export type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
+type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
 
 ### ./source-scan#WholeReadEntry
-export interface WholeReadEntry {
+interface WholeReadEntry {
   readonly file: string;
   readonly kind: WholeReadKind;
   readonly count: number;
   readonly class: WholeReadClass;
   readonly why: string;
-  readonly rung?: string;
-  readonly test?: string;
+  readonly rung?: string | undefined;
+  readonly test?: string | undefined;
 }
 
 ### ./source-scan#WholeReadKind
-export type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
+type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
 
 ### ./source-scan#browserReadProblems
-export declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
+declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
 
 ### ./source-scan#fixedChannelLines
-export declare function fixedChannelLines(text: string): number[];
+declare function fixedChannelLines(text: string): number[];
 
 ### ./source-scan#groupWholeReads
-export declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
+declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
 
 ### ./source-scan#heldTimerProblems
-export declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
+declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
 
 ### ./source-scan#literalsOf
-export declare function literalsOf(text: string): SourceLiterals;
+declare function literalsOf(text: string): SourceLiterals;
 
 ### ./source-scan#pageReads
-export declare function pageReads(text: string): PageRead[];
+declare function pageReads(text: string): PageRead[];
 
 ### ./source-scan#pollPageReads
-export declare function pollPageReads(text: string, timeout?: string): string;
+declare function pollPageReads(text: string, timeout?: string): string;
 
 ### ./source-scan#programStartProblems
-export declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
+declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
 
 ### ./source-scan#readSources
-export declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
 
 ### ./source-scan#readSourcesAt
-export declare function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes?: number): SourceText[];
+declare function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes?: number): SourceText[];
 
 ### ./source-scan#refusedArgumentLines
-export declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
+declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
 
 ### ./source-scan#startsHeldTimer
-export declare function startsHeldTimer(text: string): boolean;
+declare function startsHeldTimer(text: string): boolean;
 
 ### ./source-scan#useForm
-export declare function useForm(before: string): UseForm;
+declare function useForm(before: string): UseForm;
 
 ### ./source-scan#valueUses
-export declare function valueUses(text: string, module: string): ValueUse[];
+declare function valueUses(text: string, module: string): ValueUse[];
 
 ### ./source-scan#wholeReadFaults
-export declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
+declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
 
 ### ./source-scan#wholeReads
-export declare function wholeReads(file: string, text: string): WholeRead[];
+declare function wholeReads(file: string, text: string): WholeRead[];
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];

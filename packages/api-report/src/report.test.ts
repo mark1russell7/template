@@ -593,7 +593,7 @@ describe("the report of a package", () => {
       },
       "build/index.d.ts": "declare function run(): void;\nexport { run };\n",
     });
-    expect(report).toContain("## . (build/index.d.ts): names\n\nrun: .#run\n\n## bin: 1 commands\n\ntool: ./build/cli.js\n");
+    expect(report).toContain("## . (build/index.d.ts): names\n\nrun: .#run\n\n## bin: commands\n\ntool: ./build/cli.js\n");
   });
 
   it("says when a package has no type declarations, and names the entries without one", () => {

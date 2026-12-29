@@ -4800,7 +4800,7 @@ ${code}
 * The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
 * folder, with a closed set of values. Its users are the bare error texts (`bareErrors`), the wide-font
 * pass (`wideFont`) and the text probe (`textLayout`). The probe of the main element (`mainText`) and the text with no script
-* (`noScript`) use it too.
+* (`noScript`) use it too. The probe of the word null (`nullText`) also uses it.
 */
 /**
 * This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
@@ -4881,6 +4881,7 @@ const CHECKS = {
 	labels: { title: "The label of a control leaves out its visible text." },
 	contrast: { title: "A text has too little contrast to its background." },
 	"one-bar": { title: "The page has no bar at its top, or more than one." },
+	"null-text": { title: "The page shows the word null or undefined." },
 	"first-screen": { title: "The count of the first screen failed." },
 	probe: { title: "A check of the probe of the site failed." },
 	"bare-errors": { title: "The page shows an error text outside an error view." },
@@ -5609,6 +5610,90 @@ function mainTextProblems({ shown, text }) {
 /** This function reads the field `sitePages.mainText` of the package.json in `cwd`. */
 function readMainTextMode(cwd) {
 	return readModeField(cwd, "mainText", MAIN_TEXT_MODES, "report");
+}
+
+/**
+* The rule of the words null and undefined in a visible text. The null probe of the site check (`null-text.ts`) and the page probes
+* (`../page-probes/null-text.ts`) use this one rule. The file is in this folder, because some workflows get only the folder
+* `check` of the package. It has no import, so a browser can load it too.
+*/
+/** The words that a DOM write of null or undefined shows. A word inside a name (`nullable`, `a.null`, `un-defined`) is not a hit. */
+const NULL_WORD = /(?<![\w.$-])(null|undefined)(?![\w-])/;
+/** The most characters of the text around a hit in a report. */
+const SNIPPET = 60;
+/**
+* This function gives each line of a visible text that shows the word null or undefined, as a short snippet around the word.
+* `allow` lists texts that a page can show, for example a page that explains the class. A line that holds one of them is not a hit.
+*/
+function nullTexts(text, allow = []) {
+	const hits = [];
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.replace(/\s+/g, " ").trim();
+		const match = NULL_WORD.exec(line);
+		if (match === null || allow.some((part) => line.includes(part))) continue;
+		const from = Math.max(0, match.index - SNIPPET / 2);
+		hits.push(`${from > 0 ? "…" : ""}${line.slice(from, from + SNIPPET)}${from + SNIPPET < line.length ? "…" : ""}`);
+	}
+	return hits;
+}
+
+/**
+* The probe of the text "null" and the text "undefined" of the site check. A write of a null value into a page shows that word, and
+* the page still opens, fits and logs nothing. This probe finds the word in the text that a person reads. The rule of the word is
+* `NULL_WORD` of `null-word.ts`. The page probes use it too, so this check and a browser test of an app agree.
+*
+* The word is also correct in many texts, for example "the null hypothesis". So the mode `off` is the default. A site turns the probe
+* on with the field `sitePages.nullText` of its package.json, or with `--null-text`. The mode `report` gives the texts in `nullText`
+* of the view, and `fail` also fails the view.
+*/
+/** The modes, for the CLI and package.json. */
+const NULL_TEXT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The most texts that one view gives. */
+const NULL_TEXT_LIMIT = 20;
+/** The elements whose text is an example or no text of the page, and the elements that a site marks with `data-null-ok`. */
+const NULL_TEXT_SKIP = "pre, code, kbd, samp, script, style, template, noscript, [data-null-ok]";
+/**
+* This page expression gives each `NullText` of the page, at most `NULL_TEXT_LIMIT`. It also reads each open shadow root, and the value
+* and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of
+* `NULL_TEXT_SKIP`. An element with `opacity: 0` is hidden too.
+*/
+const NULL_TEXT = `(() => {
+  const word = new RegExp(${JSON.stringify(NULL_WORD.source)});
+  const skip = ${JSON.stringify(NULL_TEXT_SKIP)};
+  const name = ${ELEMENT_NAME};
+  const found = [];
+  const look = (e, text) => {
+    const line = text.replace(/\\s+/g, " ").trim();
+    if (found.length < ${String(20)} && word.test(line)) found.push({ element: name(e), text: line });
+  };
+  const visit = (e) => {
+    if (e.matches(skip)) return;
+    const seen = e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    if (e.localName === "input" || e.localName === "textarea") {
+      if (seen && e.type !== "hidden" && e.type !== "password") for (const text of [e.value, e.placeholder]) look(e, text);
+      return;
+    }
+    if (seen) look(e, [...e.childNodes].map((node) => (node.nodeType === 3 ? node.data : " ")).join(""));
+    if (e.shadowRoot) for (const child of e.shadowRoot.children) visit(child);
+    for (const child of e.children) visit(child);
+  };
+  visit(document.body);
+  return found;
+})()`;
+/** This function gives the problem of each text, with the way to correct it. */
+function nullTextProblems(found) {
+	return found.map(({ element, text }) => `the page shows the word null or undefined: ${element} "${nullTexts(text).join(" ")}". Give a text for the empty value, or add data-null-ok to the element.`);
+}
+/**
+* This function reads the mode from the field `sitePages.nullText` of the package.json in `cwd`. No file or no field gives `off`.
+* A field with another value gives an Error.
+*/
+function readNullTextMode(cwd) {
+	return readModeField(cwd, "nullText", NULL_TEXT_MODES, "off");
 }
 
 /**
@@ -6496,7 +6581,8 @@ function screenLine(result) {
 * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
 * The contrast probe (`contrast.ts`) reports a text that is too near to the color of its background, in each scheme. The bar
-* probe (`one-bar.ts`) reports a page with no bar at its top or with more than one.
+* probe (`one-bar.ts`) reports a page with no bar at its top or with more than one. The null probe (`null-text.ts`) finds the word
+* null or undefined on a page, when a site asks for it.
 *
 * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
 * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
@@ -6780,6 +6866,7 @@ function viewLine(view) {
 		...labelsReportedOnly(view),
 		...contrastReportedOnly(view),
 		...barReportedOnly(view),
+		...nullReportedOnly(view),
 		...view.warnings ?? []
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
@@ -6815,6 +6902,10 @@ function contrastReportedOnly(view) {
 /** The problem of the bars of a view that is not a problem of the view: the mode is report. */
 function barReportedOnly(view) {
 	return (view.oneBar ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The texts of a view with the word null or undefined that are not problems of the view: the mode is report. */
+function nullReportedOnly(view) {
+	return (view.nullText ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /**
 * This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
@@ -7117,6 +7208,20 @@ async function checkView(page, events, input) {
 			view.bareErrors = bare;
 			if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
 		}
+		const nullMode = options.nullText ?? "off";
+		if (nullMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = nullTextProblems(await page.evaluate(NULL_TEXT));
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the null probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.nullText = found;
+				if (nullMode === "fail") add("null-text", ...found);
+			}
+		}
 		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
 			await page.evaluate(WIDE_FONT);
@@ -7168,6 +7273,8 @@ function summary(result) {
 	];
 	const reported = result.views.filter((view) => reportedOnly(view).length > 0);
 	if (reported.length > 0) lines.push(`${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`, "", ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const nulls = result.views.filter((view) => nullReportedOnly(view).length > 0);
+	if (nulls.length > 0) lines.push(`${nulls.length} of ${result.views.length} views show the word null or undefined. The check does not fail, because its mode for this word is report.`, "", ...new Set(nulls.flatMap((view) => nullReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
@@ -7289,6 +7396,10 @@ Options:
                        the site bar or a header element of the page. report: the check reports it
                        only. off: no such probe. Default: the field sitePages.oneBar of the
                        package.json in the working folder, else report.
+  --null-text <mode>   fail: the word null or undefined in a visible text fails the view. report: the check
+                       reports it only. off: no such probe. A text in code does not count, and
+                       data-null-ok accepts an element. Default: the field sitePages.nullText
+                       of the package.json in the working folder, else off.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
@@ -7376,6 +7487,7 @@ async function runCheckCli(argv, io) {
 				labels: { type: "string" },
 				contrast: { type: "string" },
 				"one-bar": { type: "string" },
+				"null-text": { type: "string" },
 				"not-found": { type: "string" },
 				"screen-budget": {
 					type: "string",
@@ -7517,6 +7629,9 @@ async function runCheckCli(argv, io) {
 	const oneBar = text("one-bar") ?? readOneBarMode(io.cwd);
 	if (oneBar instanceof Error) return usage(oneBar.message);
 	if (!ONE_BAR_MODES.includes(oneBar)) return usage(`--one-bar must be fail, report or off, not "${oneBar}"`);
+	const nullText = text("null-text") ?? readNullTextMode(io.cwd);
+	if (nullText instanceof Error) return usage(nullText.message);
+	if (!NULL_TEXT_MODES.includes(nullText)) return usage(`--null-text must be fail, report or off, not "${nullText}"`);
 	const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
 	if (notFound instanceof Error) return usage(notFound.message);
 	if (!NOT_FOUND_MODES.includes(notFound)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
@@ -7567,6 +7682,7 @@ async function runCheckCli(argv, io) {
 		labelsAccept,
 		contrast,
 		oneBar,
+		nullText,
 		notFound,
 		screenBudgets: [...screenBudgets.values()],
 		slowPhone,

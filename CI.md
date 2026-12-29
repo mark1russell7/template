@@ -447,7 +447,10 @@ jobs:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
             packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
             .github/workflows/bench.yml
+          version-bumps: skip
 
   bench:
     needs: changes
@@ -471,13 +474,30 @@ jobs:
 
 A `push` filter can stay, because the ruleset reads only pull requests. With the patterns of the old filter, the gate runs on the same pull requests as before. `changes` also reads the old name of a moved file, so a move out of the gate paths starts the gate too. A pull request with 3000 files or more always starts the gate, because the API gives no more files. The conventions rule `gate-trigger` finds a pull request trigger with `paths` or `paths-ignore`. `actions-test.yml` of the template is an example.
 
+A gate that installs packages has two more files in its `paths`:
+
+- `pnpm-lock.yaml`: a dependency update changes this file. The conventions rule `lock-in-gate-paths` finds a gate with no lock file in its `paths`.
+- The `package.json` of each package whose code the gate has: a change of `exports`, `type` or `scripts` changes no lock file. The conventions rule `manifest-in-gate-paths` finds a gate without it. Give `version-bumps: skip` too, so a release pull request does not start the gate.
+
+A gate that these files cannot change gets an entry in `ignore` of the rule, with its reason. `conventions fix` writes the lines of the two rules.
+
+A gate that compares the base with the head reads a dependency only when each arm has its own install. With one install, a new version of a dependency is in the two arms, so the gate shows only that the code starts. These paired gates of the public repositories have one install for the two arms (2026-12-29):
+
+| Repository | Gate | What the two arms share |
+| --- | --- | --- |
+| `mark1russell7/coeval` | `bench.yml` | The two arms are bundles, and each bundle takes its packages from the install of the head. Each arm builds with the `esbuild` of its own lock file. |
+| `mark1russell7/client` | `ci.yml`, the speed gate of the store, and `stream-cost.yml`, only by `workflow_dispatch` | The source of the base is a folder in the package of the head. |
+| `metrograph-labs/highways` | `scale.yml`, only by `workflow_dispatch` | The worktree of the base has a link to `node_modules` of the head. |
+
+`speedGate` and `checkoutArm` of `@mark1russell7/rigor-bench` install each arm from its own lock file. The speed gates of rigor, headroom and visuals use them. The paired gates of vex, scheduler and packing install the base in a step of its own.
+
 ### A pass stamp of a timed gate
 
 A timed gate costs many runner minutes. A rebase of a pull request starts it again, but often the timed code is the same. The action `pass-stamp` skips a run whose inputs already passed:
 
 - The mode `check` makes the stamp: the SHA-256 of each tree entry that the patterns of `paths` keep, and of the lines of `extra`. A `pull_request` run stamps the merge commit and its base, so the checkout needs `fetch-depth: 2`.
 - It reads the cache key `pass-<name>-<stamp>`. A hit gives `hit=true` and the URL of the passed run in `run`.
-- Give each input of the timed code to `paths`. These are the code, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
+- Give each input of the timed code to `paths`. These are the code, the `package.json` of its packages, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
 - On a hit, the job `changes` gives `match: false` and the output `pass`. Then `gate-summary` passes the skipped jobs, and its verdict names the passed run.
 - The summary job keeps the pass with the mode `save`, after `gate-summary`. Start it only when the gate jobs ran, not on a skip or a smoke run.
 - Each fault gives no stamp, so the gate runs. A cache entry of a pull request is only for that pull request. An entry of the default branch is for each pull request.
@@ -496,7 +516,12 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
       - id: changes
         uses: mark1russell7/template/.github/actions/changes@<commit> # main
         with:
-          paths: packages/core/src/**
+          paths: |
+            packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
+            .github/workflows/bench.yml
+          version-bumps: skip
       - id: pass
         if: steps.changes.outputs.match == true
         uses: mark1russell7/template/.github/actions/pass-stamp@<commit> # main
@@ -505,6 +530,7 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
           name: bench
           paths: |
             packages/core/src/**
+            packages/core/package.json
             pnpm-lock.yaml
             .github/workflows/bench.yml
           extra: ubuntu-26.04
@@ -1189,7 +1215,23 @@ The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads
 - `Date.now()`, `new Date()` and `Date()`
 - the functions of `Temporal.Now`
 
-These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+### The clocks that keep the real time
+
+A date bomb in one of these places stays hidden in this run. A test that compares one of them with `Date.now()` fails in this run. Give such a test an explicit clock.
+
+| Clock | What to do |
+|---|---|
+| Timers, `performance.now()` and `performance.timeOrigin` | They give a length, so they do not need the clock. |
+| A child process or a worker thread with its own `env` | Keep `NODE_OPTIONS` and `CLOCK_FORWARD_MS` in its environment. |
+| `Date` in a context of `node:vm`, also in the `vmThreads` and `vmForks` pools of Vitest | Give the context a `Date`, or use the `forks` pool. |
+| `Intl.DateTimeFormat` with `format()` or `formatToParts()` and no date | Give it `new Date()`. |
+| The times of files | Set them with `utimes`. |
+| A shell, git and each program that is not Node.js | Give the date as an input. git reads `GIT_COMMITTER_DATE`. |
+| The clock of SQLite, for example `unixepoch()` | Give the time as a parameter. |
+| The check of a certificate by TLS | Compare `validTo` of `X509Certificate` with `new Date()`. |
+| A browser | Set the time in the page, for example with the clock of Playwright. |
+
+`.github/actions/clock-forward.test.ts` holds each row, except timers, SQLite and the browser. A run by hand on 2026-12-29 showed that SQLite keeps the real time. No run measured a browser.
 
 ## The rig records
 
@@ -1426,6 +1468,7 @@ jobs:
           paths: |
             mutation.json
             mutation-disables.json
+            pnpm-lock.yaml
             .github/workflows/mutation.yml
   mutation:
     needs: changes
@@ -1484,7 +1527,7 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
 
 `reusable-pages.yml` has five jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
 
-The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it. A 4xx, a timeout and a failed deployment fail at once. A log with no status fails at once too. The job `indexnow` calls the search engines.
+The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it, and the log tells which try passed. A 4xx, a timeout and a failed deployment fail at once. An error with no status fails at once too. The status comes from the errors that `deploy-pages` prints, which the action keeps in a file. The log pages of the runner cannot give it, because the runner holds them in a buffer until the action ends. No run on GitHub has shown the second try yet. The folder `notes/deploy-retry-runner` has the job that shows it, as a patch. From 2026-10-29 to 2026-12-29, five Pages deploys of 95 public repositories failed with a 5xx. Four had a 500, and one had a 502. The job `indexnow` calls the search engines.
 
 The job `failure-issue` opens an issue when a run on the default branch fails ("The issue of a failed run").
 

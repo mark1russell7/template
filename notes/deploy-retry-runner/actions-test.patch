@@ -1,0 +1,72 @@
+diff --git a/.github/workflows/actions-test.yml b/.github/workflows/actions-test.yml
+index 9ea0347e..008b7c62 100644
+--- a/.github/workflows/actions-test.yml
++++ b/.github/workflows/actions-test.yml
+@@ -35,6 +35,8 @@
+ #                   and --latest=false for the others.
+ #   clock-forward   reusable-clock-forward.yml with one leg of 30 days. Its command is a check of the clock: Node.js is 30
+ #                   days after the clock of the runner, and the checkout has no folder .shared-actions.
++#   deploy-retry    The real action.yml of deploy-retry, with an action that refuses in the place of deploy-pages. A 500 and
++#                   then a success passes. Two times a 500 fails, and a 404 fails at its first try.
+ #   rigs            reusable-rigs.yml checks the rig records of wirelab, a source of the map of rigor, on its default
+ #                   branch. The file is the same as the source, so the check holds with no change.
+ #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
+@@ -832,6 +834,49 @@ jobs:
+         echo "Node.js is $ahead days after the runner."
+         [ "$ahead" -ge 30 ] && [ "$ahead" -le 31 ] && [ ! -e .shared-actions ]
+ 
++  # The test of deploy-retry. Only a real runner shows when it writes its log, and that it gives NODE_OPTIONS to an action.
++  # runner-test.ts writes one action for each case and has the results that the cases must have.
++  deploy-retry:
++    needs: changes
++    if: contains(fromJSON(needs.changes.outputs.jobs), 'deploy-retry')
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          sparse-checkout: .github/actions/deploy-retry
++          persist-credentials: false
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: "26"
++      - run: node .github/actions/deploy-retry/refusal/runner-test.ts write .deploy-retry-cases
++      - id: server-error-once
++        continue-on-error: true
++        uses: ./.deploy-retry-cases/server-error-once
++        with:
++          wait-seconds: "1"
++      - id: server-error-twice
++        continue-on-error: true
++        uses: ./.deploy-retry-cases/server-error-twice
++        with:
++          wait-seconds: "1"
++      - id: not-found
++        continue-on-error: true
++        uses: ./.deploy-retry-cases/not-found
++        with:
++          wait-seconds: "1"
++      - id: first-try
++        continue-on-error: true
++        uses: ./.deploy-retry-cases/first-try
++        with:
++          wait-seconds: "1"
++      - name: Each case has its result
++        env:
++          STEPS: ${{ toJSON(steps) }}
++        run: node .github/actions/deploy-retry/refusal/runner-test.ts check
++
+   # The test of reusable-stamp.yml: the stamp of this commit on a runner, with another owner, and the artifact
+   stamp-runner:
+     needs: changes
+@@ -1157,7 +1202,7 @@ jobs:
+     # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Actions OK".
+     name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Actions OK' }}
+     if: ${{ !cancelled() && !github.event.pull_request.draft }}
+-    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
++    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, deploy-retry, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     permissions: {}

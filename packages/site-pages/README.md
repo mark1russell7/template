@@ -77,6 +77,7 @@ A view fails for each of these problems:
 - The label of a control leaves out its visible text. Before 2027-01-25, only a site with `sitePages.labels` set to `"fail"` fails.
 - With `sitePages.contrast` set to `"fail"`, a text has a contrast below 4.5 to 1 to its background, or a large text below 3 to 1.
 - With `sitePages.oneBar` set to `"fail"`, the page has no bar at its top, or more than one.
+- With `sitePages.nullText` set to `"fail"`, the page shows the word "null" or "undefined".
 - The page does not fit at 390 px, the width of a common phone. From 2027-01-25 this problem fails the view. Before that day, it is a warning.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
@@ -201,6 +202,23 @@ By default, the check only reports each text, and the view does not fail. The lo
 ```
 
 The option `--bare-errors fail` or `--bare-errors report` overrides the field. In `reusable-pages.yml`, the key `site-check-bare-errors` of `.github/site.json` gives the option. A repository with one package uses the key: the field changes the `package.json` of its npm release. Turn the failure on when the report of the site gives no text.
+
+### The word null on a page
+
+A write of a null value into a page shows the word "null". The page opens and logs no error, so the other checks pass. The null probe finds "null" and "undefined" in the text that a person reads:
+
+- The probe reads the text of each visible element, also in each open shadow root. It also reads the value and the placeholder of each text field.
+- The probe is in the first scheme only, and not in an offline view. It runs after the probe of the site, so a text that an action shows also counts.
+- A text in `pre`, `code`, `kbd` or `samp` does not count. A longer word, for example `nullable`, does not count.
+- The word is correct in some texts, for example "the null hypothesis". Add `data-null-ok` to the element of such a text.
+
+By default, the probe is off. To start it, set the field `sitePages.nullText` to `"report"` or `"fail"`:
+
+```json
+{ "sitePages": { "nullText": "fail" } }
+```
+
+With `"report"`, the log, `summary.md` and `report.json` (the field `nullText` of a view) give the texts, and the view does not fail. The option `--null-text fail`, `--null-text report` or `--null-text off` overrides the field. A browser test of an app uses the same rule of the word: `nullTexts` of [the page probes](#the-probes-of-the-pages-of-an-app).
 
 ### Pages that fit only by the width of their fonts
 

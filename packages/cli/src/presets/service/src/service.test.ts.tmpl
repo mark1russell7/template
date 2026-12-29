@@ -1,9 +1,7 @@
-import { createServer } from "node:net";
-import type { AddressInfo } from "node:net";
 import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { PROFILES, declare } from "./service.ts";
+import { PROFILES, assemble, declare } from "./service.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -50,17 +48,6 @@ const POD: Scenario = {
   probes: { readiness: s(30), liveness: s(30) },
 };
 
-/** This function gives a free TCP port of the loopback interface. */
-const freePort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-
 /** This function calls a procedure on the HTTP face of the host: `POST /api/<path>` with the input as JSON. */
 const call = (port: number, path: string, input: unknown, headers: Record<string, string> = {}): Promise<Response> =>
   fetch(`http://127.0.0.1:${port}/api/${path}`, {
@@ -92,11 +79,16 @@ describe("the declaration of the service", () => {
 
 describe("the lifecycle of the service", () => {
   it("answers a procedure call and the probes, and exits 0 after the shutdown", async () => {
-    const port = await freePort();
-    const probePort = await freePort();
+    // The service listens on port 0 itself, so no other process can take its ports between a pick and the start
+    const { service, ports } = assemble({ port: 0, probePort: 0, profile: localDev });
+    // the ports are known only while the service listens
+    expect(ports).toThrow("does not listen");
     // embeddedProcess() adds no signal handler and does not end the process of the test
-    const life = await declare({ port, probePort, profile: localDev }).run({ process: embeddedProcess() });
+    const life = await service.run({ process: embeddedProcess() });
     try {
+      // the run also gives a lifecycle after a start that failed: this line then shows the cause
+      expect(life.errors).toEqual([]);
+      const { port, probePort } = ports();
       const greeting = await call(port, "{{name}}/greet", { name: "Ada" });
       expect(greeting.status).toBe(200);
       expect(await greeting.json()).toBe("Hello, Ada!");
@@ -109,5 +101,24 @@ describe("the lifecycle of the service", () => {
     }
     expect(await life.done).toBe(0);
     expect(life.errors).toEqual([]);
+    expect(ports).toThrow("does not listen");
+  });
+
+  it("gives the cause of a start that failed, and no port, when another server has the port", async () => {
+    const first = assemble({ port: 0, probePort: 0, profile: localDev });
+    const holder = await first.service.run({ process: embeddedProcess() });
+    try {
+      const second = assemble({ port: first.ports().port, probePort: 0, profile: localDev });
+      const life = await second.service.run({ process: embeddedProcess() });
+      try {
+        expect(life.errors.map(String).join("\n")).toContain("EADDRINUSE");
+        expect(second.ports).toThrow("does not listen");
+      } finally {
+        // the probes can listen before the start fails: the stop closes them
+        await life.shutdown("the test ended");
+      }
+    } finally {
+      await holder.shutdown("the test ended");
+    }
   });
 });

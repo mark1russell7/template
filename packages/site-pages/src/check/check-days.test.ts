@@ -25,7 +25,7 @@ const BEFORE_FAILS_FROM: ReadonlySet<string> = new Set([
 ]);
 
 /** The new checks that fail only when a site asks for it with a mode field of package.json. So an update of the package fails no site. */
-const FAILS_BY_MODE: ReadonlySet<string> = new Set(["contrast", "one-bar"]);
+const FAILS_BY_MODE: ReadonlySet<string> = new Set(["contrast", "one-bar", "null-text"]);
 
 const findings: readonly Finding[] = [
   { id: "width", text: "wide" },

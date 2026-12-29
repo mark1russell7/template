@@ -11,7 +11,8 @@
  * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
  * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
  * The contrast probe (`contrast.ts`) reports a text that is too near to the color of its background, in each scheme. The bar
- * probe (`one-bar.ts`) reports a page with no bar at its top or with more than one.
+ * probe (`one-bar.ts`) reports a page with no bar at its top or with more than one. The null probe (`null-text.ts`) finds the word
+ * null or undefined on a page, when a site asks for it.
  *
  * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
  * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
@@ -35,6 +36,7 @@ import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, read
 import { LABEL_MODES, LABELS_FAILS_FROM, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
 import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type MainText, type MainTextMode } from "./main-text.ts";
+import { NULL_TEXT, NULL_TEXT_MODES, nullTextProblems, readNullTextMode, type NullText, type NullTextMode } from "./null-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
 import { checkNotFound, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
 import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
@@ -143,6 +145,11 @@ export interface CheckOptions extends CheckDays {
    * default, gives the problem in `oneBar` of the view, and the view does not fail. `off` skips the probe.
    */
   oneBar?: OneBarMode | undefined;
+  /**
+   * What the word null or undefined in a visible text does (`null-text.ts`). `fail` fails the view. `report` gives the problem in
+   * `nullText` of the view, and the view does not fail. `off`, the default, skips the probe.
+   */
+  nullText?: NullTextMode | undefined;
   /**
    * What a `404.html` of `out` with no `noindex` rule or with the title of the home page does (`not-found.ts`). `fail` fails
    * the check. `report`, the default, gives the problem in `notFound` of the result. `off` skips the read.
@@ -255,6 +262,8 @@ export interface ViewResult {
   contrastUnread?: number | undefined;
   /** The problem of the bars of the view (`BARS`), in the first scheme and not offline. */
   oneBar?: string[] | undefined;
+  /** The texts of the view with the word null or undefined (`NULL_TEXT`), in the first scheme and not offline. */
+  nullText?: string[] | undefined;
   /** The counts of the first screen of the view (`SCREEN_COUNTS`), in the first scheme and not offline. */
   screen?: ScreenMeasure | undefined;
 }
@@ -493,7 +502,7 @@ function viewLine(view: ViewResult): string {
   const screen = view.screen ? ` screen ${SCREEN_KINDS.map((kind) => `${kind}=${view.screen?.counts[kind] ?? 0}`).join(" ")}` : "";
   const problems = view.problems.length > 0 ? `\n  - ${view.problems.join("\n  - ")}` : "";
   // In the mode report, the texts are not problems. The log gives them as notes.
-  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view), ...contrastReportedOnly(view), ...barReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
+  const notes = [...reportedOnly(view).map(bareErrorProblem), ...wideReportedOnly(view).map(wideFontProblem), ...textReportedOnly(view), ...mainReportedOnly(view), ...noScriptReportedOnly(view), ...labelsReportedOnly(view), ...contrastReportedOnly(view), ...barReportedOnly(view), ...nullReportedOnly(view), ...(view.warnings ?? [])].map((entry) => `\n  ~ report only: ${entry}`).join("");
   return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
 }
 
@@ -535,6 +544,11 @@ function contrastReportedOnly(view: ViewResult): string[] {
 /** The problem of the bars of a view that is not a problem of the view: the mode is report. */
 function barReportedOnly(view: ViewResult): string[] {
   return (view.oneBar ?? []).filter((entry) => !view.problems.includes(entry));
+}
+
+/** The texts of a view with the word null or undefined that are not problems of the view: the mode is report. */
+function nullReportedOnly(view: ViewResult): string[] {
+  return (view.nullText ?? []).filter((entry) => !view.problems.includes(entry));
 }
 
 /**
@@ -847,6 +861,21 @@ async function checkView(page: Page, events: Events, input: ViewInput): Promise<
       view.bareErrors = bare;
       if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
     }
+    // Also after the probe. A width can hide a text, and the scheme cannot.
+    const nullMode = options.nullText ?? "off";
+    if (nullMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+      let found: string[];
+      try {
+        found = nullTextProblems(await page.evaluate<NullText[]>(NULL_TEXT));
+      } catch (error) {
+        if (error instanceof NoReplyError) throw error;
+        found = [`the null probe failed: ${error instanceof Error ? error.message : String(error)}`];
+      }
+      if (found.length > 0) {
+        view.nullText = found;
+        if (nullMode === "fail") add("null-text", ...found);
+      }
+    }
     // Last, because it changes the fonts of the page. The fonts do not depend on the scheme, so the first scheme is enough.
     // A view that does not fit in its own fonts already fails: the wide font adds nothing to it.
     const wideMode = options.wideFont ?? "report";
@@ -908,6 +937,15 @@ export function summary(result: CheckResult): string {
       `${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`,
       "",
       ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))),
+      "",
+    );
+  }
+  const nulls = result.views.filter((view) => nullReportedOnly(view).length > 0);
+  if (nulls.length > 0) {
+    lines.push(
+      `${nulls.length} of ${result.views.length} views show the word null or undefined. The check does not fail, because its mode for this word is report.`,
+      "",
+      ...new Set(nulls.flatMap((view) => nullReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
     );
   }
@@ -1120,6 +1158,10 @@ Options:
                        the site bar or a header element of the page. report: the check reports it
                        only. off: no such probe. Default: the field sitePages.oneBar of the
                        package.json in the working folder, else report.
+  --null-text <mode>   fail: the word null or undefined in a visible text fails the view. report: the check
+                       reports it only. off: no such probe. A text in code does not count, and
+                       data-null-ok accepts an element. Default: the field sitePages.nullText
+                       of the package.json in the working folder, else off.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
@@ -1200,6 +1242,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
         labels: { type: "string" },
         contrast: { type: "string" },
         "one-bar": { type: "string" },
+        "null-text": { type: "string" },
         "not-found": { type: "string" },
         "screen-budget": { type: "string", multiple: true },
         "slow-phone": { type: "string" },
@@ -1333,6 +1376,9 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const oneBar = text("one-bar") ?? readOneBarMode(io.cwd);
   if (oneBar instanceof Error) return usage(oneBar.message);
   if (!ONE_BAR_MODES.includes(oneBar as OneBarMode)) return usage(`--one-bar must be fail, report or off, not "${oneBar}"`);
+  const nullText = text("null-text") ?? readNullTextMode(io.cwd);
+  if (nullText instanceof Error) return usage(nullText.message);
+  if (!NULL_TEXT_MODES.includes(nullText as NullTextMode)) return usage(`--null-text must be fail, report or off, not "${nullText}"`);
   const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
   if (notFound instanceof Error) return usage(notFound.message);
   if (!NOT_FOUND_MODES.includes(notFound as NotFoundMode)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
@@ -1380,6 +1426,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
     labelsAccept,
     contrast: contrast as ContrastMode,
     oneBar: oneBar as OneBarMode,
+    nullText: nullText as NullTextMode,
     notFound: notFound as NotFoundMode,
     screenBudgets: [...screenBudgets.values()],
     slowPhone,
