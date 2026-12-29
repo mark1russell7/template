@@ -1,7 +1,10 @@
 /**
  * The rule `dispatch-check-name`: a run by hand that leaves work out does not give the check of the full gate. A run
- * from `workflow_dispatch` writes its checks on the same commit as the run of the pull request, with the same names. The
- * newest check of a name decides for the ruleset. So a small run by hand can replace a red or a waiting full run.
+ * from `workflow_dispatch` writes its checks on the same commit as the run of the pull request, with the same names. A
+ * person or a script that reads the checks of the commit can take the small run for the full run.
+ *
+ * The ruleset does not. It reads only the checks of the runs from the events of the pull request, and a run by hand does not
+ * replace them. Two public runs of layout-contract show it (the field `sources`).
  *
  * The rule compares each condition in a run of the pull request and in a run by hand. An input that can only add work is
  * not a break. An input that a script reads (`env` or `run`) has no read, because the rule cannot tell what the script does.
@@ -170,11 +173,13 @@ export const dispatchCheckName: Rule = {
   id: "dispatch-check-name",
   title: "A run by hand that leaves work out of a gate does not give the check of the full gate.",
   reason:
-    "A run from workflow_dispatch writes its checks on the commit of the pull request, and the newest check of a name decides for the ruleset. On 2026-11-05 a run by hand of a gate of highways read 10 rows, and the run of the pull request read 75 rows. Both gave the same green check, so the small run could satisfy the ruleset.",
+    "A run from workflow_dispatch writes its checks on the commit of the pull request, with the same names. A person or a script that reads the checks of the commit can take the small run for the full run. GitHub does not count a run by hand for a required check, so the ruleset still needs the run of the pull request. On 2026-11-05 a run by hand of a gate of highways read 10 rows, and the run of the pull request read 75 rows. Both gave the same green check.",
   fix: "Give the summary job a name that depends on the run: `<Name> OK` for a full run and `<Name> part` for a run by hand that leaves work out. `conventions fix` writes the expression from the inputs and their defaults. The ruleset keeps the name `<Name> OK`.",
   sources: [
     { repo: "highways", rule: "dispatch-check-name", doc: "2026-11-05: Xplat OK of a run by hand read 10 rows, and the run of the pull request read 75" },
-    { repo: "layout-contract", rule: "dispatch-check-name", doc: "pull request 455: its required check Joint bench OK was cancelled in the run 50621765664 and green in the later run 50621765818 of the same commit, and it merged. From 2026-12-17 to 2026-12-22, 14 merged pull requests had this form" },
+    { repo: "layout-contract", rule: "dispatch-check-name", doc: "commit 15657984 of pull request 524: CI OK is red in the run 52333489817 of the pull request and green in the later run 52334953608 by hand. The commit lists the two checks. The checks of the pull request have only the red one, and the required check stays red" },
+    { repo: "layout-contract", rule: "dispatch-check-name", doc: "pull request 455: the runs 50621765664 (cancelled) and 50621765818 (green) of Joint bench OK are two runs of the pull request on one commit, and the newer one decided" },
+    { repo: "github/docs", rule: "dispatch-check-name", doc: "troubleshooting-required-status-checks: the checks of a run from workflow_dispatch do not satisfy a required status check in a branch ruleset" },
     { repo: "systems", rule: "dispatch-check-name", doc: ".github/workflows/kind.yml: a run by hand with the input only skips the job capture, and the check is Kind OK" },
   ],
   options: {
