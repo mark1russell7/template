@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { countOf } from "@mark1russell7/text/english";
+import { sitePathOf } from "./bar/site-paths.ts";
 import { headCommit, originRepository } from "./data/git.ts";
 import { KPI_FILE, KpiError, readKpi } from "./data/kpi.ts";
 import { changelogGateProblem, changelogReading } from "./data/changelog.ts";
@@ -154,6 +155,10 @@ Usage: site-pages freshness --stamps <file> [options]
 
 Examine the data stamps of the measured pages of a site. See
 "site-pages freshness --help" for its options.
+
+Usage: site-pages config
+
+Read the site config of a repository for a workflow. See "site-pages config --help".
 `;
 
 /** The input and output of `runCli`. A test gives its own values. */
@@ -189,9 +194,7 @@ export function parseBuildArgs(argv: readonly string[], io: Pick<CliIo, "cwd" | 
     throw new UsageError(repository ? `--repo must be "owner/name", not "${repository}"` : "give --repo <owner/name> or set GITHUB_REPOSITORY");
   }
   const name = repository.split("/")[1] ?? "";
-  let base = values.base ?? (/\.github\.io$/i.test(name) ? "/" : `/${name}/`);
-  if (!base.startsWith("/")) base = `/${base}`;
-  if (!base.endsWith("/")) base = `${base}/`;
+  const base = sitePathOf(values.base ?? (/\.github\.io$/i.test(name) ? "/" : name));
   const packages = (values.packages ?? []).flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean);
   const changesets = values.changesets;
   return {

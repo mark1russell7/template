@@ -41,9 +41,9 @@ import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems,
 import { checkNotFound, NOT_FOUND_FAILS_FROM, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
 import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
+import { cell, PHONE_WIDTH } from "./audit-parts.ts";
 
-/** A view narrower than this width in CSS pixels is a phone. */
-export const PHONE_WIDTH = 768;
+export { cell, PHONE_WIDTH, scrollGaps, type ScrollGap } from "./audit-parts.ts";
 
 /** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
 export const COMMON_PHONE_WIDTH = 390;
@@ -312,38 +312,6 @@ export function widthProblems(measure: Measure, width: number): string[] {
   for (const clipped of measure.clipped) problems.push(`a text area hides its text: ${clipped}`);
   problems.push(...cutProblems(measure.cut, width));
   return problems;
-}
-
-/** A code block or a table that goes out of view on a phone with no scroll cue that shows. */
-export interface ScrollGap {
-  page: string;
-  /** The box that scrolls. */
-  box: string;
-  /** The code block or the table. */
-  element: string;
-  /** The smallest width of a view with the gap, in CSS pixels. */
-  width: number;
-  /** True when the box has the class `scroll-cue`, but the served CSS gives it no animation and no shade. */
-  deadCue: boolean;
-}
-
-/**
- * This function gives each code block and each table of a check that goes out of view on a phone with no cue that shows.
- * It gives each block one time, also when more views (widths and schemes) find it. The site audit fails on a gap.
- */
-export function scrollGaps(result: Pick<CheckResult, "views">): ScrollGap[] {
-  const gaps = new Map<string, ScrollGap>();
-  for (const view of result.views) {
-    if (view.width >= PHONE_WIDTH) continue;
-    for (const cut of view.measure?.cut ?? []) {
-      if (cut.kind === "clip") continue;
-      const key = JSON.stringify([view.page, cut.box, cut.element]);
-      const seen = gaps.get(key);
-      if (seen === undefined) gaps.set(key, { page: view.page, box: cut.box, element: cut.element, width: view.width, deadCue: cut.deadCue === true });
-      else if (view.width < seen.width) seen.width = view.width;
-    }
-  }
-  return [...gaps.values()];
 }
 
 /** This function gives the file name part of a page: `/` is `home`, `/releases/` is `releases`. */
@@ -907,11 +875,6 @@ function offlineProblems(answer: DocumentAnswer | undefined): string[] {
   if (!answer.fromServiceWorker) return ["the service worker did not answer the page"];
   if (answer.fallback) return ["the service worker does not keep the page: it gave the home page in its place"];
   return [];
-}
-
-/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
-export function cell(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
 }
 
 /** This function gives the Markdown summary of a result, for the job summary of a workflow. */

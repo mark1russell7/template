@@ -1457,6 +1457,19 @@ The view draws SVG, and it needs no framework, no font and no script from anothe
 
 The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
 
+## The site config of a workflow
+
+The command `site-pages config` reads `.github/site.json`, checks each value, and writes the outputs `config` and `source` of a workflow step. It has no options and reads the environment. `site-pages config --help` gives the variables.
+
+```yaml
+- id: config
+  env:
+    INPUTS: ${{ toJSON(inputs) }}
+  run: pnpm exec site-pages config
+```
+
+A repository with no such file gets the values of `INPUTS`. A wrong file or a wrong input gives exit code 1 and an annotation with the reason.
+
 ## A GitHub Pages workflow
 
 This workflow builds the site, adds the two pages, and deploys. It also starts every 3 hours, so the status page stays current without a push. A scheduled run builds the newest commit of `main` that passed CI.

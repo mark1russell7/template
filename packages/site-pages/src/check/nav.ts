@@ -22,8 +22,10 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { withEndSlash } from "@mark1russell7/files/url-path";
 import { barHtml, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
 import { otherPaths, otherSites, type OtherSite } from "../bar/other-sites.ts";
+import { pathFromHome, sitePathOf } from "../bar/site-paths.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
 import { cell, PHONE_WIDTH, pageSlug, type CheckIo } from "./check.ts";
 import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
@@ -588,7 +590,7 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   const server = options.out !== undefined ? await serve(options.out, options.base ?? "/") : undefined;
   const start = server?.url ?? options.url;
   if (start === undefined) throw new Error("give out or url");
-  const home = new URL(start.endsWith("/") ? start : `${start}/`);
+  const home = new URL(withEndSlash(start));
   let browser: Browser | undefined;
   const pages: NavPage[] = [];
   const clicks: NavClick[] = [];
@@ -658,8 +660,7 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     if (options.shots) {
       for (const path of options.shotPages) {
         for (const width of [NAV_DESKTOP_WIDTH, NAV_PHONE_WIDTH]) {
-          const clean = path.replace(/^\/+/, "");
-          await open(page, new URL(clean, home).href, width, options);
+          await open(page, new URL(pathFromHome(path), home).href, width, options);
           await shot(page, join(options.shots, `${pageSlug(path)}-${width}.png`), width);
         }
       }
@@ -795,14 +796,14 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
     if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
     base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
   }
-  if (base !== undefined) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+  if (base !== undefined) base = sitePathOf(base);
   let preview: BarOptions | undefined;
   if (values["preview-bar"] === true) {
     const repository = text("repo") ?? (url === undefined ? io.env["GITHUB_REPOSITORY"] : repositoryOfUrl(url));
     if (repository === undefined || !repository.includes("/")) return usage("--preview-bar needs --repo for a site that is not on github.io");
     const pages = parsePages(text("bar-pages") ?? "");
     if (pages instanceof Error) return usage(pages.message);
-    const previewBase = base ?? (url === undefined ? "/" : new URL(url.endsWith("/") ? url : `${url}/`).pathname);
+    const previewBase = base ?? (url === undefined ? "/" : new URL(withEndSlash(url)).pathname);
     const [owner = ""] = repository.split("/");
     const ownerSite = repository.toLowerCase() === `${owner.toLowerCase()}/${owner.toLowerCase()}.github.io`;
     preview = { repository, base: previewBase, pages, sitePages: true, npm: text("bar-npm"), portfolio: ownerSite ? undefined : `https://${owner.toLowerCase()}.github.io/` };
