@@ -239,6 +239,9 @@ importers:
 
   packages/api-report:
     dependencies:
+      '@mark1russell7/collections':
+        specifier: ^0.12.1
+        version: 0.12.6(61bf192067d9b1de4d17a81b47a3ef69)
       '@mark1russell7/conventions':
         specifier: workspace:^
         version: link:../conventions

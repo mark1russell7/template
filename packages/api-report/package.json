@@ -59,6 +59,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mark1russell7/collections": "^0.12.1",
     "@mark1russell7/conventions": "workspace:^",
     "@mark1russell7/text": "^0.0.40"
   },
