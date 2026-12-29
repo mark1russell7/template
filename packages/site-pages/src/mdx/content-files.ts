@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { relative, sep } from "node:path";
 import { findFilesAsync } from "@mark1russell7/files";
-import { fallbackTitle, folderLabel, parseContentKey, parsePageMeta, slugOf, type PageMeta } from "../react/content.ts";
+import { fallbackTitle, folderLabel, parseContentKey, parsePageMeta, slugOf, type PageMeta } from "./content.ts";
 import { extractFrontmatter } from "./frontmatter.ts";
 import { readPageTrees, searchEntry, type MdxProcessor, type SearchIndex, type SearchLimits } from "./search-index.ts";
 import type { TreeNode } from "./tree.ts";

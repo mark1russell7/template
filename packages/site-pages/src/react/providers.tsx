@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { parseTheme, setThemeAttribute, type Theme } from "../chrome.ts";
 import { readThemeColors, type ThemeColors } from "./colors.ts";
-import type { ContentRegistry } from "./content.ts";
+import type { ContentRegistry } from "../mdx/content.ts";
 import { createMemoryPreferenceStore, type PreferenceStore } from "./preferences.ts";
 import { resolveTheme, type ResolvedTheme } from "./theme.ts";
 

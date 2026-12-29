@@ -8,7 +8,7 @@ import { Children, isValidElement, useEffect, useId, useRef, useState, type Keyb
 import { withoutEndSlash } from "@mark1russell7/files/url-path";
 import { classNames } from "@mark1russell7/text/class-names";
 import { followingTheme, type Theme } from "../chrome.ts";
-import type { ContentPage, SidebarItem, TocEntry } from "./content.ts";
+import type { ContentPage, SidebarItem, TocEntry } from "../mdx/content.ts";
 import { useContentRegistry, useSiteLinks, useTheme } from "./providers.tsx";
 import { themeLabel } from "./theme.ts";
 
