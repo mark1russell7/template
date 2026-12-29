@@ -110,8 +110,13 @@ describe("the lifecycle of the service", () => {
     try {
       const second = assemble({ port: first.ports().port, probePort: 0, profile: localDev });
       const life = await second.service.run({ process: embeddedProcess() });
-      expect(life.errors.map(String).join("\n")).toContain("EADDRINUSE");
-      expect(second.ports).toThrow("does not listen");
+      try {
+        expect(life.errors.map(String).join("\n")).toContain("EADDRINUSE");
+        expect(second.ports).toThrow("does not listen");
+      } finally {
+        // the probes can listen before the start fails: the stop closes them
+        await life.shutdown("the test ended");
+      }
     } finally {
       await holder.shutdown("the test ended");
     }
