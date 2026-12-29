@@ -418,6 +418,8 @@ describe("the option entriesOnly", () => {
       "",
       "html: .#html",
       "",
+      "## Names: form 2",
+      "",
       "## Declarations",
       "",
       "### .#html",

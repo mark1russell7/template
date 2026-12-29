@@ -467,6 +467,8 @@ describe("the report of a package", () => {
         "B: .#B",
         "b: .:renamed#b",
         "",
+        "## Names: form 2",
+        "",
         "## Declarations",
         "",
         "### .#B",
