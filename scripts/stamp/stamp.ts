@@ -10,8 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkOwner, DEFAULT_OWNER, writePackage } from "../../packages/cli/src/commands/package/add.ts";
-import { pinWorkflow } from "../../packages/conventions/src/pin-workflow.ts";
-import { templateGaps } from "../../packages/conventions/src/template-current.ts";
+import { repositoryWorkflow, templateGaps } from "../../packages/conventions/src/template-current.ts";
 import { rootScripts, TEMPLATE_FILES } from "../../packages/conventions/src/template-files.ts";
 
 /** The files that each new repository gets from the template. The list is in conventions, because the rule `template-current` reads it too. */
@@ -22,6 +21,12 @@ export const KEEP: readonly string[] = TEMPLATE_FILES;
  * private repository did not choose that.
  */
 export const KEEP_PUBLIC: readonly string[] = ["LICENSE"];
+
+/**
+ * The license field of each manifest of a private repository. npm reads this word as "no right for anybody". It also
+ * stops the rule `license-file` from the MIT text when the repository becomes public later.
+ */
+export const PRIVATE_LICENSE = "UNLICENSED";
 
 /** This function gives the files that a repository gets from the template. */
 export const keptFiles = (publicRepo = false): readonly string[] => (publicRepo ? [...KEEP, ...KEEP_PUBLIC] : KEEP);
@@ -55,7 +60,10 @@ export interface StampOptions {
    * `stamp` of `ci.yml` uses it with `--ref HEAD`. Thus the files of a commit run with the packages of the same commit.
    */
   readonly link?: boolean | undefined;
-  /** With `publicRepo`, the repository also gets the files of `KEEP_PUBLIC`: the MIT license. The default is a private repository. */
+  /**
+   * With `publicRepo`, the repository also gets the files of `KEEP_PUBLIC`: the MIT license. The default is a private
+   * repository, and each of its manifests gets `PRIVATE_LICENSE`.
+   */
   readonly publicRepo?: boolean | undefined;
   /** The GitHub owner of the new repository. The default is `DEFAULT_OWNER`. */
   readonly owner?: string | undefined;
@@ -203,7 +211,7 @@ export async function stamp({ name, description, npm, template, out, ref, latest
     const target = join(out, path);
     mkdirSync(dirname(target), { recursive: true });
     const blob = git(template, "show", `${sha}:${path}`);
-    writeFileSync(target, path.startsWith(".github/workflows/") ? pinWorkflow(blob.toString("utf8"), sha) : blob);
+    writeFileSync(target, path.startsWith(".github/workflows/") ? repositoryWorkflow(blob.toString("utf8"), sha) : blob);
   }
 
   const folders = templatePackages(template, sha, tracked);
@@ -213,7 +221,8 @@ export async function stamp({ name, description, npm, template, out, ref, latest
     return local === undefined ? `^${latest(dep)}` : `link:${resolve(template, local).replace(/\\/g, "/")}`;
   };
   const rootFile = join(out, "package.json");
-  const root = stampRoot(JSON.parse(readFileSync(rootFile, "utf8")) as RootManifest, name, folders, range);
+  const license = publicRepo === true ? {} : { license: PRIVATE_LICENSE };
+  const root = { ...stampRoot(JSON.parse(readFileSync(rootFile, "utf8")) as RootManifest, name, folders, range), ...license };
   writeFileSync(rootFile, `${JSON.stringify(root, null, 2)}\n`);
 
   mkdirSync(join(out, "docs"), { recursive: true });
@@ -227,7 +236,7 @@ export async function stamp({ name, description, npm, template, out, ref, latest
   const site = JSON.parse(readFileSync(siteFile, "utf8")) as { devDependencies: Record<string, string> };
   for (const dep of ["vite", "@mark1russell7/site-pages"]) site.devDependencies[dep] = range(dep);
   site.devDependencies = Object.fromEntries(Object.entries(site.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
-  writeFileSync(siteFile, `${JSON.stringify(site, null, 2)}\n`);
+  writeFileSync(siteFile, `${JSON.stringify({ ...site, ...license }, null, 2)}\n`);
 
   for (const path of manifests(out)) {
     if (readFileSync(join(out, path), "utf8").includes('"workspace:')) throw new Error(`${path} has a workspace range of a package that is not in the new repository.`);

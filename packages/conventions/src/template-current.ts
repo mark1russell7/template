@@ -65,6 +65,55 @@ export function workflowShape(text: string): string {
   return pinWorkflow(text, "0".repeat(40)).replace(/(cron:[ \t]*["'])[\d,*/-]+([ \t])/g, "$1M$2");
 }
 
+/** The place of a step in a text: the offset of its first key and the offset after its last value. */
+interface StepRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** This function gives the place of each step that runs in the template only, in the order of the text. */
+function templateSteps(text: string): StepRange[] {
+  const jobs = parseDocument(text).get("jobs");
+  if (!isMap(jobs)) return [];
+  return jobs.items.flatMap(({ value: job }) => {
+    const steps = isMap(job) ? job.get("steps") : undefined;
+    // A job with no step is not a workflow that GitHub starts. The steps of such a job stay, and each run skips them
+    if (!isSeq(steps) || steps.items.every((step) => isMap(step) && templateOnly(step.toJSON()))) return [];
+    return steps.items.flatMap((step): StepRange[] => (isMap(step) && step.range && templateOnly(step.toJSON()) ? [{ start: step.range[0], end: step.range[1] }] : []));
+  });
+}
+
+/**
+ * This function removes each step of a workflow that runs in the template only, with the comment lines directly above it.
+ * Such a comment has the indent of the step. A line with a larger indent can be a line of the script above, so it stays.
+ */
+function withoutTemplateSteps(text: string): string {
+  let out = text;
+  // From the last step to the first, so each earlier place stays correct
+  for (const { start, end } of templateSteps(text).reverse()) {
+    let from = out.lastIndexOf("\n", start) + 1;
+    const comment = `${/^ */.exec(out.slice(from))?.[0] ?? ""}#`;
+    while (from > 0) {
+      const above = out.lastIndexOf("\n", from - 2) + 1;
+      if (!out.slice(above, from).startsWith(comment)) break;
+      from = above;
+    }
+    // The value of a block text ends after its line end. Each other value can have a comment on its line
+    const next = out[end - 1] === "\n" ? end : out.indexOf("\n", end) + 1;
+    out = out.slice(0, from) + (next === 0 ? "" : out.slice(next));
+  }
+  return out;
+}
+
+/**
+ * This function gives a workflow file of the template as a different repository has it. The text has no step that runs in
+ * the template only. Each shared workflow and action has a pin to the commit `sha` (`pinWorkflow`). The stamp and the
+ * rules write this text. A job that runs in the template only stays, because the summary job names it.
+ */
+export function repositoryWorkflow(text: string, sha: string, owner?: string): string {
+  return pinWorkflow(withoutTemplateSteps(text), sha, owner);
+}
+
 /** This function removes the commit of each pin of an action. The update tools move these pins. */
 const withoutPins = (text: string): string => text.replace(/^([ \t]*(?:-[ \t]*)?uses:[ \t]*[^\s@#]+)@[0-9a-f]{40}[^\r\n]*$/gm, "$1");
 

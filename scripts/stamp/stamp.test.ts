@@ -161,9 +161,9 @@ describe("the stamp", () => {
     const security = read(out, ".github/workflows/security.yml");
     assert.ok(security.includes(`uses: mark1russell7/template/.github/actions/security-scan@${sha} # main`));
     // A sparse checkout before the action leaves a partial clone, and in a private repository the checkout of the base then fails
-    for (const each of security.split(/\n {6}- /).filter((text) => text.includes("sparse-checkout:"))) {
-      assert.match(each, /^if: github\.repository == 'mark1russell7\/template'\n/);
-    }
+    assert.doesNotMatch(security, /sparse-checkout|github\.repository ==/);
+    // The template itself runs the action of its own commit, so its file keeps the step
+    assert.match(read(template, ".github/workflows/security.yml"), /- if: github\.repository == 'mark1russell7\/template'\n[\s\S]*?sparse-checkout: \.github\/actions\n/);
     // The action chooses the scans: "auto" skips the parts that need GitHub Advanced Security in a private repository
     assert.doesNotMatch(security, /\b(dependency-review|codeql|osv-upload): /);
   });
@@ -194,6 +194,12 @@ describe("the stamp", () => {
     const { out } = await stamped(undefined, { publicRepo: false });
     assert.equal(existsSync(join(out, "LICENSE")), false);
     for (const path of KEEP) assert.ok(existsSync(join(out, path)), path);
+  });
+
+  it("sets the license field UNLICENSED in each manifest of a private repository, and not in a public one", async () => {
+    const licenses = (out: string): unknown[] => ["package.json", "packages/site/package.json"].map((path) => (JSON.parse(read(out, path)) as { license?: unknown }).license);
+    assert.deepEqual(licenses((await stamped(undefined, { publicRepo: false })).out), ["UNLICENSED", "UNLICENSED"]);
+    assert.deepEqual(licenses((await stamped()).out), [undefined, undefined]);
   });
 
   it("gives no license when nobody tells that the repository is public", async () => {

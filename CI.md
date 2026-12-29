@@ -1942,11 +1942,11 @@ The workflows of the template call the shared workflows and actions by a local p
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
 
-The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. The job `stamp` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
+The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `stamp` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
 
-The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. The option `--check` asks for a `LICENSE` only with `--public` too.
+The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. Each of its manifests has the license field `UNLICENSED`. When the repository becomes public later, the rule `license-file` breaks and writes no text. Write the license that you choose into the field, then `conventions fix` writes the file. The option `--check` asks for a `LICENSE` only with `--public` too.
 
 The rule `template-current` of conventions compares each older repository with the files of `KEEP`, and it warns of each missing part. `node scripts/stamp/main.ts --check <folder>` gives the same compare at a commit of the template.
 
