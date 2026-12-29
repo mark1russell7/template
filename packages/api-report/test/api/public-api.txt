@@ -13,6 +13,7 @@ type ApiEntry: .#ApiEntry
 type ApiExport: .#ApiExport
 type ApiLevel: .#ApiLevel
 type ApiModel: .#ApiModel
+type ApiModelFile: .#ApiModelFile
 type ApiName: .#ApiName
 type ApiNameKind: .#ApiNameKind
 type ApiPage: .#ApiPage
@@ -42,8 +43,10 @@ type GitRead: .#GitRead
 HEADER_LINES: .#HEADER_LINES
 type ImportBinding: .#ImportBinding
 type LocalExport: .#LocalExport
+MODEL_FORMAT: .#MODEL_FORMAT
 type Manifest: .#Manifest
 type Mode: .#Mode
+type ModelOptions: .#ModelOptions
 PUBLISH_CONFIG_FIELDS: .#PUBLISH_CONFIG_FIELDS
 type PackageReportOptions: .#PackageReportOptions
 type PackageResult: .#PackageResult
@@ -115,10 +118,12 @@ summaryMarkdown: .#summaryMarkdown
 targetOf: .#targetOf
 tscTypecheck: .#tscTypecheck
 typeParametersOf: .#typeParametersOf
+undocumentedExports: .#undocumentedExports
 unifiedDiff: .#unifiedDiff
 warningText: .#warningText
 warnsUntil: .#warnsUntil
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
+writeModel: .#writeModel
 
 ## bin: commands
 
@@ -170,6 +175,12 @@ interface ApiModel {
   readonly declarations: Readonly<Record<string, ApiDeclaration>>;
 }
 
+### .#ApiModelFile
+interface ApiModelFile {
+  readonly format: typeof MODEL_FORMAT;
+  readonly packages: readonly ApiModel[];
+}
+
 ### .#ApiName
 interface ApiName {
   readonly name: string;
@@ -201,6 +212,7 @@ interface ApiReportConfig {
   readonly entriesOnly?: boolean;
   readonly uniqueNames?: boolean;
   readonly pages?: readonly ApiPage[];
+  readonly undocumented?: Readonly<Record<string, number>>;
 }
 
 ### .#Bin
@@ -285,12 +297,13 @@ interface FailureDays {
 }
 
 ### .#FailureId
-type FailureId = "report-changed" | "report-missing" | "report-stale" | "package-error" | "page-missing" | "page-reference" | "page-names" | "bump-too-small" | "bump-error";
+type FailureId = "report-changed" | "report-missing" | "report-stale" | "package-error" | "page-missing" | "page-reference" | "page-names" | "doc-missing" | "doc-limit" | "bump-too-small" | "bump-error";
 
 ### .#FailureKind
 interface FailureKind {
   readonly title: string;
   readonly failsFrom?: string;
+  readonly onlyWith?: "undocumented";
 }
 
 ### .#FailureKinds
@@ -349,6 +362,9 @@ interface LocalExport {
   readonly typeOnly: boolean;
 }
 
+### .#MODEL_FORMAT
+export declare const MODEL_FORMAT = "api-model/1";
+
 ### .#Manifest
 interface Manifest {
   readonly name?: string;
@@ -365,6 +381,13 @@ interface Manifest {
 
 ### .#Mode
 type Mode = "check" | "update";
+
+### .#ModelOptions
+interface ModelOptions extends Pick<ApiReportConfig, "packages" | "includePrivate" | "publishConfig"> {
+  readonly root: string;
+  readonly out: string;
+  readonly folders?: readonly string[];
+}
 
 ### .#PUBLISH_CONFIG_FIELDS
 export declare const PUBLISH_CONFIG_FIELDS: readonly string[];
@@ -386,6 +409,7 @@ interface PackageResult {
   readonly error?: string;
   readonly oldForm?: number;
   readonly pageFaults?: readonly string[];
+  readonly docFaults?: readonly string[];
   readonly warnings?: readonly string[];
   readonly writtenPages?: readonly string[];
 }
@@ -658,6 +682,9 @@ export declare function typeParametersOf(text: string, name: string): {
   readonly names: readonly string[];
 };
 
+### .#undocumentedExports
+export declare function undocumentedExports(model: ApiModel): string[];
+
 ### .#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;
 
@@ -666,3 +693,6 @@ export declare const warningText: (text: string, failsFrom: string) => string;
 
 ### .#warnsUntil
 export declare function warnsUntil(id: FailureId, days?: FailureDays): string | undefined;
+
+### .#writeModel
+export declare function writeModel(options: ModelOptions): ApiModelFile;

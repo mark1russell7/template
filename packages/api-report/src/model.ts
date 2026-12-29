@@ -3,6 +3,7 @@
  * declaration of each name and the text of its doc comment. A page of each export, or a page of a site,
  * renders this model. The report has the same entries, names and declarations, but no doc comments.
  */
+import { byCode } from "./entries.ts";
 import { documentedPackageReport, type PackageReportOptions } from "./report.ts";
 
 /** The kind of a name of an entry: a declaration, a namespace, a name of a different package or an ambient declaration. */
@@ -93,6 +94,33 @@ export function apiModel(report: string, packageName: string, docs: ReadonlyMap<
   }
   close();
   return { packageName, entries, declarations };
+}
+
+/** A block whose text no reader of the package sees, or a tag with no text. */
+const HIDDEN_BLOCK = /^\s*@(?:internal|privateRemarks|hidden)(?:\s|$)|^\s*@\w+\s*$/;
+
+/** This function tells if a doc comment has text for a reader. The text is before the first block tag, or in a block that is not hidden. */
+const hasVisibleText = (doc: string): boolean => doc.split(/^(?=[ \t]*@\w+(?:\s|$))/m).some((block) => block.trim() !== "" && !HIDDEN_BLOCK.test(block));
+
+/**
+ * This function gives the key of each export that has no doc comment, one time each, in the order of the code units. A
+ * comment with no text for a reader counts as no comment. The members of a namespace count. A name of a different package, a namespace
+ * and an ambient declaration do not count. The package has no declaration of its own for them.
+ */
+export function undocumentedExports(model: ApiModel): string[] {
+  const keys = new Set(model.entries.flatMap((entry) => entry.names.filter((name) => name.kind === "declaration").map((name) => name.key)));
+  return [...keys].filter((key) => !hasVisibleText(model.declarations[key]?.doc ?? "")).sort(byCode);
+}
+
+/** The format tag of the file of the command `api-report model`. A reader refuses a file with a different tag. */
+export const MODEL_FORMAT = "api-model/1";
+
+/** The file of the command `api-report model`: the format tag and the model of each package. */
+export interface ApiModelFile {
+  /** The format tag, `api-model/1`. */
+  readonly format: typeof MODEL_FORMAT;
+  /** The model of each package, in the order of the folders. */
+  readonly packages: readonly ApiModel[];
 }
 
 /** This function gives the model of the package in the folder `dir`, with the doc comments of its built `.d.ts` files. */

@@ -8,7 +8,8 @@
   "main": "./src/index.ts",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && pnpm run build:reference",
+    "build:reference": "pnpm --dir ../.. --filter \"@mark1russell7/*\" run build && pnpm --dir ../.. exec api-report model --out packages/site/dist/reference.json",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

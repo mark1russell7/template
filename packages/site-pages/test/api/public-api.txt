@@ -9,6 +9,7 @@
 ATKINSON_FAMILIES: .#ATKINSON_FAMILIES
 ATKINSON_FONT_FILES: .#ATKINSON_FONT_FILES
 ATKINSON_PRELOADS: .#ATKINSON_PRELOADS
+type AnchorOf: .#AnchorOf
 BASE_CSS: .#BASE_CSS
 type BaseCheck: .#BaseCheck
 type BoardIssue: .#BoardIssue
@@ -124,11 +125,20 @@ type PrerenderPage: .#PrerenderPage
 type PrerenderRequest: .#PrerenderRequest
 type PrerenderResponse: .#PrerenderResponse
 type PrerenderRoute: .#PrerenderRoute
+REFERENCE_FILE: .#REFERENCE_FILE
+REFERENCE_FORMAT: .#REFERENCE_FORMAT
+REFERENCE_SCRIPT: .#REFERENCE_SCRIPT
 RELEASES_SCRIPT: .#RELEASES_SCRIPT
 REPLACE_TOKEN_COLORS_SOURCE: .#REPLACE_TOKEN_COLORS_SOURCE
 type ReadReleasesOptions: .#ReadReleasesOptions
 type ReadStatusBoardOptions: .#ReadStatusBoardOptions
 type RedirectAddresses: .#RedirectAddresses
+ReferenceDataError: .#ReferenceDataError
+type ReferenceDeclaration: .#ReferenceDeclaration
+type ReferenceEntry: .#ReferenceEntry
+type ReferenceFile: .#ReferenceFile
+type ReferenceName: .#ReferenceName
+type ReferencePackage: .#ReferencePackage
 type Release: .#Release
 type ReleaseChange: .#ReleaseChange
 ReleaseDataError: .#ReleaseDataError
@@ -199,6 +209,7 @@ colorTokens: .#colorTokens
 compareVersions: .#compareVersions
 cronLines: .#cronLines
 dayRange: .#dayRange
+declarationKind: .#declarationKind
 defaultImageAlt: .#defaultImageAlt
 escapeHtml: @mark1russell7/text#escapeAttribute (external)
 failingCases: .#failingCases
@@ -265,16 +276,21 @@ probeScript: .#probeScript
 readChangelogFrom: .#readChangelogFrom
 readChangelogs: .#readChangelogs
 readKpi: .#readKpi
+readReference: .#readReference
 readReleases: .#readReleases
 readStatusBoard: .#readStatusBoard
 redirectHtml: .#redirectHtml
+referenceLead: .#referenceLead
+referenceProblems: .#referenceProblems
 releaseBodyEntries: .#releaseBodyEntries
 releaseLagOf: .#releaseLagOf
 releaseReading: .#releaseReading
 releaseSummary: .#releaseSummary
 releasesLead: .#releasesLead
 renderDataStamp: .#renderDataStamp
+renderDoc: .#renderDoc
 renderImages: .#renderImages
+renderReferencePage: .#renderReferencePage
 renderReleasesPage: .#renderReleasesPage
 renderStatusPage: .#renderStatusPage
 replaceTokenColors: .#replaceTokenColors
@@ -831,6 +847,9 @@ export declare const ATKINSON_FONT_FILES: OgFontFiles;
 ### .#ATKINSON_PRELOADS
 export declare const ATKINSON_PRELOADS: readonly RegExp[];
 
+### .#AnchorOf
+type AnchorOf = (name: string) => string | undefined;
+
 ### .#BASE_CSS
 export declare const BASE_CSS: string;
 
@@ -911,6 +930,7 @@ interface BuildResult {
   files: string[];
   releases: Release[];
   status: StatusBoardData;
+  reference?: ReferenceFile;
 }
 
 ### .#COLOR_ATTRIBUTES
@@ -1205,7 +1225,7 @@ type GitHubRunProgress = ({
 };
 
 ### .#HELP
-export declare const HELP = "Usage: site-pages build --out <dir> [options]\n\nWrites <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html\nand <out>/status/index.html. Start it in the repository, after the build of the site.\n\nOptions:\n  --out <dir>           The built output folder of the site (necessary)\n  --repo <owner/name>   The GitHub repository (default: $GITHUB_REPOSITORY, else the remote \"origin\")\n  --base </name/>       The path of the site home (default: \"/<name>/\", or \"/\" for <owner>.github.io)\n  --roadmap <file>      The roadmap file (default: none, the status page has only the GitHub part)\n  --packages <names>    npm names or a @scope, separated by commas, for the npm dates\n  --changesets <glob>   The changelog files (default: packages/*/CHANGELOG.md, else CHANGELOG.md)\n  --group <name>        The npm name of the package whose changelog gives the versions\n  --token <token>       A GitHub token with read access (default: $GITHUB_TOKEN)\n  --css <file>          A CSS file for the pages, after the default CSS\n  --site-name <name>    The name of the site in the header (default: the repository name)\n  --data-only           Write only the JSON data, not the pages\n  -h, --help            Show this help\n\nUsage: site-pages check (--out <dir> | --url <url>) [options]\n\nOpens the pages of the site in a headless Chromium at phone and desktop widths. Start\n\"site-pages check --help\" for its options.\n\nUsage: site-pages freshness --stamps <file> [options]\n\nExamine the data stamps of the measured pages of a site. See\n\"site-pages freshness --help\" for its options.\n\nUsage: site-pages config\n\nRead the site config of a repository for a workflow. See \"site-pages config --help\".\n";
+export declare const HELP = "Usage: site-pages build --out <dir> [options]\n\nWrites <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html\nand <out>/status/index.html. Start it in the repository, after the build of the site.\nWhen <out>/reference.json exists (\"api-report model --out <out>/reference.json\" writes\nit), it also writes <out>/data/reference.json and <out>/reference/index.html.\n\nOptions:\n  --out <dir>           The built output folder of the site (necessary)\n  --repo <owner/name>   The GitHub repository (default: $GITHUB_REPOSITORY, else the remote \"origin\")\n  --base </name/>       The path of the site home (default: \"/<name>/\", or \"/\" for <owner>.github.io)\n  --roadmap <file>      The roadmap file (default: none, the status page has only the GitHub part)\n  --packages <names>    npm names or a @scope, separated by commas, for the npm dates\n  --changesets <glob>   The changelog files (default: packages/*/CHANGELOG.md, else CHANGELOG.md)\n  --group <name>        The npm name of the package whose changelog gives the versions\n  --token <token>       A GitHub token with read access (default: $GITHUB_TOKEN)\n  --css <file>          A CSS file for the pages, after the default CSS\n  --site-name <name>    The name of the site in the header (default: the repository name)\n  --data-only           Write only the JSON data, not the pages\n  -h, --help            Show this help\n\nUsage: site-pages check (--out <dir> | --url <url>) [options]\n\nOpens the pages of the site in a headless Chromium at phone and desktop widths. Start\n\"site-pages check --help\" for its options.\n\nUsage: site-pages freshness --stamps <file> [options]\n\nExamine the data stamps of the measured pages of a site. See\n\"site-pages freshness --help\" for its options.\n\nUsage: site-pages config\n\nRead the site config of a repository for a workflow. See \"site-pages config --help\".\n";
 
 ### .#HeadOptions
 interface HeadOptions {
@@ -1467,13 +1487,14 @@ interface PageOptions {
   generatedAt: string;
   commit: string | null;
   icon?: string | undefined;
+  reference?: boolean | undefined;
 }
 
 ### .#PageParts
 interface PageParts {
   title: string;
   description: string;
-  current: "releases" | "status";
+  current: "releases" | "status" | "reference";
   main: string;
   script: string;
 }
@@ -1611,6 +1632,15 @@ interface PrerenderRoute {
   abort(): Promise<unknown>;
 }
 
+### .#REFERENCE_FILE
+export declare const REFERENCE_FILE = "reference.json";
+
+### .#REFERENCE_FORMAT
+export declare const REFERENCE_FORMAT = "api-model/1";
+
+### .#REFERENCE_SCRIPT
+export declare const REFERENCE_SCRIPT: string;
+
 ### .#RELEASES_SCRIPT
 export declare const RELEASES_SCRIPT: string;
 
@@ -1647,6 +1677,45 @@ interface ReadStatusBoardOptions {
 interface RedirectAddresses {
   readonly href: string;
   readonly canonical: string;
+}
+
+### .#ReferenceDataError
+export declare class ReferenceDataError extends Error {
+  readonly problems: readonly string[];
+  constructor(problems: readonly string[]);
+}
+
+### .#ReferenceDeclaration
+interface ReferenceDeclaration {
+  text: string;
+  doc?: string;
+}
+
+### .#ReferenceEntry
+interface ReferenceEntry {
+  subpath: string;
+  names: ReferenceName[];
+}
+
+### .#ReferenceFile
+interface ReferenceFile {
+  format: "api-model/1";
+  packages: ReferencePackage[];
+}
+
+### .#ReferenceName
+interface ReferenceName {
+  name: string;
+  key: string;
+  isType: boolean;
+  kind: "declaration" | "namespace" | "external" | "ambient";
+}
+
+### .#ReferencePackage
+interface ReferencePackage {
+  packageName: string;
+  entries: ReferenceEntry[];
+  declarations: Record<string, ReferenceDeclaration>;
 }
 
 ### .#Release
@@ -2085,6 +2154,9 @@ export declare function cronLines(workflow: string): CronLine[];
 ### .#dayRange
 export declare function dayRange(start: number, end: number): string;
 
+### .#declarationKind
+export declare function declarationKind(text: string): string;
+
 ### .#defaultImageAlt
 export declare function defaultImageAlt(route: StaticRoute, site: SiteFacts): string;
 
@@ -2307,6 +2379,9 @@ export declare function readChangelogs(repoDir: string, pattern?: string): Chang
 ### .#readKpi
 declare function readKpi(text: string, now?: number): KpiFile;
 
+### .#readReference
+export declare function readReference(text: string): ReferenceFile;
+
 ### .#readReleases
 export declare function readReleases(options: ReadReleasesOptions): Promise<Release[]>;
 
@@ -2315,6 +2390,12 @@ export declare function readStatusBoard(options: ReadStatusBoardOptions): Promis
 
 ### .#redirectHtml
 export declare function redirectHtml(target: RouteRedirect["target"], addresses: RedirectAddresses): string;
+
+### .#referenceLead
+export declare function referenceLead(file: ReferenceFile): string;
+
+### .#referenceProblems
+export declare function referenceProblems(value: unknown): string[];
 
 ### .#releaseBodyEntries
 export declare function releaseBodyEntries(body: string): ChangelogEntry[];
@@ -2334,8 +2415,14 @@ export declare function releasesLead(releases: readonly Release[]): string;
 ### .#renderDataStamp
 export declare function renderDataStamp(stamp: PageStamp, now?: string): string;
 
+### .#renderDoc
+export declare function renderDoc(doc: string, anchorOf?: AnchorOf): string;
+
 ### .#renderImages
 export declare function renderImages(browser: PrerenderBrowser, outDir: string, render: ImageRender): Promise<void>;
+
+### .#renderReferencePage
+export declare function renderReferencePage(file: ReferenceFile, options: PageOptions): string;
 
 ### .#renderReleasesPage
 export declare function renderReleasesPage(releases: readonly Release[], options: PageOptions): string;

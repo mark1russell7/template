@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkOwner, DEFAULT_OWNER, writePackage } from "../../packages/cli/src/commands/package/add.ts";
-import { repositoryWorkflow, templateGaps } from "../../packages/conventions/src/template-current.ts";
+import { repositoryWorkflow, sharedReports, templateGaps } from "../../packages/conventions/src/template-current.ts";
 import { rootScripts, TEMPLATE_FILES } from "../../packages/conventions/src/template-files.ts";
 
 /** The files that each new repository gets from the template. The list is in conventions, because the rule `template-current` reads it too. */
@@ -130,7 +130,8 @@ export function stampReleaseTrain(releaseTrain: unknown, have: PackageDependenci
  * `conventions` goes: it holds the exceptions of the template, and each one names a file of the template. A new
  * repository does not get these files, so the runner reports each such exception as stale. In their place, the repository
  * gets `FIRST_CONVENTIONS`. The field `releaseTrain` keeps only the entries of a package that `have` names (see
- * `stampReleaseTrain`). A new repository has no package yet, so `have` is empty by default.
+ * `stampReleaseTrain`). A new repository has no package yet, so `have` is empty by default. The field `apiReport` gives
+ * no `undocumented`, because its limits name the packages of the template.
  */
 export function stampRoot(
   template: RootManifest,
@@ -140,10 +141,11 @@ export function stampRoot(
   have: PackageDependencies = new Map(),
 ): RootManifest {
   const dev = { ...template.devDependencies, "@mark1russell7/template-cli": "workspace:*" };
-  const { conventions: _ownExceptions, releaseTrain, ...shared } = template;
+  const { conventions: _ownExceptions, releaseTrain, apiReport, ...shared } = template;
   const train = stampReleaseTrain(releaseTrain, have);
   return {
     ...shared,
+    ...(apiReport === undefined ? {} : { apiReport: sharedReports(apiReport) }),
     ...(train === undefined ? {} : { releaseTrain: train }),
     name: `${name}-monorepo`,
     scripts: rootScripts(template.scripts),

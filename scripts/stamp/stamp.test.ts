@@ -84,9 +84,10 @@ describe("the stamp", () => {
   it("leaves no range of a package that the repository does not have", async () => {
     const { out } = await stamped();
     for (const path of ["package.json", "packages/site/package.json"]) assert.doesNotMatch(read(out, path), /workspace:/);
-    const root = JSON.parse(read(out, "package.json")) as { name: string; devDependencies: Record<string, string>; conventions?: unknown };
+    const root = JSON.parse(read(out, "package.json")) as { name: string; devDependencies: Record<string, string>; conventions?: unknown; apiReport?: unknown };
     assert.equal(root.name, "demo-repo-monorepo");
     assert.deepEqual(root.conventions, FIRST_CONVENTIONS, "The repository gets the first conventions, not the exceptions of the template");
+    assert.deepEqual(root.apiReport, { uniqueNames: true }, "The limits of undocumented name packages of the template, which the repository does not have");
     assert.equal(root.devDependencies["@mark1russell7/conventions"], "^9.8.7");
     assert.equal(root.devDependencies["@mark1russell7/template-cli"], "^9.8.7");
   });

@@ -105,6 +105,13 @@ describe("templateGaps", () => {
     expect(places(CI, WORKFLOW, own, () => true)).toEqual(["jobs.site missing", "jobs.ci-ok.needs[site] missing"]);
   });
 
+  it("does not ask a repository for the limits of the packages of the template", () => {
+    const template = JSON.stringify({ apiReport: { uniqueNames: true, undocumented: { "packages/of-the-template": 3 } } });
+    expect(templateGaps("package.json", template, "{}", () => false).map((gap) => gap.place)).toEqual(["apiReport"]);
+    expect(templateGaps("package.json", template, '{"apiReport":{"uniqueNames":true}}', () => false)).toEqual([]);
+    expect(mergeTemplate("package.json", template, "{}", () => false).text).not.toContain("undocumented");
+  });
+
   it("compares the shared scripts of package.json by command, and leaves the versions to the update tools", () => {
     const template = JSON.stringify({ name: "t", packageManager: "pnpm@2.0.0", type: "module", scripts: { test: "pnpm -r run test && pnpm run test:own", "test:own": "node scripts/x.ts", typecheck: "tsc" }, devDependencies: { a: "^2.0.0" }, releaseTrain: { keep: {} } });
     const own = { name: "o", packageManager: "pnpm@1.0.0", type: "module", scripts: { test: "pnpm run first && pnpm -r run test", typecheck: "tsc", package: "template package", template: "template repo" } };

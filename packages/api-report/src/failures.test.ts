@@ -66,7 +66,25 @@ const runs: readonly (readonly [FailureId, (days: { today: string; kinds?: Failu
     runReports({ mode: "update", root });
     return runReports({ mode: "check", root, pages: [{ package: "packages/a", pages: ["api.md"] }], ...days });
   }],
+  ["doc-missing", (days) => {
+    const root = workspace();
+    runReports({ mode: "update", root });
+    return runReports({ mode: "check", root, undocumented: { "packages/a": 0 }, ...days });
+  }],
+  ["doc-limit", (days) => {
+    const root = workspace();
+    runReports({ mode: "update", root });
+    return runReports({ mode: "check", root, undocumented: { "packages/a": 2 }, ...days });
+  }],
 ];
+
+it("a kind with onlyWith gives no failure without its field", () => {
+  const root = workspace();
+  runReports({ mode: "update", root });
+  const kinds = Object.entries<FailureKind>(FAILURE_KINDS).filter(([, kind]) => kind.onlyWith !== undefined);
+  expect(kinds.map(([id, kind]) => [id, kind.onlyWith])).toEqual([["doc-missing", "undocumented"], ["doc-limit", "undocumented"]]);
+  expect(runReports({ mode: "check", root }).failed).toBe(false);
+});
 
 describe("the day failsFrom of a kind of failure", () => {
   it.each(runs)("%s: before the day it warns, and on the day it fails", (id, run) => {
@@ -112,6 +130,8 @@ describe("the day failsFrom of a kind of failure", () => {
   it("each new kind gives a real day", () => {
     for (const [id, kind] of Object.entries<FailureKind>(FAILURE_KINDS)) {
       if (kind.failsFrom === undefined) {
+        // A repository turns this kind on with a field of its own, so an update of this package cannot make it fail.
+        if (kind.onlyWith !== undefined) continue;
         expect(BEFORE_FAILS_FROM.has(id), `The new kind ${id} needs the field failsFrom, a day at least 14 days after its release.`).toBe(true);
         continue;
       }
