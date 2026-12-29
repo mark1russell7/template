@@ -313,7 +313,7 @@ class ProgramWriter {
     for (const [root, members] of spaces) {
       const file = spaceOf(members);
       used.add(file);
-      if (root.startsWith("import(")) text = text.replaceAll(root, `import("./${file}.ts")`);
+      if (root.startsWith("import(")) text = text.replaceAll(root, () => `import("./${file}.ts")`);
       else lines.push({ text: `import * as ${root} from "./${file}.ts";` });
     }
     // A relative path that the report does not explain gets a name that a stub can declare
@@ -591,7 +591,7 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
   const findings = diagnostics.filter(inDeclarations);
   const reportLines = { base: reportLinesOf(base), head: reportLinesOf(head) };
   /** This function gives the text of an error with its place: the file of the check, and the line and the key of the report. */
-  const textOf = (item: TypeDiagnostic): string => {
+  const placedText = (item: TypeDiagnostic): string => {
     const where = `${item.file}(${item.line}): TS${item.code}: ${item.text}`;
     const source = program.sources.get(item.file);
     if (source === undefined) return where;
@@ -621,14 +621,14 @@ export function fitChanges(base: string, head: string, typecheck: Typecheck, cha
   const results = [...program.filesOf].map(([change, files]): FitResult => {
     /** This function is true when the change uses the declaration of an error. An error in no declaration is an error of each change. */
     const uses = ({ file }: TypeDiagnostic): boolean => !program.sources.has(file) || files.some((own) => reach(own).has(file));
-    const notes = findings.filter((item) => findingRole(item.code) === "note" && uses(item)).map((item) => `${textOf(item)} ${NOTE_CODES[item.code] ?? ""}`);
+    const notes = findings.filter((item) => findingRole(item.code) === "note" && uses(item)).map((item) => `${placedText(item)} ${NOTE_CODES[item.code] ?? ""}`);
     for (const name of missingOf(files)) notes.push(`The checker does not find ${name}, so its type is any: the gate does not see a change of it.`);
     const noted = notes.length === 0 ? {} : { notes };
     const fault = findings.find((item) => {
       const role = findingRole(item.code);
       return role === "whole" || (role === "unknown" && uses(item));
     });
-    if (fault !== undefined) return { change, verdict: "unchecked", reason: `The declarations do not compile in the check: ${textOf(fault)}`, ...noted };
+    if (fault !== undefined) return { change, verdict: "unchecked", reason: `The declarations do not compile in the check: ${placedText(fault)}`, ...noted };
     const error = errors.get(change);
     return error === undefined ? { change, verdict: "fits", reason: "", ...noted } : { change, verdict: "breaks", reason: error, ...noted };
   });

@@ -1,7 +1,7 @@
 // The time of two versions of api-report on one package of a repository. Each run is a fresh process, and the order of
 // the arms turns each round. The script changes the report of the package during the runs, and it puts it back.
 //
-//   node time.ts --old <cli.js> --new <cli.js> --root <repository> --package packages/client --base <commit> [--rounds 15] [--out times.json]
+//   node scripts/api-report-time/main.ts --old <cli.js> --new <cli.js> --root <repository> --package packages/client --base <commit> [--rounds 15] [--out times.json]
 //
 // The repository has its packages installed, and the package is built. The report has the form 1 at the start.
 import { spawnSync } from "node:child_process";
@@ -9,6 +9,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { createPrinter } from "@mark1russell7/text/print";
 
 const { values } = parseArgs({
   options: {
@@ -64,7 +65,7 @@ try {
     return `| ${name} | ${low} | ${middle} | ${high} | ${[...codes].join(", ")} |`;
   });
   const table = [`${values.package}, base ${values.base}, ${values.rounds} rounds, ${cpus()[0]?.model ?? "unknown CPU"}`, "", "| Arm | Lowest ms | Middle ms | Highest ms | Exit codes |", "|---|---|---|---|---|", ...rows, ""].join("\n");
-  console.log(table);
+  createPrinter({ out: process.stdout, err: process.stderr }).line(table);
   if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], table);
   const records = arms.map(({ name, times, codes, output }) => ({ name, times, codes: [...codes], output }));
   writeFileSync(values.out, `${JSON.stringify({ package: values.package, base: values.base, node: process.version, cpu: cpus()[0]?.model, characters: { form1: first.length, form2: second.length }, records }, null, 2)}\n`);

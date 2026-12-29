@@ -75,7 +75,7 @@ index 00000000..bd1673fe
 +          ROUNDS: ${{ inputs.rounds }}
 +        run: |
 +          set -euo pipefail
-+          node notes/api-report-time/time.ts --old "$RUNNER_TEMP/old/node_modules/@mark1russell7/api-report/build/cli.js" --new packages/api-report/build/cli.js --root measured --package packages/client --base "$BASE" --rounds "$ROUNDS" --out "$RUNNER_TEMP/times.json"
++          node scripts/api-report-time/main.ts --old "$RUNNER_TEMP/old/node_modules/@mark1russell7/api-report/build/cli.js" --new packages/api-report/build/cli.js --root measured --package packages/client --base "$BASE" --rounds "$ROUNDS" --out "$RUNNER_TEMP/times.json"
 +      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 +        with:
 +          name: api-report-time
