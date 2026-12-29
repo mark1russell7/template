@@ -38,3 +38,53 @@ The rule gives "no read" for the runners of 251 files. A person read their confi
 | `mark1russell7/wirelab` | 44 | A condition selects one of two lists. | Each `.test` file and each `.spec` file of `src`. |
 | `mark1russell7/lag` | 29 | The script names projects with `--project`. | Each folder of `src` with tests has a project. |
 | `mark1russell7/render` | 8 | Playwright has `testIgnore`. | The projects together read each file of `e2e`. |
+
+## Gates with paths that miss the lock file or a manifest
+
+Two rules read the input `paths` of the actions `changes` and `pass-stamp`. A person read each break below with its workflow, and each one is a true break.
+
+### The lock file
+
+The rule is `lock-in-gate-paths`. It fails from 2027-01-11. It has 28 breaks in 17 repositories:
+
+| Repository | Workflows |
+| --- | --- |
+| `mark1russell7/algebra` | `bench-integer.yml`, `site-shots.yml` |
+| `mark1russell7/coeval` | `lean.yml`, `mutation.yml` |
+| `mark1russell7/collections` | `mutation.yml` |
+| `mark1russell7/geo` | `mutation.yml` |
+| `mark1russell7/guidebook` | `quotes.yml` |
+| `mark1russell7/optional` | `mutation.yml` |
+| `mark1russell7/rigor` | `mutation.yml`, `rig-map.yml`, `stryker-stop.yml` |
+| `mark1russell7/scheduler` | `mutation.yml` |
+| `mark1russell7/system-stack` | `debian-image.yml`, `install-image.yml`, `windows-machine.yml` |
+| `mark1russell7/text` | `mutation.yml` |
+| `mark1russell7/visuals` | `ci.yml` (the job `mutation-changes`), `focus-ring.yml` |
+| `metrograph-labs/codeatlas` | `catalog.yml` |
+| `metrograph-labs/ireko` | `bench-modules.yml` |
+| `metrograph-labs/layout-contract` | `text-bench.yml` |
+| `metrograph-labs/packing` | `coverage-method.yml`, `portfolio-sets.yml`, `skyline-width.yml` |
+| `metrograph-labs/systems` | `bgp.yml`, `page.yml` |
+| `metrograph-labs/typeset` | `bench.yml`, `fonts.yml` |
+
+- Eight of these gates decide on a mutation run. Seven of the eight have the lines of the example in `CI.md`, and the example had no lock file. The example has it now.
+- `fonts.yml` of typeset reads the lock file of the base in a step of its own. That step can be the reason of an exception.
+
+### The manifest of a package
+
+The rule is `manifest-in-gate-paths`. It is new, and it fails from 2027-01-15. It has 24 breaks in 10 repositories:
+
+| Repository | Workflows |
+| --- | --- |
+| `mark1russell7/guidebook` | `quotes.yml` |
+| `mark1russell7/headroom` | `speed.yml` |
+| `mark1russell7/pairrank` | `bench.yml` |
+| `mark1russell7/render` | `mutation.yml`, `page-loader-speed.yml` |
+| `mark1russell7/template` | `ci.yml`, two steps. The root `package.json` now has an exception with its reason. |
+| `mark1russell7/visuals` | `focus-ring.yml` |
+| `metrograph-labs/capacity` | `lab.yml` |
+| `metrograph-labs/ireko` | `bench-modules.yml` |
+| `metrograph-labs/systems` | `disk.yml`, `k3s.yml`, `kind.yml`, `rabbitmq.yml`, `redis.yml`, `shadow.yml`, `shares.yml`, `vm-run-test.yml`, `vm.yml` |
+| `metrograph-labs/typeset` | `bench.yml` (two steps), `bidi-order.yml`, `fonts.yml`, `hyphen-train.yml` |
+
+`conventions fix` writes the lines for all 24. The rule reads no gate whose `paths` come from an expression. It also reads no pattern that names one file.

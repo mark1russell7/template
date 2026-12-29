@@ -9,3 +9,7 @@ The rule `test-files-run` reads more forms of a runner, and its message names th
 - `projects` can have a glob of folders next to an inline project. Each folder gives its own config.
 - `mergeConfig` with a base that has no tests is read.
 - The globs of a config in another folder start in the folder of the command, as in Vitest.
+
+The new rule `manifest-in-gate-paths` finds a gate that has the code of a package in its `paths`, but not the `package.json` of that package. A change of `exports`, `type` or `scripts` changes no lock file, so it skips such a gate. `conventions fix` adds the line, and `version-bumps: skip` for the action `changes`. The rule warns until 2027-01-15.
+
+The message of `lock-in-gate-paths` says that a dependency update does not start the full gate. Before, it said that the gate has no run, and that was wrong for a gate with a smaller run.
