@@ -188,6 +188,12 @@
     },
     "exceptions": [
       {
+        "file": ".github/actions/apt-install/action.yml",
+        "step": "node",
+        "tool": "node",
+        "note": "The step calls node only when `command -v node` finds it. Else the next step sets up Node.js."
+      },
+      {
         "file": ".github/actions/changes/action.yml",
         "step": "match",
         "tool": "gh",

@@ -28,7 +28,10 @@ runs:
       name: Look for a Node.js that starts TypeScript
       shell: bash
       run: |
-        if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then ready=true; else ready=false; fi
+        ready=false
+        if command -v node > /dev/null; then
+          if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then ready=true; fi
+        fi
         echo "ready=$ready" >> "$GITHUB_OUTPUT"
     - if: steps.node.outputs.ready == 'false'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

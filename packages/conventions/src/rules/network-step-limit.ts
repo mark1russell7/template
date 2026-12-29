@@ -9,7 +9,8 @@
  *
  * The rule is a ratchet. The file `network-step-counts.ts` has the count of each public repository on the day of the
  * rule, and another repository has the count 0. The option `baseline` lowers the count of a repository, and it cannot raise a
- * count of the file. The check fails when the count is not the baseline: a new command fails, and a fix lowers the baseline.
+ * count of the file. The option also gives the count of a repository that is not in the file. The check fails when the
+ * count is not the baseline: a new command fails, and a fix lowers the baseline. A file in `ignore` stays in the count.
  *
  * The rule reads only the text of `run`. It does not read a script that a step starts (`node scripts/get.ts`).
  * It also does not read a script in an input (`with`), or an action of another repository.
@@ -21,7 +22,7 @@ import { repositoryOfRemote, type Break, type Options, type Rule } from "../rule
 import { expandWords, shellScript } from "../shell-commands.ts";
 import { WORKFLOW, parseAction, parseWorkflow, type ParsedStep } from "../workflow.ts";
 import { byCode } from "../workspace.ts";
-import { GITHUB_YAML } from "./workflow-parses.ts";
+import { GITHUB_YAML, githubYamlFaults } from "./workflow-parses.ts";
 
 /** The file of a break of the count: the options of the rule are in the root `package.json`. */
 const CONFIG_FILE = "package.json";
@@ -115,7 +116,8 @@ function networkCommand(words: readonly string[]): { readonly name: string; read
 export function unlimitedCommands(script: string, env: Readonly<Record<string, string>> = {}): string[] {
   const { commands, variables, functions } = shellScript(script);
   const known = new Map<string, readonly string[]>([...Object.entries(env).map(([name, value]) => [name, value.split(/\s+/)] as const), ...variables]);
-  // The words that the calls of the functions give. `curl "$@"` in a function can get its limit from them
+  // The words that the calls of the functions give. `curl "$@"` in a function can get its limit from them. The reader does
+  // not know the function of a command, so a limit in one call counts for each call: a false break costs more than a miss
   const given = commands.filter((command) => functions.has(command[0] ?? "")).flatMap((command) => command.slice(1));
   const found: string[] = [];
   for (const command of commands) {
@@ -165,13 +167,16 @@ export function networkBreaks(file: string, text: string): Break[] {
   return workflow.jobs.flatMap((job) => stepsOf(job.steps, { ...workflow.env, ...job.env }));
 }
 
-/** This function gives the break of a count that is not the baseline, or undefined for the same count. */
-export function countBreak(count: number, option: number, packaged: number | undefined): Break | undefined {
+/**
+ * This function gives the break of a count that is not the baseline, or undefined for the same count. With `complete` false,
+ * the rule did not read each file. A count below the baseline then tells nothing, and it is no break.
+ */
+export function countBreak(count: number, option: number, packaged: number | undefined, complete = true): Break | undefined {
   const at = (message: string): Break => ({ file: CONFIG_FILE, message });
   if (packaged !== undefined && option > packaged) return at(`The option baseline of network-step-limit is ${String(option)}, more than the count ${String(packaged)} of this repository on the day of the rule. The count only goes down.`);
   const baseline = option >= 0 ? option : (packaged ?? 0);
   if (count > baseline) return at(`The steps have ${String(count)} network commands with no time limit, more than the baseline ${String(baseline)} of network-step-limit. Give each new command a limit.`);
-  if (count < baseline) return at(`The steps have ${String(count)} network commands with no time limit, fewer than the baseline ${String(baseline)} of network-step-limit. Set the option baseline to ${String(count)}.`);
+  if (complete && count < baseline) return at(`The steps have ${String(count)} network commands with no time limit, fewer than the baseline ${String(baseline)} of network-step-limit. Set the option baseline to ${String(count)}, with a reason.`);
   return undefined;
 }
 
@@ -192,7 +197,7 @@ export const networkStepLimit: Rule = {
     baseline: {
       type: "number",
       default: -1,
-      description: "The count of the network commands with no time limit. The check fails when the count is not the baseline. -1 is the count of the file `network-step-counts.ts`, or 0 for a repository that is not in the file. A value above the count of the file fails.",
+      description: "The count of the network commands with no time limit. The check fails when the count is not the baseline. -1 is the count of the file `network-step-counts.ts`, or 0 for a repository that is not in the file. A value above the count of the file fails. A file in `ignore` stays in the count.",
     },
   },
   // Each new rule gives failsFrom. This rule has decide, so decide applies the day
@@ -201,19 +206,23 @@ export const networkStepLimit: Rule = {
     const files = context.gitFiles();
     if (files === undefined) return { skipped: "the root is not in a git repository" };
     const breaks: Break[] = [];
+    let complete = true;
     for (const file of files.filter((path) => GITHUB_YAML.test(path)).sort(byCode)) {
       let text: string;
       try {
         text = readFileSync(join(context.root, file), "utf8");
       } catch {
+        complete = false;
         continue;
       }
+      // A file with a YAML fault gives no step: the rule workflow-parses names the fault
+      if (githubYamlFaults(file, text).length > 0) complete = false;
       breaks.push(...networkBreaks(file, text));
     }
     const remote = context.git(["remote", "get-url", "origin"]);
     const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
     const packaged = repository !== undefined && Object.hasOwn(NETWORK_STEP_COUNTS, repository) ? NETWORK_STEP_COUNTS[repository] : undefined;
-    const wrong = countBreak(breaks.length, Number(options["baseline"] ?? -1), packaged);
+    const wrong = countBreak(breaks.length, Number(options["baseline"] ?? -1), packaged, complete);
     return wrong === undefined ? breaks : [...breaks, wrong];
   },
   decide(_options: Options, { breaks, today }) {

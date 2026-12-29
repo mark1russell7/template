@@ -50,5 +50,5 @@ The rule read the default branch of the 67 public repositories that are not fork
 After a fix, set the new count in `conventions.rules` of the root `package.json`:
 
 ```json
-"network-step-limit": { "baseline": 0 }
+"network-step-limit": { "baseline": 0, "reason": "Each network command of a step has a time limit." }
 ```

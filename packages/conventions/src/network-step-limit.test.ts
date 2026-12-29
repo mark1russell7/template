@@ -125,6 +125,11 @@ describe("the count only goes down", () => {
     expect(countBreak(4, 4, 3)?.message).toContain("The count only goes down");
   });
 
+  it("gives no lower baseline while a file does not parse", () => {
+    expect(countBreak(0, -1, 3, false)).toBeUndefined();
+    expect(countBreak(4, -1, 3, false)?.message).toContain("more than the baseline 3");
+  });
+
   it("gives another repository the count 0 or its option", () => {
     expect(countBreak(0, -1, undefined)).toBeUndefined();
     expect(countBreak(1, -1, undefined)?.message).toContain("more than the baseline 0");
@@ -139,24 +144,31 @@ describe("the count only goes down", () => {
 });
 
 describe("the rule network-step-limit", () => {
-  const raw = workflow("      - run: curl -s https://a.test");
+  const config = (baseline: number): string => `${JSON.stringify({ name: "one", conventions: { rules: { [networkStepLimit.id]: { baseline, reason: "A test." } } } })}\n`;
   const root = repos.folder();
-  repos.write(root, { "package.json": '{ "name": "one" }\n', ".github/workflows/ci.yml": raw });
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ".github/workflows/ci.yml": workflow("      - run: curl -s https://a.test") });
   repos.stageAll(root);
-  const result = (today: string, repository: string): RuleResult | undefined => runChecks({ root, only: [networkStepLimit.id], today, env: { GITHUB_REPOSITORY: repository } }).rules[0];
-  const listed = Object.entries(NETWORK_STEP_COUNTS).find(([, count]) => count === 1)?.[0] ?? "";
+  const result = (today: string): RuleResult | undefined => runChecks({ root, only: [networkStepLimit.id], today, env: { GITHUB_REPOSITORY: "o/new" } }).rules[0];
 
   it("warns before its day, and fails on a new command from its day", () => {
-    expect(result("2027-01-17", "o/new")?.status).toBe("warn");
-    const failed = result(NETWORK_LIMIT_DAY, "o/new");
+    expect(result("2027-01-17")?.status).toBe("warn");
+    const failed = result(NETWORK_LIMIT_DAY);
     expect(failed?.status).toBe("break");
     expect(failed?.breaks.map((item) => item.file)).toEqual([".github/workflows/ci.yml", "package.json"]);
   });
 
   it("names each command of today as a warning when the count is the baseline", () => {
-    const same = result(NETWORK_LIMIT_DAY, listed);
+    repos.write(root, { "package.json": config(1) });
+    const same = result(NETWORK_LIMIT_DAY);
     expect(same?.status).toBe("warn");
     expect(same?.breaks).toHaveLength(1);
-    expect(same?.note).toBe("The count 1 is the baseline.");
+    expect(same?.note).toContain("The count 1 is the baseline.");
+  });
+
+  it("asks for the lower baseline after a fix, but not when a file does not parse", () => {
+    repos.write(root, { "package.json": config(1), ".github/workflows/ci.yml": workflow("      - run: curl -m 20 https://a.test") });
+    expect(result(NETWORK_LIMIT_DAY)?.breaks.map((item) => item.message)).toEqual([expect.stringContaining("Set the option baseline to 0")]);
+    repos.write(root, { ".github/workflows/ci.yml": "on: push\njobs: [\n" });
+    expect(result(NETWORK_LIMIT_DAY)?.status).toBe("pass");
   });
 });

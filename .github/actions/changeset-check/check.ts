@@ -191,8 +191,8 @@ export function packageSelfVersioned(
 /**
  * This function tells if `changeset version` versions the private packages. The setting `privatePackages` of
  * .changeset/config.json decides: `false` is the short form of { version: false, tag: false }. With no setting, the
- * default of the major version decides: Changesets 2 versions the private packages, and Changesets 3 does not. The range
- * `cli` is the range of @changesets/cli in the root package.json. A range with no number counts as Changesets 3 or later.
+ * default of the major version decides: Changesets 2 versions the private packages, and Changesets 3 does not. The value
+ * `cli` comes from changesetsVersion(). A value with no number counts as Changesets 3 or later.
  */
 export function versionsPrivate(privatePackages: unknown, cli: unknown): boolean {
   if (typeof privatePackages === "boolean") return privatePackages;
@@ -202,8 +202,16 @@ export function versionsPrivate(privatePackages: unknown, cli: unknown): boolean
   return major !== undefined && Number(major) < 3;
 }
 
-/** This function gives the range of @changesets/cli in the root package.json. */
-export function changesetsRange(manifest: Readonly<Record<string, unknown>> | undefined): unknown {
+/** The entry of @changesets/cli of an importer in pnpm-lock.yaml. The importer of the root comes first. */
+const LOCKED_CLI = /^ {6}'@changesets\/cli':\r?\n {8}specifier: .*\r?\n {8}version: (\d\S*)/m;
+
+/**
+ * This function gives the version of @changesets/cli in pnpm-lock.yaml. Thus a range with no number, for example
+ * `catalog:`, gives its version too. With no such entry, the function gives the range in the root package.json.
+ */
+export function changesetsVersion(manifest: Readonly<Record<string, unknown>> | undefined, lock = ""): unknown {
+  const locked = LOCKED_CLI.exec(lock)?.[1];
+  if (locked !== undefined) return locked;
   const groups = [manifest?.["devDependencies"], manifest?.["dependencies"]] as readonly (Readonly<Record<string, unknown>> | undefined)[];
   return groups.map((group) => group?.["@changesets/cli"]).find((range) => range !== undefined);
 }
@@ -610,7 +618,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     ignore: [...DEFAULT_IGNORE, ...extra],
     fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
-    versionPrivate: versionsPrivate(config["privatePackages"], changesetsRange(readJsonAt(head, "package.json"))),
+    versionPrivate: versionsPrivate(config["privatePackages"], changesetsVersion(readJsonAt(head, "package.json"), readTextAt(head, "pnpm-lock.yaml"))),
   });
 
   // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull

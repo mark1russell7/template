@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  changesetsVersion,
   DEFAULT_IGNORE,
   type EvaluateInput,
   changelogHasVersion,
@@ -323,6 +324,16 @@ test("versionsPrivate: the setting decides, and with no setting the major versio
     assert.equal(versionsPrivate(setting, "^2.29.0"), true);
     for (const cli of ["^3.2.0", "3.0.0-next.1", "~10.0.0", "catalog:", undefined]) assert.equal(versionsPrivate(setting, cli), false, String(cli));
   }
+});
+
+test("changesetsVersion: the lock file gives the version of a range with no number, else package.json gives the range", () => {
+  const lock = (version: string): string => `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n      '@changesets/cli':\n        specifier: 'catalog:'\n        version: ${version}\n`;
+  const manifest = { devDependencies: { "@changesets/cli": "catalog:" } };
+  assert.equal(changesetsVersion(manifest, lock("2.29.7(@types/node@26.6.4)")), "2.29.7(@types/node@26.6.4)");
+  assert.equal(versionsPrivate(undefined, changesetsVersion(manifest, lock("2.29.7"))), true);
+  assert.equal(versionsPrivate(undefined, changesetsVersion(manifest, lock("3.2.0"))), false);
+  assert.equal(changesetsVersion({ devDependencies: { "@changesets/cli": "^2.29.0" } }), "^2.29.0");
+  assert.equal(changesetsVersion(undefined), undefined);
 });
 
 test("a version set by hand fails while a changeset of the package waits, also by its fixed group", () => {
