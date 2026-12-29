@@ -130,7 +130,8 @@ export function stampReleaseTrain(releaseTrain: unknown, have: PackageDependenci
  * `conventions` goes: it holds the exceptions of the template, and each one names a file of the template. A new
  * repository does not get these files, so the runner reports each such exception as stale. In their place, the repository
  * gets `FIRST_CONVENTIONS`. The field `releaseTrain` keeps only the entries of a package that `have` names (see
- * `stampReleaseTrain`). A new repository has no package yet, so `have` is empty by default.
+ * `stampReleaseTrain`). A new repository has no package yet, so `have` is empty by default. The field `apiReport` gives
+ * no `undocumented`, because its limits name the packages of the template.
  */
 export function stampRoot(
   template: RootManifest,
@@ -140,10 +141,12 @@ export function stampRoot(
   have: PackageDependencies = new Map(),
 ): RootManifest {
   const dev = { ...template.devDependencies, "@mark1russell7/template-cli": "workspace:*" };
-  const { conventions: _ownExceptions, releaseTrain, ...shared } = template;
+  const { conventions: _ownExceptions, releaseTrain, apiReport, ...shared } = template;
+  const { undocumented: _ownLimits, ...reports } = (apiReport ?? {}) as Record<string, unknown>;
   const train = stampReleaseTrain(releaseTrain, have);
   return {
     ...shared,
+    ...(apiReport === undefined ? {} : { apiReport: reports }),
     ...(train === undefined ? {} : { releaseTrain: train }),
     name: `${name}-monorepo`,
     scripts: rootScripts(template.scripts),
