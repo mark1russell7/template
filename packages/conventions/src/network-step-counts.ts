@@ -53,7 +53,7 @@ export const NETWORK_STEP_COUNTS: Readonly<Record<string, number>> = {
   "mark1russell7/stock": 0,
   "mark1russell7/strategy-space": 0,
   "mark1russell7/system-stack": 24,
-  "mark1russell7/template": 1,
+  "mark1russell7/template": 0,
   "mark1russell7/text": 0,
   "mark1russell7/ts-base": 3,
   "mark1russell7/visuals": 0,
