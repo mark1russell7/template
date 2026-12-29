@@ -1363,6 +1363,15 @@ describe("home-package", () => {
     expect(rule(changed(code, "mark1russell7/other"), "home-package", { base: "base", env: {} }).breaks.length).toBe(2);
   });
 
+  it("gives the atomic write to the package files, and passes in the repository that it moves from", () => {
+    for (const name of ["writeFileAtomic", "writeJsonAtomic", "writeAtomic", "atomicWriteFile"]) {
+      const homes = signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home);
+      expect(homes.map((home) => home.area), name).toEqual(["files"]);
+      expect(reposOf(homes[0] as Home), name).toEqual(expect.arrayContaining(["mark1russell7/files", "mark1russell7/client"]));
+      expect(messageOf("src/a.ts", name, homes[0] as Home)).toContain("`@mark1russell7/files`");
+    }
+  });
+
   it("passes in the home after a move to the other owner, and breaks in a repository of the same name of a third owner", () => {
     const code = "function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\n";
     // The map names mark1russell7/rigor. The home moves to the organization before the map changes (codeatlas, 2026-11-17)

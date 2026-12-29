@@ -98,7 +98,9 @@ describe("the search", () => {
     expect(findHomes("date text")[0]?.area).toBe("state-machines");
     expect(findHomes("civil date")[0]?.area).toBe("state-machines");
     expect(findHomes("line break")[0]?.area).toBe("text");
-    expect(findHomes("atomic write")[0]?.area).toBe("system-io");
+    expect(findHomes("atomic write")[0]?.area).toBe("files");
+    // The order of the rows does not decide it
+    expect(findHomes("atomic write", [...HOMES].reverse())[0]?.area).toBe("files");
     expect(findHomes("expand home")[0]?.area).toBe("files");
     expect(findHomes("zip archive")[0]?.area).toBe("files");
     expect(findHomes("unzip")[0]?.area).toBe("files");
