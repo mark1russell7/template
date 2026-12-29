@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkOwner, DEFAULT_OWNER, writePackage } from "../../packages/cli/src/commands/package/add.ts";
-import { repositoryWorkflow, templateGaps } from "../../packages/conventions/src/template-current.ts";
+import { repositoryWorkflow, sharedReports, templateGaps } from "../../packages/conventions/src/template-current.ts";
 import { rootScripts, TEMPLATE_FILES } from "../../packages/conventions/src/template-files.ts";
 
 /** The files that each new repository gets from the template. The list is in conventions, because the rule `template-current` reads it too. */
@@ -142,11 +142,10 @@ export function stampRoot(
 ): RootManifest {
   const dev = { ...template.devDependencies, "@mark1russell7/template-cli": "workspace:*" };
   const { conventions: _ownExceptions, releaseTrain, apiReport, ...shared } = template;
-  const { undocumented: _ownLimits, ...reports } = (apiReport ?? {}) as Record<string, unknown>;
   const train = stampReleaseTrain(releaseTrain, have);
   return {
     ...shared,
-    ...(apiReport === undefined ? {} : { apiReport: reports }),
+    ...(apiReport === undefined ? {} : { apiReport: sharedReports(apiReport) }),
     ...(train === undefined ? {} : { releaseTrain: train }),
     name: `${name}-monorepo`,
     scripts: rootScripts(template.scripts),
