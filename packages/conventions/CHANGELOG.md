@@ -1,5 +1,29 @@
 # @mark1russell7/conventions
 
+## 0.74.17
+
+### Patch Changes
+
+- 925ccee: The text of the rule `dispatch-check-name` gives the correct reason. GitHub does not count a run by hand for a check of the ruleset. Such a run cannot replace the run of a pull request. The rule stays, because the commit lists the two checks with one name, and a reader can take the small run for the full run. PATCH: only a text changes.
+- 7dc25a1: The rule `test-ports` also reads the templates of scripts, for example `service.test.ts.tmpl`. Each package from a template gets a copy of its fault. A pick of a free port in a template fails from 2027-01-13, as in a script.
+- 1407fb6: The source gates are a procedure, `conventions.sourceGates.check`, and three readers find what they missed.
+  
+  - The new procedure is in the subpath `procedures`. It starts the gates of `source-scan` on a work tree or on a commit, with the lists of the repository as data.
+  - The reader that blanks comments and strings tells a division from a regular expression. It reads `x!`, `i++`, a spread and each keyword. Before, a file with `size[i]! / 2` could hide the code after it from `no-raw-loop`, `one-server`, `replace-function` and the source gates.
+  - The rule `dispatch-check-name` reports a count that a person types, for example `ROUNDS: ${{ inputs.rounds || '5' }}`. For an input of the type `choice`, it tries only the options.
+  - The problems of the held timers and of the whole reads give the line and the repair.
+- c9c1fe4: The rule `test-files-run` reads more forms of a runner, and its message names the list that misses a file.
+  
+  - A file that a script starts by its name (`node src/e2e/page.e2e.ts`) is read. A script for work (`dev`, `debug`, `watch`) or with `--watch` does not count. The entry of a build is read too, when the same script starts the output of that build. Before, the rule reported four such files of `pairrank`.
+  - The `include` of `css` and of `optimizeDeps` is not a list of tests. Before, this block gave "no read" for all of `visuals`, and one test file there had no runner.
+  - `projects` can have a glob of folders next to an inline project. Each folder gives its own config. A project that matches no folder gives "no read".
+  - `mergeConfig` with a base that has no tests is read.
+  - The globs of a config in another folder start in the folder of the command, as in Vitest.
+  
+  The new rule `manifest-in-gate-paths` finds a gate that has the code of a package in its `paths`, but not the `package.json` of that package. A change of `exports`, `type` or `scripts` changes no lock file, so it skips such a gate. `conventions fix` adds the line, and `version-bumps: skip` for the action `changes`. The rule warns until 2027-01-15.
+  
+  The message of `lock-in-gate-paths` says that a dependency update does not start the full gate. Before, it said that the gate has no run, and that was wrong for a gate with a smaller run.
+
 ## 0.74.16
 
 ### Patch Changes
