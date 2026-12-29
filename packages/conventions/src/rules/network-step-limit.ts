@@ -180,6 +180,7 @@ export function countBreak(count: number, option: number, packaged: number | und
   return undefined;
 }
 
+/** This rule names each network command of a workflow step that has no time limit of its own. */
 export const networkStepLimit: Rule = {
   id: "network-step-limit",
   title: "Each `apt-get`, `curl`, `wget` and `docker pull` of a `run` step has a time limit.",
