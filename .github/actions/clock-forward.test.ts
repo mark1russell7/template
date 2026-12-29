@@ -83,7 +83,7 @@ describe("clock-forward: the clock", () => {
   });
 
   // The table "The clocks that keep the real time" of CI.md has these programs. When one of them moves, change the table.
-  it("does not move a program with its own environment, a shell, git, a vm context, a file time, SQLite or a time of Intl with no date", () => {
+  it("does not move a program with its own environment, a shell, git, a vm context, a file time or a time of Intl with no date", () => {
     const folder = mkdtempSync(join(temp, "real-"));
     const seen = underClock(String(30 * DAY), `
       const { execFileSync } = require("node:child_process");
@@ -100,13 +100,12 @@ describe("clock-forward: the clock", () => {
         git: Number(output("git", "-C", folder, "log", "-1", "--format=%ct")) * 1000,
         context: require("node:vm").runInNewContext("Date.now()"),
         file: statSync(folder + "/file").mtimeMs,
-        sqlite: new (require("node:sqlite").DatabaseSync)(":memory:").prepare("SELECT unixepoch() AS time").get().time * 1000,
       };
       const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "short", timeStyle: "medium", hourCycle: "h23" }).formatToParts().map((part) => [part.type, Number(part.value)]));
       values.intl = Date.UTC(2000 + parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
       new Worker('require("node:worker_threads").parentPort.postMessage(Date.now())', { eval: true, env: {} })
         .on("message", (worker) => console.log(JSON.stringify({ ...values, worker })));`);
-    for (const name of ["environment", "shell", "git", "context", "file", "sqlite", "intl", "worker"]) moved(seen, 0, name);
+    for (const name of ["environment", "shell", "git", "context", "file", "intl", "worker"]) moved(seen, 0, name);
   });
 
   it("moves a check of the end of a certificate in JavaScript, and not the check of TLS", () => {

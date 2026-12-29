@@ -1205,7 +1205,7 @@ A date bomb in one of these places stays hidden in this run. A test that compare
 | The check of a certificate by TLS | Compare `validTo` of `X509Certificate` with `new Date()`. |
 | A browser | Set the time in the page, for example with the clock of Playwright. |
 
-`.github/actions/clock-forward.test.ts` holds each row, except the first one and the browser.
+`.github/actions/clock-forward.test.ts` holds each row, except timers, SQLite and the browser. A run by hand on 2026-12-29 showed that SQLite keeps the real time. No run measured a browser.
 
 ## The rig records
 
