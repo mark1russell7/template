@@ -1,5 +1,15 @@
 # @mark1russell7/api-report
 
+## 0.8.1
+
+### Patch Changes
+
+- 5ed5ba9: New command `api-report model --out <file>`: it writes the model of each public package, with its doc comments, to one JSON file in the format `api-model/1`. New exports: `writeModel`, `MODEL_FORMAT`, `ModelOptions` and `ApiModelFile`.
+  
+  New field `undocumented` of the settings: the count of exports with no doc comment that a package keeps. A higher count is a fault, and a lower count asks for a lower limit, so the count can only go down. New export: `undocumentedExports`.
+- Updated dependencies [5ed5ba9]
+  - @mark1russell7/conventions@0.74.19
+
 ## 0.8.0
 
 ### Minor Changes

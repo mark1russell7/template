@@ -45,6 +45,16 @@ export function kindOf(path: string): Kind {
  */
 const OWN_ROOT_FIELDS: ReadonlySet<string> = new Set(["name", "packageManager", "devDependencies", "conventions", "releaseTrain"]);
 
+/**
+ * This function gives the field `apiReport` of the template with no `undocumented`. The limits of that field name the
+ * packages of the template, and a different repository does not have them.
+ */
+export function sharedReports(apiReport: unknown): unknown {
+  if (!isObject(apiReport)) return apiReport;
+  const { undocumented: _ownLimits, ...shared } = apiReport;
+  return shared;
+}
+
 /** A condition that is true in the template only. Its job or step is not a part of another repository. */
 const TEMPLATE_ONLY = /github\.repository\s*==\s*'[\w.-]+\/template'/;
 
@@ -137,7 +147,9 @@ function sharedWorkflow(workflow: unknown, has: HasFile): unknown {
 function templateData(path: string, text: string, has: HasFile): unknown {
   if (path === "package.json") {
     const root = parse(text) as Readonly<Record<string, unknown>>;
-    const shared = Object.fromEntries(Object.entries(root).filter(([field]) => !OWN_ROOT_FIELDS.has(field)));
+    const shared = Object.fromEntries(
+      Object.entries(root).flatMap(([field, value]) => (OWN_ROOT_FIELDS.has(field) ? [] : [[field, field === "apiReport" ? sharedReports(value) : value]])),
+    );
     return isObject(root["scripts"]) ? { ...shared, scripts: rootScripts(root["scripts"] as Record<string, string>) } : shared;
   }
   return WORKFLOW_FILE.test(path) ? sharedWorkflow(parse(withoutPins(workflowShape(text))), has) : parse(text);

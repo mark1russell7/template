@@ -951,7 +951,7 @@ function compareVersions(a, b) {
 * This function gives the kind of a version. The oldest version of the list is "first". The caller
 * tells if the version is the oldest.
 */
-function kindOf(version, oldest) {
+function kindOf$1(version, oldest) {
 	if (oldest) return "first";
 	const parsed = parseVersion(version);
 	if (!parsed) return "patch";
@@ -1181,7 +1181,7 @@ var KpiError = class extends Error {
 		this.problems = problems;
 	}
 };
-const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 /** This function gives the fault of a time of the data, or an empty list. The name tells which field it is. */
 function timeProblems(at, name, now) {
@@ -1201,7 +1201,7 @@ function targetProblems(value, index) {
 	let last;
 	value.forEach((target, at) => {
 		const name = `Target ${at} of measure ${index}`;
-		if (!isRecord(target)) {
+		if (!isRecord$1(target)) {
 			problems.push(`${name} is not an object.`);
 			return;
 		}
@@ -1217,7 +1217,7 @@ function targetProblems(value, index) {
 }
 /** This function gives the faults of one measure. */
 function measureProblems(value, index, seen, now, requireTargets) {
-	if (!isRecord(value)) return [`Measure ${index} is not an object.`];
+	if (!isRecord$1(value)) return [`Measure ${index} is not an object.`];
 	const { id, value: amount, unit, at, notCounted, targets, noTarget } = value;
 	const problems = [];
 	if (typeof id !== "string" || !SLUG.test(id)) problems.push(`Measure ${index} has no id of lowercase words with single hyphens.`);
@@ -1237,7 +1237,7 @@ function measureProblems(value, index, seen, now, requireTargets) {
 function engineProblems(value) {
 	if (value === void 0) return [];
 	if (!Array.isArray(value)) return ["The field engines is not a list."];
-	return value.flatMap((engine, index) => isRecord(engine) && isText(engine["name"]) && isText(engine["version"]) ? [] : [`Engine ${index} has no name and version.`]);
+	return value.flatMap((engine, index) => isRecord$1(engine) && isText(engine["name"]) && isText(engine["version"]) ? [] : [`Engine ${index} has no name and version.`]);
 }
 /**
 * This function gives the faults of a parsed `kpi.json`, or an empty list.
@@ -1247,7 +1247,7 @@ function engineProblems(value) {
 * @param rules - The rules of the project on top of the format.
 */
 function kpiProblems(value, now = Date.now(), rules = {}) {
-	if (!isRecord(value)) return ["The file is not an object."];
+	if (!isRecord$1(value)) return ["The file is not an object."];
 	const problems = [];
 	if (value["format"] !== "kpi/1") problems.push(`The format is not ${KPI_FORMAT}.`);
 	const { project, at, commit, measures } = value;
@@ -1335,6 +1335,387 @@ function readKpi(text, now) {
 		measures,
 		engines
 	}, now);
+}
+
+/**
+* The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`). The
+* packages render and Vex use this form. `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
+* A result is a value (`Ok`) or an error (`Err`). `fromOptional` and `toOptional` convert between the two.
+*/
+/** The one absent value. */
+const none = Object.freeze({ tag: "none" });
+/** This function wraps a value of a step that succeeded. */
+const ok = (value) => ({
+	tag: "ok",
+	value
+});
+/** This function wraps the error of a step that failed. */
+const err = (error) => ({
+	tag: "err",
+	error
+});
+
+/**
+* The typed reads of unknown values, for example the value of a parsed JSON text. A reader gives a value of one type,
+* or `undefined` for a value of a different type. A decoder gives a `Result`: the value, or the path of the first bad
+* field. This entry has no dependency, and the root entry does not change.
+*/
+/** This function tells if a value is a record: an object that is not an array and not `null`. */
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/**
+* This function tells if a value is a plain object: a record whose prototype is `Object.prototype` or `null`. An object
+* literal, a value of `JSON.parse` and `Object.create(null)` are plain objects. An array, a class instance, a `Date` and
+* a `Map` are not. An object of a different realm, for example of `node:vm`, has a different `Object.prototype`. Thus
+* it is not a plain object.
+*/
+function isPlainObject(value) {
+	if (!isRecord(value)) return false;
+	const prototype = Object.getPrototypeOf(value);
+	return prototype === Object.prototype || prototype === null;
+}
+/**
+* This function gives a text with no space at its two ends. A value that is not a string gives `undefined`. A string
+* of only spaces also gives `undefined`, because an empty text is an absent text in most records.
+*/
+function readText(value) {
+	if (typeof value !== "string") return void 0;
+	const text = value.trim();
+	return text === "" ? void 0 : text;
+}
+/** This function gives a finite number. `NaN`, an infinity and a value that is not a number give `undefined`. */
+function readNumber(value) {
+	return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+/** This function gives a boolean. A value that is not a boolean gives `undefined`, also the text `"true"`. */
+function readBoolean(value) {
+	return typeof value === "boolean" ? value : void 0;
+}
+/** This function gives a record. An array, `null` and a value that is not an object give `undefined`. */
+function readRecord(value) {
+	return isRecord(value) ? value : void 0;
+}
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}(?::\d{2})?))?$/;
+const DAYS = [
+	31,
+	28,
+	31,
+	30,
+	31,
+	30,
+	31,
+	31,
+	30,
+	31,
+	30,
+	31
+];
+function daysIn(year, month) {
+	const leap = year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
+	return month === 2 && leap ? 29 : DAYS[month - 1] ?? 0;
+}
+/**
+* This function gives the time of an ISO 8601 text, in milliseconds since 1970-01-01T00:00:00Z. The text is a date, for
+* example `2026-11-18`, or a date and a time with a zone, for example `2026-11-18T10:30:00.5+01:00`.
+*
+* A date with no time is the start of that day in UTC. A time with no zone gives `undefined`, because a local time is
+* not one instant. A text that `Date.parse` reads, but that is not ISO 8601, gives `undefined`, for example
+* `Wed, 18 Nov 2026 10:30:00 GMT`. A day that its month does not have, for example `2026-02-30`, also gives `undefined`.
+*/
+function readTime(value) {
+	if (typeof value !== "string") return void 0;
+	const match = ISO_TIME.exec(value);
+	if (match === null) return void 0;
+	const [, y, mo, d, h = "00", mi = "00", s = "00", fraction = "", zone = "Z"] = match;
+	let offset = 0;
+	if (zone !== "Z") {
+		const zoneHours = Number(zone.slice(1, 3));
+		const zoneMinutes = zone.length > 3 ? Number(zone.slice(4, 6)) : 0;
+		if (zoneHours > 23 || zoneMinutes > 59) return void 0;
+		offset = (zone.startsWith("-") ? -1 : 1) * (zoneHours * 60 + zoneMinutes);
+	}
+	return instantOf(Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s), Number(fraction.padEnd(3, "0").slice(0, 3)), offset);
+}
+function instantOf(year, month, day, hour, minute, second, milliseconds, offset) {
+	if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 59) return void 0;
+	const date = /* @__PURE__ */ new Date(0);
+	date.setUTCFullYear(year, month - 1, day);
+	date.setUTCHours(hour, minute, second, milliseconds);
+	return date.getTime() - offset * 6e4;
+}
+const MONTHS$1 = [
+	"jan",
+	"feb",
+	"mar",
+	"apr",
+	"may",
+	"jun",
+	"jul",
+	"aug",
+	"sep",
+	"oct",
+	"nov",
+	"dec"
+];
+const DAYS_OF_WEEK = "mon|tue|wed|thu|fri|sat|sun";
+const MONTH_NAMES = MONTHS$1.join("|");
+const NAMED_ZONES = {
+	ut: 0,
+	utc: 0,
+	gmt: 0,
+	z: 0,
+	est: -300,
+	edt: -240,
+	cst: -360,
+	cdt: -300,
+	mst: -420,
+	mdt: -360,
+	pst: -480,
+	pdt: -420
+};
+const MAIL_TIME = new RegExp(String.raw`^(?:(?:${DAYS_OF_WEEK})\s*,\s*)?(\d{1,2})\s+(${MONTH_NAMES})\s+(\d{2,4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-]\d{4}|[a-z]{1,3})(?:\s*\([^()]*\))?$`, "i");
+const RFC_850_TIME = new RegExp(String.raw`^(?:mon|tues|wednes|thurs|fri|satur|sun)day, (\d{2})-(${MONTH_NAMES})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$`, "i");
+const ASCTIME = new RegExp(String.raw`^(?:${DAYS_OF_WEEK}) (${MONTH_NAMES}) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$`, "i");
+function fullYear(text) {
+	const year = Number(text);
+	if (text.length === 4) return year;
+	return text.length === 2 && year < 50 ? 2e3 + year : 1900 + year;
+}
+const monthOf = (name) => MONTHS$1.indexOf(name.toLowerCase()) + 1;
+/**
+* This function gives the time of a date of HTTP or of mail, in milliseconds since 1970-01-01T00:00:00Z. It reads the
+* three forms of RFC 9110 and the date and time of RFC 5322, the date of RSS. Some examples:
+*
+* - `Wed, 18 Nov 2026 10:30:00 GMT`, the IMF-fixdate of RFC 9110
+* - `Wednesday, 18-Nov-26 10:30:00 GMT` and `Wed Nov 18 10:30:00 2026`, the obsolete forms of RFC 9110
+* - `18 Nov 2026 10:30 -0500 (EST)` and `Wed, 18 Nov 2026 10:30:00 Z`, the forms of RFC 5322 and RSS
+*
+* Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
+* A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
+* military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
+* an end and a day that its month does not have also give `undefined`.
+*/
+function readHttpTime(value) {
+	if (typeof value !== "string") return void 0;
+	const mail = MAIL_TIME.exec(value);
+	if (mail !== null) {
+		const [, day = "", month = "", year = "", hour = "", minute = "", second = "00", zone = ""] = mail;
+		const offset = zoneOffset(zone);
+		return offset === void 0 ? void 0 : instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, offset);
+	}
+	const old = RFC_850_TIME.exec(value);
+	if (old !== null) {
+		const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = old;
+		return instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+	}
+	const asctime = ASCTIME.exec(value);
+	if (asctime === null) return void 0;
+	const [, month = "", day = "", hour = "", minute = "", second = "", year = ""] = asctime;
+	return instantOf(Number(year), monthOf(month), Number(day.trim()), Number(hour), Number(minute), Number(second), 0, 0);
+}
+function zoneOffset(zone) {
+	if (zone.startsWith("+") || zone.startsWith("-")) {
+		const hours = Number(zone.slice(1, 3));
+		const minutes = Number(zone.slice(3, 5));
+		if (hours > 23 || minutes > 59) return void 0;
+		return (zone.startsWith("-") ? -1 : 1) * (hours * 60 + minutes);
+	}
+	const name = zone.toLowerCase();
+	return Object.hasOwn(NAMED_ZONES, name) ? NAMED_ZONES[name] : void 0;
+}
+/** This function gives the kind of a value. */
+function kindOf(value) {
+	if (value === null) return "null";
+	return Array.isArray(value) ? "array" : typeof value;
+}
+/** This function makes a decoder from a reader. A value that the reader does not read gives an error with the name `expected`. */
+function decoderOf(reader, expected) {
+	return (value) => {
+		const read = reader(value);
+		return read === void 0 ? err({
+			path: [],
+			expected,
+			found: kindOf(value)
+		}) : ok(read);
+	};
+}
+/** This decoder gives a text with no space at its two ends (`readText`). */
+const decodeText = decoderOf(readText, "text");
+/** This decoder gives a finite number (`readNumber`). */
+const decodeNumber = decoderOf(readNumber, "number");
+/** This decoder gives a boolean (`readBoolean`). */
+const decodeBoolean = decoderOf(readBoolean, "boolean");
+/** This decoder gives the time of an ISO 8601 text (`readTime`). */
+const decodeTime = decoderOf(readTime, "time");
+/** This decoder gives the time of a date of HTTP or of mail (`readHttpTime`). */
+const decodeHttpTime = decoderOf(readHttpTime, "HTTP time");
+/** This decoder gives a record (`readRecord`). It does not examine the fields. */
+const decodeRecord = decoderOf(readRecord, "record");
+/**
+* This function makes the error of a bad field: its path, the expected value and the kind of the found value. The
+* error does not hold the value. A decoder that examines a rule between fields gives its error with this function.
+*/
+function decodeError(path, expected, value) {
+	return {
+		path,
+		expected,
+		found: kindOf(value)
+	};
+}
+/** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
+const DEFAULT_JSON_DEPTH = 64;
+function jsonProblem(value, path, depth, maxDepth) {
+	if (value === null || typeof value === "boolean") return void 0;
+	if (typeof value === "string") return value.isWellFormed() ? void 0 : decodeError([...path], "a text with no lone surrogate", value);
+	if (typeof value === "number") return Number.isFinite(value) ? void 0 : decodeError([...path], "a finite number", value);
+	if (!Array.isArray(value) && !isPlainObject(value)) return decodeError([...path], "a JSON value", value);
+	if (depth >= maxDepth) return decodeError([...path], `${maxDepth} levels or less of lists and records`, value);
+	const fields = value;
+	const keys = Array.isArray(value) ? Array.from(value.keys()) : Object.keys(fields);
+	for (const key of keys) {
+		path.push(key);
+		const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], path, depth + 1, maxDepth);
+		path.pop();
+		if (bad !== void 0) return bad;
+	}
+}
+/**
+* This function makes a decoder of a JSON value. The decoder gives the value as it is, or the path of its first node
+* that `JSON.stringify` does not write back as the same value:
+*
+* - a number that is not finite, a text or a key with a lone surrogate
+* - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
+* - a list or a record below `maxDepth` levels of lists and records
+*
+* The decoder reads only own keys that are texts. It does not copy the value.
+*/
+function jsonDecoder(options = {}) {
+	const maxDepth = options.maxDepth ?? 64;
+	return (value) => {
+		const bad = jsonProblem(value, [], 0, maxDepth);
+		return bad === void 0 ? ok(value) : err(bad);
+	};
+}
+/** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */
+const decodeJson = jsonDecoder();
+/**
+* The keys that code which writes a record by name must not use. A write of `__proto__` changes the prototype of a
+* record. Each record gets `constructor` from its prototype, and each function has a `prototype`.
+*/
+const UNSAFE_KEYS = Object.freeze([
+	"__proto__",
+	"constructor",
+	"prototype"
+]);
+const UNSAFE_KEY_SET = new Set(UNSAFE_KEYS);
+
+/**
+* The file `reference.json` in the built output folder of a site, format `api-model/1`. The command
+* `api-report model` writes it. It has the public API of each package: the entries, their names, the
+* declarations and the doc comments. The build of the pages reads it, and writes the reference page.
+*
+* This package does not import `api-report`, because `api-report` depends on a package that bundles this
+* package. Thus the format is the contract between the two packages, and this file declares its types.
+*/
+/** The name of the format. The command `api-report model` writes the same name. A reader refuses a different name. */
+const REFERENCE_FORMAT = "api-model/1";
+/** The name of the file in the built output folder of a site. */
+const REFERENCE_FILE = "reference.json";
+/** The kinds of a name of an entry. */
+const NAME_KINDS = /* @__PURE__ */ new Set([
+	"declaration",
+	"namespace",
+	"external",
+	"ambient"
+]);
+/** An error in the data of `reference.json`. The field `problems` has one line for each fault. */
+var ReferenceDataError = class extends Error {
+	problems;
+	constructor(problems) {
+		super(`${REFERENCE_FILE} is not correct: ${problems.join(" ")}`);
+		this.name = "ReferenceDataError";
+		this.problems = problems;
+	}
+};
+/** This function gives the faults of one name of an entry. */
+function nameProblems(value, where) {
+	if (!isRecord(value)) return [`${where} is not an object.`];
+	const problems = [];
+	if (typeof value["name"] !== "string" || value["name"] === "") problems.push(`${where} has no name.`);
+	if (typeof value["key"] !== "string" || value["key"] === "") problems.push(`${where} has no key.`);
+	if (typeof value["isType"] !== "boolean") problems.push(`${where} has no boolean isType.`);
+	if (typeof value["kind"] !== "string" || !NAME_KINDS.has(value["kind"])) problems.push(`${where} has no known kind.`);
+	return problems;
+}
+/** This function gives the faults of one package of the file. */
+function packageProblems(value, index) {
+	const where = `Package ${index}`;
+	if (!isRecord(value)) return [`${where} is not an object.`];
+	const problems = [];
+	if (typeof value["packageName"] !== "string" || value["packageName"] === "") problems.push(`${where} has no packageName.`);
+	const entries = value["entries"];
+	if (!Array.isArray(entries)) problems.push(`${where} has no list of entries.`);
+	else entries.forEach((entry, at) => {
+		const place = `Entry ${at} of package ${index}`;
+		if (!isRecord(entry) || typeof entry["subpath"] !== "string" || !Array.isArray(entry["names"])) problems.push(`${place} has no subpath and list of names.`);
+		else entry["names"].forEach((name, n) => problems.push(...nameProblems(name, `Name ${n} of ${place.toLowerCase()}`)));
+	});
+	const declarations = value["declarations"];
+	if (!isRecord(declarations)) problems.push(`${where} has no object of declarations.`);
+	else for (const [key, declaration] of Object.entries(declarations)) if (!(isRecord(declaration) && typeof declaration["text"] === "string" && (declaration["doc"] === void 0 || typeof declaration["doc"] === "string"))) problems.push(`The declaration ${key} of package ${index} has no text, or a doc that is not a text.`);
+	return problems;
+}
+/** This function gives the faults of a parsed `reference.json`, or an empty list. */
+function referenceProblems(value) {
+	if (!isRecord(value)) return ["The file is not an object."];
+	if (value["format"] !== "api-model/1") return [`The format is not ${REFERENCE_FORMAT}. Use the version of api-report that writes this format.`];
+	const packages = value["packages"];
+	if (!Array.isArray(packages) || packages.length === 0) return ["The file has no packages."];
+	return packages.flatMap((item, index) => packageProblems(item, index));
+}
+/** This function gives a copy of a name with only its known fields. */
+function cleanName({ name, key, isType, kind }) {
+	return {
+		name,
+		key,
+		isType,
+		kind
+	};
+}
+/** This function gives a copy of a package with only its known fields. */
+function cleanPackage({ packageName, entries, declarations }) {
+	const clean = Object.fromEntries(Object.entries(declarations).map(([key, { text, doc }]) => [key, doc === void 0 ? { text } : {
+		text,
+		doc
+	}]));
+	return {
+		packageName,
+		entries: entries.map(({ subpath, names }) => ({
+			subpath,
+			names: names.map(cleanName)
+		})),
+		declarations: clean
+	};
+}
+/**
+* This function reads the text of a `reference.json`, and gives the file with only its known fields.
+*
+* @throws ReferenceDataError when the text is not correct
+*/
+function readReference(text) {
+	let value;
+	try {
+		value = JSON.parse(text);
+	} catch (error) {
+		throw new ReferenceDataError([`The file is not JSON: ${error instanceof Error ? error.message : String(error)}`]);
+	}
+	const problems = referenceProblems(value);
+	if (problems.length > 0) throw new ReferenceDataError(problems);
+	return {
+		format: REFERENCE_FORMAT,
+		packages: value.packages.map(cleanPackage)
+	};
 }
 
 const VERSION_HEADING = /^##\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?(?:\s.*)?$/;
@@ -1429,7 +1810,7 @@ function parseChangelog(markdown) {
 		entries: raw.map(entryOf).filter((change) => change !== null)
 	}));
 }
-const KIND_WORDS = /* @__PURE__ */ new Set([
+const KIND_WORDS$1 = /* @__PURE__ */ new Set([
 	"major",
 	"minor",
 	"patch"
@@ -1459,7 +1840,7 @@ function sectionMarksBreak(section) {
 /** This function tells if a statement has only the kind of the version and words that state no change. */
 function namesOnlyKind(statement) {
 	const words = statement.toLowerCase().match(/[\p{L}\p{N}`]+/gu) ?? [];
-	return words.some((word) => KIND_WORDS.has(word)) && words.every((word) => KIND_WORDS.has(word) || FILL_WORDS.has(word));
+	return words.some((word) => KIND_WORDS$1.has(word)) && words.every((word) => KIND_WORDS$1.has(word) || FILL_WORDS.has(word));
 }
 /** This function gives the three numbers of a version without its pre-release text, or null for another text. */
 function versionCore(version) {
@@ -2118,7 +2499,7 @@ function stepKind(version, previous) {
 	if (previous === void 0) return "first";
 	const now = parseVersion(version);
 	const before = parseVersion(previous);
-	if (!now || !before) return kindOf(version, false);
+	if (!now || !before) return kindOf$1(version, false);
 	if (now.major !== before.major) return "major";
 	return now.minor !== before.minor ? "minor" : "patch";
 }
@@ -2325,7 +2706,7 @@ function mergeReleases(sources) {
 		return {
 			version,
 			date: dates.get(version) ?? sources.now ?? (/* @__PURE__ */ new Date()).toISOString(),
-			kind: kindOf(version, version === oldest),
+			kind: kindOf$1(version, version === oldest),
 			changes: sortedChanges(changes),
 			links
 		};
@@ -3278,7 +3659,36 @@ table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
 .sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
 /* A finger needs a larger target than a pointer */
-@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}}
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}.sp-ref-index a{display:inline-block;padding-block:.6rem}.sp-ref-input{min-height:2.75rem}}
+
+/* The reference page */
+.sp-ref-input{font:inherit;padding:.3rem .6rem;border:1px solid var(--sp-rule-strong);border-radius:var(--sp-radius);background:var(--sp-surface);color:var(--sp-fg);width:18rem;max-width:100%;min-width:0}
+.sp-ref-input:focus-visible{border-color:var(--sp-accent)}
+.sp-ref-package{margin-top:2rem;min-width:0}
+.sp-ref-package>h2{font-family:var(--sp-mono);overflow-wrap:anywhere}
+.sp-ref-entry{margin-top:1.5rem;min-width:0}
+.sp-ref-entry>h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin:0 0 .5rem;padding-bottom:.25rem;border-bottom:2px solid var(--sp-rule-strong)}
+.sp-ref-entry>h3 code{font-size:1rem;background:none;padding:0}
+.sp-ref-index{display:flex;flex-wrap:wrap;gap:.25rem .9rem;margin:0 0 .75rem;padding:0;list-style:none;font-family:var(--sp-mono);font-size:.875rem}
+.sp-ref-index a{overflow-wrap:anywhere}
+.sp-ref-item{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:.75rem 16px;margin-top:.75rem;min-width:0;scroll-margin-top:1rem}
+.sp-ref-item:target{border-color:var(--sp-accent);box-shadow:0 0 0 1px var(--sp-accent)}
+.sp-ref-item h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;margin:0 0 .5rem;font-size:1.05rem}
+.sp-ref-item h4 a{font-family:var(--sp-mono);color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
+.sp-ref-item h4 a:hover{color:var(--sp-accent)}
+.sp-ref-doc{max-width:70ch;color:var(--sp-fg-2)}
+.sp-ref-doc p,.sp-ref-doc ul,.sp-ref-doc ol{margin:0 0 .5rem}
+.sp-ref-doc ul,.sp-ref-doc ol{padding-left:1.4rem}
+.sp-ref-tags{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;margin:.5rem 0}
+.sp-ref-tags>div{display:contents}
+.sp-ref-tags dt{font-size:.8125rem;font-weight:600;color:var(--sp-muted);padding-top:.1rem}
+.sp-ref-tags dd{margin:0;min-width:0}
+.sp-ref-tags dd>:last-child{margin-bottom:0}
+.sp-ref-deprecated dt{color:var(--sp-bad-ink)}
+.sp-ref-code{margin:.5rem 0 0;padding:.6rem .75rem;background:var(--sp-sunken);border-radius:var(--sp-radius);overflow-x:auto;max-width:100%;font-family:var(--sp-mono);font-size:.8125rem;line-height:1.5;tab-size:2}
+.sp-ref-code code{background:none;padding:0;font-size:inherit;white-space:pre;overflow-wrap:normal}
+.sp-ref-also{color:var(--sp-muted);font-size:.875rem;margin:.75rem 0 0}
+@media (max-width:560px){.sp-ref-tags{grid-template-columns:minmax(0,1fr);gap:0}.sp-ref-tags dd{margin-bottom:.5rem}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 `;
 const NO_SCRIPT_CSS = `.sp-release[hidden],.sp-extra[hidden]{display:block!important}li.sp-extra[hidden]{display:list-item!important}
@@ -3308,7 +3718,7 @@ ${iconLink(options.icon)}
 </head>
 <body>
 <a class="sp-skip" href="#main">Skip to the content</a>
-<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeAttribute(base)}">${escapeAttribute(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
+<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeAttribute(base)}">${escapeAttribute(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}${options.reference === true || parts.current === "reference" ? nav("reference", "Reference") : ""}</nav></header>
 <main id="main" class="sp-main">
 ${parts.main}
 </main>
@@ -3317,6 +3727,349 @@ ${parts.main}
 </body>
 </html>
 `;
+}
+
+/**
+* The standalone reference page: each export of each package, with its doc comment and its declaration.
+* The build renders the HTML from `reference.json`, and one small inline module adds the filter of the names.
+*/
+/** The first keyword of a declaration, after the words `export`, `default` and `declare`. */
+const HEAD = /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(abstract\s+class|const\s+enum|function|class|interface|type|enum|namespace|module|const|let|var)\b/;
+/** The word of a keyword that is not the word of the page. */
+const KIND_WORDS = {
+	"abstract class": "class",
+	"const enum": "enum",
+	module: "namespace",
+	const: "constant",
+	let: "variable",
+	var: "variable"
+};
+/**
+* This function gives the kind of a declaration from its first keyword: `function`, `class`, `interface`,
+* `type`, `enum`, `namespace`, `constant` or `variable`. A different text gives `declaration`.
+*/
+function declarationKind(text) {
+	const head = HEAD.exec(text.trimStart())?.[1];
+	if (head === void 0) return "declaration";
+	const word = head.replace(/\s+/g, " ");
+	return KIND_WORDS[word] ?? word;
+}
+/** The labels of the block tags of a doc comment. A tag that is not in this list shows with its name. */
+const TAG_LABELS = {
+	param: "Parameter",
+	typeParam: "Type parameter",
+	template: "Type parameter",
+	returns: "Returns",
+	return: "Returns",
+	throws: "Throws",
+	example: "Example",
+	remarks: "Remarks",
+	see: "See also",
+	defaultValue: "Default",
+	default: "Default",
+	deprecated: "Deprecated"
+};
+/** The tags for the authors of the code. The page does not show them, also when they have text. */
+const HIDDEN_TAGS = /* @__PURE__ */ new Set([
+	"internal",
+	"privateRemarks",
+	"hidden"
+]);
+/** The tags with a name before their text. */
+const NAMED_TAGS = /* @__PURE__ */ new Set([
+	"param",
+	"typeParam",
+	"template"
+]);
+/** This function replaces each inline tag `{@link target}` or `{@link target | text}` with Markdown. */
+function inlineTags(text, anchorOf) {
+	return text.replace(/\{@(?:link|linkcode|linkplain)\s+([^\s|}]+)(?:\s*\|\s*|\s+)?([^}]*)\}/g, (_all, target, label) => {
+		const shown = label.trim() === "" ? target : label.trim();
+		if (/^https?:\/\//i.test(target)) return `[${shown}](${target})`;
+		const anchor = anchorOf(target);
+		const code = shown === target ? `\`${shown}\`` : shown;
+		return anchor === void 0 ? `\`${shown}\`` : `[${code}](#${anchor})`;
+	});
+}
+/** This function gives the HTML of an inline text of a doc comment. */
+function inline(text, anchorOf) {
+	return inlineMarkdown(inlineTags(text, anchorOf));
+}
+/** This function gives the mark of a code fence at the start of a line, or undefined. */
+function fenceOf(line) {
+	return /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+}
+/** This function gives the HTML of a code block. */
+function codeBlock(lines) {
+	return `<pre class="sp-ref-code"><code>${escapeAttribute(lines.join("\n"))}</code></pre>`;
+}
+/** The start of a list item: its indent, its mark and its text. */
+const LIST_ITEM = /^(\s*)(?:[-*]|(\d+)[.)])\s+(.*)$/;
+/**
+* This function renders the lines of one list. The first line is an item. An item with a deeper indent starts a list in
+* the item above it. Each other line continues the text of its item.
+*/
+function listHtml(lines, anchorOf) {
+	const first = LIST_ITEM.exec(lines[0] ?? "");
+	const indent = first?.[1]?.length ?? 0;
+	const items = [];
+	for (const line of lines) {
+		const match = LIST_ITEM.exec(line);
+		const item = items[items.length - 1];
+		if (item === void 0 || match !== null && (match[1] ?? "").length <= indent) items.push({
+			text: match?.[3] ?? line.trim(),
+			inner: []
+		});
+		else if (match !== null || item.inner.length > 0) item.inner.push(line);
+		else item.text += ` ${line.trim()}`;
+	}
+	const html = items.map((item) => `<li>${inline(item.text, anchorOf)}${item.inner.length > 0 ? listHtml(item.inner, anchorOf) : ""}</li>`).join("");
+	const start = first?.[2];
+	if (start === void 0) return `<ul>${html}</ul>`;
+	return `<ol${Number(start) === 1 ? "" : ` start="${Number(start)}"`}>${html}</ol>`;
+}
+/** This function renders lines of a doc comment as HTML: paragraphs, lists and code fences. */
+function prose(lines, anchorOf) {
+	let html = "";
+	let paragraph = [];
+	let list = [];
+	let code = null;
+	let fence = "";
+	const flush = () => {
+		if (paragraph.length > 0) html += `<p>${inline(paragraph.join(" "), anchorOf)}</p>`;
+		if (list.length > 0) html += listHtml(list, anchorOf);
+		paragraph = [];
+		list = [];
+	};
+	for (const line of lines) {
+		const mark = fenceOf(line);
+		if (code !== null) {
+			if (mark !== void 0 && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) {
+				html += codeBlock(code);
+				code = null;
+			} else code.push(line);
+			continue;
+		}
+		if (mark !== void 0) {
+			flush();
+			code = [];
+			fence = mark;
+			continue;
+		}
+		if (line.trim() === "") {
+			flush();
+			continue;
+		}
+		if (LIST_ITEM.test(line)) {
+			if (paragraph.length > 0) {
+				html += `<p>${inline(paragraph.join(" "), anchorOf)}</p>`;
+				paragraph = [];
+			}
+			list.push(line);
+		} else if (list.length > 0 && /^\s/.test(line)) list.push(line);
+		else {
+			if (list.length > 0) flush();
+			paragraph.push(line.trim());
+		}
+	}
+	if (code !== null) html += codeBlock(code);
+	flush();
+	return html;
+}
+/** This function splits a doc comment into its blocks. A tag in a code fence is not a block tag. */
+function docBlocks(doc) {
+	const blocks = [{
+		tag: null,
+		lines: []
+	}];
+	let fence = null;
+	for (const line of doc.replace(/\r\n/g, "\n").split("\n")) {
+		const mark = fenceOf(line);
+		if (fence === null) {
+			const tag = /^\s*@(\w+)(?:\s(.*))?$/.exec(line);
+			if (tag !== null) {
+				blocks.push({
+					tag: tag[1] ?? "",
+					lines: (tag[2] ?? "").trim() === "" ? [] : [tag[2] ?? ""]
+				});
+				continue;
+			}
+			if (mark !== void 0) fence = mark;
+		} else if (mark !== void 0 && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+		blocks[blocks.length - 1]?.lines.push(line);
+	}
+	return blocks;
+}
+/** This function renders one block tag as a term and its description. A hidden tag or a tag without text gives no HTML. */
+function tagHtml(block, anchorOf) {
+	const tag = block.tag ?? "";
+	if (HIDDEN_TAGS.has(tag) || block.lines.every((line) => line.trim() === "")) return "";
+	let label = escapeAttribute(TAG_LABELS[tag] ?? `@${tag}`);
+	let lines = block.lines;
+	if (NAMED_TAGS.has(tag)) {
+		const named = /^\s*(\S+)\s*(?:-\s*)?(.*)$/.exec(lines[0] ?? "");
+		if (named !== null) {
+			label += ` <code>${escapeAttribute(named[1] ?? "")}</code>`;
+			lines = [named[2] ?? "", ...lines.slice(1)];
+		}
+	}
+	const body = tag === "example" && !lines.some((line) => fenceOf(line) !== void 0) ? codeBlock(trimBlank(lines)) : prose(lines, anchorOf);
+	return `<div${tag === "deprecated" ? " class=\"sp-ref-deprecated\"" : ""}><dt>${label}</dt><dd>${body}</dd></div>`;
+}
+/** This function removes the blank lines at the two ends of a list of lines. */
+function trimBlank(lines) {
+	let start = 0;
+	let end = lines.length;
+	while (start < end && (lines[start] ?? "").trim() === "") start++;
+	while (end > start && (lines[end - 1] ?? "").trim() === "") end--;
+	return lines.slice(start, end);
+}
+/**
+* This function renders the text of a doc comment as HTML. The text before the first tag gives paragraphs,
+* lists and code blocks. Each block tag, for example `@param`, gives a term and its description. A tag
+* `{@link name}` links to the article of the name when the page has it.
+*/
+function renderDoc(doc, anchorOf = () => void 0) {
+	const [main, ...tags] = docBlocks(doc);
+	const tagParts = tags.map((block) => tagHtml(block, anchorOf)).filter((part) => part !== "");
+	return prose(main?.lines ?? [], anchorOf) + (tagParts.length > 0 ? `<dl class="sp-ref-tags">${tagParts.join("")}</dl>` : "");
+}
+/** This function gives the import path of an entry: `pkg` for `.`, and `pkg/svg` for `./svg`. */
+function importPath(packageName, subpath) {
+	return subpath === "." ? packageName : `${packageName}${subpath.slice(1)}`;
+}
+/** This function gives the text of an anchor: the characters that are not safe in a URL become `-`. */
+function anchorText(text) {
+	return text.replace(/[^\w$.-]+/g, "-");
+}
+/** This function gives the text that is equal for the same declaration with the same name in two entries. */
+const articleKey = (item) => `${item.name}\n${item.key}`;
+/** This function gives the anchors of the articles of a package. Two articles with one anchor text get a number. */
+function anchorsOf(model, prefix, used) {
+	const byArticle = /* @__PURE__ */ new Map();
+	const byName = /* @__PURE__ */ new Map();
+	for (const entry of model.entries) for (const item of entry.names) {
+		if (byArticle.has(articleKey(item))) continue;
+		const base = `${prefix}${anchorText(item.name)}`;
+		let anchor = base;
+		for (let n = 2; used.has(anchor); n++) anchor = `${base}-${n}`;
+		used.add(anchor);
+		byArticle.set(articleKey(item), anchor);
+		if (!byName.has(item.name)) byName.set(item.name, anchor);
+	}
+	return {
+		byName,
+		of: (item) => byArticle.get(articleKey(item)) ?? ""
+	};
+}
+/** This function gives the note of a name without a declaration: an external name or a namespace. */
+function noteOf(item) {
+	if (item.kind === "external") {
+		const from = item.key.slice(0, item.key.lastIndexOf("#"));
+		return `<p>The entry exports this name of the package <code>${escapeAttribute(from)}</code>.</p>`;
+	}
+	if (item.kind === "namespace") return "<p>A namespace of the entry. The names of its members start with its name.</p>";
+	return "";
+}
+/** This function gives the article of one name. */
+function article(item, declaration, anchor, anchorOf) {
+	const kind = item.kind === "declaration" ? declarationKind(declaration?.text ?? "") : item.kind;
+	const pills = `<span class="sp-pill">${escapeAttribute(kind)}</span>${item.isType ? " <span class=\"sp-pill\">type only</span>" : ""}`;
+	const text = renderDoc(declaration?.doc ?? "", anchorOf);
+	const doc = text === "" ? "" : `<div class="sp-ref-doc">${text}</div>`;
+	const code = declaration === void 0 ? noteOf(item) : codeBlock([declaration.text]);
+	return `<article class="sp-ref-item" id="${escapeAttribute(anchor)}" data-sp-name="${escapeAttribute(item.name.toLowerCase())}"><h4><a href="#${escapeAttribute(anchor)}">${escapeAttribute(item.name)}</a> ${pills}</h4>${doc}${code}</article>`;
+}
+/** This function gives the short article of a second name of one declaration. It links to the article of the first name. */
+function aliasArticle(item, first, anchors) {
+	const anchor = escapeAttribute(anchors.of(item));
+	return `<article class="sp-ref-item" id="${anchor}" data-sp-name="${escapeAttribute(item.name.toLowerCase())}"><h4><a href="#${anchor}">${escapeAttribute(item.name)}</a> <span class="sp-pill">same as</span></h4><p>This name has the declaration of <a href="#${escapeAttribute(anchors.of(first))}"><code>${escapeAttribute(first.name)}</code></a>.</p></article>`;
+}
+/** This function gives the section of one package: a section of each entry, with an article of each name. */
+function packageSection(model, anchors) {
+	const anchorOf = (name) => anchors.byName.get(name);
+	const shown = /* @__PURE__ */ new Set();
+	const firsts = /* @__PURE__ */ new Map();
+	const entries = model.entries.map((entry) => {
+		const path = importPath(model.packageName, entry.subpath);
+		const articles = [];
+		const again = [];
+		for (const item of entry.names) {
+			const anchor = anchors.of(item);
+			const first = firsts.get(item.key);
+			if (shown.has(articleKey(item))) {
+				again.push(`<a href="#${escapeAttribute(anchor)}"><code>${escapeAttribute(item.name)}</code></a>`);
+				continue;
+			}
+			shown.add(articleKey(item));
+			if (first !== void 0) articles.push(aliasArticle(item, first, anchors));
+			else {
+				firsts.set(item.key, item);
+				articles.push(article(item, Object.hasOwn(model.declarations, item.key) ? model.declarations[item.key] : void 0, anchor, anchorOf));
+			}
+		}
+		const index = entry.names.length > 1 ? `<ul class="sp-ref-index" data-sp-index aria-label="${escapeAttribute(`The names of ${path}`)}">${entry.names.map((item) => `<li><a href="#${escapeAttribute(anchors.of(item))}">${escapeAttribute(item.name)}</a></li>`).join("")}</ul>` : "";
+		const none = entry.names.length === 0 ? "<p class=\"sp-muted\">This entry has no declaration file.</p>" : "";
+		const also = again.length === 0 ? "" : `<p class="sp-ref-also" data-sp-index>The entry also exports ${listOf(again)}. An earlier entry shows ${again.length === 1 ? "its declaration" : "their declarations"}.</p>`;
+		return `<section class="sp-ref-entry" data-sp-group><h3><code>${escapeAttribute(path)}</code> <span class="sp-count">${escapeAttribute(countOf(entry.names.length, "name"))}</span></h3>${index}${none}${articles.join("")}${also}</section>`;
+	});
+	return `<section class="sp-ref-package" data-sp-group><h2>${escapeAttribute(model.packageName)}</h2>${entries.join("")}</section>`;
+}
+/**
+* This function gives the lead line of the reference page: the counts of the exports and of the doc comments. A comment
+* that shows no text on the page does not count. An external name and a namespace have no declaration of the package.
+*/
+function referenceLead(file) {
+	const keys = file.packages.flatMap((model) => [...new Set(model.entries.flatMap((entry) => entry.names.map((item) => item.key)))].map((key) => model.declarations[key]));
+	const documented = keys.filter((declaration) => renderDoc(declaration?.doc ?? "") !== "").length;
+	const own = keys.filter((declaration) => declaration !== void 0).length;
+	const entries = file.packages.reduce((sum, model) => sum + model.entries.length, 0);
+	const names = listOf(file.packages.map((model) => model.packageName));
+	return `${countOf(keys.length, "export")} in ${countOf(entries, "entry point")} of ${names}. ${documented} of the ${own} declarations have a doc comment.`;
+}
+/** The ids of the page itself. An article with such a name gets a number. */
+const PAGE_IDS = ["main", "sp-ref-filter"];
+/** The ES module of the filter of the names. */
+const REFERENCE_SCRIPT = String.raw`
+const input = document.getElementById("sp-ref-filter");
+const count = document.querySelector("[data-sp-count]");
+const items = Array.from(document.querySelectorAll("[data-sp-name]"));
+const groups = Array.from(document.querySelectorAll("[data-sp-group]"));
+const indexes = Array.from(document.querySelectorAll("[data-sp-index]"));
+const show = () => {
+  const query = input.value.trim().toLowerCase();
+  let shown = 0;
+  for (const item of items) {
+    const hit = query === "" || item.dataset.spName.includes(query);
+    item.hidden = !hit;
+    if (hit) shown++;
+  }
+  for (const group of groups) group.hidden = query !== "" && !group.querySelector("[data-sp-name]:not([hidden])");
+  for (const index of indexes) index.hidden = query !== "";
+  count.textContent = query === "" ? items.length + " names" : shown + " of " + items.length + " names";
+};
+if (input && count) {
+  input.addEventListener("input", show);
+  show();
+}
+`;
+/**
+* This function renders the reference page of the packages of `reference.json`. Each declaration shows one
+* time, in the first entry that exports it. A later entry links to it. A second name of the declaration has a
+* short article of its own, so the filter finds each name.
+*/
+function renderReferencePage(file, options) {
+	const used = new Set(PAGE_IDS);
+	const many = file.packages.length > 1;
+	const sections = file.packages.map((model) => packageSection(model, anchorsOf(model, many ? `${anchorText(model.packageName)}--` : "", used)));
+	const lead = referenceLead(file);
+	return pageShell({
+		title: "Reference",
+		description: lead,
+		current: "reference",
+		main: `<h1>Reference</h1><p class="sp-lead">${escapeAttribute(lead)}</p><div class="sp-filters" data-sp-js><label class="sp-ref-filter" for="sp-ref-filter">Filter the names</label><input class="sp-ref-input" id="sp-ref-filter" type="search" autocomplete="off" spellcheck="false"><span class="sp-count" aria-live="polite" data-sp-count></span></div>${sections.join("")}<p class="sp-small sp-muted">Source: the built declaration files and their doc comments, read by <code>api-report model</code> when the site was built.</p>`,
+		script: REFERENCE_SCRIPT
+	}, options);
 }
 
 /**
@@ -4063,9 +4816,10 @@ function write(file, content, files) {
 /**
 * This function reads the sources and writes `data/releases.json`, `data/status.json`,
 * `releases/index.html` and `status/index.html` into the output folder. When the output folder has a
-* `kpi.json`, the status data and the status page show it.
+* `kpi.json`, the status data and the status page show it. When the output folder has a `reference.json`,
+* the function also writes `data/reference.json` and `reference/index.html`, and each page links the reference.
 *
-* @throws ReleaseDataError, RoadmapParseError or KpiError when a source on disk is not correct
+* @throws ReleaseDataError, RoadmapParseError, KpiError or ReferenceDataError when a source on disk is not correct
 */
 async function build(options) {
 	const { repoDir, repository, warn = () => {} } = options;
@@ -4093,6 +4847,8 @@ async function build(options) {
 	});
 	const kpiPath = join(out, KPI_FILE);
 	const kpi = existsSync(kpiPath) ? readKpi(readFileSync(kpiPath, "utf8"), Date.parse(now)) : void 0;
+	const referencePath = join(out, REFERENCE_FILE);
+	const reference = existsSync(referencePath) ? readReference(readFileSync(referencePath, "utf8")) : void 0;
 	const status = {
 		...await readStatusBoard({
 			repoDir,
@@ -4111,6 +4867,7 @@ async function build(options) {
 	const files = [];
 	write(join(out, "data", "releases.json"), `${JSON.stringify(releases, null, 2)}\n`, files);
 	write(join(out, "data", "status.json"), `${JSON.stringify(status, null, 2)}\n`, files);
+	if (reference !== void 0) write(join(out, "data", "reference.json"), `${JSON.stringify(reference, null, 2)}\n`, files);
 	if (!options.dataOnly) {
 		const page = {
 			repository,
@@ -4118,15 +4875,18 @@ async function build(options) {
 			siteName: options.siteName,
 			extraCss: options.css ? readFileSync(isAbsolute(options.css) ? options.css : resolve(repoDir, options.css), "utf8") : void 0,
 			generatedAt: now,
-			commit
+			commit,
+			reference: reference !== void 0
 		};
 		write(join(out, "releases", "index.html"), renderReleasesPage(releases, page), files);
 		write(join(out, "status", "index.html"), renderStatusPage(status, page), files);
+		if (reference !== void 0) write(join(out, "reference", "index.html"), renderReferencePage(reference, page), files);
 	}
 	return {
 		files,
 		releases,
-		status
+		status,
+		...reference === void 0 ? {} : { reference }
 	};
 }
 /** The help of the CLI. */
@@ -4134,6 +4894,8 @@ const HELP = `Usage: site-pages build --out <dir> [options]
 
 Writes <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html
 and <out>/status/index.html. Start it in the repository, after the build of the site.
+When <out>/reference.json exists ("api-report model --out <out>/reference.json" writes
+it), it also writes <out>/data/reference.json and <out>/reference/index.html.
 
 Options:
   --out <dir>           The built output folder of the site (necessary)
@@ -4256,7 +5018,7 @@ async function runCli(argv, io) {
 		io.stdout(`site-pages: ${countOf(result.releases.length, "release")}, ${countOf(result.status.items.length, "roadmap item")} (${open} open), ${github}.\n` + result.files.map((file) => `  ${file}\n`).join(""));
 		return 0;
 	} catch (error) {
-		if (error instanceof ReleaseDataError || error instanceof RoadmapParseError || error instanceof KpiError || error?.code === "ENOENT") {
+		if (error instanceof ReleaseDataError || error instanceof RoadmapParseError || error instanceof KpiError || error instanceof ReferenceDataError || error?.code === "ENOENT") {
 			io.stderr(`site-pages: ${error.message}\n`);
 			return 1;
 		}
