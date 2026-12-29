@@ -435,7 +435,7 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
 .spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
 .spb a.spb-skip:focus{left:8px;top:6px}
-a.spb-first{position:fixed;left:-9999px;top:6px;z-index:9999;padding:4px 12px;background:Canvas;color:LinkText}
+a.spb-first{position:fixed;left:-9999px;top:6px;z-index:2147483647;padding:4px 12px;background:Canvas;color:LinkText}
 a.spb-first:focus{left:8px}
 a:focus~.spb{position:static;z-index:auto}
 [${BAR_PLACE_ATTRIBUTE}] .spb{z-index:auto}
@@ -8845,7 +8845,8 @@ const NAV_COVER = `function () {
 * area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
 *
 * The function also opens each closed `details`. It clicks each shown control with `aria-expanded="false"`, one after the
-* other. Then it clicks each shown button of a closed popover with a link in it. A tip with no link stays closed. After each click it waits for the end of the transitions and adds the
+* other. Then it clicks each shown button of a closed popover that has a link or is empty.
+* A popover with a text and no link is a tip, so it stays closed. After each click it waits for the end of the transitions and adds the
 * links that then show. A control in a link stays closed, because its click leaves the page. The clicks stop at the time
 * `limit`, and `left` gives the controls that the function did not click.
 */
@@ -8897,7 +8898,8 @@ const NAV_OPENS = `async function (width, limit, most) {
   // The browser opens a popover, so its button has no aria-expanded
   const popover = (el) => {
     const menu = document.getElementById(el.getAttribute("popovertarget"));
-    return menu !== null && menu.matches("[popover]:not(:popover-open)") && menu.querySelector("a[href]") !== null;
+    // An empty popover can get its links when it opens
+    return menu !== null && menu.matches("[popover]:not(:popover-open)") && (menu.querySelector("a[href]") !== null || menu.textContent.trim() === "");
   };
   const menus = () => [...new Set([...closed("[aria-expanded=false]"), ...closed("[popovertarget]:not([popovertargetaction=hide])").filter(popover)])];
   read();

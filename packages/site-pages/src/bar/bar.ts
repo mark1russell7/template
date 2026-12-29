@@ -97,7 +97,7 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
 .spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
 .spb a.spb-skip:focus{left:8px;top:6px}
-a.spb-first{position:fixed;left:-9999px;top:6px;z-index:9999;padding:4px 12px;background:Canvas;color:LinkText}
+a.spb-first{position:fixed;left:-9999px;top:6px;z-index:2147483647;padding:4px 12px;background:Canvas;color:LinkText}
 a.spb-first:focus{left:8px}
 a:focus~.spb{position:static;z-index:auto}
 [${BAR_PLACE_ATTRIBUTE}] .spb{z-index:auto}

@@ -459,7 +459,7 @@ The command fails for each of these problems:
 - The site bar covers a control of the page, or the page covers a link of the bar. This rule gives a warning before 2027-01-25, and it fails from that day.
 - A page with the bar shows a link of the bar again in its own header or navigation. The check compares the target pages. The name of the site that links to the home counts too. A link to a part of the same page, for example `#use`, does not count. A link in a footer does not count.
 
-The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary`, an element with `aria-expanded="false"` or a button with `popovertarget`. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
+The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary`, an element with `aria-expanded="false"` or a button with `popovertarget`. A closed popover with a text and no link is a tip, so its button does not count. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
 
 The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
 

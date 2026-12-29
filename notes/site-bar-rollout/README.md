@@ -30,7 +30,7 @@ These sites have the key `data-stamps` in `.github/site.json`. Each one has a pa
 
 Each patch applies to the commit in the table. Each site was built with its patch, on a computer and not in CI. For `algebra`, `highways`, `typeset`, `lag` and `ireko`, the build used a commit some hours older. The later commits did not change a page.
 
-Then `site-pages bar` wrote the bar, and `site-pages nav --require-bar` read the pages at 1280 px and 360 px. The crawl found 0 problems and 0 warnings on each site. The Releases page and the Status page were stand-ins. Each home was also examined on screenshots at 1280 px and 390 px, in the light theme and the dark theme.
+Then `site-pages bar` wrote the bar, and `site-pages nav --require-bar` read the pages at 1280 px and 360 px. The crawl passed on 12 sites, with 0 problems and 0 warnings. On `client`, it read 60 of 4336 pages and thus failed. Those 60 pages had no problem. The Releases page and the Status page were stand-ins. Each home was also examined on screenshots at 1280 px and 390 px, in the light theme and the dark theme.
 
 The order of the work:
 

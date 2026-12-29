@@ -27,7 +27,7 @@ The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The pa
 3. Each site repairs the controls of its own page.
 4. A site that has no such control can set `sitePages.labels` to `"fail"` before the day.
 
-Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, so `pnpm install` must write it. The patches of `headroom`, `release-train`, `vex` and `page-lifecycle-tracker` are of 2026-12-29. For `packing`, `crawler`, `render`, `systems` and `AsyncBrowserContext`, use the patch of the site bar, because it has this change too.
+Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, so `pnpm install` must write it. The patches of `headroom`, `release-train`, `vex` and `page-lifecycle-tracker` are of 2026-12-29. For `packing`, `crawler`, `render`, `systems` and `AsyncBrowserContext`, use the patch of the site bar, because it has this change too. The maintainer has those five patches, and this repository does not. They replace the older files of the same sites in this folder. `notes/site-bar-rollout/README.md` lists the change and the result of each one.
 
 ## The theme button
 
