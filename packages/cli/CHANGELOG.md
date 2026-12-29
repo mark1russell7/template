@@ -1,5 +1,11 @@
 # @mark1russell7/template-cli
 
+## 0.2.4
+
+### Patch Changes
+
+- c09a2db: The preset `site` turns on the shared site bar (`site-bar` in `.github/site.json`). The header of the new page holds only the theme button, and the build moves that button into the bar. Thus a new site has the shared bar from its first commit, and no header that repeats it.
+
 ## 0.2.3
 
 ### Patch Changes
