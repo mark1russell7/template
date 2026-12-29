@@ -131,7 +131,9 @@ describe("action.yml", () => {
 
   it("lets the first try fail without a failed job, and the second try fail the job", () => {
     const first = steps.slice(steps.indexOf("id: first"), steps.indexOf("id: refusal"));
-    const second = steps.slice(steps.indexOf("id: second"), steps.indexOf("Tell the outcome"));
+    const end = steps.indexOf("Tell which try passed");
+    assert.ok(end > steps.indexOf("id: second"));
+    const second = steps.slice(steps.indexOf("id: second"), end);
     assert.match(first, /continue-on-error: true/u);
     assert.doesNotMatch(second, /continue-on-error/u);
   });

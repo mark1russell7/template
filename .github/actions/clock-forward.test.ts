@@ -111,7 +111,7 @@ describe("clock-forward: the clock", () => {
   it("moves a check of the end of a certificate in JavaScript, and not the check of TLS", () => {
     const folder = mkdtempSync(join(temp, "tls-"));
     const made = spawnSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "10", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", join(folder, "key"), "-out", join(folder, "cert")], { encoding: "utf8" });
-    assert.equal(made.status, 0, made.stderr);
+    assert.equal(made.status, 0, `openssl made no certificate: ${made.error?.message ?? made.stderr}`);
     const { values } = underClock(String(30 * DAY), `
       const { readFileSync } = require("node:fs");
       const tls = require("node:tls");
