@@ -21,6 +21,7 @@ export {
   type LinkedBlocksInput,
   type LinkedBlocksOutput,
 } from "./linked-blocks.ts";
+export { checkSourceGates, sourceGatesCheck, sourceGatesModule, sourceGatesRegistry, type SourceGate, type SourceGatesInput, type SourceGatesOutput } from "./source-gates.ts";
 export type { LoadParts } from "./text-load.ts";
 
 /** The input of the check. */
