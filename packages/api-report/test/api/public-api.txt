@@ -110,7 +110,7 @@ warningText: .#warningText
 warnsUntil: .#warnsUntil
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
 
-## bin: 1 commands
+## bin: commands
 
 api-report: ./build/cli.js
 
