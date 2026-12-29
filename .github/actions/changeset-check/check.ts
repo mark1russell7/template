@@ -46,7 +46,7 @@ export interface EvaluateInput {
   readonly fixed?: readonly (readonly string[])[];
   /** The "ignore" of .changeset/config.json: names or globs of the packages that changesets does not release. */
   readonly releaseIgnore?: readonly string[];
-  /** The "privatePackages.version" of .changeset/config.json (changesets default: true). False: changesets ignores each private package. */
+  /** The result of versionsPrivate(). False (the default of Changesets 3): changesets ignores each private package. */
   readonly versionPrivate?: boolean;
 }
 
@@ -189,6 +189,26 @@ export function packageSelfVersioned(
 }
 
 /**
+ * This function tells if `changeset version` versions the private packages. The setting `privatePackages` of
+ * .changeset/config.json decides: `false` is the short form of { version: false, tag: false }. With no setting, the
+ * default of the major version decides: Changesets 2 versions the private packages, and Changesets 3 does not. The range
+ * `cli` is the range of @changesets/cli in the root package.json. A range with no number counts as Changesets 3 or later.
+ */
+export function versionsPrivate(privatePackages: unknown, cli: unknown): boolean {
+  if (typeof privatePackages === "boolean") return privatePackages;
+  const version = (privatePackages as { version?: unknown } | null | undefined)?.version;
+  if (typeof version === "boolean") return version;
+  const major = typeof cli === "string" ? /\d+/.exec(cli)?.[0] : undefined;
+  return major !== undefined && Number(major) < 3;
+}
+
+/** This function gives the range of @changesets/cli in the root package.json. */
+export function changesetsRange(manifest: Readonly<Record<string, unknown>> | undefined): unknown {
+  const groups = [manifest?.["devDependencies"], manifest?.["dependencies"]] as readonly (Readonly<Record<string, unknown>> | undefined)[];
+  return groups.map((group) => group?.["@changesets/cli"]).find((range) => range !== undefined);
+}
+
+/**
  * The rules. Input:
  * - packages: [{ name, dir, version, private }] (dir "." is the root)
  * - changedFiles: [path] (paths from the root, with "/")
@@ -198,6 +218,7 @@ export function packageSelfVersioned(
  * - consumedChangesets: [path] of the changeset files that the pull request deletes
  * - changesets: [{ file, releases }] or [{ file, error }] for the changeset files that the pull request adds or changes
  * - headRef, labels, ignore, fixed (the "fixed" groups of .changeset/config.json)
+ * - releaseIgnore (the "ignore" of .changeset/config.json), versionPrivate (the result of versionsPrivate)
  * Output: { skipped?, errors: [string], rows: [{ name, changed, bump }], notes: [string] }
  */
 export function evaluate({
@@ -213,7 +234,7 @@ export function evaluate({
   ignore = DEFAULT_IGNORE,
   fixed = [],
   releaseIgnore = [],
-  versionPrivate = true,
+  versionPrivate = false,
 }: EvaluateInput): Evaluation {
   if (headRef.startsWith("changeset-release/")) return { skipped: "the version pull request of changesets", errors: [], rows: [], notes: [] };
   if (labels.includes("no-changeset")) return { skipped: 'the label "no-changeset"', errors: [], rows: [], notes: [] };
@@ -278,6 +299,8 @@ export function evaluate({
     );
   }
 
+  /** This function gives the CHANGELOG.md of each package, for the text of a package that changesets never versions. */
+  const changelogs = (names: readonly string[]): string => names.map((name) => posix.join(byName.get(name)?.dir ?? ".", "CHANGELOG.md")).join(", ");
   const bumps = new Map<string, Bump>();
   const releaseIgnoreRes = releaseIgnore.map(globToRegExp);
   let emptyChangeset = false;
@@ -289,7 +312,8 @@ export function evaluate({
     const names = Object.keys(cs.releases);
     if (names.length === 0) emptyChangeset = true;
     // changesets version stops at a changeset that names an ignored package and a released one ("Found mixed
-    // changeset"), and then the release of the main branch fails (alerts run 46359630934 on 11-30). Catch it here.
+    // changeset"), and then the release of the main branch fails (alerts run 46359630934 on 11-30, visuals run
+    // 52574844822 on 12-29). Catch it here.
     const ignoredNames = names.filter((name) => {
       const pkg = byName.get(name);
       return pkg !== undefined && (releaseIgnoreRes.some((re) => re.test(name)) || (pkg.private === true && !versionPrivate));
@@ -298,16 +322,18 @@ export function evaluate({
     if (ignoredNames.length > 0 && releasedNames.length > 0) {
       errors.push(
         `${cs.file}: the changeset names packages that changesets ignores (${ignoredNames.join(", ")}) and packages that it releases ` +
-          `(${releasedNames.join(", ")}). changesets version stops at a mixed changeset. Remove the ignored packages from it: ` +
-          "changesets never versions them.",
+          `(${releasedNames.join(", ")}). changesets version stops at a mixed changeset, and the release fails. Split it: keep only the lines and the ` +
+          `text of ${releasedNames.join(", ")} in this file, and write the text of the others in ${changelogs(ignoredNames)}.`,
       );
     }
     // A changeset of only ignored packages raises no version, and changesets version keeps it for good (alerts PR 725 on
-    // 11-30 was an empty version pull request because of two such files).
+    // 11-30 and visuals PR 308 on 12-29 were empty version pull requests because of such files). While it waits, the
+    // release run opens a version pull request and publishes nothing. So the pull request that adds the file fails.
     if (ignoredNames.length > 0 && releasedNames.length === 0 && ignoredNames.length === names.length) {
       errors.push(
         `${cs.file}: the changeset names only packages that changesets ignores (${ignoredNames.join(", ")}). It raises no ` +
-          "version, and changesets version never removes it. Delete it: a change of an ignored package needs no changeset.",
+          "version, and changesets version never removes it, so the release publishes nothing while it waits. Delete it: a change of an ignored " +
+          `package needs no changeset. Write its text in ${changelogs(ignoredNames)}.`,
       );
     }
     for (const name of names) {
@@ -584,8 +610,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     ignore: [...DEFAULT_IGNORE, ...extra],
     fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
-    // "privatePackages": false is the short form of { version: false, tag: false }.
-    versionPrivate: config["privatePackages"] !== false && (config["privatePackages"] as { version?: unknown } | undefined)?.version !== false,
+    versionPrivate: versionsPrivate(config["privatePackages"], changesetsRange(readJsonAt(head, "package.json"))),
   });
 
   // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull

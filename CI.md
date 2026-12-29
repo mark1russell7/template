@@ -174,10 +174,14 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 
 - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
 - A changeset names a package that the repository does not have, or it does not parse.
+- A changeset names a package that Changesets versions together with a package that it does not version. `changeset version` stops at such a file, and the release fails. The message tells how to split the file.
+- A changeset names only packages that Changesets does not version. `changeset version` does not remove such a file. While it waits, the release run opens an empty version pull request and publishes nothing. The message names the `CHANGELOG.md` for its text.
 - A changeset gives `major` to a `0.x` package. changesets makes `1.0.0` from it. Before `1.0`, a breaking change is a `minor`. A decided `1.0` release adds the label `release-1.0`.
 - The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case. Two repairs of a broken version pull request pass:
   - A version that goes down passes. It takes a wrong number back.
   - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
+
+Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from the root `package.json`.
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 

@@ -19,6 +19,7 @@ import {
   packageSelfVersioned,
   parseChangeset,
   resolveLabels,
+  versionsPrivate,
 } from "../../.github/actions/changeset-check/check.ts";
 
 const packages = [
@@ -292,21 +293,36 @@ test("a changeset that names an ignored and a released package fails, as alerts 
   const mixed = evaluate({ ...input, versionPrivate: false });
   assert.equal(mixed.errors.length, 1);
   assert.match(mixed.errors[0] ?? "", /ignores \(@x\/site\) and packages that it releases \(@x\/a\)/);
-  // The default versions private packages: the changeset is not mixed.
-  assert.deepEqual(evaluate(input).errors, []);
+  // The message tells how to split the changeset: what stays in the file, and where the other text goes.
+  assert.match(mixed.errors[0] ?? "", /Split it: keep only the lines and the text of @x\/a in this file, and write the text of the others in packages\/site\/CHANGELOG\.md\./);
+  // When changesets versions private packages, the changeset is not mixed.
+  assert.deepEqual(evaluate({ ...input, versionPrivate: true }).errors, []);
   // The "ignore" of the config, with a glob, also makes a mixed changeset.
   const byIgnore = evaluate({ ...input, changesets: [{ file: ".changeset/n.md", releases: { "@x/a": "patch", "@x/b": "minor" } }], releaseIgnore: ["@x/b*"] });
   assert.match(byIgnore.errors.join(" "), /n\.md: .*ignores \(@x\/b\)/);
-  assert.match(byIgnore.errors.join(" "), /Remove the ignored packages/);
+  assert.match(byIgnore.errors.join(" "), /keep only the lines and the text of @x\/a in this file.* packages\/b\/CHANGELOG\.md/);
   // The fix: the changeset names only the released package.
   const fixed = evaluate({ ...input, versionPrivate: false, changesets: [{ file: ".changeset/p.md", releases: { "@x/a": "patch" } }] });
   assert.deepEqual(fixed.errors, []);
   // A changeset of only ignored packages fails: changesets version keeps it for good (alerts PR 725, 11-30).
   const only = evaluate({ ...input, versionPrivate: false, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
   assert.match(only.errors.join(" "), /q\.md: the changeset names only packages that changesets ignores \(@x\/site\)/);
-  // With the default (private packages are versioned), the changeset is not "only ignored".
-  const versioned = evaluate({ ...input, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
+  assert.match(only.errors.join(" "), /Write its text in packages\/site\/CHANGELOG\.md\./);
+  // When changesets versions private packages, the changeset is not "only ignored".
+  const versioned = evaluate({ ...input, versionPrivate: true, changesets: [{ file: ".changeset/q.md", releases: { "@x/site": "patch" } }] });
   assert.doesNotMatch(versioned.errors.join(" "), /names only packages/);
+});
+
+test("versionsPrivate: the setting decides, and with no setting the major version of changesets decides", () => {
+  for (const cli of [undefined, "^2.29.0", "^3.2.0"]) {
+    assert.equal(versionsPrivate(false, cli), false);
+    assert.equal(versionsPrivate({ version: false }, cli), false);
+    assert.equal(versionsPrivate({ version: true, tag: false }, cli), true);
+  }
+  for (const setting of [undefined, null, {}, { tag: true }]) {
+    assert.equal(versionsPrivate(setting, "^2.29.0"), true);
+    for (const cli of ["^3.2.0", "3.0.0-next.1", "~10.0.0", "catalog:", undefined]) assert.equal(versionsPrivate(setting, cli), false, String(cli));
+  }
 });
 
 test("a version set by hand fails while a changeset of the package waits, also by its fixed group", () => {
@@ -514,7 +530,7 @@ test("the own version of a package keeps the other rules: a changeset of an unkn
 });
 
 // main() on a real git repository: a base commit, and a head commit with the version and the CHANGELOG entry.
-function runMain(headFiles: Readonly<Record<string, string>>, labels: readonly string[] = []): number {
+function runMain(headFiles: Readonly<Record<string, string>>, labels: readonly string[] = [], lines: string[] = [], baseFiles: Readonly<Record<string, string>> = {}): number {
   const dir = mkdtempSync(join(tmpdir(), "changeset-check-"));
   const git = (...args: string[]): string => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
   const write = (files: Readonly<Record<string, string>>): void => {
@@ -533,6 +549,7 @@ function runMain(headFiles: Readonly<Record<string, string>>, labels: readonly s
       "packages/a/package.json": JSON.stringify({ name: "@x/a", version: "0.4.1" }),
       "packages/a/CHANGELOG.md": "# @x/a\n\n## 0.4.1\n",
       "packages/a/src/index.ts": "export const a = 1;\n",
+      ...baseFiles,
     });
     git("commit", "-q", "-m", "base");
     const base = git("rev-parse", "HEAD").trim();
@@ -541,7 +558,7 @@ function runMain(headFiles: Readonly<Record<string, string>>, labels: readonly s
     const head = git("rev-parse", "HEAD").trim();
     process.chdir(dir);
     const stdout = process.stdout.write.bind(process.stdout);
-    process.stdout.write = (() => true) as typeof process.stdout.write;
+    process.stdout.write = ((text: string) => lines.push(text) > 0) as typeof process.stdout.write;
     try {
       return main({ BASE_SHA: base, HEAD_SHA: head, LABELS: JSON.stringify(labels) });
     } finally {
@@ -572,6 +589,36 @@ test("main: a version bump with no CHANGELOG entry still fails", () => {
 
 test("main: a changed file with no version bump still fails", () => {
   assert.equal(runMain({ "packages/a/src/index.ts": "export const a = 2;\n" }), 1);
+});
+
+// visuals on 2026-12-29: a published package and a private package with a version, no setting privatePackages, and
+// Changesets 3. The note of its pull request 303 stopped the release (run 52574844822). The two notes of a private
+// package that followed made an empty version pull request (308), and the release published nothing.
+const VISUALS = {
+  ".changeset/config.json": JSON.stringify({ access: "public", baseBranch: "main", ignore: ["@visuals/site"] }),
+  "package.json": JSON.stringify({ name: "visuals", private: true, devDependencies: { "@changesets/cli": "^3.2.0" } }),
+  "packages/visuals/package.json": JSON.stringify({ name: "@mark1russell7/visuals", version: "0.60.0" }),
+  "packages/procedures/package.json": JSON.stringify({ name: "@procedures/visuals", version: "0.9.0", private: true }),
+};
+const PART_CHIP = "The new function `drawPartChip` of `/capacity` draws the small form of a part for a diagram with many nodes.";
+
+test("main: the note that stopped the release of visuals fails on its pull request, and the message tells how to split it", () => {
+  const lines: string[] = [];
+  const note = `---\n"@mark1russell7/visuals": patch\n"@procedures/visuals": patch\n---\n\n${PART_CHIP}\n`;
+  assert.equal(runMain({ ".changeset/part-chip.md": note }, [], lines, VISUALS), 1);
+  assert.match(lines.join(""), /^::error::\.changeset\/part-chip\.md: .*ignores \(@procedures\/visuals\) and packages that it releases \(@mark1russell7\/visuals\).*Split it: keep only the lines and the text of @mark1russell7\/visuals in this file, and write the text of the others in packages\/procedures\/CHANGELOG\.md\.$/m);
+  // The split note passes
+  assert.equal(runMain({ ".changeset/part-chip.md": `---\n"@mark1russell7/visuals": patch\n---\n\n${PART_CHIP}\n`, "packages/procedures/CHANGELOG.md": "# @procedures/visuals\n" }, [], [], VISUALS), 0);
+});
+
+test("main: a note of only a private package, which gave visuals an empty version pull request, fails on its pull request", () => {
+  const lines: string[] = [];
+  const note = `---\n"@procedures/visuals": patch\n---\n\nThe new procedure \`capacity.partChip\` gives the drawing groups.\n`;
+  assert.equal(runMain({ ".changeset/part-chip-procedure.md": note }, [], lines, VISUALS), 1);
+  assert.match(lines.join(""), /^::error::\.changeset\/part-chip-procedure\.md: the changeset names only packages that changesets ignores \(@procedures\/visuals\).*Write its text in packages\/procedures\/CHANGELOG\.md\.$/m);
+  // Changesets 2 and an explicit setting version the private package, so the note is good
+  assert.equal(runMain({ ".changeset/one.md": note }, [], [], { ...VISUALS, "package.json": JSON.stringify({ name: "visuals", private: true, devDependencies: { "@changesets/cli": "^2.29.0" } }) }), 0);
+  assert.equal(runMain({ ".changeset/one.md": note }, [], [], { ...VISUALS, ".changeset/config.json": JSON.stringify({ privatePackages: { version: true, tag: false } }) }), 0);
 });
 
 const liveEnv = { LABELS: "[]", PULL_NUMBER: "7", REPOSITORY: "o/r", GH_TOKEN: "t" };

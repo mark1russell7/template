@@ -1,6 +1,6 @@
 /**
- * The rule `workflow-parses`: each workflow file and each action file of the repository parses with the reader of its
- * kind, and each `uses` value has a form that GitHub takes.
+ * The rule `workflow-parses`: each workflow file and each action file of the repository parses with the
+ * reader of its kind. Each `uses` value has a form that GitHub takes.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,13 +17,13 @@ export { yamlFaults, type YamlFault } from "../workflow.ts";
  */
 export const GITHUB_YAML: RegExp = /^\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)action\.ya?ml$/;
 
-/** This function gives the fault of a file with no value for a key that GitHub requires. An empty file has no key. */
-const noKey = (key: string): YamlFault => ({ line: 1, column: 1, message: `The file has no key \`${key}\`, and GitHub requires it` });
+/** This function gives the fault of a file with no value for a necessary key. An empty file has no key. */
+const noKey = (key: string): YamlFault => ({ line: 1, column: 1, message: `The file has no key \`${key}\`, and GitHub refuses such a file` });
 
 /**
  * This function gives the faults that stop GitHub from the read of a workflow file or an action file. The reader of the kind
  * of the file gives them: `parseWorkflow` for a workflow, and `parseAction` for an action. The readers give no fault for an
- * empty file, so this function adds one for each key that GitHub requires.
+ * empty file, so this function adds one for each necessary key that is not there.
  */
 export function githubYamlFaults(file: string, text: string): readonly YamlFault[] {
   if (WORKFLOW.test(file)) {

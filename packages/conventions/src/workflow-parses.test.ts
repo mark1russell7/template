@@ -99,8 +99,8 @@ describe("the rule workflow-parses", () => {
   it("fails on a file that parses as YAML and that GitHub cannot read", () => {
     const { breaks } = check(repository({ ".github/workflows/empty.yml": "", ".github/workflows/two.yml": `${GOOD}---\n${GOOD}`, "action.yml": "- one\n" }));
     expect(breaks.map((each) => [each.file, each.line])).toEqual([[".github/workflows/empty.yml", 1], [".github/workflows/two.yml", 10], ["action.yml", 1]]);
-    expect(githubYamlFaults(".github/workflows/empty.yml", "").map((each) => each.message)).toEqual(["The file has no key `on`, and GitHub requires it", "The file has no key `jobs`, and GitHub requires it"]);
-    expect(githubYamlFaults("action.yml", "- one\n").map((each) => each.message)).toEqual(["The file has no key `runs.using`, and GitHub requires it"]);
+    expect(githubYamlFaults(".github/workflows/empty.yml", "").map((each) => each.message)).toEqual(["The file has no key `on`, and GitHub refuses such a file", "The file has no key `jobs`, and GitHub refuses such a file"]);
+    expect(githubYamlFaults("action.yml", "- one\n").map((each) => each.message)).toEqual(["The file has no key `runs.using`, and GitHub refuses such a file"]);
   });
 
   // The slip of 2026-11-08: a script wrote a backquote for each `@`. The file still parses as YAML.
