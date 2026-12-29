@@ -42,7 +42,22 @@ export interface RawLoop {
 }
 
 /** The characters before a `/` that starts a regular expression and not a division. */
-const BEFORE_REGEX = new Set(["", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "<", ">", "~", "^"]);
+const BEFORE_REGEX = new Set(["", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "/", "%", "<", ">", "~", "^"]);
+
+/** The end of a code text before a regular expression: a keyword that takes a value, or the dots of a spread. */
+const VALUE_NEXT = /(?:(?<![\w$.])(?:return|typeof|instanceof|case|in|of|new|delete|void|throw|do|else|yield|await)|\.\.\.)$/;
+
+/**
+ * The end of a code text before a division, also when its last character is in `BEFORE_REGEX`. The three forms are `i++`, `i--` and
+ * the `!` of TypeScript directly after a value (`size[i]! / 2`). The `!` after a keyword is a negation.
+ */
+const VALUE_BEFORE = /(?:\+\+|--|(?<!(?<![\w$.])(?:return|typeof|instanceof|case|in|of|delete|void|throw|do|else|yield|await))(?<=[\w$)\]"'`])!)$/;
+
+/** The word before the bracket of a head. After the head, a statement starts, so a `/` starts a regular expression. */
+const HEAD_WORD = /(?<![\w$.])(?:if|while|for|for\s+await|with)$/;
+
+/** The count of characters before a `/` that the two patterns read: the longest keyword, its `!` and the character before it. */
+const TAIL = 16;
 
 /**
  * This function gives the text with each comment and the content of each string, template and regular expression
@@ -54,10 +69,31 @@ export function maskText(text: string, options: { readonly expressions?: boolean
   const blank = (char: string): string => (char === "\n" || char === "\r" ? char : " ");
   let index = 0;
 
+  /** This function gives the last characters of the code up to here. The spaces, line breaks and comments at the end do not count. */
+  const tailOf = (): string => {
+    let end = out.length;
+    while (end > 0 && /\s/.test(out[end - 1] ?? "")) end--;
+    return out.slice(Math.max(0, end - TAIL), end).join("");
+  };
+
+  /**
+   * This function tells if the `/` after the code up to here starts a regular expression. The character `previous` is the last one
+   * that is not a space. The value `afterHead` tells that the code after the bracket of a head has only spaces and `!`.
+   */
+  const startsRegex = (previous: string, afterHead: boolean): boolean => {
+    // After a head, a statement starts, and a `!` there is a negation
+    if (afterHead) return true;
+    const tail = tailOf();
+    return BEFORE_REGEX.has(previous) ? !VALUE_BEFORE.test(tail) : VALUE_NEXT.test(tail);
+  };
+
   /** This function reads code up to the end of the text. In a template, it reads up to the `}` that ends the expression. */
   const code = (inTemplate: boolean): void => {
     let previous = "";
     let depth = 0;
+    /** One entry for each open bracket: the value true is the bracket of a head. */
+    const brackets: boolean[] = [];
+    let afterHead = false;
     while (index < text.length) {
       const char = text[index] ?? "";
       const next = text[index + 1] ?? "";
@@ -74,14 +110,20 @@ export function maskText(text: string, options: { readonly expressions?: boolean
         while (index < stop) out.push(blank(text[index++] ?? ""));
         continue;
       }
-      const regex = char === "/" && (BEFORE_REGEX.has(previous) || /\b(?:return|typeof|case|in|of)$/.test(out.slice(-12).join("").trimEnd()));
+      const regex = char === "/" && startsRegex(previous, afterHead);
       if (char === '"' || char === "'" || char === "`" || regex) {
         quoted(char, regex);
-        previous = char;
+        // A regular expression is a value, so the `/` at its end is no division
+        previous = '"';
+        afterHead = false;
         continue;
       }
+      if (char === "(") brackets.push(HEAD_WORD.test(tailOf()));
       out.push(char);
-      if (!/\s/.test(char)) previous = char;
+      if (!/\s/.test(char)) {
+        previous = char;
+        afterHead = char === ")" ? brackets.pop() === true : afterHead && char === "!";
+      }
       index++;
     }
   };

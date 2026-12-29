@@ -488,6 +488,7 @@ The subpath `@mark1russell7/conventions/procedures` has the rule and the merge c
 - `conventions.generatedFiles.check` runs the rule on the repository at `root`. It gives the status, the day of the failure and each break.
 - `conventions.generatedFiles.mergeCheck` runs the merge check on data. Each case has its sources, and the text of each view before and after the merge.
 - `conventions.linkedBlocks.compare` compares each linked block with its home, with the three results of the rule `shared-docs`. It does not stop its thread and it keeps no record. Each download gives a span and a point of its duration, and each no read gives a log record. Its registry is `linkedBlocksRegistry()`.
+- `conventions.sourceGates.check` runs the gates of the subpath `source-scan` on the repository at `root`, or on its commit `ref`. The lists of the repository are in the input, and a gate with no key does not start. It reads each file one time, and the read is a span. A check that reads no file is an error. The git commands stop the thread, so host it in a worker or in a process of its own. Its registry is `sourceGatesRegistry()`.
 
 ```ts
 import { Client, LocalTransport, pathToMethod } from "@procedures/client";
@@ -497,7 +498,7 @@ const client = new Client({ transport: new LocalTransport({ registry: generatedF
 const { breaks } = await client.call<GeneratedFilesOutput>(pathToMethod(["conventions", "generatedFiles", "check"]), { root: "." });
 ```
 
-Install `@procedures/client` and `zod` to use this subpath, and `@opentelemetry/api` to call `conventions.linkedBlocks.compare`. They are optional peers, and the check does not load them.
+Install `@procedures/client` and `zod` to use this subpath, and `@opentelemetry/api` to call `conventions.linkedBlocks.compare` or `conventions.sourceGates.check`. They are optional peers, and the check does not load them.
 
 ## The map of homes
 

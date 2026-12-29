@@ -279,9 +279,9 @@ describe("heldTimerProblems", () => {
   it.each(["const c = unrefClock(realClock);\nc.after(5, wake);\nclock.after(1, f);", "const ticks = platformClock({ unref: true });\nticks.after(5, wake);", "const stop = clock.after(5, wake);\nstop.unref();", "element.after(box);", "// clock.after(1, f)"])("%s does not", (text) => expect(startsHeldTimer(text)).toBe(false));
 
   it("gives a file that is not in the list, and an entry with no held timer", () => {
-    const sources = [{ path: "b.ts", text: "clock.after(1, f);" }, { path: "a.ts", text: "clock.after(1, f);" }, { path: "c.ts", text: "ticks.after(1, f);" }, { path: "d.ts", text: "f();" }];
+    const sources = [{ path: "b.ts", text: "// clock.after(0, f);\n\nclock.after(1, f);" }, { path: "a.ts", text: "clock.after(1, f);" }, { path: "c.ts", text: "ticks.after(1, f);" }, { path: "d.ts", text: "f();" }];
     const problems = heldTimerProblems(sources, new Map([["c.ts", "its owner cancels it"], ["d.ts", "an old reason"]]));
-    expect(problems.map((line) => line.split(": ")[0])).toEqual(["a.ts", "b.ts", "d.ts"]);
+    expect(problems.map((line) => line.split(": ")[0])).toEqual(["a.ts:1", "b.ts:3", "d.ts"]);
     expect(problems[2]).toContain("Remove its entry");
   });
 });
@@ -323,8 +323,8 @@ describe("wholeReadFaults", () => {
   });
 
   it.each<[string, readonly WholeReadEntry[], string]>([
-    ["no entry", [], "2 whole reads with no entry"],
-    ["a different count", [{ ...entry, count: 1 }], "the file has 2 reads, and the ledger has 1"],
+    ["no entry", [], "2 whole reads with no entry in the ledger, at the lines 1, 2. Read the output in chunks, or add an entry"],
+    ["a different count", [{ ...entry, count: 1 }], "the file has 2 reads, at the lines 1, 2, and the ledger has 1. Correct the entry"],
     ["an old entry", [entry, { ...entry, file: "gone.ts" }], "gone.ts max-buffer: the ledger has an entry"],
     ["two entries", [entry, entry], "two entries"],
     ["no reason", [{ ...entry, why: " " }], "no reason"],
