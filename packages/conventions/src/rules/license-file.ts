@@ -1,6 +1,7 @@
 /**
  * The rule `license-file`. Each public package has a license field and, in its own folder, a license file with the
- * same license. A repository with a public package has a license file at its root.
+ * same license. A public repository, or a repository with a public package, has a license file at its root. A private
+ * repository needs none at its root.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +17,9 @@ export const LICENSE_TEXTS: Readonly<Record<string, RegExp>> = {
   "Apache-2.0": /Apache License,?\s+Version 2\.0/,
   "BSD-3-Clause": /Redistribution and use in source and binary forms[\s\S]*Neither the name/,
 };
+
+/** The license field of a package that gives no rights. The stamp writes it into a private repository. */
+const UNLICENSED = "UNLICENSED";
 
 /** This function gives the name of the license file in a folder, or undefined. */
 export function licenseFileOf(dir: string): string | undefined {
@@ -79,7 +83,7 @@ export function repositoryIsPublic(context: RuleContext): boolean | undefined {
 
 export const licenseFile: Rule = {
   id: "license-file",
-  title: "Each public package has a license field and, in its own folder, a license file with the same license. A public repository, or a repository with a public package, has a license file at its root.",
+  title: "Each public package has a license field and, in its own folder, a license file with the same license. A public repository, or a repository with a public package, has a license file at its root. A private repository needs none at its root.",
   reason:
     "npm packs the license file of the folder of the package only, and GitHub reads the license file of the root only. On 2026-11-02 five public repositories (packing, rigor, layout-contract, typeset, template) had no license file at the root, so GitHub showed them as without a license while their packages on npm said MIT.",
   fix: "Add a license field to package.json (the option `license`, MIT by default, is the license of the root of a public repository with no public package). `conventions fix` writes each missing license file: a copy of a license file of the repository with the same license, or else the MIT text with the author of the manifest. Correct a license file whose text is not the license of the field.",
@@ -91,7 +95,8 @@ export const licenseFile: Rule = {
     const unique = rootAndCodePackages(context);
     const published = unique.filter(isPublic);
     // A public repository needs a license file at its root, also with no public package (typeset, 11-02)
-    const publicRepo = repositoryIsPublic(context) === true;
+    const visibility = repositoryIsPublic(context);
+    const publicRepo = visibility === true;
     if (published.length === 0 && !publicRepo) return [];
     const breaks: Break[] = [];
     // The license files that exist, by license, as the source of a copy
@@ -129,9 +134,13 @@ export const licenseFile: Rule = {
         breaks.push({ file: inFolder(pkg.folder, found), message: `${inFolder(pkg.folder, found)} is not the text of ${license}, the license field of ${name}${line === undefined ? "" : ` (${pkg.file}:${line})`}.` });
       }
     }
-    if (!published.includes(context.rootPackage) && licenseFileOf(context.root) === undefined) {
-      const license = published.map(licenseOf).find((item) => item !== undefined) ?? (publicRepo ? String(options["license"]) : undefined);
-      if (license !== undefined) missing("", license, published[0]?.manifest["author"], "GitHub reads only the license file of the root.");
+    // A license file at the root gives rights to all the code. In a private repository, nobody chose that for the code
+    // that is not in a public package, and the folder of each public package has its own file
+    if (visibility !== false && !published.includes(context.rootPackage) && licenseFileOf(context.root) === undefined) {
+      // The field of the root is a choice of a person, so it comes before the default of the option
+      const license = published.map(licenseOf).find((item) => item !== undefined) ?? (publicRepo ? (licenseOf(context.rootPackage) ?? String(options["license"])) : undefined);
+      const why = license === UNLICENSED ? `its package.json says ${UNLICENSED}, and the repository is public. Write the license that you choose into the field.` : "GitHub reads only the license file of the root.";
+      if (license !== undefined) missing("", license, published[0]?.manifest["author"], why);
     }
     return breaks;
   },

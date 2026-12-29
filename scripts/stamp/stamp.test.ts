@@ -196,6 +196,12 @@ describe("the stamp", () => {
     for (const path of KEEP) assert.ok(existsSync(join(out, path)), path);
   });
 
+  it("sets the license field UNLICENSED in each manifest of a private repository, and not in a public one", async () => {
+    const licenses = (out: string): unknown[] => ["package.json", "packages/site/package.json"].map((path) => (JSON.parse(read(out, path)) as { license?: unknown }).license);
+    assert.deepEqual(licenses((await stamped(undefined, { publicRepo: false })).out), ["UNLICENSED", "UNLICENSED"]);
+    assert.deepEqual(licenses((await stamped()).out), [undefined, undefined]);
+  });
+
   it("gives no license when nobody tells that the repository is public", async () => {
     const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
     await stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "9.8.7" });

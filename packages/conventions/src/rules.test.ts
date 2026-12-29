@@ -1516,6 +1516,31 @@ describe("api-report-script", () => {
 describe("license-file", () => {
   const MIT = mitText(2026, "Mark Russell");
 
+  /** The environment of a run in a repository with this visibility. */
+  function visibility(isPrivate: boolean): Record<string, string> {
+    const file = join(fixture({ "event.json": { repository: { private: isPrivate } } }), "event.json");
+    return { GITHUB_EVENT_PATH: file };
+  }
+
+  it("asks a private repository with a public package for no license file at its root", () => {
+    const root = workspace({}, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks.map((item) => item.file)).toEqual(["LICENSE"]);
+  });
+
+  it("writes no MIT text into a public repository whose root is UNLICENSED, because a person chooses the license", () => {
+    // The stamp writes this field into a private repository, and the repository becomes public later
+    const root = workspace({ license: "UNLICENSED", author: "Mark Russell" }, {});
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    expect(breaks[0]?.edits).toBeUndefined();
+    // The person writes the license into the field, and then the fix writes the file
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, author: "Mark Russell", license: "MIT" }));
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks[0]?.edits?.[0]?.after).toContain("MIT License");
+  });
+
   it("passes with a license file in each public package and at the root, and with no public package", () => {
     const root = workspace({ license: "MIT" }, { LICENSE: MIT, "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT, "packages/b/package.json": { name: "b", private: true } });
     expect(rule(root, "license-file").status).toBe("pass");
