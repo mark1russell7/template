@@ -9,6 +9,9 @@
  * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
  * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
  *
+ * The header of some sites is fixed to the top of the screen. A bar at the start of the body covers it. Such a site
+ * names a place for the bar with the attribute `data-site-bar-place`, below its header.
+ *
  * The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
  * has no such link at its start, the bar has one of its own.
  *
@@ -55,21 +58,27 @@ export interface BarOptions {
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 export const BAR_ATTRIBUTE = "data-site-bar";
 
+/** The marker attribute of the element that holds the bar, on a site whose own header is fixed to the top of the screen. */
+export const BAR_PLACE_ATTRIBUTE = "data-site-bar-place";
+
 /**
  * The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
  * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
  *
  * The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
  * has no layer of its own. Thus the link shows over the bar.
+ *
+ * A site gives the bar the colors of its page with `--site-bar-bg` and `--site-bar-rule`, on `:root` or on `body`. The bar keeps
+ * its own colors with no such value. A bar in a place of the site (`data-site-bar-place`) has no layer, so a fixed header stays over it.
  */
-export const BAR_CSS = `
-.spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
+export const BAR_CSS: string = `
+.spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;
 color-scheme:light;position:relative;z-index:2147483000;display:block;margin:0;padding:0;background:var(--spb-bg);color:var(--spb-fg);
 border-bottom:1px solid var(--spb-rule);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 text-align:left;letter-spacing:normal;text-transform:none}
-@media (prefers-color-scheme:dark){.spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
-:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
-:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
+@media (prefers-color-scheme:dark){.spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
+:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
+:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
 .spb :where(*:not(.spb-tools *)){box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
 .spb-tools{display:flex;align-items:center;gap:8px}
 .spb-tools:empty{display:none}
@@ -88,7 +97,10 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
 .spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
 .spb a.spb-skip:focus{left:8px;top:6px}
+a.spb-first{position:fixed;left:-9999px;top:6px;z-index:2147483647;padding:4px 12px;background:Canvas;color:LinkText}
+a.spb-first:focus{left:8px}
 a:focus~.spb{position:static;z-index:auto}
+[${BAR_PLACE_ATTRIBUTE}] .spb{z-index:auto}
 @media print{.spb{display:none}}
 `;
 
@@ -175,6 +187,8 @@ export function takeTools(html: string): { html: string; tools: string[] } {
   });
   return { html: out, tools };
 }
+// The start tag of the place. The bar goes after it, so a second start finds the place again.
+const PLACE_PATTERN = new RegExp(`<[a-z][a-z0-9-]*\\b(?=[^>]*\\s${BAR_PLACE_ATTRIBUTE}(?=[\\s=>/]))[^>]*>`, "i");
 const STYLE_ID = "site-bar-css";
 const STYLE_PATTERN = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 // The header of the Releases page and the Status page of site-pages. The bar takes its place.
@@ -210,20 +224,28 @@ export function skipLinksEnd(html: string): number | undefined {
   }
 }
 
+// The skip link that comes before the header of a page with a place, from an earlier start
+const FIRST_PATTERN = /\n<a class="spb-first"[^>]*>[^<]*<\/a>/;
+
 /**
- * This function gives the bar with a skip link as its first link. The link goes to the `<main>` of the page when it has an
- * id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control of the page.
+ * This function gives a skip link and the bar for a page that starts with no skip link. The link goes to the `<main>` of the
+ * page when it has an id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control
+ * after the bar. The link is the first link of the bar. On a page with a place, the bar comes after the header of the page.
+ * Then `first` has the link, for the start of the body.
  */
-function withSkipLink(bar: string, html: string): string {
+function withSkipLink(bar: string, html: string, placed: boolean): { first: string; bar: string } {
   const main = MAIN_ID.exec(html);
   const id = main?.[1] ?? main?.[2] ?? main?.[3];
-  const linked = bar.replace(BAR_START, () => `<a class="spb-skip" href="#${id ?? "spb-end"}">Skip to the content</a>${BAR_START}`);
-  return id === undefined ? linked.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : linked;
+  const link = `<a class="${placed ? "spb-first" : "spb-skip"}" href="#${id ?? "spb-end"}">Skip to the content</a>`;
+  const marked = id === undefined ? bar.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : bar;
+  return placed ? { first: `\n${link}`, bar: marked } : { first: "", bar: marked.replace(BAR_START, () => `${link}${BAR_START}`) };
 }
 
 /**
  * This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
- * A page that does not start with a skip link gets one in the bar. The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+ * On a page with an element `data-site-bar-place`, the bar goes into that element.
+ * A page that does not start with a skip link gets one in the bar. With a place, that link is the first part of the body.
+ * The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
  * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
  * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
  * a CSP `meta`, its policy gets the hash of the CSS.
@@ -233,7 +255,7 @@ export function injectBar(html: string, bar: string): string {
   if (body === null) return html;
   const old = BAR_PATTERN.exec(html)?.[0] ?? "";
   const kept = BAR_TOOLS_PATTERN.exec(old)?.[1] ?? "";
-  const taken = takeTools(html.replace(STYLE_PATTERN, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
+  const taken = takeTools(html.replace(STYLE_PATTERN, "").replace(BAR_PATTERN, "").replace(FIRST_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
   let out = taken.html;
   const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
   const style = `<style id="${STYLE_ID}">${BAR_CSS}</style>`;
@@ -241,9 +263,11 @@ export function injectBar(html: string, bar: string): string {
   const tag = /<body\b[^>]*>/i.exec(out);
   const start = tag === null ? 0 : tag.index + tag[0].length;
   const skip = skipLinksEnd(out.slice(start));
-  const filled = (skip === undefined ? withSkipLink(bar, out.slice(start)) : bar).replace(TOOLS_SLOT, () => slot);
-  const at = start + (skip ?? 0);
-  out = `${out.slice(0, at)}\n${filled}${out.slice(at)}`;
+  const place = PLACE_PATTERN.exec(out);
+  const linked = skip === undefined ? withSkipLink(bar, out.slice(start), place !== null) : { first: "", bar };
+  const filled = linked.bar.replace(TOOLS_SLOT, () => slot);
+  const at = place === null ? start + (skip ?? 0) : place.index + place[0].length;
+  out = `${out.slice(0, start)}${linked.first}${out.slice(start, at)}\n${filled}${out.slice(at)}`;
   return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 
@@ -296,6 +320,8 @@ export const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
 body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+A site with a header that is fixed to the top names a place for the bar below that header, with
+the attribute data-site-bar-place.
 The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
 GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 

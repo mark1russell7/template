@@ -42,7 +42,8 @@ export type CheckId =
   | "nav-new-tab"
   | "nav-click"
   | "nav-depth"
-  | "nav-bar-width";
+  | "nav-bar-width"
+  | "nav-bar-cover";
 
 /** One check. */
 export interface CheckKind {
@@ -93,6 +94,7 @@ export const CHECKS: CheckKinds = {
   "nav-click": { title: "A click on a link does not show its page." },
   "nav-depth": { title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.", failsFrom: "2027-01-18" },
   "nav-bar-width": { title: "The site bar goes past the right edge of the screen.", failsFrom: "2027-01-18" },
+  "nav-bar-cover": { title: "The site bar covers a control of the page, or the page covers a link of the bar.", failsFrom: "2027-01-25" },
 };
 
 /** One problem with the id of its check. */

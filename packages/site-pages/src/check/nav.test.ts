@@ -174,6 +174,18 @@ describe("navProblems", () => {
     ]);
   });
 
+  it("names the controls that the bar covers, and the links of the bar that the page covers", () => {
+    const none = { under: [], over: [] };
+    const pages = [
+      page("", 0, [link("a/")], { bar: true, barCover: { desktop: none, phone: { under: ["Search", "Menu", "Docs", "Blog", "Theme", "More"], over: [] } } }),
+      page("a/", 1, [back], { bar: true, barCover: { desktop: { under: [], over: ["Status"] }, phone: none } }),
+    ];
+    expect(navProblems({ pages, sitemap: [], clicks: [] }, home, { maxClicks: 2, requireBar: true })).toEqual([
+      'the site bar covers 6 controls of the home page at 360 px: "Search", "Menu", "Docs", "Blog" and 2 more. Give the bar a place below the fixed header (data-site-bar-place)',
+      '/a/ covers a link of the site bar at 1280 px: "Status"',
+    ]);
+  });
+
   it("asks each page for the site bar with requireBar", () => {
     const pages = [page("", 0, [link("a/")], { bar: true }), page("a/", 1, [back])];
     expect(navProblems({ pages, sitemap: [], clicks: [] }, home, { maxClicks: 2, requireBar: true })).toEqual(["/a/ has no site bar"]);

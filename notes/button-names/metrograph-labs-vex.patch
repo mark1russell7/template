@@ -1,3 +1,17 @@
+diff --git a/package.json b/package.json
+index 62cedb5..8e67bbe 100644
+--- a/package.json
++++ b/package.json
+@@ -24,7 +24,8 @@
+     "check:api": "api-report check"
+   },
+   "sitePages": {
+-    "bareErrors": "fail"
++    "bareErrors": "fail",
++    "labels": "fail"
+   },
+   "devDependencies": {
+     "@arethetypeswrong/cli": "^0.18.5",
 diff --git a/packages/site/astro.config.ts b/packages/site/astro.config.ts
 index d2e1d75..d6232c9 100644
 --- a/packages/site/astro.config.ts
@@ -32,13 +46,13 @@ index 458c545..505cdb0 100644
  /** This function gives one line for each rule with a violation: the count of elements and the first 3. It ignores the accepted findings. */
  function found(result: Result): string[] {
 diff --git a/packages/site/package.json b/packages/site/package.json
-index 042f089..bb08abe 100644
+index c86d77f..03b6953 100644
 --- a/packages/site/package.json
 +++ b/packages/site/package.json
 @@ -19,7 +19,7 @@
    "devDependencies": {
      "@axe-core/playwright": "^4.14.1",
-     "@mark1russell7/cue": "^7.0.0",
+     "@mark1russell7/cue": "^8.0.0",
 -    "@mark1russell7/site-pages": "^0.9.2",
 +    "@mark1russell7/site-pages": "^0.13.0",
      "@playwright/test": "1.66.1",

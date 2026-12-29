@@ -8,6 +8,49 @@ This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it f
 
 No site can turn on the bar with only `"site-bar": true`. The header of almost each site shows the links of the bar again, and the gate `site-pages nav --require-bar` stops such a deploy.
 
+## The 13 sites with the freshness gate, 2026-12-29
+
+These sites have the key `data-stamps` in `.github/site.json`. Each one has a patch, made by hand. The patches go to their own repositories, thus this folder does not have them. This table replaces the rows of these sites in the older lists.
+
+| Repository | Commit | Pages read | The change, together with `"site-bar": true` and the colors of the bar |
+| --- | --- | ---: | --- |
+| `mark1russell7/algebra` | `3f6845e` | 3 | The name, Releases, Status and GitHub leave the header. |
+| `metrograph-labs/highways` | `e6116c7` | 10 | The links of the bar leave the header. The names of the result cells start with the text on the screen. |
+| `metrograph-labs/layout-contract` | `af78f29` | 7 | The links of the bar leave the header. |
+| `metrograph-labs/typeset` | `3fd2cc2` | 3 | The links of the bar leave the header. The names of the cells of the verdict table start with the text. |
+| `metrograph-labs/codeatlas` | `d33d535` | 3 | Status, Releases and Source leave the navigation. |
+| `metrograph-labs/packing` | `9b65636` | 9 | The links of the bar leave each page. `setupTheme` gives the theme button. |
+| `mark1russell7/client` | `5a300f7` | 60 of 4336, not a pass | The name is a text. Status, Releases and GitHub leave the header. Its own two pages are in `site-bar-pages`. |
+| `mark1russell7/lag` | `b76b502` | 57 | The name is a text. The main navigation has no Home. |
+| `mark1russell7/AsyncBrowserContext` | `76949b9` | 31 | The same change as `lag`. The kit gives the search button. |
+| `mark1russell7/crawler` | `2821d8c` | 24 | The bar goes below the fixed header. The name is a text, and the kit gives the name of the search button. |
+| `mark1russell7/render` | `0897dc5` | 17 | The same change as `crawler`. |
+| `metrograph-labs/ireko` | `fd71f31` | 39 | The bar goes below the fixed header. The name is a text. |
+| `metrograph-labs/systems` | `ee50b4d` | 39 | The same change as `crawler`. Three links that gave HTTP 404 are correct. |
+
+Each patch applies to the commit in the table. Each site was built with its patch, on a computer and not in CI. For `algebra`, `highways`, `typeset`, `lag` and `ireko`, the build used a commit some hours older. The later commits did not change a page.
+
+Then `site-pages bar` wrote the bar, and `site-pages nav --require-bar` read the pages at 1280 px and 360 px. The crawl passed on 12 sites, with 0 problems and 0 warnings. On `client`, it read 60 of 4336 pages and thus failed. Those 60 pages had no problem. The Releases page and the Status page were stand-ins. Each home was also examined on screenshots at 1280 px and 390 px, in the light theme and the dark theme.
+
+The order of the work:
+
+1. The site takes a template commit that has the place and the colors of the bar. An older commit puts the bar behind a fixed header.
+2. The site takes its patch. `packing`, `AsyncBrowserContext`, `crawler`, `render` and `systems` then start `pnpm install`, because the patch raises `@mark1russell7/site-pages` and has no lockfile.
+3. The checks of the pull request read the site with the bar.
+
+The work found these faults:
+
+- **A fixed header covers the bar.** The four sites with Starlight have a header that is fixed to the top. The bar was behind it. The attribute `data-site-bar-place` gives the place below the header.
+- **The dark bar had the wrong background.** Each site gives `--site-bar-bg` and `--site-bar-rule` from its own colors.
+- **The crawl did not open a menu of the popover kind.** It then said that a page is 3 to 6 clicks from home at 360 px. The crawl of this version opens such a menu.
+- **The rule for a covered control counted the links of a closed `details`.** It leaves them out in this version.
+
+### Not ready: `client`
+
+The step `Site navigation` of the action `site-check` crawls each built page. `client` has 4336 pages, and 60 of them took 134 seconds on a busy computer. At that speed, the full crawl takes more than 2 hours. The read of the 60 pages found no problem, but 4276 pages have no read. Thus the command failed, and this is not a pass.
+
+`client` must wait with its patch until the crawl has a rule for a large site. [Issue 943](https://github.com/mark1russell7/template/issues/943) has the two options for this rule. It also has the open part of the procedure and the telemetry of the crawl.
+
 ## How to make the list again
 
 ```sh
@@ -49,6 +92,7 @@ The command reads the files of each site at one commit of its default branch. It
 
 The file `patches.md` has the result of 2026-12-28: 48 sites have a patch, 16 sites need a person, and 1 site has the bar.
 
+- The patch of `algebra` in this folder is of 2026-12-28 and has no colors. Do not use it.
 - A patch is for the commit in the table. After a change of the site, start the command again.
 - The template commit of the repository must have the changes of the bar. Raise it first. An older commit has no bar, or a bar before the skip link.
 - The repair reads only HTML files. A header that a program writes needs a person: Astro, React or a build script.

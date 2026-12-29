@@ -8,7 +8,7 @@
  * The crawl reads each page at `NAV_DESKTOP_WIDTH` and at `NAV_PHONE_WIDTH`. It counts the clicks at each of the two widths.
  * The count uses the links that a reader can open: a link that the page shows, or a link in a menu.
  * Each page of the crawl has the limit `maxClicks` at the two widths, also a page that the sitemap does not have.
- * The site bar of each page must fit in the screen at the two widths.
+ * The site bar of each page must fit in the screen at the two widths, and it must not cover a control of the page.
  *
  * The check clicks each link to the Releases page and the Status page.
  * A single-page application can catch such a click and show its own page in place of the page of site-pages.
@@ -23,7 +23,7 @@ import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { withEndSlash } from "@mark1russell7/files/url-path";
-import { barHtml, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
+import { BAR_PLACE_ATTRIBUTE, barHtml, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
 import { otherPaths, otherSites, type OtherSite } from "../bar/other-sites.ts";
 import { pathFromHome, sitePathOf } from "../bar/site-paths.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
@@ -82,8 +82,18 @@ export interface NavPage {
   readonly opens: NavWidths<readonly string[]>;
   /** The number of CSS pixels of the site bar past the right edge of the screen. It is 0 for a bar that fits, and for no bar. */
   readonly barPast: NavWidths<number>;
+  /** The controls that the site bar covers, and the links of the bar that the page covers. */
+  readonly barCover?: NavWidths<BarCover> | undefined;
   /** The widths at which a menu of the page stayed closed. Then `opens` can have no entry for a link in a menu. */
   readonly menusLeft?: readonly number[] | undefined;
+}
+
+/** What the site bar and the page cover of each other. Each entry is the text of a control. */
+export interface BarCover {
+  /** The controls of the page under the bar, for example the search button of a header that is fixed to the top. */
+  readonly under: readonly string[];
+  /** The links of the bar under a part of the page. */
+  readonly over: readonly string[];
 }
 
 /** The result of a click on a link to a page of site-pages. */
@@ -295,6 +305,12 @@ export function navFindings(result: Pick<NavResult, "pages" | "sitemap" | "click
     for (const [width, pixels] of WIDTHS) {
       if (page.barPast[width] > 0) add("nav-bar-width", `the site bar of ${named(page.path)} goes ${page.barPast[width]} px past the right edge of the screen at ${pixels} px`);
     }
+    for (const [width, pixels] of WIDTHS) {
+      const { under, over } = page.barCover?.[width] ?? { under: [], over: [] };
+      const texts = (names: readonly string[]): string => `${names.slice(0, 4).map((name) => `"${name}"`).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+      if (under.length > 0) add("nav-bar-cover", `the site bar covers ${under.length === 1 ? "a control" : `${under.length} controls`} of ${named(page.path)} at ${pixels} px: ${texts(under)}. Give the bar a place below the fixed header (${BAR_PLACE_ATTRIBUTE})`);
+      if (over.length > 0) add("nav-bar-cover", `${named(page.path)} covers ${over.length === 1 ? "a link" : `${over.length} links`} of the site bar at ${pixels} px: ${texts(over)}`);
+    }
     const repeats = barRepeats(page, home);
     if (repeats.length > 0) {
       const texts = repeats.map((link) => `"${link.text}"`).join(", ");
@@ -362,14 +378,68 @@ const NAV_SCAN = `function (width) {
 }`;
 
 /**
+ * The function that gives the controls under the site bar, and the links of the bar under the page. It asks the browser for the
+ * top element at the center of each control. It reads the page at its top. Then it scrolls until the bar is in the middle of
+ * the space above it, where a fixed header is. That header can correctly be over the bar, so only the controls under the bar
+ * count there.
+ *
+ * A control with a clip is a skip link for the keyboard, so it does not count. A control in a closed `details` has a box, but the
+ * browser does not draw it, so it does not count. A control also does not count when a parent with an `overflow` cuts its center away.
+ */
+const NAV_COVER = `function () {
+  const bar = document.querySelector("[data-site-bar]");
+  const under = new Map();
+  const over = new Map();
+  const name = (el) => [el.getAttribute("aria-label"), el.textContent, el.getAttribute("title"), el.getAttribute("placeholder"), el.localName].map((text) => (text ?? "").replace(/\\s+/g, " ").trim()).find((text) => text !== "").slice(0, 40);
+  const seen = (el, x, y) => {
+    if (!el.checkVisibility()) return false;
+    let position = "static";
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0 || style.clip !== "auto" || style.clipPath !== "none") return false;
+      if (node === document.body || node === document.documentElement || position === "fixed") continue;
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      const own = node.getBoundingClientRect();
+      if (node !== el && style.overflowX !== "visible" && (x < own.left || x > own.right)) return false;
+      if (node !== el && style.overflowY !== "visible" && (y < own.top || y > own.bottom)) return false;
+      position = style.position;
+    }
+    return true;
+  };
+  const read = (all) => {
+    for (const el of document.querySelectorAll("a[href], button, input, select, textarea, summary, [role=button]")) {
+      const box = el.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) continue;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const top = document.elementFromPoint(x, y);
+      if (top === null || el.contains(top) || !seen(el, x, y)) continue;
+      if (!bar.contains(el) && bar.contains(top)) under.set(el, name(el));
+      if (all && bar.contains(el) && !bar.contains(top)) over.set(el, name(el));
+    }
+  };
+  if (bar !== null) {
+    const { scrollX: x, scrollY: y } = window;
+    scrollTo({ left: x, top: 0, behavior: "instant" });
+    read(true);
+    scrollTo({ left: x, top: bar.getBoundingClientRect().bottom / 2, behavior: "instant" });
+    read(false);
+    scrollTo({ left: x, top: y, behavior: "instant" });
+  }
+  return { under: [...under.values()], over: [...over.values()] };
+}`;
+
+/**
  * The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
  * on the page and no `visibility: hidden`. A box that an `overflow: hidden` cuts away does not count, and a box in an
  * area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
  *
- * The function also opens each closed `details` and clicks each shown control with `aria-expanded="false"`, one after the
- * other. After each click it waits for the end of the transitions and adds the links that then show. A control in a link
- * stays closed, because its click leaves the page. The clicks stop at the time `limit`, and `left` gives the controls that
- * the function did not click.
+ * The function also opens each closed `details`. It clicks each shown control with `aria-expanded="false"`, one after the
+ * other. Then it clicks each shown button of a closed popover that has a link or is empty.
+ * A popover with a text and no link is a tip, so it stays closed. After each click it waits for the end of the transitions and adds the
+ * links that then show. A control in a link stays closed, because its click leaves the page. The clicks stop at the time
+ * `limit`, and `left` gives the controls that the function did not click.
  */
 const NAV_OPENS = `async function (width, limit, most) {
   const has = (el) => {
@@ -416,12 +486,19 @@ const NAV_OPENS = `async function (width, limit, most) {
       read();
     }
   };
+  // The browser opens a popover, so its button has no aria-expanded
+  const popover = (el) => {
+    const menu = document.getElementById(el.getAttribute("popovertarget"));
+    // An empty popover can get its links when it opens
+    return menu !== null && menu.matches("[popover]:not(:popover-open)") && (menu.querySelector("a[href]") !== null || menu.textContent.trim() === "");
+  };
+  const menus = () => [...new Set([...closed("[aria-expanded=false]"), ...closed("[popovertarget]:not([popovertargetaction=hide])").filter(popover)])];
   read();
   parts();
   const start = performance.now();
   const end = start + limit;
-  let [el] = closed("[aria-expanded=false]");
-  for (; el && used.size < most && performance.now() < end; [el] = closed("[aria-expanded=false]")) {
+  let [el] = menus();
+  for (; el && used.size < most && performance.now() < end; [el] = menus()) {
     used.add(el);
     el.click();
     const last = performance.now() + 500;
@@ -430,7 +507,7 @@ const NAV_OPENS = `async function (width, limit, most) {
     read();
     parts();
   }
-  return { hrefs: [...found], left: closed("[aria-expanded=false]").length, spent: performance.now() - start };
+  return { hrefs: [...found], left: menus().length, spent: performance.now() - start };
 }`;
 
 /** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
@@ -622,14 +699,16 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
       if (next === undefined) break;
       const target = new URL(next.path, home).href;
       const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
+      const desktopCover = await page.call<BarCover>(NAV_COVER);
       const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
       const phone = await open(page, target, NAV_PHONE_WIDTH, options);
+      const phoneCover = await page.call<BarCover>(NAV_COVER);
       const phoneOpens = await openedPaths(page, phone.scan, home, other, NAV_PHONE_WIDTH, time, log);
       const links = markSites(desktop.scan.links, home, other);
       for (const { site } of links) if (site !== undefined) others.add(site);
       const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
       const menusLeft = [...(desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH]), ...(phoneOpens.all ? [] : [NAV_PHONE_WIDTH])];
-      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(menusLeft.length > 0 ? { menusLeft } : {}) };
+      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(desktop.scan.bar ? { barCover: { desktop: desktopCover, phone: phoneCover } } : {}), ...(menusLeft.length > 0 ? { menusLeft } : {}) };
       pages.push(entry);
       log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
       if (desktop.status >= 400) continue;
@@ -711,6 +790,9 @@ the page after the click does not have the header of site-pages.
 It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
 From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
 the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+From 2027-01-25, it fails when the site bar covers a control of the page, or when the page covers a link
+of the bar. Before that day, this is a warning. On a site with a fixed header, the attribute
+data-site-bar-place marks the element below the header that gets the bar.
 
 The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
 The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.
