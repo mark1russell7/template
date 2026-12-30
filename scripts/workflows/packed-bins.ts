@@ -53,23 +53,26 @@ export function helpWords(bin: string, help: string): string[] {
 }
 
 const URL_READ = /new URL\(((?:[^()]|\([^()]*\))*?),\s*import\.meta\.url\)/gu;
+const FOLDER_READ = /\b(?:join|resolve)\(import\.meta\.dirname((?:,\s*["'][^"']*["'])+)\)/gu;
 
 /**
- * This function gives each `new URL("<path>", import.meta.url)` of the packed JavaScript that names no file and no folder of
- * the package. An expression can have more than one path, for example one for the source and one for the build. Then one
+ * This function gives each path of the packed JavaScript that starts at its module and names no file and no folder of the
+ * package. It reads two forms: `new URL("<path>", import.meta.url)` and `join(import.meta.dirname, "<part>", ...)`, each
+ * with literal texts. A URL can have more than one path, for example one for the source and one for the build. Then one
  * path that exists is sufficient.
  */
 export function missingReads(files: Iterable<readonly [string, string]>): MissingRead[] {
   const texts = [...files];
   const names = texts.map(([name]) => name);
-  const exists = (path: string): boolean => names.some((name) => name === path || name.startsWith(path.endsWith("/") ? path : `${path}/`));
+  const exists = (file: string, path: string): boolean => {
+    const full = posix.join(posix.dirname(file), path).replace(/\/$/u, "");
+    return full === "." || names.some((name) => name === full || name.startsWith(`${full}/`));
+  };
   return texts.flatMap(([file, text]) => {
     if (!/\.[cm]?js$/u.test(file)) return [];
-    return [...text.matchAll(URL_READ)].flatMap(([, expression = ""]) => {
-      const paths = [...expression.matchAll(/["'](\.{1,2}\/[^"']*)["']/gu)].map((match) => match[1] ?? "");
-      if (paths.length === 0 || paths.some((path) => exists(posix.join(posix.dirname(file), path)))) return [];
-      return [{ file, reads: paths.join(" or ") }];
-    });
+    const urls = [...text.matchAll(URL_READ)].map(([, expression = ""]) => [...expression.matchAll(/["'](\.{1,2}\/[^"']*)["']/gu)].map((match) => match[1] ?? ""));
+    const joins = [...text.matchAll(FOLDER_READ)].map(([, parts = ""]) => [posix.join(...[...parts.matchAll(/["']([^"']*)["']/gu)].map((match) => match[1] ?? ""))]);
+    return [...urls, ...joins].filter((paths) => paths.length > 0 && !paths.some((path) => exists(file, path))).map((paths) => ({ file, reads: paths.join(" or ") }));
   });
 }
 

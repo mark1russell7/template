@@ -118,6 +118,13 @@ describe("missingReads", () => {
     assert.deepEqual(missingReads([["build/bar/cue.js", css], ["styles/a.css", ""]]), []);
   });
 
+  it("finds the same fault in a path from the folder of the module", () => {
+    const css = 'readFileSync(join(import.meta.dirname, "..", "..", "styles", "a.css"), "utf8")';
+    assert.deepEqual(missingReads([["build/cli.js", css], ["styles/a.css", ""]]), [{ file: "build/cli.js", reads: "../../styles/a.css" }]);
+    assert.deepEqual(missingReads([["build/bar/cue.js", css], ["styles/a.css", ""]]), []);
+    assert.deepEqual(missingReads([["build/cli.js", 'join(import.meta.dirname, ".."); new URL("../", import.meta.url); join(import.meta.dirname, name)']]), []);
+  });
+
   it("accepts a folder, one path of two, and a URL with no relative path", () => {
     const two = 'new URL(import.meta.url.endsWith(".ts") ? "./thread.ts" : "./thread.js", import.meta.url)';
     const three = `${two}; new URL("../styles/", import.meta.url); new URL(path, import.meta.url)`;
