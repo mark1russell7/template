@@ -1,6 +1,8 @@
 # The site bar on the public sites
 
-This list is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it from a table in the log of an older run, and two reasons were added by hand. See the limits below. The folder also has the result of the patch command for each site (`patches.md`), the patches of the first three sites, and one patch for `site-audit.yml`.
+The newest read of the live sites is of 2026-12-30: [`live-bars.md`](live-bars.md) has the count of bars of each site and the change that is left.
+
+The list below is of 2026-12-28. The query `scripts/workflows/bar-sites.ts` made it from a table in the log of an older run, and two reasons were added by hand. See the limits below. The folder also has the result of the patch command for each site (`patches.md`), the patches of the first three sites, and one patch for `site-audit.yml`.
 
 ## The result
 
