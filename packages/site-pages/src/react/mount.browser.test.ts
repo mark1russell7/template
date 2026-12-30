@@ -1,11 +1,10 @@
 // The handoff from the HTML of the build to a live React app, in a headless Chromium. `pageHtml` makes the page, as the
 // build of a site does, so the test fails when the build and the app use different names.
-import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
-import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "../check/browser.ts";
 import { pageHtml } from "../site/snapshot.ts";
+import { browserApp, moduleText } from "./browser-app.ts";
 import { routePathOf } from "./mount.ts";
 
 const executable = findBrowser();
@@ -30,12 +29,14 @@ const BODY = `<main><h1>Saved page</h1><div style="height:3000px"></div><p><a hr
 const APP = `
 import { createElement as h, useEffect, useId, useState } from "react";
 import { createRoot } from "react-dom/client";
-import * as mount from ${JSON.stringify(fileURLToPath(new URL("./mount.ts", import.meta.url)))};
+import * as mount from ${moduleText("./mount.ts")};
 function App() {
   const [ready, setReady] = useState(false);
   const id = useId();
   useEffect(() => { const timer = setTimeout(() => setReady(true), globalThis.loadMs ?? 0); return () => clearTimeout(timer); }, []);
-  if (!ready) return h("main", null, h("p", { "data-loading": "" }, "The page loads."));
+  // A live chart changes the DOM all the time
+  useEffect(() => { const timer = ready && globalThis.tickMs ? setInterval(() => document.querySelector("[data-live] h1").setAttribute("data-tick", String(performance.now())), globalThis.tickMs) : undefined; return () => clearInterval(timer); }, [ready]);
+  if (!ready) return h("main", null, h("p", { "data-loading": "", "aria-busy": true }, "The page loads."));
   return h("main", { "data-live": id },
     h("h1", null, "Saved page"), h("div", { style: { height: 3000 } }),
     h("p", null, h("a", { href: "#one" }, "One"), " ", h("a", { href: "#two" }, "Two")));
@@ -44,7 +45,7 @@ globalThis.states = [];
 mount.subscribeHandoff(() => globalThis.states.push(mount.getHandoffState()));
 globalThis.findCounterpart = mount.findCounterpart;
 const root = document.getElementById("root");
-const { element, options } = mount.mountApp(root, mount.routePathOf(location.pathname, "/repo/"), { query: location.search, timeoutMs: globalThis.timeoutMs ?? 5000 });
+const { element, options } = mount.mountApp(root, mount.routePathOf(location.pathname, "/repo/"), { query: location.search, timeoutMs: globalThis.timeoutMs ?? 5000, loadingSelector: globalThis.loadingSelector });
 globalThis.mounted = { sameElement: element === root, prefix: options.identifierPrefix ?? "", children: element.childElementCount };
 createRoot(element, options).render(h(App));
 `;
@@ -85,17 +86,7 @@ describe.skipIf(executable === undefined)("mountApp in a browser", () => {
   let script = "";
 
   beforeAll(async () => {
-    // The app imports React from the packages of this repository, so its file has a virtual id in this folder
-    const id = fileURLToPath(new URL("./mount-app.virtual.js", import.meta.url));
-    const result = await build({
-      configFile: false,
-      logLevel: "silent",
-      define: { "process.env.NODE_ENV": JSON.stringify("production") },
-      plugins: [{ name: "test-app", enforce: "pre", resolveId: (source) => (source === id ? id : null), load: (source) => (source === id ? APP : null) }],
-      build: { write: false, minify: false, lib: { entry: id, formats: ["es"], fileName: "app" } },
-    });
-    const output = (Array.isArray(result) ? result : [result]).flatMap((each) => ("output" in each ? each.output : []));
-    script = output.map((each) => (each.type === "chunk" ? each.code : "")).join("\n");
+    script = await browserApp("mount-app", APP);
     browser = await chromium.launch({ executablePath: executable ?? "" });
   }, 60_000);
 
@@ -104,7 +95,7 @@ describe.skipIf(executable === undefined)("mountApp in a browser", () => {
   });
 
   /** This function opens a page of the site. The HTML is the prerendered page of the route, or the template with no route. */
-  async function open(url: string, route: string | undefined, globals: Readonly<Record<string, number>> = {}): Promise<Page> {
+  async function open(url: string, route: string | undefined, globals: Readonly<Record<string, number | string>> = {}): Promise<Page> {
     const page = await browser.newPage();
     await page.addInitScript(`Object.assign(globalThis, ${JSON.stringify(globals)});${COUNT_FLASHES}`);
     const html = route === undefined ? TEMPLATE : pageHtml(TEMPLATE, { route: { path: route, title: "lib", heading: "Saved page" }, head: "", snapshot: { body: BODY, links: [], colorAttributes: [] } }, {});
@@ -157,6 +148,25 @@ describe.skipIf(executable === undefined)("mountApp in a browser", () => {
     expect((await measures(page))[0]?.detail).toEqual({ route: "", cause: "timeout" });
     expect((await globalsOf(page)).states).toEqual(["pending", "done"]);
     await page.close();
+  }, 30_000);
+
+  it("shows the app after the settle time, also when a live part changes the DOM all the time", async () => {
+    const page = await open("/repo/", "", { tickMs: 20 });
+    await live(page);
+    expect((await measures(page))[0]?.detail).toEqual({ route: "", cause: "settled" });
+    expect((await globalsOf(page)).flashes).toBe(0);
+    await page.close();
+  }, 30_000);
+
+  it("waits for the loading selector of the site", async () => {
+    const own = await open("/repo/", "", { loadMs: 300, loadingSelector: '[aria-busy="true"]' });
+    await live(own);
+    expect((await measures(own))[0]?.detail).toEqual({ route: "", cause: "quiet" });
+    await own.close();
+    // With a selector that no element matches, the app shows its placeholder too early
+    const wrong = await open("/repo/", "", { loadMs: 1_000, loadingSelector: "[data-other]" });
+    await wrong.waitForFunction(`document.querySelector("#root [data-loading]") !== null`);
+    await wrong.close();
   }, 30_000);
 
   it.each([

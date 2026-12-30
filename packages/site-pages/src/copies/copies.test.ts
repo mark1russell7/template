@@ -66,6 +66,13 @@ describe("a site after the update", () => {
     expect(siteCopies(site, SHARED)).toMatchObject([{ kind: "component", name: "RootLayout", part: "skip" }]);
   });
 
+  it("reports a copy of the error boundary, the promise store and the handoff", () => {
+    writeFileSync(join(site, "app", "ErrorBoundary.tsx"), "export {};\n");
+    writeFileSync(join(site, "app", "memoize-promise.ts"), "export {};\n");
+    writeFileSync(join(site, "app", "prerender-handoff.ts"), "export {};\n");
+    expect(siteCopies(site, SHARED).map(({ part }) => part)).toEqual(["error-boundary", "promise-store", "handoff"]);
+  });
+
   it("reports a set of tokens, but not the colors that a site sets for itself", () => {
     const names = Array.from({ length: 8 }, (_, index) => `--color-${String(index)}`);
     const shared = sharedRules({ tokens: `:root { ${names.map((name) => `${name}: #000;`).join(" ")} }` });

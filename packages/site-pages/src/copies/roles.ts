@@ -4,7 +4,7 @@ export interface Role {
   readonly part: string;
   /** The component of the kit. A component of a site that imports it is a use of the part, not a copy. */
   readonly shared?: string;
-  /** The names of the components and of their CSS modules. */
+  /** The names of the components, of their CSS modules and of the modules with functions. */
   readonly components?: RegExp;
   /** The classes in a stylesheet. */
   readonly classes?: RegExp;
@@ -23,5 +23,8 @@ export const ROLES: readonly Role[] = [
   { part: "callout", shared: "Callout", components: /^Callout$/, classes: /\.callout\b/ },
   { part: "foot", shared: "SiteFooter", components: /^SiteFooter$/, classes: /\.site-footer\b/ },
   { part: "page-footer", classes: /\.docs-pager\b/ },
+  { part: "error-boundary", shared: "ErrorBoundary", components: /^ErrorBoundary$/ },
+  { part: "promise-store", shared: "memoizePromise", components: /^memoize-promise$/ },
+  { part: "handoff", shared: "mountApp", components: /^prerender-handoff$/ },
   { part: "base", classes: /\.(?:visually-hidden|prose|control|button|heading-anchor)\b/ },
 ];

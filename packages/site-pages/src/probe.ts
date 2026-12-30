@@ -33,6 +33,12 @@ export interface ProbeHelpers {
   readonly type: (target: string | Element, text: string) => void;
   /** This function clicks an element with an event of the script, which does not move the focus. It throws when the page has no such element. */
   readonly click: (target: string | Element) => void;
+  /**
+   * This function gives the button with a text in an area, for example `click(button("#presets", "A quote"))`. The area is a
+   * selector or an element, and a selector can match more than one area. A run of spaces in a text counts as one space. The
+   * function throws when the area has no such button, and the error names the buttons of the area.
+   */
+  readonly button: (within: string | Element, text: string) => HTMLButtonElement;
   /** The trusted input of a mouse. Each call waits until the browser has handled the input, and it fails when another element covers the target. */
   readonly mouse: {
     readonly move: (target: PointerTarget) => Promise<void>;
