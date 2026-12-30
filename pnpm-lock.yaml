@@ -421,6 +421,9 @@ importers:
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.10.1
+      '@mark1russell7/otel-ts':
+        specifier: '>=0.16.9 <0.22.0'
+        version: 0.16.9(112b8bbef8d89536b875a4ba7e7d9795)
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.0
         version: 0.2.10
@@ -430,6 +433,9 @@ importers:
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
+      '@opentelemetry/api':
+        specifier: ^1.10.0
+        version: 1.10.0
       acorn:
         specifier: ^8.19.0
         version: 8.19.2
@@ -455,9 +461,6 @@ importers:
       '@mark1russell7/site-pages':
         specifier: workspace:*
         version: link:../site-pages
-      '@opentelemetry/api':
-        specifier: ^1.10.0
-        version: 1.10.0
       '@opentelemetry/context-async-hooks':
         specifier: ^3.1.2
         version: 3.1.2(@opentelemetry/api@1.10.0)
