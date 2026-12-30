@@ -142,6 +142,7 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 | `check(name, ok, detail)` | Records a check. A false `ok` fails it, and `detail` tells why. |
 | `$(selector)`, `$$(selector)` | Find one element, or all of them |
 | `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event. The events are of the script: they do not move the focus |
+| `button(within, text)` | Find the button with a text in an area. The area is a selector or an element. The probe stops when the area has no such button |
 | `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)`, `mouse.click(target)` | Trusted mouse input, as the mouse of a person gives it |
 | `touchscreen.tap(target)` | A trusted tap of one finger |
 | `wait(ms)`, `until(fn, ms)` | Wait, or wait until `fn` gives a true value |
@@ -150,6 +151,14 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
+
+A row of buttons often has no ids. Find such a button by its text:
+
+```js
+click(button("#presets", "A quote"));
+```
+
+A run of spaces in a text counts as one space. The error of a missing button names the buttons that the area has. A function of your probe with the same name replaces the helper.
 
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
 
@@ -1289,6 +1298,8 @@ const store = createBrowserPreferenceStore();
 | `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
 | `mountApp`, `routePathOf` | Change a prerendered page to the live app with no flash. Refer to the next section. |
 | `getHandoffState`, `subscribeHandoff` | Give the state of this change (`none`, `pending` or `done`) for `useSyncExternalStore`. |
+| `ErrorBoundary` | Shows a fallback for the part of the page that fails, and keeps the rest of the page. Refer to the section about errors below. |
+| `memoizePromise`, `memoizePromiseByKey` | Load a file or a module one time, and try again after a rejection. |
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
 
@@ -1388,6 +1399,33 @@ createRoot(element, options).render(<App />);
 - With the HTML of another route, or with a query, the app renders into the root at once. The build has no HTML for a query.
 - After 10 seconds (`timeoutMs`), the app shows also when an element still loads.
 - The performance measure `site-pages:handoff` has the time of the change. Its `detail` has the route and the cause: `quiet`, `settled` or `timeout`.
+
+### The errors and the loads of a page
+
+`ErrorBoundary` holds the render errors of one part of a page. `memoizePromise()` gives the same promise to each render, as `use()` of React needs it. Together they give a page with a button that loads the file again:
+
+```tsx
+import { Suspense, use } from "react";
+import { ErrorBoundary, memoizePromiseByKey } from "@mark1russell7/site-pages/react";
+
+const loadPage = memoizePromiseByKey((path) => fetchPage(path));
+
+function Page({ path }: { path: string }) {
+  return <article>{use(loadPage(path))}</article>;
+}
+
+<ErrorBoundary resetKey={path} fallback={(error, reset) => <FailedPage error={error} retry={reset} />} onError={report}>
+  <Suspense fallback={<p data-loading="">The page loads.</p>}>
+    <Page path={path} />
+  </Suspense>
+</ErrorBoundary>;
+```
+
+- A new `resetKey` clears the error, for example the path of a new page. The function `reset` renders the children again.
+- `onError` gets each error one time, with the stack of the components. Use it to write a log record.
+- `fallback` and `onError` always get an `Error`. A thrown value of another type is in its field `cause`.
+- After a rejection, the next call of the function of `memoizePromise()` starts the load again.
+- `memoizePromiseByKey()` keeps one promise for each key, with no limit. Use it for keys that the site knows.
 
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 

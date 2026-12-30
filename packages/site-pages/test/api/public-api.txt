@@ -539,6 +539,9 @@ type ContentRegistry: ./react#ContentRegistry
 ContentRegistryProvider: ./react#ContentRegistryProvider
 DocsPage: ./react#DocsPage
 type DocsPageProps: ./react#DocsPageProps
+ErrorBoundary: ./react#ErrorBoundary
+type ErrorBoundaryProps: ./react#ErrorBoundaryProps
+type ErrorBoundaryState: ./react#ErrorBoundaryState
 type FrontmatterResult: ./react#FrontmatterResult
 HANDOFF_ID_PREFIX: ./react#HANDOFF_ID_PREFIX
 HANDOFF_MEASURE: ./react#HANDOFF_MEASURE
@@ -600,6 +603,8 @@ fallbackTitle: ./react#fallbackTitle
 findCounterpart: ./react#findCounterpart
 folderLabel: ./react#folderLabel
 getHandoffState: ./react#getHandoffState
+memoizePromise: ./react#memoizePromise
+memoizePromiseByKey: ./react#memoizePromiseByKey
 mountApp: ./react#mountApp
 parseContentKey: ./react#parseContentKey
 parsePageMeta: ./react#parsePageMeta
@@ -789,9 +794,11 @@ site-pages: ./build/cli.js
 
 ## Names: form 2
 
+Component: react#Component
 ComponentProps: react#ComponentProps
 ComponentType: react#ComponentType
 DecodeError: @mark1russell7/optional/read#DecodeError
+ErrorInfo: react#ErrorInfo
 MarkdownTable: .#MarkdownTable
 ParsedResponseRecord: @mark1russell7/rigor-statistics#ParsedResponseRecord
 ReactElement: react#ReactElement
@@ -3732,6 +3739,7 @@ export interface ProbeHelpers {
   readonly $$: <E extends Element = HTMLElement>(selector: string) => E[];
   readonly type: (target: string | Element, text: string) => void;
   readonly click: (target: string | Element) => void;
+  readonly button: (within: string | Element, text: string) => HTMLButtonElement;
   readonly mouse: {
     readonly move: (target: PointerTarget) => Promise<void>;
     readonly down: (target: PointerTarget) => Promise<void>;
@@ -3851,6 +3859,29 @@ interface DocsPageProps {
   readonly bodyClassName?: string | undefined;
   readonly className?: string | undefined;
   readonly children?: ReactNode;
+}
+
+### ./react#ErrorBoundary
+export declare class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  override state: ErrorBoundaryState;
+  static getDerivedStateFromError(thrown: unknown): Partial<ErrorBoundaryState>;
+  static getDerivedStateFromProps(props: ErrorBoundaryProps, state: ErrorBoundaryState): Partial<ErrorBoundaryState> | null;
+  override componentDidCatch(thrown: unknown, info: ErrorInfo): void;
+  override render(): ReactNode;
+}
+
+### ./react#ErrorBoundaryProps
+interface ErrorBoundaryProps {
+  readonly fallback: (error: Error, reset: () => void) => ReactNode;
+  readonly resetKey?: unknown;
+  readonly onError?: ((error: Error, info: ErrorInfo) => void) | undefined;
+  readonly children?: ReactNode;
+}
+
+### ./react#ErrorBoundaryState
+interface ErrorBoundaryState {
+  readonly error: Error | undefined;
+  readonly resetKey: unknown;
 }
 
 ### ./react#FrontmatterResult
@@ -4170,6 +4201,12 @@ declare function folderLabel(folder: string): string;
 
 ### ./react#getHandoffState
 export declare function getHandoffState(): HandoffState;
+
+### ./react#memoizePromise
+export declare function memoizePromise<Value>(load: () => Promise<Value>): () => Promise<Value>;
+
+### ./react#memoizePromiseByKey
+export declare function memoizePromiseByKey<Value, Key = string>(load: (key: Key) => Promise<Value>): (key: Key) => Promise<Value>;
 
 ### ./react#mountApp
 export declare function mountApp(container: HTMLElement, routePath: string, options?: MountAppOptions): AppMount;

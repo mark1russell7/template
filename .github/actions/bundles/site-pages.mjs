@@ -5703,6 +5703,7 @@ const MEASURE = `(() => {
 * - `$(selector)` and `$$(selector)` find elements,
 * - `type(element, text)` writes the text into an input or a text area, with an `input` event,
 * - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+* - `button(within, text)` finds the button with a text in an area, for example `click(button("#presets", "A quote"))`. It fails when the area has no such button,
 * - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
 * - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
 *   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
@@ -5720,6 +5721,15 @@ function probeExpression(code) {
   const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
   const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   const click = (e) => __el(e).click();
+  const __words = (s) => s.replace(/\\s+/g, " ").trim();
+  const button = (within, text) => {
+    const areas = typeof within === "string" ? $$(within) : [__el(within)];
+    if (!areas.length) throw new Error("no element: " + within);
+    const all = areas.flatMap((area) => [...area.querySelectorAll("button")]);
+    const found = all.find((e) => __words(e.textContent) === __words(text));
+    if (!found) throw new Error("no button " + JSON.stringify(text) + (typeof within === "string" ? " in " + within : "") + ". The buttons are: " + (all.map((e) => JSON.stringify(__words(e.textContent))).join(", ") || "none"));
+    return found;
+  };
 ${POINTER_API}
   try {
     await (async () => {
