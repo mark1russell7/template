@@ -47,6 +47,9 @@ test("a site with no read always fails, and a wrong count fails only with the ch
   assert.equal(exitOf([site("a", [bars(1)])], true), 0);
   assert.equal(exitOf([site("a", [{ page: "/", desktop: [OWN_BAR], phone: [OWN_BAR] }])], true), 1);
   assert.equal(exitOf([site("a", [{ page: "/", noRead: "HTTP 500" }])], false), 1);
+  assert.equal(exitOf([{ ...site("a", [bars(1)]), gate: undefined }], false), 1);
+  assert.equal(exitOf([{ ...site("a", [bars(1)]), gate: "wrong" }], false), 0);
+  assert.equal(exitOf([{ ...site("a", [bars(1)]), gate: "wrong" }], true), 1);
 });
 
 /** This function runs the command on three sites. The site `two` has two bars, and GitHub gives no files of `three`. */
@@ -77,7 +80,8 @@ async function command(...args: string[]): Promise<{ code: number; out: string; 
 
 test("the command joins each site with its files, and closes the browser", async () => {
   const { code, out, closed } = await command("--json");
-  assert.equal(code, 0);
+  // The files of the site `three` have no read
+  assert.equal(code, 1);
   assert.equal(closed, 1);
   const rows = (JSON.parse(out) as { name: string; state: string; shared?: boolean; gate?: string }[]).map(({ name, state, shared, gate }) => [name, state, shared, gate]);
   assert.deepEqual(rows.toSorted(), [
@@ -120,6 +124,7 @@ const PAGES: Readonly<Record<string, string>> = {
   "/app/phone/": `${SHARED}<style>@media (min-width: 600px) { .own { display: none } }</style>${OWN}<main>Two on a phone</main>`,
   "/app/late/": `<main>Late</main><script>setTimeout(() => document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(SHARED)}), 300)</script>`,
   "/app/late-two/": `${SHARED}<main>Late</main><script>setTimeout(() => document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(OWN)}), 400)</script>`,
+  "/app/moving/": `${SHARED}<main>Moving</main><script>setInterval(() => { const own = document.querySelector(".own"); if (own) own.remove(); else document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(OWN)}); }, 250)</script>`,
   "/app/hidden/": `<style>@media (max-width: 600px) { [data-site-bar] { display: none } }</style><header>Name ${SHARED}</header><main>No shared bar on a phone</main>`,
   "/app/blocked/": `${SHARED}<main>Blocked</main><script>for (;;) {}</script>`,
   "/app/own/": `${OWN}<main>Own</main>`,
@@ -164,6 +169,7 @@ test("the browser counts the bars of a live page at the two widths", { skip }, a
   assert.equal(await state("/in-head/"), "shared");
   assert.equal(await state("/own/"), "own");
   assert.equal(await state("/hidden/"), "own");
+  assert.equal(await read("/moving/"), "the bars did not stay the same for 600 ms");
   // A 404 page has a header too. Its bar is not a bar of the site
   assert.equal(await read("/missing/"), "HTTP 404");
   // These two pages never load, so a short limit is sufficient for them

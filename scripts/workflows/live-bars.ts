@@ -110,7 +110,8 @@ async function barsAt(page: Page, url: string, width: number, times: ViewTimes):
   let since = start;
   for (;;) {
     const now = performance.now();
-    if (now - start >= times.settleMs || now - since >= times.sameMs) break;
+    if (now - since >= times.sameMs) break;
+    if (now - start >= times.settleMs) throw new Error(`the bars did not stay the same for ${String(times.sameMs)} ms`);
     await new Promise((done) => setTimeout(done, 100));
     const next = await page.evaluate<string[]>(BARS);
     if (next.join("\n") !== bars.join("\n")) since = performance.now();
@@ -183,10 +184,14 @@ export function liveTable(sites: readonly LiveSite[]): string {
   ].join("\n")}\n`;
 }
 
-/** This function gives the exit code of the list: 1 for a page with no read, and with `check` also for a site without the shared bar one time. */
+/**
+ * This function gives the exit code of the list: 1 for a page or a repository with no read. With `check`, a site without the shared
+ * bar one time gives 1 too, and so does a wrong mode of the check.
+ */
 export function exitOf(sites: readonly LiveSite[], check: boolean): number {
   const states = sites.map((site) => liveState(site.pages));
-  return states.includes("no-read") || (check && states.some((state) => state !== "shared")) ? 1 : 0;
+  if (states.includes("no-read") || sites.some((site) => site.gate === undefined)) return 1;
+  return check && (states.some((state) => state !== "shared") || sites.some((site) => site.gate === "wrong")) ? 1 : 0;
 }
 
 /** The outside of the command: GitHub, the browser and the two outputs. A test gives its own. */

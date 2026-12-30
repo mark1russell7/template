@@ -7,19 +7,20 @@ This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` re
 - The patch of a site is the output of `node scripts/workflows/bar-patches.ts --out <folder>`.
 - `oneBar` is a key of `sitePages` in `package.json`. The value `fail` stops a deploy that shows two bars.
 - A repository changes its header and `oneBar` in one commit. Run the check on the old site first, with the new setting: it must fail.
+- The requests of 2026-12-29 and 2026-12-30 turned the bar on in 13 repositories. The other requests changed only the names of controls, so those sites still have the state `own`.
 - The count is of the home page only. The option `--pages` reads more pages.
 
 | Site | At 1280 | At 390 | State | `oneBar` | Change |
 | --- | ---: | ---: | --- | --- | --- |
 | [mark1russell7/AsyncBrowserContext](https://mark1russell7.github.io/AsyncBrowserContext/) | 2 | 2 | two | report | `SiteHeader.tsx` draws the header, and `RootLayout.tsx` renders it. Remove the header there. Its links to the sections go into the first section of `main`. Set `oneBar` to `fail`. |
-| [mark1russell7/algebra](https://mark1russell7.github.io/algebra/) | 2 | 2 | two | report | Its links to the sections went into the first section of `main`. A draft request has the change. |
+| [mark1russell7/algebra](https://mark1russell7.github.io/algebra/) | 2 | 2 | two | report | Its links to the sections went into the first section of `main`: [draft request 333](https://github.com/mark1russell7/algebra/pull/333). |
 | [metrograph-labs/codeatlas](https://metrograph-labs.github.io/codeatlas/) | 2 | 2 | two | report | `packages/site/src/build.ts` writes the `header`. Its navigation goes into the first section of `main`. Set `oneBar` to `fail`. |
 | [mark1russell7/crawler](https://mark1russell7.github.io/crawler/) | 2 | 2 | two | report | Put `data-site-bar-place` in the header of Starlight, in the place of its title, as `metrograph-labs/systems` does. Remove the override of the banner. Set `oneBar` to `fail`. |
 | [metrograph-labs/ireko](https://metrograph-labs.github.io/ireko/) | 2 | 2 | two | report | Put `data-site-bar-place` in the header of Starlight, in the place of its title, as `metrograph-labs/systems` does. Remove the override of the banner. Set `oneBar` to `fail`. |
 | [mark1russell7/lag](https://mark1russell7.github.io/lag/) | 2 | 2 | two | report | `SiteHeader.tsx` draws the header, and `RootLayout.tsx` renders it. Remove the header there. Its links to the sections go into the first section of `main`. Set `oneBar` to `fail`. |
 | [metrograph-labs/packing](https://metrograph-labs.github.io/packing/) | 2 | 2 | two | report | Remove `header.top` from each HTML page. Its links to the sections go into the first section of `main`. Set `oneBar` to `fail`. |
 | [mark1russell7/render](https://mark1russell7.github.io/render/) | 2 | 2 | two | report | Put `data-site-bar-place` in the header of Starlight, in the place of its title, as `metrograph-labs/systems` does. Remove the override of the banner. Set `oneBar` to `fail`. |
-| [metrograph-labs/systems](https://metrograph-labs.github.io/systems/) | 2 | 2 | two | report | The bar is in the header of Starlight. A draft request has the change. |
+| [metrograph-labs/systems](https://metrograph-labs.github.io/systems/) | 2 | 2 | two | report | The bar went into the header of Starlight: [draft request 917](https://github.com/metrograph-labs/systems/pull/917). |
 | [metrograph-labs/typeset](https://metrograph-labs.github.io/typeset/) | 2 | 2 | two | report | Remove `header.top` from each HTML page. Its links to the sections go into the first section of `main`. Set `oneBar` to `fail`. |
 | [metrograph-labs/canon](https://metrograph-labs.github.io/canon/) | 0 | 0 | none | report | The budget of the first screen has no space for the words and links of the bar. The owner of the site must choose. |
 | [mark1russell7/Funk](https://mark1russell7.github.io/Funk/) | 1 | 1 | own | report | The patch, then move the content that stays in the header into `main`, and set `oneBar` to `fail`. |
