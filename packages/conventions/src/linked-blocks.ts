@@ -68,7 +68,7 @@ const output: z.ZodType<LinkedBlocksOutput> = z.object({
 
 const SCOPE = "@mark1russell7/conventions";
 
-/** The API of the telemetry. The compare loads it at its first call, so an import of the other procedures does not need this peer. */
+/** The API of the telemetry. The compare loads it at its first call. */
 type Telemetry = typeof import("@opentelemetry/api");
 
 /** This function gives a `get` for one download. Each call is a client span and a point of its duration, with the time of the body. */

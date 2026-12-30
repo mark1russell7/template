@@ -135,7 +135,6 @@
     "@mark1russell7/rigor-proxy": "^0.5.3",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@mark1russell7/site-pages": "workspace:*",
-    "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.2",
     "@opentelemetry/sdk-logs": "^3.1.2",
     "@opentelemetry/sdk-metrics": "^3.1.2",
@@ -155,22 +154,20 @@
     "@mark1russell7/collections": "^0.12.1",
     "@mark1russell7/files": "^0.0.13",
     "@mark1russell7/optional": "^1.6.0",
+    "@mark1russell7/otel-ts": ">=0.16.9 <0.22.0",
     "@mark1russell7/rigor-generators": "^0.2.0",
     "@mark1russell7/service": "^0.13.9",
     "@mark1russell7/text": "^0.0.40",
+    "@opentelemetry/api": "^1.10.0",
     "acorn": "^8.19.0",
     "semver": "^7.8.6",
     "yaml": "^2.9.1"
   },
   "peerDependencies": {
-    "@opentelemetry/api": "^1.10.0",
     "@procedures/client": "^0.77.0",
     "zod": "^4.0.0"
   },
   "peerDependenciesMeta": {
-    "@opentelemetry/api": {
-      "optional": true
-    },
     "@procedures/client": {
       "optional": true
     },

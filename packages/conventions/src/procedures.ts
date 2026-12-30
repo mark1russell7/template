@@ -3,7 +3,7 @@
  * `@procedures/client`. A caller starts them in its process, over HTTP or WebSocket, on a command line or over MCP. The
  * client of the procedures makes a span and the metrics of each call, in the context of the caller.
  *
- * The packages `@procedures/client`, `@opentelemetry/api` and `zod` are optional peers. The check and its command do not load them.
+ * The packages `@procedures/client` and `zod` are optional peers. The check and its command do not load them.
  */
 import { createRegistry, defineModule, defineProcedure, type Procedure, type ProcedureModule, type ProcedureRegistry } from "@procedures/client";
 import { z } from "zod";
