@@ -1,18 +1,59 @@
 diff --git a/.github/workflows/reusable-mutation.yml b/.github/workflows/reusable-mutation.yml
-index 01dc4c53..3d3320ef 100644
+index 01dc4c53..b14cba09 100644
 --- a/.github/workflows/reusable-mutation.yml
 +++ b/.github/workflows/reusable-mutation.yml
-@@ -350,6 +350,9 @@ jobs:
+@@ -317,39 +317,49 @@ jobs:
+     needs: [plan, mutate]
+     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.selections != '[]' && !inputs.dry-run && !inputs.plan-only }}
+     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
+-    timeout-minutes: 15
++    # GitHub cancels a job at this limit, and a cancelled run sends no notice. So each step has its own limit, and the sum of
++    # these limits is below this one: a step that stops at its limit fails the job.
++    timeout-minutes: 32
+     defaults:
+       run:
+         shell: bash
+         working-directory: ${{ inputs.working-directory }}
+     steps:
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        timeout-minutes: 2
+         with:
+           persist-credentials: false
+       - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        timeout-minutes: 1
+         with:
+           package-json-file: ${{ inputs.working-directory }}/package.json
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        timeout-minutes: 2
+         with:
+           node-version: ${{ inputs.node-version }}
+           cache: pnpm
+           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+       - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        timeout-minutes: 10
+         with:
+           working-directory: ${{ inputs.working-directory }}
+       # Two or more artifacts go each into its own folder: <path>/mutation-<selection>/. One lone artifact goes into
+       # <path> itself, with no folder. The step Gate moves it into the folder of its selection.
+       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++        timeout-minutes: 3
+         with:
+           pattern: mutation-*
+           path: ${{ runner.temp }}/mutation
+       - name: Gate
++        timeout-minutes: 11
+         env:
+           LANE: ${{ inputs.lane }}
+           SELECTIONS: ${{ needs.plan.outputs.selections }}
            REPORTS: ${{ runner.temp }}/mutation
            REPORT_ONLY: ${{ inputs.report-only }}
            TEST_COUNTS: ${{ inputs.test-counts }}
-+          # The limit of the command, below the time limit of the job. GitHub cancels a job at its limit, and a cancelled
-+          # run is not a red run: it sends no notice.
++          # The limit of the command, below the time limit of the step, so the summary tells that the gate has no verdict.
 +          GATE_STOP: 10m
          run: |
            if [ "$REPORT_ONLY" = "true" ]; then title="Mutation gate (report only)"; else title="Mutation gate"; fi
            { echo "### $title"; echo; } >> "$GITHUB_STEP_SUMMARY"
-@@ -379,7 +382,13 @@ jobs:
+@@ -379,12 +389,19 @@ jobs:
            # One command reads all the selections, so the gate of a package with "gateOver": "package" reads the sum of
            # its parts. A selection with no report is a no read: "scores" names the missing file.
            status=0
@@ -27,8 +68,14 @@ index 01dc4c53..3d3320ef 100644
            if [ "$REPORT_ONLY" = "true" ]; then exit 0; fi
            exit "$status"
        # The counts of the selections that passed. Commit the file as test-counts after a good run.
+       - name: Test counts
+         if: ${{ !cancelled() && inputs.test-counts != '' }}
++        timeout-minutes: 1
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+           name: mutation-test-counts
 diff --git a/CI.md b/CI.md
-index 85e31624..8d357c6f 100644
+index 85e31624..67793db0 100644
 --- a/CI.md
 +++ b/CI.md
 @@ -1440,7 +1440,7 @@ The lane file `mutation.json` of the repository names the packages, their globs,
@@ -36,19 +83,19 @@ index 85e31624..8d357c6f 100644
  The job `plan` checks the disabled mutants (`rigor-mutation disables`) and the relative paths of each package (`rigor-mutation load-check`). Then it gives the selections. Stryker copies the folder of each package, so a relative path that leaves the folder finds no file in the copy. A test file that does not load fails no test, so the plan fails before any runner starts. The job `mutate` starts Stryker for each selection on its own runner. Then it applies the gate of the package. A selection under its gate fails, and the message names it. The artifact `mutation-<selection>` has the HTML and JSON reports.
  
 -Stryker stops after `stop-minutes`, before the time limit of the job. Then the job writes "no score" to the summary, uploads the report and fails. The job `gate` starts after each `mutate` job, also after a failure. It reads the reports of all the selections in one `scores` command (`--reports`) and applies the gate again. A selection with no report fails, and the gate names it.
-+Stryker stops after `stop-minutes`, before the time limit of the job. Then the job writes "no score" to the summary, uploads the report and fails. The job `gate` starts after each `mutate` job, also after a failure. It reads the reports of all the selections in one `scores` command (`--reports`) and applies the gate again. A selection with no report fails, and the gate names it. The command of the gate stops after 10 minutes, before the time limit of its job. A stopped gate fails, also with `report-only`. GitHub cancels a job at its time limit, and a cancelled run is not a red run, so nobody gets a notice.
++Stryker stops after `stop-minutes`, before the time limit of the job. Then the job writes "no score" to the summary, uploads the report and fails. The job `gate` starts after each `mutate` job, also after a failure. It reads the reports of all the selections in one `scores` command (`--reports`) and applies the gate again. A selection with no report fails, and the gate names it. The command of the gate stops after 10 minutes. A stopped gate fails, also with `report-only`. GitHub cancels a job at its time limit, and a cancelled run is not a red run, so nobody gets a notice. Thus each step of the job `gate` has its own time limit, and their sum is below the limit of the job. A step that stops at its limit fails the job.
  
  The gate of a package with parts applies to each part. With `"gateOver": "package"` in the lane, the job `gate` applies it to the sum of the mutants of all the parts. A part that has no report makes the package a no read. The job `mutate` of a part then applies no gate (`--alone`).
  
 diff --git a/scripts/workflows/mutation-gate-stop.test.ts b/scripts/workflows/mutation-gate-stop.test.ts
 new file mode 100644
-index 00000000..9267630c
+index 00000000..228ed6bf
 --- /dev/null
 +++ b/scripts/workflows/mutation-gate-stop.test.ts
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,86 @@
 +// The tests of the time limit of the gate of reusable-mutation.yml. GitHub cancels a job at its time limit. A cancelled run is not
-+// a red run, so its owner gets no notice. The step Gate stops its command before that limit, and the job fails. These tests start the
-+// step with bash and a fake pnpm. The step needs bash and timeout, so they do not start on Windows.
++// a red run, so its owner gets no notice. The step Gate stops its command before that limit, and the job fails. The first tests start
++// the step with bash and a fake pnpm. The step needs bash and timeout, so they do not start on Windows.
 +import assert from "node:assert/strict";
 +import { spawnSync } from "node:child_process";
 +import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +106,7 @@ index 00000000..9267630c
 +import { runBlock } from "./run-block.ts";
 +
 +const text = readFileSync(join(import.meta.dirname, "..", "..", ".github", "workflows", "reusable-mutation.yml"), "utf8");
-+const gate = (parse(text) as { readonly jobs: Record<string, { readonly "timeout-minutes": number; readonly steps: readonly { readonly name?: string; readonly env?: Record<string, string> }[] }> }).jobs["gate"];
++const gate = (parse(text) as { readonly jobs: Record<string, { readonly "timeout-minutes": number; readonly steps: readonly { readonly name?: string; readonly "timeout-minutes"?: number; readonly env?: Record<string, string> }[] }> }).jobs["gate"];
 +
 +describe("the step Gate of the job gate", { skip: process.platform === "linux" ? false : "the step needs bash and timeout" }, () => {
 +  const STEP = runBlock(text, "      - name: Gate\n");
@@ -113,10 +160,22 @@ index 00000000..9267630c
 +    assert.equal(run({ CODE: "1" }).status, 1);
 +    assert.equal(run({ CODE: "1", REPORT_ONLY: "true" }).status, 0);
 +  });
++});
 +
-+  it("stops 4 minutes or more before the time limit of the job, so the setup of the job has time", () => {
-+    const stop = /^(\d+)m$/.exec(gate?.steps.find((step) => step.name === "Gate")?.env?.["GATE_STOP"] ?? "");
-+    assert.ok(stop !== null && gate !== undefined);
-+    assert.ok(Number(stop[1]) + 4 <= gate["timeout-minutes"]);
++describe("the time limits of the job gate", () => {
++  const steps = gate?.steps ?? [];
++
++  it("each step has its own limit, and their sum is below the limit of the job, so GitHub fails a step and does not cancel the job", () => {
++    assert.ok(gate !== undefined && steps.length > 0);
++    for (const step of steps) assert.equal(typeof step["timeout-minutes"], "number", JSON.stringify(step));
++    const sum = steps.reduce((total, step) => total + (step["timeout-minutes"] ?? 0), 0);
++    assert.ok(sum < gate["timeout-minutes"], `the steps can take ${sum} minutes, and the job stops after ${gate["timeout-minutes"]}`);
++  });
++
++  it("the command of the gate stops before the limit of its step, so the summary tells that there is no verdict", () => {
++    const step = steps.find((each) => each.name === "Gate");
++    const stop = /^(\d+)m$/.exec(step?.env?.["GATE_STOP"] ?? "");
++    assert.ok(stop !== null);
++    assert.ok(Number(stop[1]) < (step?.["timeout-minutes"] ?? 0));
 +  });
 +});
