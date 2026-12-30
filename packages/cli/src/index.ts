@@ -3,7 +3,13 @@ import { commands } from "./commands/index.ts";
 import * as p from "@clack/prompts";
 
 async function main(): Promise<void> {
-  const [groupName, subName, ...rest] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  // The help comes before each command: `package add` reads an unknown word as the name of the new package
+  if (args.includes("--help") || args.includes("-h")) {
+    printHelp();
+    return;
+  }
+  const [groupName, subName, ...rest] = args;
 
   if (!groupName) {
     printHelp();

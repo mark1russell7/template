@@ -173,6 +173,25 @@ Usage: site-pages config
 Read the site config of a repository for a workflow. See "site-pages config --help".
 `;
 
+/**
+ * The help of the commands that `HELP` does not name. The type of `HELP` is its text, so a new line there breaks the
+ * public API.
+ */
+const MORE_HELP = `
+Usage: site-pages nav (--out <dir> | --url <url>) [options]
+
+Follow the links of the site from its home page in a headless Chromium. See
+"site-pages nav --help" for its options.
+
+Usage: site-pages bar --out <dir> [options]
+
+Write the shared site bar into each HTML page. See "site-pages bar --help" for its options.
+
+Usage: site-pages cue --out <dir>
+
+Give each code block of each HTML page the scroll cue. See "site-pages cue --help".
+`;
+
 /** The input and output of `runCli`. A test gives its own values. */
 export interface CliIo {
   cwd: string;
@@ -257,11 +276,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     options = parseBuildArgs(argv, io);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    io.stderr(`site-pages: ${error.message}\n\n${HELP}`);
+    io.stderr(`site-pages: ${error.message}\n\n${HELP}${MORE_HELP}`);
     return 2;
   }
   if (options === "help") {
-    io.stdout(HELP);
+    io.stdout(`${HELP}${MORE_HELP}`);
     return 0;
   }
   try {

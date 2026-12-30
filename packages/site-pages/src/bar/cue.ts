@@ -15,6 +15,7 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { htmlFiles, type BarIo } from "./bar.ts";
@@ -30,10 +31,13 @@ const SCRIPT_PATTERN = /<script id="site-cue-js">[\s\S]*?<\/script>/;
 /** The text of `scroll-cue.css` in the bundle of the shared actions. The build of the bundle writes it. */
 declare const __SCROLL_CUE_CSS__: string | undefined;
 
-/** This function gives `scroll-cue.css` of the package, the one source of the style of the cue. */
+/**
+ * This function gives `scroll-cue.css` of the package, the one source of the style of the cue. It finds the file by the name in
+ * `exports`, not by a path from this module: the build puts this module in a different folder.
+ */
 export function cueCss(): string {
   if (typeof __SCROLL_CUE_CSS__ === "string") return __SCROLL_CUE_CSS__;
-  return readFileSync(new URL("../../styles/scroll-cue.css", import.meta.url), "utf8");
+  return readFileSync(createRequire(import.meta.url).resolve("@mark1russell7/site-pages/scroll-cue.css"), "utf8");
 }
 
 /**

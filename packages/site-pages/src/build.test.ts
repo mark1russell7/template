@@ -391,4 +391,13 @@ describe("site-pages build", () => {
     expect(await run(["build", "--out", "x", "--repo", "not-a-repo"])).toBe(2);
     expect(errors.join("")).toContain(HELP.split("\n")[0]);
   });
+
+  it("names the help of each command of the bin", async () => {
+    const words = [...readFileSync(join(import.meta.dirname, "cli.ts"), "utf8").matchAll(/argv\[0\] === "([a-z]+)"/g)].map((match) => match[1] ?? "");
+    expect(words).toContain("cue");
+    const out: string[] = [];
+    expect(await runCli(["--help"], { cwd: process.cwd(), env: {}, stdout: (part) => out.push(part), stderr: () => {} })).toBe(0);
+    const help = out.join("");
+    expect(words.filter((word) => !help.includes(`site-pages ${word} --help`))).toEqual([]);
+  });
 });
