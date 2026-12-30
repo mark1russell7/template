@@ -113,7 +113,7 @@ jobs:
           # The commit of the npm provenance statement of a version, when this repository published it
           provenance_commit() {
             local status
-            status=$(curl -sS -o attestations.json -w '%{http_code}' "https://registry.npmjs.org/-/npm/v1/attestations/${1//\//%2f}@$2") || return 1
+            status=$(curl -sS --connect-timeout 20 --max-time 120 -o attestations.json -w '%{http_code}' "https://registry.npmjs.org/-/npm/v1/attestations/${1//\//%2f}@$2") || return 1
             [ "$status" = 404 ] && return 0
             if [ "$status" != 200 ]; then
               echo "The registry gave HTTP $status for the attestations of $1@$2." >&2
