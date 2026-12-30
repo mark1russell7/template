@@ -5,7 +5,8 @@
 //
 //   GH_TOKEN=... node scripts/workflows/live-bars.ts [--sites a,b] [--pages /,/status/] [--json] [--check]
 //
-// It opens one page at a time in one browser. It prints a Markdown table, or the rows as JSON with --json. A page with no
+// It opens one page at a time. After a page with no read, the next page gets a new browser, because the old one can be hung.
+// It prints a Markdown table, or the rows as JSON with --json. A page with no
 // read gives exit code 1, because no read is not a pass. With --check, a page on which the shared bar is not the one bar
 // gives exit code 1 too.
 // A wrong option gives exit code 2.
@@ -14,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
 import { cell, PHONE_WIDTH } from "../../packages/site-pages/src/check/audit-parts.ts";
-import { findBrowser, launch, type Page } from "../../packages/site-pages/src/check/browser.ts";
+import { findBrowser, launch, type Browser, type Page } from "../../packages/site-pages/src/check/browser.ts";
 import { ELEMENT_NAME } from "../../packages/site-pages/src/check/measure.ts";
 import { BARS, ONE_BAR_MODES, type OneBarMode } from "../../packages/site-pages/src/check/one-bar.ts";
 import { barOn, filesOf, objectOf, parsed, type SiteFiles } from "./bar-sites.ts";
@@ -27,13 +28,13 @@ export const WIDTHS = { desktop: 1280, phone: 390 } as const;
 export interface ViewTimes {
   /** The longest wait for the load of the page. */
   readonly loadMs: number;
-  /** The longest wait for a bar after the load. A page with no bar takes all of it. */
-  readonly settleMs: number;
-  /** The time in which the bars must stay the same before the count is final. */
+  /** The time in which the bars must stay the same before the count is final. A script can draw a second bar after the load. */
   readonly sameMs: number;
+  /** The longest wait for a final count after the load. */
+  readonly settleMs: number;
 }
 
-export const TIMES: ViewTimes = { loadMs: 30_000, settleMs: 3000, sameMs: 500 };
+export const TIMES: ViewTimes = { loadMs: 30_000, sameMs: 1500, settleMs: 5000 };
 
 /** One bar of a page: its name, and true for the shared bar or for a header that holds the shared bar. */
 export interface Bar {
@@ -44,15 +45,18 @@ export interface Bar {
 /** The bars of one page at the two widths, or the reason for no read. */
 export type PageBars = { readonly page: string; readonly desktop: readonly Bar[]; readonly phone: readonly Bar[] } | { readonly page: string; readonly noRead: string };
 
-/** This page expression gives the bars of the probe of the site check, and tells which bar is the shared bar. */
+/** This page expression gives the name of each shared bar that shows, and of each header around it. A hidden bar is not a bar. */
 const SHARED_NAMES = `(() => {
   const name = ${ELEMENT_NAME};
-  return [...document.querySelectorAll("[data-site-bar]")].flatMap((bar) => {
+  return [...document.querySelectorAll("[data-site-bar]")].filter((bar) => bar.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && bar.getBoundingClientRect().height > 1).flatMap((bar) => {
     const names = [];
     for (let e = bar; e; e = e.parentElement) if (e === bar || e.matches('header, [role="banner"]')) names.push(name(e));
     return names;
   });
 })()`;
+
+/** The mode of the check in a repository. `wrong` is a value that stops the check with an error. */
+export type Gate = OneBarMode | "wrong";
 
 /** One live site of the list. */
 export interface LiveSite extends Site {
@@ -60,8 +64,8 @@ export interface LiveSite extends Site {
   readonly pages: readonly PageBars[];
   /** True when the site.json of the repository turns the shared bar on. Undefined is a file that the query cannot read. */
   readonly shared: boolean | undefined;
-  /** The mode of the check of the bars in the package.json of the repository. */
-  readonly gate: OneBarMode;
+  /** The mode of the check of the bars in the package.json of the repository. Undefined is a repository with no read. */
+  readonly gate: Gate | undefined;
 }
 
 /**
@@ -70,10 +74,16 @@ export interface LiveSite extends Site {
  */
 export type LiveState = "shared" | "own" | "two" | "none" | "no-read";
 
-/** This function gives the mode of the check of the bars. The default of the check is `report`, also for a wrong value. */
-export function gateOf(manifest: string | null | undefined): OneBarMode {
-  const value = objectOf(parsed(manifest)?.["sitePages"])?.["oneBar"];
-  return ONE_BAR_MODES.find((mode) => mode === value) ?? "report";
+/** This function gives the mode of the check of the bars. No file and no field give the default of the check, `report`. */
+export function gateOf(manifest: string | null | undefined): Gate | undefined {
+  if (manifest === undefined) return undefined;
+  if (manifest === null) return "report";
+  const fields = parsed(manifest);
+  if (fields === undefined) return "wrong";
+  if (fields["sitePages"] === undefined) return "report";
+  const pages = objectOf(fields["sitePages"]);
+  if (pages === undefined) return "wrong";
+  return pages["oneBar"] === undefined ? "report" : (ONE_BAR_MODES.find((mode) => mode === pages["oneBar"]) ?? "wrong");
 }
 
 /** This function gives the state of a site from its pages. The worst page decides, and a site with no page has no read. */
@@ -96,13 +106,13 @@ async function barsAt(page: Page, url: string, width: number, times: ViewTimes):
   await loaded;
   const status = await page.evaluate<number>(`performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0`);
   if (status !== 200) throw new Error(`HTTP ${String(status)}`);
-  // A script can write the bar after the load, so the count is final only when it stays the same
+  // A script can write a bar after the load, so the count is final only when it stays the same
   const start = performance.now();
   let bars = await page.evaluate<string[]>(BARS);
   let since = start;
   for (;;) {
     const now = performance.now();
-    if (now - start >= times.settleMs || (bars.length > 0 && now - since >= times.sameMs)) break;
+    if (now - start >= times.settleMs || now - since >= times.sameMs) break;
     await new Promise((done) => setTimeout(done, 100));
     const next = await page.evaluate<string[]>(BARS);
     if (next.join("\n") !== bars.join("\n")) since = performance.now();
@@ -113,15 +123,41 @@ async function barsAt(page: Page, url: string, width: number, times: ViewTimes):
 }
 
 /** This function reads the bars of a page of a site at the two widths. A fault of the page is a row with its reason. */
-export async function readPage(browser: Page, home: string, page: string, times: ViewTimes = TIMES): Promise<PageBars> {
+async function readPage(browser: Page, home: string, page: string, times: ViewTimes): Promise<PageBars> {
   const url = new URL(page.replace(/^\/+/, ""), home).href;
   try {
     return { page, desktop: await barsAt(browser, url, WIDTHS.desktop, times), phone: await barsAt(browser, url, WIDTHS.phone, times) };
   } catch (error) {
-    // A page that still loads must not give its load event to the next page
-    await browser.send("Page.stopLoading");
     return { page, noRead: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** A reader of live pages. */
+export interface Reader {
+  readonly read: (home: string, page: string) => Promise<PageBars>;
+  readonly close: () => Promise<void>;
+}
+
+/** This function gives a reader with one browser. A page with no read can hang the browser, so the next page gets a new one. */
+export function pageReader(open: () => Promise<Browser>, times: ViewTimes = TIMES): Reader {
+  let browser: Browser | undefined;
+  const close = async (): Promise<void> => {
+    const old = browser;
+    browser = undefined;
+    await old?.close();
+  };
+  return {
+    close,
+    read: async (home, page) => {
+      if (browser === undefined) {
+        browser = await open();
+        await browser.page.send("Page.enable");
+      }
+      const row = await readPage(browser.page, home, page, times);
+      if ("noRead" in row) await close();
+      return row;
+    },
+  };
 }
 
 /** This function gives the count of each page at one width: one number when each page has the same count. */
@@ -143,7 +179,7 @@ export function liveTable(sites: readonly LiveSite[]): string {
     "",
     `| Site | State | Bars at ${String(WIDTHS.desktop)} | Bars at ${String(WIDTHS.phone)} | The bars | Shared bar on | Check |`,
     "| --- | --- | --- | --- | --- | --- | --- |",
-    ...sites.map((site) => `| [${site.owner}/${site.name}](${site.url}) | ${liveState(site.pages)} | ${counts(site.pages, "desktop")} | ${counts(site.pages, "phone")} | ${names(site.pages)} | ${site.shared === undefined ? "no read" : site.shared ? "yes" : "no"} | ${site.gate} |`),
+    ...sites.map((site) => `| [${site.owner}/${site.name}](${site.url}) | ${liveState(site.pages)} | ${counts(site.pages, "desktop")} | ${counts(site.pages, "phone")} | ${names(site.pages)} | ${site.shared === undefined ? "no read" : site.shared ? "yes" : "no"} | ${site.gate ?? "no read"} |`),
   ].join("\n")}\n`;
 }
 
@@ -153,48 +189,67 @@ export function exitOf(sites: readonly LiveSite[], check: boolean): number {
   return states.includes("no-read") || (check && states.some((state) => state !== "shared")) ? 1 : 0;
 }
 
-async function main(): Promise<number> {
+/** The outside of the command: GitHub, the browser and the two outputs. A test gives its own. */
+export interface Outside {
+  readonly sites: () => Site[];
+  readonly files: (sites: readonly Site[]) => ReadonlyMap<string, SiteFiles>;
+  /** This function gives a reader, or undefined on a computer with no browser. */
+  readonly reader: () => Reader | undefined;
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
+}
+
+const OUTSIDE: Outside = {
+  sites: () => OWNERS.flatMap((owner) => sitesOf(owner.login)),
+  files: filesOf,
+  reader: () => {
+    const executable = findBrowser();
+    return executable === undefined ? undefined : pageReader(() => launch(executable));
+  },
+  out: (text) => process.stdout.write(text),
+  err: (text) => process.stderr.write(text),
+};
+
+/** This function runs the command and gives its exit code. */
+export async function main(args: string[], outside: Outside = OUTSIDE): Promise<number> {
   let options: { sites: string[]; pages: string[]; json: boolean; check: boolean };
   try {
-    const { values } = parseArgs({ options: { sites: { type: "string" }, pages: { type: "string", default: "/" }, json: { type: "boolean", default: false }, check: { type: "boolean", default: false } } });
+    const { values } = parseArgs({ args, options: { sites: { type: "string" }, pages: { type: "string", default: "/" }, json: { type: "boolean", default: false }, check: { type: "boolean", default: false } } });
     options = { sites: listOf(values.sites), pages: listOf(values.pages), json: values.json, check: values.check };
     if (options.pages.length === 0) throw new Error("The option --pages needs one page or more.");
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    outside.err(`${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
-  const { list, owners, errors } = siteList(OWNERS.flatMap((owner) => sitesOf(owner.login)), options.sites, []);
+  const { list, owners, errors } = siteList(outside.sites(), options.sites, []);
   if (errors.length > 0) {
-    process.stderr.write(`${errors.join("\n")}\n`);
+    outside.err(`${errors.join("\n")}\n`);
     return 1;
   }
-  const executable = findBrowser();
-  if (executable === undefined) {
-    process.stderr.write("No browser. Install Chromium, or set SITE_CHECK_BROWSER to its path.\n");
+  const reader = outside.reader();
+  if (reader === undefined) {
+    outside.err("No browser. Install Chromium, or set SITE_CHECK_BROWSER to its path.\n");
     return 2;
   }
   const sites = list.map((name): Site => ({ owner: owners[name] ?? "", name }));
-  const files: ReadonlyMap<string, SiteFiles> = filesOf(sites);
-  const browser = await launch(executable);
   const rows: LiveSite[] = [];
   try {
-    await browser.page.send("Page.enable");
+    const files = outside.files(sites);
     for (const { owner, name } of sites) {
       const url = siteUrl(owner, name);
       const own = files.get(`${owner}/${name}`);
       const pages: PageBars[] = [];
-      for (const page of options.pages) pages.push(await readPage(browser.page, url, page));
-      const row: LiveSite = { owner, name, url, pages, shared: barOn(own?.site), gate: gateOf(own?.manifest) };
-      rows.push(row);
-      process.stderr.write(`${owner}/${name}: ${liveState(pages)}\n`);
+      for (const page of options.pages) pages.push(await reader.read(url, page));
+      rows.push({ owner, name, url, pages, shared: barOn(own?.site), gate: gateOf(own?.manifest) });
+      outside.err(`${owner}/${name}: ${liveState(pages)}\n`);
     }
   } finally {
-    await browser.close();
+    await reader.close();
   }
-  process.stdout.write(options.json ? `${JSON.stringify(rows, null, 2)}\n` : liveTable(rows));
+  outside.out(options.json ? `${JSON.stringify(rows.map((row) => ({ ...row, state: liveState(row.pages) })), null, 2)}\n` : liveTable(rows));
   return exitOf(rows, options.check);
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = await main();
+  process.exitCode = await main(process.argv.slice(2));
 }

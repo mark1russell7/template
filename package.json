@@ -28,7 +28,8 @@
     "check:conventions": "conventions check"
   },
   "sitePages": {
-    "bareErrors": "fail"
+    "bareErrors": "fail",
+    "oneBar": "fail"
   },
   "apiReport": {
     "uniqueNames": true,

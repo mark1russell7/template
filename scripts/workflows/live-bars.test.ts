@@ -1,11 +1,11 @@
 // Tests of the list of the bars of the live sites (live-bars.ts): the state of a site, the mode of its check, the table, the
-// exit code, and the count in a real browser on a local server. The browser tests skip on a computer with no browser.
+// exit code, the command with a false GitHub, and the count in a real browser on a local server. The browser tests skip on a computer with no browser.
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { findBrowser, launch, type Browser } from "../../packages/site-pages/src/check/browser.ts";
-import { exitOf, gateOf, liveState, liveTable, readPage, type Bar, type LiveSite, type PageBars } from "./live-bars.ts";
+import { findBrowser, launch } from "../../packages/site-pages/src/check/browser.ts";
+import { exitOf, gateOf, liveState, liveTable, main, pageReader, type Bar, type LiveSite, type Outside, type PageBars } from "./live-bars.ts";
 
 const SHARED_BAR: Bar = { name: "nav.spb", shared: true };
 const OWN_BAR: Bar = { name: "header.top", shared: false };
@@ -24,10 +24,12 @@ test("the worst page and the worst width decide the state of a site", () => {
   assert.equal(liveState([]), "no-read");
 });
 
-test("gateOf reads sitePages.oneBar, and gives the default of the check for each other text", () => {
+test("gateOf tells the default of the check from a wrong value and from a file with no read", () => {
   assert.equal(gateOf('{"sitePages": {"oneBar": "fail"}}'), "fail");
   assert.equal(gateOf('{"sitePages": {"oneBar": "off"}}'), "off");
-  for (const text of [null, undefined, "{", "[]", "{}", '{"sitePages": {"oneBar": true}}']) assert.equal(gateOf(text), "report");
+  for (const text of [null, "{}", '{"sitePages": {}}']) assert.equal(gateOf(text), "report");
+  for (const text of ["{", "[]", '{"sitePages": true}', '{"sitePages": {"oneBar": true}}']) assert.equal(gateOf(text), "wrong");
+  assert.equal(gateOf(undefined), undefined);
 });
 
 test("the table counts each state, and names the page only when the counts of two pages are different", () => {
@@ -46,6 +48,58 @@ test("a site with no read always fails, and a wrong count fails only with the ch
   assert.equal(exitOf([site("a", [{ page: "/", noRead: "HTTP 500" }])], false), 1);
 });
 
+/** This function runs the command on three sites. The site `two` has two bars, and GitHub gives no files of `three`. */
+async function command(...args: string[]): Promise<{ code: number; out: string; err: string; read: string[]; closed: number }> {
+  const result = { code: 0, out: "", err: "", read: [] as string[], closed: 0 };
+  const outside: Outside = {
+    sites: () => ["one", "two", "three"].map((name) => ({ owner: "someone", name })),
+    files: () =>
+      new Map([
+        ["someone/one", { site: '{"site-bar": true}', manifest: '{"sitePages": {"oneBar": "fail"}}' }],
+        ["someone/two", { site: "{}", manifest: null }],
+      ]),
+    reader: () => ({
+      read: async (home, page) => {
+        result.read.push(new URL(page.slice(1), home).href);
+        return bars(home.endsWith("/two/") ? 2 : 1, undefined, page);
+      },
+      close: async () => {
+        result.closed += 1;
+      },
+    }),
+    out: (text) => (result.out += text),
+    err: (text) => (result.err += text),
+  };
+  result.code = await main(args, outside);
+  return result;
+}
+
+test("the command joins each site with its files, and closes the browser", async () => {
+  const { code, out, closed } = await command("--json");
+  assert.equal(code, 0);
+  assert.equal(closed, 1);
+  const rows = (JSON.parse(out) as { name: string; state: string; shared?: boolean; gate?: string }[]).map(({ name, state, shared, gate }) => [name, state, shared, gate]);
+  assert.deepEqual(rows.toSorted(), [
+    ["one", "shared", true, "fail"],
+    ["three", "shared", undefined, undefined],
+    ["two", "two", false, "report"],
+  ]);
+});
+
+test("the options of the command select the sites, the pages and the check", async () => {
+  assert.equal((await command("--check")).code, 1);
+  const one = await command("--check", "--sites", "one", "--pages", "/,/status/");
+  assert.equal(one.code, 0);
+  assert.deepEqual(one.read, ["https://someone.github.io/one/", "https://someone.github.io/one/status/"]);
+  assert.match(one.out, /^1 live sites: 1 have the shared bar one time/);
+  const wrong = await command("--wide");
+  assert.deepEqual([wrong.code, wrong.read], [2, []]);
+  assert.equal((await command("--pages", "")).code, 2);
+  const absent = await command("--sites", "four");
+  assert.deepEqual([absent.code, absent.read], [1, []]);
+  assert.match(absent.err, /four/);
+});
+
 const executable = findBrowser();
 const skip = executable === undefined ? "this computer has no browser" : false;
 const SHARED = `<nav data-site-bar style="height: 40px">Shared</nav>`;
@@ -54,13 +108,16 @@ const PAGES: Readonly<Record<string, string>> = {
   "/app/": `${SHARED}<main>One</main>`,
   "/app/two/": `${SHARED}${OWN}<main>Two</main>`,
   "/app/phone/": `${SHARED}<style>@media (min-width: 600px) { .own { display: none } }</style>${OWN}<main>Two on a phone</main>`,
-  "/app/late/": `<main>Late</main><script>setTimeout(() => document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(SHARED)}), 400)</script>`,
+  "/app/late/": `<main>Late</main><script>setTimeout(() => document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(SHARED)}), 300)</script>`,
+  "/app/late-two/": `${SHARED}<main>Late</main><script>setTimeout(() => document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(OWN)}), 400)</script>`,
+  "/app/hidden/": `<style>@media (max-width: 600px) { [data-site-bar] { display: none } }</style><header>Name ${SHARED}</header><main>No shared bar on a phone</main>`,
+  "/app/blocked/": `${SHARED}<main>Blocked</main><script>for (;;) {}</script>`,
   "/app/own/": `${OWN}<main>Own</main>`,
   "/app/in-head/": `<header class="holds">${SHARED}</header><main>The shared bar in a header</main>`,
   "/app/none/": `<main>None</main>`,
 };
 let server: Server;
-let browser: Browser | undefined;
+const reader = pageReader(() => launch(executable ?? ""), { loadMs: 1500, sameMs: 600, settleMs: 1500 });
 let home = "";
 
 before(async () => {
@@ -73,20 +130,16 @@ before(async () => {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   home = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/app/`;
-  if (executable === undefined) return;
-  browser = await launch(executable);
-  await browser.page.send("Page.enable");
 });
 after(async () => {
-  await browser?.close();
+  await reader.close();
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
 });
 
 test("the browser counts the bars of a live page at the two widths", { skip }, async () => {
-  assert.ok(browser);
   const read = async (page: string): Promise<[number, number] | string> => {
-    const row = await readPage(browser!.page, home, page, { loadMs: 1500, settleMs: 1000, sameMs: 300 });
+    const row = await reader.read(home, page);
     return "noRead" in row ? row.noRead : [row.desktop.length, row.phone.length];
   };
   assert.deepEqual(await read("/"), [1, 1]);
@@ -94,13 +147,16 @@ test("the browser counts the bars of a live page at the two widths", { skip }, a
   assert.deepEqual(await read("/phone/"), [1, 2]);
   assert.deepEqual(await read("/late/"), [1, 1]);
   assert.deepEqual(await read("/none/"), [0, 0]);
-  const state = async (page: string): Promise<string> => liveState([await readPage(browser!.page, home, page, { loadMs: 1500, settleMs: 1000, sameMs: 300 })]);
+  assert.deepEqual(await read("/late-two/"), [2, 2]);
+  const state = async (page: string): Promise<string> => liveState([await reader.read(home, page)]);
   assert.equal(await state("/"), "shared");
   assert.equal(await state("/in-head/"), "shared");
   assert.equal(await state("/own/"), "own");
+  assert.equal(await state("/hidden/"), "own");
   // A 404 page has a header too. Its bar is not a bar of the site
   assert.equal(await read("/missing/"), "HTTP 404");
   assert.match(String(await read("/hang/")), /loadEventFired/);
+  assert.match(String(await read("/blocked/")), /loadEventFired/);
   // The page after a page with no reply has a read
   assert.deepEqual(await read("/"), [1, 1]);
 });

@@ -1,6 +1,6 @@
 # The bars on the live sites
 
-This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` read the home page of each public site at 1280 and at 390 pixels. The same data is in `live-bars.json`.
+This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` read the home page of each public site at 1280 and at 390 pixels. The option `--json` gives the same counts as data. The column Change is by hand.
 
 65 public sites: 3 show the shared bar and no other, 10 show two bars, 51 show only a header of their own, 1 shows no bar. Each site shows the same count at both widths.
 
