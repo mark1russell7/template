@@ -13,8 +13,8 @@ export interface RuleTurn {
   readonly before: number;
   /** The number of breaks after the last edit. */
   readonly after: number;
-  /** The number of files that the edits change. */
-  readonly files: number;
+  /** The files that the edits change. */
+  readonly files: readonly string[];
   /** The status of the rule after the last edit. */
   readonly status: string;
   /** The value that the rule threw. */
@@ -55,7 +55,7 @@ export function traceRule<T extends RuleTurn>(rule: string, dryRun: boolean, tur
     span.setAttributes({
       "conventions.fix.breaks.before": result.before,
       "conventions.fix.breaks.after": result.after,
-      "conventions.fix.files": result.files,
+      "conventions.fix.files": result.files.length,
       "conventions.rule.status": result.status,
       ...failure,
     });
@@ -65,5 +65,18 @@ export function traceRule<T extends RuleTurn>(rule: string, dryRun: boolean, tur
   });
 }
 
-/** This function runs the last checks of a fix in one span: the checks of the rules that have a check before the last write. */
-export const traceRecheck = (work: () => void): void => inSpan("conventions.fix recheck", {}, work);
+/**
+ * This function runs the last checks of a fix in one span: the checks of the rules that have a check before the last write.
+ * `work` tells the files that a rule writes in these checks. The span has the number of the files and the ids of the rules.
+ */
+export function traceRecheck(work: (wrote: (rule: string, files: readonly string[]) => void) => void): void {
+  inSpan("conventions.fix recheck", {}, (span) => {
+    const rules = new Set<string>();
+    const changed = new Set<string>();
+    work((rule, files) => {
+      if (files.length > 0) rules.add(rule);
+      for (const file of files) changed.add(file);
+    });
+    span.setAttributes({ "conventions.fix.files": changed.size, "conventions.fix.rules": [...rules] });
+  });
+}

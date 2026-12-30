@@ -66,7 +66,7 @@ report.changed; // the files that a fix changes
 report.rules; // the status of each rule, the number of its breaks before the fix, and the breaks that stay
 ```
 
-Each rule has the span `conventions.fix <rule>` in the trace of the caller. The span has the number of breaks before and after, and the number of changed files. The histogram `conventions.fix.rule.duration` has the time of each rule. A rule that throws has the status `error` and an error record in the logs, and the other rules go on. A process with no OpenTelemetry SDK gives no telemetry.
+Each rule has the span `conventions.fix <rule>` in the trace of the caller. The span has the number of breaks before and after, and the number of changed files. A later fix can change the result of an earlier rule, so the fix checks such a rule again. These last checks have one span, `conventions.fix recheck`, with the rules that write a file in it. The histogram `conventions.fix.rule.duration` has the time of each rule. A rule that throws has the status `error` and an error record in the logs, and the other rules go on. A process with no OpenTelemetry SDK gives no telemetry.
 
 The text output marks each break that has a fix. In the JSON output, such a break has `fixable: true`. The release train starts `conventions fix` in its update pull requests. Thus a break that a script can fix does not block a repository.
 

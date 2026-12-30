@@ -120,7 +120,10 @@ describe("fixRepository", () => {
     const rules = [wants("first", "a.txt", "two", "three"), wants("second", "a.txt", "one", "two"), wants("other", "b.txt", "y", "z")];
     expect(fixRepository(root, { rules })).toMatchObject({ changed: ["a.txt"], passes: 3, failed: false });
     expect(read(root, "a.txt")).toBe("three");
-    const names = (await capture.spans()).map((span) => span.name);
+    const spans = await capture.spans();
+    // The span of the first rule ended before this write, so the span of the last checks names the rule
+    expect(spans.find((span) => span.name === "conventions.fix recheck")?.attributes).toEqual({ "conventions.fix.files": 1, "conventions.fix.rules": ["first"] });
+    const names = spans.map((span) => span.name);
     expect(names.sort()).toEqual(["conventions.fix first", "conventions.fix other", "conventions.fix recheck", "conventions.fix second"]);
   });
 
@@ -140,6 +143,29 @@ describe("fixRepository", () => {
     expect(report).toMatchObject({ changed: ["a.txt"], failed: true });
     expect(report.rules.map(({ id, status }) => [id, status])).toEqual([["blocked", "error"], ["next", "pass"]]);
     expect((await capture.logRecords()).map((record) => record.attributes["conventions.rule.id"])).toEqual(["blocked"]);
+  });
+
+  it("gives the breaks that stay after a write that fails, and not the breaks that an earlier write or a later rule repaired", async () => {
+    const root = repo({ "package.json": { name: "one" }, "a.txt": "one", "b.txt": "one", folder: "a file" });
+    const edit = (file: string, before: string): Break => ({ file, message: "m", edits: [{ file, before, after: "two" }] });
+    const half = rule("half", ({ root: folder }) => [
+      ...["a.txt", "b.txt"].filter((file) => read(folder, file) === "one").map((file) => (file === "a.txt" ? edit(file, "one") : { file, message: "m" })),
+      edit("folder/new.txt", ""),
+    ]);
+    const report = fixRepository(root, { rules: [half, wants("next", "b.txt", "one", "two")] });
+    expect(report.changed).toEqual(["a.txt", "b.txt"]);
+    expect(report.rules[0]).toMatchObject({ id: "half", status: "error", before: 3 });
+    expect(report.rules[0]?.breaks.map(({ file }) => file)).toEqual(["folder/new.txt"]);
+    expect((await capture.spans())[0]?.attributes).toMatchObject({ "conventions.fix.breaks.before": 3, "conventions.fix.breaks.after": 2, "conventions.fix.files": 1 });
+    expect(await capture.logRecords()).toHaveLength(1);
+  });
+
+  it("names the changed files when an edit makes a package.json that the check cannot read", async () => {
+    const root = repo({ "package.json": '{ "name": "one" }', "a.txt": "one" });
+    const report = fixRepository(root, { rules: [wants("bad", "package.json", '{ "name": "one" }', "{"), wants("next", "a.txt", "one", "two")] });
+    expect(report).toMatchObject({ changed: ["package.json"], failed: true });
+    expect(report.rules.map(({ id, status }) => [id, status])).toEqual([["bad", "error"], ["next", "error"]]);
+    expect((await capture.logRecords()).map((record) => record.attributes["conventions.rule.id"])).toEqual(["bad", "next"]);
   });
 
   it("refuses a base that git reads as an option", () => {

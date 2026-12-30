@@ -162,6 +162,12 @@ interface OpenChecks {
   check(rule: Rule): Checked;
 }
 
+/** This function gives the result of a rule that threw. */
+const thrownBy = ({ id, title, fix }: Rule, error: unknown): Checked => ({
+  result: { id, title, fix, status: "error", breaks: [], ignored: 0, note: errorMessage(error) },
+  thrown: { error },
+});
+
 /** This function gives the result of a check from the results of its rules. */
 const checkResult = (rules: readonly RuleResult[]): CheckResult => ({ rules, failed: rules.some((result) => result.status === "break" || result.status === "error") });
 
@@ -192,7 +198,7 @@ function openChecks(options: CheckOptions): OpenChecks {
     try {
       outcome = rule.check(context, ruleConfig.options);
     } catch (error) {
-      return { result: { ...base, status: "error", breaks: [], ignored: 0, note: error instanceof Error ? error.message : String(error) }, thrown: { error } };
+      return thrownBy(rule, error);
     }
     if ("skipped" in outcome) {
       return { result: { ...base, status: "skipped", breaks: [], ignored: 0, note: outcome.skipped } };
@@ -333,8 +339,8 @@ interface FixState extends RuleTurn {
   readonly result: RuleResult;
   /** The number of write rounds before the last check of the rule. A later write makes the result old. */
   readonly round: number;
-  /** True when a write of the rule failed. The fix does not start the rule again. */
-  readonly stopped: boolean;
+  /** The error of a write of the rule that failed. The rule then writes no more, and it keeps the status `error`. */
+  readonly failure?: { readonly error: unknown };
 }
 
 /**
@@ -355,18 +361,23 @@ function fixRules(options: CheckOptions, dryRun: boolean): { readonly changed: r
   const check = (rule: Rule): Checked => {
     // The facts of the repository are old after a write
     if (openedIn !== round) {
-      checks = openChecks(options);
+      try {
+        checks = openChecks(options);
+      } catch (error) {
+        // An edit can make a file that the check cannot read. The report must still name the changed files
+        return thrownBy(rule, error);
+      }
       openedIn = round;
     }
     return checks.check(rule);
   };
 
-  const turn = (rule: Rule, mayWrite: boolean): FixState => {
+  const turn = (rule: Rule, mayWrite: boolean, failed?: FixState["failure"]): FixState => {
     const files = new Set<string>();
     let checked = check(rule);
     const before = checked.result.breaks.length;
-    let stopped = false;
-    for (let pass = 1; mayWrite && pass < MAX_PASSES; pass++) {
+    let failure = failed;
+    for (let pass = 1; mayWrite && failure === undefined && pass < MAX_PASSES; pass++) {
       let wrote = false;
       try {
         for (const { file, after } of editsThatApply(root, checked.result.breaks)) {
@@ -379,27 +390,28 @@ function fixRules(options: CheckOptions, dryRun: boolean): { readonly changed: r
           files.add(file);
         }
       } catch (error) {
-        checked = { result: { ...checked.result, status: "error", note: errorMessage(error) }, thrown: { error } };
-        stopped = true;
+        failure = { error };
       }
-      if (wrote) round += 1;
-      if (!wrote || stopped) break;
+      if (!wrote) break;
+      round += 1;
       checked = check(rule);
     }
     for (const file of files) changed.add(file);
-    const { result, thrown } = checked;
-    return { result, before, after: result.breaks.length, files: files.size, status: result.status, round, stopped, ...(thrown === undefined ? {} : { thrown }) };
+    const thrown = failure ?? checked.thrown;
+    const result: RuleResult = failure === undefined ? checked.result : { ...checked.result, status: "error", note: errorMessage(failure.error) };
+    return { result, before, after: result.breaks.length, files: [...files], status: result.status, round, ...(failure === undefined ? {} : { failure }), ...(thrown === undefined ? {} : { thrown }) };
   };
 
   for (const rule of started) states.set(rule.id, traceRule(rule.id, dryRun, () => turn(rule, true)));
-  const old = (): readonly Rule[] => started.filter((rule) => states.get(rule.id)?.round !== round && states.get(rule.id)?.stopped !== true);
+  const old = (): readonly Rule[] => started.filter((rule) => states.get(rule.id)?.round !== round);
   if (old().length > 0) {
-    traceRecheck(() => {
+    traceRecheck((wrote) => {
       // The last sweep writes nothing, so each result is from the last texts
       for (let sweep = 1, rules = old(); rules.length > 0 && sweep <= MAX_PASSES; sweep++, rules = old()) {
         for (const rule of rules) {
           const first = states.get(rule.id);
-          const again = turn(rule, sweep < MAX_PASSES);
+          const again = turn(rule, sweep < MAX_PASSES, first?.failure);
+          wrote(rule.id, again.files);
           // The turn of the rule made a record of the first error
           if (again.thrown !== undefined && first?.thrown === undefined) recordRuleError(rule.id, again.thrown.error);
           states.set(rule.id, { ...again, before: first?.before ?? again.before });
