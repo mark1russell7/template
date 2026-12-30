@@ -1,0 +1,74 @@
+diff --git a/packages/site/package.json b/packages/site/package.json
+index 6ebc83f..3144583 100644
+--- a/packages/site/package.json
++++ b/packages/site/package.json
+@@ -15,7 +15,7 @@
+   "devDependencies": {
+     "@mark1russell7/cue": "^8.0.0",
+     "@mark1russell7/files": "workspace:*",
+-    "@mark1russell7/site-pages": "^0.9.2",
++    "@mark1russell7/site-pages": "^0.14.4",
+     "@types/node": "^26.6.5",
+     "@vitest/coverage-v8": "^5.1.0",
+     "pathe": "^2.0.3",
+diff --git a/packages/site/src/check-probe.ts b/packages/site/src/check-probe.ts
+index 7b15a58..e8b60f4 100644
+--- a/packages/site/src/check-probe.ts
++++ b/packages/site/src/check-probe.ts
+@@ -1,37 +1,32 @@
+ // The probe of the home page for `site-pages check`: it uses each demo as a visitor does, at each width of the check.
+-declare const check: (name: string, ok: boolean, detail?: unknown) => void;
+-declare const $: (selector: string) => HTMLElement | null;
+-declare const $$: (selector: string) => HTMLElement[];
+-declare const click: (element: Element | string | null) => void;
+-declare const type: (element: Element | string | null, text: string) => void;
+-declare const until: (fn: () => unknown, ms?: number) => Promise<boolean>;
++import type { ProbeHelpers } from "@mark1russell7/site-pages/probe";
++
++declare const { check, $, $$, click, button, type, until }: ProbeHelpers;
+ 
+ /** This function gives the text of an element, or an empty text. */
+ const text = (selector: string): string => $(selector)?.textContent ?? "";
+-/** This function finds a button of a row by its text. */
+-const chip = (row: string, label: string): HTMLElement | null => $$(`#${row} button`).find((element) => element.textContent === label) ?? null;
+ 
+ check("the first glob finds three sources that the quick version misses", await until(() => $$("#glob-rows tr.differs").length === 3), text("#glob-result"));
+-click(chip("glob-chips", "*.md"));
++click(button("#glob-chips", "*.md"));
+ check("the quick version of *.md goes into docs", await until(() => $$("#glob-rows tr.differs").length === 1 && text("#glob-rows tr.differs").includes("docs/guide.md")), text("#glob-result"));
+-click(chip("glob-chips", "src/view/list.???"));
++click(button("#glob-chips", "src/view/list.???"));
+ check("the two versions agree on list.???", await until(() => $("#glob-result .sp-verdict.sp-pass") !== null), text("#glob-result"));
+ 
+ check("findFiles reads three folders for the sources", text("#find-summary").includes("It read 3 of the"), text("#find-summary"));
+-click(chip("find-chips", "Each package.json"));
++click(button("#find-chips", "Each package.json"));
+ check("the find skips node_modules", await until(() => text("#find-summary").includes("found 2 files") && $$("#find-tree mark").length === 2), text("#find-summary"));
+ click("#find-skip");
+ check("with no skip, the find enters node_modules", await until(() => text("#find-summary").includes("found 3 files")), text("#find-summary"));
+-click(chip("find-chips", "The top folder"));
++click(button("#find-chips", "The top folder"));
+ check("findEntries gives the link as a link", await until(() => $$("#find-tree .symlink mark").length === 1), text("#find-summary"));
+ 
+-click(chip("walk-chips", "A link and its target"));
++click(button("#walk-chips", "A link and its target"));
+ check("the walk gives the link and does not follow it", await until(() => text("#walk-result").includes("No link followed") && $$("#walk-rows li").length === 6), text("#walk-result"));
+-click(chip("walk-chips", "A missing name"));
++click(button("#walk-chips", "A missing name"));
+ check("a missing name stops the walk with ENOENT", await until(() => text("#walk-result").includes("ENOENT") && $$("#walk-rows li").length === 1), text("#walk-result"));
+ 
+ check("startsWith lets in a folder with a longer name", $$("#inside-result .sp-verdict.sp-fail").length === 1, text("#inside-result"));
+-click(chip("inside-chips", "A path with .."));
++click(button("#inside-chips", "A path with .."));
+ check("isInside reads the .. segment", await until(() => text("#inside-result").includes("/home/you/.ssh/id_ed25519")), text("#inside-result"));
+ 
+ // The home folder of the sample user, then the name of another user: the text that replace gives for ~user/notes.md.
+@@ -40,7 +35,5 @@ type("#home-path", "~/a.txt");
+ check("the two versions agree on ~/a.txt", await until(() => $$("#home-result .sp-verdict.sp-fail").length === 0), text("#home-result"));
+ 
+ check("findUp finds the package.json of the package", text("#up-result").includes("/home/you/shop/packages/ui/package.json"), text("#up-result"));
+-click(chip("up-chips", "tsconfig.json from src"));
++click(button("#up-chips", "tsconfig.json from src"));
+ check("findUp gives null after five probes", await until(() => text("#up-result").includes("after 5 probes") && $$("#up-probes li").length === 5), text("#up-result"));
+-
+-export {};

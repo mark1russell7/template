@@ -34,6 +34,8 @@ function App() {
   const [ready, setReady] = useState(false);
   const id = useId();
   useEffect(() => { const timer = setTimeout(() => setReady(true), globalThis.loadMs ?? 0); return () => clearTimeout(timer); }, []);
+  // A live chart changes the DOM all the time
+  useEffect(() => { const timer = ready && globalThis.tickMs ? setInterval(() => document.querySelector("[data-live] h1").setAttribute("data-tick", String(performance.now())), globalThis.tickMs) : undefined; return () => clearInterval(timer); }, [ready]);
   if (!ready) return h("main", null, h("p", { "data-loading": "", "aria-busy": true }, "The page loads."));
   return h("main", { "data-live": id },
     h("h1", null, "Saved page"), h("div", { style: { height: 3000 } }),
@@ -145,6 +147,14 @@ describe.skipIf(executable === undefined)("mountApp in a browser", () => {
     await page.waitForFunction(`document.querySelector("#root [data-loading]") !== null`);
     expect((await measures(page))[0]?.detail).toEqual({ route: "", cause: "timeout" });
     expect((await globalsOf(page)).states).toEqual(["pending", "done"]);
+    await page.close();
+  }, 30_000);
+
+  it("shows the app after the settle time, also when a live part changes the DOM all the time", async () => {
+    const page = await open("/repo/", "", { tickMs: 20 });
+    await live(page);
+    expect((await measures(page))[0]?.detail).toEqual({ route: "", cause: "settled" });
+    expect((await globalsOf(page)).flashes).toBe(0);
     await page.close();
   }, 30_000);
 
