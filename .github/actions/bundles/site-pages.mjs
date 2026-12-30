@@ -767,7 +767,10 @@ const STYLE_ID = "site-cue-css";
 const SCRIPT_ID = "site-cue-js";
 const STYLE_PATTERN = /<style id="site-cue-css">[\s\S]*?<\/style>/;
 const SCRIPT_PATTERN = /<script id="site-cue-js">[\s\S]*?<\/script>/;
-/** This function gives `scroll-cue.css` of the package, the one source of the style of the cue. */
+/**
+* This function gives `scroll-cue.css` of the package, the one source of the style of the cue. It finds the file by the name in
+* `exports`, not by a path from this module: the build puts this module in a different folder.
+*/
 function cueCss() {
 	return "/*\n * @mark1russell7/site-pages/scroll-cue.css: a cue on a box that scrolls sideways.\n * The content fades at each edge that has more content. When the box is at an end, the fade of that end goes.\n * The cue uses only CSS. The fade shows along all of the edge, also over cells with their own background color.\n * A browser with no scroll timelines gets two covers that scroll with the content and two shades that stay at the edges.\n * In such a browser, the shade shows only where the content has no background color.\n *\n * Use: give the class scroll-cue to the box, and set --scroll-cue-bg to the background color of the box.\n *   <pre class=\"scroll-cue\">...</pre>\n *   .my-code.scroll-cue { --scroll-cue-bg: #f6f6f8; }\n * The box gets overflow-x: auto. A browser with scroll timelines keeps the background of the box, so a code block keeps\n * the color of its theme. In a browser with no scroll timelines, the background color of the box is --scroll-cue-bg.\n */\n.scroll-cue {\n  --scroll-cue-bg: Canvas;\n  --scroll-cue-shade: color-mix(in srgb, CanvasText 28%, transparent);\n  --scroll-cue-size: 1.25rem;\n  overflow-x: auto;\n  overscroll-behavior-x: contain;\n}\n\n@supports not (animation-timeline: scroll()) {\n  .scroll-cue {\n    background-color: var(--scroll-cue-bg);\n    background-image:\n      linear-gradient(to right, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to left, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to right, var(--scroll-cue-shade), transparent),\n      linear-gradient(to left, var(--scroll-cue-shade), transparent);\n    background-position: left center, right center, left center, right center;\n    background-size:\n      calc(var(--scroll-cue-size) * 2) 100%,\n      calc(var(--scroll-cue-size) * 2) 100%,\n      var(--scroll-cue-size) 100%,\n      var(--scroll-cue-size) 100%;\n    background-repeat: no-repeat;\n    background-attachment: local, local, scroll, scroll;\n  }\n}\n\n@property --scroll-cue-fade-left {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@property --scroll-cue-fade-right {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@keyframes scroll-cue-fades {\n  0% {\n    --scroll-cue-fade-left: 0px;\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  4% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n  }\n  96% {\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  100% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n    --scroll-cue-fade-right: 0px;\n  }\n}\n\n/*\n * A box with no overflow has no active timeline, so its fades stay at 0 and the mask hides nothing.\n * The rule uses only some of the animation longhands. With all of them, a minifier can write one `animation` line\n * that holds the timeline, and a browser refuses that line. Then the mask stays, and no box shows a cue.\n */\n@supports (animation-timeline: scroll()) {\n  .scroll-cue {\n    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    animation-name: scroll-cue-fades;\n    animation-timing-function: linear;\n    animation-fill-mode: both;\n    animation-timeline: scroll(self inline);\n  }\n\n  /* The mask also hides all that is outside the box. Thus the ring of the keyboard focus goes inside the box. */\n  .scroll-cue:focus-visible {\n    outline-offset: -2px;\n  }\n}\n";
 }
@@ -4926,6 +4929,24 @@ Usage: site-pages config
 Read the site config of a repository for a workflow. See "site-pages config --help".
 `;
 /**
+* The help of the commands that `HELP` does not name. The type of `HELP` is its text, so a new line there breaks the
+* public API.
+*/
+const MORE_HELP = `
+Usage: site-pages nav (--out <dir> | --url <url>) [options]
+
+Follow the links of the site from its home page in a headless Chromium. See
+"site-pages nav --help" for its options.
+
+Usage: site-pages bar --out <dir> [options]
+
+Write the shared site bar into each HTML page. See "site-pages bar --help" for its options.
+
+Usage: site-pages cue --out <dir>
+
+Give each code block of each HTML page the scroll cue. See "site-pages cue --help".
+`;
+/**
 * This function reads the command line into the options of `build`.
 *
 * @throws UsageError when the command line is not correct
@@ -4999,11 +5020,11 @@ async function runCli(argv, io) {
 		options = parseBuildArgs(argv, io);
 	} catch (error) {
 		if (!(error instanceof UsageError)) throw error;
-		io.stderr(`site-pages: ${error.message}\n\n${HELP}`);
+		io.stderr(`site-pages: ${error.message}\n\n${HELP}${MORE_HELP}`);
 		return 2;
 	}
 	if (options === "help") {
-		io.stdout(HELP);
+		io.stdout(`${HELP}${MORE_HELP}`);
 		return 0;
 	}
 	try {
