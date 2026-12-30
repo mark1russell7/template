@@ -1,5 +1,11 @@
 # @mark1russell7/conventions
 
+## 0.75.2
+
+### Patch Changes
+
+- 844115e: - The rule `network-step-limit` has the lower counts of 13 repositories. Each network command of their steps got a time limit, so these repositories need no option `baseline`.
+
 ## 0.75.1
 
 ### Patch Changes
