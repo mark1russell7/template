@@ -62,7 +62,7 @@ export type Gate = OneBarMode | "wrong";
 export interface LiveSite extends Site {
   readonly url: string;
   readonly pages: readonly PageBars[];
-  /** True when the site.json of the repository turns the shared bar on. Undefined is a file that the query cannot read. */
+  /** True when the site.json of the repository turns the shared bar on. Undefined is a repository with no read. */
   readonly shared: boolean | undefined;
   /** The mode of the check of the bars in the package.json of the repository. Undefined is a repository with no read. */
   readonly gate: Gate | undefined;
@@ -74,16 +74,14 @@ export interface LiveSite extends Site {
  */
 export type LiveState = "shared" | "own" | "two" | "none" | "no-read";
 
-/** This function gives the mode of the check of the bars. No file and no field give the default of the check, `report`. */
+/**
+ * This function gives the mode of the check of the bars, by the rule of `readModeField` of the site check. No file, a file that
+ * is not JSON and no field give the default, `report`.
+ */
 export function gateOf(manifest: string | null | undefined): Gate | undefined {
   if (manifest === undefined) return undefined;
-  if (manifest === null) return "report";
-  const fields = parsed(manifest);
-  if (fields === undefined) return "wrong";
-  if (fields["sitePages"] === undefined) return "report";
-  const pages = objectOf(fields["sitePages"]);
-  if (pages === undefined) return "wrong";
-  return pages["oneBar"] === undefined ? "report" : (ONE_BAR_MODES.find((mode) => mode === pages["oneBar"]) ?? "wrong");
+  const value = objectOf(parsed(manifest)?.["sitePages"])?.["oneBar"];
+  return value === undefined ? "report" : (ONE_BAR_MODES.find((mode) => mode === value) ?? "wrong");
 }
 
 /** This function gives the state of a site from its pages. The worst page decides, and a site with no page has no read. */
@@ -122,14 +120,10 @@ async function barsAt(page: Page, url: string, width: number, times: ViewTimes):
   return bars.map((name) => ({ name, shared: shared.includes(name) }));
 }
 
-/** This function reads the bars of a page of a site at the two widths. A fault of the page is a row with its reason. */
+/** This function reads the bars of a page of a site at the two widths. A fault of the page throws. */
 async function readPage(browser: Page, home: string, page: string, times: ViewTimes): Promise<PageBars> {
   const url = new URL(page.replace(/^\/+/, ""), home).href;
-  try {
-    return { page, desktop: await barsAt(browser, url, WIDTHS.desktop, times), phone: await barsAt(browser, url, WIDTHS.phone, times) };
-  } catch (error) {
-    return { page, noRead: error instanceof Error ? error.message : String(error) };
-  }
+  return { page, desktop: await barsAt(browser, url, WIDTHS.desktop, times), phone: await barsAt(browser, url, WIDTHS.phone, times) };
 }
 
 /** A reader of live pages. */
@@ -138,7 +132,10 @@ export interface Reader {
   readonly close: () => Promise<void>;
 }
 
-/** This function gives a reader with one browser. A page with no read can hang the browser, so the next page gets a new one. */
+/**
+ * This function gives a reader with one browser. A fault of a page, or of the start of the browser, is a row with its reason. Such a
+ * page can hang the browser, so the next page gets a new one.
+ */
 export function pageReader(open: () => Promise<Browser>, times: ViewTimes = TIMES): Reader {
   let browser: Browser | undefined;
   const close = async (): Promise<void> => {
@@ -149,13 +146,16 @@ export function pageReader(open: () => Promise<Browser>, times: ViewTimes = TIME
   return {
     close,
     read: async (home, page) => {
-      if (browser === undefined) {
-        browser = await open();
-        await browser.page.send("Page.enable");
+      try {
+        if (browser === undefined) {
+          browser = await open();
+          await browser.page.send("Page.enable");
+        }
+        return await readPage(browser.page, home, page, times);
+      } catch (error) {
+        await close();
+        return { page, noRead: error instanceof Error ? error.message : String(error) };
       }
-      const row = await readPage(browser.page, home, page, times);
-      if ("noRead" in row) await close();
-      return row;
     },
   };
 }
@@ -240,7 +240,7 @@ export async function main(args: string[], outside: Outside = OUTSIDE): Promise<
       const own = files.get(`${owner}/${name}`);
       const pages: PageBars[] = [];
       for (const page of options.pages) pages.push(await reader.read(url, page));
-      rows.push({ owner, name, url, pages, shared: barOn(own?.site), gate: gateOf(own?.manifest) });
+      rows.push({ owner, name, url, pages, shared: own === undefined ? undefined : barOn(own.site) === true, gate: gateOf(own?.manifest) });
       outside.err(`${owner}/${name}: ${liveState(pages)}\n`);
     }
   } finally {

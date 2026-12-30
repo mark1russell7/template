@@ -1,5 +1,6 @@
 // Tests of the list of the bars of the live sites (live-bars.ts): the state of a site, the mode of its check, the table, the
-// exit code, the command with a false GitHub, and the count in a real browser on a local server. The browser tests skip on a computer with no browser.
+// exit code, the command with a false GitHub, and the count in a real browser on a local server. The browser test skips on a
+// computer with no browser, but not in CI.
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -27,8 +28,8 @@ test("the worst page and the worst width decide the state of a site", () => {
 test("gateOf tells the default of the check from a wrong value and from a file with no read", () => {
   assert.equal(gateOf('{"sitePages": {"oneBar": "fail"}}'), "fail");
   assert.equal(gateOf('{"sitePages": {"oneBar": "off"}}'), "off");
-  for (const text of [null, "{}", '{"sitePages": {}}']) assert.equal(gateOf(text), "report");
-  for (const text of ["{", "[]", '{"sitePages": true}', '{"sitePages": {"oneBar": true}}']) assert.equal(gateOf(text), "wrong");
+  for (const text of [null, "{", "[]", "{}", '{"sitePages": {}}', '{"sitePages": true}']) assert.equal(gateOf(text), "report");
+  for (const text of ['{"sitePages": {"oneBar": true}}', '{"sitePages": {"oneBar": "Fail"}}']) assert.equal(gateOf(text), "wrong");
   assert.equal(gateOf(undefined), undefined);
 });
 
@@ -56,7 +57,7 @@ async function command(...args: string[]): Promise<{ code: number; out: string; 
     files: () =>
       new Map([
         ["someone/one", { site: '{"site-bar": true}', manifest: '{"sitePages": {"oneBar": "fail"}}' }],
-        ["someone/two", { site: "{}", manifest: null }],
+        ["someone/two", { site: null, manifest: null }],
       ]),
     reader: () => ({
       read: async (home, page) => {
@@ -100,7 +101,16 @@ test("the options of the command select the sites, the pages and the check", asy
   assert.match(absent.err, /four/);
 });
 
+test("a browser that does not start is a page with no read, and the next page starts it again", async () => {
+  let starts = 0;
+  const broken = pageReader(() => Promise.reject(new Error(`no start ${String((starts += 1))}`)));
+  assert.deepEqual(await broken.read("https://o.github.io/a/", "/"), { page: "/", noRead: "no start 1" });
+  assert.deepEqual(await broken.read("https://o.github.io/a/", "/"), { page: "/", noRead: "no start 2" });
+  await broken.close();
+});
+
 const executable = findBrowser();
+if (executable === undefined && process.env["CI"]) throw new Error("CI has no Chromium browser for the test of the live bars");
 const skip = executable === undefined ? "this computer has no browser" : false;
 const SHARED = `<nav data-site-bar style="height: 40px">Shared</nav>`;
 const OWN = `<header class="own">Own</header>`;
@@ -117,7 +127,8 @@ const PAGES: Readonly<Record<string, string>> = {
   "/app/none/": `<main>None</main>`,
 };
 let server: Server;
-const reader = pageReader(() => launch(executable ?? ""), { loadMs: 1500, sameMs: 600, settleMs: 1500 });
+const times = { loadMs: 30_000, sameMs: 600, settleMs: 1500 };
+const reader = pageReader(() => launch(executable ?? ""), times);
 let home = "";
 
 before(async () => {
@@ -155,8 +166,11 @@ test("the browser counts the bars of a live page at the two widths", { skip }, a
   assert.equal(await state("/hidden/"), "own");
   // A 404 page has a header too. Its bar is not a bar of the site
   assert.equal(await read("/missing/"), "HTTP 404");
+  // These two pages never load, so a short limit is sufficient for them
+  times.loadMs = 1500;
   assert.match(String(await read("/hang/")), /loadEventFired/);
   assert.match(String(await read("/blocked/")), /loadEventFired/);
   // The page after a page with no reply has a read
+  times.loadMs = 30_000;
   assert.deepEqual(await read("/"), [1, 1]);
 });
