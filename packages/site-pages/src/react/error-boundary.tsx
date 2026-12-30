@@ -1,6 +1,7 @@
 /** A boundary for the render errors of one part of a page. The rest of the page stays usable. */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { errorMessage } from "@mark1russell7/text";
+import { dropRejection } from "./memoize-promise.ts";
 
 /** The properties of `ErrorBoundary`. */
 export interface ErrorBoundaryProps {
@@ -54,11 +55,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   /** React calls this function one time for each error, after the fallback shows. */
   override componentDidCatch(thrown: unknown, info: ErrorInfo): void {
-    // The state has the same error object that the fallback got
-    this.props.onError?.(this.state.error ?? errorOf(thrown), info);
+    // Two children can fail in one commit, and the state then has only the last error. A thrown value that is no Error gets
+    // the object of the fallback when that object is for this value
+    const { error } = this.state;
+    this.props.onError?.(!(thrown instanceof Error) && error !== undefined && Object.is(error.cause, thrown) ? error : errorOf(thrown), info);
   }
 
   private readonly reset = (): void => {
+    dropRejection(this.state.error?.cause);
+    dropRejection(this.state.error);
     this.setState({ error: undefined });
   };
 

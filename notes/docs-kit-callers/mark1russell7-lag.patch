@@ -190,6 +190,34 @@ index 6542002..e2f2737 100644
  createRoot(mount.element, mount.options).render(
      <StrictMode>
          <SiteProviders services={services}>
+diff --git a/packages/site/src/results/report-source.test.ts b/packages/site/src/results/report-source.test.ts
+index fab1279..0373c02 100644
+--- a/packages/site/src/results/report-source.test.ts
++++ b/packages/site/src/results/report-source.test.ts
+@@ -1,4 +1,4 @@
+-import { describe, expect, it, vi } from "vitest";
++import { describe, expect, it, onTestFinished, vi } from "vitest";
+ import { SCHEMA_VERSION } from "../adapters/lag-report";
+ import { createSampleReportSource, SAMPLE_RUNS } from "../fixtures/sample-results";
+ import {
+@@ -119,13 +119,16 @@ describe("MemoryReportSource", () => {
+ });
+ 
+ describe("cachedReportSource", () => {
+-    it("loads each file once and tries again after a failure", async () => {
++    it("loads each file once and tries again one second after a failure", async () => {
++        vi.useFakeTimers();
++        onTestFinished(() => void vi.useRealTimers());
+         const inner = {
+             listRuns : vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(index),
+             getRun : vi.fn().mockResolvedValue(SAMPLE_RUNS[0]!.report),
+         };
+         const source = cachedReportSource(inner);
+         await expect(source.listRuns()).rejects.toThrow("offline");
++        await vi.advanceTimersByTimeAsync(1000);
+         await expect(source.listRuns()).resolves.toBe(index);
+         await source.listRuns();
+         expect(inner.listRuns).toHaveBeenCalledTimes(2);
 diff --git a/packages/site/src/results/report-source.ts b/packages/site/src/results/report-source.ts
 index 0b8fcae..7fc9766 100644
 --- a/packages/site/src/results/report-source.ts

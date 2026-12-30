@@ -1424,7 +1424,8 @@ function Page({ path }: { path: string }) {
 - A new `resetKey` clears the error, for example the path of a new page. The function `reset` renders the children again.
 - `onError` gets each error one time, with the stack of the components. Use it to write a log record.
 - `fallback` and `onError` always get an `Error`. A thrown value of another type is in its field `cause`.
-- After a rejection, the next call of the function of `memoizePromise()` starts the load again.
+- A rejection of `memoizePromise()` stays for one second, because React reads it at the next render. After that second, the next call starts the load again.
+- `reset` drops the rejection at once, so the button of the fallback always starts a new load.
 - `memoizePromiseByKey()` keeps one promise for each key, with no limit. Use it for keys that the site knows.
 
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.

@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
-import { memoizePromise, memoizePromiseByKey } from "./memoize-promise.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dropRejection, memoizePromise, memoizePromiseByKey } from "./memoize-promise.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("memoizePromise", () => {
   it("starts nothing before the first call, and then gives the same promise", async () => {
@@ -13,14 +20,36 @@ describe("memoizePromise", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the rejection to each caller of the same attempt, and the next call tries again", async () => {
+  it("keeps a rejection for one second for each caller, and then the next call tries again", async () => {
     const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error("no network")).mockResolvedValue("text");
     const read = memoizePromise(load);
     const [first, second] = [read(), read()];
     expect(second).toBe(first);
     await expect(first).rejects.toThrow("no network");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(read()).toBe(first);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
     const next = read();
     expect(next).not.toBe(first);
+    expect(read()).toBe(next);
+    await expect(next).resolves.toBe("text");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the rejection of an error at once, and the time of that rejection does not end the next attempt", async () => {
+    const error = new Error("no network");
+    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(error).mockResolvedValue("text");
+    const read = memoizePromise(load);
+    await expect(read()).rejects.toThrow("no network");
+    dropRejection(new Error("another error"));
+    dropRejection("no network");
+    expect(load).toHaveBeenCalledTimes(1);
+    await expect(read()).rejects.toBe(error);
+    dropRejection(error);
+    const next = read();
+    await vi.advanceTimersByTimeAsync(2000);
+    dropRejection(error);
     expect(read()).toBe(next);
     await expect(next).resolves.toBe("text");
     expect(load).toHaveBeenCalledTimes(2);
@@ -43,6 +72,7 @@ describe("memoizePromiseByKey", () => {
     const read = memoizePromiseByKey(load);
     const a = read("a");
     await expect(read("b")).rejects.toThrow("no b");
+    await vi.advanceTimersByTimeAsync(1000);
     expect(read("a")).toBe(a);
     await expect(a).resolves.toBe("text of a");
     await expect(read("b")).resolves.toBe("text of b");

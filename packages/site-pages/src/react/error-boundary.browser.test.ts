@@ -12,7 +12,7 @@ if (executable === undefined && process.env["CI"]) throw new Error("CI has no Ch
 
 // The page has a head and one part in a boundary. The global `state` tells what the part does, and `show()` renders again.
 const APP = `
-import { createElement as h, Suspense, use } from "react";
+import { createElement as h, Suspense, use, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from ${moduleText("./error-boundary.tsx")};
 import { memoizePromise } from ${moduleText("./memoize-promise.ts")};
@@ -21,9 +21,16 @@ globalThis.errors = [];
 globalThis.shown = [];
 const load = memoizePromise(() => {
   state.loads += 1;
-  return state.fails ? Promise.reject(new Error("The file did not load.")) : Promise.resolve("The text of the file");
+  const { fails } = state;
+  // A real load takes time. React waits one microtask for a promise, so an immediate rejection hides a load that starts again
+  return new Promise((resolve, reject) => setTimeout(() => (fails ? reject(new Error("The file did not load.")) : resolve("The text of the file")), 50));
 });
+function Late({ name }) {
+  useEffect(() => { throw new Error(name); }, [name]);
+  return null;
+}
 function Part() {
+  if (state.late) return [h(Late, { key: "A", name: "A" }), h(Late, { key: "B", name: "B" })];
   if (state.file) return h("p", { id: "part" }, use(load()));
   if (state.fails) throw state.thrown;
   return h("p", { id: "part" }, "Part " + String(state.key));
@@ -88,6 +95,13 @@ describe.skipIf(executable === undefined)("ErrorBoundary in a browser", () => {
     await page.close();
   }, 30_000);
 
+  it("gives each error to `onError` when two children fail in one commit", async () => {
+    const show = await open();
+    await show(`{ late: true }`);
+    await expect.poll(() => page.evaluate(`errors.map(({ error }) => error.message)`), { timeout: 5_000 }).toEqual(["A", "B"]);
+    await page.close();
+  }, 30_000);
+
   it("renders the children again after `reset`, and shows a second error", async () => {
     const show = await open();
     await show(`{ fails: true, thrown: new Error("one") }`);
@@ -129,13 +143,15 @@ describe.skipIf(executable === undefined)("ErrorBoundary in a browser", () => {
     const show = await open();
     await show(`{ file: true, fails: true }`);
     await shows(["Page", "The file did not load."]);
-    const before = await page.evaluate(`state.loads`);
+    // A store that forgets the rejection at once loads with no end, and the error never shows
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(`state.loads`)).toBe(1);
     await page.evaluate(`state.fails = false`);
     await retry();
     await shows(["Page", "The text of the file"]);
     await show(`{}`);
     await shows(["Page", "The text of the file"]);
-    expect(await page.evaluate(`state.loads`)).toBe(Number(before) + 1);
+    expect(await page.evaluate(`state.loads`)).toBe(2);
     await page.close();
   }, 30_000);
 });

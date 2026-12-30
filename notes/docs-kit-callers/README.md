@@ -15,7 +15,7 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 | Site | Commit | What the site takes from the kit | Lines added | Lines removed |
 | --- | --- | --- | --- | --- |
 | AsyncBrowserContext | `7b2350d` | the handoff, the error boundary, the promise store | 11 | 397 |
-| lag | `ece1378` | the handoff, the error boundary, the promise store | 24 | 340 |
+| lag | `ece1378` | the handoff, the error boundary, the promise store | 29 | 342 |
 | page-lifecycle-tracker | `8d3f9e2` | the handoff, the error boundary, the promise store | 6 | 291 |
 | client | `497ca20ab` | the handoff, the error boundary | 40 | 178 |
 | desktop | `3c12196` | the button finder | 13 | 20 |
@@ -26,6 +26,8 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 | netdiag | `3df591b` | the button finder | 7 | 13 |
 
 `git apply --check` accepts each patch at its commit.
+
+One thing changes for the readers of a site. The old promise stores dropped a rejection at once. With `use()` of React, a slow load that failed then started again with no end. The store of the kit keeps a rejection for one second. A second try in that second gives the same error, but `reset` of `ErrorBoundary` ends it at once. The patch of `lag` changes one test for this.
 
 ## The proof
 
