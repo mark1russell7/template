@@ -28,7 +28,11 @@ type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
 FIRST_CONTEXT_MINORS: .#FIRST_CONTEXT_MINORS
+type Finding: .#Finding
+type FixOptions: .#FixOptions
+type FixReport: .#FixReport
 type FixResult: .#FixResult
+type FixedRule: .#FixedRule
 GITHUB_YAML: .#GITHUB_YAML
 type GeneratedFacts: .#GeneratedFacts
 type GeneratedFault: .#GeneratedFault
@@ -161,6 +165,7 @@ SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
 type ServerPart: .#ServerPart
 type SharedBump: .#SharedBump
+type ShownResult: .#ShownResult
 type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
@@ -227,6 +232,7 @@ exportsRequire: .#exportsRequire
 filteredInstall: .#filteredInstall
 findHomes: .#findHomes
 firstNameMatch: .#firstNameMatch
+fixRepository: .#fixRepository
 followHashRule: .#followHashRule
 formatResult: .#formatResult
 gateAfterCancel: .#gateAfterCancel
@@ -944,11 +950,40 @@ export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches",
 ### .#FIRST_CONTEXT_MINORS
 export declare const FIRST_CONTEXT_MINORS: ReadonlyMap<string, Minor>;
 
+### .#Finding
+interface Finding {
+  readonly file: string;
+  readonly line?: number;
+  readonly message: string;
+  readonly fix?: string;
+  readonly fixable: boolean;
+}
+
+### .#FixOptions
+interface FixOptions extends Omit<CheckOptions, "root"> {
+  readonly dryRun?: boolean;
+}
+
+### .#FixReport
+interface FixReport {
+  readonly dryRun: boolean;
+  readonly changed: readonly string[];
+  readonly passes: number;
+  readonly rules: readonly FixedRule[];
+  readonly failed: boolean;
+}
+
 ### .#FixResult
 interface FixResult {
   readonly changed: readonly string[];
   readonly passes: number;
   readonly result: CheckResult;
+}
+
+### .#FixedRule
+interface FixedRule extends Omit<RuleResult, "breaks"> {
+  readonly before: number;
+  readonly breaks: readonly Finding[];
 }
 
 ### .#GITHUB_YAML
@@ -1706,6 +1741,14 @@ interface SharedBump {
   readonly advisories: readonly string[];
 }
 
+### .#ShownResult
+interface ShownResult {
+  readonly rules: readonly (Omit<RuleResult, "breaks"> & {
+    readonly breaks: readonly (Break | Finding)[];
+  })[];
+  readonly failed: boolean;
+}
+
 ### .#SourceWrite
 interface SourceWrite {
   readonly path: string;
@@ -1865,7 +1908,7 @@ export declare function addSummaryJob(text: string, file: string, commit?: strin
 };
 
 ### .#annotations
-export declare function annotations(result: CheckResult): string;
+export declare function annotations(result: ShownResult): string;
 
 ### .#apiReportScript
 export declare const apiReportScript: Rule;
@@ -1985,11 +2028,14 @@ declare function findHomes(query: string, homes?: readonly Home[]): readonly Hom
 ### .#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
 
+### .#fixRepository
+export declare function fixRepository(folder: string, options?: FixOptions): FixReport;
+
 ### .#followHashRule
 export declare const followHashRule: Rule;
 
 ### .#formatResult
-export declare function formatResult(result: CheckResult): string;
+export declare function formatResult(result: ShownResult): string;
 
 ### .#gateAfterCancel
 export declare const gateAfterCancel: Rule;
@@ -2615,7 +2661,7 @@ export declare function summaryJob(s: SummaryJob): string[];
 export declare const summaryJobRule: Rule;
 
 ### .#summaryMarkdown
-export declare function summaryMarkdown(result: CheckResult): string;
+export declare function summaryMarkdown(result: ShownResult): string;
 
 ### .#summaryName
 export declare function summaryName(workflowName: string): string;

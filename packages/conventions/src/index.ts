@@ -273,6 +273,7 @@ export { NO_READ_DAYS } from "./reads-record.ts";
 export {
   annotations,
   createContext,
+  fixRepository,
   formatResult,
   listRules,
   readConfig,
@@ -284,8 +285,13 @@ export {
   type CheckOptions,
   type CheckResult,
   type CliIo,
+  type Finding,
+  type FixedRule,
+  type FixOptions,
+  type FixReport,
   type FixResult,
   type RuleResult,
+  type ShownResult,
 } from "./run.ts";
 export { findHomes, HOMES, MAP_RULE, mapMarkdown, mapText, mergeHomes, npmDrift, npmNames, npmPackagesOf, readOverlay, type Home, type HomeMember, type HomeState, type NpmDrift, type NpmDriftKind, type NpmPresence } from "./map.ts";
 export { changelogSection, MAX_NOTES, npmUrl, releaseNotes, tagName } from "./release-text.ts";

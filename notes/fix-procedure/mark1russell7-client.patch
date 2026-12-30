@@ -1,0 +1,175 @@
+diff --git a/.changeset/fix-of-a-repository.md b/.changeset/fix-of-a-repository.md
+new file mode 100644
+index 000000000..88666fdb9
+--- /dev/null
++++ b/.changeset/fix-of-a-repository.md
+@@ -0,0 +1,5 @@
++---
++"@procedures/conventions": patch
++---
++
++The new procedure `conventions.fixRepository` repairs a repository by rule. Its input is the folder, the rules and a dry run. Its output has the changed files and the breaks that stay. Each rule has a span in the trace of the call, and a rule that throws has an error record.
+diff --git a/packages/conventions/README.md b/packages/conventions/README.md
+index 148ff78d5..3d6a500af 100644
+--- a/packages/conventions/README.md
++++ b/packages/conventions/README.md
+@@ -16,15 +16,15 @@ A host registers the procedures with `createRegistry(conventionsModule)`, or wit
+ 
+ ## Procedures
+ 
+-The package has 171 procedures in the namespace `conventions`. It also has 9 procedures in `conventions.permissions`, 57 in `conventions.select` and one in `conventions.workspace`. `conventions.select.selectWork` gives the jobs, the scripts and the test files of a change, each with its reason. `conventions.runChecks` gives the result of each rule on a repository. `conventions.findHomes` gives the home of an area of code from words. `conventions.permissions.walkGaps` finds the permissions that a caller workflow does not grant to a called workflow.
++The package has 176 procedures in the namespace `conventions`. It also has 9 procedures in `conventions.permissions`, 57 in `conventions.select` and one in `conventions.workspace`. `conventions.select.selectWork` gives the jobs, the scripts and the test files of a change, each with its reason. `conventions.runChecks` gives the result of each rule on a repository. `conventions.findHomes` gives the home of an area of code from words. `conventions.permissions.walkGaps` finds the permissions that a caller workflow does not grant to a called workflow.
+ 
+ - The input is an object with one property for each parameter of the function, by its name.
+ - The JSON Schemas of the input and the output come from the types. The descriptions come from the doc comments.
+ - An output of `undefined` is `null`, as in JSON.
+ 
+-The procedures that read files, start a program or use the network name these effects in the manifest. `conventions.runFix` also writes the files of a repository. The other procedures read nothing and write nothing.
++The procedures that read files, start a program or use the network name these effects in the manifest. `conventions.fixRepository` and `conventions.runFix` also write the files of a repository. `conventions.fixRepository` gives a report with no texts of the edits, and its option `dryRun` writes nothing. Each rule of a fix has a span in the trace of the call, and a rule that throws has an error record. The other procedures read nothing and write nothing.
+ 
+-A host with a file root refuses `conventions.runChecks`, `conventions.runFix`, `conventions.globFolders`, `conventions.packageFolders`, `conventions.workspace.reportFolders`, `conventions.isServerPackage` and `conventions.repositoryIsPublic`. Their folders are fields of an input object or globs, so the root cannot examine them.
++A host with a file root refuses `conventions.fixRepository`, `conventions.runChecks`, `conventions.runFix`, `conventions.globFolders`, `conventions.packageFolders`, `conventions.workspace.reportFolders`, `conventions.isServerPackage` and `conventions.repositoryIsPublic`. Their folders are fields of an input object or globs, so the root cannot examine them.
+ 
+ `conventionsManifest`, `conventionsPermissionsManifest` and `conventionsWorkspaceManifest` give the names, the schemas and the effects of each procedure.
+ 
+diff --git a/packages/conventions/src/fix.test.ts b/packages/conventions/src/fix.test.ts
+new file mode 100644
+index 000000000..e71fbe21d
+--- /dev/null
++++ b/packages/conventions/src/fix.test.ts
+@@ -0,0 +1,82 @@
++/**
++ * The tests of `conventions.fixRepository`: the repair of a repository as a procedure. The report is plain JSON, a dry
++ * run writes nothing, and the span of the call has a span for each rule and an error record for a rule that throws.
++ */
++
++import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
++import { context, SpanStatusCode } from "@opentelemetry/api";
++import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
++import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
++import type { FixReport } from "@mark1russell7/conventions";
++import { Client, createRegistry, LocalTransport, pathToMethod } from "@procedures/client";
++import { conventionsModule } from "./module.js";
++
++const client = new Client({ transport: new LocalTransport({ registry: createRegistry(conventionsModule) }), throwOnError: true });
++const fix = (input: unknown): Promise<FixReport> => client.call(pathToMethod(["conventions", "fixRepository"]), input);
++
++const folders: string[] = [];
++const capture = captureTelemetry();
++let unregister: () => void = () => undefined;
++
++beforeAll(() => {
++  // A program gets this context from otel-ts. The test sets it, so that a span has the span of its caller.
++  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
++  unregister = capture.register();
++});
++beforeEach(() => capture.reset());
++afterAll(async () => {
++  unregister();
++  await capture.shutdown();
++  context.disable();
++  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
++});
++
++/** This function makes a pnpm repository with no settings of the trust policy. The rule `trust-policy` writes them. */
++function repository(): string {
++  const folder = mkdtempSync(join(tmpdir(), "procedures-conventions-fix-"));
++  folders.push(folder);
++  writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "one", private: true }));
++  writeFileSync(join(folder, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
++  return folder;
++}
++
++const RULES = ["pinned-git-deps", "trust-policy"];
++const FILE = "pnpm-workspace.yaml";
++
++describe("conventions.fixRepository", () => {
++  it("names the files of a fix in a dry run, and then writes them", async () => {
++    const folder = repository();
++    const dry = await fix({ folder, options: { only: RULES, dryRun: true } });
++    expect(dry).toMatchObject({ dryRun: true, changed: [FILE], failed: true });
++    expect(() => readFileSync(join(folder, FILE), "utf8")).toThrow(/ENOENT/);
++
++    const report = await fix({ folder, options: { only: RULES } });
++    expect(report).toMatchObject({ dryRun: false, changed: [FILE] });
++    expect(report.rules.find(({ id }) => id === "trust-policy")).toMatchObject({ status: "pass", breaks: [] });
++    expect(readFileSync(join(folder, FILE), "utf8")).toContain("trustPolicy: no-downgrade");
++  });
++
++  it("gives a span for each rule in the span of the call, and an error record for a rule that throws", async () => {
++    const folder = repository();
++    // The folder of the target does not exist, so the write of the rule fails
++    symlinkSync(join(folder, "missing", FILE), join(folder, FILE));
++    const report = await fix({ folder, options: { only: RULES } });
++    expect(report.rules.find(({ id }) => id === "trust-policy")?.status).toBe("error");
++
++    const spans = await capture.spans();
++    const call = spans.find((span) => span.name === "conventions.fixRepository");
++    const rules = spans.filter((span) => span.attributes["conventions.rule.id"] !== undefined);
++    expect(rules.map((span) => span.name).sort()).toEqual(RULES.map((id) => `conventions.fix ${id}`));
++    for (const span of rules) expect(span.spanContext().traceId).toBe(call?.spanContext().traceId);
++    const failed = rules.find((span) => span.name === "conventions.fix trust-policy");
++    expect(failed?.status.code).toBe(SpanStatusCode.ERROR);
++
++    const [record, ...more] = await capture.logRecords();
++    expect(more).toEqual([]);
++    expect(record?.attributes["conventions.rule.id"]).toBe("trust-policy");
++    expect(record?.spanContext?.spanId).toBe(failed?.spanContext().spanId);
++  });
++});
+diff --git a/packages/conventions/src/module.test.ts b/packages/conventions/src/module.test.ts
+index 74ad295bb..56734f8a9 100644
+--- a/packages/conventions/src/module.test.ts
++++ b/packages/conventions/src/module.test.ts
+@@ -69,7 +69,7 @@ describe("@procedures/conventions", () => {
+ 
+   it("refuses, under a file root, each procedure whose input can name a file outside the root", () => {
+     const refused = conventionsModule.procedures.filter((procedure) => (procedure.metadata as { fsRoot?: { refuse?: string } }).fsRoot?.refuse !== undefined);
+-    expect(refused.map(({ path }) => path.at(-1)).sort()).toEqual(["globFolders", "isServerPackage", "packageFolders", "reportFolders", "repositoryIsPublic", "runChecks", "runFix", "selectFromGit"]);
++    expect(refused.map(({ path }) => path.at(-1)).sort()).toEqual(["fixRepository", "globFolders", "isServerPackage", "packageFolders", "reportFolders", "repositoryIsPublic", "runChecks", "runFix", "selectFromGit"]);
+   });
+ 
+   it("refuses an input that does not match the schema", async () => {
+@@ -98,8 +98,8 @@ describe("@procedures/conventions", () => {
+     expect(home.maskText(text)).toHaveLength(text.length);
+   });
+ 
+-  it("keeps each procedure of the root entry: 171 procedures, 21 exemptions", () => {
+-    expect(conventionsManifest.procedures).toHaveLength(171);
++  it("keeps each procedure of the root entry: 176 procedures, 21 exemptions", () => {
++    expect(conventionsManifest.procedures).toHaveLength(176);
+     expect(conventionsManifest.exempt.map(({ name }) => name).sort()).toEqual([
+       "callPermissionsRule",
+       "createContext",
+diff --git a/packages/conventions/wrap.json b/packages/conventions/wrap.json
+index 6f0947f7c..c7036fbb3 100644
+--- a/packages/conventions/wrap.json
++++ b/packages/conventions/wrap.json
+@@ -178,6 +178,24 @@
+           "refuse": "its folders are fields of the input options, so the root cannot examine them"
+         }
+       },
++      "fixRepository": {
++        "effects": {
++          "reads": [
++            "fs",
++            "process",
++            "network",
++            "clock",
++            "env"
++          ],
++          "writes": [
++            "fs"
++          ],
++          "idempotent": true
++        },
++        "fsRoot": {
++          "refuse": "a variable of options.env can name a file outside the root"
++        }
++      },
+       "runGitShow": {
+         "exempt": "It gives a name of its input to git as an argument, and an option of git can write a file. A client of a host must not have it."
+       },

@@ -11,6 +11,7 @@
     "src/draft-skips-ci.test.ts": 30,
     "src/filtered-install.test.ts": 20,
     "src/fix.test.ts": 60,
+    "src/fix-repository.test.ts": 70,
     "src/generated-files.test.ts": 50,
     "src/git-files.test.ts": 20,
     "src/home-shape-floor.test.ts": 50,
