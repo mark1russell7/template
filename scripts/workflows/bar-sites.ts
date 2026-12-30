@@ -57,12 +57,12 @@ export interface SiteFiles {
 const ORDER: readonly BarState[] = ["can", "repair", "no-read", "has"];
 
 /** This function gives a value that is an object and not a list. Each other value gives undefined. */
-function objectOf(value: unknown): Record<string, unknown> | undefined {
+export function objectOf(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
 /** This function gives the object of a JSON text. A text that is not a JSON object, or no text, gives undefined. */
-function parsed(text: string | null | undefined): Record<string, unknown> | undefined {
+export function parsed(text: string | null | undefined): Record<string, unknown> | undefined {
   if (text === null || text === undefined) return undefined;
   try {
     return objectOf(JSON.parse(text));
@@ -159,7 +159,7 @@ export function navRows(text: string): NavRow[] {
 }
 
 /** This function reads the two files of each repository, with one GraphQL query for each 50 repositories. */
-function filesOf(sites: readonly Site[]): Map<string, SiteFiles> {
+export function filesOf(sites: readonly Site[]): Map<string, SiteFiles> {
   const files = new Map<string, SiteFiles>();
   for (let start = 0; start < sites.length; start += 50) {
     const part = sites.slice(start, start + 50);
