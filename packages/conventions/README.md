@@ -54,6 +54,20 @@ A check starts at most 5 processes, for each count of rules, commits, packages a
 
 The command does not write an edit that makes a YAML fault in a correct workflow. Such a break stays for a person.
 
+`conventions fix --dry-run` writes no file. It names the files that the first fixes change. A fix can change more files, because it checks again after each change.
+
+The function `fixRepository` does the same work in a program. It gives the report as plain JSON, and it does not write to the console:
+
+```ts
+import { fixRepository } from "@mark1russell7/conventions";
+
+const report = fixRepository("path/to/repository", { only: ["pipe-fails"], dryRun: true });
+report.changed; // the files that a fix changes
+report.rules; // the status of each rule, the number of its breaks before the fix, and the breaks that stay
+```
+
+Each rule has the span `conventions.fix <rule>` in the trace of the caller. The span has the number of breaks before and after, and the number of changed files. The histogram `conventions.fix.rule.duration` has the time of each rule. A rule that throws has the status `error` and an error record in the logs, and the other rules go on. A process with no OpenTelemetry SDK gives no telemetry.
+
 The text output marks each break that has a fix. In the JSON output, such a break has `fixable: true`. The release train starts `conventions fix` in its update pull requests. Thus a break that a script can fix does not block a repository.
 
 ## Rules
@@ -502,7 +516,7 @@ const client = new Client({ transport: new LocalTransport({ registry: generatedF
 const { breaks } = await client.call<GeneratedFilesOutput>(pathToMethod(["conventions", "generatedFiles", "check"]), { root: "." });
 ```
 
-Install `@procedures/client` and `zod` to use this subpath, and `@opentelemetry/api` to call `conventions.linkedBlocks.compare` or `conventions.sourceGates.check`. They are optional peers, and the check does not load them.
+Install `@procedures/client` and `zod` to use this subpath. They are optional peers, and the check does not load them.
 
 ## The map of homes
 

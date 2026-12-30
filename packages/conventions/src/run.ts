@@ -312,7 +312,7 @@ const isFixable = (item: Break | Finding): boolean => ("fixable" in item ? item.
 const MAX_PASSES = 20;
 
 /**
- * This function gives the edits that apply now: the first edit of each file whose `before` is the current text of the file.
+ * This function gives the edits that apply: the first edit of each file whose `before` is the current text of the file.
  * An edit that makes a YAML fault in a correct workflow does not apply, because GitHub starts no job of such a file.
  */
 function editsThatApply(root: string, breaks: readonly Break[]): readonly Edit[] {
@@ -340,8 +340,8 @@ interface FixState extends RuleTurn {
 /**
  * This function fixes the rules one after the other. In the turn of a rule, it writes the edits that apply and checks the
  * rule again, until no edit applies. The other edits of a file wait for the next check, which gives them again from the new
- * text. Thus a fix does not write over a change that it did not see. After the last turn, each rule with a check before the
- * last write starts again, because the fix of one rule can make or remove a break of another rule.
+ * text. Thus a fix does not write over a change that it did not see. The fix of one rule can make or remove a break of
+ * another rule. So after the last turn, each rule whose check is older than the last write starts again.
  */
 function fixRules(options: CheckOptions, dryRun: boolean): { readonly changed: readonly string[]; readonly passes: number; readonly states: readonly FixState[] } {
   const root = resolve(options.root);
