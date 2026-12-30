@@ -33,7 +33,13 @@
   },
   "apiReport": {
     "uniqueNames": true,
-    "undocumented": { "packages/api-report": 0, "packages/boundaries": 1, "packages/cli": 0, "packages/conventions": 79, "packages/site-pages": 0 }
+    "undocumented": {
+      "packages/api-report": 0,
+      "packages/boundaries": 1,
+      "packages/cli": 0,
+      "packages/conventions": 79,
+      "packages/site-pages": 0
+    }
   },
   "devDependencies": {
     "@actions/expressions": "^0.3.62",
@@ -42,7 +48,7 @@
     "@mark1russell7/boundaries": "workspace:*",
     "@mark1russell7/code-shape": "^0.0.4",
     "@mark1russell7/conventions": "workspace:*",
-    "@mark1russell7/cue": "^8.0.0",
+    "@mark1russell7/cue": "^9.0.0",
     "@mark1russell7/rigor-chaos": "^0.5.0",
     "@mark1russell7/rigor-proxy": "^0.5.3",
     "@mark1russell7/rigor-testkit": "^0.2.0",
