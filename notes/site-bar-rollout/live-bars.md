@@ -2,12 +2,12 @@
 
 This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` read the home page of each public site at 1280 and at 390 pixels. The option `--json` gives the same counts as data. The column Change is by hand.
 
-65 public sites: 3 show the shared bar and no other, 10 show two bars, 51 show only a header of their own, 1 shows no bar. Each site shows the same count at both widths.
+65 public sites: 3 show only the shared bar, and 10 show two bars. 51 show only a header of their own, and 1 shows no bar. Each site has the same count at both widths.
 
 - The patch of a site is the output of `node scripts/workflows/bar-patches.ts --out <folder>`.
 - `oneBar` is a key of `sitePages` in `package.json`. The value `fail` stops a deploy that shows two bars.
 - A repository changes its header and `oneBar` in one commit. Run the check on the old site first, with the new setting: it must fail.
-- The requests of 2026-12-29 and 2026-12-30 turned the bar on in 13 repositories. The other requests changed only the names of controls, so those sites still have the state `own`.
+- The bar is on in 13 repositories. The other requests of the rollout changed only the names of controls, so those sites have the state `own`.
 - The count is of the home page only. The option `--pages` reads more pages.
 
 | Site | At 1280 | At 390 | State | `oneBar` | Change |
