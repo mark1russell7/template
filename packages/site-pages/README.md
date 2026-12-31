@@ -1194,6 +1194,7 @@ expect(bareErrorFinds(skeleton)).toHaveLength(0);
 ```
 
 - **The width of a page.** `measureWidth` finds each element past the right edge, also in an open shadow root. It finds each text box with a text smaller than 16 px too, because iOS Safari zooms into it. `PHONE_CSS` is a style that prevents these faults.
+- **The boxes that scroll to the side.** A person on a phone does not see the hidden part of such a box. `widthRules(390, ["pre"])` asks for these boxes and leaves out each box that is wide by design. `scrollProblems` then gives one line for each kind of box. Its second parameter has the names of the known boxes.
 - **The word null on a page.** `nullTexts` finds "null" and "undefined" in a visible text. `nullInserts` finds the cause in the source: a DOM insert with an argument that can be null.
 - **The graph of the modules.** `pageModules` gives the module scripts of a page and its import map. `readGraph` follows the static imports, and `moduleKeys` gives the addresses for the `modulepreload` hints. `styleSheets` and `styleImports` give the style sheets.
 - **The error text with no error view.** `bareErrorFinds` finds each error handler that writes the text of its error into the page. The second parameter has the names of the error view of the app.

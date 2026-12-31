@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_BOX_TEXT, NO_TEXT_TYPES, PHONE_BOX_CSS, PHONE_CSS, PHONE_WIDTHS, widthProblems, widthRules, type WidthMeasure } from "./page-width.ts";
+import { MIN_BOX_TEXT, NO_TEXT_TYPES, PHONE_BOX_CSS, PHONE_CSS, PHONE_WIDTHS, scrollProblems, widthProblems, widthRules, type WidthMeasure } from "./page-width.ts";
 
 const fits = (width: number): WidthMeasure => ({ scrollWidth: width, clientWidth: width, past: [], boxes: [] });
 
@@ -16,6 +16,21 @@ describe("the problems of a width measure", () => {
 
   it("names a text box with a small text, because iOS Safari zooms into it", () => {
     expect(widthProblems({ ...fits(390), boxes: [{ element: "label > input#title", size: 15 }] }, 390)).toEqual(["a text box under 16 px: label > input#title, 15 px"]);
+  });
+});
+
+describe("the boxes that scroll to the side", () => {
+  const scrolls = [{ element: "div.wide", content: 400, box: 390 }, { element: "div.wide", content: 700, box: 390 }, { element: "table", content: 500, box: 300 }];
+
+  it("names each kind of box one time with its widest content, and not a known box", () => {
+    expect(scrollProblems({ ...fits(390), scrolls })).toEqual(["a box scrolls to the side: div.wide, 700 px in a box of 390 px", "a box scrolls to the side: table, 500 px in a box of 300 px"]);
+    expect(scrollProblems({ ...fits(390), scrolls }, ["div.wide"])).toEqual(["a box scrolls to the side: table, 500 px in a box of 300 px"]);
+  });
+
+  it("gives no line for a measure that did not read the boxes, and asks for the read only with a list", () => {
+    expect(scrollProblems(fits(390))).toEqual([]);
+    expect(widthRules(390)).not.toHaveProperty("wide");
+    expect(widthRules(390, []).wide).toEqual([]);
   });
 });
 

@@ -724,6 +724,7 @@ PageTag: ./page-probes#PageTag
 PastElement: ./page-probes#PastElement
 SHARED_VIEW_CALLS: ./page-probes#SHARED_VIEW_CALLS
 ScriptElement: ./page-probes#ScriptElement
+ScrollBox: ./page-probes#ScrollBox
 StyleSheet: ./page-probes#StyleSheet
 TextBox: ./page-probes#TextBox
 WidthMeasure: ./page-probes#WidthMeasure
@@ -746,6 +747,7 @@ pageModules: ./page-probes#pageModules
 pageScripts: ./page-probes#pageScripts
 pageTags: ./page-probes#pageTags
 readGraph: ./page-probes#readGraph
+scrollProblems: ./page-probes#scrollProblems
 showsBareError: ./page-probes#showsBareError
 staticImports: ./page-probes#staticImports
 styleImports: ./page-probes#styleImports
@@ -3613,6 +3615,13 @@ export interface ScriptElement {
   readonly code: string;
 }
 
+### ./page-probes#ScrollBox
+export interface ScrollBox {
+  readonly element: string;
+  readonly content: number;
+  readonly box: number;
+}
+
 ### ./page-probes#StyleSheet
 export interface StyleSheet {
   readonly address: string;
@@ -3631,6 +3640,7 @@ export interface WidthMeasure {
   readonly clientWidth: number;
   readonly past: readonly PastElement[];
   readonly boxes: readonly TextBox[];
+  readonly scrolls?: readonly ScrollBox[];
 }
 
 ### ./page-probes#WidthRules
@@ -3638,6 +3648,7 @@ export interface WidthRules {
   readonly width: number;
   readonly minText: number;
   readonly noText: readonly string[];
+  readonly wide?: readonly string[];
 }
 
 ### ./page-probes#argumentsAt
@@ -3662,7 +3673,7 @@ export declare function importAddress(specifier: string, base: string): string |
 export declare function isRedirect(answer: GraphAnswer): boolean;
 
 ### ./page-probes#measureWidth
-export declare function measureWidth({ width, minText, noText }: WidthRules): WidthMeasure;
+export declare function measureWidth({ width, minText, noText, wide }: WidthRules): WidthMeasure;
 
 ### ./page-probes#moduleKeys
 export declare function moduleKeys<A extends GraphAnswer>(roots: readonly string[], nodes: ReadonlyMap<string, GraphNode<A>>): string[];
@@ -3694,6 +3705,9 @@ export declare function pageTags(html: string, names: readonly string[]): PageTa
 ### ./page-probes#readGraph
 export declare function readGraph<A extends GraphAnswer>(roots: readonly string[], fetch: (path: string) => Promise<A>, options: GraphRead<A>): Promise<Map<string, GraphNode<A>>>;
 
+### ./page-probes#scrollProblems
+export declare function scrollProblems(measure: WidthMeasure, known?: readonly string[]): string[];
+
 ### ./page-probes#showsBareError
 export declare function showsBareError(body: string, name: string, views?: readonly string[]): boolean;
 
@@ -3722,7 +3736,7 @@ export declare function visibleText(): string;
 export declare function widthProblems(measure: WidthMeasure, width: number): string[];
 
 ### ./page-probes#widthRules
-export declare function widthRules(width: number): WidthRules;
+export declare function widthRules(width: number, wide?: readonly string[]): WidthRules;
 
 ### ./probe#PointerTarget
 export type PointerTarget = string | Element | {
