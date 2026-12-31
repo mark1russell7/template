@@ -54,6 +54,13 @@ export interface TextBox {
   readonly size: number;
 }
 
+/** One box with a scroll to the side: the width of its content and its own width, in px. */
+export interface ScrollBox {
+  readonly element: string;
+  readonly content: number;
+  readonly box: number;
+}
+
 /** The measure of a page at one width. */
 export interface WidthMeasure {
   /** The width of the content of the page: `document.documentElement.scrollWidth`. */
@@ -62,6 +69,8 @@ export interface WidthMeasure {
   readonly clientWidth: number;
   readonly past: readonly PastElement[];
   readonly boxes: readonly TextBox[];
+  /** The boxes that scroll to the side. The measure has them when its rules have `wide`. */
+  readonly scrolls?: readonly ScrollBox[];
 }
 
 /** The parameters of a measure. `widthRules` gives them for a width. */
@@ -69,11 +78,16 @@ export interface WidthRules {
   readonly width: number;
   readonly minText: number;
   readonly noText: readonly string[];
+  /** The selectors of the boxes that scroll to the side by design. With no list, the measure does not read the scrolling boxes. */
+  readonly wide?: readonly string[];
 }
 
-/** This function gives the parameters of `measureWidth` for a width: `page.evaluate(measureWidth, widthRules(390))`. */
-export function widthRules(width: number): WidthRules {
-  return { width, minText: MIN_BOX_TEXT, noText: NO_TEXT_TYPES };
+/**
+ * This function gives the parameters of `measureWidth` for a width: `page.evaluate(measureWidth, widthRules(390))`. With `wide`, the
+ * measure also has each box that scrolls to the side and matches no selector of the list. An empty list asks for each such box.
+ */
+export function widthRules(width: number, wide?: readonly string[]): WidthRules {
+  return { width, minText: MIN_BOX_TEXT, noText: NO_TEXT_TYPES, ...(wide === undefined ? {} : { wide }) };
 }
 
 /**
@@ -83,8 +97,10 @@ export function widthRules(width: number): WidthRules {
  *   such a box: `overflow-x: hidden` on the root hides the fault, and it does not repair it.
  * - Only the outermost element of a chain counts, so one fault gives one line.
  * - A text box counts also in a closed view, because a person can open the view.
+ * - A box scrolls to the side when its content is wider than the box and a finger can move it. A box that only clips has no scroll. A
+ *   text box is no such box, because its text moves with the cursor.
  */
-export function measureWidth({ width, minText, noText }: WidthRules): WidthMeasure {
+export function measureWidth({ width, minText, noText, wide }: WidthRules): WidthMeasure {
   const root = document.documentElement;
   /** Each element of the page, also in the open shadow roots. */
   const all: Element[] = [];
@@ -132,7 +148,17 @@ export function measureWidth({ width, minText, noText }: WidthRules): WidthMeasu
     .filter((e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !(e.tagName === "INPUT" && noText.includes((e as HTMLInputElement).type)))
     .map((e) => ({ element: name(e), size: Number.parseFloat(getComputedStyle(e).fontSize) }))
     .filter((box) => box.size < minText);
-  return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, past, boxes };
+  const measure = { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, past, boxes };
+  if (wide === undefined) return measure;
+  const scrolls = all
+    // The browser rounds the two widths, so a difference of 1 px is no scroll.
+    .filter((e) => e !== root && e !== document.body && e.clientWidth > 0 && e.clientHeight > 0 && e.scrollWidth > e.clientWidth + 1)
+    .filter((e) => {
+      const style = getComputedStyle(e);
+      return /^(auto|scroll)$/.test(style.overflowX) && style.visibility !== "hidden" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !wide.some((selector) => e.matches(selector));
+    })
+    .map((e) => ({ element: name(e), content: e.scrollWidth, box: e.clientWidth }));
+  return { ...measure, scrolls };
 }
 
 /** This function gives the problems of a measure at `width`: one line for each kind of element, in a fixed order. An empty list is a pass. */
@@ -145,4 +171,17 @@ export function widthProblems(measure: WidthMeasure, width: number): string[] {
   for (const [element, right] of edges) problems.push(`past the right edge: ${element}, right ${right}`);
   for (const line of new Set(measure.boxes.map((box) => `a text box under ${MIN_BOX_TEXT} px: ${box.element}, ${box.size} px`))) problems.push(line);
   return problems;
+}
+
+/**
+ * This function gives the problems of the boxes that scroll to the side: one line for each kind of element, with its widest content. A
+ * person on a phone does not see the hidden part of such a box. A box of `known` is a known fault, and it gives no line.
+ */
+export function scrollProblems(measure: WidthMeasure, known: readonly string[] = []): string[] {
+  const kinds = new Map<string, ScrollBox>();
+  for (const one of measure.scrolls ?? []) {
+    const last = kinds.get(one.element);
+    if (!known.includes(one.element) && (last === undefined || one.content - one.box > last.content - last.box)) kinds.set(one.element, one);
+  }
+  return [...kinds.values()].map(({ element, content, box }) => `a box scrolls to the side: ${element}, ${content} px in a box of ${box} px`);
 }
