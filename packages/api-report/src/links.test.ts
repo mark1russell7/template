@@ -209,6 +209,24 @@ describe("api-report semver --self", () => {
     expect(fail.code).toBe(1);
   });
 
+  // In room-view, a type and a constant of two entries had the name Level. The form 1 has one text for the two
+  it("tells a report of the form 1 how to get a verdict, and the form 2 passes", () => {
+    const root = folderOf({
+      "package.json": JSON.stringify({ name: "p", version: "1.0.0", type: "module", exports: { ".": { types: "./index.d.ts" }, "./sub": { types: "./sub.d.ts" } } }),
+      "index.d.ts": 'type Level = "low" | "high";\nexport type Theme = Record<Level, string>;\n',
+      "sub.d.ts": 'import type { Theme } from "./index.js";\nexport interface Level {\n    height: number;\n}\nexport interface View {\n    level: Level;\n    theme: Theme;\n}\n',
+    });
+    cli(root, ["update"]);
+    const now = cli(root, ["semver", "--self"]);
+    expect(now.out).toBe(".: pass: 3 of 3 exports fit themselves.\n");
+    const file = join(root, "test/api/public-api.txt");
+    writeFileSync(file, firstForm(readFileSync(file, "utf8")));
+    const old = cli(root, ["semver", "--self"]);
+    expect(old.code).toBe(1);
+    expect(old.out).toContain("does not satisfy the constraint");
+    expect(old.out).toContain("  note: The report has the form 1, and this form cannot tell two declarations with one name apart. Start `api-report update`, and compare again.\n");
+  });
+
   it("passes each report of this repository", () => {
     const packages = runSelf({ root: join(import.meta.dirname, "../../..") });
     expect(packages.filter(({ status }) => status !== "pass" && status !== "skip"), formatSelf(packages)).toEqual([]);
