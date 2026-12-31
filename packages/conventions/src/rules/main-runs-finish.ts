@@ -40,8 +40,25 @@ export const CALLED_PUSH_GROUP: string = `\${{ (github.event_name == 'pull_reque
 /** The groups that repositories wrote before the form of the template. The fix knows them, because the new form keeps their one group for a pull request. */
 const EARLIER_GROUPS: readonly string[] = ["${{ github.event.pull_request.number || github.ref }}", "${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}"];
 
+/**
+ * This function gives the new forms of a group that no whole form of the rule fits. Each form changes only the runs of push:
+ * - A group with inputs keeps its end, for example the commit and the inputs of a run by hand.
+ * - A group that splits only the runs of push keeps the ref for each other event. The pushes get a group with a name of
+ *   its own. Such a workflow cancels a run by hand, and a newer run by hand must not cancel a push to the same branch.
+ */
+function partForms(group: string, wanted: string): readonly string[] {
+  const commit = "github.sha }}";
+  const own = OWN_GROUP.slice(0, -commit.length);
+  const splitsPush = "github.event_name != 'push' && github.ref || github.sha";
+  return [
+    ...(group.includes(own) && wanted.endsWith(commit) ? [group.replace(own, () => wanted.slice(0, -commit.length))] : []),
+    ...(group.includes(splitsPush) ? [group.replace(splitsPush, () => "github.event_name == 'push' && format('push-{0}', github.ref) || github.ref")] : []),
+  ];
+}
+
 /** The comments above the old groups, on one line. Each one tells that each commit of main has a run of its own. */
 const OLD_COMMENTS: readonly RegExp[] = [
+  /^(?:A new(?:er)? push (?:to a pull request cancels its old run|cancels the (?:run|job) of a pull request)\. )?Each commit of main has its own group(?:, so (?:each run of main ends with a result|a newer push does not cancel a run that waits))?(?: \([\w-]+\))?\.$/,
   /^A newer push cancels the run of a pull request\. Each (?:commit of main|other run) has its own group, so (?:its run|it) ends with a result(?: \((?:the rule )?main-runs-finish\))?\.$/,
   /^A new push to a pull request cancels the old run\. Each commit on main gets its full run\.$/,
 ];
@@ -71,6 +88,26 @@ function withNewComment(text: string, top: number, group: number, wanted: string
       lines.splice(first, end - first + 1, ...newComment(wanted).map((line) => indent + line));
       return lines.join(text.includes("\r\n") ? "\r\n" : "\n");
     }
+  }
+  return text;
+}
+
+/** The end of a comment line above a group that splits only the runs of push. It tells that each push keeps its run. */
+const OLD_PUSH_SENTENCE = / ?\bA push to main (?:cancels nothing|keeps each run)\.$/;
+
+/**
+ * This function gives a workflow with a true sentence in place of `OLD_PUSH_SENTENCE` in the comment lines directly above the
+ * key `concurrency` (at the index `top`). The other sentences tell about a pull request and a run by hand, so they stay.
+ */
+function withPushSentence(text: string, top: number): string {
+  const end = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  for (let at = top - 1; at >= 0 && (lines[at] ?? "").startsWith("#"); at -= 1) {
+    const line = lines[at] ?? "";
+    if (!OLD_PUSH_SENTENCE.test(line)) continue;
+    const rest = line.replace(OLD_PUSH_SENTENCE, "");
+    lines.splice(at, 1, ...(rest === "#" ? [] : [rest]), "# The pushes of main share one group, and no run that started stops (main-runs-finish).");
+    return lines.join(end);
   }
   return text;
 }
@@ -244,7 +281,9 @@ export const mainRunsFinish: Rule = {
         if (shares && index === topGroup && group !== undefined) {
           const rewrite = (...forms: readonly string[]): Edit[] => {
             const from = forms.find((form) => original.includes(form));
-            return from === undefined ? [] : [{ file, before: text, after: withNewComment(replaceLine(text, index + 1, [original.replace(from, () => wanted)]), top, index, wanted) }];
+            // A form of a part of the group can give two releases one group, so the fix writes only a form with no fault
+            const to = from === undefined ? partForms(original, wanted).find((form) => groupFault(keyValue(form, "group") ?? "", file, lines) === undefined) : original.replace(from, () => wanted);
+            return to === undefined ? [] : [{ file, before: text, after: withPushSentence(withNewComment(replaceLine(text, index + 1, [to]), top, index, wanted), top) }];
           };
           const apart = APART.filter((event) => startsOn(lines, event));
           if (group.includes(SHARED_GROUP) && apart.length > 0 && !group.includes("github.event_name")) {
