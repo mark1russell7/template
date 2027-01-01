@@ -9,7 +9,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type GhOptions, errorText, gh } from "../lib/gh.ts";
 import { type DatedItems, ITEMS_FORMAT, issueText } from "./items.ts";
@@ -67,7 +66,7 @@ export function readItems(text: string): DatedItems {
   return value as DatedItems;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const { values } = parseArgs({ options: { items: { type: "string", default: "" }, repo: { type: "string", default: "" }, run: { type: "string", default: "" }, "dry-run": { type: "boolean", default: false } } });
   let list: DatedItems;
   try {
