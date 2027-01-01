@@ -1,10 +1,10 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 162264c..c2cf135 100644
+index e8e54eb..9434a04 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -249,7 +249,7 @@ jobs:
            cache: pnpm
-       - uses: mark1russell7/template/.github/actions/pnpm-install@5ed5ba9613f48fce4c744bfbbced960d026438ac # main
+       - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
        - run: shellcheck --version
 -      - run: docker pull "$OPENWRT_IMAGE"
 +      - run: timeout 120 docker pull "$OPENWRT_IMAGE"
@@ -12,7 +12,7 @@ index 162264c..c2cf135 100644
            OPENWRT_IMAGE: ${{ matrix.image }}
        - run: pnpm --filter @mark1russell7/stack-setup run test:openwrt
 diff --git a/.github/workflows/debian-image.yml b/.github/workflows/debian-image.yml
-index 0d2b259..6be6a95 100644
+index 53f7db9..898f12f 100644
 --- a/.github/workflows/debian-image.yml
 +++ b/.github/workflows/debian-image.yml
 @@ -65,16 +65,16 @@ jobs:
@@ -65,7 +65,7 @@ index 0d2b259..6be6a95 100644
            sudo udevadm control --reload-rules
            sudo udevadm trigger --name-match=kvm
 diff --git a/.github/workflows/install-image.yml b/.github/workflows/install-image.yml
-index e9676cc..7b100a5 100644
+index ebff1b9..82830d0 100644
 --- a/.github/workflows/install-image.yml
 +++ b/.github/workflows/install-image.yml
 @@ -68,14 +68,14 @@ jobs:
@@ -145,12 +145,12 @@ index e9676cc..7b100a5 100644
            sudo udevadm control --reload-rules
            sudo udevadm trigger --name-match=kvm
 diff --git a/.github/workflows/oe417-read.yml b/.github/workflows/oe417-read.yml
-index dfc52e3..723ff69 100644
+index 878932d..1bd366b 100644
 --- a/.github/workflows/oe417-read.yml
 +++ b/.github/workflows/oe417-read.yml
 @@ -44,9 +44,13 @@ jobs:
            cache: pnpm
-       - uses: mark1russell7/template/.github/actions/pnpm-install@5ed5ba9613f48fce4c744bfbbced960d026438ac # main
+       - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
        - name: Install pdftotext
 -        run: |
 -          sudo apt-get update
