@@ -551,6 +551,9 @@ importers:
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.10.1
+      '@mark1russell7/rigor-bench':
+        specifier: ^0.5.8
+        version: 0.5.10(esbuild@0.28.2)
       '@mark1russell7/rigor-statistics':
         specifier: ^0.2.4
         version: 0.2.43
@@ -1211,6 +1214,16 @@ packages:
     resolution: {integrity: sha512-xdwXp7y5ZNnBVr2aIMWVgbFCoZo9NS+G3uOEAdZczyYmHk8dVVX8If9Jd1x5sfgr08tMqLWIWOyUUUN/26JiVg==}
     engines: {node: '>=22'}
 
+  '@mark1russell7/rigor-bench@0.5.10':
+    resolution: {integrity: sha512-PdpwB+fBtksyHDFsIlbamOKgbgoRCWm3t8CX3cllN7lYyv00+/+NPtHS4dKgDSYfOpQLhRwXAo/KmfruP962/Q==}
+    engines: {node: '>=22'}
+    hasBin: true
+    peerDependencies:
+      esbuild: ^0.28.2
+    peerDependenciesMeta:
+      esbuild:
+        optional: true
+
   '@mark1russell7/rigor-chaos@0.5.3':
     resolution: {integrity: sha512-548ntM4IjBLxz14YI686aparGi/VoPOId3OWYv9WGnveCVLTOQz2/1Htfh/5I9Qm3sd11x/Qy2TwqyCOJMs0dw==}
     engines: {node: '>=22'}
@@ -1227,6 +1240,10 @@ packages:
     resolution: {integrity: sha512-/eR5xu/G/H3HRUs1tWYo8gOXwtLSOe5CEQ50rZ3jXxmJRLvPW2ocV/8c+Ry9ITuyK0Yyp1GAreEVxB/yTjJvKQ==}
     engines: {node: '>=22'}
 
+  '@mark1russell7/rigor-generators@0.3.2':
+    resolution: {integrity: sha512-Rr/GxORRgtRWYpd/AQNtO4OV+bhT4huMIHAF8e8rZjyNJgAeNRHQnbTS0Yn+TrCEFXiwMrY/+7qUVUCNUbXC+A==}
+    engines: {node: '>=22'}
+
   '@mark1russell7/rigor-proxy@0.5.5':
     resolution: {integrity: sha512-27sJb6fRWIH+8KucuwNchun5vKn+QCPx86PeFmuwQSbqvew2/aVbMXdunxv5/Vl/G7hrTh1a30rt+imdKrk6fQ==}
     engines: {node: '>=22.19'}
@@ -1237,6 +1254,10 @@ packages:
 
   '@mark1russell7/rigor-statistics@0.2.51':
     resolution: {integrity: sha512-r4GUeWjrgCrLCpJatzMXXdRjYutxbXUn0FeW6zWQIVcNvjLNxZzqFImnIor7IjyHCN/GFUdb5U1q0/CxTc4qRA==}
+    engines: {node: '>=22'}
+
+  '@mark1russell7/rigor-statistics@0.2.53':
+    resolution: {integrity: sha512-4hXu7P0+d6wFJm6LRAnp3yTcm9D8jutYycNnMqTBcA+1avpRBA3PrmLWKKR0RiAaB5xa8gJdXepW67uKSdN6Tw==}
     engines: {node: '>=22'}
 
   '@mark1russell7/rigor-testkit@0.2.13':
@@ -1366,6 +1387,10 @@ packages:
 
   '@mark1russell7/text@0.0.49':
     resolution: {integrity: sha512-bSJUWM2fm7aY2WY00yisaV1zHezZCTqlHJG6tNooBeQ4AEroqbcrj6nBckpNkTwjCvyKC82pE9iOzb+LBioQDg==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.52':
+    resolution: {integrity: sha512-TvXGFPn/uNdv7NF0IiXzcqfeQCLy53S/2cjgiswPxEeYduoxtuWpa2mhTYnoYeHrk7DLd05HJutKmBEGsKqOUA==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -3927,6 +3952,15 @@ snapshots:
     dependencies:
       '@mark1russell7/integer': 0.1.2
 
+  '@mark1russell7/rigor-bench@0.5.10(esbuild@0.28.2)':
+    dependencies:
+      '@mark1russell7/optional': 1.10.1
+      '@mark1russell7/rigor-generators': 0.3.2
+      '@mark1russell7/rigor-statistics': 0.2.53
+      '@mark1russell7/text': 0.0.52
+    optionalDependencies:
+      esbuild: 0.28.2
+
   '@mark1russell7/rigor-chaos@0.5.3':
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.14
@@ -3937,6 +3971,8 @@ snapshots:
   '@mark1russell7/rigor-generators@0.2.10': {}
 
   '@mark1russell7/rigor-generators@0.2.14': {}
+
+  '@mark1russell7/rigor-generators@0.3.2': {}
 
   '@mark1russell7/rigor-proxy@0.5.5(zod@4.6.7)':
     dependencies:
@@ -3953,6 +3989,11 @@ snapshots:
     dependencies:
       '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-generators': 0.2.14
+
+  '@mark1russell7/rigor-statistics@0.2.53':
+    dependencies:
+      '@mark1russell7/optional': 1.10.1
+      '@mark1russell7/rigor-generators': 0.3.2
 
   '@mark1russell7/rigor-testkit@0.2.13(@mark1russell7/rigor-chaos@0.5.3)(@mark1russell7/rigor-proxy@0.5.5(zod@4.6.7))(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)':
     dependencies:
@@ -4013,6 +4054,8 @@ snapshots:
   '@mark1russell7/text@0.0.40': {}
 
   '@mark1russell7/text@0.0.49': {}
+
+  '@mark1russell7/text@0.0.52': {}
 
   '@mark1russell7/text@0.0.6': {}
 

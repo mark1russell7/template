@@ -6951,6 +6951,410 @@ function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
 	return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
+function checked$1(name, values) {
+	if (values.length === 0) throw new RangeError(`${name}: the list is empty.`);
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError(`${name}: the list has a NaN.`);
+}
+/** A new list with the values from the smallest to the largest. */
+function sorted$1(values) {
+	return [...values].sort((a, b) => a - b);
+}
+/**
+* The median: the middle value, or the midpoint `(a + b) / 2` of the two middle values. The midpoint is correctly
+* rounded. `quantile(values, 0.5)` computes `a + 0.5 * (b - a)`, which can differ from it in the last bit.
+*/
+function median$1(values) {
+	checked$1("median", values);
+	const s = sorted$1(values);
+	const middle = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[middle] : (s[middle - 1] + s[middle]) / 2;
+}
+
+function levelOf(name, level) {
+	if (!(level > 0 && level < 1)) throw new RangeError(`${name}: the level is more than 0 and less than 1, not ${level}.`);
+	return (1 - level) / 2;
+}
+/** The chance of each count k from 0 to n of X ~ Binomial(n, p), from the logs of the terms. */
+function binomialTerms(n, p) {
+	if (p === 0) return Array.from({ length: n + 1 }, (_, k) => k === 0 ? 1 : 0);
+	if (p === 1) return Array.from({ length: n + 1 }, (_, k) => k === n ? 1 : 0);
+	const [logP, logQ] = [Math.log(p), Math.log1p(-p)];
+	const terms = [];
+	let logChoose = 0;
+	for (let k = 0; k <= n; k++) {
+		if (k > 0) logChoose += Math.log((n - k + 1) / k);
+		terms.push(Math.exp(logChoose + k * logP + (n - k) * logQ));
+	}
+	return terms;
+}
+/**
+* The distribution-free interval of the median of a sample. It needs no assumption about the shape of the
+* distribution. It is x_(k) to x_(n + 1 - k), for the largest k whose two tails each hold (1 - level) / 2 or less.
+* For 11 values at the level 0.95, it is x_(2) to x_(10), with the coverage 0.988.
+*
+* A sample of 5 values or fewer has no rank with that coverage. Then the interval is the full range, and `coverage`
+* is less than `level`.
+*/
+function medianInterval(values, level = .95) {
+	if (values.length === 0) throw new RangeError("medianInterval: the list is empty.");
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError("medianInterval: the list has a NaN.");
+	const tail = levelOf("medianInterval", level);
+	const s = sorted$1(values);
+	const n = s.length;
+	const terms = binomialTerms(n, .5);
+	let k = 0;
+	let below = terms[0];
+	while (k + 1 <= n / 2 && below <= tail) {
+		k += 1;
+		below += terms[k];
+	}
+	const rank = Math.max(1, k);
+	let left = 0;
+	for (let i = 0; i < rank; i++) left += terms[i];
+	return {
+		low: s[rank - 1],
+		high: s[n - rank],
+		rank,
+		coverage: Math.max(0, 1 - 2 * left)
+	};
+}
+
+/**
+* The limits of a time gate from earlier runs. The rule of the gate limits: a limit is the worst value of 5 or more CI
+* runs plus their spread (max - min), with no factor. A limit goes away from the data at its last digit, so each run of
+* the limit stays inside it.
+*
+* `aaLimits` gives the margin and the noise cap of `timeVerdict` for each family of cases from the A/A records of the jobs.
+* A job whose A/A spread is far above the other jobs goes out by the robust z-score, and the result names it.
+*/
+/**
+* This function gives the limit of the rule of the gate limits. For `lower`, the limit is the worst value plus the spread.
+* For `higher`, it is the worst value minus the spread. It rounds the limit away from the values to `digits` decimals.
+* It refuses fewer values than `minimum` and a value that is not finite.
+* With a `target`, the limit is not worse than the target.
+* With the option `spread` set to `worse-half`, the spread is the distance from the median to the worst value.
+*/
+function runLimit(values, options = {}) {
+	const minimum = options.minimum ?? 5;
+	const digits = options.digits ?? 4;
+	const better = options.better ?? "lower";
+	if (!(Number.isSafeInteger(minimum) && minimum >= 1)) throw new RangeError(`runLimit: the minimum is a whole number of 1 or more, not ${minimum}.`);
+	if (!(Number.isSafeInteger(digits) && digits >= 0 && digits <= 12)) throw new RangeError(`runLimit: the digits are a whole number from 0 to 12, not ${digits}.`);
+	if (options.bound !== void 0 && !Number.isFinite(options.bound)) throw new RangeError(`runLimit: the bound is a finite number, not ${options.bound}.`);
+	const { bound, target } = options;
+	if (target !== void 0 && !Number.isFinite(target)) throw new RangeError(`runLimit: the target is a finite number, not ${target}.`);
+	if (target !== void 0 && bound !== void 0 && (better === "lower" ? bound > target : bound < target)) throw new RangeError(`runLimit: the bound ${bound} is past the target ${target}, so no limit is possible.`);
+	const rule = options.spread ?? "range";
+	if (rule !== "range" && rule !== "worse-half") throw new RangeError(`runLimit: the spread is "range" or "worse-half", not ${String(rule)}.`);
+	for (const v of values) if (!Number.isFinite(v)) throw new RangeError(`runLimit: each value is a finite number, not ${v}.`);
+	if (values.length < minimum) throw new RangeError(`runLimit: a limit needs ${minimum} values or more, not ${values.length}.`);
+	const high = Math.max(...values);
+	const low = Math.min(...values);
+	const center = rule === "range" ? void 0 : median$1(values);
+	const spread = center === void 0 ? high - low : better === "lower" ? high - center : center - low;
+	const scale = 10 ** digits;
+	if (better === "lower") {
+		const raw = Math.max(high + spread, options.bound ?? -1e400);
+		return {
+			limit: Math.min(Math.ceil(raw * scale - 1e-9) / scale, target ?? 1e400),
+			worst: high,
+			spread,
+			values: [...values]
+		};
+	}
+	const raw = Math.min(low - spread, options.bound ?? 1e400);
+	return {
+		limit: Math.max(Math.floor(raw * scale + 1e-9) / scale, target ?? -1e400),
+		worst: low,
+		spread,
+		values: [...values]
+	};
+}
+
+/**
+* The budget verdict of one build: is the median of a measure of each case at most an absolute limit? An example is the
+* claim "the median blocking time of this page is at most 450 ms". The time verdict and the limit verdict judge a ratio
+* of two arms, so they cannot use a value of 0. Their A/A band is also a ratio.
+*/
+/** This function gives the values of each case, and it refuses a value out of range or a round that comes twice. */
+function valuesOfCases(name, rounds) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rounds) {
+		if (!(Number.isFinite(r.value) && r.value >= 0)) throw new RangeError(`budgetVerdict: the value of ${JSON.stringify(r.case)} in ${name} is finite and 0 or more, not ${r.value}.`);
+		const key = JSON.stringify([r.case, r.round]);
+		if (seen.has(key)) throw new RangeError(`budgetVerdict: the round ${r.round} of ${JSON.stringify(r.case)} comes twice in ${name}.`);
+		seen.add(key);
+		out.set(r.case, [...out.get(r.case) ?? [], r.value]);
+	}
+	return out;
+}
+/** This function gives the verdict of one case. */
+function caseBudget(name, values, aaValues, options, level) {
+	const { limit, maxDifference } = options;
+	const interval = medianInterval(values, level);
+	const middle = median$1(values);
+	const aaMedian = aaValues.length > 0 ? median$1(aaValues) : void 0;
+	const difference = aaMedian === void 0 ? void 0 : Math.abs(middle - aaMedian);
+	const aaCoverage = aaValues.length > 0 ? medianInterval(aaValues, level).coverage : 0;
+	const facts = `median ${round$6(middle)} of ${values.length} rounds, interval ${round$6(interval.low)} to ${round$6(interval.high)}, limit ${limit}, A/A median ${aaMedian === void 0 ? "none" : round$6(aaMedian)} of ${aaValues.length} rounds, difference ${difference === void 0 ? "none" : round$6(difference)}`;
+	const decide = (outcome, why) => ({
+		case: name,
+		rounds: values.length,
+		aaRounds: aaValues.length,
+		median: middle,
+		aaMedian,
+		difference,
+		low: interval.low,
+		high: interval.high,
+		coverage: interval.coverage,
+		outcome,
+		reason: `The case ${JSON.stringify(name)} has the outcome "${outcome}": ${why} (${facts}).`
+	});
+	if (difference === void 0) return decide("cannot decide", "the A/A arm does not have the case");
+	if (interval.coverage < level || aaCoverage < level) return decide("cannot decide", `an arm has too few rounds for the level ${level}`);
+	if (difference > maxDifference) return decide("cannot decide", `the A/A difference is above ${maxDifference}`);
+	if (interval.high <= limit) return decide("within", "the interval is at or below the limit");
+	if (interval.low > limit) return decide("beyond", "the interval is above the limit");
+	return decide("cannot decide", "the interval holds the limit");
+}
+/**
+* This function gives the verdict of the claim "the median of each case is at most `limit`". The arm `aa` is a second
+* arm of the same build, and it shows the noise of the run as a difference. Values of 0 are valid.
+* - A case is `cannot decide` when the A/A arm does not have it, or when an arm has too few rounds for the level.
+* - A case is also `cannot decide` when the medians of the two arms differ by more than `maxDifference`.
+* - Other cases are `within` when the high end of the interval is at most the limit.
+* - They are `beyond` when the low end of the interval is above the limit.
+* - The verdict is `beyond` when a case is `beyond`, and `within` when each case is `within`.
+* - Each other verdict is `cannot decide`, and so is a verdict with no cases.
+*/
+function budgetVerdict(rounds, aa, options) {
+	const { limit, maxDifference } = options;
+	const level = options.caseLevel ?? .95;
+	if (!(limit >= 0 && Number.isFinite(limit))) throw new RangeError(`budgetVerdict: the limit is finite and 0 or more, not ${limit}.`);
+	if (!(maxDifference >= 0 && Number.isFinite(maxDifference))) throw new RangeError(`budgetVerdict: the largest difference is finite and 0 or more, not ${maxDifference}.`);
+	const values = valuesOfCases("the rounds", rounds);
+	const aaValues = valuesOfCases("the A/A arm", aa);
+	return verdictOf$2([...values.keys()].sort().map((name) => caseBudget(name, values.get(name) ?? [], aaValues.get(name) ?? [], options, level)), {
+		limit,
+		maxDifference,
+		level
+	});
+}
+/** This function gives the verdict of a list of case verdicts. */
+function verdictOf$2(cases, claim) {
+	const facts = {
+		...claim,
+		cases
+	};
+	if (cases.length === 0) return {
+		outcome: "cannot decide",
+		reason: "The verdict has no cases.",
+		...facts
+	};
+	const first = cases.find((c) => c.outcome === "beyond") ?? cases.find((c) => c.outcome === "cannot decide");
+	if (first === void 0) {
+		const top = cases.reduce((a, b) => b.high > a.high ? b : a);
+		return {
+			outcome: "within",
+			reason: `Each of the ${cases.length} cases is within. The largest is this one: ${top.reason}`,
+			...facts
+		};
+	}
+	const count = cases.filter((c) => c.outcome === first.outcome).length;
+	return {
+		outcome: first.outcome,
+		reason: `${count} of ${cases.length} cases have this outcome. The first is this one: ${first.reason}`,
+		...facts
+	};
+}
+function round$6(x) {
+	return Math.round(x * 1e4) / 1e4;
+}
+
+function checked(name, values) {
+	if (values.length === 0) throw new RangeError(`${name}: the list is empty.`);
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError(`${name}: the list has a NaN.`);
+}
+/** A new list with the values from the smallest to the largest. */
+function sorted(values) {
+	return [...values].sort((a, b) => a - b);
+}
+/**
+* The median: the middle value, or the midpoint `(a + b) / 2` of the two middle values. The midpoint is correctly
+* rounded. `quantile(values, 0.5)` computes `a + 0.5 * (b - a)`, which can differ from it in the last bit.
+*/
+function median(values) {
+	checked("median", values);
+	const s = sorted(values);
+	const middle = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[middle] : (s[middle - 1] + s[middle]) / 2;
+}
+/** The summary of no value. It is the unit of `mergeRunning`. */
+const EMPTY_RUNNING = Object.freeze({
+	n: 0,
+	sum: 0,
+	min: 1e400,
+	max: -1e400,
+	m2: 0
+});
+const HALF_LOG_2PI_E = .5 * Math.log(2 * Math.PI * Math.E);
+/** The share of a golden section: `(sqrt(5) - 1) / 2`. */
+const INVERSE_GOLDEN = (Math.sqrt(5) - 1) / 2;
+
+/**
+* The gate of the slow phone pass. A file of the site keeps the numbers of its earlier runs, and each limit comes from them: it is
+* the worst median plus the spread of the medians. A run measures two arms of the same build. Their difference is the noise
+* of the run.
+*
+* The verdict is `budgetVerdict` of `@mark1russell7/rigor-bench`. A run with too much noise cannot decide, and it does not fail.
+*/
+/** The format of the file with the limits. */
+const SLOW_PHONE_FORMAT = "site-pages-slow-phone/1";
+/** The fewest runs that give a limit. With fewer runs, the budget of the measure is its limit. */
+const SLOW_PHONE_RUNS = 5;
+/** The largest difference between the arms of a measure with too few runs, as a part of its budget. */
+const YOUNG_NOISE = .25;
+/** This function gives the time of a measure in a round, or undefined when the round did not see it. */
+function timeOf(round, measure) {
+	if (measure === "firstPaint") return round.firstPaintMs;
+	if (measure === "press") return round.pressMs;
+	if (measure === "frame") return round.frameMs;
+	return Object.hasOwn(round.marks, measure.slice(5)) ? round.marks[measure.slice(5)] : void 0;
+}
+/** This function tells if a value is a time: a finite number of 0 or more. */
+const isTime = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+/**
+* This function checks the content of the file with the limits. `names` has each measure that the pass takes, and `where`
+* names the file in the message.
+*/
+function slowPhoneLimits(value, names, where) {
+	if (!isRecord(value) || value["format"] !== "site-pages-slow-phone/1") return /* @__PURE__ */ new Error(`${where} does not have the format ${SLOW_PHONE_FORMAT}`);
+	const { measures, runs } = value;
+	if (!isRecord(measures) || Object.keys(measures).length === 0) return /* @__PURE__ */ new Error(`${where}: measures must be an object with one measure or more`);
+	if (!Array.isArray(runs)) return /* @__PURE__ */ new Error(`${where}: runs must be a list`);
+	const ids = /* @__PURE__ */ new Set();
+	for (const [index, entry] of runs.entries()) {
+		const at = `${where}: run ${index + 1}`;
+		if (!isRecord(entry) || typeof entry["run"] !== "string" || entry["run"] === "" || !isRecord(entry["times"])) return /* @__PURE__ */ new Error(`${at} must have a name in run and its numbers in times`);
+		if (ids.has(entry["run"])) return /* @__PURE__ */ new Error(`${at} has the name ${JSON.stringify(entry["run"])} of an earlier run`);
+		ids.add(entry["run"]);
+		for (const [name, time] of Object.entries(entry["times"])) if (!isRecord(time) || !isTime(time["median"]) || !isTime(time["difference"])) return /* @__PURE__ */ new Error(`${at}: ${name} must have a median and a difference of 0 or more`);
+	}
+	const limits = {
+		measures,
+		runs
+	};
+	for (const [name, measure] of Object.entries(measures)) {
+		if (!names.includes(name)) return /* @__PURE__ */ new Error(`${where}: the pass does not take the measure ${JSON.stringify(name)}. It takes ${names.join(", ")}`);
+		if (!isRecord(measure) || measure["budget"] !== void 0 && !(isTime(measure["budget"]) && measure["budget"] > 0)) return /* @__PURE__ */ new Error(`${where}: the budget of ${name} must be a number above 0`);
+		const count = runsOf(limits, name).length;
+		if (measure["budget"] === void 0 && count < 5) return /* @__PURE__ */ new Error(`${where}: ${name} needs a budget, because ${count} of the ${5} necessary runs have it`);
+	}
+	return limits;
+}
+/** This function reads the file with the limits. A missing file is an Error too, so a wrong path does not turn the gate off. */
+function readSlowPhoneLimits(file, names, where) {
+	let value;
+	try {
+		value = JSON.parse(readFileSync(file, "utf8"));
+	} catch (error) {
+		return /* @__PURE__ */ new Error(`${where}: the file does not read as JSON: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return slowPhoneLimits(value, names, where);
+}
+/** This function gives the numbers of a measure in each earlier run that has it. */
+function runsOf(limits, measure) {
+	return limits.runs.flatMap((run) => Object.hasOwn(run.times, measure) ? [run.times[measure]] : []);
+}
+/**
+* This function gives the limit of a measure and the largest difference between its two arms. A budget that each earlier run
+* holds is an upper bound of the limit. A budget below an earlier run is a goal, and the limit comes from the runs.
+*/
+function slowPhoneLimit(limits, measure) {
+	const found = runsOf(limits, measure);
+	const budget = limits.measures[measure]?.budget;
+	if (found.length < 5) {
+		if (budget === void 0) throw new RangeError(`${measure} has no budget and ${found.length} runs`);
+		return {
+			limit: budget,
+			maxDifference: budget * YOUNG_NOISE,
+			runs: found.length
+		};
+	}
+	const { limit, worst } = runLimit(found.map((time) => time.median), {
+		minimum: 5,
+		digits: 1
+	});
+	const noise = runLimit(found.map((time) => time.difference), {
+		minimum: 5,
+		digits: 1,
+		spread: "worse-half"
+	});
+	return {
+		limit: budget !== void 0 && worst <= budget ? Math.min(limit, budget) : limit,
+		maxDifference: noise.limit,
+		runs: found.length
+	};
+}
+/** This function gives the verdict of each measure of the file over the rounds of the two arms. */
+function slowPhoneGate(limits, rounds) {
+	const times = {};
+	const verdicts = Object.keys(limits.measures).map((measure) => {
+		const limit = slowPhoneLimit(limits, measure);
+		const arm = (name) => rounds.flatMap((round, index) => {
+			const value = round.arm === name ? timeOf(round, measure) : void 0;
+			return value === void 0 ? [] : [{
+				case: measure,
+				round: index,
+				value
+			}];
+		});
+		const [a, b] = [arm("a"), arm("b")];
+		const values = [...a, ...b].map(({ value }) => value);
+		if (values.length === 0) return {
+			measure,
+			...limit,
+			outcome: "missing",
+			reason: "No round saw the time."
+		};
+		const middle = median(values);
+		if (a.length > 0 && b.length > 0) times[measure] = {
+			median: middle,
+			difference: Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value)))
+		};
+		const { outcome, cases, reason } = a.length > 0 ? budgetVerdict(a, b, limit) : budgetVerdict(b, a, limit);
+		return {
+			measure,
+			median: middle,
+			...limit,
+			outcome,
+			reason: cases[0]?.reason ?? reason
+		};
+	});
+	return {
+		ok: verdicts.every(({ outcome }) => outcome !== "beyond" && outcome !== "missing"),
+		verdicts,
+		times
+	};
+}
+/** This function gives the log lines of the gate: one line for each measure. */
+function slowPhoneGateLines(gate) {
+	return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${outcome === "beyond" || outcome === "missing" ? "FAIL" : "PASS"} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
+}
+/** This function gives the lines of the Markdown summary of the gate. `cell` makes a text safe for a cell. */
+function slowPhoneGateTable(gate, cell) {
+	return [
+		"| Limit of the slow phone | Median | Limit | Runs of the limit | Result | Reason |",
+		"| --- | ---: | ---: | ---: | --- | --- |",
+		...gate.verdicts.map(({ measure, median: middle, limit, runs, outcome, reason }) => {
+			const result = outcome === "beyond" || outcome === "missing" ? `**${outcome}**` : outcome;
+			return `| \`${cell(measure)}\` | ${middle === void 0 ? "none" : `${Math.round(middle * 100) / 100} ms`} | ${limit} ms | ${runs} | ${result} | ${cell(reason)} |`;
+		}),
+		""
+	];
+}
+
 /**
 * The slow phone pass of the `check` command. It opens the first page of the check in a phone with a slow network and CPU.
 * It measures two times:
@@ -6961,8 +7365,10 @@ function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
 * The network, the CPU and the screen are the mobile values of Lighthouse. Each request takes 150 ms more. The network
 * gives 1.6 Mbit/s down, and the CPU is 4 times slower. Each round starts a new browser, so its cache is empty.
 *
-* The pass is a measure, not a gate: it does not fail the check. A time limit needs many times from one
-* kind of computer, and the shared runners have more than one CPU model.
+* A third time is possible: the work of the main thread for one frame of a moving picture, for example after a key press.
+*
+* With no file of limits, the pass is a measure and does not fail the check. With the file, it is a gate (`slow-phone-limits.ts`).
+* Then it measures two arms of the same build. The limits come from earlier runs on the same kind of computer.
 *
 * The pass throttles the page. The requests of a service worker have no throttle.
 */
@@ -6981,17 +7387,65 @@ const SLOW_PHONE = {
 };
 /** The largest count of rounds. */
 const SLOW_PHONE_MAX_ROUNDS = 25;
-/** This function checks the settings of the pass. `where` names their source in the message. */
-function slowPhoneOptions(value, where) {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
-	const { rounds, marks = [], ...others } = value;
-	const unknown = Object.keys(others);
-	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds and marks`);
+/** The fields of `SlowPhoneFrame`. */
+const FRAME_FIELDS = [
+	"focus",
+	"key",
+	"ready"
+];
+/** This function gives the problem of a count of rounds, or undefined for a correct count. */
+function roundsProblem(rounds, gated, where) {
 	if (typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 1 || rounds > 25 || rounds % 2 === 0) return /* @__PURE__ */ new Error(`${where}: rounds must be an odd whole number from 1 to ${25}, not ${JSON.stringify(rounds)}`);
+	if (gated && rounds < 7) return /* @__PURE__ */ new Error(`${where}: rounds must be ${7} or more with a file of limits, not ${rounds}`);
+}
+/** This function checks the field `frame`. */
+function frameProblem(frame, where) {
+	if (!isRecord(frame)) return /* @__PURE__ */ new Error(`${where}: frame must be an object with the fields ${FRAME_FIELDS.join(", ")}`);
+	const unknown = Object.keys(frame).find((field) => !FRAME_FIELDS.some((known) => known === field));
+	if (unknown !== void 0) return /* @__PURE__ */ new Error(`${where}: frame has the field ${JSON.stringify(unknown)}: the fields are ${FRAME_FIELDS.join(", ")}`);
+	for (const field of FRAME_FIELDS) if (frame[field] !== void 0 && (typeof frame[field] !== "string" || frame[field] === "")) return /* @__PURE__ */ new Error(`${where}: ${field} of frame must be a text`);
+	if (typeof frame["key"] === "string" && keyOf(frame["key"]) === void 0) return /* @__PURE__ */ new Error(`${where}: key of frame must be one letter, one digit, Enter or Space, not ${JSON.stringify(frame["key"])}`);
+}
+/**
+* This function gives the settings with a different count of rounds, for the option `--slow-phone`. With no settings, it gives
+* settings with the rounds only.
+*/
+function withRounds(options, rounds, where) {
+	return roundsProblem(rounds, options?.limits !== void 0, where) ?? {
+		marks: [],
+		...options,
+		rounds
+	};
+}
+/**
+* This function checks the settings of the pass. `where` names their source in the message. The field `limits` is the path of
+* a file from the folder `cwd`, and the function reads the file.
+*/
+function slowPhoneOptions(value, where, cwd = ".") {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
+	const { rounds, marks = [], frame, limits, ...others } = value;
+	const unknown = Object.keys(others);
+	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds, marks, frame and limits`);
+	const wrong = roundsProblem(rounds, limits !== void 0, where) ?? (frame === void 0 ? void 0 : frameProblem(frame, where));
+	if (wrong !== void 0) return wrong;
 	if (!Array.isArray(marks) || !marks.every((mark) => typeof mark === "string" && mark !== "")) return /* @__PURE__ */ new Error(`${where}: marks must be a list of names of performance marks`);
-	return {
+	const options = {
 		rounds,
-		marks
+		marks,
+		...frame === void 0 ? {} : { frame }
+	};
+	if (limits === void 0) return options;
+	if (typeof limits !== "string" || limits === "") return /* @__PURE__ */ new Error(`${where}: limits must be the path of a file`);
+	const names = [
+		"firstPaint",
+		"press",
+		...frame === void 0 ? [] : ["frame"],
+		...marks.map((mark) => `mark:${mark}`)
+	];
+	const read = readSlowPhoneLimits(resolve(cwd, limits), names, limits);
+	return read instanceof Error ? read : {
+		...options,
+		limits: read
 	};
 }
 /**
@@ -7007,7 +7461,7 @@ function readSlowPhone(cwd) {
 		return;
 	}
 	const value = manifest?.sitePages?.slowPhone;
-	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json");
+	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json", cwd);
 }
 /** This function gives the middle value of a list, or undefined for an empty list. A list with an even count gives the lower one of its two middle values. */
 function middleOf(values) {
@@ -7023,6 +7477,7 @@ function middleRound(rounds, marks) {
 	return {
 		firstPaintMs: seen(rounds.map((round) => round.firstPaintMs)),
 		pressMs: seen(rounds.map((round) => round.pressMs)),
+		frameMs: seen(rounds.map((round) => round.frameMs)),
 		marks: Object.fromEntries(times)
 	};
 }
@@ -7082,6 +7537,49 @@ const WAIT_FOR_MARK = `async function (name, limitMs) {
     await new Promise((done) => setTimeout(done, 50));
   }
 }`;
+/** The count of frames of the frame time, and the wait before them, so the start of the picture is not in the time. */
+const FRAMES = 90;
+const WARM_MS = 1e3;
+/** This page function waits for a match of a CSS selector, and tells if it came before `limitMs`. With `focus`, the match gets the focus. */
+const WAIT_FOR_MATCH = `async function (selector, focus, limitMs) {
+  const end = performance.now() + limitMs;
+  for (;;) {
+    const match = document.querySelector(selector);
+    if (match !== null) {
+      if (focus) match.focus();
+      return true;
+    }
+    if (performance.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}`;
+/** This page function waits for a count of frames. */
+const WAIT_FRAMES = `async function (count) {
+  for (let left = count; left > 0; left -= 1) await new Promise((done) => requestAnimationFrame(done));
+}`;
+/** This function gives the fields of a key event of the DevTools protocol, or undefined for a key that the pass does not know. */
+function keyOf(key) {
+	if (key === "Enter") return {
+		key,
+		code: key,
+		text: "\r",
+		windowsVirtualKeyCode: 13
+	};
+	if (key === "Space") return {
+		key: " ",
+		code: key,
+		text: " ",
+		windowsVirtualKeyCode: 32
+	};
+	if (!/^[a-zA-Z0-9]$/.test(key)) return void 0;
+	const upper = key.toUpperCase();
+	return {
+		key,
+		code: `${/\d/.test(key) ? "Digit" : "Key"}${upper}`,
+		text: key,
+		windowsVirtualKeyCode: upper.charCodeAt(0)
+	};
+}
 /**
 * This function measures the page in each round and gives the times. A round with a fault keeps the reason in `problems`, and
 * the next round starts. The function does not throw for a fault of a round.
@@ -7092,11 +7590,13 @@ async function measureSlowPhone(input) {
 	if (!home.pathname.endsWith("/")) home.pathname += "/";
 	const rounds = [];
 	try {
-		for (let index = 0; index < input.rounds; index += 1) {
+		const arms = input.limits === void 0 ? 1 : 2;
+		for (let index = 0; index < input.rounds * arms; index += 1) {
 			const round = {
 				marks: {},
 				problems: []
 			};
+			if (arms === 2) round.arm = index % 2 === 0 === (Math.floor(index / 2) % 2 === 0) ? "a" : "b";
 			rounds.push(round);
 			try {
 				const browser = await launch(input.browser, input.timeoutMs, input.callMs);
@@ -7113,14 +7613,63 @@ async function measureSlowPhone(input) {
 	} finally {
 		await server?.close();
 	}
+	const gate = input.limits === void 0 ? void 0 : slowPhoneGate(input.limits, rounds);
+	for (const line of gate === void 0 ? [] : slowPhoneGateLines(gate)) input.log?.(line);
 	return {
 		page: input.page,
 		rounds,
-		middle: middleRound(rounds, input.marks)
+		middle: middleRound(rounds, input.marks),
+		...gate === void 0 ? {} : { gate }
 	};
+}
+/** This function gives the time of all tasks of the main thread of the page since its start, in milliseconds. */
+async function taskMs(page) {
+	const { metrics } = await page.send("Performance.getMetrics");
+	const task = metrics.find(({ name }) => name === "TaskDuration");
+	if (task === void 0) throw new Error("the browser gives no TaskDuration, so the frame has no time");
+	return task.value * 1e3;
+}
+/** This function opens the page again, does the steps to its moving picture, and writes the time of one frame in `round`. */
+async function measureFrame(page, url, frame, input, round) {
+	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
+	await page.send("Page.navigate", { url });
+	await loaded;
+	for (const mark of input.marks) await page.call(WAIT_FOR_MARK, mark, input.timeoutMs);
+	if (frame.focus !== void 0 && !await page.call(WAIT_FOR_MATCH, frame.focus, true, input.timeoutMs)) {
+		round.problems.push(`no frame time: no element ${frame.focus} in ${input.timeoutMs} ms`);
+		return;
+	}
+	const key = frame.key === void 0 ? void 0 : keyOf(frame.key);
+	if (key !== void 0) {
+		await page.send("Input.dispatchKeyEvent", {
+			...key,
+			type: "keyDown"
+		});
+		await page.send("Input.dispatchKeyEvent", {
+			key: key.key,
+			code: key.code,
+			windowsVirtualKeyCode: key.windowsVirtualKeyCode,
+			type: "keyUp"
+		});
+	}
+	if (frame.ready !== void 0 && !await page.call(WAIT_FOR_MATCH, frame.ready, false, input.timeoutMs)) {
+		round.problems.push(`no frame time: no element ${frame.ready} in ${input.timeoutMs} ms`);
+		return;
+	}
+	await new Promise((done) => setTimeout(done, WARM_MS));
+	await page.send("Performance.enable");
+	const before = await taskMs(page);
+	await page.call(WAIT_FRAMES, FRAMES);
+	round.frameMs = Math.round((await taskMs(page) - before) * 100 / FRAMES) / 100;
 }
 /** This function measures one round in a new browser, and writes each time in `round` when it sees it. */
 async function measureRound(page, home, input, round) {
+	const url = new URL(input.page.replace(/^\/+/, ""), home).href;
+	await measureLoad(page, url, home, input, round);
+	if (input.frame !== void 0) await measureFrame(page, url, input.frame, input, round);
+}
+/** This function measures the load of the page and the press on a link. */
+async function measureLoad(page, url, home, input, round) {
 	const told = [];
 	/** This function gives the first event that `wanted` accepts, or undefined after the time limit. */
 	const hear = async (wanted) => {
@@ -7155,7 +7704,7 @@ async function measureRound(page, home, input, round) {
 	});
 	await page.send("Emulation.setCPUThrottlingRate", { rate: SLOW_PHONE.cpu });
 	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
-	const navigation = await page.send("Page.navigate", { url: new URL(input.page.replace(/^\/+/, ""), home).href });
+	const navigation = await page.send("Page.navigate", { url });
 	if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
 	await loaded;
 	const paint = await hear((event) => event.kind === "paint");
@@ -7200,7 +7749,8 @@ const ms = (time) => time === void 0 ? "none" : `${time} ms`;
 function roundLine(page, index, round) {
 	const marks = Object.entries(round.marks).map(([mark, time]) => ` ${mark}=${time} ms`);
 	const next = round.next === void 0 ? "" : ` to ${round.next}`;
-	return `slow phone ${page} round ${index}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
+	const frame = round.frameMs === void 0 ? "" : `, frame ${ms(round.frameMs)}`;
+	return `slow phone ${page} round ${index}${round.arm ?? ""}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${frame}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
 }
 /**
 * This function gives the lines of the Markdown summary of the pass: a table with a row for each time, and each problem one
@@ -7211,16 +7761,18 @@ function slowPhoneLines(result, cell) {
 	const next = result.rounds.find((round) => round.next !== void 0)?.next;
 	const names = [...new Set(result.rounds.flatMap((round) => Object.keys(round.marks)))];
 	return [
-		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}. They do not fail the check.`,
+		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}.${result.gate === void 0 ? " They do not fail the check." : ""}`,
 		"",
 		"| Time | Middle round | Each round (ms) |",
 		"| --- | ---: | --- |",
 		row("First paint", result.middle.firstPaintMs, result.rounds.map((round) => round.firstPaintMs)),
 		row(`Press to the next page${next === void 0 ? "" : ` (\`${cell(next)}\`)`}`, result.middle.pressMs, result.rounds.map((round) => round.pressMs)),
+		...result.rounds.some((round) => round.frameMs !== void 0) ? [row("Main thread for one frame", result.middle.frameMs, result.rounds.map((round) => round.frameMs))] : [],
 		...names.map((name) => row(`Mark \`${cell(name)}\``, result.middle.marks[name], result.rounds.map((round) => round.marks[name]))),
 		"",
 		...[...new Set(result.rounds.flatMap((round) => round.problems))].map((problem) => `- ${cell(problem)}`),
-		...result.rounds.some((round) => round.problems.length > 0) ? [""] : []
+		...result.rounds.some((round) => round.problems.length > 0) ? [""] : [],
+		...result.gate === void 0 ? [] : slowPhoneGateTable(result.gate, cell)
 	];
 }
 
@@ -7801,7 +8353,7 @@ async function checkSite(options) {
 		log
 	});
 	const result = {
-		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
+		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0) && slowPhone?.gate?.ok !== false,
 		url: homeUrl.href,
 		browser: executable,
 		views,
@@ -8379,7 +8931,8 @@ Options:
                        Also measures the first page on a phone with a slow network and a slow CPU
                        (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
                        the time from a press on a link to the next page. The rounds are an odd
-                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check,
+                       but a file of limits in the field can. Then each of two arms has the rounds.
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
@@ -8612,10 +9165,7 @@ async function runCheckCli(argv, io) {
 	const configuredSlow = readSlowPhone(io.cwd);
 	if (configuredSlow instanceof Error) return usage(configuredSlow.message);
 	const givenRounds = text("slow-phone");
-	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : slowPhoneOptions({
-		...configuredSlow,
-		rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds
-	}, "--slow-phone");
+	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : withRounds(configuredSlow, /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds, "--slow-phone");
 	if (slowPhone instanceof Error) return usage(slowPhone.message);
 	const shots = text("shots");
 	const result = await checkSite({
@@ -8655,7 +9205,7 @@ async function runCheckCli(argv, io) {
 	const failed = result.views.filter((view) => !view.ok).length;
 	const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
 	const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
+	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "") + (result.slowPhone?.gate?.ok === false ? " A limit of the slow phone failed." : "");
 	io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];
 	if (step) appendFileSync(step, summary(result));

@@ -392,11 +392,51 @@ Give the count of rounds in the field `sitePages.slowPhone` of the `package.json
 
 The option `--slow-phone <rounds>` overrides the count of the field, and `--slow-phone 0` skips the pass. In `checkSite`, the option is `slowPhone`. The log, `summary.md` and `report.json` (the field `slowPhone`) give the time of each round and the middle round.
 
-- The pass is a measure, not a gate. A slow time or a time that is not there does not fail the check.
+- With no file of limits, the pass is a measure, not a gate. A slow time or a time that is not there does not fail the check.
 - With `--out`, the server of the pass sends gzip and a cache time of 10 minutes, as GitHub Pages does.
 - The pass does not slow the requests of a service worker.
 
-The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view or a budget fails, and 2 for an incorrect command line.
+#### The time of one frame
+
+The field `frame` adds a third time: the work of the main thread for one frame of a moving picture. The pass opens the page again and waits for the marks. Then it does these steps, and it measures 90 frames after one second:
+
+- `focus`: the CSS selector of the element that gets the focus.
+- `key`: the key to press. It is one letter, one digit, `Enter` or `Space`.
+- `ready`: the CSS selector that matches when the picture is there.
+
+```json
+{ "sitePages": { "slowPhone": { "rounds": 7, "marks": ["ready"], "frame": { "focus": "#map canvas", "key": "o", "ready": "#map[data-view=orbit]" }, "limits": "slow-phone.json" } } }
+```
+
+An empty `frame` measures the page as it is. The work of the graphics card is not in the time.
+
+#### The limits of the times
+
+The field `limits` is the path of a file from the working folder. With it, the pass is a gate. It measures two arms of the same build, and each arm has the count of `rounds`. The count is then 7 or more.
+
+```json
+{
+  "format": "site-pages-slow-phone/1",
+  "measures": { "firstPaint": { "budget": 1000 }, "press": { "budget": 600 }, "mark:ready": { "budget": 2500 }, "frame": { "budget": 16.7 } },
+  "runs": [{ "run": "50327022116", "times": { "firstPaint": { "median": 380, "difference": 2 } } }]
+}
+```
+
+- `measures` names the times of the gate. The budget is the time in milliseconds that a person accepts.
+- With fewer than 5 runs of a measure, its budget is its limit. From 5 runs, the limit is the worst median plus the spread of the medians.
+- A budget that each run holds is an upper bound of the limit. A budget below a run is a goal only.
+- The field `slowPhone.gate.times` of `report.json` has the numbers of a run. Copy them into `runs` to give the limits one more run. Use only runs of one kind of computer and of a good build.
+
+The result of each measure is one of these words:
+
+| Result | Meaning | The check |
+| --- | --- | --- |
+| `within` | The 95% interval of the median is at or below the limit. | passes |
+| `beyond` | The interval is above the limit. | fails |
+| `cannot decide` | The two arms differ too much, an arm has fewer than 6 times, or the interval holds the limit. | passes, and the log gives the reason |
+| `missing` | No round saw the time. | fails |
+
+The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view, a budget or a limit fails, and 2 for an incorrect command line.
 
 The check finds a browser in this order: `--browser`, `$SITE_CHECK_BROWSER`, the newest Chromium of Playwright, and then Chrome or Edge. Node.js 22.18 or later can start `src/check/main.ts` from a checkout of the template with no install. The script starts `.github/actions/bundles/site-pages.mjs`, the bundle of the bin, which has each npm package in it. The site audit of the template uses it this way. The workflow `reusable-pages.yml` starts the same bundle.
 
