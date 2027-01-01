@@ -31,7 +31,7 @@ export const siteCheckOn: Rule = {
   reason:
     'The job of `reusable-pages-check.yml` starts the page check only with `"site-check": true`. With no such key, the job is green also when a page is wider than a phone or the name of a button leaves out its text. On 2026-12-31, 1 of the 65 public repositories with a site had no page check.',
   fix: 'Add `"site-check": true` to `.github/site.json`, and give the pages to check in `site-check-pages` (CI.md, "The site config"). Start the check on the built site before the merge, and repair the faults that it finds.',
-  sources: [{ repo: "mark1russell7/template", rule: "site-check-on", doc: "a read of the site checks of each public repository on 2026-12-31" }],
+  sources: ["client", "coeval", "vex"].map((repo) => ({ repo, rule: "site-check", doc: ".github/site.json: the key site-check is true, so the page check runs on each pull request" })),
   options: {
     workflows: { type: "strings", default: PAGES_WORKFLOWS, description: "The workflows that deploy a site, without the ref after `@`." },
   },
