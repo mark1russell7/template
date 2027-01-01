@@ -1019,7 +1019,7 @@ valueAt 16 2 hat8i20ste /structure
 visualizeDAG 96 23 yhm76mlh8u /dag
 window 46 10 185ic22d1kx
 zip 104 22 9f9aeiiu9b`) },
-  "@mark1russell7/conventions": { version: "0.76.0", functions: rowsOfText(`addReleaseMode 197 43 78dr9wra
+  "@mark1russell7/conventions": { version: "0.76.1", functions: rowsOfText(`addReleaseMode 197 43 78dr9wra
 addedLines 25 7 mk82gjj3sd /select
 addedLines 146 34 hol9i9acre /select
 addedLinesOfPatch 99 27 rbl0p13q7e /home-shape-measure
@@ -1046,6 +1046,7 @@ codeCandidate 29 5 uyhhlgftdl /commit-gate
 codePackages 17 2 4ctkx293lf
 compareLinked 118 16 12jons66cb3
 compareLinkedBlocks 243 28 17m4w9qnz23 /procedures
+conditionTruth 23 1 11zlt4lsu0u /workflow-value
 configFacts 168 24 cl6zufq2g4 /select
 configsOfScript 177 35 cefteknrvj
 consoleBreaks 116 17 qy0wu9szre
@@ -1059,6 +1060,7 @@ dependencyOnly 102 21 71ghghtjn2 /select
 dependencySpecifiers 52 9 wwi3gmdgl
 edgesOf 214 51 5povnkdret /import-closure
 eventClass 29 7 3j2i90od4d
+expressionText 43 15 10j2hnkn7k7 /workflow-value
 findHomes 209 22 2kr88901et
 firstNameMatch 36 11 11sdx0gxtn5
 fixRepository 121 10 wbl2smpts9
@@ -1282,6 +1284,7 @@ testFacts 339 23 mqrrhujukp /select
 testOfSnapshot 52 9 jq2tckv6o3 /select
 testSummary 90 7 5pijoi5ana /select
 toolJobs 58 17 rupcglvfpk /select
+truthOf 22 10 d2aw9ntu16 /workflow-value
 useForm 135 27 jff5xpv7kw /source-scan
 valueUses 105 22 bdqv6m67qr /source-scan
 wholeReadFaults 388 53 9b1b0jvy62 /source-scan
@@ -5158,7 +5161,7 @@ wsDial 31 0 qugxutq4s2 /websocket
 wsMeetings 297 16 ag1yca3ju0 /websocket
 wsOptions 100 14 5fb2rtdz1h /websocket
 wsUrl 21 1 eqy5kt8skg /websocket`) },
-  "@mark1russell7/site-pages": { version: "0.14.6", functions: rowsOfText(`Callout 107 2 akiiz6z1ew /react
+  "@mark1russell7/site-pages": { version: "0.14.7", functions: rowsOfText(`Callout 107 2 akiiz6z1ew /react
 Card 150 20 sfj9rtngvc /react
 CardGrid 25 0 10v324olidv /react
 CodeBlock 369 42 ecxgkvlhgi /react
@@ -5249,6 +5252,7 @@ isRedirect 18 6 pfhool44ql /page-probes
 jsonForScript 67 4 nqm1d78v4m
 jsonReader 88 12 dnq8dl67in /served-data
 kindOf 52 17 k0edfyn9ct
+kindOf 42 5 rwnb17r8yv
 kpiFile 90 14 13okp0tzsaj
 kpiProblems 184 29 165yigun33l
 latestAt 70 9 10tr4m9apxi
@@ -5294,7 +5298,7 @@ pageImportMap 296 69 3ngj1flyxb /page-probes
 pageModules 265 31 dli74gqza3 /page-probes
 pageScripts 90 8 jad698aaqo /page-probes
 pageShell 266 20 2s7lcq78th
-pageTags 263 57 17348scx3rg /page-probes
+pageTags 259 55 cw5tpk9o5f /page-probes
 pageText 292 58 uvrw5jqpvf /mdx
 parseBuildArgs 304 51 n742pchv2l
 parseChangelog 237 42 8qev9hduz0
@@ -5838,7 +5842,7 @@ sumsFault 123 22 3x2xtgwtal
 survivalAt 142 31 nel26uyye4
 weakestBound 61 22 efh5gsd5mx
 working 281 57 10xm3lf2os9`) },
-  "@mark1russell7/template-cli": { version: "0.2.6", functions: [] },
+  "@mark1russell7/template-cli": { version: "0.2.7", functions: [] },
   "@mark1russell7/text": { version: "0.2.1", functions: rowsOfText(`agoOf 111 23 5cvlq0vafe /english
 base64Size 32 8 dvxmk369fu /base64
 bm25Index 243 48 6c596fkbvy /bm25
