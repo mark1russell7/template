@@ -7,8 +7,9 @@ import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type Home, type RuleResult } from "./index.ts";
 import { HOME_SHAPES } from "./home-shapes.ts";
+import { shapeWeight } from "./home-shape-rows.ts";
 import { breaksOnFiles } from "../test/rule-on-files.ts";
-import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
+import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
 const repos = gitFixtures("conventions-shape-");
 afterAll(() => repos.remove());
@@ -213,7 +214,7 @@ describe("home-shape", () => {
     }
   });
 
-  it("gives the first contained shape in the order of the list, also when a later shape is shorter", () => {
+  it("gives the contained shape with the most tokens, and the first in the list for the same body", () => {
     const home = HOMES.find((item) => item.area === "optional") as Home;
     const [fn] = functionsOf(INLINED, { typescript: true });
     const tokens = fn?.tokens ?? [];
@@ -222,7 +223,8 @@ describe("home-shape", () => {
     const long = shape("long", 1, 25);
     const short = shape("short", 2, 20);
     expect(containedHome(tokens, [long, short])?.name).toBe("long");
-    expect(containedHome(tokens, [short, long])?.name).toBe("short");
+    expect(containedHome(tokens, [short, long])?.name).toBe("long");
+    expect(containedHome(tokens, [short, { ...long, name: "first" }, long])?.name).toBe("first");
     expect(containedHome(tokens.slice(0, 24), [long, short])?.name).toBe("short");
     expect(containedHome(tokens, [])).toBeUndefined();
   });

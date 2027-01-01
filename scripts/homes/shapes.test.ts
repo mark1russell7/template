@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey, shapeTokens, type FunctionShape } from "@mark1russell7/code-shape";
 import { HOME_SHAPES } from "../../packages/conventions/src/home-shapes.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
-import { containedHome, homeShapesOf, shapeWeight } from "../../packages/conventions/src/rules/home-shape.ts";
+import { shapeWeight } from "../../packages/conventions/src/home-shape-rows.ts";
+import { containedHome, homeShapesOf } from "../../packages/conventions/src/rules/home-shape.ts";
 import { indexPackages } from "./exports.ts";
 import { builtFunctions, entryNames, fitShapes, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, SHAPES_LIMIT_BYTES, shapesModule, specifierOf } from "./shapes.ts";
 
@@ -118,6 +119,18 @@ test("the index has the key of the body of isRecord of @mark1russell7/optional, 
   assert.ok(bytes < SHAPES_LIMIT_BYTES, `home-shapes.ts has ${bytes} bytes: more than ${SHAPES_LIMIT_BYTES}`);
 });
 
+test("the writer does not load the index that it writes, so it can write a broken index again", () => {
+  const seen = new Set<string>();
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const match of readFileSync(file, "utf8").matchAll(/^(?:import|export) (?!type )[^;(]*?from "(\.[^"]+)";/gm)) visit(join(dirname(file), match[1] ?? ""));
+  };
+  visit(join(import.meta.dirname, "shapes.ts"));
+  assert.ok(seen.size > 3, [...seen].join(", "));
+  assert.ok(!seen.has(SHAPES_FILE), [...seen].join(", "));
+});
+
 test("fitShapes keeps each body when the index fits, and removes the longest bodies first when it does not", () => {
   const lengths = [MIN_SHAPE_TOKENS, 40, 90, 200, MAX_SHAPE_TOKENS];
   const names = lengths.map((length) => `body${length}`);
@@ -139,10 +152,11 @@ test("fitShapes keeps each body when the index fits, and removes the longest bod
   assert.throws(() => fitShapes(packages, 100), /The limit is 100 bytes/);
 });
 
-test("the index has bodies of each size up to 400 tokens, not only the short ones", () => {
+test("the index has bodies over the old cap of 50 tokens", () => {
   const lengths = Object.values(HOME_SHAPES).flatMap((entry) => entry.functions.map((item) => item[1]));
-  // An index from the old cap of 50 tokens has no row in these ranges. On 2027-01-01 each range had more than 500 rows
-  for (const [from, to] of [[51, 100], [101, 200], [201, 300], [301, MAX_SHAPE_TOKENS]] as const) {
+  // An index from the old cap of 50 tokens has no row in these ranges. On 2027-01-01 each range had more than 1700 rows.
+  // No range asks for the longest bodies, because fitShapes removes them first when the homes grow
+  for (const [from, to] of [[51, 100], [101, 200]] as const) {
     const count = lengths.filter((length) => length >= from && length <= to).length;
     assert.ok(count >= 100, `${count} bodies of ${from} to ${to} tokens`);
   }

@@ -18,9 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey, type FunctionShape } from "@mark1russell7/code-shape";
-import { textOfRows, type HomeShapeRow } from "../../packages/conventions/src/home-shape-rows.ts";
+import { shapeWeight, textOfRows, type HomeShapeRow } from "../../packages/conventions/src/home-shape-rows.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
-import { shapeWeight } from "../../packages/conventions/src/rules/home-shape.ts";
 import { packageReport } from "@mark1russell7/api-report";
 import { indexPackages, unpackPackage, valueNames } from "./exports.ts";
 

@@ -9,6 +9,20 @@
  */
 export type HomeShapeRow = readonly [name: string, length: number, weight: number, hash: string, entry?: string];
 
+/**
+ * The tokens that a name, a literal, a bracket or a separator fills. They are in almost all code, so the weight of a shape
+ * does not count them.
+ */
+const FILLER_TOKENS: ReadonlySet<string> = new Set(["$id", "$str", "$num", "$re", "$bool", "$big", "(", ")", "[", "]", "{", "}", ".", ",", ";", ":", "=>", "?.", "...", "`", "${"]);
+
+/**
+ * This function gives the weight of a shape: the count of its keywords and operators. A shape of names and brackets only,
+ * for example `a.b.find((x) => x.c === d)`, has the weight 1, and it matches almost any code.
+ */
+export function shapeWeight(tokens: readonly string[]): number {
+  return tokens.filter((token) => !FILLER_TOKENS.has(token)).length;
+}
+
 /** This function gives the text of some rows: one line for each row, with a space between two fields. */
 export function textOfRows(rows: readonly HomeShapeRow[]): string {
   return rows.map((row) => row.join(" ")).join("\n");

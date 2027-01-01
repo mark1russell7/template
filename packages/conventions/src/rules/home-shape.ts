@@ -25,26 +25,12 @@ export interface HomeShape {
 }
 
 /**
- * The tokens that a name, a literal, a bracket or a separator fills. They are in almost all code, so the weight of a shape
- * does not count them.
- */
-const FILLER_TOKENS: ReadonlySet<string> = new Set(["$id", "$str", "$num", "$re", "$bool", "$big", "(", ")", "[", "]", "{", "}", ".", ",", ";", ":", "=>", "?.", "...", "`", "${"]);
-
-/**
  * The smallest weight (shapeWeight) of a home shape that the rule examines. On 2026-12-19, a sweep with no floor over 16 public
  * repositories of the map gave 1029 matches, and each match has a mark (scripts/homes/shape-sweep.jsonl). Under the weight 2,
  * 43 of 836 matches (5%) were real copies. From the weight 2, 125 of 193 matches (65%) were real copies. A floor of the count of
  * the tokens removed the real copies first. The length floor of the sweep (35) kept 5 of the 168 real copies.
  */
 export const SHAPE_FLOOR: number = 2;
-
-/**
- * This function gives the weight of a shape: the count of its keywords and operators. A shape of names and brackets only,
- * for example `a.b.find((x) => x.c === d)`, has the weight 1, and it matches almost any code.
- */
-export function shapeWeight(tokens: readonly string[]): number {
-  return tokens.filter((token) => !FILLER_TOKENS.has(token)).length;
-}
 
 /** This function gives the package of a specifier: `@o/p` for `@o/p/read`, and `p` for `p/sub`. */
 export function packageOfSpecifier(specifier: string): string {
@@ -96,38 +82,46 @@ export function spansOf(functions: readonly FunctionShape[], lineCount: number):
   });
 }
 
-/** The index of each key of a list of shapes: for each count of tokens, the position of the first shape of each hash. */
-const LOOKUPS = new WeakMap<readonly HomeShape[], ReadonlyMap<number, ReadonlyMap<string, number>>>();
+/** The index of each key of a list of shapes: for each count of tokens, from the largest, the first shape of each hash. */
+const LOOKUPS = new WeakMap<readonly HomeShape[], readonly (readonly [number, ReadonlyMap<string, HomeShape>])[]>();
 
-/** This function gives the positions of the keys of `shapes`, by count of tokens and hash. It keeps the first shape of a key. */
-function lookupOf(shapes: readonly HomeShape[]): ReadonlyMap<number, ReadonlyMap<string, number>> {
+/** This function gives the shapes by count of tokens and hash, with the longest shapes first. It keeps the first shape of a key. */
+function lookupOf(shapes: readonly HomeShape[]): readonly (readonly [number, ReadonlyMap<string, HomeShape>])[] {
   const known = LOOKUPS.get(shapes);
   if (known !== undefined) return known;
-  const lookup = new Map<number, Map<string, number>>();
-  shapes.forEach((shape, index) => {
-    if (shape.key.length < MIN_SHAPE_TOKENS) return;
-    const byHash = lookup.get(shape.key.length) ?? new Map<string, number>();
-    if (!byHash.has(shape.key.hash)) byHash.set(shape.key.hash, index);
-    lookup.set(shape.key.length, byHash);
-  });
+  const byLength = new Map<number, Map<string, HomeShape>>();
+  for (const shape of shapes) {
+    if (shape.key.length < MIN_SHAPE_TOKENS) continue;
+    const byHash = byLength.get(shape.key.length) ?? new Map<string, HomeShape>();
+    if (!byHash.has(shape.key.hash)) byHash.set(shape.key.hash, shape);
+    byLength.set(shape.key.length, byHash);
+  }
+  const lookup = [...byLength].sort(([a], [b]) => b - a);
   LOOKUPS.set(shapes, lookup);
   return lookup;
 }
 
 /**
- * This function gives the first function of `shapes` whose body is a contiguous run of `tokens`, or undefined. It compares
- * keys, not tokens. For each count of tokens of a key, it takes the hash of each run of that count (windowHashes).
+ * This function gives each function of `shapes` whose body is a contiguous run of `tokens`, with the longest bodies first.
+ * It compares keys, not tokens. For each count of tokens of a key, it takes the hash of each run of that count (windowHashes).
  */
-export function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined {
-  let first: number | undefined;
+export function* containedShapes(tokens: readonly string[], shapes: readonly HomeShape[]): Generator<HomeShape, void> {
   for (const [length, byHash] of lookupOf(shapes)) {
     if (length > tokens.length) continue;
-    for (const hash of windowHashes(tokens, length)) {
-      const index = byHash.get(hash);
-      if (index !== undefined && (first === undefined || index < first)) first = index;
+    for (const hash of new Set(windowHashes(tokens, length))) {
+      const shape = byHash.get(hash);
+      if (shape !== undefined) yield shape;
     }
   }
-  return first === undefined ? undefined : shapes[first];
+}
+
+/**
+ * This function gives the function of `shapes` with the longest body that is a contiguous run of `tokens`, or undefined. A long
+ * body frequently contains a short home body, for example the body of `isRecord`. Thus the short body does not hide the copy of the long body.
+ */
+export function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined {
+  for (const shape of containedShapes(tokens, shapes)) return shape;
+  return undefined;
 }
 
 /** One function of a file at the base of a change. */
