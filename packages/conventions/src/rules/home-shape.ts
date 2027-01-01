@@ -143,7 +143,7 @@ export function isMoved(name: string, shape: HomeShape, before: readonly BaseFun
 
 /**
  * This function gives the longest home body that a change adds to the function `name`, or undefined. A body that the function
- * `old` at the base has too is not new, and a body that the change moves from another file (`moved`) is not new. Such a body does not hide
+ * `old` at the base has too is not new. A body that the change moves from another file (`moved`) is not new. Such a body does not hide
  * a shorter body that is new.
  */
 export function addedHome(tokens: readonly string[], old: readonly string[] | undefined, shapes: readonly HomeShape[], moved: (shape: HomeShape) => boolean): HomeShape | undefined {
