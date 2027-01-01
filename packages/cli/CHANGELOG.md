@@ -1,5 +1,11 @@
 # @mark1russell7/template-cli
 
+## 0.2.7
+
+### Patch Changes
+
+- b6d517e: The preset `service` takes the drain rules `O10` and `O16` from `@mark1russell7/service/rules`. Before, the test of each new service had its own copy of the two rules. PATCH: the public API does not change.
+
 ## 0.2.6
 
 ### Patch Changes
