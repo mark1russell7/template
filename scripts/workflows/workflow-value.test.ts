@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
-import { expressionValue, UNKNOWN } from "../../packages/conventions/src/workflow-value.ts";
+import { conditionTruth, expressionValue, UNKNOWN } from "../../packages/conventions/src/workflow-value.ts";
 
 const LIST = `fromJSON('["a","B",1,null,{"k":"v"}]')`;
 const OBJECT = `fromJSON('{"Key":"v","1":"one","":"none"}')`;
@@ -55,6 +55,37 @@ describe("workflow-value: the values of GitHub", () => {
   it("takes each value as a key of a list and of an object", () => {
     const bodies = [LIST, OBJECT].flatMap((from) => [...VALUES, "4.9", "'0'", "99", "'KEY'"].map((key) => `${from}[${key}]`));
     assert.equal(decided([...bodies, `${LIST}[4].K`, `${OBJECT}.key`, `${OBJECT}.none`, `${LIST}.a`]), bodies.length + 4);
+  });
+
+  it("gives no value for a format text that GitHub refuses, and the value of each other one", () => {
+    const forms = ["{", "}", "{{", "}}", "{0}", "{1}", "{2}", "{0", "0}", "{}", "{a}", "{0}}", "{{0}", "{{0}}", "{{{0}}}", "{0}}}", "}{", '{"os":"{0}"}', '{{"os":"{0}"}}'];
+    for (const form of forms) {
+      const body = `format('${form}', 'x', 'y')`;
+      const ours = expressionValue(body, {});
+      if (ours === UNKNOWN) assert.throws(() => github(body), Error, body);
+      else assert.equal(JSON.stringify(ours), github(body), body);
+    }
+  });
+
+  it("decides an expression with an unknown part only when GitHub gives the same for each value of the part", () => {
+    const some = ["null", "true", "false", "0", "1", "''", "'a'", LIST];
+    const parts = ["!needs.x", ...some.flatMap((one) => [`needs.x && ${one}`, `needs.x || ${one}`, `${one} && needs.x`, `${one} || needs.x`, `needs.x == ${one}`])];
+    const bodies = parts.flatMap((part) => [part, `!(${part})`, `format('{0}', ${part})`, ...["false", "''", "'a'"].flatMap((one) => ["&&", "||", "=="].map((mark) => `(${part}) ${mark} ${one}`))]);
+    let values = 0;
+    let truths = 0;
+    for (const body of bodies) {
+      const value = expressionValue(body, {});
+      const truth = conditionTruth(body, {});
+      if (value === UNKNOWN && truth === null) continue;
+      if (value !== UNKNOWN) values++;
+      if (truth !== null) truths++;
+      for (const one of some) {
+        const full = body.replace("needs.x", one);
+        if (value !== UNKNOWN) assert.equal(JSON.stringify(value), github(full), `${body} with ${one}`);
+        if (truth !== null) assert.equal(String(truth), github(`!!(${full})`), `the truth of ${body} with ${one}`);
+      }
+    }
+    assert.ok(values > 50 && truths > values, `${String(values)} values and ${String(truths)} truths`);
   });
 
   it("gives no value for a text that GitHub refuses", () => {

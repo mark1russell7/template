@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { evaluateExpression } from "./workflow-expression.ts";
-import { expressionText, expressionValue, fieldValue, OpenContext, truthOf, UNKNOWN, type Value } from "./workflow-value.ts";
+import { conditionTruth, expressionText, expressionValue, fieldValue, OpenContext, truthOf, UNKNOWN, type Value } from "./workflow-value.ts";
 
 const contexts = (runners: string | null): Record<string, Value> => ({
   vars: new OpenContext({ RUNNERS: runners }),
@@ -31,7 +31,7 @@ describe("expressionValue", () => {
     ["2 > 1 && 1 >= 1 && 1 < 2 && 1 <= 1", true], ["!false && (true || false)", true], ["!!'x'", true], ["true || false && false", true], ["'it''s'", "it's"], ["0x1f", 31], [".5", 0.5],
     ["contains('Hello', 'ELL')", true], ["contains(fromJSON('[\"a\",\"b\"]'), 'B')", true], ["startsWith('run-1', 'RUN-')", true], ["endsWith('run-1', '2')", false],
     ["contains(fromJSON('{}'), 'obj')", false], ["contains('Array', fromJSON('[]'))", false], ["startsWith(fromJSON('[]'), 'arr')", false],
-    ["format('{{{0}}}', 'x')", "{x}"], ["format('{1}', 'x')", UNKNOWN], ["VARS.runners", '{"ubuntu-latest":"run"}'], ["TRUE", true], ["github['event_name']", "push"],
+    ["format('{{{0}}}', 'x')", "{x}"], ["format('{1}', 'x')", UNKNOWN], ["format('{\"os\":\"{0}\"}', 'x')", UNKNOWN], ["VARS.runners", '{"ubuntu-latest":"run"}'], ["TRUE", true], ["github['event_name']", "push"],
   ])("reads %s", (body, expected) => {
     expect(value(body)).toBe(expected);
   });
@@ -45,10 +45,9 @@ describe("expressionValue", () => {
   });
 
   it("decides a choice with an unknown part only when each case gives the same value", () => {
-    expect(value("always() && github.event_name == 'pull_request'")).toBe(false);
     expect(value("false && always()")).toBe(false);
     expect(value("'x' || always()")).toBe("x");
-    for (const body of ["always() && 'x'", "always() || 'x'", "!always()"]) expect(value(body), body).toBe(UNKNOWN);
+    for (const body of ["always() && 'x'", "always() || 'x'", "!always()", "needs.x && ''", "format('{0}', needs.x && '')"]) expect(value(body), body).toBe(UNKNOWN);
   });
 
   it("does not say that a list has no such item when one item is unknown", () => {
@@ -81,6 +80,20 @@ describe("fieldValue", () => {
   it("reads a text of many quotes in linear time", () => {
     // A pattern with two ways to read '' needs 2 ** 50_000 steps here, so a return to it stops this test at its limit of time
     expect(fieldValue(`\${{${"''".repeat(50_000)}'`, {})).toBe(UNKNOWN);
+  });
+});
+
+describe("conditionTruth", () => {
+  const truth = (text: string): boolean | null => conditionTruth(text, contexts(null));
+
+  it("tells that a condition is false when one side of && is never true, also with an unknown side", () => {
+    for (const text of ["always() && github.event_name == 'pull_request'", "${{ needs.a.outputs.x && '' }}", "(needs.x && false) && needs.y", "!(!(needs.x && 0))"]) expect(truth(text), text).toBe(false);
+    for (const text of ["github.event_name == 'push'", "${{ !(needs.x && false) }}", "(needs.x && false) || 'a'"]) expect(truth(text), text).toBe(true);
+    for (const text of ["always()", "needs.x || false", "${{ needs.x }}", "(needs.x && false) == false", "1 +"]) expect(truth(text), text).toBeNull();
+  });
+
+  it("gives no text for a value that is only known to be not true", () => {
+    expect(fieldValue("run${{ needs.x && '' }}", {})).toBe(UNKNOWN);
   });
 });
 
@@ -135,7 +148,7 @@ describe("the laws of the values", () => {
     let decided = 0;
     fc.assert(
       fc.property(body, (one) => {
-        const mine = truthOf(value(one));
+        const mine = conditionTruth(one, contexts(null));
         const other = evaluateExpression(one, "push")?.truthy;
         if (mine === null || other === undefined) return;
         decided++;

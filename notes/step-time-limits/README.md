@@ -14,7 +14,7 @@ The functions of the rule gave each number, on the workflow files and the local 
 
 `conventions fix` writes `--max-time 30` into each `curl` that asks the site that the job deployed. That step came from one source, and 22 repositories have it. The fix removes 66 of the 130 commands.
 
-The release train runs `conventions fix` when it updates `@mark1russell7/conventions`. The fix is in version 0.75.0 and later. So 21 repositories need no change by hand: the update carries it.
+The release train runs `conventions fix` when it updates `@mark1russell7/conventions`. The fix is in version 0.75.1 and later. So 21 repositories need no change by hand: the update carries it.
 
 ## The patches
 

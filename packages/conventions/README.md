@@ -651,9 +651,10 @@ const vars = new OpenContext({ RUNNERS: '{"ubuntu-latest":"run"}' }); // a field
 const runner = fieldValue("${{ fromJSON(vars.RUNNERS)['ubuntu-latest'] == 'run' && 'own' || 'ubuntu-latest' }}", { vars }); // "own"
 ```
 
-The subpath `@mark1russell7/conventions/workflow-value` gives the JSON value of an expression with the contexts that the caller knows. A check of the runners of a repository uses it. `evaluateExpression` gives only the parts of a run and the truth, and it does not follow a JSON value.
+The subpath `@mark1russell7/conventions/workflow-value` gives the JSON value of an expression with the contexts that the caller knows. It serves a check that must know the runner of a job, for example a check of the paid runners. No rule of this package uses it. `evaluateExpression` gives only the parts of a run and the truth, and it does not follow a JSON value.
 
 - `expressionValue(body, contexts)` reads the text between `${{` and `}}`. `fieldValue(text, contexts)` reads a full field of a workflow file.
+- `conditionTruth(text, contexts)` tells if a field `if` is true. It gives null when the contexts do not decide it. `needs.a.outputs.x && false` has no known value, and its truth is false.
 - `UNKNOWN` is the value of a part that the contexts do not decide. `truthOf(value)` then gives null, and `expressionText(value)` gives `UNKNOWN`.
 - The reader has the limits of the GitHub runner: 50 levels and 21,000 characters. The module has no import and no I/O.
 

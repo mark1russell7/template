@@ -9,6 +9,10 @@
  * - A context that the caller does not give is unknown. Each other function is unknown, as are a text that does not parse and
  *   bad JSON.
  * - An unknown part makes the result unknown, but a known part can still decide it: `false && x` is false for each `x`.
+ * - `x && ''` has no known value, because GitHub gives `x` when `x` is not true. Each of the two is not true, and `conditionTruth` tells that.
+ *
+ * `evaluateExpression` has the parts and the truth for one event, and this module has the values. The full parser of the grammar
+ * is `@mark1russell7/workflow-github` of the coeval repository. That package has imports, so a check before an install cannot load it.
  *
  * Source: https://github.com/actions/runner/tree/main/src/Sdk/DTExpressions2/Expressions2
  * The module has no I/O and no import, so a check can load it before an install.
@@ -33,6 +37,15 @@ interface Token {
   readonly kind: "text" | "number" | "name" | "mark";
   readonly text: string;
 }
+
+/** The value of a part that is not true, when the reader does not know more of it. It does not leave this module. */
+const FALSY: unique symbol = Symbol("falsy");
+
+/** A value while the reader calculates an expression. */
+type Part = Value | typeof FALSY;
+
+/** This function gives the value that a caller, a function or a comparison can use. */
+const known = (part: Part): Value => (part === FALSY ? UNKNOWN : part);
 
 /** The limits of the GitHub runner: it refuses a longer expression and a deeper one. */
 const MAX_LENGTH = 21_000;
@@ -69,6 +82,9 @@ export function truthOf(value: Value): boolean | null {
   return typeof value === "object" ? value !== null : Boolean(value);
 }
 
+/** This function tells if a part counts as true. */
+const truthOfPart = (part: Part): boolean | null => (part === FALSY ? false : truthOf(part));
+
 /** This function gives the text of a value, as GitHub writes it in a text around the expression. */
 export function expressionText(value: Value): string | typeof UNKNOWN {
   if (value === UNKNOWN || value instanceof OpenContext) return UNKNOWN;
@@ -104,7 +120,7 @@ function compare(mark: string, left: Value, right: Value): Value {
 }
 
 /** This function reads one field or one item. A field that a known object does not have is null, as GitHub reads it. */
-function fieldOf(value: Value, key: Value): Value {
+function stepInto(value: Value, key: Value): Value {
   if (value === UNKNOWN || key === UNKNOWN) return UNKNOWN;
   if (isPrimitive(value)) return null;
   // GitHub takes no list and no object as a key
@@ -118,10 +134,11 @@ function fieldOf(value: Value, key: Value): Value {
   return fields[found] ?? null;
 }
 
-/** This function puts the values into the places of a format text. A place with no value makes the result unknown. */
+/** This function puts the values into the places of a format text. GitHub refuses a place with no value and a single bracket. */
 function formatOf(form: string, values: readonly string[]): Value {
   let lost = false;
-  const text = form.replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (all: string, place: string | undefined) => {
+  const text = form.replaceAll(/\{\{|\}\}|\{(\d+)\}|[{}]/g, (all: string, place: string | undefined) => {
+    lost ||= all.length === 1;
     if (place === undefined) return all.slice(1);
     const value = values[Number(place)];
     lost ||= value === undefined;
@@ -159,10 +176,10 @@ function callOf(name: string, args: readonly Value[]): Value {
   return name === "startswith" ? text.startsWith(part) : text.endsWith(part);
 }
 
-/** This function gives the value of `&&` or `||`. An unknown left side and a false right side of `&&` give false: each case is false. */
-function choice(mark: string, left: Value, right: Value): Value {
-  const truth = truthOf(left);
-  if (truth === null) return mark === "&&" && truthOf(right) === false ? false : UNKNOWN;
+/** This function gives the value of `&&` or `||`. With an unknown left side, `&&` gives one of two sides that are not true. */
+function choice(mark: string, left: Part, right: Part): Part {
+  const truth = truthOfPart(left);
+  if (truth === null) return mark === "&&" && truthOfPart(right) === false ? FALSY : UNKNOWN;
   return truth === (mark === "&&") ? right : left;
 }
 
@@ -170,7 +187,7 @@ function choice(mark: string, left: Value, right: Value): Value {
  * This function reads the tokens and gives their value, or undefined for tokens that do not parse. Each part has no effect, so
  * the reader calculates a part when it reads it, and it keeps no tree.
  */
-function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<string, Value>>): Value | undefined {
+function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<string, Value>>): Part | undefined {
   let at = 0;
   let depth = 0;
   const isMark = (text: string): boolean => tokens[at]?.kind === "mark" && tokens[at]?.text === text;
@@ -180,7 +197,7 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
     return true;
   };
   /** This function reads one full expression in brackets, and refuses one that is too deep. */
-  const inner = (): Value | undefined => {
+  const inner = (): Part | undefined => {
     if (depth >= MAX_DEPTH) return undefined;
     depth++;
     const value = level(0);
@@ -193,12 +210,12 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
     for (;;) {
       const arg = inner();
       if (arg === undefined) return undefined;
-      args.push(arg);
+      args.push(known(arg));
       if (take(")")) return args;
       if (!take(",")) return undefined;
     }
   };
-  const start = (): Value | undefined => {
+  const start = (): Part | undefined => {
     const token = tokens[at++];
     if (token === undefined) return undefined;
     if (token.kind === "text") return token.text;
@@ -217,7 +234,7 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
     if (literal !== undefined) return literal;
     return Object.hasOwn(contexts, name) ? (contexts[name] ?? null) : UNKNOWN;
   };
-  const one = (): Value | undefined => {
+  const one = (): Part | undefined => {
     let nots = 0;
     while (take("!")) nots++;
     // GitHub refuses a step after a literal
@@ -231,18 +248,18 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
       if (take("*")) value = UNKNOWN;
       else if (dot) {
         const name = tokens[at++];
-        value = name?.kind === "name" ? fieldOf(value, name.text) : undefined;
+        value = name?.kind === "name" ? stepInto(known(value), name.text) : undefined;
       } else {
         const key = inner();
-        value = key === undefined ? undefined : fieldOf(value, key);
+        value = key === undefined ? undefined : stepInto(known(value), known(key));
       }
       if (!dot && !take("]")) return undefined;
     }
     if (value === undefined || nots === 0) return value;
-    const truth = truthOf(value);
+    const truth = truthOfPart(value);
     return truth === null ? UNKNOWN : truth === (nots % 2 === 0);
   };
-  const level = (index: number): Value | undefined => {
+  const level = (index: number): Part | undefined => {
     const marks = LEVELS[index];
     if (marks === undefined) return one();
     let left = level(index + 1);
@@ -250,7 +267,7 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
       at++;
       const right = level(index + 1);
       if (right === undefined) return undefined;
-      left = index < 2 ? choice(mark, left, right) : compare(mark, left, right);
+      left = index < 2 ? choice(mark, left, right) : compare(mark, known(left), known(right));
     }
     return left;
   };
@@ -258,12 +275,16 @@ function valueOfTokens(tokens: readonly Token[], contexts: Readonly<Record<strin
   return at === tokens.length ? value : undefined;
 }
 
+function partOf(body: string, contexts: Readonly<Record<string, Value>>): Part {
+  const tokens = tokensOf(body);
+  const part = tokens === undefined ? undefined : valueOfTokens(tokens, contexts);
+  // The value null is a known value
+  return part === undefined ? UNKNOWN : part;
+}
+
 /** This function gives the value of the text between `${{` and `}}`. The names of the contexts are in lower case. */
 export function expressionValue(body: string, contexts: Readonly<Record<string, Value>>): Value {
-  const tokens = tokensOf(body);
-  const value = tokens === undefined ? undefined : valueOfTokens(tokens, contexts);
-  // The value null is a known value
-  return value === undefined ? UNKNOWN : value;
+  return known(partOf(body, contexts));
 }
 
 /** This function gives the place of the `}}` that ends an expression, or -1. A `}}` in a quoted text ends nothing. */
@@ -281,15 +302,28 @@ function endOfBody(text: string, from: number): number {
  * with text around its expressions is a text. A field with no expression is its text.
  */
 export function fieldValue(text: string, contexts: Readonly<Record<string, Value>>): Value {
+  return known(fieldPart(text, contexts));
+}
+
+/**
+ * This function tells if a field `if` of a job or a step is true, or null when the contexts do not decide it. The field can have
+ * `${{ }}` or not. It can be false where the value is unknown: `needs.a.outputs.x && false` is not true for each `x`. GitHub adds
+ * `success()` to an `if` with no status function, and this function does not.
+ */
+export function conditionTruth(text: string, contexts: Readonly<Record<string, Value>>): boolean | null {
+  return truthOfPart(text.includes("${{") ? fieldPart(text, contexts) : partOf(text, contexts));
+}
+
+function fieldPart(text: string, contexts: Readonly<Record<string, Value>>): Part {
   const whole = text.trim();
   let made = "";
   let at = 0;
   for (let open = text.indexOf("${{"); open >= 0; open = text.indexOf("${{", at)) {
     const end = endOfBody(text, open + 3);
     if (end < 0) return UNKNOWN;
-    const value = expressionValue(text.slice(open + 3, end), contexts);
+    const value = partOf(text.slice(open + 3, end), contexts);
     if (end + 2 - open === whole.length) return value;
-    const part = expressionText(value);
+    const part = expressionText(known(value));
     if (part === UNKNOWN) return UNKNOWN;
     made += text.slice(at, open) + part;
     at = end + 2;
