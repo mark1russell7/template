@@ -4,6 +4,18 @@ This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` re
 
 65 public sites: 3 show only the shared bar, and 10 show two bars. 51 show only a header of their own, and 1 shows no bar. Each site has the same count at both widths.
 
+## The state of 2026-12-31
+
+The source of this state is the log of the newest Pages or CI run of each site, and the `package.json` on `main`. This state did not open the live sites. The table below keeps the read of 2026-12-30.
+
+- 8 sites show one shared bar and have `oneBar` set to `fail`: `algebra`, `codeatlas`, `highways`, `layout-contract`, `packing`, `systems`, `template` and `typeset`.
+- 4 sites show two bars, and their check only reports it: `AsyncBrowserContext`, `crawler`, `ireko` and `lag`.
+- `render` has no line in its log, because its site check opens no page. Its `oneBar` is not set.
+- `bar-patches.ts` gives no patch for these 5 sites, because they have the bar. Each one needs the change of its row in the table.
+- The other 52 sites have no shared bar.
+
+## The read of 2026-12-30
+
 - The patch of a site is the output of `node scripts/workflows/bar-patches.ts --out <folder>`.
 - `oneBar` is a key of `sitePages` in `package.json`. The value `fail` stops a deploy that shows two bars.
 - A repository changes its header and `oneBar` in one commit. Run the check on the old site first, with the new setting: it must fail.
