@@ -167,15 +167,25 @@ describe("the release check", () => {
     assert.equal([...job.matchAll(/uses: actions\/checkout@/gu)].length, [...job.matchAll(/\n {10}persist-credentials: false\n/gu)].length);
   });
 
-  it("is a job of the matrix of actions-test.yml for each case of the fixture, and the check Actions OK needs it", () => {
+  it("has a step in actions-test.yml for each case of the fixture, and the check Actions OK needs the job", () => {
     const tests = read(".github/workflows/actions-test.yml");
     const fixture = read(".github/actions/release-check/fixture.ts");
     const cases = /const CASES = \[([^\]]+)\]/u.exec(fixture)?.[1]?.match(/[a-z-]+/gu) ?? [];
     assert.deepEqual(cases, ["same", "changed", "greater", "none", "changesets-pending", "changesets-missing", "changesets-drift", "changesets-unread"]);
-    assert.match(jobText(tests, "release-check"), new RegExp(`case: \\[${cases.join(", ")}\\]`, "u"));
+    const job = jobText(tests, "release-check");
+    // The step that makes the test repositories and the step that examines the results have each case
+    assert.deepEqual([...job.matchAll(/\n {10}CASES: (.+)\n/gu)].map((match) => match[1]), [cases.join(" "), cases.join(" ")]);
+    const steps = job.split(/\n {6}- /u).filter((step) => step.includes("uses: ./template/.github/actions/release-check\n"));
+    assert.deepEqual(steps.map((step) => /^id: (.+)\n/u.exec(step)?.[1]), cases);
+    for (const [index, name] of cases.entries()) {
+      const step = `${steps[index]}\n`;
+      assert.ok(step.includes("\n        continue-on-error: true\n"), name);
+      assert.ok(step.includes(`\n          working-directory: cases/${name}\n`), name);
+      assert.ok(step.includes(`\n          changed-paths: \${{ steps.cases.outputs.changed-${name} }}\n`), name);
+      // The case changesets-unread gives no changed paths and no pull request
+      assert.ok(step.includes(`\n          pull-request: ${name === "changesets-unread" ? '""' : "${{ github.event.pull_request.number }}"}\n`), name);
+    }
     assert.match(jobText(tests, "actions-ok"), /needs: \[[^\]]*\brelease-check\b[^\]]*\]/u);
-    // The case changesets-unread gives no changed paths and no pull request
-    assert.ok(jobText(tests, "release-check").includes("\n          pull-request: ${{ matrix.case != 'changesets-unread' && github.event.pull_request.number || '' }}\n"));
   });
 });
 

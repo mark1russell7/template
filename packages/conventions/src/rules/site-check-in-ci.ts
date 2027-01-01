@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { SITE_CONFIG_KEYS, SITE_CONFIG_PATH } from "@mark1russell7/site-pages/config";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
+import { summaryNameOf } from "../summary-checks.ts";
 import { WORKFLOW, childKeys, indentOf, keyValue, readWorkflow, valueOf, workflowLines } from "../workflow.ts";
 import { PAGES_WORKFLOWS, pagesCalls } from "./pages-site.ts";
 
@@ -43,11 +44,15 @@ function jobAt(lines: readonly string[], index: number): number {
   return job;
 }
 
-/** This function gives the id of the job with the name `name`, or undefined. */
+/**
+ * This function gives the id of the job with the name `name`, or undefined. An expression can also give that name
+ * (summaryNameOf): the summary of a draft has another name, because a draft does not start each gate.
+ */
 function jobNamed(lines: readonly string[], name: string): string | undefined {
+  const isName = (value: string | undefined): boolean => value !== undefined && (value === name || summaryNameOf(value) === name);
   const jobs = lines.findIndex((line) => indentOf(line) === 0 && keyValue(line, "jobs") !== undefined);
   if (jobs < 0) return undefined;
-  const job = childKeys(lines, jobs).find((index) => childKeys(lines, index).some((key) => keyValue(lines[key] ?? "", "name") === name));
+  const job = childKeys(lines, jobs).find((index) => childKeys(lines, index).some((key) => isName(keyValue(lines[key] ?? "", "name"))));
   return job === undefined ? undefined : keyOf(lines[job] ?? "");
 }
 
