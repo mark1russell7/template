@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, matchesGlob, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { changedInputs, inputsOf, jobsChanged, jobsOf, loadsOf, OWN_INSTALL, PACKAGE_MANAGER, planOf, textsChanged, treeOf, type Tree } from "./job-plan.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -323,8 +324,9 @@ describe("a draft", () => {
   it("starts only the job ci of ci.yml, and a draft that becomes ready starts the other jobs", () => {
     const text = read(".github/workflows/ci.yml");
     assert.match(text, /\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]\n/u);
-    const waits = jobsOf(text).filter(({ text: job }) => /\n {4}if: (?:\$\{\{ |.* && )!github\.event\.pull_request\.draft(?: \}\})?\n/u.test(job)).map(({ id }) => id);
-    assert.deepEqual(jobsOf(text).map(({ id }) => id).filter((id) => !waits.includes(id)), ["ci", "ci-ok"]);
+    // The condition of a draft is the full if of a job, or its last part after &&
+    const { jobs } = parseWorkflow("ci.yml", text);
+    assert.deepEqual(jobs.filter((job) => !/^(?:\$\{\{ |.* && )!github\.event\.pull_request\.draft(?: \}\})?$/u.test(job.if)).map(({ id }) => id), ["ci", "ci-ok"]);
   });
 
   for (const [file, name] of [[ACTIONS, "Actions OK"], [AUDIT, "Site audit OK"]] as const) {
