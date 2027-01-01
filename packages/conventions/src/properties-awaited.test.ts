@@ -22,7 +22,7 @@ it("waits for each property", () => {
 });
 `;
 const ROOT = { name: "lib", devDependencies: { "fast-check": "^5.0.1" } };
-const MESSAGE = `lib has fast-check 5, and no test of the repository calls unawaitedProperties of ${ENTRY}.`;
+const MESSAGE = `lib has fast-check 5 or later, and no test of the repository calls unawaitedProperties of ${ENTRY}.`;
 
 const breaksOf = (files: Files, manifest: Readonly<Record<string, unknown>> = ROOT): readonly Break[] => breaksOnFiles(repos, propertiesAwaited, manifest, files);
 
@@ -69,7 +69,6 @@ describe("properties-awaited", () => {
     ["a local function with the same name", "const unawaitedProperties = (folder: string) => folder;\nunawaitedProperties('.');\n"],
     ["a member of another object", `import { unawaitedProperties } from "${ENTRY}";\nimport * as own from "./own.ts";\nown.unawaitedProperties(unawaitedProperties);\n`],
     ["an import of another entry", 'import { unawaitedProperties } from "./awaits.ts";\nunawaitedProperties(".");\n'],
-    ["a file that does not parse", `import { unawaitedProperties } from "${ENTRY}";\nunawaitedProperties(;\n`],
   ])("does not count %s", (_form, text) => {
     expect(withTest(text)).toHaveLength(1);
   });
@@ -79,12 +78,18 @@ describe("properties-awaited", () => {
     expect(withTest(GATE, "src/__tests__/awaits.ts")).toEqual([]);
   });
 
-  it.each(["^5.0.0", "5.1.2", ">=5", "^6.0.0", "^5.0.0 || ^6.0.0"])("examines the range %s", (range) => {
+  it.each(["^5.0.0", "5.1.2", ">=5", "^6.0.0", "^5.0.0 || ^6.0.0", "^4.0.0 || ^5.0.0", ">=3", "*"])("examines the range %s", (range) => {
     expect(breaksOf({}, { name: "lib", devDependencies: { "fast-check": range } })).toHaveLength(1);
   });
 
-  it.each(["^4.11.0", "^4.0.0 || ^5.0.0", ">=3", "*"])("passes the range %s, which also accepts a version before 5", (range) => {
+  it.each(["^4.11.0", "4.11.0", ">=3 <5"])("passes the range %s, which gives a version before 5", (range) => {
     expect(breaksOf({}, { name: "lib", devDependencies: { "fast-check": range } })).toEqual([]);
+  });
+
+  it("passes a peer range that also accepts version 4, because another field gives the version", () => {
+    const peer = { "fast-check": "^4.0.0 || ^5.0.0" };
+    expect(breaksOf({}, { name: "lib", peerDependencies: peer, devDependencies: { "fast-check": "^4.11.0" } })).toEqual([]);
+    expect(breaksOf({}, { name: "lib", peerDependencies: peer, devDependencies: { "fast-check": "^5.0.0" } })).toHaveLength(1);
   });
 
   it.each(["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"])("reads the field %s", (field) => {
@@ -136,6 +141,15 @@ describe("the part with no read of properties-awaited", () => {
     const manifest = { dependencies: { "fast-check": specifier } };
     expect(noReadOf(manifest)).toBe(`the specifier "${specifier}" of fast-check in package.json is not a version range, so the rule does not know its version`);
     expect(noReadOf(manifest, { "src/property-awaits.test.ts": GATE })).toBeUndefined();
+  });
+
+  it.each([
+    ["src/gate.test.tsx", `${GATE}export const view = <p>text</p>;\n`],
+    ["src/gate.test.ts", `${GATE}enum Kind { One }\n`],
+  ])("names the test %s that it cannot parse, and gives no wrong break", (path, text) => {
+    expect(withTest(text, path)).toEqual([]);
+    expect(noReadOf(ROOT, { [path]: text })).toBe(`${path} names unawaitedProperties, but the rule cannot parse it. Write the test in TypeScript with no JSX and no enum`);
+    expect(noReadOf(ROOT, { [path]: text, "src/property-awaits.test.ts": GATE })).toBeUndefined();
   });
 
   it("gives nothing when the rule reads each specifier, or finds version 5 in another field", () => {

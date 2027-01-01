@@ -3,7 +3,7 @@ declare module "semver/functions/satisfies.js" {
   export default function satisfies(version: string, range: string): boolean;
 }
 
-/** The lowest version that a range accepts, or null for a range that accepts no version. It throws on a text that is not a range. */
-declare module "semver/ranges/min-version.js" {
-  export default function minVersion(range: string): { readonly major: number } | null;
+/** This module tells if a version can satisfy the two ranges. The function throws on a text that is not a range. */
+declare module "semver/ranges/intersects.js" {
+  export default function intersects(a: string, b: string): boolean;
 }

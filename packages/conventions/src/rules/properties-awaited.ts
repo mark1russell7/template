@@ -9,16 +9,17 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import minVersion from "semver/ranges/min-version.js";
+import intersects from "semver/ranges/intersects.js";
 import type { AnyNode } from "acorn";
 import { DEPENDENCY_FIELDS, inFolder, keyLine, rootAndCodePackages, specifiersOf, type PackageInfo, type Rule, type RuleContext } from "../rule.ts";
 import { CAN_READ_TYPESCRIPT, nameOf, nodesOf, programOf } from "../syntax-tree.ts";
 import { packageKey } from "./known-packages.ts";
 import { isTestFile } from "./tsconfig-test.ts";
 
-/** The package whose calls give a promise from the version `FIRST_MAJOR`. */
+/** The package whose calls give a promise from version 5, and the ranges before and from that version. */
 const FAST_CHECK = "fast-check";
-const FIRST_MAJOR = 5;
+const BEFORE = "<5.0.0";
+const FROM = ">=5.0.0";
 
 /** The package that gives the check, and its entry. */
 const TESTKIT = "@mark1russell7/rigor-testkit";
@@ -27,24 +28,28 @@ const AWAITS_ENTRY = `${TESTKIT}/awaits`;
 /** The functions of the entry that find the calls with no `await`. */
 const CHECKS: ReadonlySet<string> = new Set(["unawaitedProperties", "unawaitedPropertiesOf"]);
 
-/** A file of a script with no JSX: the rule can parse it. */
-const SCRIPT = /\.[cm]?[jt]s$/;
+/** A file of a script. */
+const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 /** The source file of the entry, for a test in the package of the check itself. */
 const OWN_ENTRY = /^\.{1,2}\/(?:.*\/)?awaits(?:\.[jt]s)?$/;
 
-/** A specifier of `fast-check`: the package, the field and the first version, or null for a specifier that is not a range. */
+/** A specifier of `fast-check`: the package, the field, and if the package gets version 5. A specifier that is not a range gives null. */
 interface FastCheck {
   readonly info: PackageInfo;
   readonly field: string;
   readonly specifier: string;
-  readonly major: number | null;
+  readonly isNew: boolean | null;
 }
 
-/** This function gives the major of the lowest version of a range, or null for a text that is not a range (`catalog:`, a tag, a link). */
-function lowestMajor(range: string): number | null {
+/**
+ * This function tells if a range gives `fast-check` 5 or later, or null for a text that is not a range (`catalog:`, a tag).
+ * An install takes the highest version of a range, so a range that accepts version 5 counts. A peer range that also accepts
+ * an earlier version does not count: the package then takes the version of another field.
+ */
+function givesNew(range: string, field: string): boolean | null {
   try {
-    return minVersion(range)?.major ?? null;
+    return intersects(range, FROM) && (field !== "peerDependencies" || !intersects(range, BEFORE));
   } catch {
     return null;
   }
@@ -56,22 +61,22 @@ const fastChecksOf = (context: RuleContext): FastCheck[] =>
     DEPENDENCY_FIELDS.flatMap((field) =>
       specifiersOf(info.manifest, field)
         .filter(([name]) => name === FAST_CHECK)
-        .map(([, specifier]) => ({ info, field, specifier, major: lowestMajor(specifier) })),
+        .map(([, specifier]) => ({ info, field, specifier, isNew: givesNew(specifier, field) })),
     ),
   );
 
 /**
  * This function tells if a script imports the entry of the check and calls one of its functions. An import with another
- * local name counts, and so does a namespace or a dynamic import. A comment and a string do not count. A script that does
- * not parse gives `false`.
+ * local name counts, and so does a namespace or a dynamic import. A comment and a string do not count. A script that names
+ * the check and does not parse (JSX, an `enum`) gives null.
  */
-function callsCheck(text: string, file: string, isEntry: (source: string) => boolean): boolean {
+function callsCheck(text: string, file: string, isEntry: (source: string) => boolean): boolean | null {
   if (!text.includes("unawaitedProperties")) return false;
   let nodes: AnyNode[];
   try {
     nodes = [...nodesOf(programOf(text, file))];
   } catch {
-    return false;
+    return null;
   }
   const locals = new Set<string>();
   const namespaces = new Set<string>();
@@ -93,18 +98,24 @@ function callsCheck(text: string, file: string, isEntry: (source: string) => boo
   });
 }
 
-/** This function tells if a test that git tracks calls the check. */
-function hasCheck(context: RuleContext, files: readonly string[]): boolean {
+/** The tests that git tracks: if one calls the check, and the tests that name the check and do not parse. */
+function findCheck(context: RuleContext, files: readonly string[]): { readonly found: boolean; readonly unread: readonly string[] } {
   const own = rootAndCodePackages(context).filter((info) => info.manifest["name"] === TESTKIT);
-  return files.some((path) => {
-    if (!SCRIPT.test(path) || !isTestFile(path)) return false;
-    const inHome = own.some((info) => path.startsWith(inFolder(info.folder, "")));
+  const unread: string[] = [];
+  for (const path of files) {
+    if (!SCRIPT.test(path) || !isTestFile(path)) continue;
+    let text: string;
     try {
-      return callsCheck(readFileSync(join(context.root, path), "utf8"), path, (source) => source === AWAITS_ENTRY || (inHome && OWN_ENTRY.test(source)));
+      text = readFileSync(join(context.root, path), "utf8");
     } catch {
-      return false;
+      continue;
     }
-  });
+    const inHome = own.some((info) => path.startsWith(inFolder(info.folder, "")));
+    const calls = callsCheck(text, path, (source) => source === AWAITS_ENTRY || (inHome && OWN_ENTRY.test(source)));
+    if (calls === true) return { found: true, unread: [] };
+    if (calls === null) unread.push(path);
+  }
+  return { found: false, unread };
 }
 
 /** This rule needs a test that calls `unawaitedProperties` in a repository with `fast-check` 5, so a property with no `await` fails the build. */
@@ -120,19 +131,24 @@ export const propertiesAwaited: Rule = {
   check(context) {
     const files = context.gitFiles();
     if (files === undefined) return { skipped: "the root is not in a git repository" };
-    const first = fastChecksOf(context).find(({ major }) => major !== null && major >= FIRST_MAJOR);
+    const first = fastChecksOf(context).find(({ isNew }) => isNew === true);
     if (first === undefined) return [];
     if (!CAN_READ_TYPESCRIPT) return { skipped: "this Node.js cannot remove the types of TypeScript: the rule needs Node.js 22.13 or later" };
-    if (hasCheck(context, files)) return [];
+    const { found, unread } = findCheck(context, files);
+    if (found || unread.length > 0) return [];
     const { info, field } = first;
-    return [{ file: info.file, line: keyLine(info.text, field, FAST_CHECK) ?? 1, message: `${packageKey(info)} has ${FAST_CHECK} ${FIRST_MAJOR}, and no test of the repository calls unawaitedProperties of ${AWAITS_ENTRY}.` }];
+    return [{ file: info.file, line: keyLine(info.text, field, FAST_CHECK) ?? 1, message: `${packageKey(info)} has ${FAST_CHECK} 5 or later, and no test of the repository calls unawaitedProperties of ${AWAITS_ENTRY}.` }];
   },
   noRead(context) {
-    const all = fastChecksOf(context);
-    const unread = all.find(({ major }) => major === null);
-    if (unread === undefined || all.some(({ major }) => major !== null && major >= FIRST_MAJOR)) return undefined;
     const files = context.gitFiles();
-    if (files === undefined || hasCheck(context, files)) return undefined;
-    return `the specifier "${unread.specifier}" of ${FAST_CHECK} in ${unread.info.file} is not a version range, so the rule does not know its version`;
+    const all = fastChecksOf(context);
+    const unknown = all.find(({ isNew }) => isNew === null);
+    const hasNew = all.some(({ isNew }) => isNew === true);
+    if (files === undefined || !CAN_READ_TYPESCRIPT || (!hasNew && unknown === undefined)) return undefined;
+    const { found, unread } = findCheck(context, files);
+    if (found) return undefined;
+    if (unread.length > 0) return `${unread.join(", ")} names unawaitedProperties, but the rule cannot parse it. Write the test in TypeScript with no JSX and no enum`;
+    if (hasNew || unknown === undefined) return undefined;
+    return `the specifier "${unknown.specifier}" of ${FAST_CHECK} in ${unknown.info.file} is not a version range, so the rule does not know its version`;
   },
 };
