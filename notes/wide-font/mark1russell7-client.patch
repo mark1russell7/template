@@ -1,0 +1,33 @@
+diff --git a/.github/site.json b/.github/site.json
+index 92946a8..0152fa9 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -13,6 +13,7 @@
+   "github-token": true,
+   "site-pages": false,
+   "site-check": true,
++  "site-check-wide-font": "fail",
+   "site-check-pages": "/,/composer/,/lab/,/status/,/releases/,/claude/,/catalog/,/catalog/git.status/,/docs/,/architecture/",
+   "data-stamps": "packages/site/dist/data/data-stamps.json",
+   "indexnow-key": "626da9a7ba19ca53f2437cb462de76e7"
+diff --git a/packages/site/src/styles/docs.css b/packages/site/src/styles/docs.css
+index 4a44811..444153e 100644
+--- a/packages/site/src/styles/docs.css
++++ b/packages/site/src/styles/docs.css
+@@ -560,6 +560,8 @@
+   background: var(--color-surface);
+   text-decoration: none;
+   color: var(--color-ink);
++  /* A long package name in the text breaks, so a wide font does not push the card past the screen */
++  overflow-wrap: anywhere;
+ }
+ 
+ .docs-cards a:hover {
+@@ -568,7 +570,6 @@
+ 
+ .docs-card-title {
+   font-weight: 600;
+-  overflow-wrap: anywhere;
+ }
+ 
+ .docs-card-badge {

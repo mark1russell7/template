@@ -239,13 +239,13 @@ A page can fit a phone in the fonts of one computer and not in the fonts of anot
 - The check measures the view again. A width problem that shows only in the wide font is a page that fits by the width of its font, not by its layout.
 - The pass is in the first scheme only, not in an offline view, and only when the view fits in its own fonts. The screenshot shows the page in its own fonts.
 
-By default, the check only reports each problem, and the view does not fail. The log, `summary.md` and `report.json` (the field `wideFont` of a view) give the problems. To make each problem fail its view, set the field `sitePages.wideFont` to `"fail"`:
+Before 2027-01-25 (`WIDE_FONT_FAILS_FROM`), the check only reports each problem. From that day, each problem fails its view. The log, `summary.md` and `report.json` (the field `wideFont` of a view) give the problems. To start before that day, set the field `sitePages.wideFont` to `"fail"`:
 
 ```json
 { "sitePages": { "wideFont": "fail" } }
 ```
 
-The value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
+The value `"report"` keeps the report after that day, and the value `"off"` skips the pass. The option `--wide-font fail`, `--wide-font report` or `--wide-font off` overrides the field. In `reusable-pages.yml`, the key `site-check-wide-font` of `.github/site.json` gives the option. The usual fix is a place to break the word: `overflow-wrap: anywhere` on the text, or `min-width: 0` on a grid or flex item.
 
 ### Text past the left edge, text on text, and cut placeholders
 

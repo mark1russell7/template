@@ -10,6 +10,7 @@ import { cell, checkSite, cutProblems, noScriptFloor, pageProbes, pageSlug, PHON
 import { MEASURE, type Cut, type Measure } from "./measure.ts";
 import { noScriptProblems } from "./noscript.ts";
 import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
+import { WIDE_FONT_FAILS_FROM } from "./wide-font.ts";
 
 let root: string;
 
@@ -444,6 +445,7 @@ describe("runCheckCli", () => {
     expect(await runCheckCli(["--help"], run.io)).toBe(0);
     expect(run.out.join("")).toContain("Usage: site-pages check");
     expect(run.out.join("")).toContain("--no-script-chars <n|off>");
+    expect(run.out.join("").replaceAll(/\s+/g, " ")).toContain(`folder, else report before ${WIDE_FONT_FAILS_FROM} and fail from that day. --text-layout`);
   });
   it("refuses --no-script fail in a start with no measure of the text", async () => {
     const run = io();
@@ -766,6 +768,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.wideFont === undefined)).toBe(true);
     expect(summary(reporting)).toContain("1 of 4 views fit only by the width of their fonts: in a wide font, they do not fit.");
     expect(summary(reporting)).toMatch(/- `\/fonts-only\/` at 360 px: the page is wider than the screen: \d+ &gt; 360/);
+    expect(summary(reporting)).toContain(`From ${WIDE_FONT_FAILS_FROM}, it fails a site that gives no mode for the wide font.`);
 
     const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "fail" }));
     expect(failing.ok).toBe(false);

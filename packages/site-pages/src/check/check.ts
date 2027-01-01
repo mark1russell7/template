@@ -36,7 +36,7 @@ import { BARS, ONE_BAR_MODES, oneBarProblems, readOneBarMode, type OneBarMode } 
 import { parseHeader, readHeaders, serve } from "./serve.ts";
 import { BARE_ERROR_MODES, BARE_ERROR_WATCH, BARE_ERRORS, bareErrorProblem, readBareErrorMode, type BareErrorMode } from "./bare-errors.ts";
 import { LABEL_MODES, LABELS_FAILS_FROM, labelProblem, labelsExpression, readAcceptedLabels, readLabelMode, type AcceptedLabel, type Label, type LabelMode } from "./labels.ts";
-import { readWideFontMode, WIDE_FONT, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
+import { readWideFontMode, WIDE_FONT, WIDE_FONT_FAILS_FROM, WIDE_FONT_MODES, wideFontProblem, type WideFontMode } from "./wide-font.ts";
 import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type MainText, type MainTextMode } from "./main-text.ts";
 import { NULL_TEXT, NULL_TEXT_MODES, nullTextProblems, readNullTextMode, type NullText, type NullTextMode } from "./null-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
@@ -116,7 +116,8 @@ export interface CheckOptions extends CheckDays {
   bareErrors?: BareErrorMode | undefined;
   /**
    * What a width problem that shows only in a wide font does (`wide-font.ts`). `fail` fails the view. `report`, the default, gives
-   * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass.
+   * the problem in `wideFont` of the view, and the view does not fail. `off` skips the pass. The command has the default `fail`
+   * from the day `WIDE_FONT_FAILS_FROM`.
    */
   wideFont?: WideFontMode | undefined;
   /**
@@ -919,7 +920,7 @@ export function summary(result: CheckResult): string {
   const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
   if (wide.length > 0) {
     lines.push(
-      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`,
+      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail for it. From ${WIDE_FONT_FAILS_FROM}, it fails a site that gives no mode for the wide font.`,
       "",
       ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",
@@ -1103,7 +1104,7 @@ Options:
   --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${WIDE_FONT_FAILS_FROM} and fail from that day.
   --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
                        placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field

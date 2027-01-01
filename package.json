@@ -29,7 +29,8 @@
   },
   "sitePages": {
     "bareErrors": "fail",
-    "oneBar": "fail"
+    "oneBar": "fail",
+    "wideFont": "report"
   },
   "apiReport": {
     "uniqueNames": true,

@@ -1,0 +1,25 @@
+diff --git a/.github/site.json b/.github/site.json
+index 6e6800c..54de15c 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -15,6 +15,7 @@
+   "packages": "async-browser-context",
+   "site-name": "async-browser-context",
+   "site-check": true,
++  "site-check-wide-font": "fail",
+   "site-check-pages": "/explore/playground/,/,/releases/,/status/",
+   "site-check-probe": "site/src/check-probe.ts",
+   "data-stamps": "site/dist/data-stamps.json",
+diff --git a/site/src/home/Home.module.css b/site/src/home/Home.module.css
+index c7fb5ee..d3f4040 100644
+--- a/site/src/home/Home.module.css
++++ b/site/src/home/Home.module.css
+@@ -41,6 +41,8 @@
+     font-weight: 800;
+     line-height: 1.02;
+     letter-spacing: -0.035em;
++    /* "AsyncLocalStorage" is wider than a phone in a wide font. It breaks there. */
++    overflow-wrap: anywhere;
+ }
+ 
+ .lead {

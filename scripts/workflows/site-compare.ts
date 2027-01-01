@@ -47,12 +47,14 @@ export interface CheckReport {
 /** The new problems of a site, by view: the key is `<page> <width> <scheme>`. */
 export type ViewProblems = ReadonlyMap<string, readonly string[]>;
 
-/** The pages and widths of the site check of one site. An empty value gives the default of the check. */
+/** The pages, the widths and the mode of the wide font of the site check of one site. An empty value gives the default of the check. */
 export interface SiteTarget {
   readonly repo: string;
   readonly url: string;
   readonly pages: string;
   readonly widths: string;
+  /** The mode that the site chose. With no mode, a site that only reports the wide font would fail for it here. */
+  readonly wideFont: string;
 }
 
 /** The result of the compare of one site. */
@@ -159,27 +161,27 @@ export interface SiteFiles {
 export type SiteTargetResult = SiteTarget | { readonly off: string } | { readonly error: string };
 
 /**
- * This function gives the pages and the widths of the site check of a site, from its site config. A value that GitHub
+ * This function gives the pages, the widths and the wide-font mode of the site check of a site, from its site config. A value that GitHub
  * fills in at run time (`${{ ... }}`) gives an error, because the compare cannot know it.
  */
 export function siteTarget(repository: string, url: string, files: SiteFiles): SiteTargetResult {
   const repo = repository.split("/")[1] ?? repository;
   const calls = files.workflows.flatMap(checkCalls);
-  const target = (pages: unknown, widths: unknown): SiteTargetResult => {
-    const [p, w] = [String(pages ?? "").trim(), String(widths ?? "").trim()];
-    if (`${p}${w}`.includes("${{")) return { error: "the pages or the widths of the site check come from an expression of the workflow" };
-    return { repo, url, pages: p, widths: w };
+  const target = (pages: unknown, widths: unknown, wideFont: unknown): SiteTargetResult => {
+    const [p, w, mode] = [String(pages ?? "").trim(), String(widths ?? "").trim(), String(wideFont ?? "").trim()];
+    if (`${p}${w}${mode}`.includes("${{")) return { error: "the pages, the widths or the wide-font mode of the site check come from an expression of the workflow" };
+    return { repo, url, pages: p, widths: w, wideFont: mode };
   };
   // A call with deploy: false builds a test site, not the live one
   const pages = calls.find((call) => call.kind === "pages" && call.inputs["deploy"] !== false);
   if (files.config !== undefined || pages !== undefined) {
     const result = resolveSiteConfig({ file: files.config, path: SITE_CONFIG_PATH, inputs: pages?.inputs, repository });
     if ("error" in result) return result;
-    if (result.config["site-check"]) return target(result.config["site-check-pages"], result.config["site-check-widths"]);
+    if (result.config["site-check"]) return target(result.config["site-check-pages"], result.config["site-check-widths"], result.config["site-check-wide-font"]);
   }
   // A site with its own Pages workflow uses the action site-check, with inputs of the same names
   const action = calls.find((call) => call.kind === "action");
-  if (action !== undefined) return target(action.inputs["site-check-pages"], action.inputs["site-check-widths"]);
+  if (action !== undefined) return target(action.inputs["site-check-pages"], action.inputs["site-check-widths"], action.inputs["site-check-wide-font"]);
   return { off: pages === undefined && files.config === undefined ? "no workflow calls the site check" : "its site config has no site check (site-check is false)" };
 }
 
@@ -304,6 +306,7 @@ export function runCheck(checkout: string, target: SiteTarget, shots: string, se
   const args = [join(checkout, "packages/site-pages/src/check/main.ts"), "--url", target.url, "--shots", shots, "--timeout", "45000"];
   if (target.pages !== "") args.push("--pages", target.pages);
   if (target.widths !== "") args.push("--widths", target.widths);
+  if (target.wideFont !== "") args.push("--wide-font", target.wideFont);
   // The time limit of spawnSync sends one signal and then waits with no limit. The command timeout also sends SIGKILL, to the browser too
   const result = spawnSync("timeout", ["-k", String(stop), String(seconds), process.execPath, ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
   const late = result.status === 124 || result.status === 137 || result.signal === "SIGKILL";

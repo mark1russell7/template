@@ -11,6 +11,7 @@
   "site-check": true,
   "site-check-pages": "/,/reference/,/releases/,/status/",
   "site-check-widths": "360,390,1280",
+  "site-check-wide-font": "fail",
   "site-check-probe": "packages/site/src/check-probe.ts",
   "data-stamps": "packages/site/dist/data-stamps.json"
 }

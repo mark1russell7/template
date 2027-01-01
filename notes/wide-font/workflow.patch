@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index e0ed0f2f..e03652ff 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -109,7 +109,7 @@ jobs:
+           command: ${{ runner.temp }}/site-check-playwright/node_modules/.bin/playwright-core
+           browsers: chromium
+       - name: The site passes the site check
+-        run: node packages/site-pages/src/check/main.ts --out "$DEMO/packages/site/dist" --repo mark1russell7/stamp-demo --pages /,/releases/,/status/ --shots "$RUNNER_TEMP/site-check"
++        run: node packages/site-pages/src/check/main.ts --out "$DEMO/packages/site/dist" --repo mark1russell7/stamp-demo --pages /,/releases/,/status/ --wide-font fail --shots "$RUNNER_TEMP/site-check"
+       # Each preset starts from the tree of the commit, so it does not see a package or a version of another preset. A
+       # preset that fails does not stop the next one. The new package changes the lockfile, so an install comes after it.
+       # Just after a release of a package of the template, the registry can give 404 for its tarball for some minutes.
+diff --git a/.github/workflows/reusable-pages.yml b/.github/workflows/reusable-pages.yml
+index 7a4c49d4..30b9ec5a 100644
+--- a/.github/workflows/reusable-pages.yml
++++ b/.github/workflows/reusable-pages.yml
+@@ -140,7 +140,7 @@ on:
+         default: ""
+       site-check-wide-font:
+         description: >-
+-          What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
++          What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json. No field gives report before 2027-01-25, and fail from that day.
+         type: string
+         default: ""
+       site-check-playwright:

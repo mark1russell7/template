@@ -6485,8 +6485,9 @@ function readAcceptedLabels(cwd) {
 * problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
 * finds it: the page fails before a computer with wider fonts shows it.
 *
-* The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
-* failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
+* The mode `report` gives the problems in `wideFont` of the view, and the view does not fail. The mode `fail` fails the view, and
+* the mode `off` skips the pass. The command has the default `report` before the day `WIDE_FONT_FAILS_FROM`, and `fail` from that
+* day. A site chooses its mode with the field `sitePages.wideFont` of its package.json, or with `--wide-font`.
 */
 /** The modes, for the CLI and package.json. */
 const WIDE_FONT_MODES = [
@@ -6494,6 +6495,13 @@ const WIDE_FONT_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a page that fits only by the width of its fonts. It applies to a site that
+* gives no mode.
+*
+* On 2026-12-30, the site check read 64 public sites, and 4 sites had such a page. The day gives each of them time for its repair.
+*/
+const WIDE_FONT_FAILS_FROM = "2027-01-25";
 /**
 * The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
 * also on the runners of GitHub. Both are approximately 10 % wider than Arial.
@@ -6525,10 +6533,10 @@ function wideFontProblem(problem) {
 }
 /**
 * This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
-* `report`. A field with another value gives an Error.
+* `report` before the day `WIDE_FONT_FAILS_FROM`, and `fail` from that day. A field with another value gives an Error.
 */
-function readWideFontMode(cwd) {
-	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+function readWideFontMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "wideFont", WIDE_FONT_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
 /**
@@ -8827,7 +8835,7 @@ function summary(result) {
 	const nulls = result.views.filter((view) => nullReportedOnly(view).length > 0);
 	if (nulls.length > 0) lines.push(`${nulls.length} of ${result.views.length} views show the word null or undefined. The check does not fail, because its mode for this word is report.`, "", ...new Set(nulls.flatMap((view) => nullReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
-	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
+	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail for it. From ${WIDE_FONT_FAILS_FROM}, it fails a site that gives no mode for the wide font.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
 	if (texts.length > 0) lines.push(`${texts.length} of ${result.views.length} views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail, because package.json has no field sitePages.textLayout with the value fail.`, "", ...new Set(texts.flatMap((view) => textReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const mains = result.views.filter((view) => mainReportedOnly(view).length > 0);
@@ -8925,7 +8933,7 @@ Options:
   --wide-font <mode>   fail: a view that fits in its own fonts but not in a wide font (Verdana or
                        DejaVu Sans) fails. report: the check reports it only. off: no such pass.
                        Default: the field sitePages.wideFont of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${WIDE_FONT_FAILS_FROM} and fail from that day.
   --text-layout <mode> fail: a text that starts past the left edge of the screen, two texts that overlap, or a
                        placeholder that its field cuts, fail the view. report: the check reports them only. off: no such probe. Add
                        data-overlap-ok to a box whose text is meant to overlap. Default: the field

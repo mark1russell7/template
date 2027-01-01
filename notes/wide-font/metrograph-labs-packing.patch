@@ -1,0 +1,37 @@
+diff --git a/.github/site.json b/.github/site.json
+index d4e7d25..ca75fa6 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -10,6 +10,7 @@
+   "packages": "@mark1russell7/packing",
+   "site-name": "packing",
+   "site-check": true,
++  "site-check-wide-font": "fail",
+   "site-check-pages": "/,/explorer/,/compare/,/results/,/results/studies/,/strategies/,/whats-new/,/releases/,/status/",
+   "data-stamps": "packages/site/dist/data-stamps.json",
+   "site-check-probe": "packages/site/src/check-probe.ts",
+diff --git a/packages/site/src/explorer-html.ts b/packages/site/src/explorer-html.ts
+index f7ac96f..38b6180 100644
+--- a/packages/site/src/explorer-html.ts
++++ b/packages/site/src/explorer-html.ts
+@@ -19,7 +19,7 @@ function tilesHtml(facts: ExplorerFacts): string {
+ /** This function gives the table of the held-out errors. */
+ function fitsHtml(facts: ExplorerFacts): string {
+   const rows = facts.fits.map((f) => `<tr><td><code>${esc(f.label)}</code></td><td>${f.mae.toPrecision(3)}</td><td>${f.baselineMae.toPrecision(3)}</td></tr>`);
+-  return `<table class="vtable"><thead><tr><th>Measure</th><th>Error of the fit</th><th>Error of the mean</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
++  return `<div class="scroll scroll-cue" tabindex="0" aria-label="The held-out errors of the fits"><table class="vtable"><thead><tr><th>Measure</th><th>Error of the fit</th><th>Error of the mean</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+ }
+ 
+ /** This function gives the HTML of each place of `explorer/index.html`, by the name of its comment. */
+diff --git a/packages/site/src/explorer.ts b/packages/site/src/explorer.ts
+index 5440154..e37de1d 100644
+--- a/packages/site/src/explorer.ts
++++ b/packages/site/src/explorer.ts
+@@ -2,6 +2,7 @@
+ // (`scripts/explorer-record.ts`). The record and the code that reads it load at the first action of a person, so the start of the page has neither.
+ 
+ import "@mark1russell7/site-pages/explorer.css";
++import "@mark1russell7/site-pages/scroll-cue.css";
+ import { mountChrome } from "./chrome.ts";
+ import { browserHost, DEFERRED_ERROR, whenNear } from "./deferred.ts";
+ import { onFirstAction } from "./first-action.ts";

@@ -9,6 +9,7 @@ import { CHECKS } from "../../packages/site-pages/src/check/check-days.ts";
 import { LABELS_FAILS_FROM } from "../../packages/site-pages/src/check/labels.ts";
 import { NOT_FOUND_FAILS_FROM } from "../../packages/site-pages/src/check/not-found.ts";
 import { NO_SCRIPT_FAILS_FROM } from "../../packages/site-pages/src/check/noscript-mode.ts";
+import { WIDE_FONT_FAILS_FROM } from "../../packages/site-pages/src/check/wide-font.ts";
 import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import type { WorkflowFile } from "./conventions-audit.ts";
 import type { OpenPart } from "./items.ts";
@@ -20,6 +21,7 @@ export const SITE_DAYS: Readonly<Record<string, string>> = {
   "no-script": NO_SCRIPT_FAILS_FROM,
   labels: LABELS_FAILS_FROM,
   "not-found": NOT_FOUND_FAILS_FROM,
+  "wide-font": WIDE_FONT_FAILS_FROM,
 };
 
 /** The workflow and the actions of the template that start the check of a built site. */
