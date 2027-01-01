@@ -37,7 +37,10 @@ export const API_REPORT = "@mark1russell7/api-report";
 /** The first version of `api-report` with the command `semver`. With an older version, the step gives a notice. */
 export const SEMVER_SINCE = "0.7.0";
 
-/** The first version that takes a renamed field of a parameter (TS2842) as a note. Before it, the finding stopped the comparison. */
+/**
+ * The first version that takes a renamed field of a parameter (TS2842) as a note. In it, an error also counts only for
+ * the exports that use its declaration. Before it, one error stopped the comparison of each export of the package.
+ */
 export const NOTE_SINCE = "0.7.4";
 
 /** What a dated step does in one repository from its day. */
@@ -113,14 +116,24 @@ function startsApiCheck(facts: StepFacts): boolean {
   );
 }
 
+/**
+ * This function tells if a fault can come from a package that is not installed. The audit has only the files of the
+ * repository, so each other package has the type `any` here. A class with `override` then has a fault that the CI of
+ * the repository does not have. `api-report` names each such package in the notes of the fault.
+ * A report of the form 1 has no such note, and its faults are the same in the CI of the repository: there, the compare
+ * gives each outside name the type `any` also with the packages installed.
+ */
+const needsPackages = (fault: SelfPackage["faults"][number]): boolean => (fault.notes ?? []).some((note) => note.startsWith("The checker does not find "));
+
 /** This function gives the breaks of one package: the exports that the installed version cannot compare with themselves. */
 function selfBreaks(found: SelfPackage, version: string | undefined, report: string): Pick<UpcomingBreak, "file" | "message">[] {
   const file = found.folder === "." ? report : `${found.folder}/${report}`;
   const ask = `Update ${API_REPORT} and start \`api-report update\`.`;
   const breaks: Pick<UpcomingBreak, "file" | "message">[] = [];
-  const [first] = found.faults;
+  const sure = found.faults.filter((fault) => !needsPackages(fault));
+  const [first] = sure;
   if (first !== undefined) {
-    breaks.push({ file, message: `${String(found.faults.length)} of ${String(found.exports)} exports do not fit themselves, for example ${first.change.name} (${first.reason}). A compatible change of such an export counts as a break. ${ask}` });
+    breaks.push({ file, message: `${String(sure.length)} of ${String(found.exports)} exports do not fit themselves, for example ${first.change.name} (${first.reason}). ${version !== undefined && olderThan(version, NOTE_SINCE) ? `The installed ${version} then counts a compatible change of each export of the package as a break.` : "A compatible change of such an export counts as a break."} ${ask}` });
   }
   const renamed = found.notes.find((note) => note.includes("TS2842"));
   if (renamed !== undefined && version !== undefined && olderThan(version, NOTE_SINCE)) {
@@ -145,10 +158,13 @@ export const checkApiStep: StepCheck = (facts, typecheck) => {
   const found = runSelf({ root: facts.root, report, ...(config.packages === undefined ? {} : { packages: config.packages }), ...(typecheck === undefined ? {} : { typecheck }) });
   const breaks = found.flatMap((each) => selfBreaks(each, version, report));
   const failed = found.filter((each) => each.status === "error");
-  const state = breaks.length > 0 ? "red" : failed.length > 0 ? "not read" : "ready";
+  // A fault that needs the packages is no break and no failed read: the summary names the export, and the run stays green
+  const open = found.flatMap((each) => each.faults.filter(needsPackages).map((fault) => `${fault.change.name} of ${each.folder}`));
+  const state = breaks.length > 0 ? "red" : failed.length > 0 || open.length > 0 ? "not read" : "ready";
+  const reasons = [...(failed.length > 0 ? [`no read of ${failed.map((each) => each.folder).join(", ")}`] : []), ...(open.length > 0 ? [`the audit installs no packages, so it cannot judge ${open.join(", ")}`] : [])];
   return {
     state,
-    reason: state === "not read" ? `no read of ${failed.map((each) => each.folder).join(", ")}` : "",
+    reason: state === "not read" ? reasons.join("; ") : "",
     breaks,
     noRead: failed.map((each) => `${API_STEP}: ${each.folder}: ${each.error ?? "unknown error"}`),
     ...(version === undefined ? {} : { version }),

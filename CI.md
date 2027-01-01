@@ -1734,6 +1734,8 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - A step of a reusable workflow can also have a day, in its variable `FAILS_FROM`. The audit examines each such step of the window in each repository (`scripts/conventions-audit/shared-steps.ts`).
 - Each dated step needs a check in `STEP_CHECKS` of that file. A test fails for a step with no check, and the audit then reports a no-read.
 - The check of the step "Version bump of the API change" compares each API report with itself. An export that does not fit itself makes a correct change red.
+- The audit installs no packages. A fault that can come from a missing package is thus no break. The state is then "not read", and the summary names the export.
+- The check uses the compare of the template. An older installed version can find a fault that this compare does not find. On 2027-01-01, 40 of 41 ready repositories also fit with version 0.7.3.
 - The summary gives the state of that step in each repository: ready, red for a correct change, no gate (the installed `api-report` is older than 0.7.0), not started or not read.
 - The artifact has the file `dated-items.json` in the format `dated-items/1`. It has one item for each repository that turns red in the window, with the first day, the rules and the first places.
 - `scripts/conventions-audit/issue.ts` writes these items into one open issue with the label `dated-rules`. It closes the issue when no repository is left. A repository with no read keeps the issue open.

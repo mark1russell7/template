@@ -17,6 +17,8 @@ const shared = readdirSync(folder)
 
 const PLAIN = ["### .#a", "export declare const a: number;", ""];
 const RENAMED = ["### .#a", "export declare const a: ({ b: c }: { b: number }) => void;", ""];
+/** A class of a package that is not installed: its base has the type `any`, so the use of `override` gives TS4113. Only the form 2 of a report names the package. */
+const OUTSIDE = ["### .#a", "export declare class a extends Component {", "  override render(): void;", "}", ""];
 /** A private name with two forms: the report has the one with no parameter, so the use `Level<number>` gives TS2315. */
 const BROKEN = ["### .#a", "export declare const a: Level<number>;", "", "### .#Level", "export interface Level {\n    b: number;\n}", ""];
 
@@ -31,7 +33,7 @@ function facts(name: string, version: string, declarations: readonly string[], o
   writeFileSync(join(root, "package.json"), packageJson);
   writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
   writeFileSync(join(root, "packages/lib/package.json"), JSON.stringify({ name: "@demo/lib", version: "0.1.0" }));
-  writeFileSync(join(root, "packages/lib/test/api/public-api.txt"), ["# The public API of @demo/lib", "", "## . (build/index.d.ts): names", "", "a: .#a", ...(declarations.includes("### .#Level") ? ["Level: .#Level"] : []), "", "## Declarations", "", ...declarations].join("\n"));
+  writeFileSync(join(root, "packages/lib/test/api/public-api.txt"), ["# The public API of @demo/lib", "", "## . (build/index.d.ts): names", "", "a: .#a", ...(declarations.includes("### .#Level") ? ["Level: .#Level"] : []), "", ...(declarations === OUTSIDE ? ["## Names: form 2", "", "Component: react#Component", ""] : []), "## Declarations", "", ...declarations].join("\n"));
   return { repo: `o/${name}`, root, packageJson, workflows: [{ file: "ci.yml", text: CI }], lock: lockOf(version), defaultScripts: "test check:api", ...over };
 }
 
@@ -83,6 +85,19 @@ test("a package that the comparison cannot read gives the state not read, and no
   assert.equal(found.state, "not read");
   assert.equal(found.reason, "no read of packages/lib");
   assert.deepEqual(found.noRead, [`${API_STEP}: packages/lib: no compiler`]);
+});
+
+test("before 0.7.4, one export that does not fit turns a change of each export red, and the message tells it", () => {
+  assert.match(checkApiStep(facts("broken-old", "0.7.3", BROKEN)).breaks[0]?.message ?? "", /The installed 0\.7\.3 then counts a compatible change of each export of the package as a break/);
+  assert.match(checkApiStep(facts("broken-new", NOTE_SINCE, BROKEN)).breaks[0]?.message ?? "", /A compatible change of such an export counts as a break/);
+});
+
+test("a fault that needs an installed package is no break, and the reason names the export", () => {
+  const found = checkApiStep(facts("outside", "0.8.3", OUTSIDE));
+  assert.deepEqual(found.breaks, []);
+  assert.equal(found.state, "not read");
+  assert.equal(found.reason, "the audit installs no packages, so it cannot judge a of packages/lib");
+  assert.deepEqual(found.noRead, [], "the run of the audit stays green");
 });
 
 test("a repository whose CI does not start check:api has the state not started, with the reason", () => {
