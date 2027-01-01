@@ -1,6 +1,12 @@
 /**
- * The reader of the tags of a page. It reads the text one time from the start to the end, and it uses no regular expression over the
- * page. Thus its time grows with the length of the page and not faster.
+ * The reader of the tags of a page. It reads the text one time from the start to the end. Thus its time grows with the length of the
+ * page and not faster.
+ *
+ * It makes no lower-case copy of the page, for two reasons:
+ *
+ * - The optimizing compiler of V8 can move a `toLowerCase()` from before a loop into the loop. Then each tag made a new copy of the
+ *   page, and a page of 190 kB took 850 ms in place of 1 ms (Node.js 24.24).
+ * - The lower case of some letters is longer (`İ`), so the places in the copy were not the places in the page.
  */
 
 /** One element of a page: its place, the text of its attributes, and its body when the element holds raw text. */
@@ -30,10 +36,11 @@ function tagEnd(html: string, at: number): number {
   return -1;
 }
 
-/** This function gives the place of the end tag of `name` from `from`, in the lower-case text of a page. */
-function endTag(lower: string, name: string, from: number): number {
-  for (let at = lower.indexOf(`</${name}`, from); at >= 0; at = lower.indexOf(`</${name}`, at + 1)) {
-    if (/[\s/>]/.test(lower[at + name.length + 2] ?? "")) return at;
+/** This function gives the place of the end tag of `name` from `from`, in upper or lower case. */
+function endTag(html: string, name: string, from: number): number {
+  for (let at = html.indexOf("</", from); at >= 0; at = html.indexOf("</", at + 2)) {
+    const end = at + 2 + name.length;
+    if (html.slice(at + 2, end).toLowerCase() === name && /[\s/>]/.test(html[end] ?? "")) return at;
   }
   return -1;
 }
@@ -44,7 +51,6 @@ function endTag(lower: string, name: string, from: number): number {
  * waits for the rest.
  */
 export function pageTags(html: string, names: readonly string[]): PageTag[] {
-  const lower = html.toLowerCase();
   const tags: PageTag[] = [];
   let at = html.indexOf("<");
   while (at >= 0) {
@@ -55,15 +61,15 @@ export function pageTags(html: string, names: readonly string[]): PageTag[] {
       next = end + 3;
     } else {
       let nameEnd = at + 1;
-      while (/[a-z\d-]/.test(lower[nameEnd] ?? "")) nameEnd++;
-      const name = lower.slice(at + 1, nameEnd);
+      while (/[a-z\d-]/i.test(html[nameEnd] ?? "")) nameEnd++;
+      const name = html.slice(at + 1, nameEnd).toLowerCase();
       if (/^[a-z]/.test(name)) {
         const open = tagEnd(html, nameEnd);
         if (open < 0) return tags;
         next = open + 1;
         let text = "";
         if (RAW.has(name)) {
-          const close = endTag(lower, name, next);
+          const close = endTag(html, name, next);
           const closeEnd = close < 0 ? -1 : html.indexOf(">", close);
           if (closeEnd < 0) return tags;
           text = html.slice(next, close);
