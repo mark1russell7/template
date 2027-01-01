@@ -69,12 +69,14 @@ export function spreadOf(paths: Iterable<string>, count: number): string[] {
 
 /** The input of `crawlLarge`. Its functions do all I/O. */
 export interface LargeSite {
-  /** The largest number of pages that the browser opens. */
+  /** The number of pages that the browser opens. Only the first page of a kind that the crawl finds late goes past it. */
   readonly browserPages: number;
   /** This function gives the HTML and the address of a path from the site home, or undefined for a path with no file. */
   readonly read: (path: string) => { readonly html: string; readonly url: URL } | undefined;
   /** This function opens a page in the browser at the two widths. */
   readonly open: (path: string, clicks: number, from: string | undefined) => Promise<NavPage>;
+  /** This function gives the links of a page, each with the other site of the host that it goes to. */
+  readonly mark: (links: readonly NavLink[]) => readonly NavLink[];
   /** This function gives the paths of the pages of the site that the addresses name, one time each. */
   readonly own: (hrefs: readonly string[]) => string[];
 }
@@ -103,7 +105,8 @@ export async function crawlLarge(site: LargeSite): Promise<LargeCrawl> {
     const known = html.get(path);
     if (known !== undefined) return known;
     const file = site.read(path);
-    const { bar, links } = file === undefined ? { bar: false, links: [] } : readHtmlPage(file.html, file.url);
+    const { bar, links: all } = file === undefined ? { bar: false, links: [] } : readHtmlPage(file.html, file.url);
+    const links = site.mark(all);
     const opens = site.own(links.map((link) => link.href));
     const back = links.find((link) => link.visible && site.own([link.href])[0] === "");
     // A site can have 4000 pages with 4000 links each. A rule needs only the link back to home and the links to a new tab
@@ -134,8 +137,9 @@ export async function crawlLarge(site: LargeSite): Promise<LargeCrawl> {
     kindsOf(graph.keys(), Math.floor(site.browserPages / 2))
       .filter((kind) => !kind.some((path) => opened.has(path)))
       .map((kind) => kind[0] as string);
+  // The last pages can show a new kind. Its page goes past the limit, because the owner of a site cannot always change the limit
   const openKinds = async (): Promise<void> => {
-    for (let [path] = closedKinds(); path !== undefined && opened.size < site.browserPages; [path] = closedKinds()) await open(path);
+    for (let [path] = closedKinds(); path !== undefined && opened.size < 2 * site.browserPages; [path] = closedKinds()) await open(path);
   };
   await openKinds();
   const kinds = [...opened.keys()];

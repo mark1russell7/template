@@ -675,7 +675,7 @@ export function repositoryOfUrl(url: string): string | undefined {
  * This function gives the input of the crawl of a large site, or undefined for a site that the browser can read in full. The
  * number of the built HTML files makes a site large.
  */
-function largeSite(options: NavOptions, home: URL, other: OtherSite, open: LargeSite["open"]): LargeSite | undefined {
+function largeSite(options: NavOptions, home: URL, other: OtherSite, mark: LargeSite["mark"], open: LargeSite["open"]): LargeSite | undefined {
   const { out, browserPages, previewBar } = options;
   if (out === undefined || browserPages === undefined || previewBar !== undefined) return undefined;
   const most = Math.min(browserPages, options.maxPages);
@@ -685,7 +685,7 @@ function largeSite(options: NavOptions, home: URL, other: OtherSite, open: Large
     const file = resolveFile(out, home.pathname, url.pathname);
     return file === undefined ? undefined : { html: readFileSync(file, "utf8"), url };
   };
-  return { browserPages: most, read, open, own: (hrefs) => ownPaths(hrefs, home, other) };
+  return { browserPages: most, read, open, mark, own: (hrefs) => ownPaths(hrefs, home, other) };
 }
 
 /** This function crawls the site, clicks the links to the pages of site-pages, and gives the result. */
@@ -723,6 +723,11 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     sitemap = sitemap.filter((path) => other(path) === undefined);
     if (options.shots) mkdirSync(options.shots, { recursive: true });
     const time: MenuTime = { leftMs: MENU_CRAWL_MS };
+    const mark = (found: readonly NavLink[]): NavLink[] => {
+      const links = markSites(found, home, other);
+      for (const { site } of links) if (site !== undefined) others.add(site);
+      return links;
+    };
     const visit = async (path: string, count: number, from: string | undefined): Promise<NavPage> => {
       const target = new URL(path, home).href;
       const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
@@ -731,14 +736,13 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
       const phone = await open(page, target, NAV_PHONE_WIDTH, options);
       const phoneCover = await page.call<BarCover>(NAV_COVER);
       const phoneOpens = await openedPaths(page, phone.scan, home, other, NAV_PHONE_WIDTH, time, log);
-      const links = markSites(desktop.scan.links, home, other);
-      for (const { site } of links) if (site !== undefined) others.add(site);
+      const links = mark(desktop.scan.links);
       const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
       const menusLeft = [...(desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH]), ...(phoneOpens.all ? [] : [NAV_PHONE_WIDTH])];
       log(`${count} ${named(path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
       return { path, clicks: count, status: desktop.status, from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(desktop.scan.bar ? { barCover: { desktop: desktopCover, phone: phoneCover } } : {}), ...(menusLeft.length > 0 ? { menusLeft } : {}) };
     };
-    const large = largeSite(options, home, other, visit);
+    const large = largeSite(options, home, other, mark, visit);
     if (large === undefined) {
       const queue: { path: string; clicks: number; from: string | undefined }[] = [{ path: "", clicks: 0, from: undefined }];
       const seen = new Set<string>([""]);
@@ -817,7 +821,7 @@ const LINES = 200;
 
 /** This function gives the first lines of a list, with one more line for the count of the other lines. */
 function firstLines(list: readonly string[]): readonly string[] {
-  return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more (report.json has each one)`];
+  return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more. With --shots, report.json has each one`];
 }
 
 /** This function gives the summary of a crawl as Markdown. */
@@ -859,7 +863,8 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --max-clicks <n>     The largest number of clicks from home to a page (default: 2)
-  --max-pages <n>      The largest number of pages to open (default: 60)
+  --max-pages <n>      The largest number of pages to open (default: 60). On a large site, this limit counts
+                       only the pages of the browser.
   --browser-pages <n>  The largest number of pages that the browser opens on a large site (default: 100).
                        When --out has more HTML files, the crawl reads the HTML of each page for its
                        links and its bar. The browser opens a page of each kind and a part of the others.

@@ -9772,10 +9772,11 @@ async function crawlLarge(site) {
 		const known = html.get(path);
 		if (known !== void 0) return known;
 		const file = site.read(path);
-		const { bar, links } = file === void 0 ? {
+		const { bar, links: all } = file === void 0 ? {
 			bar: false,
 			links: []
 		} : readHtmlPage(file.html, file.url);
+		const links = site.mark(all);
 		const opens = site.own(links.map((link) => link.href));
 		const back = links.find((link) => link.visible && site.own([link.href])[0] === "");
 		const kept = links.filter((link) => link === back || link.target !== "" && link.target !== "_self");
@@ -9828,7 +9829,7 @@ async function crawlLarge(site) {
 	};
 	const closedKinds = () => kindsOf(graph.keys(), Math.floor(site.browserPages / 2)).filter((kind) => !kind.some((path) => opened.has(path))).map((kind) => kind[0]);
 	const openKinds = async () => {
-		for (let [path] = closedKinds(); path !== void 0 && opened.size < site.browserPages; [path] = closedKinds()) await open(path);
+		for (let [path] = closedKinds(); path !== void 0 && opened.size < 2 * site.browserPages; [path] = closedKinds()) await open(path);
 	};
 	await openKinds();
 	const kinds = [...opened.keys()];
@@ -10344,7 +10345,7 @@ function repositoryOfUrl(url) {
 * This function gives the input of the crawl of a large site, or undefined for a site that the browser can read in full. The
 * number of the built HTML files makes a site large.
 */
-function largeSite(options, home, other, open) {
+function largeSite(options, home, other, mark, open) {
 	const { out, browserPages, previewBar } = options;
 	if (out === void 0 || browserPages === void 0 || previewBar !== void 0) return void 0;
 	const most = Math.min(browserPages, options.maxPages);
@@ -10361,6 +10362,7 @@ function largeSite(options, home, other, open) {
 		browserPages: most,
 		read,
 		open,
+		mark,
 		own: (hrefs) => ownPaths(hrefs, home, other)
 	};
 }
@@ -10398,6 +10400,11 @@ async function crawlSite(options) {
 		sitemap = sitemap.filter((path) => other(path) === void 0);
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		const time = { leftMs: MENU_CRAWL_MS };
+		const mark = (found) => {
+			const links = markSites(found, home, other);
+			for (const { site } of links) if (site !== void 0) others.add(site);
+			return links;
+		};
 		const visit = async (path, count, from) => {
 			const target = new URL(path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
@@ -10406,8 +10413,7 @@ async function crawlSite(options) {
 			const phone = await open(page, target, 360, options);
 			const phoneCover = await page.call(NAV_COVER);
 			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
-			const links = markSites(desktop.scan.links, home, other);
-			for (const { site } of links) if (site !== void 0) others.add(site);
+			const links = mark(desktop.scan.links);
 			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
 			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
 			log(`${count} ${named(path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
@@ -10434,7 +10440,7 @@ async function crawlSite(options) {
 				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
 		};
-		const large = largeSite(options, home, other, visit);
+		const large = largeSite(options, home, other, mark, visit);
 		if (large === void 0) {
 			const queue = [{
 				path: "",
@@ -10538,7 +10544,7 @@ function navUnreadText(result) {
 const LINES = 200;
 /** This function gives the first lines of a list, with one more line for the count of the other lines. */
 function firstLines(list) {
-	return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more (report.json has each one)`];
+	return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more. With --shots, report.json has each one`];
 }
 /** This function gives the summary of a crawl as Markdown. */
 function navSummary(result) {
@@ -10583,7 +10589,8 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --max-clicks <n>     The largest number of clicks from home to a page (default: 2)
-  --max-pages <n>      The largest number of pages to open (default: 60)
+  --max-pages <n>      The largest number of pages to open (default: 60). On a large site, this limit counts
+                       only the pages of the browser.
   --browser-pages <n>  The largest number of pages that the browser opens on a large site (default: 100).
                        When --out has more HTML files, the crawl reads the HTML of each page for its
                        links and its bar. The browser opens a page of each kind and a part of the others.
