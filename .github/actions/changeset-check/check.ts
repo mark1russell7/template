@@ -452,7 +452,8 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
  * The errors of two pull requests that set the same version. The first merge sets it on main. The second pull request then
  * changes no version, and git merges the equal lines with no conflict, so its change ships under a number that main already
  * used. main is the version at the tip of the base branch, and before is the version at the merge base. A join of main moves
- * the merge base, so the rule then passes, and the other rules ask for a version or a changeset of the change.
+ * the merge base, so the rule then passes, and the other rules ask for a version or a changeset of the change. The label
+ * "no-changeset" turns those rules off, so joinedVersions finds that case in the commits of the pull request.
  */
 export function versionClashErrors(versions: readonly HandVersion[]): string[] {
   return versions.flatMap(({ name, before, after, main }) => {
@@ -552,6 +553,25 @@ function handVersions(base: string, head: string, changedFiles: readonly string[
   });
 }
 
+/**
+ * The errors of the packages whose version the pull request set in a commit of its own, and that main has too after a join
+ * of main. Only the commits show it, because the version is then no change of the pull request. A changeset of the package
+ * is the way out, and so is a higher version.
+ */
+function joinedVersionErrors(base: string, head: string, changedFiles: readonly string[], packages: readonly PackageEntry[], changesets: readonly ChangesetEntry[]): string[] {
+  return packages.flatMap(({ name, dir, version, private: closed }) => {
+    const file = posix.join(dir, "package.json");
+    const changed = changedFiles.some((one) => dir === "." || one.startsWith(`${dir}/`));
+    if (closed || version === undefined || !changed || changesets.some((cs) => cs.releases?.[name] !== undefined) || readJsonAt(base, file)?.["version"] !== version) return [];
+    const commits = git("log", "--no-merges", "--format=%H", `${base}..${head}`, "--", file).split("\n").filter(Boolean);
+    const own = commits.some((commit) => {
+      const before = readJsonAt(`${commit}^`, file)?.["version"];
+      return typeof before === "string" && isLower(before, version) && readJsonAt(commit, file)?.["version"] === version;
+    });
+    return own ? [`${name}: a commit of the pull request sets the version ${version}, and main already has it. The change would not get a number of its own. Set a higher version or add a changeset.`] : [];
+  });
+}
+
 /** The changesets that wait after the merge: those of the base and of the head, without those that the pull request consumes. */
 function pendingChangesets(base: string, head: string, dir: string, consumed: readonly string[]): { readonly pending: ChangesetEntry[]; readonly release: OwnRelease } {
   const filesAt = (ref: string): string[] =>
@@ -645,7 +665,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
   const { pending, release } = pendingChangesets(base, head, dir, consumedChangesets);
   const versions = headRef.startsWith("changeset-release/") ? [] : handVersions(base, head, changedFiles, packages);
-  const handErrors = [...handVersionErrors(versions, pending, fixed, release), ...versionClashErrors(versions)];
+  const handErrors = [...handVersionErrors(versions, pending, fixed, release), ...versionClashErrors(versions), ...(result.skipped && !headRef.startsWith("changeset-release/") ? joinedVersionErrors(base, head, changedFiles, packages, changesets) : [])];
 
   const summary: string[] = [];
   if (result.skipped) {

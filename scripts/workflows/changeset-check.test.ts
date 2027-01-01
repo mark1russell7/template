@@ -497,6 +497,10 @@ test("two pull requests that set the same version: the first passes, and the sec
   // The way out: the branch gets main, and sets the next version
   git("checkout", "-q", "pr");
   git("merge", "-q", "-m", "join main", "main");
+  // The join alone is not the way out, also with the label that turns the other rules off
+  const joined = check(label);
+  assert.equal(joined.status, 1, joined.out);
+  assert.match(joined.out, /::error::@x\/a: a commit of the pull request sets the version 0\.4\.2, and main already has it\./);
   commit("pr", ownVersion("0.4.3", "third.js"));
   const next = check(label);
   assert.equal(next.status, 0, next.out);
