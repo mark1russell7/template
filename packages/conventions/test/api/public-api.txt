@@ -365,6 +365,7 @@ privateNamesFile: .#privateNamesFile
 privateNamesFiles: .#privateNamesFiles
 privatePatterns: .#privatePatterns
 privateTextBreaks: .#privateTextBreaks
+propertiesAwaited: .#propertiesAwaited
 publishTextSafe: .#publishTextSafe
 publishedMinor: .#publishedMinor
 publishedMinorRule: .#publishedMinorRule
@@ -2438,6 +2439,9 @@ export declare function privatePatterns(env: Readonly<Record<string, string | un
 
 ### .#privateTextBreaks
 export declare function privateTextBreaks(name: string, text: string, privates: PrivateSources, options?: TextBreakOptions): Break[];
+
+### .#propertiesAwaited
+export declare const propertiesAwaited: Rule;
 
 ### .#publishTextSafe
 export declare const publishTextSafe: Rule;
