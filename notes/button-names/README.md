@@ -18,63 +18,35 @@ A second read of the 65 live sites had at most 12 pages of each site, 350 views,
 
 Each of the 21 sites has a patch for its own controls. Six of them are in the patches of the site bar: `crawler`, `highways`, `packing`, `render`, `systems` and `typeset`. Each site was built with its patch, on a computer and not in CI. The probe read at most 24 pages of each build at 360 and 1280 px, and it found 0 controls with the fault. The type check and the tests of each site passed with the patch, but not one test of `highways`. That test compares the age of the results with the release, and it also fails without the patch. The browser tests of `lag` and `AsyncBrowserContext` did not start, because the computer has no Chromium of Playwright.
 
-The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches go to their own repositories. On 2026-12-29 this folder had only the ones for a button of the kit. Since 2026-12-31 it also has two patches for the own controls of `alerts` and `packing`.
+The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches went to their own repositories.
 
-## The state of 2026-12-31
+## The state of 2027-01-01
 
-The source of this state is the log of the newest green Pages run on `main` of each site. For `mark1russell7.github.io`, `packing` and `template`, it is the log of a CI run. Such a run opens the pages of `site-check-pages` at three widths. This state did not open the live sites.
+The source of this state is `main` of each repository and the log of the newest green Pages run on `main` of four sites. This state did not open the live sites.
 
-- 64 of the 65 sites ran the page check. Two of them have the fault, and 61 have no such control.
-- `Meds` has a template of 2026-12-20, which does not look for the fault.
-- `alerts` has the fault in `button.step` ([run 52927545395](https://github.com/metrograph-labs/alerts/actions/runs/52927545395)).
-- `packing` has the fault in `button.cover-grid-cell` ([run 52882500053](https://github.com/metrograph-labs/packing/actions/runs/52882500053), a pull request).
-- `render` has no page check, because its `.github/site.json` has no `"site-check": true`. Its site check starts only the navigation crawl.
-- 17 repositories set `sitePages.labels` to `"fail"`.
+- `alerts` has no such control now, and its check is set to `fail`. All 54 views passed ([run 53126367626](https://github.com/metrograph-labs/alerts/actions/runs/53126367626)).
+- `packing` still has the fault in `button.cover-grid-cell` ([run 53089414691](https://github.com/metrograph-labs/packing/actions/runs/53089414691)). The run only reports it until 2027-01-25.
+- `render` still has no page check.
+- All 18 views of `Meds` passed, and the log has no line about a label ([run 53105725291](https://github.com/mark1russell7/Meds/actions/runs/53105725291)). Its older template does not look for the fault, so this is no read.
+- 18 repositories set `sitePages.labels` to `"fail"`.
+- The theme button or the search button of the kit is on `main` of ten repositories, so their patches are not in this folder any more. They are `AsyncBrowserContext`, `alerts`, `crawler`, `headroom`, `packing`, `page-lifecycle-tracker`, `release-train`, `render`, `systems` and `vex`.
 
-Each of the two sites with the fault has a new patch, and `render` has a patch that starts the page check:
+These patches are left:
 
-| Repository | Commit | File | The change |
+| Repository | File | The change | Necessary for the check |
 | --- | --- | --- | --- |
-| `metrograph-labs/alerts` | `d090229` | `metrograph-labs-alerts.patch` | The name of a step starts with its number and its title. The probe of the site examines this. |
-| `metrograph-labs/packing` | `f68ed2a` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. |
-| `mark1russell7/render` | `3cdaa67` | `mark1russell7-render-site-check.patch` | `.github/site.json` gets `"site-check": true` and three pages. |
+| `metrograph-labs/packing` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. | Yes |
+| `mark1russell7/render` | `mark1russell7-render-site-check.patch` | `.github/site.json` gets `"site-check": true` and three pages. | Yes |
+| `mark1russell7/template` | `template-site-audit.patch` | The weekly audit of the live sites counts these controls. | It gives the read of the live sites |
+| `mark1russell7/splay-react` | `mark1russell7-splay-react.patch` | `themeButtonName` gives the name. | No, the name is correct |
+| `mark1russell7/coeval` | `mark1russell7-coeval.patch` | `setupSearchButton` replaces the local function, its test and its style. | No, the name is correct |
+| `metrograph-labs/ireko` | `metrograph-labs-ireko.patch` | `setupSearchButton` replaces the local script. The site gets the dependency. | No, the name is correct |
 
-The unit test of `packing` passes with the patch, and fails on the old code. No browser opened the two patched pages, so the CI of each site must do the site check. No page check of `render` ran yet. Its first run can find more faults, which that pull request then repairs.
+Start `git apply --3way <file>` in the root of the repository. No patch has a lockfile. If the patch changes a `package.json`, start `pnpm install` to write it.
 
-## The order of the work
+The unit test of `packing` passes with the patch, and fails on the old code. No browser opened the patched page, so the CI of the site must do the site check. No page check of `render` ran yet. Its first run can find more faults, which that pull request then repairs.
 
-1. This change of `@mark1russell7/site-pages` goes to npm as 0.13.0.
-2. Each site takes its patch, then `pnpm install` writes the new lockfile. The range `^0.12.0` or older does not take 0.13.0, so each patch raises the range.
-3. Each site repairs the controls of its own page.
-4. A site that has no such control can set `sitePages.labels` to `"fail"` before the day.
-
-Start `git apply <file>` in the root of the repository. Each patch applies to the commit in the table. No patch has a lockfile, so `pnpm install` must write it. The patches of `headroom`, `release-train`, `vex` and `page-lifecycle-tracker` are of 2026-12-29. For `packing`, `crawler`, `render`, `systems` and `AsyncBrowserContext`, use the patch of the site bar, because it has this change too. The maintainer has those five patches, and this repository does not. They replace the older files of the same sites in this folder. `notes/site-bar-rollout/README.md` lists the change and the result of each one.
-
-## The theme button
-
-| Repository | Commit | Today | The change |
-| --- | --- | --- | --- |
-| `mark1russell7/headroom` | `25a22ff` | Fails | `setupTheme` replaces the local theme code. |
-| `metrograph-labs/packing` | `53383cb` | Fails | `setupTheme` replaces the local theme code. The saved theme still applies first. |
-| `mark1russell7/release-train` | `cd02df3` | Fails | `setupTheme` replaces the local theme code. The site gets the dependency. |
-| `mark1russell7/splay-react` | `87ae2d7` | Passes | `themeButtonName` gives the name. |
-
-## The search button
-
-| Repository | Commit | Today | The change |
-| --- | --- | --- | --- |
-| `mark1russell7/crawler` | `8a9aa77` | Fails | The copy of the Starlight search calls `setupSearchButton`. |
-| `mark1russell7/render` | `65957d0` | Fails | A new `Search.astro` calls `setupSearchButton`. The site gets the dependency. |
-| `metrograph-labs/systems` | `2efd205` | Fails | A new `Search.astro` calls `setupSearchButton`. |
-| `metrograph-labs/vex` | `dd96af2` | Fails | A new `Search.astro` calls `setupSearchButton`. The accessibility test no longer accepts the fault. |
-| `mark1russell7/page-lifecycle-tracker` | `6e4ed85` | Fails | `SearchButton` of the React kit replaces the local button. |
-| `mark1russell7/AsyncBrowserContext` | `c6eeb32` | Passes | `SearchButton` of the React kit replaces the local button. The button then has a name on a phone. |
-| `mark1russell7/coeval` | `ab41599` | Passes | `setupSearchButton` replaces the local function, its test and its style. |
-| `metrograph-labs/ireko` | `aeba3b8` | Passes | `setupSearchButton` replaces the local script. The site gets the dependency. |
-
-The site of `mark1russell7/client` has its own theme button and its own search button. Both pass today, and their themes and styles are different from the kit. This folder has no patch for them.
-
-The functions of this change also ran on the 11 live home pages of the sites above, without `splay-react`, at both widths. The theme button had its text in its name in each state. No theme button and no search button had the fault.
+The site of `mark1russell7/client` has its own theme button and its own search button. Both pass, and their themes and styles are different from the kit. This folder has no patch for them.
 
 ## The controls that each site repairs itself
 
