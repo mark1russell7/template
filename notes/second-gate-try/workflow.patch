@@ -190,11 +190,11 @@ index 88733b58..ab4ecd4d 100644
      permissions: {}
 diff --git a/.github/workflows/reusable-gate.yml b/.github/workflows/reusable-gate.yml
 new file mode 100644
-index 00000000..d59d13e1
+index 00000000..7ac37852
 --- /dev/null
 +++ b/.github/workflows/reusable-gate.yml
 @@ -0,0 +1,271 @@
-+# A gate job with a second attempt (CI.md, "A gate with a second attempt").
++# A gate job with a second attempt (CI.md, "A gate with a second try").
 +#
 +# A speed gate on a noisy runner cannot decide: its verdict is a no read, and a no read is never a pass. A second
 +# attempt on a fresh runner often reads. The job first runs the gate. Only on a no read, the job second runs the gate
@@ -559,12 +559,12 @@ index 6fe405f8..d72a499b 100644
    "reusable-pages-check.yml",
 diff --git a/scripts/workflows/gate-attempt.test.ts b/scripts/workflows/gate-attempt.test.ts
 new file mode 100644
-index 00000000..b1ac7886
+index 00000000..dc43fc30
 --- /dev/null
 +++ b/scripts/workflows/gate-attempt.test.ts
 @@ -0,0 +1,172 @@
 +// Tests of scripts/workflows/gate-attempt.ts and of the two jobs of reusable-gate.yml (CI.md, "A gate with a second
-+// attempt"). Start them with "pnpm test:workflows". The tests use no network.
++// try"). Start them with "pnpm test:workflows". The tests use no network.
 +
 +import assert from "node:assert/strict";
 +import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -737,11 +737,11 @@ index 00000000..b1ac7886
 +});
 diff --git a/scripts/workflows/gate-attempt.ts b/scripts/workflows/gate-attempt.ts
 new file mode 100644
-index 00000000..22d3e0b0
+index 00000000..4e94f913
 --- /dev/null
 +++ b/scripts/workflows/gate-attempt.ts
 @@ -0,0 +1,138 @@
-+// The verdict of one attempt of a gate job of reusable-gate.yml (CI.md, "A gate with a second attempt").
++// The verdict of one attempt of a gate job of reusable-gate.yml (CI.md, "A gate with a second try").
 +//
 +// The gate command writes one verdict for each gate into the file GATE_VERDICT_FILE: pass, block or no-read. This
 +// script reads the file and the exit code of the command. It writes the verdict of the attempt to GITHUB_OUTPUT, a line

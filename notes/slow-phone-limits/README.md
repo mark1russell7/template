@@ -4,7 +4,7 @@ The slow phone pass of `site-pages check` has two arms, a file of limits and the
 
 ## The settings
 
-In `packages/site/package.json`:
+In the `package.json` at the root of the repository, in place of the field `slowPhone` that `sitePages` has there. The site check starts in the root and reads only that file:
 
 ```json
 "slowPhone": {
@@ -15,7 +15,7 @@ In `packages/site/package.json`:
 }
 ```
 
-In `packages/site/slow-phone.json`:
+In `slow-phone.json` at the root:
 
 ```json
 {
