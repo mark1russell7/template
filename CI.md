@@ -325,7 +325,15 @@ These runs keep the group of their commit:
 - A workflow with `push-files: "true"`. Each run examines only the files of its own push.
 - A workflow of the option `eachCommit` of the rule `main-runs-finish`.
 
-The rule `main-runs-finish` of `@mark1russell7/conventions` gives a warning for the old form until 2027-01-21, and `pnpm exec conventions fix` writes the new form.
+The rule `main-runs-finish` of `@mark1russell7/conventions` gives a warning for the old form until 2027-01-21, and `pnpm exec conventions fix` writes the new form. The release train starts the fix in each update of the package, so most repositories need no change by hand. The fix writes nothing when the new group gives two releases one group, or when it does not know the old group. Then the warning stays, and a person writes the group.
+
+A workflow can cancel an older run by hand of the same branch. Then the pushes need a group with a name of their own, or a run by hand on `main` stops the run of a push. The fix writes this form:
+
+```yaml
+concurrency:
+  group: lab-${{ github.event_name == 'push' && format('push-{0}', github.ref) || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+```
 
 ### A draft pull request of a private repository
 
