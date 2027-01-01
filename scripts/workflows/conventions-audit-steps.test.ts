@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
+import { keyValue, workflowLines } from "../../packages/conventions/src/workflow.ts";
 import { API_STEP, type DatedStep, NOTE_SINCE, type StepFacts, checkApiStep, datedSteps, openSteps, pinsOf, renderSteps, stepNoReads, stepResults, stepsWithoutCheck } from "../conventions-audit/shared-steps.ts";
 import { SITE_DAYS, renderSiteDays, siteDays, startsSiteCheck } from "../conventions-audit/site-days.ts";
 
@@ -42,7 +43,7 @@ const STEP: DatedStep = { file: "reusable-ci.yml", name: API_STEP, failsFrom: "2
 
 test("the reader finds each step of the shared workflows with a day, and each one has a check", () => {
   const steps = datedSteps(shared);
-  const lines = shared.flatMap(({ text }) => text.split("\n").filter((line) => /^\s+FAILS_FROM:/.test(line)));
+  const lines = shared.flatMap(({ text }) => workflowLines(text).filter((line) => keyValue(line, "FAILS_FROM") !== undefined));
   assert.equal(steps.length, lines.length, "a day in another place than the variables of a step has no reader");
   for (const step of steps) assert.match(step.failsFrom, /^\d{4}-\d{2}-\d{2}$/, step.name);
   assert.deepEqual(stepsWithoutCheck(steps), [], "add a check of the step to STEP_CHECKS in scripts/conventions-audit/shared-steps.ts");
