@@ -19,11 +19,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { summaryNameOf } from "../../packages/conventions/src/summary-checks.ts";
 import { childKeys, indentOf, keyValue, workflowLines } from "../../packages/conventions/src/workflow.ts";
 import { errorText, gh, type Exec } from "../lib/gh.ts";
-import { httpStatusOf, missingChecks, PAGES_WORKFLOW, rulesetBody, SUMMARY } from "../workflows/ruleset-ci-ok.ts";
+import { httpStatusOf, missingChecks, PAGES_WORKFLOW, rulesetBody } from "../workflows/ruleset-ci-ok.ts";
 
-/** This function gives the summary checks of a workflow that starts on a pull request: each job name of the form "<Name> OK". */
+/**
+ * This function gives the summary checks of a workflow that starts on a pull request: each job name of the form "<Name> OK",
+ * also when an expression gives the name, because the summary of a draft has another name.
+ */
 export function summaryChecks(text: string): string[] {
   const lines = workflowLines(text);
   const top = (key: string): number => lines.findIndex((line) => indentOf(line) === 0 && keyValue(line, key) !== undefined);
@@ -40,8 +44,8 @@ export function summaryChecks(text: string): string[] {
   const names: string[] = [];
   for (const job of childKeys(lines, jobs)) {
     for (const at of childKeys(lines, job)) {
-      const name = keyValue(lines[at] ?? "", "name");
-      if (name !== undefined && SUMMARY.test(name)) names.push(name);
+      const check = summaryNameOf(keyValue(lines[at] ?? "", "name") ?? "");
+      if (check !== undefined) names.push(check);
     }
   }
   return names;

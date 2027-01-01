@@ -4,18 +4,17 @@
 #   green-main      The action finds a commit.
 #   pages           reusable-pages.yml builds a test site with the Releases page and the Status page,
 #                   and uploads the Pages artifact, with no deploy.
-#   pages-check     The pages and their JSON are in the artifact.
 #   release-build   reusable-release-build.yml packs the packages of this repository. Only a run on
 #                   main checks that the commit is on main (the input require-main). The input
 #                   after-pack tests the tarballs, writes an output, adds a title and the
 #                   tarballs to each entry of the plan, and sets "latest" on one entry.
 #   release-build-publish-mode reusable-release-build.yml with the input mode "publish": it packs also when changesets
-#                   wait on main. release-publish-mode-check reads its outputs: the mode "publish" and the tarballs.
+#                   wait on main. The job results reads its outputs: the mode "publish" and the tarballs.
 #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
 #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
 #                   the output of after-pack.
 #   setup-pnpm      The action passes on its first try, passes on its second try after a failed install or a failed
-#                   start, and fails after two failed tries.
+#                   start, and fails after two failed tries. One runner has the four cases, and each case removes its pnpm.
 #   setup-cue       The action installs the cue CLI on Linux, macOS and Windows. A wrong sha256 fails it, also on a
 #                   cache hit.
 #   setup-playwright Five legs, each on a fresh runner with one font removed. With a mirror that answers, each
@@ -24,7 +23,6 @@
 #                   never ends its answer, "best-effort" passes with packages=missing and the cause "failed" or
 #                   "time-limit", and Chromium starts. After a hang, no process of the try is left and the package
 #                   database is in order. With "required" and a refused mirror, the action fails.
-#   setup-playwright-warning The warning of each fault leg with "best-effort" is in its annotations, with its cause.
 #   cue-ci          The input cue-version of reusable-ci.yml gives the scripts the cue CLI, and no folder .shared-actions.
 #   coverage-deadline The action coverage stops at its deadline. Not strict, the step passes and names each stopped package.
 #                   Strict, the step fails.
@@ -40,7 +38,12 @@
 #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
 #                   pull request run is the merge commit of a pull request that is still open, so its answer is no with
 #                   the reason no-pull.
-#   release-check   The action release-check on a test repository of each case (release-check/fixture.ts): a shipped
+#   results         The results of the jobs that called a shared workflow, in one job: the pages and their JSON are in the
+#                   artifact, the stamped tree names its owner, each mode of the release build and the answer of the tree
+#                   job are as expected, and the warning of each fault leg of setup-playwright with "best-effort" is in its
+#                   annotations, with its cause.
+#   release-check   The action release-check on a test repository of each case (release-check/fixture.ts), one after the
+#                   other on one runner: a shipped
 #                   change at a version on npm fails and names the package and the file. The same files pass, a greater
 #                   version passes, no published package passes with a notice, and Changesets pass only with a changeset.
 #
@@ -81,7 +84,8 @@ on:
       - "packages/site-pages/src/render/**"
       - "packages/site-pages/styles/**"
   # The job changes starts each test whose files the pull request changes: scripts/workflows/job-plan.ts reads the files
-  # of a test from its job, its actions and their scripts. A push to main that changes a file of the tests starts them all.
+  # of a test from its job, its actions and their scripts. A change of this workflow starts the jobs whose text changes. A
+  # push to main that changes a file of the tests starts them all.
   # A draft starts no job, so it uses no runner here. The check "Actions OK" of the ruleset is there when the pull request
   # is ready for review (CI.md, "A gate with paths").
   pull_request:
@@ -112,10 +116,12 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs || '[]' }}
       skip: ${{ steps.plan.outputs.skip }}
     steps:
+      # The plan reads the files of the commit and of its base. HEAD is the merge of the pull request, and its first parent
+      # is the base. With a sparse checkout, git does not have the text of the files of the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions
           persist-credentials: false
+          fetch-depth: 2
       # A run that workflow_dispatch starts on the branch of a pull request, for example a run by hand, reads the
       # files of that pull request (CI.md, "A dispatched run of a gate"). pull-of-run is TypeScript, so it needs Node 22.18
       # or later. A lookup that fails does not stop the job: with no number, the gate runs.
@@ -160,12 +166,6 @@ jobs:
             packages/site-pages/src/data/**
             packages/site-pages/src/render/**
             packages/site-pages/styles/**
-      # The plan reads the files of the commit. HEAD is the merge of the pull request, and its first parent is the base.
-      - if: steps.changes.outputs.match == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
       - if: steps.changes.outputs.match == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -501,121 +501,93 @@ jobs:
           timeout 120 "$PW" screenshot --browser chromium about:blank "$RUNNER_TEMP/blank.png"
           test -s "$RUNNER_TEMP/blank.png"
 
-  # The warning of best-effort is in the annotations of each fault leg with best-effort. A job reads them after the
-  # end of those legs. A rerun of only the failed jobs does not run the legs again, so the job reads the jobs of all
-  # attempts. It takes the newest attempt of each leg that has the warning: a copied leg has no annotations. Each read of the API has 3 tries, 10 and 20 seconds apart, so
-  # one network fault does not make the run red.
-  setup-playwright-warning:
-    needs: setup-playwright
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      checks: read
-    steps:
-      - name: Each fault leg with best-effort has the warning with its cause
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # One read of the API, with 3 tries. The output goes to the file $1, so a failed try leaves no partial output.
-          read_api() {
-            local out=$1; shift
-            for try in 1 2 3; do
-              if gh api "$@" > "$out"; then return 0; fi
-              [ "$try" = 3 ] || { echo "The read of the API failed (try $try of 3). The next try starts in $((try * 10)) seconds."; sleep $((try * 10)); }
-            done
-            echo "::error::The read of the API failed 3 times: $*"
-            return 1
-          }
-          check() {
-            read_api "$RUNNER_TEMP/$1-jobs.txt" "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" --paginate \
-              --jq ".jobs[] | select(.name == \"setup-playwright ($1, best-effort, Node.js 26)\") | \"\\(.run_attempt) \\(.check_run_url)\""
-            [ -s "$RUNNER_TEMP/$1-jobs.txt" ] || { echo "::error::The leg $1 with best-effort was not found in any attempt."; exit 1; }
-            # A rerun of the failed jobs copies each passed leg into the new attempt with no annotations. Thus the job
-            # reads each attempt of the leg, the newest first, and passes at the first attempt with the warning.
-            for url in $(sort -rn "$RUNNER_TEMP/$1-jobs.txt" | cut -d ' ' -f 2); do
-              read_api "$RUNNER_TEMP/$1.txt" "$url/annotations" --paginate --jq '.[] | "\(.annotation_level): \(.message)"'
-              echo "$1 ($url):"
-              cat "$RUNNER_TEMP/$1.txt"
-              if grep -qE "^warning: The system packages of the browsers are not installed: \"playwright install-deps chromium\" $2\\. " "$RUNNER_TEMP/$1.txt"; then return 0; fi
-            done
-            echo "::error::No attempt of the leg $1 has the warning of best-effort."
-            exit 1
-          }
-          check refused 'ended with code [0-9]+'
-          check hang 'took more than 1 minute'
-
   # The action setup-pnpm: a first try that passes, a first install that fails, a first pnpm that does not start, and two
   # tries that fail (a package.json that is not there). A copy of the action gets the fault of the first try of each case.
+  # One runner has all the cases. After each case, its pnpm is removed, so no case passes with the pnpm of the case
+  # before it.
   setup-pnpm:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-pnpm')
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        include:
-          - case: first-try
-            fault: ""
-            package-json-file: package.json
-            tries: "1"
-            outcome: success
-          # The first install reads a package.json that is not there.
-          - case: install-fails
-            fault: '0,/package_json_file: .*/s//package_json_file: no\/package.json/'
-            package-json-file: package.json
-            tries: "2"
-            outcome: success
-          # The first start check fails.
-          - case: start-fails
-            fault: '0,/run: pnpm --version/s//run: exit 1/'
-            package-json-file: package.json
-            tries: "2"
-            outcome: success
-          - case: no-package-json
-            fault: ""
-            package-json-file: no/package.json
-            tries: "2"
-            outcome: failure
-    name: setup-pnpm (${{ matrix.case }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions
           persist-credentials: false
-      - name: The copy of the action, with the fault of the case
-        env:
-          FAULT: ${{ matrix.fault }}
+      - name: A copy of the action for each case, with its fault
         run: |
-          cp -r .github/actions/setup-pnpm .github/actions/setup-pnpm-case
-          [ -z "$FAULT" ] || sed -i "$FAULT" .github/actions/setup-pnpm-case/action.yml
-          # A fault that changes nothing tests nothing.
-          [ -z "$FAULT" ] || ! cmp -s .github/actions/setup-pnpm/action.yml .github/actions/setup-pnpm-case/action.yml || { echo "::error title=setup-pnpm::the fault changed nothing"; exit 1; }
-      - id: setup
+          copy() {
+            local to=".github/actions/setup-pnpm-$1"
+            cp -r .github/actions/setup-pnpm "$to"
+            [ -n "$2" ] || return 0
+            sed -i "$2" "$to/action.yml"
+            # A fault that changes nothing tests nothing.
+            ! cmp -s .github/actions/setup-pnpm/action.yml "$to/action.yml" || { echo "::error title=setup-pnpm::the fault of $1 changed nothing"; exit 1; }
+          }
+          copy first-try ""
+          # The first install reads a package.json that is not there.
+          copy install-fails '0,/package_json_file: .*/s//package_json_file: no\/package.json/'
+          # The first start check fails.
+          copy start-fails '0,/run: pnpm --version/s//run: exit 1/'
+          copy no-package-json ""
+          # The end of a case: the version of its pnpm, and the removal of that pnpm.
+          cat > "$RUNNER_TEMP/end-case.sh" <<'SH'
+          version=$(cd "$GITHUB_WORKSPACE" && pnpm --version) || version=none
+          echo "$1: pnpm $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          rm -rf "$HOME/setup-pnpm"
+          hash -r
+          [ "$(command -v pnpm || true)" = "$(cat "$RUNNER_TEMP/pnpm-before")" ] || { echo "::error title=setup-pnpm::the pnpm of the case $1 stays after it"; exit 1; }
+          SH
+          command -v pnpm > "$RUNNER_TEMP/pnpm-before" || true
+      - id: first-try
         continue-on-error: true
-        uses: ./.github/actions/setup-pnpm-case
+        uses: ./.github/actions/setup-pnpm-first-try
+      - id: first-try-end
+        run: bash "$RUNNER_TEMP/end-case.sh" first-try
+      - id: install-fails
+        continue-on-error: true
+        uses: ./.github/actions/setup-pnpm-install-fails
+      - id: install-fails-end
+        run: bash "$RUNNER_TEMP/end-case.sh" install-fails
+      - id: start-fails
+        continue-on-error: true
+        uses: ./.github/actions/setup-pnpm-start-fails
+      - id: start-fails-end
+        run: bash "$RUNNER_TEMP/end-case.sh" start-fails
+      - id: no-package-json
+        continue-on-error: true
+        uses: ./.github/actions/setup-pnpm-no-package-json
         with:
-          package-json-file: ${{ matrix.package-json-file }}
-      - name: The result
+          package-json-file: no/package.json
+      - name: The result of each case
         env:
-          OUTCOME: ${{ steps.setup.outcome }}
-          TRIES: ${{ steps.setup.outputs.tries }}
-          WANT_OUTCOME: ${{ matrix.outcome }}
-          WANT_TRIES: ${{ matrix.tries }}
+          STEPS: ${{ toJSON(steps) }}
         run: |
-          echo "outcome $OUTCOME, tries $TRIES"
-          [ "$OUTCOME" = "$WANT_OUTCOME" ] || { echo "::error title=setup-pnpm::the outcome is $OUTCOME, not $WANT_OUTCOME"; exit 1; }
-          [ "$WANT_OUTCOME" != success ] || [ "$TRIES" = "$WANT_TRIES" ] || { echo "::error title=setup-pnpm::the tries are $TRIES, not $WANT_TRIES"; exit 1; }
-      - name: The version of packageManager
-        if: matrix.outcome == 'success'
-        run: |
-          want=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")
-          [ "$(pnpm --version)" = "$want" ] || { echo "::error title=setup-pnpm::pnpm $(pnpm --version) is not $want"; exit 1; }
+          version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")
+          bad=0
+          result() { # case, outcome, tries
+            local outcome tries got
+            outcome=$(jq -r --arg id "$1" '.[$id].outcome' <<< "$STEPS")
+            tries=$(jq -r --arg id "$1" '.[$id].outputs.tries // ""' <<< "$STEPS")
+            got=$(jq -r --arg id "$1-end" '.[$id].outputs.version // ""' <<< "$STEPS")
+            echo "$1: outcome $outcome, tries $tries, pnpm $got"
+            [ "$outcome" = "$2" ] || { echo "::error title=setup-pnpm ($1)::the outcome is $outcome, not $2"; bad=1; }
+            [ "$2" = success ] || return 0
+            [ "$tries" = "$3" ] || { echo "::error title=setup-pnpm ($1)::the tries are $tries, not $3"; bad=1; }
+            [ "$got" = "$version" ] || { echo "::error title=setup-pnpm ($1)::pnpm $got is not $version"; bad=1; }
+          }
+          result first-try success 1
+          result install-fails success 2
+          result start-fails success 2
+          result no-package-json failure 2
+          exit "$bad"
 
   cue-ci:
     needs: changes
@@ -628,7 +600,10 @@ jobs:
       # No script of package.json: only the install and the extra command
       scripts: none
       recursive-scripts: ""
+      # The job release-check of ci.yml has the short checks of the same commit
       changesets: false
+      release-check: false
+      release-window: false
       run: |
         out=$(cue version)
         [[ "${out%%$'\n'*}" == *v0.15.1* ]]
@@ -776,39 +751,6 @@ jobs:
       failure-issue: false
       artifact-prefix: test-
 
-  pages-check:
-    needs: pages
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      # The call pages gives its artifacts the prefix test-, so the job tests the input artifact-prefix.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: test-github-pages
-          path: ${{ runner.temp }}/artifact
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: test-site-check
-          path: ${{ runner.temp }}/site-check
-      - name: The pages, the data and the screenshots of the site check exist
-        env:
-          OUT: ${{ runner.temp }}/site
-          ARTIFACT: ${{ runner.temp }}/artifact
-          CHECK: ${{ runner.temp }}/site-check
-        run: |
-          mkdir -p "$OUT"
-          tar -xf "$ARTIFACT/artifact.tar" -C "$OUT"
-          for f in index.html data/releases.json data/status.json releases/index.html status/index.html; do
-            test -s "$OUT/$f" || { echo "::error::$f is missing"; exit 1; }
-            echo "ok $f ($(wc -c < "$OUT/$f") bytes)"
-          done
-          node -e 'const r = require(process.argv[1]); const n = r.views.length; if (!r.ok || n !== 18) { console.error("::error::the site check has", n, "views, not 18, or did not pass"); process.exit(1); } const p = r.views.filter((v) => v.probe?.length > 0).length; if (p !== 6) { console.error("::error::the probe ran in", p, "views, not 6 (3 widths of 2 pages)"); process.exit(1); } console.log("site check:", n, "views passed, the probe in", p)' "$CHECK/report.json"
-          for w in 360 400 1280; do for s in light dark; do for page in home releases status; do
-            test -s "$CHECK/$page-$w-$s.png" || { echo "::error::the screenshot $page-$w-$s.png is missing"; exit 1; }
-          done; done; done
-          node -e 'const s = require(process.argv[1]); if (!s.github?.available) { console.error("::error::the GitHub part is not available:", s.github?.reason); process.exit(1); } if (!(s.items?.length > 0)) { console.error("::error::the Status page has no roadmap item"); process.exit(1); } console.log("github:", s.pullRequests.length, "open PRs,", s.issues.length, "open issues;", s.items.length, "roadmap items")' "$OUT/data/status.json"
-
   # The test of reusable-lockfile.yml: the merge of main, the install that writes only pnpm-lock.yaml, and the
   # artifact. A pull request starts it on its own merge commit, and a push starts it on main.
   lockfile:
@@ -844,29 +786,6 @@ jobs:
       name: stamp-probe
       description: A repository of the stamp test.
       owner: acme-labs
-
-  stamp-runner-artifact:
-    needs: stamp-runner
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: stamp-stamp-probe
-          path: ${{ runner.temp }}/artifact
-      - name: The tree names the owner and has its git folder
-        run: |
-          cd "$RUNNER_TEMP/artifact"
-          tar -xzf stamp-probe.tgz
-          grep -q 'github.com/acme-labs/stamp-probe' stamp-probe/packages/site/index.html
-          if grep -rq 'github.com/mark1russell7/stamp-probe' stamp-probe --exclude-dir=.git; then
-            echo "::error::The tree names the owner of the template"
-            exit 1
-          fi
-          test -d stamp-probe/.git
-          test -z "$(grep -n 'packing' stamp-probe/package.json)"
 
   # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
   rigs:
@@ -907,7 +826,7 @@ jobs:
         echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt")" >> "$GITHUB_OUTPUT"
 
   # In the mode "version" (changesets wait on main, so also in the merge commit of a pull request), the build packs
-  # nothing, and the publish dry run has no tarball. Then release-version-mode tests that mode instead.
+  # nothing, and the publish dry run has no tarball. Then the job results tests that mode instead.
   release-publish:
     needs: release-build
     if: needs.release-build.outputs.mode == 'publish'
@@ -938,20 +857,6 @@ jobs:
           echo "after-pack: $PACKAGES packages"
           [ "$PACKAGES" -gt 0 ]
 
-  release-version-mode:
-    needs: release-build
-    if: needs.release-build.outputs.mode == 'version'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - name: In the mode "version", the build packs nothing and runs no after-pack command
-        env:
-          AFTER_PACK: ${{ needs.release-build.outputs.after-pack }}
-        run: |
-          echo "after-pack: $AFTER_PACK"
-          [ "$AFTER_PACK" = "{}" ]
-
   # The input mode "publish": the build packs also when changesets wait, for the version commit of a caller gate
   # (RELEASING.md, "The input mode"). Without changesets, the mode is "publish" also with the input "auto".
   release-build-publish-mode:
@@ -964,21 +869,6 @@ jobs:
       require-main: ${{ github.ref == 'refs/heads/main' }}
       mode: publish
       after-pack: echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt" || true)" >> "$GITHUB_OUTPUT"
-
-  release-publish-mode-check:
-    needs: release-build-publish-mode
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - name: With the input mode "publish", the build packs and runs the after-pack command
-        env:
-          MODE: ${{ needs.release-build-publish-mode.outputs.mode }}
-          AFTER_PACK: ${{ needs.release-build-publish-mode.outputs.after-pack }}
-        run: |
-          echo "mode: $MODE, after-pack: $AFTER_PACK"
-          [ "$MODE" = publish ]
-          [ "$AFTER_PACK" != "{}" ]
 
   release-tag:
     needs: [release-build, release-publish]
@@ -999,15 +889,245 @@ jobs:
       issues: read
       pull-requests: read
 
-  # The outputs of release-tree get to a later job. Each answer of a run is a fixed value of the script, and a pull
-  # request run gives no, because its commit is the merge commit of a pull request that did not merge.
-  release-tree-check:
-    needs: release-tree
+  # The action release-check on a test repository of each case (release-check/fixture.ts). Each case runs the action
+  # with continue-on-error, and the last step asserts its outcome, its message and its outputs. Thus a case with an
+  # expected failure is a green job when the action fails as expected. One runner has all the cases: each call of the
+  # action gets a new folder for its scripts and its results.
+  release-check:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-check')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The template goes to a folder of its own, next to the test repositories, as in the job release-check of
+      # reusable-ci.yml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: template
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # Each test repository and its lockfile, with the pnpm of its packageManager
+      - id: cases
+        name: The test repository of each case
+        env:
+          CASES: same changed greater none changesets-pending changesets-missing changesets-drift changesets-unread
+        run: |
+          for case in $CASES; do
+            : > "$RUNNER_TEMP/$case.out"
+            GITHUB_OUTPUT="$RUNNER_TEMP/$case.out" node template/.github/actions/release-check/fixture.ts "$case" "cases/$case"
+            (cd "cases/$case" && npx --yes "$(node -p 'require("./package.json").packageManager')" install --lockfile-only)
+            sed -E "s/^([a-z]+)=/\1-$case=/" "$RUNNER_TEMP/$case.out" >> "$GITHUB_OUTPUT"
+          done
+      # The inputs of each case: the test repository has no release runs, and a release run of the template must not hold
+      # the case (wait-minutes). The changed paths are the paths of the case, not of the pull request of the template.
+      - id: same
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/same
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-same }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: changed
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/changed
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-changed }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: greater
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/greater
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-greater }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: none
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/none
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-none }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: changesets-pending
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/changesets-pending
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-changesets-pending }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: changesets-missing
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/changesets-missing
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-changesets-missing }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: changesets-drift
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/changesets-drift
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-changesets-drift }}
+          pull-request: ${{ github.event.pull_request.number }}
+      - id: changesets-unread
+        continue-on-error: true
+        uses: ./template/.github/actions/release-check
+        with:
+          working-directory: cases/changesets-unread
+          wait-minutes: "0"
+          changed-paths: ${{ steps.cases.outputs.changed-changesets-unread }}
+          # No changed paths and no pull request, as a dispatched run
+          pull-request: ""
+      - name: The outcome, the message and the outputs of each case
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          CASES: same changed greater none changesets-pending changesets-missing changesets-drift changesets-unread
+        run: |
+          step() { jq -r --arg id "$CASE" ".[\$id].$1 // \"\"" <<< "$STEPS"; }
+          made() { jq -r --arg key "$1-$CASE" '.cases.outputs[$key] // ""' <<< "$STEPS"; }
+          fail() { echo "::error title=release-check ($CASE)::$1"; exit 1; }
+          examine() {
+            OUTCOME=$(step outcome) MESSAGE=$(step outputs.message) RUN=$(step outputs.run) PENDING=$(step outputs.pending)
+            NOTICE=$(step outputs.notice) DRIFT=$(step outputs.drift) NAME=$(made name) VERSION=$(made version)
+            printf 'case: %s\noutcome: %s\nrun: %s\npending: %s\ndrift: %s\nnotice: %s\nmessage:\n%s\n' "$CASE" "$OUTCOME" "$RUN" "$PENDING" "$DRIFT" "$NOTICE" "$MESSAGE"
+            [ -n "$NAME" ] && [ -n "$VERSION" ] || fail "The fixture gave no name and no version."
+            case "$CASE" in
+              changed|changesets-missing|changesets-unread)
+                [ "$OUTCOME" = failure ] || fail "The expected outcome is failure, but the outcome is $OUTCOME."
+                [[ "$MESSAGE" == *"The release skips a version that is on npm"* ]] || fail "The message does not have the first line of pack.ts."
+                [[ "$MESSAGE" == *"$NAME@$VERSION is on npm"* ]] || fail "The message does not name $NAME@$VERSION."
+                [[ "$MESSAGE" == *"README.md (changed)"* ]] || fail "The message does not name the file README.md."
+                [ -z "$DRIFT" ] || fail "The expected drift is empty."
+                ;;
+              *)
+                [ "$OUTCOME" = success ] || fail "The expected outcome is success, but the outcome is $OUTCOME."
+                [ -z "$MESSAGE" ] || fail "The action passed with a message."
+                ;;
+            esac
+            case "$CASE" in
+              none)
+                [ "$RUN" = false ] || fail "With no published package, the expected run is false."
+                [[ "$NOTICE" == *"no published package"* ]] || fail "The notice does not say that the repository has no published package."
+                ;;
+              changesets-pending)
+                [ "$RUN" = true ] && [ "$PENDING" = "$NAME" ] || fail "The expected pending is $NAME."
+                [[ "$NOTICE" == *"uses Changesets"* ]] || fail "The notice does not name Changesets."
+                ;;
+              changesets-missing|changesets-drift|changesets-unread)
+                [ "$RUN" = true ] && [ -z "$PENDING" ] || fail "The expected pending is empty."
+                [[ "$NOTICE" == *"no changeset raises a version"* ]] || fail "The notice does not say that no changeset raises a version."
+                if [ "$CASE" = changesets-drift ]; then [ "$DRIFT" = "$NAME" ] || fail "The expected drift is $NAME."; fi
+                ;;
+              *)
+                [ "$RUN" = true ] && [ -z "$PENDING" ] && [ -z "$NOTICE" ] || fail "The expected run is true, with no pending package and no notice."
+                ;;
+            esac
+            echo "The case $CASE gives the expected result."
+          }
+          # Each case has a shell of its own, so a case that fails does not stop the next one.
+          failed=""
+          for CASE in $CASES; do
+            (examine) || failed="$failed $CASE"
+          done
+          [ -z "$failed" ] || { echo "These cases failed:$failed"; exit 1; }
+
+  # The results of the jobs that end before it. Each of these reads took a job of its own, with a setup longer than the
+  # read. A step starts when its job passed. A job that failed or was cancelled fails the summary, so the step has nothing
+  # to add. The condition of the job names each job of the steps, so no runner starts with nothing to read
+  # (job-plan.test.ts).
+  results:
+    needs: [changes, setup-playwright, pages, stamp-runner, release-build, release-build-publish-mode, release-tree]
+    if: ${{ !cancelled() && (needs.setup-playwright.result == 'success' || needs.pages.result == 'success' || needs.stamp-runner.result == 'success' || needs.release-build.result == 'success' || needs.release-build-publish-mode.result == 'success' || needs.release-tree.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      actions: read
+      checks: read
+    defaults:
+      run:
+        shell: bash
     steps:
+      # The call pages gives its artifacts the prefix test-, so the job tests the input artifact-prefix.
+      - if: ${{ !cancelled() && needs.pages.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-github-pages
+          path: ${{ runner.temp }}/artifact
+      - if: ${{ !cancelled() && needs.pages.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-site-check
+          path: ${{ runner.temp }}/site-check
+      - name: The pages, the data and the screenshots of the site check exist
+        if: ${{ !cancelled() && needs.pages.result == 'success' }}
+        env:
+          OUT: ${{ runner.temp }}/site
+          ARTIFACT: ${{ runner.temp }}/artifact
+          CHECK: ${{ runner.temp }}/site-check
+        run: |
+          mkdir -p "$OUT"
+          tar -xf "$ARTIFACT/artifact.tar" -C "$OUT"
+          for f in index.html data/releases.json data/status.json releases/index.html status/index.html; do
+            test -s "$OUT/$f" || { echo "::error::$f is missing"; exit 1; }
+            echo "ok $f ($(wc -c < "$OUT/$f") bytes)"
+          done
+          node -e 'const r = require(process.argv[1]); const n = r.views.length; if (!r.ok || n !== 18) { console.error("::error::the site check has", n, "views, not 18, or did not pass"); process.exit(1); } const p = r.views.filter((v) => v.probe?.length > 0).length; if (p !== 6) { console.error("::error::the probe ran in", p, "views, not 6 (3 widths of 2 pages)"); process.exit(1); } console.log("site check:", n, "views passed, the probe in", p)' "$CHECK/report.json"
+          for w in 360 400 1280; do for s in light dark; do for page in home releases status; do
+            test -s "$CHECK/$page-$w-$s.png" || { echo "::error::the screenshot $page-$w-$s.png is missing"; exit 1; }
+          done; done; done
+          node -e 'const s = require(process.argv[1]); if (!s.github?.available) { console.error("::error::the GitHub part is not available:", s.github?.reason); process.exit(1); } if (!(s.items?.length > 0)) { console.error("::error::the Status page has no roadmap item"); process.exit(1); } console.log("github:", s.pullRequests.length, "open PRs,", s.issues.length, "open issues;", s.items.length, "roadmap items")' "$OUT/data/status.json"
+      - if: ${{ !cancelled() && needs.stamp-runner.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stamp-stamp-probe
+          path: ${{ runner.temp }}/stamp
+      - name: The stamped tree names the owner and has its git folder
+        if: ${{ !cancelled() && needs.stamp-runner.result == 'success' }}
+        run: |
+          cd "$RUNNER_TEMP/stamp"
+          tar -xzf stamp-probe.tgz
+          grep -q 'github.com/acme-labs/stamp-probe' stamp-probe/packages/site/index.html
+          if grep -rq 'github.com/mark1russell7/stamp-probe' stamp-probe --exclude-dir=.git; then
+            echo "::error::The tree names the owner of the template"
+            exit 1
+          fi
+          test -d stamp-probe/.git
+          test -z "$(grep -n 'packing' stamp-probe/package.json)"
+      - name: In the mode "version", the build packs nothing and runs no after-pack command
+        if: ${{ !cancelled() && needs.release-build.result == 'success' && needs.release-build.outputs.mode == 'version' }}
+        env:
+          AFTER_PACK: ${{ needs.release-build.outputs.after-pack }}
+        run: |
+          echo "after-pack: $AFTER_PACK"
+          [ "$AFTER_PACK" = "{}" ]
+      - name: With the input mode "publish", the build packs and runs the after-pack command
+        if: ${{ !cancelled() && needs.release-build-publish-mode.result == 'success' }}
+        env:
+          MODE: ${{ needs.release-build-publish-mode.outputs.mode }}
+          AFTER_PACK: ${{ needs.release-build-publish-mode.outputs.after-pack }}
+        run: |
+          echo "mode: $MODE, after-pack: $AFTER_PACK"
+          [ "$MODE" = publish ]
+          [ "$AFTER_PACK" != "{}" ]
+      # Each answer of a run is a fixed value of the script, and a pull request run gives no, because its commit is the
+      # merge commit of a pull request that did not merge.
       - name: The answer of the tree job
+        if: ${{ !cancelled() && needs.release-tree.result == 'success' }}
         env:
           VERIFIED: ${{ needs.release-tree.outputs.verified }}
           REASON: ${{ needs.release-tree.outputs.reason }}
@@ -1018,103 +1138,42 @@ jobs:
           [[ "$REASON" =~ ^[a-z]+(-[a-z]+)*$ ]]
           if [ "$VERIFIED" = true ]; then [ "$REASON" = passed ]; fi
           if [ "$EVENT" = pull_request ]; then [ "$VERIFIED" = false ] && [ "$REASON" = no-pull ]; fi
-
-  # The action release-check on a test repository of each case (release-check/fixture.ts). Each case runs the action
-  # with continue-on-error, and the next step asserts its outcome, its message and its outputs. Thus a case with an
-  # expected failure is a green job when the action fails as expected.
-  release-check:
-    name: release-check (${{ matrix.case }})
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-check')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      # The runners are shared by all repositories of the account (the rule runner-budget)
-      max-parallel: 3
-      matrix:
-        case: [same, changed, greater, none, changesets-pending, changesets-missing, changesets-drift, changesets-unread]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # The template goes to a folder of its own, next to the test repository, as in the job release-check of
-      # reusable-ci.yml
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: template
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-          package-manager-cache: false
-      - id: fixture
+      # The warning of best-effort is in the annotations of each fault leg with best-effort. The step reads them after the
+      # end of those legs. A rerun of only the failed jobs does not run the legs again, so the step reads the jobs of all
+      # attempts. It takes the newest attempt of each leg that has the warning: a copied leg has no annotations. Each read of the API has 3 tries, 10 and 20 seconds apart, so
+      # one network fault does not make the run red.
+      - name: Each fault leg with best-effort has the warning with its cause
+        if: ${{ !cancelled() && needs.setup-playwright.result == 'success' }}
         env:
-          CASE: ${{ matrix.case }}
-        run: node template/.github/actions/release-check/fixture.ts "$CASE" fixture
-      # The lockfile of the test repository, with the pnpm of its packageManager
-      - name: The lockfile
-        working-directory: fixture
-        run: npx --yes "$(node -p 'require("./package.json").packageManager')" install --lockfile-only
-      - id: check
-        continue-on-error: true
-        uses: ./template/.github/actions/release-check
-        with:
-          working-directory: fixture
-          # The test repository has no release runs. A release run of the template must not hold the case.
-          wait-minutes: "0"
-          # The changed paths of the case, not of the pull request of the template (fixture.ts)
-          changed-paths: ${{ steps.fixture.outputs.changed }}
-          # The case changesets-unread has no changed paths and no pull request, as a dispatched run
-          pull-request: ${{ matrix.case != 'changesets-unread' && github.event.pull_request.number || '' }}
-      - name: The outcome, the message and the outputs
-        env:
-          CASE: ${{ matrix.case }}
-          OUTCOME: ${{ steps.check.outcome }}
-          MESSAGE: ${{ steps.check.outputs.message }}
-          RUN: ${{ steps.check.outputs.run }}
-          PENDING: ${{ steps.check.outputs.pending }}
-          NOTICE: ${{ steps.check.outputs.notice }}
-          DRIFT: ${{ steps.check.outputs.drift }}
-          NAME: ${{ steps.fixture.outputs.name }}
-          VERSION: ${{ steps.fixture.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          printf 'case: %s\noutcome: %s\nrun: %s\npending: %s\ndrift: %s\nnotice: %s\nmessage:\n%s\n' "$CASE" "$OUTCOME" "$RUN" "$PENDING" "$DRIFT" "$NOTICE" "$MESSAGE"
-          fail() { echo "::error title=release-check ($CASE)::$1"; exit 1; }
-          case "$CASE" in
-            changed|changesets-missing|changesets-unread)
-              [ "$OUTCOME" = failure ] || fail "The expected outcome is failure, but the outcome is $OUTCOME."
-              [[ "$MESSAGE" == *"The release skips a version that is on npm"* ]] || fail "The message does not have the first line of pack.ts."
-              [[ "$MESSAGE" == *"$NAME@$VERSION is on npm"* ]] || fail "The message does not name $NAME@$VERSION."
-              [[ "$MESSAGE" == *"README.md (changed)"* ]] || fail "The message does not name the file README.md."
-              [ -z "$DRIFT" ] || fail "The expected drift is empty."
-              ;;
-            *)
-              [ "$OUTCOME" = success ] || fail "The expected outcome is success, but the outcome is $OUTCOME."
-              [ -z "$MESSAGE" ] || fail "The action passed with a message."
-              ;;
-          esac
-          case "$CASE" in
-            none)
-              [ "$RUN" = false ] || fail "With no published package, the expected run is false."
-              [[ "$NOTICE" == *"no published package"* ]] || fail "The notice does not say that the repository has no published package."
-              ;;
-            changesets-pending)
-              [ "$RUN" = true ] && [ "$PENDING" = "$NAME" ] || fail "The expected pending is $NAME."
-              [[ "$NOTICE" == *"uses Changesets"* ]] || fail "The notice does not name Changesets."
-              ;;
-            changesets-missing|changesets-drift|changesets-unread)
-              [ "$RUN" = true ] && [ -z "$PENDING" ] || fail "The expected pending is empty."
-              [[ "$NOTICE" == *"no changeset raises a version"* ]] || fail "The notice does not say that no changeset raises a version."
-              if [ "$CASE" = changesets-drift ]; then [ "$DRIFT" = "$NAME" ] || fail "The expected drift is $NAME."; fi
-              ;;
-            *)
-              [ "$RUN" = true ] && [ -z "$PENDING" ] && [ -z "$NOTICE" ] || fail "The expected run is true, with no pending package and no notice."
-              ;;
-          esac
-          echo "The case $CASE gives the expected result."
+          # One read of the API, with 3 tries. The output goes to the file $1, so a failed try leaves no partial output.
+          read_api() {
+            local out=$1; shift
+            for try in 1 2 3; do
+              if gh api "$@" > "$out"; then return 0; fi
+              [ "$try" = 3 ] || { echo "The read of the API failed (try $try of 3). The next try starts in $((try * 10)) seconds."; sleep $((try * 10)); }
+            done
+            echo "::error::The read of the API failed 3 times: $*"
+            return 1
+          }
+          check() {
+            read_api "$RUNNER_TEMP/$1-jobs.txt" "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" --paginate \
+              --jq ".jobs[] | select(.name == \"setup-playwright ($1, best-effort, Node.js 26)\") | \"\\(.run_attempt) \\(.check_run_url)\""
+            [ -s "$RUNNER_TEMP/$1-jobs.txt" ] || { echo "::error::The leg $1 with best-effort was not found in any attempt."; exit 1; }
+            # A rerun of the failed jobs copies each passed leg into the new attempt with no annotations. Thus the job
+            # reads each attempt of the leg, the newest first, and passes at the first attempt with the warning.
+            for url in $(sort -rn "$RUNNER_TEMP/$1-jobs.txt" | cut -d ' ' -f 2); do
+              read_api "$RUNNER_TEMP/$1.txt" "$url/annotations" --paginate --jq '.[] | "\(.annotation_level): \(.message)"'
+              echo "$1 ($url):"
+              cat "$RUNNER_TEMP/$1.txt"
+              if grep -qE "^warning: The system packages of the browsers are not installed: \"playwright install-deps chromium\" $2\\. " "$RUNNER_TEMP/$1.txt"; then return 0; fi
+            done
+            echo "::error::No attempt of the leg $1 has the warning of best-effort."
+            exit 1
+          }
+          check refused 'ended with code [0-9]+'
+          check hang 'took more than 1 minute'
 
   # The input last-result of gate-summary reads the check runs of the commit. A skip reads the passed check "changes" of
   # this run, a check with no run gives a no read, and a bad token gives a read error.
@@ -1158,7 +1217,7 @@ jobs:
     # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Actions OK".
     name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Actions OK' }}
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
-    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, cue-ci, coverage-deadline, data-stamps, pages, lockfile, clock-forward, stamp-runner, rigs, release-build, release-publish, release-build-publish-mode, release-tag, release-tree, release-check, results, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
@@ -1170,6 +1229,7 @@ jobs:
       - uses: ./.github/actions/gate-summary
         with:
           needs: ${{ toJSON(needs) }}
-          # The mode of release-build starts one of release-publish (with release-tag) and release-version-mode.
-          # release-build must pass, so its mode is known. The job changes gives the tests that did not start.
-          allow-skip: release-publish release-tag release-version-mode ${{ needs.changes.outputs.skip }}
+          # The mode of release-build starts release-publish (with release-tag), or a step of results. release-build must
+          # pass, so its mode is known. The job results is skipped only when none of its jobs passed. The job changes
+          # gives the tests that did not start.
+          allow-skip: release-publish release-tag results ${{ needs.changes.outputs.skip }}
