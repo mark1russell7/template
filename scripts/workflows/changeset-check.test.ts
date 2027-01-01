@@ -500,10 +500,43 @@ test("two pull requests that set the same version: the first passes, and the sec
   // The join alone is not the way out, also with the label that turns the other rules off
   const joined = check(label);
   assert.equal(joined.status, 1, joined.out);
-  assert.match(joined.out, /::error::@x\/a: a commit of the pull request sets the version 0\.4\.2, and main already has it\./);
+  assert.match(joined.out, /::error::@x\/a: a commit of the pull request sets the version 0\.4\.2, and main already has 0\.4\.2\./);
+  // An empty changeset is not the way out either, and a changeset of the package is
+  const at = git("rev-parse", "pr");
+  for (const [text, status] of [["---\n---\n\nNo release.\n", 1], ['---\n"@x/a": patch\n---\n\nA fix.\n', 0]] as const) {
+    commit("pr", { ".changeset/way-out.md": text });
+    const out = check();
+    assert.equal(out.status, status, out.out);
+    git("reset", "-q", "--hard", at);
+  }
   commit("pr", ownVersion("0.4.3", "third.js"));
   const next = check(label);
   assert.equal(next.status, 0, next.out);
+});
+
+test("a join of main that takes a higher version is a clash too, and a change that ships nothing is not", (t) => {
+  const { git, commit, check } = repository(t);
+  const label = { LABELS: '["no-changeset"]' };
+  const file = "packages/a/package.json";
+  commit("main", { ...CONFIG, [file]: manifest("0.4.1"), "packages/a/index.js": "1" });
+  git("branch", "pr");
+  git("branch", "stacked");
+  commit("pr", { [file]: manifest("0.4.2"), "packages/a/index.js": "2" });
+  commit("stacked", { [file]: manifest("0.4.2") });
+  commit("stacked", { "packages/a/a.test.js": "1" });
+  commit("main", { [file]: manifest("0.5.0") });
+  for (const branch of ["pr", "stacked"]) {
+    git("checkout", "-q", branch);
+    git("merge", "-q", "-s", "ours", "--no-commit", "main");
+    git("checkout", "-q", "main", "--", file);
+    git("commit", "-q", "-m", "join main");
+  }
+  const clash = check(label);
+  assert.equal(clash.status, 1, clash.out);
+  assert.match(clash.out, /sets the version 0\.4\.2, and main already has 0\.5\.0\./);
+  // The other branch changes only a test, so no change of it needs a number
+  const test = check({ ...label, HEAD_SHA: git("rev-parse", "stacked"), HEAD_REF: "stacked" });
+  assert.equal(test.status, 0, test.out);
 });
 
 test("a version clash needs a newer version of main that is not below the version of the pull request", () => {

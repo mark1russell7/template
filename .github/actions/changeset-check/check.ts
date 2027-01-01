@@ -453,7 +453,7 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
  * changes no version, and git merges the equal lines with no conflict, so its change ships under a number that main already
  * used. main is the version at the tip of the base branch, and before is the version at the merge base. A join of main moves
  * the merge base, so the rule then passes, and the other rules ask for a version or a changeset of the change. The label
- * "no-changeset" turns those rules off, so joinedVersions finds that case in the commits of the pull request.
+ * "no-changeset" and an empty changeset turn those rules off, so joinedVersionErrors finds that case in the commits of the pull request.
  */
 export function versionClashErrors(versions: readonly HandVersion[]): string[] {
   return versions.flatMap(({ name, before, after, main }) => {
@@ -554,21 +554,24 @@ function handVersions(base: string, head: string, changedFiles: readonly string[
 }
 
 /**
- * The errors of the packages whose version the pull request set in a commit of its own, and that main has too after a join
- * of main. Only the commits show it, because the version is then no change of the pull request. A changeset of the package
- * is the way out, and so is a higher version.
+ * The errors of the packages whose version the pull request set in a commit of its own, and that main passed or has too
+ * after a join of main. Only the commits show it, because the version is then no change of the pull request. The names are
+ * the packages with a change that ships and with no changeset, so a change of a test gives no error.
  */
-function joinedVersionErrors(base: string, head: string, changedFiles: readonly string[], packages: readonly PackageEntry[], changesets: readonly ChangesetEntry[]): string[] {
-  return packages.flatMap(({ name, dir, version, private: closed }) => {
+function joinedVersionErrors(base: string, head: string, packages: readonly PackageEntry[], unreleased: ReadonlySet<string>): string[] {
+  return packages.flatMap(({ name, dir, version }) => {
     const file = posix.join(dir, "package.json");
-    const changed = changedFiles.some((one) => dir === "." || one.startsWith(`${dir}/`));
-    if (closed || version === undefined || !changed || changesets.some((cs) => cs.releases?.[name] !== undefined) || readJsonAt(base, file)?.["version"] !== version) return [];
-    const commits = git("log", "--no-merges", "--format=%H", `${base}..${head}`, "--", file).split("\n").filter(Boolean);
-    const own = commits.some((commit) => {
-      const before = readJsonAt(`${commit}^`, file)?.["version"];
-      return typeof before === "string" && isLower(before, version) && readJsonAt(commit, file)?.["version"] === version;
-    });
-    return own ? [`${name}: a commit of the pull request sets the version ${version}, and main already has it. The change would not get a number of its own. Set a higher version or add a changeset.`] : [];
+    if (version === undefined || !unreleased.has(name) || readJsonAt(base, file)?.["version"] !== version) return [];
+    // Without --full-history, git follows only the side of main at the join and hides the commit
+    const own = git("log", "--full-history", "--no-merges", "--format=%H", `${base}..${head}`, "--", file).split("\n").filter(Boolean).flatMap((commit) => {
+      const [before, after] = [`${commit}^`, commit].map((ref) => readJsonAt(ref, file)?.["version"]);
+      return typeof before === "string" && typeof after === "string" && isLower(before, after) && !isLower(version, after) ? [after] : [];
+    })[0];
+    if (own === undefined) return [];
+    return [
+      `${name}: a commit of the pull request sets the version ${own}, and main already has ${version}. The change would not get a number of its own. ` +
+        "Set a version above it or add a changeset. Is the commit from a different pull request that main has? Then rebase the branch onto main.",
+    ];
   });
 }
 
@@ -645,7 +648,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   const read = resolveLabels(env);
   if (read.warning) process.stdout.write(`::warning::${read.warning}\n`);
   const extra = (env["IGNORE"] ?? "").split(/\s+/).filter(Boolean);
-  const result = evaluate({
+  const input: EvaluateInput = {
     packages,
     changedFiles,
     packageJsonChanges,
@@ -659,13 +662,18 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     fixed,
     releaseIgnore: Array.isArray(config["ignore"]) ? config["ignore"].filter((x): x is string => typeof x === "string") : [],
     versionPrivate: versionsPrivate(config["privatePackages"], changesetsVersion(readJsonAt(head, "package.json"), readTextAt(head, "pnpm-lock.yaml"))),
-  });
+  };
+  const result = evaluate(input);
 
   // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull
   // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
   const { pending, release } = pendingChangesets(base, head, dir, consumedChangesets);
   const versions = headRef.startsWith("changeset-release/") ? [] : handVersions(base, head, changedFiles, packages);
-  const handErrors = [...handVersionErrors(versions, pending, fixed, release), ...versionClashErrors(versions), ...(result.skipped && !headRef.startsWith("changeset-release/") ? joinedVersionErrors(base, head, changedFiles, packages, changesets) : [])];
+  const handErrors = [...handVersionErrors(versions, pending, fixed, release), ...versionClashErrors(versions)];
+  // The label and an empty changeset both say "no release". A pull request that set a version says the opposite, so these
+  // rows come from an evaluation with no label.
+  const { rows } = evaluate({ ...input, labels: [] });
+  handErrors.push(...joinedVersionErrors(base, head, packages, new Set(rows.filter((row) => row.changed && !row.bump).map((row) => row.name))));
 
   const summary: string[] = [];
   if (result.skipped) {
