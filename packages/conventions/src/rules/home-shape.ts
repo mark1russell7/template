@@ -141,6 +141,19 @@ export function isMoved(name: string, shape: HomeShape, before: readonly BaseFun
   return before.some((fn) => same(fn) && !after(fn.file).some(same));
 }
 
+/**
+ * This function gives the longest home body that a change adds to the function `name`, or undefined. A body that the function
+ * `old` at the base has too is not new, and a body that the change moves from another file (`moved`) is not new. Such a body does not hide
+ * a shorter body that is new.
+ */
+export function addedHome(tokens: readonly string[], old: readonly string[] | undefined, shapes: readonly HomeShape[], moved: (shape: HomeShape) => boolean): HomeShape | undefined {
+  for (const shape of containedShapes(tokens, shapes)) {
+    if (old !== undefined && containsShapeKey(old, shape.key)) continue;
+    if (!moved(shape)) return shape;
+  }
+  return undefined;
+}
+
 /** This function tells if the rule reads the functions of a file: a code file that is not a test or generated. */
 export const isExamined = (path: string): boolean => CODE_FILE.test(path) && !SKIPPED_FILE.test(path);
 
@@ -253,12 +266,10 @@ export const homeShape: Rule = {
       functions.forEach((fn, index) => {
         const [from, to] = spans[index] ?? [fn.line, fn.line];
         if (lines !== undefined && ![...lines].some((line) => line >= from && line <= to)) return;
-        const shape = containedHome(fn.tokens, shapes);
-        if (shape === undefined) return;
         const old = baseFunctions.find((item) => item.name === fn.name);
-        if (old !== undefined && containsShapeKey(old.tokens, shape.key)) return;
         // A function that the change moves from another file is not a new copy (visuals#138: a new file of the same package)
-        if (base !== undefined && isMoved(fn.name, shape, (moved ??= baseFunctionsOf(context)), now)) return;
+        const shape = addedHome(fn.tokens, old?.tokens, shapes, (item) => base !== undefined && isMoved(fn.name, item, (moved ??= baseFunctionsOf(context)), now));
+        if (shape === undefined) return;
         breaks.push({ file, line: fn.line, message: shapeMessage(fn.name, file, fn.line, shape) });
       });
     });
