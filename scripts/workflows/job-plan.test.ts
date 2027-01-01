@@ -320,6 +320,13 @@ describe("a change of site-audit.yml", () => {
 });
 
 describe("a draft", () => {
+  it("starts only the job ci of ci.yml, and a draft that becomes ready starts the other jobs", () => {
+    const text = read(".github/workflows/ci.yml");
+    assert.match(text, /\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]\n/u);
+    const waits = jobsOf(text).filter(({ text: job }) => /\n {4}if: (?:\$\{\{ |.* && )!github\.event\.pull_request\.draft(?: \}\})?\n/u.test(job)).map(({ id }) => id);
+    assert.deepEqual(jobsOf(text).map(({ id }) => id).filter((id) => !waits.includes(id)), ["ci", "ci-ok"]);
+  });
+
   for (const [file, name] of [[ACTIONS, "Actions OK"], [AUDIT, "Site audit OK"]] as const) {
     it(`starts no job of ${file}, and its summary check is not "${name}"`, () => {
       const text = read(file);

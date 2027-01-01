@@ -368,6 +368,7 @@ jobs:
 A draft of a public repository can start only the fast checks. The `ci.yml` of the template has this form:
 
 - A draft starts the job `ci`: the build, the types, the tests and the checks. The other jobs start when the pull request becomes ready for review, and on each push after that.
+- The checks "Security OK" and "The map of homes against npm" start on a draft too. Each one is one job, and its workflow has no type `ready_for_review`. Thus the result of the last push still holds when the pull request becomes ready.
 - The summary job of a draft has another name, for example "The fast checks of a draft". GitHub does not merge a draft, and a draft has no "CI OK". Thus no pull request merges before each gate ran:
 
 ```yaml
