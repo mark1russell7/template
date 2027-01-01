@@ -756,6 +756,16 @@ valueUses: ./source-scan#valueUses
 wholeReadFaults: ./source-scan#wholeReadFaults
 wholeReads: ./source-scan#wholeReads
 
+## ./workflow-value (build/workflow-value.d.ts): names
+
+OpenContext: ./workflow-value#OpenContext
+UNKNOWN: ./workflow-value#UNKNOWN
+Value: ./workflow-value#Value
+expressionText: ./workflow-value#expressionText
+expressionValue: ./workflow-value#expressionValue
+fieldValue: ./workflow-value#fieldValue
+truthOf: ./workflow-value#truthOf
+
 ## ./home-shape-measure (build/home-shape-measure.d.ts): names
 
 COMMITS_PER_REPO: ./home-shape-measure#COMMITS_PER_REPO
@@ -4233,6 +4243,32 @@ declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly W
 
 ### ./source-scan#wholeReads
 declare function wholeReads(file: string, text: string): WholeRead[];
+
+### ./workflow-value#OpenContext
+export declare class OpenContext {
+  readonly fields: Readonly<Record<string, Value>>;
+  constructor(fields: Readonly<Record<string, Value>>);
+}
+
+### ./workflow-value#UNKNOWN
+export declare const UNKNOWN: unique symbol;
+
+### ./workflow-value#Value
+export type Value = null | boolean | number | string | readonly Value[] | {
+  readonly [key: string]: Value;
+} | OpenContext | typeof UNKNOWN;
+
+### ./workflow-value#expressionText
+export declare function expressionText(value: Value): string | typeof UNKNOWN;
+
+### ./workflow-value#expressionValue
+export declare function expressionValue(body: string, contexts: Readonly<Record<string, Value>>): Value;
+
+### ./workflow-value#fieldValue
+export declare function fieldValue(text: string, contexts: Readonly<Record<string, Value>>): Value;
+
+### ./workflow-value#truthOf
+export declare function truthOf(value: Value): boolean | null;
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];
