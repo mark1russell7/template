@@ -180,6 +180,7 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 - The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case. Two repairs of a broken version pull request pass:
   - A version that goes down passes. It takes a wrong number back.
   - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
+- The pull request sets a version, and `main` got the same version or a higher one after the branch started. Two pull requests then set one version. The release publishes only the first one under that number. The label `no-changeset` does not skip this case. Merge `main` into the branch, and set a higher version or add a changeset.
 
 Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from `pnpm-lock.yaml`, or else from the root `package.json`.
 

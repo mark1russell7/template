@@ -27,6 +27,10 @@ beforeAll(() => {
     // A page that changes in place: the click asks for data, and then the page changes its address
     "app/index.html": `<!doctype html><h1>App</h1><a href="/site/app/two/">Two</a>
       <script>document.querySelector("a").addEventListener("click", async (event) => { event.preventDefault(); await fetch("/site/data.json"); history.pushState(null, "", event.target.href); document.querySelector("h1").textContent = "Two"; })</script>`,
+    // A picture that starts to move with the key O. Each of its frames holds the main thread for 10 ms
+    "moving/index.html": `<!doctype html><h1>Moving</h1><div id="stage" tabindex="0">Stage</div>
+      <script>document.querySelector("#stage").addEventListener("keydown", (event) => { if (event.key !== "o") return; event.target.dataset.view = "orrery";
+        const draw = () => { const end = performance.now() + 10; while (performance.now() < end); requestAnimationFrame(draw); }; draw(); })</script>`,
     "covered/index.html": `<!doctype html><h1>Covered</h1><a href="/site/next/">Next</a><div style="position:fixed;inset:0;background:#fff">A layer on the link</div>`,
   };
   for (const [file, html] of Object.entries(pages)) {
@@ -51,7 +55,7 @@ describe("the settings of the slow phone pass", () => {
     [{ rounds: 27 }, "x: rounds must be an odd whole number from 1 to 25, not 27"],
     [{}, "x: rounds must be an odd whole number from 1 to 25, not undefined"],
     [{ rounds: 3, marks: "ready" }, "x: marks must be a list of names of performance marks"],
-    [{ rounds: 3, round: 3 }, 'x has the field "round": the fields are rounds and marks'],
+    [{ rounds: 3, round: 3 }, 'x has the field "round": the fields are rounds, marks, frame and limits'],
   ])("refuses %j", (value, message) => {
     expect((slowPhoneOptions(value, "x") as Error).message).toBe(message);
   });
@@ -171,6 +175,30 @@ describe.skipIf(browser === undefined)("measureSlowPhone in a browser", () => {
       rmSync(shots, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("measures the main thread for one frame, after the focus and the key", async () => {
+    const frame = { focus: "#stage", key: "o", ready: "#stage[data-view=orrery]" };
+    const [round] = (await measureSlowPhone(input("/moving/", { frame }))).rounds;
+    expect(round?.frameMs).toBeGreaterThan(8);
+    expect(round?.problems.filter((problem) => problem.includes("frame"))).toEqual([]);
+  }, 60_000);
+
+  it("tells an element of the frame that does not come", async () => {
+    const [round] = (await measureSlowPhone(input("/moving/", { timeoutMs: 8_000, frame: { focus: "#stage", key: "x", ready: "#stage[data-view=orrery]" } }))).rounds;
+    expect(round?.frameMs).toBeUndefined();
+    expect(round?.problems).toContain("no frame time: no element #stage[data-view=orrery] in 8000 ms");
+  }, 60_000);
+
+  it("fails the check for a time above its limit, and measures two arms", async () => {
+    const lines: string[] = [];
+    const limits = { measures: { firstPaint: { budget: 1 }, press: { budget: 1_000 } }, runs: [] };
+    const result = await checkSite({ out: root, base: "/site/", pages: ["/alone/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 12_000, slowPhone: { rounds: 7, marks: [], limits }, log: (line) => lines.push(line) });
+    expect(result.slowPhone?.rounds.map((round) => round.arm).join("")).toBe("abbaabbaabbaab");
+    expect(result.slowPhone?.gate?.verdicts.find(({ measure }) => measure === "press")?.outcome).toBe("missing");
+    expect(result.views.every((view) => view.ok)).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(lines.at(-1)).toMatch(/^FAIL slow phone press: missing/);
+  }, 180_000);
 
   it("keeps the fault of a round, with no throw", async () => {
     const result = await measureSlowPhone(input("/", { browser: process.execPath, timeoutMs: 5_000 }));

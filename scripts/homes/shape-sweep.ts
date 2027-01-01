@@ -13,10 +13,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { containsShape } from "@mark1russell7/code-shape";
 import { HOMES } from "../../packages/conventions/src/map.ts";
 import { CODE_FILE, SKIPPED_FILE } from "../../packages/conventions/src/rules/home-package.ts";
-import { examinedShapes, homeShapesOf, shapesOfSource, shapeWeight, type HomeShape } from "../../packages/conventions/src/rules/home-shape.ts";
+import { containedShapes, examinedShapes, homeShapesOf, shapesOfSource, type HomeShape } from "../../packages/conventions/src/rules/home-shape.ts";
 
 /** One match of the sweep: a function of a repository that contains the body of a home function. */
 export interface ShapeMatch {
@@ -37,9 +36,7 @@ export interface ShapeMatch {
 /** This function gives each match of the functions of one file. A function that contains two home bodies gives two matches. */
 export function matchesOfSource(repo: string, file: string, text: string, shapes: readonly HomeShape[]): ShapeMatch[] {
   return shapesOfSource(file, text).flatMap((fn) =>
-    shapes
-      .filter((shape) => containsShape(fn.tokens, shape.tokens))
-      .map((shape) => ({ repo, file, line: fn.line, name: fn.name, home: shape.name, pkg: shape.pkg, length: shape.tokens.length, weight: shapeWeight(shape.tokens) })),
+    [...containedShapes(fn.tokens, shapes)].map((shape) => ({ repo, file, line: fn.line, name: fn.name, home: shape.name, pkg: shape.pkg, length: shape.key.length, weight: shape.weight })),
   );
 }
 
