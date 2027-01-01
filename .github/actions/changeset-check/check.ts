@@ -405,6 +405,8 @@ export interface HandVersion {
   readonly name: string;
   readonly before: string;
   readonly after: string;
+  /** The version at the tip of the base branch. It is not `before` when main set a version after the branch started. */
+  readonly main?: string | undefined;
 }
 
 /** The changesets that a pull request consumes, and the files of those that came to main after its merge base. */
@@ -442,6 +444,22 @@ export function handVersionErrors(versions: readonly HandVersion[], pending: rea
     return [
       `${name}: the pull request sets the version ${before} to ${after} by hand, and changesets of the package wait (${waiting.join(", ")}). ` +
         'The release would leave their changes out of the number and the CHANGELOG. Take the version back: the pull request "Version the packages" raises it.',
+    ];
+  });
+}
+
+/**
+ * The errors of two pull requests that set the same version. The first merge sets it on main. The second pull request then
+ * changes no version, and git merges the equal lines with no conflict, so its change ships under a number that main already
+ * used. main is the version at the tip of the base branch, and before is the version at the merge base. A join of main moves
+ * the merge base, so the rule then passes, and the other rules ask for a version or a changeset of the change.
+ */
+export function versionClashErrors(versions: readonly HandVersion[]): string[] {
+  return versions.flatMap(({ name, before, after, main }) => {
+    if (main === undefined || main === before || isLower(after, before) || isLower(main, after)) return [];
+    return [
+      `${name}: the pull request sets the version ${before} to ${after}, but main has ${main} since the branch started. ` +
+        "The release skips a version that it already has, so this change would not get a number of its own. Merge main into the branch, and set a version above it or add a changeset.",
     ];
   });
 }
@@ -528,7 +546,9 @@ function handVersions(base: string, head: string, changedFiles: readonly string[
   const from = git("merge-base", base, head).trim();
   return changed.flatMap(({ name, dir, version }) => {
     const before = readJsonAt(from, posix.join(dir, "package.json"))?.["version"];
-    return typeof before === "string" && version !== undefined && before !== version ? [{ name, before, after: version }] : [];
+    if (typeof before !== "string" || version === undefined || before === version) return [];
+    const main = readJsonAt(base, posix.join(dir, "package.json"))?.["version"];
+    return [{ name, before, after: version, main: typeof main === "string" ? main : undefined }];
   });
 }
 
@@ -624,7 +644,8 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   // The label "no-changeset" does not skip this rule: a version set by hand often has that label. Only the version pull
   // request of changesets sets versions while changesets stay (the mode "pre" keeps them).
   const { pending, release } = pendingChangesets(base, head, dir, consumedChangesets);
-  const handErrors = headRef.startsWith("changeset-release/") ? [] : handVersionErrors(handVersions(base, head, changedFiles, packages), pending, fixed, release);
+  const versions = headRef.startsWith("changeset-release/") ? [] : handVersions(base, head, changedFiles, packages);
+  const handErrors = [...handVersionErrors(versions, pending, fixed, release), ...versionClashErrors(versions)];
 
   const summary: string[] = [];
   if (result.skipped) {
