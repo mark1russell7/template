@@ -4,6 +4,14 @@ This list is of 2026-12-30. The command `node scripts/workflows/live-bars.ts` re
 
 65 public sites: 3 show only the shared bar, and 10 show two bars. 51 show only a header of their own, and 1 shows no bar. Each site has the same count at both widths.
 
+## The state of 2027-01-01
+
+This state comes from `.github/site.json` and `package.json` on `main` and from the HTML of each live home page. No browser opened the pages.
+
+- 12 of the 13 sites with the freshness gate have `"site-bar": true`, and their live home page has the bar. `client` does not have it.
+- No header of these 12 sites has a link to Releases, Status or GitHub outside the bar.
+- `AsyncBrowserContext`, `crawler`, `ireko`, `lag` and `render` do not have `oneBar` set to `fail`.
+
 ## The state of 2026-12-31
 
 The source of this state is the log of the newest Pages or CI run of each site, and the `package.json` on `main`. This state did not open the live sites. The table below keeps the read of 2026-12-30.

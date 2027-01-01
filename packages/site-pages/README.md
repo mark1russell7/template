@@ -471,6 +471,17 @@ The command fails for each of these problems:
 
 The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary`, an element with `aria-expanded="false"` or a button with `popovertarget`. A closed popover with a text and no link is a tip, so its button does not count. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
 
+### A large site
+
+A browser needs approximately 2 seconds for one page. A site is large when `--out` has more HTML files than `--browser-pages` (default: 100). The crawl then has two parts:
+
+- It reads the HTML of each page that a link reaches from home. Each rule about the links, the status and the bar of a page applies to each page.
+- The browser opens one page of each kind, and then pages at equal steps of the list. The pages of one folder at one depth are one kind, for example `docs/<name>/`.
+
+Some rules need a browser: a hidden link, the width of the bar, a covered control and a repeated link of the bar. On a large site, these rules apply only to the pages that the browser opened. The crawl clicks the links to `releases/` and `status/` only from the first page of each kind.
+
+A kind with no page in the browser is a no-read, and the command fails. Then set a larger `--browser-pages`. The HTML does not have a link that a script makes. Thus a large site needs its links in its HTML. `report.json` has the pages of the browser, and `pagesRead` is the number of all pages.
+
 The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
 
 The home page can name the paths of the other sites of its host in the meta tag `site-check-other-paths`. The crawl gives these sites in `others` of `report.json`, and it does not open them. The site can link to them in a new tab. The Releases page, the Status page and each folder of `--out` are pages of the site, also when the pattern matches. A crawl of a live site has no such folder. Thus the pattern must leave out the pages of the site itself, for example `^/(?!about/)[^/]+/$`.
