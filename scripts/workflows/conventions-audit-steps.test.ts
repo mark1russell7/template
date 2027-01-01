@@ -76,6 +76,15 @@ test("an export that does not fit itself is red with each version", () => {
   assert.match(found.breaks[0]?.message ?? "", /^\d of 2 exports do not fit themselves, for example a \(/);
 });
 
+test("a package that the comparison cannot read gives the state not read, and not ready", () => {
+  const found = checkApiStep(facts("unreadable", "0.8.3", PLAIN), () => {
+    throw new Error("no compiler");
+  });
+  assert.equal(found.state, "not read");
+  assert.equal(found.reason, "no read of packages/lib");
+  assert.deepEqual(found.noRead, [`${API_STEP}: packages/lib: no compiler`]);
+});
+
 test("a repository whose CI does not start check:api has the state not started, with the reason", () => {
   const withScripts = `${CI}    with:\n      scripts: lint test\n`;
   assert.equal(checkApiStep(facts("list", "0.7.3", BROKEN, { workflows: [{ file: "ci.yml", text: withScripts }] })).state, "not started");
@@ -92,6 +101,7 @@ test("the results have the day of the step, only in the window of 30 days, and a
   assert.deepEqual(on("2027-01-15"), [], "on the day, the CI of the repository shows it");
   const thrown = stepResults([STEP], { ...broken, packageJson: "{" }, "2027-01-01");
   assert.equal(thrown[0]?.noRead.length, 1);
+  assert.equal(thrown[0]?.state, "not read");
 });
 
 test("the section lists the repositories of each state, and the reason of each one that has no gate", () => {

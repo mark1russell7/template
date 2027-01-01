@@ -49,7 +49,9 @@ export type StepState =
   /** The step starts and gives only a notice, because the installed tool is too old. */
   | "no gate"
   /** The CI of the repository does not start the step. */
-  | "not started";
+  | "not started"
+  /** The check could not read a part, and it found no break in the other parts. */
+  | "not read";
 
 /** The result of one dated step in one repository. */
 export interface StepResult {
@@ -60,7 +62,7 @@ export interface StepResult {
   readonly state: StepState;
   /** The version of the tool of the step in the lockfile. Absent when the lockfile gives none. */
   readonly version?: string;
-  /** The reason of the states "no gate" and "not started", else an empty text. */
+  /** The reason of the states "no gate", "not started" and "not read", else an empty text. */
   readonly reason: string;
   readonly breaks: readonly UpcomingBreak[];
   /** The parts that the check could not read, each with its reason. */
@@ -142,11 +144,13 @@ export const checkApiStep: StepCheck = (facts, typecheck) => {
   const report = config.report ?? "test/api/public-api.txt";
   const found = runSelf({ root: facts.root, report, ...(config.packages === undefined ? {} : { packages: config.packages }), ...(typecheck === undefined ? {} : { typecheck }) });
   const breaks = found.flatMap((each) => selfBreaks(each, version, report));
+  const failed = found.filter((each) => each.status === "error");
+  const state = breaks.length > 0 ? "red" : failed.length > 0 ? "not read" : "ready";
   return {
-    state: breaks.length > 0 ? "red" : "ready",
-    reason: "",
+    state,
+    reason: state === "not read" ? `no read of ${failed.map((each) => each.folder).join(", ")}` : "",
     breaks,
-    noRead: found.flatMap((each) => (each.status === "error" ? [`${API_STEP}: ${each.folder}: ${each.error ?? "unknown error"}`] : [])),
+    noRead: failed.map((each) => `${API_STEP}: ${each.folder}: ${each.error ?? "unknown error"}`),
     ...(version === undefined ? {} : { version }),
   };
 };
@@ -171,7 +175,7 @@ export function stepResults(steps: readonly DatedStep[], facts: StepFacts, today
       const daysLeft = daysUntil(step.failsFrom, today);
       return [{ ...base, ...answer, breaks: answer.breaks.map((item) => ({ rule: step.name, failsFrom: step.failsFrom, daysLeft, line: null, ...item })) }];
     } catch (error) {
-      return [{ ...base, state: "no gate" as const, reason: "the check threw", breaks: [], noRead: [`${step.name}: ${error instanceof Error ? error.message : String(error)}`] }];
+      return [{ ...base, state: "not read" as const, reason: "the check threw", breaks: [], noRead: [`${step.name}: ${error instanceof Error ? error.message : String(error)}`] }];
     }
   });
 }
@@ -181,6 +185,7 @@ const STATE_TEXT: Readonly<Record<StepState, string>> = {
   red: "Red for a correct change",
   "no gate": "No gate: only a notice",
   "not started": "The CI does not start the step",
+  "not read": "Not read",
 };
 
 /** This function gives the Markdown section of the dated steps: one table for each step, with the repositories of each state. */
@@ -188,7 +193,7 @@ export function renderSteps(results: readonly StepResult[]): string[] {
   return [...Map.groupBy(results, (each) => each.step)].flatMap(([step, group]) => {
     const ready = group.filter((each) => each.state === "ready").length;
     const out = [`## The step "${step}" fails from ${group[0]?.failsFrom ?? ""}: ${String(ready)} of ${String(group.length)} repositories are ready`, "", "| State | Repositories | Names |", "| --- | ---: | --- |"];
-    for (const state of ["red", "no gate", "not started", "ready"] as const) {
+    for (const state of ["red", "not read", "no gate", "not started", "ready"] as const) {
       const of = group.filter((each) => each.state === state).sort((a, b) => a.repo.localeCompare(b.repo));
       if (of.length === 0) continue;
       const names = [...Map.groupBy(of, (each) => each.reason)].map(([reason, each]) => `${each.map(({ repo }) => escapeMarkdown(repo)).join(", ")}${reason === "" ? "" : ` (${escapeMarkdown(reason)})`}`);
