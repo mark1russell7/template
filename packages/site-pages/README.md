@@ -432,9 +432,9 @@ The result of each measure is one of these words:
 | Result | Meaning | The check |
 | --- | --- | --- |
 | `within` | The 95% interval of the median is at or below the limit. | passes |
-| `beyond` | The interval is above the limit. | fails |
-| `cannot decide` | The two arms differ too much, an arm has fewer than 6 times, or the interval holds the limit. | passes, and the log gives the reason |
-| `missing` | No round saw the time. | fails |
+| `beyond` | The interval is above the limit. Or each time is above the limit by more than the difference of the arms. | fails |
+| `cannot decide` | The two arms differ too much, or the interval holds the limit. | does not fail. The log has the words `NO READ` and the reason |
+| `missing` | An arm has fewer than 6 times. A lost round is often a slow round. | fails |
 
 The folder of `--shots` gets a screenshot of each view, `report.json` and `summary.md`. The exit code is 0 when each view and each budget passes. It is 1 when a view, a budget or a limit fails, and 2 for an incorrect command line.
 

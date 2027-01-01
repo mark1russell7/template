@@ -261,6 +261,16 @@ const WAIT_FOR_MATCH = `async function (selector, focus, limitMs) {
   }
 }`;
 
+/** This page function waits for the load of its page, and tells if it came before `limitMs`. */
+const WAIT_FOR_LOAD = `async function (limitMs) {
+  const end = performance.now() + limitMs;
+  while (document.readyState !== "complete") {
+    if (performance.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}`;
+
 /** This page function waits for a count of frames. */
 const WAIT_FRAMES = `async function (count) {
   for (let left = count; left > 0; left -= 1) await new Promise((done) => requestAnimationFrame(done));
@@ -336,10 +346,18 @@ async function taskMs(page: Page): Promise<number> {
 
 /** This function opens the page again, does the steps to its moving picture, and writes the time of one frame in `round`. */
 async function measureFrame(page: Page, url: string, frame: SlowPhoneFrame, input: SlowPhoneInput, round: SlowPhoneRound): Promise<void> {
-  const loaded = page.once("Page.loadEventFired", input.timeoutMs);
-  await page.send("Page.navigate", { url });
-  await loaded;
-  for (const mark of input.marks) await page.call<number | null>(WAIT_FOR_MARK, mark, input.timeoutMs);
+  // The next page of the press can still load, and its load event looks the same. Thus the new page itself tells its load.
+  const navigation = (await page.send("Page.navigate", { url })) as { errorText?: string };
+  if (navigation.errorText) throw new Error(`no frame time: the page did not open: ${navigation.errorText}`);
+  if (!(await page.call<boolean>(WAIT_FOR_LOAD, input.timeoutMs))) {
+    round.problems.push(`no frame time: no load in ${input.timeoutMs} ms`);
+    return;
+  }
+  for (const mark of input.marks) {
+    if ((await page.call<number | null>(WAIT_FOR_MARK, mark, input.timeoutMs)) !== null) continue;
+    round.problems.push(`no frame time: no mark ${mark} in ${input.timeoutMs} ms`);
+    return;
+  }
   if (frame.focus !== undefined && !(await page.call<boolean>(WAIT_FOR_MATCH, frame.focus, true, input.timeoutMs))) {
     round.problems.push(`no frame time: no element ${frame.focus} in ${input.timeoutMs} ms`);
     return;

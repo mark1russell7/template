@@ -7208,11 +7208,14 @@ const INVERSE_GOLDEN = (Math.sqrt(5) - 1) / 2;
 * of the run.
 *
 * The verdict is `budgetVerdict` of `@mark1russell7/rigor-bench`. A run with too much noise cannot decide, and it does not fail.
+* But a run fails when each time is above the limit by more than the noise. It also fails when an arm lost too many times.
 */
 /** The format of the file with the limits. */
 const SLOW_PHONE_FORMAT = "site-pages-slow-phone/1";
 /** The fewest runs that give a limit. With fewer runs, the budget of the measure is its limit. */
 const SLOW_PHONE_RUNS = 5;
+/** The fewest times of each arm. A lost round is often a round that was too slow, so more than one lost round of 7 is no result. */
+const ARM_TIMES = 6;
 /** The largest difference between the arms of a measure with too few runs, as a part of its budget. */
 const YOUNG_NOISE = .25;
 /** This function gives the time of a measure in a round, or undefined when the round did not see it. */
@@ -7312,18 +7315,30 @@ function slowPhoneGate(limits, rounds) {
 		});
 		const [a, b] = [arm("a"), arm("b")];
 		const values = [...a, ...b].map(({ value }) => value);
-		if (values.length === 0) return {
-			measure,
-			...limit,
-			outcome: "missing",
-			reason: "No round saw the time."
-		};
+		if (Math.min(a.length, b.length) < ARM_TIMES) {
+			const all = (name) => rounds.filter((round) => round.arm === name).length;
+			return {
+				measure,
+				...limit,
+				outcome: "missing",
+				reason: `${a.length} of ${all("a")} rounds of the arm a and ${b.length} of ${all("b")} of the arm b saw the time. Each arm needs ${ARM_TIMES}.`
+			};
+		}
 		const middle = median(values);
-		if (a.length > 0 && b.length > 0) times[measure] = {
+		const difference = Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value)));
+		times[measure] = {
 			median: middle,
-			difference: Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value)))
+			difference
 		};
-		const { outcome, cases, reason } = a.length > 0 ? budgetVerdict(a, b, limit) : budgetVerdict(b, a, limit);
+		const { outcome, cases, reason } = budgetVerdict(a, b, limit);
+		const least = Math.min(...values);
+		if (outcome === "cannot decide" && least > limit.limit + difference) return {
+			measure,
+			median: middle,
+			...limit,
+			outcome: "beyond",
+			reason: `Each time is above the limit by more than the difference of the arms: the least time is ${least} ms, and the difference is ${difference} ms.`
+		};
 		return {
 			measure,
 			median: middle,
@@ -7338,9 +7353,16 @@ function slowPhoneGate(limits, rounds) {
 		times
 	};
 }
+/** The word of each outcome in the log. A run that cannot decide is not a pass, so it has a word of its own. */
+const WORDS = {
+	within: "PASS",
+	beyond: "FAIL",
+	missing: "FAIL",
+	"cannot decide": "NO READ"
+};
 /** This function gives the log lines of the gate: one line for each measure. */
 function slowPhoneGateLines(gate) {
-	return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${outcome === "beyond" || outcome === "missing" ? "FAIL" : "PASS"} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
+	return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${WORDS[outcome]} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
 }
 /** This function gives the lines of the Markdown summary of the gate. `cell` makes a text safe for a cell. */
 function slowPhoneGateTable(gate, cell) {
@@ -7553,6 +7575,15 @@ const WAIT_FOR_MATCH = `async function (selector, focus, limitMs) {
     await new Promise((done) => setTimeout(done, 50));
   }
 }`;
+/** This page function waits for the load of its page, and tells if it came before `limitMs`. */
+const WAIT_FOR_LOAD = `async function (limitMs) {
+  const end = performance.now() + limitMs;
+  while (document.readyState !== "complete") {
+    if (performance.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}`;
 /** This page function waits for a count of frames. */
 const WAIT_FRAMES = `async function (count) {
   for (let left = count; left > 0; left -= 1) await new Promise((done) => requestAnimationFrame(done));
@@ -7631,10 +7662,17 @@ async function taskMs(page) {
 }
 /** This function opens the page again, does the steps to its moving picture, and writes the time of one frame in `round`. */
 async function measureFrame(page, url, frame, input, round) {
-	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
-	await page.send("Page.navigate", { url });
-	await loaded;
-	for (const mark of input.marks) await page.call(WAIT_FOR_MARK, mark, input.timeoutMs);
+	const navigation = await page.send("Page.navigate", { url });
+	if (navigation.errorText) throw new Error(`no frame time: the page did not open: ${navigation.errorText}`);
+	if (!await page.call(WAIT_FOR_LOAD, input.timeoutMs)) {
+		round.problems.push(`no frame time: no load in ${input.timeoutMs} ms`);
+		return;
+	}
+	for (const mark of input.marks) {
+		if (await page.call(WAIT_FOR_MARK, mark, input.timeoutMs) !== null) continue;
+		round.problems.push(`no frame time: no mark ${mark} in ${input.timeoutMs} ms`);
+		return;
+	}
 	if (frame.focus !== void 0 && !await page.call(WAIT_FOR_MATCH, frame.focus, true, input.timeoutMs)) {
 		round.problems.push(`no frame time: no element ${frame.focus} in ${input.timeoutMs} ms`);
 		return;

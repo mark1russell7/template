@@ -58,9 +58,33 @@ describe("the verdict of the two arms", () => {
     expect(gate.verdicts[0]?.reason).toContain("the A/A difference is above 20");
   });
 
-  it.each([["a", arms(around(500), [])], ["b", arms([], around(500))]])("does not decide with the arm %s only", (_, rounds) => {
+  it("fails times that are all far above the limit, also when the arms differ too much", () => {
+    const gate = slowPhoneGate(limits([400], 1000), arms(around(5000), around(5300)));
+    expect([gate.ok, gate.verdicts[0]?.outcome]).toEqual([false, "beyond"]);
+    expect(gate.verdicts[0]?.reason).toContain("the least time is 4997 ms, and the difference is 300 ms");
+  });
+
+  it("fails such times also when the earlier runs had no difference between the arms", () => {
+    const gate = slowPhoneGate(limits([400, 380, 410, 390, 400], undefined, 0), arms(around(500), around(501)));
+    expect([gate.ok, gate.verdicts[0]?.outcome]).toEqual([false, "beyond"]);
+    expect(gate.verdicts[0]?.maxDifference).toBeCloseTo(0);
+  });
+
+  it("does not write PASS for a run that cannot decide", () => {
+    expect(slowPhoneGateLines(slowPhoneGate(five, arms(around(500), around(560))))[0]).toMatch(/^NO READ slow phone firstPaint: cannot decide/);
+  });
+
+  it.each([["a", arms(around(400), [])], ["b", arms([], around(400))]])("fails with the arm %s only", (_, rounds) => {
     const gate = slowPhoneGate(five, rounds);
-    expect([gate.ok, gate.verdicts[0]?.outcome, gate.times]).toEqual([true, "cannot decide", {}]);
+    expect([gate.ok, gate.verdicts[0]?.outcome, gate.times]).toEqual([false, "missing", {}]);
+  });
+
+  it("passes with one lost round in an arm, and fails with two, because a lost round is often a slow round", () => {
+    const lost = (count: number) => arms(around(400), around(400)).map((round, index) => (index < count ? { marks: {}, problems: ["no first paint"], arm: round.arm } : round)) as SlowPhoneRound[];
+    expect(slowPhoneGate(five, lost(1)).ok).toBe(true);
+    const gate = slowPhoneGate(five, lost(2));
+    expect([gate.ok, gate.verdicts[0]?.outcome]).toEqual([false, "missing"]);
+    expect(gate.verdicts[0]?.reason).toBe("5 of 7 rounds of the arm a and 7 of 7 of the arm b saw the time. Each arm needs 6.");
   });
 
   it("fails a measure that no round saw, so a lost mark does not turn its limit off", () => {

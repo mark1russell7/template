@@ -4,6 +4,7 @@
  * of the run.
  *
  * The verdict is `budgetVerdict` of `@mark1russell7/rigor-bench`. A run with too much noise cannot decide, and it does not fail.
+ * But a run fails when each time is above the limit by more than the noise. It also fails when an arm lost too many times.
  */
 
 import { readFileSync } from "node:fs";
@@ -20,6 +21,9 @@ export const SLOW_PHONE_RUNS = 5;
 
 /** The fewest rounds of each arm: the least odd number that decides at the level 0.95, which needs 6. */
 export const SLOW_PHONE_ARM_ROUNDS = 7;
+
+/** The fewest times of each arm. A lost round is often a round that was too slow, so more than one lost round of 7 is no result. */
+const ARM_TIMES = 6;
 
 /** The largest difference between the arms of a measure with too few runs, as a part of its budget. */
 const YOUNG_NOISE = 0.25;
@@ -46,14 +50,14 @@ export interface SlowPhoneLimits {
 /** The verdict of one measure. */
 export interface SlowPhoneVerdict {
   measure: string;
-  /** The median over the rounds of both arms, or undefined when no round has the time. */
+  /** The median over the rounds of both arms, or undefined when the outcome is `missing`. */
   median?: number | undefined;
   limit: number;
   /** The largest difference between the two arms that lets the measure have a verdict. */
   maxDifference: number;
   /** The count of the earlier runs with the measure. */
   runs: number;
-  /** `beyond` fails the check, and so does `missing`: no round saw the time. */
+  /** `beyond` fails the check, and so does `missing`: an arm has too few rounds that saw the time. */
   outcome: BudgetOutcome | "missing";
   reason: string;
 }
@@ -150,19 +154,30 @@ export function slowPhoneGate(limits: SlowPhoneLimits, rounds: readonly SlowPhon
       });
     const [a, b] = [arm("a"), arm("b")];
     const values = [...a, ...b].map(({ value }) => value);
-    if (values.length === 0) return { measure, ...limit, outcome: "missing", reason: "No round saw the time." };
+    if (Math.min(a.length, b.length) < ARM_TIMES) {
+      const all = (name: "a" | "b"): number => rounds.filter((round) => round.arm === name).length;
+      return { measure, ...limit, outcome: "missing", reason: `${a.length} of ${all("a")} rounds of the arm a and ${b.length} of ${all("b")} of the arm b saw the time. Each arm needs ${ARM_TIMES}.` };
+    }
     const middle = median(values);
-    if (a.length > 0 && b.length > 0) times[measure] = { median: middle, difference: Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value))) };
-    // An arm with no value gives no case to the verdict, so the other arm takes its place. The verdict then tells that the A/A arm is missing.
-    const { outcome, cases, reason } = a.length > 0 ? budgetVerdict(a, b, limit) : budgetVerdict(b, a, limit);
+    const difference = Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value)));
+    times[measure] = { median: middle, difference };
+    const { outcome, cases, reason } = budgetVerdict(a, b, limit);
+    // The noise is the difference of the arms. It does not explain times that are all above the limit by more than it.
+    const least = Math.min(...values);
+    if (outcome === "cannot decide" && least > limit.limit + difference) {
+      return { measure, median: middle, ...limit, outcome: "beyond", reason: `Each time is above the limit by more than the difference of the arms: the least time is ${least} ms, and the difference is ${difference} ms.` };
+    }
     return { measure, median: middle, ...limit, outcome, reason: cases[0]?.reason ?? reason };
   });
   return { ok: verdicts.every(({ outcome }) => outcome !== "beyond" && outcome !== "missing"), verdicts, times };
 }
 
+/** The word of each outcome in the log. A run that cannot decide is not a pass, so it has a word of its own. */
+const WORDS: Readonly<Record<SlowPhoneVerdict["outcome"], string>> = { within: "PASS", beyond: "FAIL", missing: "FAIL", "cannot decide": "NO READ" };
+
 /** This function gives the log lines of the gate: one line for each measure. */
 export function slowPhoneGateLines(gate: SlowPhoneGate): string[] {
-  return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${outcome === "beyond" || outcome === "missing" ? "FAIL" : "PASS"} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
+  return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${WORDS[outcome]} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
 }
 
 /** This function gives the lines of the Markdown summary of the gate. `cell` makes a text safe for a cell. */
