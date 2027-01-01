@@ -1,0 +1,895 @@
+diff --git a/.changeset/gate-second-try.md b/.changeset/gate-second-try.md
+new file mode 100644
+index 00000000..270d6b7b
+--- /dev/null
++++ b/.changeset/gate-second-try.md
+@@ -0,0 +1,5 @@
++---
++"@mark1russell7/conventions": patch
++---
++
++The rules for shared workflows know `reusable-gate.yml`, a gate job with a second try after a no read. PATCH: a new name in a list, before 1.0.0.
+diff --git a/.github/actions/gate-summary/summary.jq b/.github/actions/gate-summary/summary.jq
+index ae458a78..cdb5d11a 100644
+--- a/.github/actions/gate-summary/summary.jq
++++ b/.github/actions/gate-summary/summary.jq
+@@ -4,6 +4,8 @@
+ # its sha and its check.
+ # Output: one line for each job, "ok <job>: <why>", "no read <job>: <why>" or "FAIL <job>: <why>", and a last line
+ # "FAIL" when no job is in needs.
++# A job with the output verdict pass, block, no-read or error is a gate of reusable-gate.yml. Its line names the verdict,
++# and a success with a verdict that is not pass fails, because the verdict and the result disagree.
+ 
+ ($allow | split(" ") | map(select(. != ""))) as $skippable
+ | ($ARGS.named.last // {}) as $last
+@@ -15,11 +17,14 @@
+   else
+     $jobs[]
+     | .key as $id | .value.result as $r
++    | (.value.outputs.verdict // "") as $v
++    | ($v as $word | ["pass", "block", "no-read", "error"] | any(.[]; . == $word)) as $gate
+     | if $id == $changes then
+         if $r == "success" and (.value.outputs.match == "true" or .value.outputs.match == "false") then "ok \($id): match \(.value.outputs.match)"
+         elif $r == "success" then "FAIL \($id): no output match (\(.value.outputs.match // "none"))"
+         else "FAIL \($id): \($r)" end
+-      elif $r == "success" then "ok \($id): success"
++      elif $r == "success" and $gate and $v != "pass" then "FAIL \($id): success, but the verdict is \($v)"
++      elif $r == "success" then "ok \($id): success\(if $gate then ", verdict pass" else "" end)"
+       elif $r == "skipped" and $nomatch and $pass != "" then "ok \($id): skipped, a run with the same stamp of the inputs passed (\($pass))"
+       elif $r == "skipped" and $nomatch then "ok \($id): skipped, the pull request changes no file of the gate"
+       elif $r == "skipped" and ($last | has($id)) then
+@@ -30,5 +35,5 @@
+           elif $l.result == "error" then "FAIL \($id): skipped, and the check runs of \($sha) cannot be read: \($l.why // "no reason")"
+           else "FAIL \($id): skipped, and the last result of \"\($l.check)\" on \($sha) is \($l.result) (run \($l.run))" end
+       elif $r == "skipped" and ($skippable | index($id)) then "ok \($id): skipped, allow-skip names it"
+-      else "FAIL \($id): \($r)" end
++      else "FAIL \($id): \($r)\(if $gate and $v != "pass" then ", verdict \($v)" else "" end)" end
+   end
+diff --git a/.github/actions/gates.test.ts b/.github/actions/gates.test.ts
+index cfa9f353..3dfde480 100644
+--- a/.github/actions/gates.test.ts
++++ b/.github/actions/gates.test.ts
+@@ -107,6 +107,28 @@ describe("gate-summary: the verdict of the jobs", { skip }, () => {
+   }
+ });
+ 
++describe("gate-summary: the verdict of a gate of reusable-gate.yml", { skip }, () => {
++  const job = (result: string): unknown => ({ result, outputs: {} });
++  const gate = (result: string, word: string): unknown => ({ result, outputs: { verdict: word, attempts: "2" } });
++
++  it("names the verdict in the line of the job", () => {
++    assert.equal(verdict({ gate: gate("success", "pass") }), "ok gate: success, verdict pass");
++    assert.equal(verdict({ gate: gate("failure", "no-read") }), "FAIL gate: failure, verdict no-read");
++    assert.equal(verdict({ gate: gate("failure", "block") }), "FAIL gate: failure, verdict block");
++    assert.equal(verdict({ gate: gate("failure", "error") }), "FAIL gate: failure, verdict error");
++  });
++
++  it("fails a success with a verdict that is not pass, because the verdict and the result disagree", () => {
++    for (const word of ["no-read", "block", "error"]) assert.equal(verdict({ gate: gate("success", word) }), `FAIL gate: success, but the verdict is ${word}`);
++  });
++
++  it("keeps the line of a job with no verdict or with an output verdict of another meaning", () => {
++    assert.equal(verdict({ gate: job("success") }), "ok gate: success");
++    assert.equal(verdict({ gate: { result: "success", outputs: { verdict: "findings" } } }), "ok gate: success");
++    assert.equal(verdict({ gate: { result: "failure", outputs: { verdict: "pass" } } }), "FAIL gate: failure");
++  });
++});
++
+ describe("gate-summary: a skip reads the last result of its check on the commit", { skip }, () => {
+   const run = (id: number, name: string, conclusion: string | null, at: string, status = "completed"): unknown => ({
+     name,
+diff --git a/.github/workflows/actions-test.yml b/.github/workflows/actions-test.yml
+index 88733b58..ab4ecd4d 100644
+--- a/.github/workflows/actions-test.yml
++++ b/.github/workflows/actions-test.yml
+@@ -43,6 +43,11 @@
+ #   release-check   The action release-check on a test repository of each case (release-check/fixture.ts): a shipped
+ #                   change at a version on npm fails and names the package and the file. The same files pass, a greater
+ #                   version passes, no published package passes with a notice, and Changesets pass only with a changeset.
++#   gate-once       reusable-gate.yml with a pass: one attempt, and the verdict pass.
++#   gate-again      reusable-gate.yml with a no read of the first attempt: the second attempt passes, and its verdict is
++#                   the verdict of the call. The input env reaches the command, the folder of the template is out of the
++#                   tree, and each attempt uploads its records.
++#   gate-check      The outputs of the two calls, and the records of each attempt of gate-again.
+ #
+ # ci.yml tests reusable-ci.yml on each push to main and each pull request. new-repo.ps1 does not copy this
+ # workflow, the actions or the shared workflows: a repository uses them from GitHub.
+@@ -61,11 +66,13 @@ on:
+       - ".github/workflows/reusable-ci.yml"
+       - ".github/workflows/reusable-clock-forward.yml"
+       - ".github/workflows/reusable-lockfile.yml"
++      - ".github/workflows/reusable-gate.yml"
+       - ".github/workflows/reusable-stamp.yml"
+       - ".github/workflows/reusable-rigs.yml"
+       - "scripts/release/**"
+       - "scripts/workflows/rest.ts"
+       - "scripts/workflows/verified-tree.ts"
++      - "scripts/workflows/gate-attempt.ts"
+       # The test site installs the workspace, so a change of a package file can break it
+       - "package.json"
+       - "pnpm-lock.yaml"
+@@ -145,11 +152,13 @@ jobs:
+             .github/workflows/reusable-ci.yml
+             .github/workflows/reusable-clock-forward.yml
+             .github/workflows/reusable-lockfile.yml
++            .github/workflows/reusable-gate.yml
+             .github/workflows/reusable-stamp.yml
+             .github/workflows/reusable-rigs.yml
+             scripts/release/**
+             scripts/workflows/rest.ts
+             scripts/workflows/verified-tree.ts
++            scripts/workflows/gate-attempt.ts
+             package.json
+             pnpm-lock.yaml
+             packages/*/package.json
+@@ -1154,11 +1163,64 @@ jobs:
+           echo "::error title=gate-summary::A read error of the check runs did not fail the summary"
+           exit 1
+ 
++  gate-once:
++    needs: changes
++    if: contains(fromJSON(needs.changes.outputs.jobs), 'gate-once')
++    uses: ./.github/workflows/reusable-gate.yml
++    permissions:
++      contents: read
++    with:
++      name: Gate once
++      install: false
++      timeout-minutes: 5
++      command: echo pass >> "$GATE_VERDICT_FILE"
++
++  gate-again:
++    needs: changes
++    if: contains(fromJSON(needs.changes.outputs.jobs), 'gate-again')
++    uses: ./.github/workflows/reusable-gate.yml
++    permissions:
++      contents: read
++    with:
++      name: Gate again
++      install: false
++      timeout-minutes: 5
++      env: '{"GATE_TEST_FIRST": "no-read"}'
++      artifact-path: gate-record.txt
++      artifact-name: gate-again-records
++      command: |
++        test ! -e .gate-template
++        echo "attempt $GATE_ATTEMPT of $GATE_ATTEMPTS" > gate-record.txt
++        if [ "$GATE_ATTEMPT" = 1 ]; then echo "$GATE_TEST_FIRST"; else echo pass; fi >> "$GATE_VERDICT_FILE"
++
++  gate-check:
++    needs: [gate-once, gate-again]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++        with:
++          pattern: gate-again-records-attempt-*
++          path: records
++      - name: Each call gives the verdict of its last attempt, and each attempt uploads its records
++        shell: bash
++        env:
++          ONCE: ${{ needs.gate-once.outputs.verdict }} ${{ needs.gate-once.outputs.attempts }} ${{ needs.gate-once.outputs.first-verdict }}
++          AGAIN: ${{ needs.gate-again.outputs.verdict }} ${{ needs.gate-again.outputs.attempts }} ${{ needs.gate-again.outputs.first-verdict }}
++        run: |
++          echo "gate-once: $ONCE"
++          echo "gate-again: $AGAIN"
++          test "$ONCE" = "pass 1 pass"
++          test "$AGAIN" = "pass 2 no-read"
++          grep -qx "attempt 1 of 2" records/gate-again-records-attempt-1/gate-record.txt
++          grep -qx "attempt 2 of 2" records/gate-again-records-attempt-2/gate-record.txt
++
+   actions-ok:
+     # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Actions OK".
+     name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Actions OK' }}
+     if: ${{ !cancelled() && !github.event.pull_request.draft }}
+-    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
++    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last, gate-once, gate-again, gate-check]
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     permissions: {}
+diff --git a/.github/workflows/reusable-gate.yml b/.github/workflows/reusable-gate.yml
+new file mode 100644
+index 00000000..d59d13e1
+--- /dev/null
++++ b/.github/workflows/reusable-gate.yml
+@@ -0,0 +1,271 @@
++# A gate job with a second attempt (CI.md, "A gate with a second attempt").
++#
++# A speed gate on a noisy runner cannot decide: its verdict is a no read, and a no read is never a pass. A second
++# attempt on a fresh runner often reads. The job first runs the gate. Only on a no read, the job second runs the gate
++# again. It is a new job, so a fresh runner takes it, and it needs no write permission. The verdict of the workflow is
++# the verdict of the last attempt. A second no read fails the workflow.
++#
++# A repository calls it from its gate workflow:
++#
++#   jobs:
++#     bench:
++#       uses: mark1russell7/template/.github/workflows/reusable-gate.yml@<commit> # main
++#       permissions:
++#         contents: read
++#       with:
++#         command: pnpm run bench:gate
++#
++# The command writes one verdict line for each gate into the file "$GATE_VERDICT_FILE": pass, block or no-read. The
++# script scripts/workflows/gate-attempt.ts of the template commit of this file reads the file and the exit code:
++#
++#   pass     Each gate passes, and the command exits with 0. The job passes.
++#   block    A gate blocks. The job fails, and no second attempt runs.
++#   no-read  A gate has no read, and no gate blocks. The first job passes with a warning, and the job second runs.
++#            The second job fails on a no read.
++#   error    The file has no verdict or a line that is not a verdict, or each gate passes but the exit code is not 0.
++#            The job fails, and no second attempt runs: a crash is not noise.
++#
++# The jobs first and second have the same steps. Only the variable GATE_ATTEMPT of the job is different, and
++# scripts/workflows/gate-attempt.test.ts holds this.
++name: Reusable gate
++
++on:
++  workflow_call:
++    inputs:
++      command:
++        description: The bash command of the gate. It runs with "bash -eo pipefail" and writes one verdict line for each gate into "$GATE_VERDICT_FILE".
++        type: string
++        required: true
++      name:
++        description: The name of the job of the first attempt. The second attempt adds "(second attempt)".
++        type: string
++        default: Gate
++      install:
++        description: If the job installs the workspace from its pnpm-lock.yaml before the gate, with the action pnpm-install.
++        type: boolean
++        default: true
++      node-version:
++        description: The Node.js version of the job. The verdict script needs 22.18 or later.
++        type: string
++        default: "26"
++      runs-on:
++        description: The runner of each attempt.
++        type: string
++        default: ubuntu-latest
++      timeout-minutes:
++        description: The time limit of each attempt, in minutes.
++        type: number
++        default: 30
++      env:
++        description: Environment variables for the install and the gate, as a JSON object.
++        type: string
++        default: "{}"
++      working-directory:
++        description: The folder of the package.json, relative to the root of the repository.
++        type: string
++        default: "."
++      artifact-path:
++        description: The files to upload after each attempt, as the input path of actions/upload-artifact. "" uploads nothing.
++        type: string
++        default: ""
++      artifact-name:
++        description: The start of the name of the artifact. The artifact of each attempt is "<name>-attempt-<n>". A matrix gives each entry its own name.
++        type: string
++        default: gate-records
++    outputs:
++      verdict:
++        description: The verdict of the last attempt that ran, pass, block, no-read or error. A job that stops before its verdict gives error.
++        value: ${{ jobs.second.outputs.verdict || jobs.first.outputs.verdict }}
++      attempts:
++        description: The count of the attempts that ran, 1 or 2.
++        value: ${{ jobs.second.outputs.verdict && '2' || '1' }}
++      first-verdict:
++        description: The verdict of the first attempt.
++        value: ${{ jobs.first.outputs.verdict }}
++
++permissions:
++  contents: read
++
++jobs:
++  first:
++    name: ${{ inputs.name }}
++    runs-on: ${{ inputs.runs-on }}
++    timeout-minutes: ${{ inputs.timeout-minutes }}
++    permissions:
++      contents: read
++    env:
++      GATE_ATTEMPT: "1"
++      GATE_ATTEMPTS: "2"
++    outputs:
++      # A job that stops before the step verdict gives error, so the second attempt does not run
++      verdict: ${{ steps.verdict.outputs.verdict || 'error' }}
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      # The verdict script and the action env-json come from the commit of this workflow, as in reusable-ci.yml. The
++      # sparse checkout also has the root files of the template: the install of the package of the script reads its
++      # pnpm-lock.yaml.
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: ${{ job.workflow_repository }}
++          ref: ${{ job.workflow_sha }}
++          path: .gate-template
++          sparse-checkout: |
++            scripts/workflows
++            .github/actions/env-json
++            .github/actions/pull-of-run
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        with:
++          package-json-file: ${{ inputs.working-directory }}/package.json
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: ${{ inputs.node-version }}
++          cache: ${{ inputs.install && 'pnpm' || '' }}
++          cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
++      # The script imports the escapes of @mark1russell7/text at the version of pnpm-lock.yaml of the template (CI.md,
++      # "The packages of the workflow scripts"). The install goes to the folder of the script. No install script starts.
++      - name: Install the package of the verdict script
++        shell: bash
++        run: |
++          version="$(node .gate-template/.github/actions/pull-of-run/locked-version.ts .gate-template/pnpm-lock.yaml @mark1russell7/text)"
++          npm install --no-save --no-package-lock --ignore-scripts --prefix .gate-template/scripts/workflows "@mark1russell7/text@${version}"
++      - if: inputs.env != '{}' && inputs.env != ''
++        uses: ./.gate-template/.github/actions/env-json
++        with:
++          env: ${{ inputs.env }}
++      # The folder of the template goes out of the tree of the repository, so the install and the gate do not see it
++      - name: Move the template out of the tree
++        shell: bash
++        run: mv .gate-template "$RUNNER_TEMP/gate-template"
++      - name: Install
++        if: inputs.install
++        uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        with:
++          working-directory: ${{ inputs.working-directory }}
++      # The step always passes: the step verdict reads the exit code and the verdict file
++      - name: Gate
++        id: gate
++        shell: bash
++        working-directory: ${{ inputs.working-directory }}
++        env:
++          COMMAND: ${{ inputs.command }}
++          GATE_VERDICT_FILE: ${{ runner.temp }}/gate-verdicts.txt
++        run: |
++          : > "$GATE_VERDICT_FILE"
++          code=0
++          bash --noprofile --norc -eo pipefail -c "$COMMAND" || code=$?
++          echo "exit=$code" >> "$GITHUB_OUTPUT"
++      - name: Verdict
++        id: verdict
++        if: ${{ !cancelled() && steps.gate.outcome == 'success' }}
++        shell: bash
++        env:
++          GATE_VERDICT_FILE: ${{ runner.temp }}/gate-verdicts.txt
++          GATE_EXIT: ${{ steps.gate.outputs.exit }}
++        run: node "$RUNNER_TEMP/gate-template/scripts/workflows/gate-attempt.ts"
++      - name: Say why the second attempt does not start
++        if: ${{ !cancelled() && env.GATE_ATTEMPT == '1' && steps.verdict.outputs.verdict != 'no-read' }}
++        shell: bash
++        run: echo 'The job second is skipped, because the first attempt has a read or an error.' >> "$GITHUB_STEP_SUMMARY"
++      - name: Upload the records
++        if: ${{ !cancelled() && inputs.artifact-path != '' }}
++        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        with:
++          name: ${{ inputs.artifact-name }}-attempt-${{ env.GATE_ATTEMPT }}
++          path: ${{ inputs.artifact-path }}
++          if-no-files-found: warn
++
++  # The second attempt runs only on a no read of the first. It is a new job, so it gets a fresh runner.
++  second:
++    needs: first
++    if: needs.first.outputs.verdict == 'no-read'
++    name: ${{ inputs.name }} (second attempt)
++    runs-on: ${{ inputs.runs-on }}
++    timeout-minutes: ${{ inputs.timeout-minutes }}
++    permissions:
++      contents: read
++    env:
++      GATE_ATTEMPT: "2"
++      GATE_ATTEMPTS: "2"
++    outputs:
++      # A job that stops before the step verdict gives error
++      verdict: ${{ steps.verdict.outputs.verdict || 'error' }}
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      # The verdict script and the action env-json come from the commit of this workflow, as in reusable-ci.yml. The
++      # sparse checkout also has the root files of the template: the install of the package of the script reads its
++      # pnpm-lock.yaml.
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: ${{ job.workflow_repository }}
++          ref: ${{ job.workflow_sha }}
++          path: .gate-template
++          sparse-checkout: |
++            scripts/workflows
++            .github/actions/env-json
++            .github/actions/pull-of-run
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        with:
++          package-json-file: ${{ inputs.working-directory }}/package.json
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: ${{ inputs.node-version }}
++          cache: ${{ inputs.install && 'pnpm' || '' }}
++          cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
++      # The script imports the escapes of @mark1russell7/text at the version of pnpm-lock.yaml of the template (CI.md,
++      # "The packages of the workflow scripts"). The install goes to the folder of the script. No install script starts.
++      - name: Install the package of the verdict script
++        shell: bash
++        run: |
++          version="$(node .gate-template/.github/actions/pull-of-run/locked-version.ts .gate-template/pnpm-lock.yaml @mark1russell7/text)"
++          npm install --no-save --no-package-lock --ignore-scripts --prefix .gate-template/scripts/workflows "@mark1russell7/text@${version}"
++      - if: inputs.env != '{}' && inputs.env != ''
++        uses: ./.gate-template/.github/actions/env-json
++        with:
++          env: ${{ inputs.env }}
++      # The folder of the template goes out of the tree of the repository, so the install and the gate do not see it
++      - name: Move the template out of the tree
++        shell: bash
++        run: mv .gate-template "$RUNNER_TEMP/gate-template"
++      - name: Install
++        if: inputs.install
++        uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        with:
++          working-directory: ${{ inputs.working-directory }}
++      # The step always passes: the step verdict reads the exit code and the verdict file
++      - name: Gate
++        id: gate
++        shell: bash
++        working-directory: ${{ inputs.working-directory }}
++        env:
++          COMMAND: ${{ inputs.command }}
++          GATE_VERDICT_FILE: ${{ runner.temp }}/gate-verdicts.txt
++        run: |
++          : > "$GATE_VERDICT_FILE"
++          code=0
++          bash --noprofile --norc -eo pipefail -c "$COMMAND" || code=$?
++          echo "exit=$code" >> "$GITHUB_OUTPUT"
++      - name: Verdict
++        id: verdict
++        if: ${{ !cancelled() && steps.gate.outcome == 'success' }}
++        shell: bash
++        env:
++          GATE_VERDICT_FILE: ${{ runner.temp }}/gate-verdicts.txt
++          GATE_EXIT: ${{ steps.gate.outputs.exit }}
++        run: node "$RUNNER_TEMP/gate-template/scripts/workflows/gate-attempt.ts"
++      - name: Say why the second attempt does not start
++        if: ${{ !cancelled() && env.GATE_ATTEMPT == '1' && steps.verdict.outputs.verdict != 'no-read' }}
++        shell: bash
++        run: echo 'The job second is skipped, because the first attempt has a read or an error.' >> "$GITHUB_STEP_SUMMARY"
++      - name: Upload the records
++        if: ${{ !cancelled() && inputs.artifact-path != '' }}
++        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        with:
++          name: ${{ inputs.artifact-name }}-attempt-${{ env.GATE_ATTEMPT }}
++          path: ${{ inputs.artifact-path }}
++          if-no-files-found: warn
+diff --git a/CI.md b/CI.md
+index fc32c8cb..8333de96 100644
+--- a/CI.md
++++ b/CI.md
+@@ -22,6 +22,7 @@ The template holds the CI, the release and the Pages workflows of the repositori
+ | `.github/workflows/reusable-stamp.yml` | Workflow | Makes a new repository on a runner, with no local install, and gives the tree as an artifact ("The stamp on a runner"). |
+ | `.github/workflows/reusable-rigs.yml` | Workflow | Checks the rig records of a pull request against the map of the rigs of rigor ("The rig records"). |
+ | `.github/workflows/reusable-study-refresh.yml` | Workflow | Measures the data of a page again, and gives the change to a person in a pull request or in one issue ("The study refresh"). |
++| `.github/workflows/reusable-gate.yml` | Workflow | Starts a gate command, and starts it again on a different runner after a no read ("A gate with a second try"). |
+ 
+ ## CI
+ 
+@@ -648,6 +649,58 @@ jobs:
+ ```
+ 
+ An hourly tick costs one runner minute. Thus 24 ticks cost 24 minutes each day, and a dropped cron costs one hour, not one day.
++### A gate with a second try
++
++A speed gate on a noisy runner cannot decide. Its verdict is a no read, and a no read is not a pass. A second try on a different runner often reads. The shared workflow `reusable-gate.yml` gives a gate job this second try:
++
++1. The job `first` starts the gate command.
++2. Only on a no read, the job `second` starts the command again. It is a new job, so a different runner takes it.
++3. The verdict of the workflow is the verdict of the last try. A second no read fails the workflow.
++
++The second try needs no write permission and no call of the API. A block or an error gets no second try, because a crash is not noise.
++
++```yaml
++jobs:
++  bench:
++    uses: mark1russell7/template/.github/workflows/reusable-gate.yml@<commit> # main
++    permissions:
++      contents: read
++    with:
++      command: pnpm run bench:gate
++
++  bench-ok:
++    name: Bench OK
++    if: ${{ !cancelled() }}
++    needs: [bench]
++    runs-on: ubuntu-latest
++    permissions: {}
++    steps:
++      - uses: mark1russell7/template/.github/actions/gate-summary@<commit> # main
++        with:
++          needs: ${{ toJSON(needs) }}
++```
++
++The ruleset names the summary check `Bench OK`, as "The check of the ruleset" tells. A no read of the first try passes the job `bench / Gate`. Thus a ruleset that names only that check lets a merge through when the second try fails. A ruleset that names the checks of the gate names the two checks: `bench / Gate` and `bench / Gate (second attempt)`. A skipped second try counts as a pass.
++
++The command writes one line for each gate into the file `$GATE_VERDICT_FILE`: `pass`, `block` or `no-read`. The script `scripts/workflows/gate-attempt.ts` of the template reads the file and the exit code of the command:
++
++| Verdict | When | The job |
++| --- | --- | --- |
++| `pass` | Each gate passes, and the exit code is 0. | The job passes. |
++| `block` | A gate blocks. | The job fails, and no second try starts. |
++| `no-read` | A gate has no read, and no gate blocks. | The first try passes with a warning, and the second try starts. The second try fails. |
++| `error` | The file has no verdict or a line that is not a verdict. Or each gate passes, but the exit code is not 0. | The job fails, and no second try starts. |
++
++- The command starts with `bash -eo pipefail`. A gate that fails stops the command, and the verdicts before it stay in the file.
++- The variables `GATE_ATTEMPT` and `GATE_ATTEMPTS` give the number of the try and the count of tries, for the log of the gate.
++- The outputs are `verdict` (of the last try), `attempts` (1 or 2) and `first-verdict`.
++- `gate-summary` writes the verdict in the line of the job. A success with a verdict that is not `pass` fails the summary.
++- The inputs `install`, `node-version`, `runs-on`, `timeout-minutes`, `env` and `working-directory` set up each try.
++- The input `artifact-path` uploads the records of each try, as the artifact `<artifact-name>-attempt-<n>`.
++- A caller with a matrix gives each entry two tries. Give each entry its own `artifact-name`.
++- The output of a job with a matrix is the output of one entry. Thus the summary reads only the result of such a job.
++
++The jobs `first` and `second` have the same steps. A test of `gate-attempt.test.ts` holds this. `actions-test.yml` of the template starts the workflow with a pass, and with a no read before a pass.
+ 
+ ### The read of the CI minutes
+ 
+@@ -1929,7 +1982,7 @@ Some workflow scripts import a package of the template, for example `@mark1russe
+ - The install step starts `.github/actions/pull-of-run/locked-version.ts`. The script reads the version that `pnpm-lock.yaml` of the template gives for the root package.
+ - The script is in the folder of the action. Thus each checkout of the action has it, also a sparse checkout of `.github/actions`.
+ - Thus a bump of the lockfile, for example by the release train, also moves each such install. No pin in a workflow stays behind.
+-- `reusable-queue.yml` and the action `pull-of-run` install `@mark1russell7/text` in this way.
++- `reusable-queue.yml`, `reusable-gate.yml` and the action `pull-of-run` install `@mark1russell7/text` in this way.
+ - The job `rules` of `ci.yml` installs `@mark1russell7/text` and `@mark1russell7/service` in this way, into `scripts`. Thus `scripts/workflows` and `scripts/lib` both find them.
+ - The job `compare` of `site-audit.yml` installs `@mark1russell7/text` and `yaml` in this way. The site compare imports the workflow reader of conventions, and that reader imports `yaml`.
+ - Thus the job puts the two packages in a temporary folder, and `next/node_modules` is a link to it. The script and `packages/conventions` both find them there.
+diff --git a/packages/conventions/src/rules/shared-ci.ts b/packages/conventions/src/rules/shared-ci.ts
+index 6fe405f8..d72a499b 100644
+--- a/packages/conventions/src/rules/shared-ci.ts
++++ b/packages/conventions/src/rules/shared-ci.ts
+@@ -14,6 +14,7 @@ import { WORKFLOW, readWorkflow } from "../workflow.ts";
+ export const SHARED_WORKFLOWS: readonly string[] = [
+   "reusable-ci.yml",
+   "reusable-clock-forward.yml",
++  "reusable-gate.yml",
+   "reusable-lockfile.yml",
+   "reusable-mutation.yml",
+   "reusable-pages-check.yml",
+diff --git a/scripts/workflows/gate-attempt.test.ts b/scripts/workflows/gate-attempt.test.ts
+new file mode 100644
+index 00000000..b1ac7886
+--- /dev/null
++++ b/scripts/workflows/gate-attempt.test.ts
+@@ -0,0 +1,172 @@
++// Tests of scripts/workflows/gate-attempt.ts and of the two jobs of reusable-gate.yml (CI.md, "A gate with a second
++// attempt"). Start them with "pnpm test:workflows". The tests use no network.
++
++import assert from "node:assert/strict";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join, resolve } from "node:path";
++import { describe, it } from "node:test";
++import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
++import { decideAttempt, main, readAttempt } from "./gate-attempt.ts";
++
++const root = resolve(import.meta.dirname, "..", "..");
++
++describe("readAttempt", () => {
++  const cases: [string, number, string, string][] = [
++    ["pass\n", 0, "pass", "each of 1 gates passes"],
++    ["pass\npass\npass\n", 0, "pass", "each of 3 gates passes"],
++    ["pass\nblock\nno-read\n", 1, "block", "1 of 3 gates block, and the command exited with 1"],
++    ["pass\nno-read\n", 0, "no-read", "1 of 2 gates have no read"],
++    ["no-read\n", 1, "no-read", "1 of 1 gates have no read, and the command exited with 1"],
++    ["pass\n", 1, "error", "each of 1 gates passes, but the command exited with 1"],
++    ["", 0, "error", "the command wrote no verdict (exit code 0)"],
++    ["\n  \n", 2, "error", "the command wrote no verdict (exit code 2)"],
++    ["pass\nok\n", 0, "error", 'the line 2 of the verdict file is "ok", not pass, block or no-read'],
++    ["PASS\n", 0, "error", 'the line 1 of the verdict file is "PASS", not pass, block or no-read'],
++    ["no read\n", 0, "error", 'the line 1 of the verdict file is "no read", not pass, block or no-read'],
++  ];
++  for (const [text, exit, verdict, reason] of cases) {
++    it(`gives ${verdict} for ${JSON.stringify(text)} and the exit code ${exit}`, () => {
++      const read = readAttempt(text, exit);
++      assert.equal(read.verdict, verdict);
++      assert.equal(read.reason, reason);
++    });
++  }
++
++  it("reads Windows line ends and spaces around a word, and counts each word", () => {
++    assert.deepEqual(readAttempt(" pass \r\nno-read\r\npass\r\n", 0), { verdict: "no-read", reason: "1 of 3 gates have no read", counts: { pass: 2, block: 0, "no-read": 1 } });
++  });
++
++  it("cuts a long line in the reason", () => {
++    const read = readAttempt(`${"x".repeat(200)}\n`, 0);
++    assert.equal(read.verdict, "error");
++    assert.ok(read.reason.includes(`"${"x".repeat(80)}..."`), read.reason);
++    assert.ok(!read.reason.includes("x".repeat(81)), read.reason);
++  });
++});
++
++describe("decideAttempt", () => {
++  const read = (text: string, exit = 0) => readAttempt(text, exit);
++
++  it("passes a pass with no annotation", () => {
++    for (const attempt of [1, 2]) {
++      const decision = decideAttempt(read("pass\n"), attempt, 2);
++      assert.equal(decision.exitCode, 0);
++      assert.equal(decision.annotation, undefined);
++      assert.equal(decision.summary, `Gate, attempt ${attempt} of 2: **pass**. each of 1 gates passes.`);
++    }
++  });
++
++  it("passes a no read of the first attempt with a warning, because the second attempt runs", () => {
++    const decision = decideAttempt(read("no-read\n"), 1, 2);
++    assert.equal(decision.exitCode, 0);
++    assert.equal(decision.annotation, "::warning title=Gate attempt 1 of 2%3A no-read::No read: 1 of 1 gates have no read. Attempt 2 runs on a fresh runner. A no read is not a pass.");
++  });
++
++  it("fails a no read of the last attempt: a second no read stays a no read", () => {
++    const decision = decideAttempt(read("no-read\n"), 2, 2);
++    assert.equal(decision.exitCode, 1);
++    assert.equal(decision.annotation, "::error title=Gate attempt 2 of 2%3A no-read::No read: 1 of 1 gates have no read. This was the last of 2 attempts. A no read is not a pass.");
++    assert.equal(decideAttempt(read("no-read\n"), 1, 1).exitCode, 1);
++  });
++
++  it("fails a block and an error at each attempt", () => {
++    for (const attempt of [1, 2]) {
++      assert.equal(decideAttempt(read("block\n"), attempt, 2).exitCode, 1);
++      assert.equal(decideAttempt(read(""), attempt, 2).exitCode, 1);
++      assert.match(decideAttempt(read("block\n"), attempt, 2).annotation ?? "", /^::error title=Gate attempt \d of 2%3A block::Block: 1 of 1 gates block\.$/u);
++    }
++  });
++
++  it("escapes the text of the verdict file in the annotation and in the summary", () => {
++    const decision = decideAttempt(read("a*b\n"), 1, 2);
++    assert.equal(decision.annotation, '::error title=Gate attempt 1 of 2%3A error::Error: the line 1 of the verdict file is "a*b", not pass, block or no-read.');
++    assert.ok(decision.summary.includes(String.raw`a\*b`), decision.summary);
++  });
++});
++
++describe("main", () => {
++  /** This function starts main with a verdict file, and gives the exit code, the log, the output and the summary. */
++  function start(text: string | undefined, env: Record<string, string>): { code: number; log: string[]; output: string; summary: string } {
++    const folder = mkdtempSync(join(tmpdir(), "gate-attempt-"));
++    try {
++      const file = join(folder, "verdicts.txt");
++      if (text !== undefined) writeFileSync(file, text);
++      writeFileSync(join(folder, "output"), "");
++      writeFileSync(join(folder, "summary"), "");
++      const log: string[] = [];
++      const code = main({ GATE_VERDICT_FILE: file, GITHUB_OUTPUT: join(folder, "output"), GITHUB_STEP_SUMMARY: join(folder, "summary"), ...env }, (line) => log.push(line));
++      return { code, log, output: readFileSync(join(folder, "output"), "utf8"), summary: readFileSync(join(folder, "summary"), "utf8") };
++    } finally {
++      rmSync(folder, { recursive: true, force: true });
++    }
++  }
++  const at = (attempt: string, exit = "0") => ({ GATE_ATTEMPT: attempt, GATE_ATTEMPTS: "2", GATE_EXIT: exit });
++
++  it("writes the verdict to the output and the line to the summary", () => {
++    const pass = start("pass\npass\n", at("1"));
++    assert.deepEqual([pass.code, pass.output, pass.log], [0, "verdict=pass\n", ["Gate, attempt 1 of 2: pass. each of 2 gates passes."]]);
++    assert.equal(pass.summary, "Gate, attempt 1 of 2: **pass**. each of 2 gates passes.\n");
++    const first = start("no-read\n", at("1", "1"));
++    assert.deepEqual([first.code, first.output], [0, "verdict=no-read\n"]);
++    assert.match(first.log[1] ?? "", /^::warning /u);
++    const second = start("no-read\n", at("2", "1"));
++    assert.deepEqual([second.code, second.output], [1, "verdict=no-read\n"]);
++    assert.match(second.log[1] ?? "", /^::error /u);
++  });
++
++  it("fails a block of the second attempt after a no read of the first", () => {
++    const first = start("pass\nno-read\n", at("1", "1"));
++    assert.deepEqual([first.code, first.output], [0, "verdict=no-read\n"]);
++    const second = start("pass\nblock\n", at("2", "1"));
++    assert.deepEqual([second.code, second.output], [1, "verdict=block\n"]);
++    assert.match(second.log[1] ?? "", /^::error title=Gate attempt 2 of 2%3A block::Block: 1 of 2 gates block, and the command exited with 1\.$/u);
++  });
++
++  it("gives error for a missing file, a bad exit code and a bad attempt", () => {
++    assert.deepEqual([start(undefined, at("1")).code, start(undefined, at("1")).output], [1, "verdict=error\n"]);
++    const exit = start("pass\n", at("1", ""));
++    assert.deepEqual([exit.code, exit.output], [1, "verdict=error\n"]);
++    assert.match(exit.log[0] ?? "", /GATE_EXIT is ""/u);
++    for (const env of [at("0"), at("3"), at("x"), { GATE_ATTEMPT: "1", GATE_EXIT: "0" }]) {
++      const bad = start("pass\n", env);
++      assert.deepEqual([bad.code, bad.output], [1, "verdict=error\n"], JSON.stringify(env));
++      assert.match(bad.log[0] ?? "", /not an attempt from 1 to the count of attempts/u);
++    }
++    const empty = main({ GATE_ATTEMPT: "1", GATE_ATTEMPTS: "2", GATE_EXIT: "0" }, () => undefined);
++    assert.equal(empty, 1);
++  });
++});
++
++describe("reusable-gate.yml", () => {
++  const text = readFileSync(join(root, ".github/workflows/reusable-gate.yml"), "utf8");
++  const workflow = parseWorkflow("reusable-gate.yml", text);
++  /** This function gives a job of the workflow, as the one reader of conventions reads it. */
++  function job(id: string): (typeof workflow.jobs)[number] {
++    const found = workflow.jobs.find((one) => one.id === id);
++    assert.ok(found !== undefined, `the job ${id}`);
++    return found;
++  }
++
++  it("gives the two jobs the same steps", () => {
++    const steps = (id: string): unknown[] => job(id).steps.map((step) => ({ ...step, line: 0 }));
++    assert.deepEqual(workflow.faults, []);
++    assert.ok(steps("first").length > 0);
++    assert.deepEqual(steps("second"), steps("first"));
++    // The reader gives no pin of an action, so the lines of the pins are compared as text
++    const [first, second] = text.split("\n  second:\n").map((half) => half.match(/uses: \S+@[0-9a-f]{40}/gu));
++    assert.deepEqual(second, first);
++  });
++
++  it("starts the second job only on a no read of the first, as attempt 2 of 2", () => {
++    assert.deepEqual(job("first").env, { GATE_ATTEMPT: "1", GATE_ATTEMPTS: "2" });
++    assert.deepEqual(job("second").env, { GATE_ATTEMPT: "2", GATE_ATTEMPTS: "2" });
++    assert.deepEqual([job("second").needs, job("second").if], [["first"], "needs.first.outputs.verdict == 'no-read'"]);
++    assert.equal(text.split("\n      verdict: ${{ steps.verdict.outputs.verdict || 'error' }}\n").length - 1, 2);
++  });
++
++  it("gives the verdict of the last attempt that ran", () => {
++    assert.match(text, /^ {8}value: \$\{\{ jobs\.second\.outputs\.verdict \|\| jobs\.first\.outputs\.verdict \}\}$/mu);
++    assert.match(text, /^ {8}value: \$\{\{ jobs\.second\.outputs\.verdict && '2' \|\| '1' \}\}$/mu);
++  });
++});
+diff --git a/scripts/workflows/gate-attempt.ts b/scripts/workflows/gate-attempt.ts
+new file mode 100644
+index 00000000..22d3e0b0
+--- /dev/null
++++ b/scripts/workflows/gate-attempt.ts
+@@ -0,0 +1,138 @@
++// The verdict of one attempt of a gate job of reusable-gate.yml (CI.md, "A gate with a second attempt").
++//
++// The gate command writes one verdict for each gate into the file GATE_VERDICT_FILE: pass, block or no-read. This
++// script reads the file and the exit code of the command. It writes the verdict of the attempt to GITHUB_OUTPUT, a line
++// to the summary and, for each verdict that is not a pass, an annotation. Its exit code fails the job on a block, on an
++// error and on a no read of the last attempt. A no read of an earlier attempt passes the job with a warning, because
++// the next attempt runs on a fresh runner. The script imports only the built-in modules of Node.js and
++// @mark1russell7/text, so Node.js runs it with its type stripping.
++
++import { appendFileSync, readFileSync, realpathSync } from "node:fs";
++import { fileURLToPath } from "node:url";
++import { escapeMarkdown, escapeWorkflowData, escapeWorkflowProperty } from "@mark1russell7/text";
++
++/** The words of a gate in the verdict file. */
++export const GATE_WORDS = ["pass", "block", "no-read"] as const;
++
++/** The verdict of one gate. */
++export type GateWord = (typeof GATE_WORDS)[number];
++
++/** The verdict of an attempt. The word `error` is an attempt with no valid verdict, for example a crash of the command. */
++export type Verdict = GateWord | "error";
++
++/** The read of one attempt: its verdict, the reason and the count of each word of the file. */
++export interface AttemptRead {
++  readonly verdict: Verdict;
++  readonly reason: string;
++  readonly counts: Readonly<Record<GateWord, number>>;
++}
++
++/** The decision of one attempt for the job. */
++export interface AttemptDecision {
++  /** The exit code of the step: 0 passes the job, and 1 fails it. */
++  readonly exitCode: 0 | 1;
++  /** The annotation of the attempt, or undefined for a pass. */
++  readonly annotation: string | undefined;
++  /** The line of the step summary. */
++  readonly summary: string;
++}
++
++const isWord = (line: string): line is GateWord => (GATE_WORDS as readonly string[]).includes(line);
++
++/** This function gives the text of a line of the file for a reason, cut to 80 characters. */
++const quoted = (line: string): string => JSON.stringify(line.length > 80 ? `${line.slice(0, 80)}...` : line);
++
++/**
++ * This function reads the verdict file of an attempt and the exit code of its command.
++ * - A line that is not `pass`, `block` or `no-read` gives `error`. The function ignores empty lines.
++ * - A file with no verdict gives `error`, so a command that does not write the file does not pass.
++ * - A block decides first, then a no read. A command that exits with a code other than 0 can give a no read.
++ * - Each gate passes, but the exit code is not 0: the function gives `error`, because the verdicts and the command disagree.
++ */
++export function readAttempt(text: string, exit: number): AttemptRead {
++  const counts: Record<GateWord, number> = { pass: 0, block: 0, "no-read": 0 };
++  const lines = text.split("\n").map((line) => line.replace(/\r$/u, "").trim());
++  for (const [index, line] of lines.entries()) {
++    if (line === "") continue;
++    if (!isWord(line)) return { verdict: "error", reason: `the line ${index + 1} of the verdict file is ${quoted(line)}, not pass, block or no-read`, counts };
++    counts[line] += 1;
++  }
++  const total = counts.pass + counts.block + counts["no-read"];
++  const code = exit === 0 ? "" : `, and the command exited with ${exit}`;
++  if (total === 0) return { verdict: "error", reason: `the command wrote no verdict (exit code ${exit})`, counts };
++  if (counts.block > 0) return { verdict: "block", reason: `${counts.block} of ${total} gates block${code}`, counts };
++  if (counts["no-read"] > 0) return { verdict: "no-read", reason: `${counts["no-read"]} of ${total} gates have no read${code}`, counts };
++  if (exit !== 0) return { verdict: "error", reason: `each of ${total} gates passes, but the command exited with ${exit}`, counts };
++  return { verdict: "pass", reason: `each of ${total} gates passes`, counts };
++}
++
++/**
++ * This function decides the job of an attempt from its read.
++ * - A pass passes the job with no annotation.
++ * - A no read of an attempt before the last passes the job with a warning, because the next attempt runs.
++ * - A no read of the last attempt, a block and an error fail the job with an error.
++ */
++export function decideAttempt(read: AttemptRead, attempt: number, attempts: number): AttemptDecision {
++  const at = `attempt ${attempt} of ${attempts}`;
++  const summary = `Gate, ${at}: **${read.verdict}**. ${escapeMarkdown(read.reason)}.`;
++  if (read.verdict === "pass") return { exitCode: 0, annotation: undefined, summary };
++  const next = read.verdict === "no-read" && attempt < attempts;
++  const text =
++    read.verdict === "no-read"
++      ? `No read: ${read.reason}. ${next ? `Attempt ${attempt + 1} runs on a fresh runner.` : `This was the last of ${attempts} attempts.`} A no read is not a pass.`
++      : read.verdict === "block"
++        ? `Block: ${read.reason}.`
++        : `Error: ${read.reason}.`;
++  const title = escapeWorkflowProperty(`Gate ${at}: ${read.verdict}`);
++  return { exitCode: next ? 0 : 1, annotation: `::${next ? "warning" : "error"} title=${title}::${escapeWorkflowData(text)}`, summary };
++}
++
++/** This function gives a whole number of an environment variable, or undefined when the text is not one. */
++function whole(text: string | undefined): number | undefined {
++  return text !== undefined && /^\d{1,9}$/u.test(text) ? Number(text) : undefined;
++}
++
++/** This function reads the verdict file. A missing file is an empty file, because the command did not write it. */
++function readFile(path: string): string {
++  try {
++    return readFileSync(path, "utf8");
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
++    throw error;
++  }
++}
++
++/** The counts of an attempt with no read of its file. */
++const NO_COUNTS: Readonly<Record<GateWord, number>> = { pass: 0, block: 0, "no-read": 0 };
++
++/**
++ * This function operates the step. It reads `GATE_VERDICT_FILE`, `GATE_EXIT`, `GATE_ATTEMPT` and `GATE_ATTEMPTS`, writes
++ * the verdict to `GITHUB_OUTPUT` and the line to `GITHUB_STEP_SUMMARY`, and gives the exit code of the step. A bad
++ * input gives the verdict `error`.
++ */
++export function main(env: NodeJS.ProcessEnv = process.env, log: (line: string) => void = console.log): number {
++  const attempt = whole(env["GATE_ATTEMPT"]);
++  const attempts = whole(env["GATE_ATTEMPTS"]);
++  const exit = whole(env["GATE_EXIT"]);
++  const file = env["GATE_VERDICT_FILE"] ?? "";
++  const ok = attempts !== undefined && attempt !== undefined && attempt >= 1 && attempt <= attempts;
++  const read: AttemptRead = !ok
++    ? { verdict: "error", reason: `GATE_ATTEMPT is "${env["GATE_ATTEMPT"] ?? ""}" and GATE_ATTEMPTS is "${env["GATE_ATTEMPTS"] ?? ""}", not an attempt from 1 to the count of attempts`, counts: NO_COUNTS }
++    : exit === undefined
++      ? { verdict: "error", reason: `GATE_EXIT is "${env["GATE_EXIT"] ?? ""}", not the exit code of the command`, counts: NO_COUNTS }
++      : file === ""
++        ? { verdict: "error", reason: "GATE_VERDICT_FILE is empty", counts: NO_COUNTS }
++        : readAttempt(readFile(file), exit);
++  const decision = decideAttempt(read, ok ? attempt : 1, ok ? attempts : 1);
++  log(`Gate, attempt ${ok ? attempt : "?"} of ${ok ? attempts : "?"}: ${read.verdict}. ${read.reason}.`);
++  if (decision.annotation !== undefined) log(decision.annotation);
++  const output = env["GITHUB_OUTPUT"];
++  if (output !== undefined && output !== "") appendFileSync(output, `verdict=${read.verdict}\n`);
++  const summary = env["GITHUB_STEP_SUMMARY"];
++  if (summary !== undefined && summary !== "") appendFileSync(summary, `${decision.summary}\n`);
++  return decision.exitCode;
++}
++
++if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
++  process.exitCode = main();
++}
+diff --git a/scripts/workflows/job-plan.test.ts b/scripts/workflows/job-plan.test.ts
+index c08fee76..10945976 100644
+--- a/scripts/workflows/job-plan.test.ts
++++ b/scripts/workflows/job-plan.test.ts
+@@ -125,7 +125,8 @@ describe("the plan of actions-test.yml", () => {
+       ".github/workflows/reusable-stamp.yml": ["stamp-runner", "stamp-runner-artifact"],
+       "scripts/workflows/verified-tree.ts": ["release-tree", "release-tree-check"],
+       "scripts/release/dispatch.ts": ["release-build", "release-publish", "release-version-mode", "release-tag"],
+-      "pnpm-lock.yaml": ["cue-ci", "coverage-deadline", "pages", "pages-check", "lockfile", "clock-forward", "stamp-runner", "stamp-runner-artifact", "release-build", "release-publish", "release-version-mode", "release-build-publish-mode", "release-publish-mode-check", "release-tag", "release-check"],
++      "pnpm-lock.yaml": ["cue-ci", "coverage-deadline", "pages", "pages-check", "lockfile", "clock-forward", "stamp-runner", "stamp-runner-artifact", "release-build", "release-publish", "release-version-mode", "release-build-publish-mode", "release-publish-mode-check", "release-tag", "release-check", "gate-once", "gate-again", "gate-check"],
++      ".github/workflows/reusable-gate.yml": ["gate-once", "gate-again", "gate-check"],
+     };
+     for (const [file, jobs] of Object.entries(cases)) {
+       assert.ok(tree.files.has(file), file);
