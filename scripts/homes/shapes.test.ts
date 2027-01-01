@@ -54,10 +54,8 @@ test("shapesModule sorts the packages, and writes one line for each function", (
   const lines = text.split("\n");
   const first = lines.findIndex((line) => line.startsWith("export const HOME_SHAPES")) + 1;
   assert.equal(lines[first], '  "a": { version: "0.1.0", functions: [] },');
-  assert.equal(lines[first + 1], '  "b": { version: "1.0.0", functions: [');
-  assert.equal(lines[first + 2], '  ["y",20,3,"abc"],');
-  assert.equal(lines[first + 3], '  ["z",18,0,"de","/sub"],');
-  assert.equal(lines[first + 4], "  ] },");
+  assert.equal(lines[first + 1], '  "b": { version: "1.0.0", functions: rowsOfText(`y 20 3 abc');
+  assert.equal(lines[first + 2], "z 18 0 de /sub`) },");
   assert.ok(text.endsWith("};\n"));
 });
 
@@ -115,7 +113,7 @@ test("the index has the key of the body of isRecord of @mark1russell7/optional, 
   const body = "typeof $id === $str && $id !== null && ! $id . $id ( $id )".split(" ");
   assert.deepEqual(isRecord?.slice(1, 4), [body.length, 7, shapeKey(body).hash]);
   // As tokens, the bodies of up to 400 tokens were 2.7 MB on 11-26 (4234 bodies). As keys, each body is one line of
-  // approximately 45 bytes: 92 KB for the 2056 bodies of up to 50 tokens on 2027-01-01.
+  // approximately 35 bytes.
   const bytes = readFileSync(SHAPES_FILE).byteLength;
   assert.ok(bytes < SHAPES_LIMIT_BYTES, `home-shapes.ts has ${bytes} bytes: more than ${SHAPES_LIMIT_BYTES}`);
 });
@@ -139,6 +137,15 @@ test("fitShapes keeps each body when the index fits, and removes the longest bod
     assert.equal(fitted.max, (lengths[count - 1] ?? 0) - 1);
   }
   assert.throws(() => fitShapes(packages, 100), /The limit is 100 bytes/);
+});
+
+test("the index has bodies of each size up to 400 tokens, not only the short ones", () => {
+  const lengths = Object.values(HOME_SHAPES).flatMap((entry) => entry.functions.map((item) => item[1]));
+  // An index from the old cap of 50 tokens has no row in these ranges. On 2027-01-01 each range had more than 500 rows
+  for (const [from, to] of [[51, 100], [101, 200], [201, 300], [301, MAX_SHAPE_TOKENS]] as const) {
+    const count = lengths.filter((length) => length >= from && length <= to).length;
+    assert.ok(count >= 100, `${count} bodies of ${from} to ${to} tokens`);
+  }
 });
 
 /** A home function with a body of approximately 300 tokens: a switch over many kinds of records. */
