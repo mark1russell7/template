@@ -364,6 +364,34 @@ jobs:
 - The rule reads the visibility from the event file of the run. On a computer there is no event file, so set the option `visibility` to `private` before `conventions fix`.
 - A public repository does not pay for its minutes, so the rule skips it.
 
+### A draft pull request of a public repository
+
+A draft of a public repository can start only the fast checks. The `ci.yml` of the template has this form:
+
+- A draft starts the job `ci`: the build, the types, the tests and the checks. The other jobs start when the pull request becomes ready for review, and on each push after that.
+- The checks "Security OK" and "The map of homes against npm" start on a draft too. Each one is one job, and its workflow has no type `ready_for_review`. Thus the result of the last push still holds when the pull request becomes ready.
+- The summary job of a draft has another name, for example "The fast checks of a draft". GitHub does not merge a draft, and a draft has no "CI OK". Thus no pull request merges before each gate ran:
+
+```yaml
+  ci-ok:
+    name: ${{ github.event.pull_request.draft && 'The fast checks of a draft' || 'CI OK' }}
+```
+
+- Do not let the name of a draft end with `OK`. The tools take such a name as a check of the ruleset.
+- The rule `site-check-in-ci` and `scripts/stamp/settings.ts` read the name after `||`.
+- A gate workflow skips each job on a draft, and its summary job has the condition of a draft too (`actions-test.yml`).
+
+### The jobs of one change
+
+The gate `actions-test.yml` has 19 jobs. `scripts/workflows/job-plan.ts` starts only the jobs with a changed input:
+
+- It computes the inputs of a job from the text of the job: its actions, their scripts and the imports of those. No person keeps a list.
+- A change of the workflow starts the jobs whose text changes. A change of the title, the triggers or the concurrency starts none. A change of the permissions, the defaults or the job `changes` starts each job.
+- A `package.json` whose change is only its `version`, `exports` or `publishConfig` starts no job. The release check of `ci.yml` packs with these fields.
+- A push to `main` that changes a file of the gate starts each job.
+
+Each job waits for a runner and does its setup. Thus tests that take some seconds are steps of one job. The jobs `setup-pnpm` and `release-check` start the action one time for each case, with `continue-on-error`. The last step examines each case and names the cases that failed. The job `results` reads the results of the other jobs. `scripts/workflows/joined-cases.test.ts` shows that one wrong case fails its job.
+
 ### A dispatched run of a pull request
 
 A run from `workflow_dispatch` on a branch has no pull request in its event. The owner can start `ci.yml` on the branch of the pull request (`workflow_dispatch`, from the Actions tab of the repository). The job `pull` of `reusable-ci.yml` finds the pull request of the run (`.github/actions/pull-of-run`):
@@ -1119,7 +1147,7 @@ tar -xzf <folder>/<name>.tgz -C <parent folder>
 - The artifact `stamp-<name>` has one file, `<name>.tgz`. It holds the folder `<name>` with its `.git` folder and the staged files. A tar file keeps the hidden files that an artifact drops.
 - The job has only `contents: read`. It pushes nothing and makes no repository on GitHub. After the download, start `gh repo create <owner>/<name> --push`. Then set the settings ("The settings of a new repository").
 - The job gives each input to the stamp in an environment variable, so an input cannot add a command.
-- The jobs `stamp-runner` and `stamp-runner-artifact` of `actions-test.yml` test the workflow. They stamp the commit with the owner `acme-labs` and examine the artifact.
+- The job `stamp-runner` of `actions-test.yml` tests the workflow. It stamps the commit with the owner `acme-labs`, and the job `results` examines the artifact.
 - The release train of the new repository starts with no `keep` entry. The `keep` entries of the template name its packages, and the new repository has none of them.
 
 ## The bisect of a grouped update
@@ -1656,7 +1684,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
 - Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.
 - A shard of the job `nav` stops after 40 minutes, before the job limit of 45 minutes. The step names each site that had no time left.
-- Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
+- Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`. A change of `site-audit.yml` starts only the jobs whose text changes.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - The first stop of the keyboard on each page with the bar is a skip link. The bar comes after the skip link of the page. A page with no skip link gets one in the bar.
 - The site of an owner is at the root of its host. Its home page names the paths of the other sites in the meta tag `site-check-other-paths`. The bar shows such a page of `site-bar-pages` under "Other sites", and the crawl does not open it.
@@ -1677,7 +1705,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 
 A change of the site check can fail a page that passed before. The site sees the failure only when its pin moves. Thus the job `compare` of `site-audit.yml` examines each change of the check before it merges.
 
-- The job starts on a pull request that changes `packages/site-pages/src/check`, `bar`, `render/html.ts`, `scripts/workflows/site-compare.ts` or `site-audit.yml`.
+- The job starts on a pull request that changes `packages/site-pages/src/check`, `bar`, `render/html.ts`, `scripts/workflows/site-compare.ts` or the text of the job.
 - For each public site with a site check, `scripts/workflows/site-compare.ts` reads the pages and the widths of its site config.
 - The config is `.github/site.json`, the inputs of the call of `reusable-pages.yml` without `deploy: false`, or the inputs of the action `site-check`.
 - The script reads the config of each site of its shard before the first check. A read after a long check can fail on a closed connection.
@@ -1971,7 +1999,7 @@ The workflows of the template call the shared workflows and actions by a local p
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
 
-The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `stamp` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
+The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `presets` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
 

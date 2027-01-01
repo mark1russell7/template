@@ -30,6 +30,7 @@ describe("summaryChecks", () => {
     assert.deepEqual(summaryChecks("on: pull_request\njobs:\n  a:\n    name: Lint OK\n  b:\n    name: build\n"), ["Lint OK"]);
     assert.deepEqual(summaryChecks("on: [push, pull_request]\njobs:\n  a:\n    name: \"Joint bench OK\"\n"), ["Joint bench OK"]);
     assert.deepEqual(summaryChecks("\"on\":\n  pull_request:\njobs:\n  a:\n    name: ${{ matrix.os }} OK\n"), []);
+    assert.deepEqual(summaryChecks("on: pull_request\njobs:\n  a:\n    name: ${{ github.event.pull_request.draft && 'The checks of a draft' || 'Lint OK' }}\n"), ["Lint OK"]);
   });
 });
 

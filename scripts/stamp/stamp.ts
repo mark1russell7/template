@@ -57,7 +57,7 @@ export interface StampOptions {
   readonly latest: (name: string) => string;
   /**
    * With `link`, each package of the template is a `link:` to its folder in the clone, not a range from npm. The job
-   * `stamp` of `ci.yml` uses it with `--ref HEAD`. Thus the files of a commit run with the packages of the same commit.
+   * `presets` of `ci.yml` uses it with `--ref HEAD`. Thus the files of a commit run with the packages of the same commit.
    */
   readonly link?: boolean | undefined;
   /**

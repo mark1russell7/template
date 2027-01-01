@@ -804,7 +804,8 @@ describe("verified tree: the outputs are a closed set", () => {
 describe("verified tree: the files", () => {
   it("the default required job is the name of the gate job ci-ok of ci.yml", () => {
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-    assert.equal(/\n {2}ci-ok:\n {4}name: (.+)\n/.exec(ci)?.[1], GATE);
+    // A draft gives the job another name, because it does not start each gate. So the run of a draft has no required job
+    assert.equal(/\n {2}ci-ok:\n {4}name: (.+)\n/.exec(ci)?.[1], `\${{ github.event.pull_request.draft && 'The fast checks of a draft' || '${GATE}' }}`);
     assert.deepEqual(DEFAULT_JOBS, [GATE]);
   });
 
