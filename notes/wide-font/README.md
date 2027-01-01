@@ -6,7 +6,7 @@
 
 The source is the reports of the job `compare` in [run 52739785744](https://github.com/mark1russell7/template/actions/runs/52739785744). The job opened the pages of `site-check-pages` of 64 live sites. 60 sites are clean, and 4 sites have one page each that does not fit. `render` has no page check, so it has no report.
 
-The newest site check on `main` of each of the 4 sites, of 2026-12-31 or 2027-01-01, still gives the same problem.
+The newest site check on `main` of each of the 4 sites, of 2027-01-01, still gives the same problem.
 
 | Repository | Page and width | The problem | The reason |
 | --- | --- | --- | --- |
@@ -23,12 +23,14 @@ Each site has a patch in this folder. It repairs the page, and it sets `"site-ch
 
 | File | Commit |
 | --- | --- |
-| `mark1russell7-client.patch` | `e1c092a` |
-| `mark1russell7-AsyncBrowserContext.patch` | `81d03eb` |
-| `mark1russell7-lag.patch` | `af844ad` |
-| `metrograph-labs-packing.patch` | `0ef18d1` |
+| `mark1russell7-client.patch` | `57bdf50` |
+| `mark1russell7-AsyncBrowserContext.patch` | `f5fedf3` |
+| `mark1russell7-lag.patch` | `3e18871` |
+| `metrograph-labs-packing.patch` | `afca654` |
 
-Start `git apply <file>` in the root of the repository. No CI ran with these patches yet.
+Each patch applies to that commit of `main`. Start `git apply <file>` in the root of the repository. No CI started with these patches yet.
+
+The patch of `packing` also imports `scroll-cue.css` on the page. Without that style, the box has a dead cue, and the check fails the view. The style adds approximately 0.5 KiB (gzip). The page then stays below its limit of 19 KiB.
 
 A site that cannot repair its page before the day sets `"site-check-wide-font": "report"` in `.github/site.json`.
 

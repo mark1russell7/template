@@ -23,3 +23,15 @@ index f7ac96f..38b6180 100644
  }
  
  /** This function gives the HTML of each place of `explorer/index.html`, by the name of its comment. */
+diff --git a/packages/site/src/explorer.ts b/packages/site/src/explorer.ts
+index 5440154..e37de1d 100644
+--- a/packages/site/src/explorer.ts
++++ b/packages/site/src/explorer.ts
+@@ -2,6 +2,7 @@
+ // (`scripts/explorer-record.ts`). The record and the code that reads it load at the first action of a person, so the start of the page has neither.
+ 
+ import "@mark1russell7/site-pages/explorer.css";
++import "@mark1russell7/site-pages/scroll-cue.css";
+ import { mountChrome } from "./chrome.ts";
+ import { browserHost, DEFERRED_ERROR, whenNear } from "./deferred.ts";
+ import { onFirstAction } from "./first-action.ts";
