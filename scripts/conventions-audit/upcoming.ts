@@ -6,14 +6,16 @@
 // Thus this part runs each rule whose day is in the next WINDOW_DAYS days over each repository, as the check of the
 // repository does on that day. A break that it finds turns the CI of the repository red on the day.
 // From FAIL_DAYS days before the day, such a break fails the strict audit.
+// A rule with the function `decide` has no one day: it holds the day of each new kind of break itself. `decidedBreaks` finds
+// the first day on which the breaks of such a rule fail. The dated steps of the shared CI are in `shared-steps.ts`.
 // The day of a rule is the day of the version in the lockfile of the repository (`moved-days.ts`).
 import { runChecks, RULES, type Break, type Rule } from "../../packages/conventions/src/index.ts";
 import { runGit } from "../../packages/conventions/src/rule.ts";
 import { escapeMarkdown, escapeWorkflowData, escapeWorkflowProperty } from "@mark1russell7/text";
 import { MOVED_DAYS, rulesOfVersion, type MovedDay } from "./moved-days.ts";
 
-/** The audit runs a rule when its day `failsFrom` is in the next 14 days. */
-export const WINDOW_DAYS = 14;
+/** The audit looks for the breaks that fail on a day of the next 30 days. */
+export const WINDOW_DAYS = 30;
 
 /** From 7 days before the day `failsFrom` of a rule, a break of the rule fails the strict audit. */
 export const FAIL_DAYS = 7;
@@ -54,10 +56,16 @@ export interface UpcomingResult {
 /** This function gives the days from `today` to `day`, two days of the form YYYY-MM-DD. A day in the past gives a negative count. */
 export const daysUntil = (day: string, today: string): number => Math.round((Date.parse(day) - Date.parse(today)) / DAY_MS);
 
+/** This function gives the day that is `count` days after `day`, in the form YYYY-MM-DD. */
+export const dayAfter = (day: string, count: number): string => new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
+
+/** This function tells if a day is after `today`, and at most `WINDOW_DAYS` days after it. */
+export const inWindow = (day: string, today: string): boolean => daysUntil(day, today) > 0 && daysUntil(day, today) <= WINDOW_DAYS;
+
 /** This function gives the rules whose day `failsFrom` is in the next `WINDOW_DAYS` days after `today`, in the order of their days. */
 export function upcomingRules(today: string, rules: readonly Rule[] = RULES): Rule[] {
   return rules
-    .filter((rule) => rule.failsFrom !== undefined && daysUntil(rule.failsFrom, today) > 0 && daysUntil(rule.failsFrom, today) <= WINDOW_DAYS)
+    .filter((rule) => rule.failsFrom !== undefined && rule.decide === undefined && inWindow(rule.failsFrom, today))
     .sort((a, b) => (a.failsFrom ?? "").localeCompare(b.failsFrom ?? ""));
 }
 
@@ -69,7 +77,7 @@ export function upcomingRulesOf(today: string, version: string | undefined, rule
   const own = rulesOfVersion(rules, version, moved);
   const late = own.filter((rule, i) => {
     const day = rules[i]?.failsFrom;
-    return rule.failsFrom !== undefined && rule.failsFrom !== day && daysUntil(rule.failsFrom, today) <= 0 && (day === undefined || daysUntil(day, today) > 0);
+    return rule.failsFrom !== undefined && rule.decide === undefined && rule.failsFrom !== day && daysUntil(rule.failsFrom, today) <= 0 && (day === undefined || daysUntil(day, today) > 0);
   });
   return [...late, ...upcomingRules(today, own)];
 }
@@ -84,6 +92,32 @@ export function trackFiles(root: string): void {
   }
 }
 
+type RunOn = (ids: readonly string[], day: string) => ReturnType<typeof runChecks>["rules"];
+
+/**
+ * This function gives the breaks of the rules with the function `decide` that warn today and fail on a day of the window.
+ * Such a rule stays red from its first red day, so a search by halves finds that day.
+ */
+function decidedBreaks(rules: readonly Rule[], today: string, run: RunOn): UpcomingBreak[] {
+  const failing = (ids: readonly string[], day: string): ReturnType<RunOn> => (ids.length === 0 ? [] : run(ids, day));
+  const warned = failing(rules.filter((rule) => rule.decide !== undefined).map((rule) => rule.id), today).filter((result) => result.status === "warn");
+  const red = failing(warned.map((result) => result.id), dayAfter(today, WINDOW_DAYS)).filter((result) => result.status === "break");
+  return red.flatMap((last) => {
+    let result = last;
+    let warns = 0;
+    let fails = WINDOW_DAYS;
+    while (fails - warns > 1) {
+      const middle = Math.floor((warns + fails) / 2);
+      const [next] = run([last.id], dayAfter(today, middle));
+      if (next?.status === "break") {
+        result = next;
+        fails = middle;
+      } else warns = middle;
+    }
+    return result.breaks.map((item: Break) => ({ rule: last.id, failsFrom: dayAfter(today, fails), daysLeft: fails, file: item.file, line: item.line ?? null, message: item.message }));
+  });
+}
+
 /**
  * This function runs the rules of the window over the files of one repository at `root`. Each rule runs with its own day
  * `failsFrom` as the day of the check. Thus a break is one that fails on that day: an exception that ends before the day
@@ -95,12 +129,13 @@ export function upcomingBreaks(repo: string, root: string, today: string, env: R
   const skipped: { rule: string; reason: string }[] = [];
   const noRead: string[] = [];
   const own = rulesOfVersion(rules, version, moved);
+  const run: RunOn = (ids, day) => runChecks({ root, rules: own, only: ids, env, today: day }).rules;
   const byDay = Map.groupBy(upcomingRulesOf(today, version, rules, moved), (rule) => rule.failsFrom ?? "");
   for (const [failsFrom, group] of byDay) {
     const ids = group.map((rule) => rule.id);
     let results: ReturnType<typeof runChecks>["rules"];
     try {
-      results = runChecks({ root, rules: own, only: ids, env, today: failsFrom }).rules;
+      results = run(ids, failsFrom);
     } catch (error) {
       noRead.push(`${ids.join(", ")}: ${error instanceof Error ? error.message : String(error)}`);
       continue;
@@ -114,6 +149,12 @@ export function upcomingBreaks(repo: string, root: string, today: string, env: R
       breaks.push(...result.breaks.map((item: Break) => ({ rule: result.id, failsFrom, daysLeft: daysUntil(failsFrom, today), file: item.file, line: item.line ?? null, message: item.message })));
     }
   }
+  try {
+    breaks.push(...decidedBreaks(own, today, run));
+  } catch (error) {
+    noRead.push(`the rules that decide their day: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  breaks.sort((a, b) => a.failsFrom.localeCompare(b.failsFrom));
   return { repo, ...(version === undefined ? {} : { version }), breaks, skipped, noRead };
 }
 

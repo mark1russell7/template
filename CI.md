@@ -1729,7 +1729,14 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - An entry of `scripts/conventions-audit/exceptions.json` covers a gap of one repository. It has the repository, the reason and its last day (`until`).
 - The summary has a table of the gaps and the baselines of the rule `no-console` of each repository. The artifact `conventions-audit` has `conventions-audit.json`.
 - The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
-- The audit also runs each rule whose day `failsFrom` is in the next 14 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- The audit also runs each rule whose day `failsFrom` is in the next 30 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- A rule with the function `decide` holds the day of each new kind of break itself. The audit finds the first day of the window on which the breaks of such a rule fail.
+- A step of a reusable workflow can also have a day, in its variable `FAILS_FROM`. The audit examines each such step of the window in each repository (`scripts/conventions-audit/shared-steps.ts`).
+- Each dated step needs a check in `STEP_CHECKS` of that file. A test fails for a step with no check, and the audit then reports a no-read.
+- The check of the step "Version bump of the API change" compares each API report with itself. An export that does not fit itself makes a correct change red.
+- The summary gives the state of that step in each repository: ready, red for a correct change, no gate (the installed `api-report` is older than 0.7.0) or not started.
+- The artifact has the file `dated-items.json` in the format `dated-items/1`. It has one item for each repository that turns red in the window, with the first day, the rules and the first places.
+- `scripts/conventions-audit/issue.ts` writes these items into one open issue with the label `dated-rules`. It closes the issue when no repository is left. A repository with no read keeps the issue open.
 - A repository runs the rules of its lockfile. When the day of a rule moves, a repository with an older version keeps the older day. `scripts/conventions-audit/moved-days.ts` has each move, and the audit uses the day of the version in `pnpm-lock.yaml` of the repository.
 - A new rule protects a repository only from the bump that installs it. The summary lists each installed version with its repositories, the oldest first (`scripts/conventions-audit/versions.ts`).
 - The summary lists the repository, the rule, the file and the line of each break. These breaks turn the CI of the repository red on the day.

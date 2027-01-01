@@ -22,7 +22,10 @@ import {
   upcomingRules,
   upcomingRulesOf,
 } from "../conventions-audit/upcoming.ts";
+import { EACH_COMMIT_FAILS_FROM, OWN_GROUP } from "../../packages/conventions/src/rules/main-runs-finish.ts";
 import { type MovedDay, MOVED_DAYS, movesWithoutRow, rulesOfVersion } from "../conventions-audit/moved-days.ts";
+import { type DatedItems } from "../conventions-audit/items.ts";
+import { readItems } from "../conventions-audit/issue.ts";
 import { installedVersions, renderVersions } from "../conventions-audit/versions.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-audit-upcoming-"));
@@ -71,9 +74,9 @@ const item = (over: Partial<UpcomingBreak> = {}): UpcomingBreak => ({ rule: "job
 
 const result = (breaks: readonly UpcomingBreak[], over: Partial<UpcomingResult> = {}): UpcomingResult => ({ repo: "o/r", breaks, skipped: [], noRead: [], ...over });
 
-test("the window has the rules of the next 14 days, in the order of their days", () => {
-  const rules = [rule("day-15", "2026-12-17"), rule("day-14", "2026-12-16"), rule("day-1", "2026-12-03"), rule("day-0", "2026-12-02"), rule("no-day", undefined)];
-  assert.deepEqual(upcomingRules("2026-12-02", rules).map((each) => each.id), ["day-1", "day-14"]);
+test("the window has the rules of the next 30 days, in the order of their days", () => {
+  const rules = [rule("day-31", "2027-01-02"), rule("day-30", "2027-01-01"), rule("own-day", "2026-12-05", { decide: () => undefined }), rule("day-1", "2026-12-03"), rule("day-0", "2026-12-02"), rule("no-day", undefined)];
+  assert.deepEqual(upcomingRules("2026-12-02", rules).map((each) => each.id), ["day-1", "day-30"]);
   assert.equal(daysUntil("2027-01-01", "2026-12-31"), 1);
   assert.equal(daysUntil("2026-12-01", "2026-12-02"), -1);
 });
@@ -90,7 +93,29 @@ test("a break of a rule that still warns is found with its file and line, and it
   assert.equal(upcomingExitCode([on("2026-11-30")], true), 1, "7 days before the day");
   assert.equal(on("2026-11-29").breaks.length, 1, "8 days before the day, the list has the break");
   assert.equal(upcomingExitCode([on("2026-11-29")], true), 0, "8 days before the day, the run passes");
-  assert.equal(on("2026-11-22").breaks.length, 0, "15 days before the day");
+  assert.equal(on("2026-11-07").breaks.length, 1, "30 days before the day");
+  assert.equal(on("2026-11-06").breaks.length, 0, "31 days before the day");
+});
+
+test("a rule that decides its own day is found with its first red day", () => {
+  const root = fixture("decides", SOFT_JOB);
+  trackFiles(root);
+  /** The rule warns before `day` and fails from it, as a new kind of break of an old rule does. */
+  const until = (day: string): Rule[] => [{ ...jobFails, failsFrom: "2026-01-01", decide: (_options, { today }) => (today >= day ? undefined : `It fails from ${day}.`) }];
+  const days = (day: string): [string, number][] => upcomingBreaks("o/r", root, "2026-12-02", {}, until(day)).breaks.map((each) => [each.failsFrom, each.daysLeft]);
+  assert.deepEqual(days("2026-12-03"), [["2026-12-03", 1]]);
+  assert.deepEqual(days("2026-12-21"), [["2026-12-21", 19]]);
+  assert.deepEqual(days("2027-01-01"), [["2027-01-01", 30]]);
+  assert.deepEqual(days("2027-01-02"), [], "31 days before the day");
+  assert.deepEqual(days("2026-12-02"), [], "a break that fails today is red in the CI of the repository");
+});
+
+test("the audit sees the later kinds of the real rules, for example the group of each commit of main-runs-finish", () => {
+  const workflow = `name: CI\non: [push, pull_request]\npermissions: {}\nconcurrency:\n  group: ci-${OWN_GROUP}\n  cancel-in-progress: false\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n`;
+  const root = fixture("each-commit", workflow);
+  trackFiles(root);
+  const found = upcomingBreaks("o/r", root, "2027-01-01", {}).breaks.filter((each) => each.rule === "main-runs-finish");
+  assert.deepEqual(found.map((each) => each.failsFrom), [EACH_COMMIT_FAILS_FROM]);
 });
 
 const moves: readonly MovedDay[] = [
@@ -112,22 +137,22 @@ test("a rule has the day of the installed version, and the first move after the 
 test("a repository with an older version fails on the older day, and the audit finds its break before that day", () => {
   const root = fixture("older", SOFT_JOB);
   trackFiles(root);
-  const on = (today: string, version?: string): UpcomingResult => upcomingBreaks("o/older", root, today, {}, withDay("2026-12-30"), version, moves);
+  const on = (today: string, version?: string): UpcomingResult => upcomingBreaks("o/older", root, today, {}, withDay("2027-01-20"), version, moves);
   assert.equal(on("2026-12-02").breaks.length, 0, "the day of the checkout is not in the window");
   assert.equal(on("2026-12-02", "0.72.0").breaks.length, 0);
   const found = on("2026-12-02", "0.70.1");
   assert.deepEqual(found.breaks.map((each) => [each.failsFrom, each.daysLeft, each.line]), [["2026-12-07", 5, 7]]);
   assert.equal(found.version, "0.70.1");
   assert.equal(upcomingExitCode([found], true), 1);
-  const text = renderUpcoming([found], [], "2026-12-02", withDay("2026-12-30")).join("\n");
-  assert.match(text.replaceAll("\\", ""), /2026-12-07 \(5 days, \*\*due\*\*\), the day of the installed 0\.70\.1 \(2026-12-30 in a newer version\) \|/);
-  assert.match(upcomingAnnotations([found], withDay("2026-12-30"))[0] ?? "", /fails from 2026-12-07, in 5 days, the day of the installed 0\.70\.1 \(2026-12-30 in a newer version\)\)/);
+  const text = renderUpcoming([found], [], "2026-12-02", withDay("2027-01-20")).join("\n");
+  assert.match(text.replaceAll("\\", ""), /2026-12-07 \(5 days, \*\*due\*\*\), the day of the installed 0\.70\.1 \(2027-01-20 in a newer version\) \|/);
+  assert.match(upcomingAnnotations([found], withDay("2027-01-20"))[0] ?? "", /fails from 2026-12-07, in 5 days, the day of the installed 0\.70\.1 \(2027-01-20 in a newer version\)\)/);
   // After the older day, the check of the repository is red until its version moves, so the audit still names it
   const late = on("2026-12-09", "0.70.1");
   assert.deepEqual(late.breaks.map((each) => each.daysLeft), [-2]);
   assert.equal(upcomingExitCode([late], true), 1);
-  assert.match(upcomingAnnotations([late], withDay("2026-12-30"))[0] ?? "", /^::error .*fails since 2026-12-07/);
-  assert.deepEqual(upcomingRulesOf("2027-01-02", "0.70.1", withDay("2026-12-30"), moves), [], "the rule now fails in each version");
+  assert.match(upcomingAnnotations([late], withDay("2027-01-20"))[0] ?? "", /^::error .*fails since 2026-12-07/);
+  assert.deepEqual(upcomingRulesOf("2027-01-25", "0.70.1", withDay("2027-01-20"), moves), [], "the rule now fails in each version");
 });
 
 test("each row of MOVED_DAYS names a rule of the checkout with a later day", () => {
@@ -216,7 +241,7 @@ test("a configuration that does not parse is a no-read, not a pass", () => {
 test("the summary lists the repository, the rule, the file and the line of each break", () => {
   const rules = withDay("2026-12-07");
   const text = renderUpcoming([result([item(), item({ line: null, file: "a.yml" })]), result([], { repo: "o/clean" })], rules, "2026-12-02").join("\n");
-  assert.match(text, /^## Rules that fail in the next 14 days: 1 of 2 repositories still break one\n/);
+  assert.match(text, /^## Rules that fail in the next 30 days: 1 of 2 repositories still break one\n/);
   assert.match(text, /\| o\\\/r \| `job-fails` \| 2 \| 2026-12-07 \(5 days, \*\*due\*\*\) \|/);
   assert.match(text, /<details><summary>o\/r: 2 breaks<\/summary>/);
   assert.match(text, /- `job-fails` ci\\\.yml\\:7: A break\\\./);
@@ -224,7 +249,7 @@ test("the summary lists the repository, the rule, the file and the line of each 
   assert.ok(!text.includes("clean"));
   const many = renderUpcoming([result(Array.from({ length: MAX_LISTED + 3 }, () => item()))], rules, "2026-12-02").join("\n");
   assert.match(many, /- `job-fails`: 3 more breaks, in the artifact/);
-  assert.match(renderUpcoming([result([])], [], "2026-12-02").join("\n"), /No rule has a day `failsFrom` in the 14 days after 2026-12-02\./);
+  assert.match(renderUpcoming([result([])], [], "2026-12-02").join("\n"), /No rule has a day `failsFrom` in the 30 days after 2026-12-02\./);
 });
 
 test("the annotation is an error from 7 days before the day and a warning before it, and the errors come first", () => {
@@ -241,7 +266,7 @@ const posix = { skip: process.platform === "win32" ? "the fake gh is a script wi
 const main = fileURLToPath(new URL("../conventions-audit/main.ts", import.meta.url));
 
 /** This function starts the audit on one fixture repository, o/r, and gives its exit code, its log and the calls of `gh`. */
-function audit(name: string, workflow: string, args: readonly string[], lock?: string): { code: number | null; log: string; calls: string; report: { upcoming: UpcomingResult[] } } {
+function audit(name: string, workflow: string, args: readonly string[], lock?: string): { code: number | null; log: string; calls: string; report: { upcoming: UpcomingResult[] }; items: DatedItems } {
   const root = fixture(name, workflow);
   if (lock !== undefined) writeFileSync(join(root, "pnpm-lock.yaml"), lock);
   const work = join(temp, `${name}-run`);
@@ -268,7 +293,7 @@ process.stdout.write(answer);
   const env = { ...process.env, PATH: `${work}${delimiter}${process.env["PATH"] ?? ""}`, GITHUB_STEP_SUMMARY: "" };
   const out = join(work, "out");
   const run = spawnSync(process.execPath, [main, "--owners", "o", "--fails-from", "2099-01-01", "--out", out, ...args], { encoding: "utf8", env });
-  return { code: run.status, log: `${run.stdout}${run.stderr}`, calls: readFileSync(calls, "utf8"), report: JSON.parse(readFileSync(join(out, "conventions-audit.json"), "utf8")) as { upcoming: UpcomingResult[] } };
+  return { code: run.status, log: `${run.stdout}${run.stderr}`, calls: readFileSync(calls, "utf8"), report: JSON.parse(readFileSync(join(out, "conventions-audit.json"), "utf8")) as { upcoming: UpcomingResult[] }, items: readItems(readFileSync(join(out, "dated-items.json"), "utf8")) };
 }
 
 test("the strict audit fails on a fixture repository with a warning of a rule that fails in 5 days", posix, () => {
@@ -277,6 +302,9 @@ test("the strict audit fails on a fixture repository with a warning of a rule th
   assert.equal(run.code, 1, run.log);
   assert.match(run.log, /::error title=Rule with a day%3A o\/r::o\/r still breaks .*job-fails \(fails from [\d-]+, in 5 days\) at \.github\/workflows\/ci\.yml:7/);
   assert.ok(run.report.upcoming[0]?.breaks.some((each) => each.rule === "job-fails" && each.line === 7));
+  // The run gives the same break as an item, before the day
+  assert.deepEqual(run.items.items.map((each) => each.id), ["o/r"]);
+  assert.ok(run.items.items[0]?.rules.some((each) => each.rule === "job-fails" && each.places.includes(".github/workflows/ci.yml:7")));
   // A replay reads the files of the last commit up to the day
   assert.match(run.calls, new RegExp(`repos/o/r/commits\\?sha=main&until=${today}T23:59:59Z`));
   assert.match(run.calls, /repos\/o\/r\/tarball\/abc123/);
