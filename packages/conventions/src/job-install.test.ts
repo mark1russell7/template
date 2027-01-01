@@ -138,4 +138,20 @@ describe("the readers of the rule", () => {
     const text = 'import a from "x1";\nimport { b } from \'x2\';\nimport "x3";\nexport * from "x4";\nconst c = await import("x5");\nconst d = require("x6");\nimport type { E } from "x7";\n';
     expect(importsOf(text).sort()).toEqual(["x1", "x2", "x3", "x4", "x5", "x6"]);
   });
+
+  // The case of 2027-01-01: a helper file held the text of a test file in a string. The rule then asked for an install that the job did not need.
+  it("finds no import in a string, in a template or in a comment", () => {
+    const quoted = 'const rows = [{ file: "a.ts", text: \'import { A } from "y1";\\n\' }, { text: "import(\'y2\')" }];\n';
+    const template = "const page = `\nimport b from \"y3\";\n`;\n";
+    const comments = '/* import "y4"; */\nconst c = 1; // import d from "y5";\n';
+    expect(importsOf(quoted + template + comments)).toEqual([]);
+    // An import after such a text, and an import in the expression of a template, still count
+    expect(importsOf(`${quoted}${template}${comments}import e from "x1";\n`)).toEqual(["x1"]);
+    expect(importsOf('const f = `${await import("x2")}`;\n')).toEqual(["x2"]);
+  });
+
+  it("reads an import with options, and no specifier that has more than one part", () => {
+    expect(importsOf('const a = await import("x1/data.json", { with: { type: "json" } });\n')).toEqual(["x1/data.json"]);
+    expect(importsOf('const b = await import("y1/" + name);\n')).toEqual([]);
+  });
 });
