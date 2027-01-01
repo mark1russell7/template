@@ -69,10 +69,13 @@ function fastChecksOf(context: RuleContext): FastCheck[] {
   return all.map((each) => (each.field === PEER && accepts(each.specifier, BEFORE) === true ? { ...each, isNew: false } : each));
 }
 
-/** This function tells if the lines of a text, without the comment lines, have the entry and a call of the check. */
-function textCallsCheck(text: string): boolean {
+/** This function tells if the lines of a text, without the comment lines, name the entry and call the check, also with another local name. */
+function textCallsCheck(text: string, isEntry: (source: string) => boolean): boolean {
   const lines = text.split("\n").filter((line) => !/^\s*(?:\/\/|\/?\*)/.test(line));
-  return lines.some((line) => line.includes(AWAITS_ENTRY)) && lines.some((line) => /\bunawaitedProperties(?:Of)?\(/.test(line));
+  if (!lines.some((line) => line.split(/["']/).some(isEntry))) return false;
+  const code = lines.join("\n");
+  const names = [...CHECKS, ...[...code.matchAll(/\bunawaitedProperties(?:Of)?(?: as |: )(\w+)/g)].map((match) => match[1] ?? "")];
+  return names.some((name) => new RegExp(`\\b${name}\\(`).test(code));
 }
 
 /**
@@ -86,7 +89,7 @@ function callsCheck(text: string, file: string, isEntry: (source: string) => boo
   try {
     nodes = [...nodesOf(programOf(text, file))];
   } catch {
-    return textCallsCheck(text);
+    return textCallsCheck(text, isEntry);
   }
   const dynamic = nodes.some((node) => node.type === "ImportExpression" && isEntry(nameOf(node.source) ?? ""));
   const locals = new Set<string>();

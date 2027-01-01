@@ -158,6 +158,15 @@ describe("the part with no read of properties-awaited", () => {
     expect(withTest(text.replace("= unawaitedProperties(", "= other("), path)).toHaveLength(1);
   });
 
+  it("reads another local name and the entry of the home package in a test that does not parse", () => {
+    const view = "export const view = <p>text</p>;\n";
+    expect(withTest(`import { unawaitedProperties as lost } from "${ENTRY}";\nlost(".");\n${view}`, "src/gate.test.tsx")).toEqual([]);
+    expect(withTest(`import { unawaitedProperties as lost } from "${ENTRY}";\n${view}`, "src/gate.test.tsx")).toHaveLength(1);
+    const own = { "src/gate.test.tsx": `import { unawaitedProperties } from "./awaits.ts";\nunawaitedProperties(".");\n${view}` };
+    expect(breaksOf(own, { ...ROOT, name: "@mark1russell7/rigor-testkit" })).toEqual([]);
+    expect(breaksOf(own)).toHaveLength(1);
+  });
+
   it("names a test that it cannot read, next to the break", () => {
     const context = contextOf(ROOT, () => ["src/gone.test.ts"]);
     expect(propertiesAwaited.check(context, {})).toHaveLength(1);
