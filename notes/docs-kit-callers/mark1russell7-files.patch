@@ -1,10 +1,10 @@
 diff --git a/packages/site/package.json b/packages/site/package.json
-index 6ebc83f..3144583 100644
+index e7a6436..f211906 100644
 --- a/packages/site/package.json
 +++ b/packages/site/package.json
 @@ -15,7 +15,7 @@
    "devDependencies": {
-     "@mark1russell7/cue": "^8.0.0",
+     "@mark1russell7/cue": "^9.0.0",
      "@mark1russell7/files": "workspace:*",
 -    "@mark1russell7/site-pages": "^0.9.2",
 +    "@mark1russell7/site-pages": "^0.14.4",

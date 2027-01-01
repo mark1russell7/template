@@ -1,124 +1,16 @@
 diff --git a/packages/site/package.json b/packages/site/package.json
-index f273c93..a9fb40c 100644
+index 62de434..78c5569 100644
 --- a/packages/site/package.json
 +++ b/packages/site/package.json
 @@ -17,7 +17,7 @@
    },
    "devDependencies": {
-     "@mark1russell7/cue": "^8.0.0",
+     "@mark1russell7/cue": "^9.0.0",
 -    "@mark1russell7/site-pages": "^0.14.2",
 +    "@mark1russell7/site-pages": "^0.14.4",
-     "@mark1russell7/text": "^0.0.52",
+     "@mark1russell7/text": "^0.2.0",
      "@mdx-js/mdx": "^3.1.1",
      "@mdx-js/rollup": "^3.1.1",
-diff --git a/packages/site/src/content/components/ContentPageView.tsx b/packages/site/src/content/components/ContentPageView.tsx
-index 94f1b5f..48741b6 100644
---- a/packages/site/src/content/components/ContentPageView.tsx
-+++ b/packages/site/src/content/components/ContentPageView.tsx
-@@ -1,7 +1,7 @@
- import { Callout, folderLabel, PageFooter, SectionSidebar, TableOfContents, useContentRegistry } from "@mark1russell7/site-pages/react";
- import { Suspense, use } from "react";
- import { editUrl, SITE_NAME } from "../../app/site.ts";
--import { ErrorBoundary } from "../../components/ErrorBoundary.tsx";
-+import { ErrorBoundary } from "@mark1russell7/site-pages/react";
- import { useMdxComponents } from "../../mdx/MdxComponentsContext.tsx";
- import type { ContentModule, ContentPage, PageMeta } from "../types.ts";
- import styles from "./ContentPageView.module.css";
-diff --git a/packages/site/src/lib/lib.test.ts b/packages/site/src/lib/lib.test.ts
-index 55a70f7..664b161 100644
---- a/packages/site/src/lib/lib.test.ts
-+++ b/packages/site/src/lib/lib.test.ts
-@@ -1,8 +1,7 @@
--import { describe, expect, it, vi } from "vitest";
-+import { describe, expect, it } from "vitest";
- import { routerBasename } from "../app/routes.tsx";
- import { isCurrent, NAV_ITEMS } from "../app/navigation.ts";
- import { axisTicks, formatDuration, formatOffset, formatTick } from "./format.ts";
--import { memoizePromise } from "./memoize-promise.ts";
- 
- describe("format", () => {
-   it("gives durations as short text", () => {
-@@ -33,17 +32,6 @@ describe("format", () => {
-   });
- });
- 
--describe("small helpers", () => {
--  it("starts a load one time, and tries again after a rejection", async () => {
--    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(7);
--    const get = memoizePromise(load);
--    await expect(get()).rejects.toThrow("offline");
--    await expect(get()).resolves.toBe(7);
--    await expect(get()).resolves.toBe(7);
--    expect(load).toHaveBeenCalledTimes(2);
--  });
--});
--
- describe("routes and navigation", () => {
-   it("gives the router basename from the base URL of Vite", () => {
-     expect(routerBasename("/")).toBe("/");
-diff --git a/packages/site/src/lib/readiness.ts b/packages/site/src/lib/readiness.ts
-index 534b4e9..df19bbc 100644
---- a/packages/site/src/lib/readiness.ts
-+++ b/packages/site/src/lib/readiness.ts
-@@ -8,13 +8,10 @@
-  * - The build waits for a ready page before it saves the HTML of the page.
-  *   Refer to `tooling/static-routes.ts`.
-  * - In a page with saved HTML, the app renders into a hidden element. It
-- *   shows that element when the page is ready. Refer to `app/prerender-handoff.ts`.
-+ *   shows that element when the page is ready. Refer to `mountApp` of the site kit.
-  *
-  * Add the attribute only while the placeholder shows. React writes
-  * `data-loading={false}` as the text "false", and the rule finds that
-  * attribute too. Thus, give `undefined` to remove the attribute.
-  */
- export const LOADING_SELECTOR = "[data-loading]";
--
--/** The attribute of the root element when the root element contains HTML from the build. Its value is the route of the HTML. */
--export const PRERENDERED_ATTRIBUTE = "data-prerendered";
-diff --git a/packages/site/src/main.tsx b/packages/site/src/main.tsx
-index d374845..7cc8434 100644
---- a/packages/site/src/main.tsx
-+++ b/packages/site/src/main.tsx
-@@ -2,12 +2,11 @@ import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
- import "@fontsource-variable/atkinson-hyperlegible-mono/index.css";
- import "@mark1russell7/site-pages/scroll-cue.css";
- import "./styles/global.css";
--import { createBrowserPreferenceStore } from "@mark1russell7/site-pages/react";
-+import { createBrowserPreferenceStore, mountApp, routePathOf } from "@mark1russell7/site-pages/react";
- import { StrictMode } from "react";
- import { createRoot } from "react-dom/client";
- import { createBrowserRouter } from "react-router";
- import { RouterProvider } from "react-router/dom";
--import { mountApp, routePathOf } from "./app/prerender-handoff.ts";
- import { createAppRoutes, routerBasename } from "./app/routes.tsx";
- import { SiteProviders } from "./app/SiteProviders.tsx";
- import { siteContent } from "./content/site-content.ts";
-diff --git a/packages/site/tooling/static-routes.test.ts b/packages/site/tooling/static-routes.test.ts
-index 6569f6f..75e6251 100644
---- a/packages/site/tooling/static-routes.test.ts
-+++ b/packages/site/tooling/static-routes.test.ts
-@@ -2,10 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
- import { tmpdir } from "node:os";
- import path from "node:path";
- import { fileURLToPath } from "node:url";
--import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
-+import { colorTokens, headTags, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
- import { readContentFiles } from "@mark1russell7/site-pages/mdx";
- import { describe, expect, it } from "vitest";
--import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
- import { articleSection } from "./article-section.ts";
- import { siteSearchIndex } from "./search-index.ts";
- import { contentRoutes, homeRoute, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
-@@ -121,9 +120,4 @@ describe("static site", () => {
-     expect(tokens).toContainEqual(["#6b56e0", "--state-hidden"]);
-     expect(new Set(tokens.map(([color]) => color)).size).toBe(tokens.length);
-   });
--
--  // The app finds the HTML of the build through this attribute (refer to `src/app/prerender-handoff.ts`).
--  it("marks a prerendered page with the attribute that the app reads", () => {
--    expect(APP_PRERENDERED_ATTRIBUTE).toBe(PRERENDERED_ATTRIBUTE);
--  });
- });
 diff --git a/packages/site/src/app/prerender-handoff.browser.test.tsx b/packages/site/src/app/prerender-handoff.browser.test.tsx
 deleted file mode 100644
 index a5fdbae..0000000
@@ -383,6 +275,51 @@ index 1bd42c9..0000000
 -    return this.state.error ? this.props.fallback(this.state.error, this.reset) : this.props.children;
 -  }
 -}
+diff --git a/packages/site/src/content/components/ContentPageView.tsx b/packages/site/src/content/components/ContentPageView.tsx
+index 94f1b5f..48741b6 100644
+--- a/packages/site/src/content/components/ContentPageView.tsx
++++ b/packages/site/src/content/components/ContentPageView.tsx
+@@ -1,7 +1,7 @@
+ import { Callout, folderLabel, PageFooter, SectionSidebar, TableOfContents, useContentRegistry } from "@mark1russell7/site-pages/react";
+ import { Suspense, use } from "react";
+ import { editUrl, SITE_NAME } from "../../app/site.ts";
+-import { ErrorBoundary } from "../../components/ErrorBoundary.tsx";
++import { ErrorBoundary } from "@mark1russell7/site-pages/react";
+ import { useMdxComponents } from "../../mdx/MdxComponentsContext.tsx";
+ import type { ContentModule, ContentPage, PageMeta } from "../types.ts";
+ import styles from "./ContentPageView.module.css";
+diff --git a/packages/site/src/lib/lib.test.ts b/packages/site/src/lib/lib.test.ts
+index 55a70f7..664b161 100644
+--- a/packages/site/src/lib/lib.test.ts
++++ b/packages/site/src/lib/lib.test.ts
+@@ -1,8 +1,7 @@
+-import { describe, expect, it, vi } from "vitest";
++import { describe, expect, it } from "vitest";
+ import { routerBasename } from "../app/routes.tsx";
+ import { isCurrent, NAV_ITEMS } from "../app/navigation.ts";
+ import { axisTicks, formatDuration, formatOffset, formatTick } from "./format.ts";
+-import { memoizePromise } from "./memoize-promise.ts";
+ 
+ describe("format", () => {
+   it("gives durations as short text", () => {
+@@ -33,17 +32,6 @@ describe("format", () => {
+   });
+ });
+ 
+-describe("small helpers", () => {
+-  it("starts a load one time, and tries again after a rejection", async () => {
+-    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(7);
+-    const get = memoizePromise(load);
+-    await expect(get()).rejects.toThrow("offline");
+-    await expect(get()).resolves.toBe(7);
+-    await expect(get()).resolves.toBe(7);
+-    expect(load).toHaveBeenCalledTimes(2);
+-  });
+-});
+-
+ describe("routes and navigation", () => {
+   it("gives the router basename from the base URL of Vite", () => {
+     expect(routerBasename("/")).toBe("/");
 diff --git a/packages/site/src/lib/memoize-promise.ts b/packages/site/src/lib/memoize-promise.ts
 deleted file mode 100644
 index 8753083..0000000
@@ -406,3 +343,66 @@ index 8753083..0000000
 -    return pending;
 -  };
 -}
+diff --git a/packages/site/src/lib/readiness.ts b/packages/site/src/lib/readiness.ts
+index 534b4e9..df19bbc 100644
+--- a/packages/site/src/lib/readiness.ts
++++ b/packages/site/src/lib/readiness.ts
+@@ -8,13 +8,10 @@
+  * - The build waits for a ready page before it saves the HTML of the page.
+  *   Refer to `tooling/static-routes.ts`.
+  * - In a page with saved HTML, the app renders into a hidden element. It
+- *   shows that element when the page is ready. Refer to `app/prerender-handoff.ts`.
++ *   shows that element when the page is ready. Refer to `mountApp` of the site kit.
+  *
+  * Add the attribute only while the placeholder shows. React writes
+  * `data-loading={false}` as the text "false", and the rule finds that
+  * attribute too. Thus, give `undefined` to remove the attribute.
+  */
+ export const LOADING_SELECTOR = "[data-loading]";
+-
+-/** The attribute of the root element when the root element contains HTML from the build. Its value is the route of the HTML. */
+-export const PRERENDERED_ATTRIBUTE = "data-prerendered";
+diff --git a/packages/site/src/main.tsx b/packages/site/src/main.tsx
+index d374845..7cc8434 100644
+--- a/packages/site/src/main.tsx
++++ b/packages/site/src/main.tsx
+@@ -2,12 +2,11 @@ import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+ import "@fontsource-variable/atkinson-hyperlegible-mono/index.css";
+ import "@mark1russell7/site-pages/scroll-cue.css";
+ import "./styles/global.css";
+-import { createBrowserPreferenceStore } from "@mark1russell7/site-pages/react";
++import { createBrowserPreferenceStore, mountApp, routePathOf } from "@mark1russell7/site-pages/react";
+ import { StrictMode } from "react";
+ import { createRoot } from "react-dom/client";
+ import { createBrowserRouter } from "react-router";
+ import { RouterProvider } from "react-router/dom";
+-import { mountApp, routePathOf } from "./app/prerender-handoff.ts";
+ import { createAppRoutes, routerBasename } from "./app/routes.tsx";
+ import { SiteProviders } from "./app/SiteProviders.tsx";
+ import { siteContent } from "./content/site-content.ts";
+diff --git a/packages/site/tooling/static-routes.test.ts b/packages/site/tooling/static-routes.test.ts
+index 6569f6f..75e6251 100644
+--- a/packages/site/tooling/static-routes.test.ts
++++ b/packages/site/tooling/static-routes.test.ts
+@@ -2,10 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+ import { tmpdir } from "node:os";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+-import { colorTokens, headTags, PRERENDERED_ATTRIBUTE, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
++import { colorTokens, headTags, staticSitePlugin, type StaticRoute } from "@mark1russell7/site-pages";
+ import { readContentFiles } from "@mark1russell7/site-pages/mdx";
+ import { describe, expect, it } from "vitest";
+-import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../src/lib/readiness.ts";
+ import { articleSection } from "./article-section.ts";
+ import { siteSearchIndex } from "./search-index.ts";
+ import { contentRoutes, homeRoute, siteFacts, siteHeadOptions, siteRoutes, STATIC_SITE } from "./static-routes.ts";
+@@ -121,9 +120,4 @@ describe("static site", () => {
+     expect(tokens).toContainEqual(["#6b56e0", "--state-hidden"]);
+     expect(new Set(tokens.map(([color]) => color)).size).toBe(tokens.length);
+   });
+-
+-  // The app finds the HTML of the build through this attribute (refer to `src/app/prerender-handoff.ts`).
+-  it("marks a prerendered page with the attribute that the app reads", () => {
+-    expect(APP_PRERENDERED_ATTRIBUTE).toBe(PRERENDERED_ATTRIBUTE);
+-  });
+ });

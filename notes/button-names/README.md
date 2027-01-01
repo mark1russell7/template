@@ -18,7 +18,28 @@ A second read of the 65 live sites had at most 12 pages of each site, 350 views,
 
 Each of the 21 sites has a patch for its own controls. Six of them are in the patches of the site bar: `crawler`, `highways`, `packing`, `render`, `systems` and `typeset`. Each site was built with its patch, on a computer and not in CI. The probe read at most 24 pages of each build at 360 and 1280 px, and it found 0 controls with the fault. The type check and the tests of each site passed with the patch, but not one test of `highways`. That test compares the age of the results with the release, and it also fails without the patch. The browser tests of `lag` and `AsyncBrowserContext` did not start, because the computer has no Chromium of Playwright.
 
-The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches go to their own repositories. This folder has only the ones for a button of the kit.
+The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches go to their own repositories. On 2026-12-29 this folder had only the ones for a button of the kit. Since 2026-12-31 it also has two patches for the own controls of `alerts` and `packing`.
+
+## The state of 2026-12-31
+
+The source of this state is the log of the newest green Pages run on `main` of each site. For `mark1russell7.github.io`, `packing` and `template`, it is the log of a CI run. Such a run opens the pages of `site-check-pages` at three widths. This state did not open the live sites.
+
+- 64 of the 65 sites ran the page check. Two of them have the fault, and 61 have no such control.
+- `Meds` has a template of 2026-12-20, which does not look for the fault.
+- `alerts` has the fault in `button.step` ([run 52927545395](https://github.com/metrograph-labs/alerts/actions/runs/52927545395)).
+- `packing` has the fault in `button.cover-grid-cell` ([run 52882500053](https://github.com/metrograph-labs/packing/actions/runs/52882500053), a pull request).
+- `render` has no page check, because its `.github/site.json` has no `"site-check": true`. Its site check starts only the navigation crawl.
+- 17 repositories set `sitePages.labels` to `"fail"`.
+
+Each of the two sites with the fault has a new patch, and `render` has a patch that starts the page check:
+
+| Repository | Commit | File | The change |
+| --- | --- | --- | --- |
+| `metrograph-labs/alerts` | `d090229` | `metrograph-labs-alerts.patch` | The name of a step starts with its number and its title. The probe of the site examines this. |
+| `metrograph-labs/packing` | `f68ed2a` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. |
+| `mark1russell7/render` | `3cdaa67` | `mark1russell7-render-site-check.patch` | `.github/site.json` gets `"site-check": true` and three pages. |
+
+The unit test of `packing` passes with the patch, and fails on the old code. No browser opened the two patched pages, so the CI of each site must do the site check. No page check of `render` ran yet. Its first run can find more faults, which that pull request then repairs.
 
 ## The order of the work
 
