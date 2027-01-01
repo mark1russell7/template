@@ -38,7 +38,7 @@ A site that cannot repair its page before the day sets `"site-check-wide-font": 
 
 `workflow.patch` has two parts. Apply it before 2027-01-25.
 
-- `ci.yml`: the job `stamp` checks the site of a new repository with `--wide-font fail`. That step starts in this repository, so it reads the `report` of the root `package.json`. Without the patch, the job passes a new site that fails its own check from that day. The stamped site fits in the wide font today, so the patch fails no view.
+- `ci.yml`: the job `presets` checks the site of a stamped repository with `--wide-font fail`. That step starts in this repository, so it reads the `report` of the root `package.json`. Without the patch, the job passes a new site that fails its own check from that day. The stamped site fits in the wide font today, so the patch fails no view.
 - `reusable-pages.yml`: the description of the input `site-check-wide-font` names the day. No behavior depends on it.
 
 Remove this folder when the 4 sites and the workflow have their patches.
