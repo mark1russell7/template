@@ -17,6 +17,7 @@ import { join, normalize, posix } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
 import { WORKFLOW, parseWorkflow, shellTokens, type ParsedJob, type ParsedStep } from "../workflow.ts";
+import { maskText } from "./no-raw-loop.ts";
 
 /** The most files that the rule reads from one script and its relative imports. */
 const MAX_FILES = 100;
@@ -156,20 +157,28 @@ export function packageOf(specifier: string): string | undefined {
   return name;
 }
 
-/** The forms of an import: `import x from "p"`, `import "p"`, `export * from "p"`, `import("p")` and `require("p")`. */
-const IMPORTS: readonly RegExp[] = [
-  /\b(?:import|export)\s+(?!type\b)[^;"'`]*?\bfrom\s*["']([^"']+)["']/g,
-  /\bimport\s*["']([^"']+)["']/g,
-  /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g,
+/**
+ * The forms of an import, up to the first quote of the specifier: `import x from "p"`, `import "p"`, `export * from "p"`, `import("p")`
+ * and `require("p")`. A form matches the text of `maskText`, so an import in a string or in a comment does not match.
+ */
+const IMPORTS: readonly { readonly form: RegExp; readonly call: boolean }[] = [
+  { form: /\b(?:import|export)\s+(?!type\b)[^;"'`]*?\bfrom\s*["']/g, call: false },
+  { form: /\bimport\s*["']/g, call: false },
+  { form: /\b(?:import|require)\s*\(\s*["']/g, call: true },
 ];
 
-/** This function gives the specifier of each import in the text of a file. It does not read a comment, and it skips `import type`. */
+/** This function gives the specifier of each import in the text of a file. It does not read a comment or the text of a string, and it skips `import type`. */
 export function importsOf(text: string): string[] {
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  // The mask keeps each quote at its place, so an offset in the mask is the same offset in the text.
+  const mask = maskText(text, { expressions: true });
   const found: string[] = [];
-  for (const form of IMPORTS) {
-    for (const match of code.matchAll(form)) {
-      if (match[1] !== undefined) found.push(match[1]);
+  for (const { form, call } of IMPORTS) {
+    for (const match of mask.matchAll(form)) {
+      const start = match.index + match[0].length;
+      const end = mask.indexOf(mask[start - 1] ?? "", start);
+      // A specifier with more than one part, for example `import("a" + name)`, names no package that the rule can read.
+      if (end < 0 || (call && !/^\s*[,)]/.test(mask.slice(end + 1)))) continue;
+      found.push(text.slice(start, end));
     }
   }
   return found;
