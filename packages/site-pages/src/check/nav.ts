@@ -19,17 +19,18 @@
  * The rules are functions with no I/O, so the tests call them with no browser.
  */
 
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { withEndSlash } from "@mark1russell7/files/url-path";
-import { BAR_PLACE_ATTRIBUTE, barHtml, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
+import { BAR_PLACE_ATTRIBUTE, barHtml, htmlFiles, injectBar, parsePages, splitSites, type BarOptions } from "../bar/bar.ts";
 import { otherPaths, otherSites, type OtherSite } from "../bar/other-sites.ts";
 import { pathFromHome, sitePathOf } from "../bar/site-paths.ts";
 import { findBrowser, launch, type Browser, type Page } from "./browser.ts";
 import { cell, PHONE_WIDTH, pageSlug, type CheckIo } from "./check.ts";
 import { splitFindings, type CheckDays, type CheckId, type Finding } from "./check-days.ts";
-import { serve } from "./serve.ts";
+import { crawlLarge, type LargeSite } from "./nav-large.ts";
+import { resolveFile, serve } from "./serve.ts";
 
 /** One link of a page, as the browser shows it. */
 export interface NavLink {
@@ -86,6 +87,11 @@ export interface NavPage {
   readonly barCover?: NavWidths<BarCover> | undefined;
   /** The widths at which a menu of the page stayed closed. Then `opens` can have no entry for a link in a menu. */
   readonly menusLeft?: readonly number[] | undefined;
+  /**
+   * `html` for a page of a large site that the browser did not open. Its bar and its links come from the built HTML.
+   * Then `links` has only the link back to home and the links to a new tab. Undefined is a page that the browser opened.
+   */
+  readonly read?: "html" | undefined;
 }
 
 /** What the site bar and the page cover of each other. Each entry is the text of a control. */
@@ -120,6 +126,12 @@ export interface NavOptions extends CheckDays {
   readonly maxClicks: number;
   /** The largest number of pages to open. */
   readonly maxPages: number;
+  /**
+   * The largest number of pages that the browser opens on a large site. It needs `out`. When `out` has more HTML files, the crawl
+   * reads the HTML of each page that a link reaches. The browser opens a part of them (`nav-large.ts`). Undefined: the
+   * browser opens each page, to the limit `maxPages`. A crawl with `previewBar` does not use this option, because the built HTML has no bar.
+   */
+  readonly browserPages?: number | undefined;
   /** True: each page must have the shared site bar. */
   readonly requireBar: boolean;
   /** A folder for the screenshots, report.json and summary.md. */
@@ -659,6 +671,23 @@ export function repositoryOfUrl(url: string): string | undefined {
   return `${owner}/${name ?? `${owner}.github.io`}`;
 }
 
+/**
+ * This function gives the input of the crawl of a large site, or undefined for a site that the browser can read in full. The
+ * number of the built HTML files makes a site large.
+ */
+function largeSite(options: NavOptions, home: URL, other: OtherSite, mark: LargeSite["mark"], open: LargeSite["open"]): LargeSite | undefined {
+  const { out, browserPages, previewBar } = options;
+  if (out === undefined || browserPages === undefined || previewBar !== undefined) return undefined;
+  const most = Math.min(browserPages, options.maxPages);
+  if (htmlFiles(out).length <= browserPages) return undefined;
+  const read: LargeSite["read"] = (path) => {
+    const url = new URL(path, home);
+    const file = resolveFile(out, home.pathname, url.pathname);
+    return file === undefined ? undefined : { html: readFileSync(file, "utf8"), url };
+  };
+  return { browserPages: most, read, open, mark, own: (hrefs) => ownPaths(hrefs, home, other) };
+}
+
 /** This function crawls the site, clicks the links to the pages of site-pages, and gives the result. */
 export async function crawlSite(options: NavOptions): Promise<NavResult> {
   const log = options.log ?? (() => {});
@@ -672,7 +701,9 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
   const pages: NavPage[] = [];
   const clicks: NavClick[] = [];
   let sitemap: string[] = [];
-  let left: string[] = [];
+  let unread: string[] = [];
+  // On a large site, a click from one page of each kind is sufficient
+  let clickFrom: ReadonlySet<string> | undefined;
   const others = new Set<string>();
   try {
     const { out } = options;
@@ -691,37 +722,54 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     for (const site of sitemap.map(other)) if (site !== undefined) others.add(site);
     sitemap = sitemap.filter((path) => other(path) === undefined);
     if (options.shots) mkdirSync(options.shots, { recursive: true });
-    const queue: { path: string; clicks: number; from: string | undefined }[] = [{ path: "", clicks: 0, from: undefined }];
-    const seen = new Set<string>([""]);
     const time: MenuTime = { leftMs: MENU_CRAWL_MS };
-    while (queue.length > 0 && pages.length < options.maxPages) {
-      const next = queue.shift();
-      if (next === undefined) break;
-      const target = new URL(next.path, home).href;
+    const mark = (found: readonly NavLink[]): NavLink[] => {
+      const links = markSites(found, home, other);
+      for (const { site } of links) if (site !== undefined) others.add(site);
+      return links;
+    };
+    const visit = async (path: string, count: number, from: string | undefined): Promise<NavPage> => {
+      const target = new URL(path, home).href;
       const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
       const desktopCover = await page.call<BarCover>(NAV_COVER);
       const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
       const phone = await open(page, target, NAV_PHONE_WIDTH, options);
       const phoneCover = await page.call<BarCover>(NAV_COVER);
       const phoneOpens = await openedPaths(page, phone.scan, home, other, NAV_PHONE_WIDTH, time, log);
-      const links = markSites(desktop.scan.links, home, other);
-      for (const { site } of links) if (site !== undefined) others.add(site);
+      const links = mark(desktop.scan.links);
       const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
       const menusLeft = [...(desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH]), ...(phoneOpens.all ? [] : [NAV_PHONE_WIDTH])];
-      const entry: NavPage = { path: next.path, clicks: next.clicks, status: desktop.status, from: next.from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(desktop.scan.bar ? { barCover: { desktop: desktopCover, phone: phoneCover } } : {}), ...(menusLeft.length > 0 ? { menusLeft } : {}) };
-      pages.push(entry);
-      log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
-      if (desktop.status >= 400) continue;
-      // A menu can make its links only when it opens, so the opened links also go into the queue
-      for (const path of [...ownPaths(links.map((link) => link.href), home, other), ...desktopOpens.paths, ...phoneOpens.paths]) {
-        if (seen.has(path)) continue;
-        seen.add(path);
-        queue.push({ path, clicks: next.clicks + 1, from: next.path });
+      log(`${count} ${named(path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
+      return { path, clicks: count, status: desktop.status, from, links, homeAtPhone, bar: desktop.scan.bar, opens: { desktop: desktopOpens.paths, phone: phoneOpens.paths }, barPast: { desktop: desktop.scan.barPast, phone: phone.scan.barPast }, ...(desktop.scan.bar ? { barCover: { desktop: desktopCover, phone: phoneCover } } : {}), ...(menusLeft.length > 0 ? { menusLeft } : {}) };
+    };
+    const large = largeSite(options, home, other, mark, visit);
+    if (large === undefined) {
+      const queue: { path: string; clicks: number; from: string | undefined }[] = [{ path: "", clicks: 0, from: undefined }];
+      const seen = new Set<string>([""]);
+      while (queue.length > 0 && pages.length < options.maxPages) {
+        const next = queue.shift();
+        if (next === undefined) break;
+        const entry = await visit(next.path, next.clicks, next.from);
+        pages.push(entry);
+        if (entry.status >= 400) continue;
+        // A menu can make its links only when it opens, so the opened links also go into the queue
+        for (const path of [...ownPaths(entry.links.map((link) => link.href), home, other), ...entry.opens.desktop, ...entry.opens.phone]) {
+          if (seen.has(path)) continue;
+          seen.add(path);
+          queue.push({ path, clicks: next.clicks + 1, from: next.path });
+        }
       }
+      unread = navUnread(queue.map((entry) => entry.path), pages, sitemap);
+    } else {
+      const crawl = await crawlLarge(large);
+      for (const entry of crawl.pages) pages.push(entry);
+      unread = [...crawl.unread];
+      clickFrom = new Set(crawl.kinds);
+      const count = pages.filter((entry) => entry.read === undefined).length;
+      log(`a large site: the crawl read ${pages.length} pages, ${count} of them in the browser`);
     }
-    left = queue.map((entry) => entry.path);
     // A click on each link to a page of site-pages, from each page that the crawl opened at most one click from home.
-    for (const from of pages.filter((entry) => entry.clicks <= 1 && entry.status < 400)) {
+    for (const from of pages.filter((entry) => entry.clicks <= 1 && entry.status < 400 && (clickFrom?.has(entry.path) ?? true))) {
       const targets = [...new Set(from.links.map((link) => sitePath(link.href, home)).filter((path): path is string => path === "releases/" || path === "status/"))];
       for (const to of targets) {
         if (to === from.path) continue;
@@ -749,11 +797,12 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
     await browser?.close();
     await server?.close();
   }
-  const unread = navUnread(left, pages, sitemap);
   const { problems, warnings } = splitFindings(navFindings({ pages, sitemap, clicks, unread }, home, options), options);
   const result: NavResult = { ok: problems.length === 0 && unread.length === 0, home: home.href, pages, sitemap, ...(others.size > 0 ? { others: [...others].sort() } : {}), clicks, problems, ...(warnings.length > 0 ? { warnings } : {}), unread };
   if (options.shots) {
-    writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+    // The report has the pages of the browser. The problems name each other page that has one
+    const shown = { ...result, pages: pages.filter((entry) => entry.read === undefined), pagesRead: pages.length };
+    writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(shown, null, 2)}\n`);
     writeFileSync(join(options.shots, "summary.md"), navSummary(result));
   }
   return result;
@@ -763,19 +812,30 @@ export async function crawlSite(options: NavOptions): Promise<NavResult> {
 export function navUnreadText(result: Pick<NavResult, "pages" | "unread">): string {
   const first = result.unread.slice(0, 10).map(named).join(", ");
   const more = result.unread.length > 10 ? `, and ${String(result.unread.length - 10)} more` : "";
-  return `the crawl stopped at the limit of ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, so it did not read ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"}: ${first}${more}.`;
+  const opened = result.pages.filter((page) => page.read === undefined).length;
+  return `the crawl stopped at the limit of ${opened} ${opened === 1 ? "page" : "pages"}, so it did not read ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"}: ${first}${more}.`;
+}
+
+/** The most lines of one list in an output. One fault of a template can be on each of 4000 pages. */
+const LINES = 200;
+
+/** This function gives the first lines of a list, with one more line for the count of the other lines. */
+function firstLines(list: readonly string[]): readonly string[] {
+  return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more. With --shots, report.json has each one`];
 }
 
 /** This function gives the summary of a crawl as Markdown. */
 export function navSummary(result: NavResult): string {
-  const lines = [`### Navigation of ${result.home}`, "", `${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"} opened, ${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`, ""];
+  const opened = result.pages.filter((page) => page.read === undefined);
+  const fromHtml = result.pages.length - opened.length;
+  const lines = [`### Navigation of ${result.home}`, "", `${opened.length} ${opened.length === 1 ? "page" : "pages"} opened, ${fromHtml > 0 ? `${fromHtml} more read from the HTML, ` : ""}${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`, ""];
   if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
   if (result.others !== undefined && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
-  for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
-  for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
+  for (const problem of firstLines(result.problems)) lines.push(`- ${cell(problem)}`);
+  for (const warning of firstLines(result.warnings ?? [])) lines.push(`- ${cell(warning)}`);
   const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
   lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar | Clicks at 1280 px | Clicks at 360 px |", "|---|---|---|---|---|---|---|");
-  for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
+  for (const page of opened) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -803,7 +863,11 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --max-clicks <n>     The largest number of clicks from home to a page (default: 2)
-  --max-pages <n>      The largest number of pages to open (default: 60)
+  --max-pages <n>      The largest number of pages to open (default: 60). On a large site, this limit counts
+                       only the pages of the browser.
+  --browser-pages <n>  The largest number of pages that the browser opens on a large site (default: 100).
+                       When --out has more HTML files, the crawl reads the HTML of each page for its
+                       links and its bar. The browser opens a page of each kind and a part of the others.
   --require-bar        Each page must have the shared site bar ([data-site-bar])
   --preview-bar        The browser writes the shared site bar into each page of the site as it
                        loads, with Releases and Status. Thus a live site shows the bar before its
@@ -835,6 +899,7 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
         base: { type: "string" },
         "max-clicks": { type: "string" },
         "max-pages": { type: "string" },
+        "browser-pages": { type: "string" },
         "require-bar": { type: "boolean" },
         "preview-bar": { type: "boolean" },
         "bar-pages": { type: "string" },
@@ -866,6 +931,8 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
   const maxClicks = Number(text("max-clicks") ?? 2);
   const maxPages = Number(text("max-pages") ?? 60);
   if (!Number.isInteger(maxClicks) || maxClicks < 1 || !Number.isInteger(maxPages) || maxPages < 1) return usage("--max-clicks and --max-pages must be whole numbers of 1 or more");
+  const browserPages = Number(text("browser-pages") ?? 100);
+  if (!Number.isInteger(browserPages) || browserPages < 4) return usage("--browser-pages must be a whole number of 4 or more");
   const settleMs = Number(text("settle") ?? 800);
   const timeoutMs = Number(text("timeout") ?? 30000);
   if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
@@ -897,6 +964,7 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
     base,
     maxClicks,
     maxPages,
+    browserPages,
     requireBar: values["require-bar"] === true,
     previewBar: preview,
     shots: shots === undefined ? undefined : isAbsolute(shots) ? shots : resolve(io.cwd, shots),
@@ -906,8 +974,8 @@ export async function runNavCli(argv: readonly string[], io: CheckIo): Promise<n
     timeoutMs,
     log: (line) => io.stdout(`${line}\n`),
   });
-  for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
-  for (const warning of result.warnings ?? []) io.stdout(`WARN ${warning}\n`);
+  for (const problem of firstLines(result.problems)) io.stdout(`FAIL ${problem}\n`);
+  for (const warning of firstLines(result.warnings ?? [])) io.stdout(`WARN ${warning}\n`);
   if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
   io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];
