@@ -8,7 +8,7 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 - The other nine sites still have their copies on `main`. `git apply --check` accepts each of the nine patches on `main` of that day.
 - The first site showed two faults of its patch. A data test expected a new load immediately after a failure. The search dialog showed an old failure again. The one second of the last paragraph of "The patches" is the cause of each fault.
 - `lag` is the only other site that uses the promise store on a page. Its patch already has the corrected data test. Its home page reads the store with its own `useAsync`, so look there for an old failure that shows again.
-- In `page-lifecycle-tracker`, only a test calls the promise store. Its search keeps a failed load with no end, because `loadIndex` of `Search.tsx` has its own store. `memoizePromise` of the kit repairs that, and the patch does not do it.
+- In `page-lifecycle-tracker`, only a test calls the promise store. Its search had a second store in `Search.tsx`, which keeps a failed load with no end. The patch now replaces that store with `memoizePromise` of the kit. The open dialog loads the index one more time after a failure, as in `AsyncBrowserContext`.
 - `client` has no promise store.
 
 ## The order
@@ -24,7 +24,7 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 | Site | Commit | What the site takes from the kit | Lines added | Lines removed |
 | --- | --- | --- | --- | --- |
 | lag | `42dbcff` | the handoff, the error boundary, the promise store | 29 | 342 |
-| page-lifecycle-tracker | `b81f639` | the handoff, the error boundary, the promise store | 6 | 291 |
+| page-lifecycle-tracker | `9779950` | the handoff, the error boundary, the two promise stores | 64 | 300 |
 | client | `5463ed429` | the handoff, the error boundary | 40 | 178 |
 | desktop | `c1b011c` | the button finder | 13 | 20 |
 | files | `be6b43d` | the button finder | 12 | 19 |
@@ -33,13 +33,13 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 | text | `5f57e74` | the button finder | 11 | 18 |
 | netdiag | `280ee0a` | the button finder | 7 | 13 |
 
-`git apply --check` accepts each patch at its commit. These are the commits of `main` on 2026-12-31. Six patches changed only in the lines around the range of `site-pages`.
+`git apply --check` accepts each patch at its commit. These are the commits of `main` on 2026-12-31, and of 2027-01-01 for `page-lifecycle-tracker`. Six patches changed only in the lines around the range of `site-pages`.
 
 One thing changes for the readers of a site. The old promise stores dropped a rejection at once. With `use()` of React, a slow load that failed then started again with no end. The store of the kit keeps a rejection for one second. A second try in that second gives the same error, but `reset` of `ErrorBoundary` ends it at once. The patch of `lag` changes one test for this.
 
 ## The proof
 
-This proof is of the first commits of the patches. The new commits have no new proof.
+This proof is of the first commits of the patches. The new commits have no new proof, with one exception. The two tests of the second try in `page-lifecycle-tracker` pass with the source of the kit, and they fail without the second try. The type check of that site did not run with the new `Search.tsx`.
 
 Each site used a local pack of this package, and the site check of this branch. The check looked at the home page and the page of the probe, at three widths, in light and dark.
 

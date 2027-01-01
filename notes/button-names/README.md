@@ -7,7 +7,7 @@ A button that shows a text must have a name that contains that text. A person wh
 The probe of the site check read the 65 public sites at 360 and 1280 px. It read at most 6 pages of each site, 478 views in total, and no view had a load error.
 
 - 21 sites have a control whose name leaves out its text. On the home pages only, the count is 18.
-- 8 of the 21 sites have the fault in a theme button or a search button. Their patches are in this folder.
+- 8 of the 21 sites have the fault in a theme button or a search button. Their patches are on `main` now (refer to "The state of 2027-01-01").
 - 15 of the 21 sites have the fault in a control of their own page. Two sites are in both groups.
 
 From 2027-01-25 (`LABELS_FAILS_FROM`), the site check fails such a control. Before that day it only reports the control, unless the site sets `sitePages.labels` to `"fail"`.
@@ -22,25 +22,38 @@ The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The pa
 
 ## The state of 2027-01-01
 
-The source of this state is `main` of each repository and the log of the newest green Pages run on `main` of four sites. This state did not open the live sites.
+The source of this state is `main` of each repository and the log of the newest green Pages run on `main` of each site below. This state did not open the live sites.
 
 - `alerts` has no such control now, and its check is set to `fail`. All 54 views passed ([run 53126367626](https://github.com/metrograph-labs/alerts/actions/runs/53126367626)).
 - `packing` still has the fault in `button.cover-grid-cell` ([run 53089414691](https://github.com/metrograph-labs/packing/actions/runs/53089414691)). The run only reports it until 2027-01-25.
 - `render` still has no page check.
 - All 18 views of `Meds` passed, and the log has no line about a label ([run 53105725291](https://github.com/mark1russell7/Meds/actions/runs/53105725291)). Its older template does not look for the fault, so this is no read.
 - 18 repositories set `sitePages.labels` to `"fail"`.
-- The theme button or the search button of the kit is on `main` of ten repositories, so their patches are not in this folder any more. They are `AsyncBrowserContext`, `alerts`, `crawler`, `headroom`, `packing`, `page-lifecycle-tracker`, `release-train`, `render`, `systems` and `vex`.
+- The changes of ten patches are on `main` of their repositories, so those patches are not in this folder any more. The next table gives the proof for each one.
 
-These patches are left:
+| Repository | What `main` has | The newest page check |
+| --- | --- | --- |
+| `alerts` | `stepName` gives the name of each step | 54 of 54 views, a fault fails |
+| `release-train` | `setupTheme`, and the name of each box starts with its three texts | 18 of 18 views, a fault fails |
+| `headroom` | `setupTheme` | 18 of 18 views, a fault fails |
+| `page-lifecycle-tracker` | the search button of the kit | 24 of 24 views, a fault fails |
+| `systems` | the search button of the kit | 84 of 84 views, a fault fails |
+| `vex` | the search button of the kit | 24 of 24 views, a fault fails |
+| `AsyncBrowserContext` | the search button of the kit | 24 of 24 views, no report of a label |
+| `crawler` | `setupSearchButton` | 54 of 54 views, no report of a label |
+| `packing` | `setupTheme` | It reports only `button.cover-grid-cell`, which has its own patch |
+| `render` | `setupSearchButton` | The site has no page check |
 
-| Repository | File | The change | Necessary for the check |
-| --- | --- | --- | --- |
-| `metrograph-labs/packing` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. | Yes |
-| `mark1russell7/render` | `mark1russell7-render-site-check.patch` | `.github/site.json` gets `"site-check": true` and three pages. | Yes |
-| `mark1russell7/template` | `template-site-audit.patch` | The weekly audit of the live sites counts these controls. | It gives the read of the live sites |
-| `mark1russell7/splay-react` | `mark1russell7-splay-react.patch` | `themeButtonName` gives the name. | No, the name is correct |
-| `mark1russell7/coeval` | `mark1russell7-coeval.patch` | `setupSearchButton` replaces the local function, its test and its style. | No, the name is correct |
-| `metrograph-labs/ireko` | `metrograph-labs-ireko.patch` | `setupSearchButton` replaces the local script. The site gets the dependency. | No, the name is correct |
+These patches are left. `git apply --check` accepted each one on the commit of the table, which was `main` on 2027-01-01. The patch of `ireko` needs `--3way`. Three patches write the range `^0.14.4` of `site-pages`, which was `^0.13.0` before. No site was built with the new range.
+
+| Repository | Commit | File | The change | Necessary for the check |
+| --- | --- | --- | --- | --- |
+| `metrograph-labs/packing` | `fe054f3` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. | Yes |
+| `mark1russell7/render` | `773e551` | `mark1russell7-render-site-check.patch` | `.github/site.json` gets `"site-check": true` and three pages. | Yes |
+| `mark1russell7/template` | `b816f2a` | `template-site-audit.patch` | The weekly audit of the live sites counts these controls. | It gives the read of the live sites |
+| `mark1russell7/splay-react` | `5cda16b` | `mark1russell7-splay-react.patch` | `themeButtonName` gives the name. | No, the name is correct |
+| `mark1russell7/coeval` | `637bf64` | `mark1russell7-coeval.patch` | `setupSearchButton` replaces the local function, its test and its style. | No, the name is correct |
+| `metrograph-labs/ireko` | `09b4fd7` | `metrograph-labs-ireko.patch` | `setupSearchButton` replaces the local script. The site gets the dependency. | No, the name is correct |
 
 Start `git apply --3way <file>` in the root of the repository. No patch has a lockfile. If the patch changes a `package.json`, start `pnpm install` to write it.
 

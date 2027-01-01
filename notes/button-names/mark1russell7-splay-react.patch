@@ -7,7 +7,7 @@ index ca8277e..0373fbc 100644
    },
    "dependencies": {
 -    "@mark1russell7/site-pages": "^0.9.2",
-+    "@mark1russell7/site-pages": "^0.13.0",
++    "@mark1russell7/site-pages": "^0.14.4",
      "@mark1russell7/splay-react": "workspace:*",
      "react": "^19.3.1",
      "react-dom": "^19.3.1"
