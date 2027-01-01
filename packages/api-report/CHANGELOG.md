@@ -1,5 +1,13 @@
 # @mark1russell7/api-report
 
+## 0.8.3
+
+### Patch Changes
+
+- a546eb6: `api-report semver --self` tells how to get a verdict when a report of the form 1 does not fit itself. The new note names the cause and the command `api-report update`.
+- Updated dependencies [a546eb6]
+  - @mark1russell7/conventions@0.75.6
+
 ## 0.8.2
 
 ### Patch Changes

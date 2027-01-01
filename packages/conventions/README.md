@@ -189,7 +189,7 @@ A repository that collects changes and raises the version in a separate pull req
 
 ### The group of a run of main
 
-The rule `main-runs-finish` examines the concurrency group at the top of a workflow. The fix writes the form of the table. It also replaces the comment that the template had above the old group, because the new group makes that comment false.
+The rule `main-runs-finish` examines the concurrency group at the top of a workflow. The fix writes the form of the table, or one of the two forms below the table. It also replaces the comment that the template had above the old group, because the new group makes that comment false.
 
 | The workflow | The end of the group |
 | --- | --- |
@@ -205,6 +205,13 @@ These workflows need a run for each commit:
 - A workflow that starts on `pull_request_target`.
 
 The option `eachCommit` names more files, for example a bench that writes one measurement for each commit.
+
+The fix changes only the runs of push in these two groups, and the rule accepts the result:
+
+- A group that ends with the commit and the inputs of a run by hand keeps that end.
+- A group that splits only the runs of push gets `${{ github.event_name == 'push' && format('push-{0}', github.ref) || github.ref }}`. Each other run keeps the group of its ref, so a newer run by hand can cancel an older one of the same branch.
+
+The fix writes nothing when the new group gives two releases one group, or when it does not know the old group. Then the break stays, and a person writes the group.
 
 A workflow that starts only on `push` and `pull_request` can also end its group with `${{ github.ref }}`. CI.md of the template tells the effect of the group ("One run for a row of merges").
 
