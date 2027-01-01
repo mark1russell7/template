@@ -1,6 +1,15 @@
 # The docs sites take four parts from the shared kit
 
-These patches remove the copies of the handoff, the error boundary, the promise store and the button finder from ten sites. Each site then uses the parts of `@mark1russell7/site-pages`.
+These patches remove the copies of the handoff, the error boundary, the promise store and the button finder from nine sites. Each site then uses the parts of `@mark1russell7/site-pages`.
+
+## The state of 2027-01-01
+
+- `AsyncBrowserContext` uses the kit and has no copy ([request 201](https://github.com/mark1russell7/AsyncBrowserContext/pull/201)). Its patch is not in this folder any more.
+- The other nine sites still have their copies on `main`. `git apply --check` accepts each of the nine patches on `main` of that day.
+- The first site showed two faults of its patch. A data test expected a new load immediately after a failure. The search dialog showed an old failure again. The one second of the last paragraph of "The patches" is the cause of each fault.
+- `lag` is the only other site that uses the promise store on a page. Its patch already has the corrected data test. Its home page reads the store with its own `useAsync`, so look there for an old failure that shows again.
+- In `page-lifecycle-tracker`, only a test calls the promise store. Its search keeps a failed load with no end, because `loadIndex` of `Search.tsx` has its own store. `memoizePromise` of the kit repairs that, and the patch does not do it.
+- `client` has no promise store.
 
 ## The order
 
@@ -14,7 +23,6 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 
 | Site | Commit | What the site takes from the kit | Lines added | Lines removed |
 | --- | --- | --- | --- | --- |
-| AsyncBrowserContext | `81d03eb` | the handoff, the error boundary, the promise store | 11 | 397 |
 | lag | `42dbcff` | the handoff, the error boundary, the promise store | 29 | 342 |
 | page-lifecycle-tracker | `b81f639` | the handoff, the error boundary, the promise store | 6 | 291 |
 | client | `5463ed429` | the handoff, the error boundary | 40 | 178 |
@@ -44,11 +52,10 @@ Each site used a local pack of this package, and the site check of this branch. 
 | strategy-space | passes | passes | 6 of 6 views, probe 18 of 18 |
 | page-lifecycle-tracker | one error, in an old copy | passes | probe page: 6 of 6 views, probe 12 of 12. Home page: 2 of 6 views |
 | lag | one error, in an old copy | only `vite build`, passes | probe page: 6 of 6 views, probe 8 of 8. Home page: 0 of 6 views |
-| AsyncBrowserContext | one error, in an old copy | not started | not started |
 | client | only the changed files | not started | not started |
 | netdiag | only the probe | not started | not started |
 
-- **Old copies.** The test folders of the three sites kept the old copies, and `prerender-handoff.ts` gives the one error. The patch removes this file, and no other file of the app imports it.
+- **Old copies.** The test folders of the two sites kept the old copies, and `prerender-handoff.ts` gives the one error. The patch removes this file, and no other file of the app imports it.
 - **The home page of page-lifecycle-tracker.** A code block goes out of view at 360 and 400 pixels. The site has the same fault without the patch: 2 of 6 views.
 - **The home page of lag.** It asks for `data/results/index.json`, and the reply is 404. The full build script of the site writes this file, and this proof did not use that script.
 - **The browser.** The prerender of these two sites used an installed Edge, with a local change that is not in the patches.
