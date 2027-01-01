@@ -92,6 +92,7 @@ export {
   serviceOtel,
   otelOneContext,
   telemetryTested,
+  propertiesAwaited,
   appBrowserTest,
   libraryMutated,
   packageTested,
