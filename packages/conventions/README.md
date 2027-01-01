@@ -653,6 +653,22 @@ const line = missingPackageHint(stderr, modulesRoot(process.cwd()));
 
 The subpath `@mark1russell7/conventions/missing-package` reads the error text of Node.js. It names each package that is missing or too old, and the install that repairs it. A hook of a worktree uses it, because the worktree finds its packages in the checkout above it. The module imports only Node.js.
 
+## The value of a workflow expression
+
+```ts
+import { expressionText, fieldValue, OpenContext } from "@mark1russell7/conventions/workflow-value";
+
+const vars = new OpenContext({ RUNNERS: '{"ubuntu-latest":"run"}' }); // a field that is not here is unknown
+const runner = fieldValue("${{ fromJSON(vars.RUNNERS)['ubuntu-latest'] == 'run' && 'own' || 'ubuntu-latest' }}", { vars }); // "own"
+```
+
+The subpath `@mark1russell7/conventions/workflow-value` gives the JSON value of an expression with the contexts that the caller knows. It serves a check that must know the runner of a job, for example a check of the paid runners. No rule of this package uses it. `evaluateExpression` gives only the parts of a run and the truth, and it does not follow a JSON value.
+
+- `expressionValue(body, contexts)` reads the text between `${{` and `}}`. `fieldValue(text, contexts)` reads a full field of a workflow file.
+- `conditionTruth(text, contexts)` tells if a field `if` is true. It gives null when the contexts do not decide it. `needs.a.outputs.x && false` has no known value, and its truth is false.
+- `UNKNOWN` is the value of a part that the contexts do not decide. `truthOf(value)` then gives null, and `expressionText(value)` gives `UNKNOWN`.
+- The reader has the limits of the GitHub runner: 50 levels and 21,000 characters. The module has no import and no I/O.
+
 ## The source gates
 
 ```ts
