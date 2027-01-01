@@ -180,6 +180,7 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 - The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case. Two repairs of a broken version pull request pass:
   - A version that goes down passes. It takes a wrong number back.
   - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
+- The pull request sets a version, and `main` got the same version or a higher one after the branch started. Two pull requests then set one version. The release publishes only the first one under that number. The label `no-changeset` does not skip this case. Merge `main` into the branch, and set a higher version or add a changeset.
 
 Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from `pnpm-lock.yaml`, or else from the root `package.json`.
 
@@ -362,6 +363,34 @@ jobs:
 - The condition is in the workflow of the caller, not in `reusable-ci.yml`. A shared workflow cannot give its caller the type `ready_for_review`, and the summary job is a job of the caller.
 - The rule reads the visibility from the event file of the run. On a computer there is no event file, so set the option `visibility` to `private` before `conventions fix`.
 - A public repository does not pay for its minutes, so the rule skips it.
+
+### A draft pull request of a public repository
+
+A draft of a public repository can start only the fast checks. The `ci.yml` of the template has this form:
+
+- A draft starts the job `ci`: the build, the types, the tests and the checks. The other jobs start when the pull request becomes ready for review, and on each push after that.
+- The checks "Security OK" and "The map of homes against npm" start on a draft too. Each one is one job, and its workflow has no type `ready_for_review`. Thus the result of the last push still holds when the pull request becomes ready.
+- The summary job of a draft has another name, for example "The fast checks of a draft". GitHub does not merge a draft, and a draft has no "CI OK". Thus no pull request merges before each gate ran:
+
+```yaml
+  ci-ok:
+    name: ${{ github.event.pull_request.draft && 'The fast checks of a draft' || 'CI OK' }}
+```
+
+- Do not let the name of a draft end with `OK`. The tools take such a name as a check of the ruleset.
+- The rule `site-check-in-ci` and `scripts/stamp/settings.ts` read the name after `||`.
+- A gate workflow skips each job on a draft, and its summary job has the condition of a draft too (`actions-test.yml`).
+
+### The jobs of one change
+
+The gate `actions-test.yml` has 19 jobs. `scripts/workflows/job-plan.ts` starts only the jobs with a changed input:
+
+- It computes the inputs of a job from the text of the job: its actions, their scripts and the imports of those. No person keeps a list.
+- A change of the workflow starts the jobs whose text changes. A change of the title, the triggers or the concurrency starts none. A change of the permissions, the defaults or the job `changes` starts each job.
+- A `package.json` whose change is only its `version`, `exports` or `publishConfig` starts no job. The release check of `ci.yml` packs with these fields.
+- A push to `main` that changes a file of the gate starts each job.
+
+Each job waits for a runner and does its setup. Thus tests that take some seconds are steps of one job. The jobs `setup-pnpm` and `release-check` start the action one time for each case, with `continue-on-error`. The last step examines each case and names the cases that failed. The job `results` reads the results of the other jobs. `scripts/workflows/joined-cases.test.ts` shows that one wrong case fails its job.
 
 ### A dispatched run of a pull request
 
@@ -1118,7 +1147,7 @@ tar -xzf <folder>/<name>.tgz -C <parent folder>
 - The artifact `stamp-<name>` has one file, `<name>.tgz`. It holds the folder `<name>` with its `.git` folder and the staged files. A tar file keeps the hidden files that an artifact drops.
 - The job has only `contents: read`. It pushes nothing and makes no repository on GitHub. After the download, start `gh repo create <owner>/<name> --push`. Then set the settings ("The settings of a new repository").
 - The job gives each input to the stamp in an environment variable, so an input cannot add a command.
-- The jobs `stamp-runner` and `stamp-runner-artifact` of `actions-test.yml` test the workflow. They stamp the commit with the owner `acme-labs` and examine the artifact.
+- The job `stamp-runner` of `actions-test.yml` tests the workflow. It stamps the commit with the owner `acme-labs`, and the job `results` examines the artifact.
 - The release train of the new repository starts with no `keep` entry. The `keep` entries of the template name its packages, and the new repository has none of them.
 
 ## The bisect of a grouped update
@@ -1656,7 +1685,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
 - Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.
 - A shard of the job `nav` stops after 40 minutes, before the job limit of 45 minutes. The step names each site that had no time left.
-- Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes `site-audit.yml` or the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`.
+- Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`. A change of `site-audit.yml` starts only the jobs whose text changes.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
 - The first stop of the keyboard on each page with the bar is a skip link. The bar comes after the skip link of the page. A page with no skip link gets one in the bar.
 - The site of an owner is at the root of its host. Its home page names the paths of the other sites in the meta tag `site-check-other-paths`. The bar shows such a page of `site-bar-pages` under "Other sites", and the crawl does not open it.
@@ -1677,7 +1706,7 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 
 A change of the site check can fail a page that passed before. The site sees the failure only when its pin moves. Thus the job `compare` of `site-audit.yml` examines each change of the check before it merges.
 
-- The job starts on a pull request that changes `packages/site-pages/src/check`, `bar`, `render/html.ts`, `scripts/workflows/site-compare.ts` or `site-audit.yml`.
+- The job starts on a pull request that changes `packages/site-pages/src/check`, `bar`, `render/html.ts`, `scripts/workflows/site-compare.ts` or the text of the job.
 - For each public site with a site check, `scripts/workflows/site-compare.ts` reads the pages and the widths of its site config.
 - The config is `.github/site.json`, the inputs of the call of `reusable-pages.yml` without `deploy: false`, or the inputs of the action `site-check`.
 - The script reads the config of each site of its shard before the first check. A read after a long check can fail on a closed connection.
@@ -1730,7 +1759,19 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - An entry of `scripts/conventions-audit/exceptions.json` covers a gap of one repository. It has the repository, the reason and its last day (`until`).
 - The summary has a table of the gaps and the baselines of the rule `no-console` of each repository. The artifact `conventions-audit` has `conventions-audit.json`.
 - The scheduled run fails when the audit cannot read a repository. Until the day `FAILS_FROM` of the workflow (2026-12-16), a gap gives a warning. From that day, it fails the run.
-- The audit also runs each rule whose day `failsFrom` is in the next 14 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- The audit also runs each rule whose day `failsFrom` is in the next 30 days over the files of each repository (`scripts/conventions-audit/upcoming.ts`). Each rule runs as on its day.
+- A rule with the function `decide` holds the day of each new kind of break itself. The audit finds the first day of the window on which the breaks of such a rule fail.
+- A step of a reusable workflow can also have a day, in its variable `FAILS_FROM`. The audit examines each such step of the window in each repository (`scripts/conventions-audit/shared-steps.ts`).
+- Each dated step needs a check in `STEP_CHECKS` of that file. A test fails for a step with no check, and the audit then reports a no-read.
+- The check of the step "Version bump of the API change" compares each API report with itself. An export that does not fit itself makes a correct change red.
+- The audit installs no packages. A fault that can come from a missing package is thus no break. The state is then "not read", and the summary names the export.
+- The audit reads the step at the pin of each repository. An `api-report` older than 0.7.0 is red when the pin has the step without its repair.
+- The checks of a built site also have days (`scripts/conventions-audit/site-days.ts`). The audit builds no site, so it lists each such check and the repositories that start it as "not examined".
+- The check uses the compare of the template. An older installed version can find a fault that this compare does not find. On 2027-01-01, 40 of 41 ready repositories also fit with version 0.7.3.
+- The summary gives the state of that step in each repository: ready, red for a correct change, no gate (the installed `api-report` is older than 0.7.0), not started or not read.
+- The artifact has the file `dated-items.json` in the format `dated-items/1`. It has one item for each repository that turns red in the window, with the first day, the rules and the first places.
+- `scripts/conventions-audit/issue.ts` writes these items into one open issue with the label `dated-rules`. It closes the issue when no repository is left. A repository with no read, or a check that the audit does not examine, keeps the issue open.
+- The folder `notes/dated-rules-issue` has the job that starts this script, as a patch of the workflow. Until a person applies it, no issue opens.
 - A repository runs the rules of its lockfile. When the day of a rule moves, a repository with an older version keeps the older day. `scripts/conventions-audit/moved-days.ts` has each move, and the audit uses the day of the version in `pnpm-lock.yaml` of the repository.
 - A new rule protects a repository only from the bump that installs it. The summary lists each installed version with its repositories, the oldest first (`scripts/conventions-audit/versions.ts`).
 - The summary lists the repository, the rule, the file and the line of each break. These breaks turn the CI of the repository red on the day.
@@ -1959,7 +2000,7 @@ The workflows of the template call the shared workflows and actions by a local p
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
 
-The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `stamp` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
+The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `presets` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
 

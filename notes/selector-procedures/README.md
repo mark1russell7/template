@@ -21,6 +21,6 @@ The tests of the entry also examine the span, the metrics and the log record of 
 
 The wrapper package uses `^0.69.1` now. So `wraps.ts check` also fails for changes of later releases that are not in this patch:
 
-- The home has six more entries: `./commit-gate`, `./home-shape-measure`, `./hot-spots`, `./import-closure`, `./missing-package` and `./source-scan`.
+- The home has seven more entries: `./commit-gate`, `./home-shape-measure`, `./hot-spots`, `./import-closure`, `./missing-package`, `./source-scan` and `./workflow-value`.
   Each entry needs a wrap, or a decision in `wraps.entries.json`.
 - The root entry has 19 output fields with no description, and the ratchet of the wrapper holds 15. Four fields need a doc comment in the home.

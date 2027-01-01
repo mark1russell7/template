@@ -954,7 +954,7 @@ function compareVersions(a, b) {
 * This function gives the kind of a version. The oldest version of the list is "first". The caller
 * tells if the version is the oldest.
 */
-function kindOf$1(version, oldest) {
+function kindOf$2(version, oldest) {
 	if (oldest) return "first";
 	const parsed = parseVersion(version);
 	if (!parsed) return "patch";
@@ -1528,7 +1528,7 @@ function zoneOffset(zone) {
 	return Object.hasOwn(NAMED_ZONES, name) ? NAMED_ZONES[name] : void 0;
 }
 /** This function gives the kind of a value. */
-function kindOf(value) {
+function kindOf$1(value) {
 	if (value === null) return "null";
 	return Array.isArray(value) ? "array" : typeof value;
 }
@@ -1539,7 +1539,7 @@ function decoderOf(reader, expected) {
 		return read === void 0 ? err({
 			path: [],
 			expected,
-			found: kindOf(value)
+			found: kindOf$1(value)
 		}) : ok(read);
 	};
 }
@@ -1563,7 +1563,7 @@ function decodeError(path, expected, value) {
 	return {
 		path,
 		expected,
-		found: kindOf(value)
+		found: kindOf$1(value)
 	};
 }
 /** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
@@ -2502,7 +2502,7 @@ function stepKind(version, previous) {
 	if (previous === void 0) return "first";
 	const now = parseVersion(version);
 	const before = parseVersion(previous);
-	if (!now || !before) return kindOf$1(version, false);
+	if (!now || !before) return kindOf$2(version, false);
 	if (now.major !== before.major) return "major";
 	return now.minor !== before.minor ? "minor" : "patch";
 }
@@ -2709,7 +2709,7 @@ function mergeReleases(sources) {
 		return {
 			version,
 			date: dates.get(version) ?? sources.now ?? (/* @__PURE__ */ new Date()).toISOString(),
-			kind: kindOf$1(version, version === oldest),
+			kind: kindOf$2(version, version === oldest),
 			changes: sortedChanges(changes),
 			links
 		};
@@ -6959,6 +6959,432 @@ function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
 	return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
+function checked$1(name, values) {
+	if (values.length === 0) throw new RangeError(`${name}: the list is empty.`);
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError(`${name}: the list has a NaN.`);
+}
+/** A new list with the values from the smallest to the largest. */
+function sorted$1(values) {
+	return [...values].sort((a, b) => a - b);
+}
+/**
+* The median: the middle value, or the midpoint `(a + b) / 2` of the two middle values. The midpoint is correctly
+* rounded. `quantile(values, 0.5)` computes `a + 0.5 * (b - a)`, which can differ from it in the last bit.
+*/
+function median$1(values) {
+	checked$1("median", values);
+	const s = sorted$1(values);
+	const middle = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[middle] : (s[middle - 1] + s[middle]) / 2;
+}
+
+function levelOf(name, level) {
+	if (!(level > 0 && level < 1)) throw new RangeError(`${name}: the level is more than 0 and less than 1, not ${level}.`);
+	return (1 - level) / 2;
+}
+/** The chance of each count k from 0 to n of X ~ Binomial(n, p), from the logs of the terms. */
+function binomialTerms(n, p) {
+	if (p === 0) return Array.from({ length: n + 1 }, (_, k) => k === 0 ? 1 : 0);
+	if (p === 1) return Array.from({ length: n + 1 }, (_, k) => k === n ? 1 : 0);
+	const [logP, logQ] = [Math.log(p), Math.log1p(-p)];
+	const terms = [];
+	let logChoose = 0;
+	for (let k = 0; k <= n; k++) {
+		if (k > 0) logChoose += Math.log((n - k + 1) / k);
+		terms.push(Math.exp(logChoose + k * logP + (n - k) * logQ));
+	}
+	return terms;
+}
+/**
+* The distribution-free interval of the median of a sample. It needs no assumption about the shape of the
+* distribution. It is x_(k) to x_(n + 1 - k), for the largest k whose two tails each hold (1 - level) / 2 or less.
+* For 11 values at the level 0.95, it is x_(2) to x_(10), with the coverage 0.988.
+*
+* A sample of 5 values or fewer has no rank with that coverage. Then the interval is the full range, and `coverage`
+* is less than `level`.
+*/
+function medianInterval(values, level = .95) {
+	if (values.length === 0) throw new RangeError("medianInterval: the list is empty.");
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError("medianInterval: the list has a NaN.");
+	const tail = levelOf("medianInterval", level);
+	const s = sorted$1(values);
+	const n = s.length;
+	const terms = binomialTerms(n, .5);
+	let k = 0;
+	let below = terms[0];
+	while (k + 1 <= n / 2 && below <= tail) {
+		k += 1;
+		below += terms[k];
+	}
+	const rank = Math.max(1, k);
+	let left = 0;
+	for (let i = 0; i < rank; i++) left += terms[i];
+	return {
+		low: s[rank - 1],
+		high: s[n - rank],
+		rank,
+		coverage: Math.max(0, 1 - 2 * left)
+	};
+}
+
+/**
+* The limits of a time gate from earlier runs. The rule of the gate limits: a limit is the worst value of 5 or more CI
+* runs plus their spread (max - min), with no factor. A limit goes away from the data at its last digit, so each run of
+* the limit stays inside it.
+*
+* `aaLimits` gives the margin and the noise cap of `timeVerdict` for each family of cases from the A/A records of the jobs.
+* A job whose A/A spread is far above the other jobs goes out by the robust z-score, and the result names it.
+*/
+/**
+* This function gives the limit of the rule of the gate limits. For `lower`, the limit is the worst value plus the spread.
+* For `higher`, it is the worst value minus the spread. It rounds the limit away from the values to `digits` decimals.
+* It refuses fewer values than `minimum` and a value that is not finite.
+* With a `target`, the limit is not worse than the target.
+* With the option `spread` set to `worse-half`, the spread is the distance from the median to the worst value.
+*/
+function runLimit(values, options = {}) {
+	const minimum = options.minimum ?? 5;
+	const digits = options.digits ?? 4;
+	const better = options.better ?? "lower";
+	if (!(Number.isSafeInteger(minimum) && minimum >= 1)) throw new RangeError(`runLimit: the minimum is a whole number of 1 or more, not ${minimum}.`);
+	if (!(Number.isSafeInteger(digits) && digits >= 0 && digits <= 12)) throw new RangeError(`runLimit: the digits are a whole number from 0 to 12, not ${digits}.`);
+	if (options.bound !== void 0 && !Number.isFinite(options.bound)) throw new RangeError(`runLimit: the bound is a finite number, not ${options.bound}.`);
+	const { bound, target } = options;
+	if (target !== void 0 && !Number.isFinite(target)) throw new RangeError(`runLimit: the target is a finite number, not ${target}.`);
+	if (target !== void 0 && bound !== void 0 && (better === "lower" ? bound > target : bound < target)) throw new RangeError(`runLimit: the bound ${bound} is past the target ${target}, so no limit is possible.`);
+	const rule = options.spread ?? "range";
+	if (rule !== "range" && rule !== "worse-half") throw new RangeError(`runLimit: the spread is "range" or "worse-half", not ${String(rule)}.`);
+	for (const v of values) if (!Number.isFinite(v)) throw new RangeError(`runLimit: each value is a finite number, not ${v}.`);
+	if (values.length < minimum) throw new RangeError(`runLimit: a limit needs ${minimum} values or more, not ${values.length}.`);
+	const high = Math.max(...values);
+	const low = Math.min(...values);
+	const center = rule === "range" ? void 0 : median$1(values);
+	const spread = center === void 0 ? high - low : better === "lower" ? high - center : center - low;
+	const scale = 10 ** digits;
+	if (better === "lower") {
+		const raw = Math.max(high + spread, options.bound ?? -1e400);
+		return {
+			limit: Math.min(Math.ceil(raw * scale - 1e-9) / scale, target ?? 1e400),
+			worst: high,
+			spread,
+			values: [...values]
+		};
+	}
+	const raw = Math.min(low - spread, options.bound ?? 1e400);
+	return {
+		limit: Math.max(Math.floor(raw * scale + 1e-9) / scale, target ?? -1e400),
+		worst: low,
+		spread,
+		values: [...values]
+	};
+}
+
+/**
+* The budget verdict of one build: is the median of a measure of each case at most an absolute limit? An example is the
+* claim "the median blocking time of this page is at most 450 ms". The time verdict and the limit verdict judge a ratio
+* of two arms, so they cannot use a value of 0. Their A/A band is also a ratio.
+*/
+/** This function gives the values of each case, and it refuses a value out of range or a round that comes twice. */
+function valuesOfCases(name, rounds) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rounds) {
+		if (!(Number.isFinite(r.value) && r.value >= 0)) throw new RangeError(`budgetVerdict: the value of ${JSON.stringify(r.case)} in ${name} is finite and 0 or more, not ${r.value}.`);
+		const key = JSON.stringify([r.case, r.round]);
+		if (seen.has(key)) throw new RangeError(`budgetVerdict: the round ${r.round} of ${JSON.stringify(r.case)} comes twice in ${name}.`);
+		seen.add(key);
+		out.set(r.case, [...out.get(r.case) ?? [], r.value]);
+	}
+	return out;
+}
+/** This function gives the verdict of one case. */
+function caseBudget(name, values, aaValues, options, level) {
+	const { limit, maxDifference } = options;
+	const interval = medianInterval(values, level);
+	const middle = median$1(values);
+	const aaMedian = aaValues.length > 0 ? median$1(aaValues) : void 0;
+	const difference = aaMedian === void 0 ? void 0 : Math.abs(middle - aaMedian);
+	const aaCoverage = aaValues.length > 0 ? medianInterval(aaValues, level).coverage : 0;
+	const facts = `median ${round$6(middle)} of ${values.length} rounds, interval ${round$6(interval.low)} to ${round$6(interval.high)}, limit ${limit}, A/A median ${aaMedian === void 0 ? "none" : round$6(aaMedian)} of ${aaValues.length} rounds, difference ${difference === void 0 ? "none" : round$6(difference)}`;
+	const decide = (outcome, why) => ({
+		case: name,
+		rounds: values.length,
+		aaRounds: aaValues.length,
+		median: middle,
+		aaMedian,
+		difference,
+		low: interval.low,
+		high: interval.high,
+		coverage: interval.coverage,
+		outcome,
+		reason: `The case ${JSON.stringify(name)} has the outcome "${outcome}": ${why} (${facts}).`
+	});
+	if (difference === void 0) return decide("cannot decide", "the A/A arm does not have the case");
+	if (interval.coverage < level || aaCoverage < level) return decide("cannot decide", `an arm has too few rounds for the level ${level}`);
+	if (difference > maxDifference) return decide("cannot decide", `the A/A difference is above ${maxDifference}`);
+	if (interval.high <= limit) return decide("within", "the interval is at or below the limit");
+	if (interval.low > limit) return decide("beyond", "the interval is above the limit");
+	return decide("cannot decide", "the interval holds the limit");
+}
+/**
+* This function gives the verdict of the claim "the median of each case is at most `limit`". The arm `aa` is a second
+* arm of the same build, and it shows the noise of the run as a difference. Values of 0 are valid.
+* - A case is `cannot decide` when the A/A arm does not have it, or when an arm has too few rounds for the level.
+* - A case is also `cannot decide` when the medians of the two arms differ by more than `maxDifference`.
+* - Other cases are `within` when the high end of the interval is at most the limit.
+* - They are `beyond` when the low end of the interval is above the limit.
+* - The verdict is `beyond` when a case is `beyond`, and `within` when each case is `within`.
+* - Each other verdict is `cannot decide`, and so is a verdict with no cases.
+*/
+function budgetVerdict(rounds, aa, options) {
+	const { limit, maxDifference } = options;
+	const level = options.caseLevel ?? .95;
+	if (!(limit >= 0 && Number.isFinite(limit))) throw new RangeError(`budgetVerdict: the limit is finite and 0 or more, not ${limit}.`);
+	if (!(maxDifference >= 0 && Number.isFinite(maxDifference))) throw new RangeError(`budgetVerdict: the largest difference is finite and 0 or more, not ${maxDifference}.`);
+	const values = valuesOfCases("the rounds", rounds);
+	const aaValues = valuesOfCases("the A/A arm", aa);
+	return verdictOf$2([...values.keys()].sort().map((name) => caseBudget(name, values.get(name) ?? [], aaValues.get(name) ?? [], options, level)), {
+		limit,
+		maxDifference,
+		level
+	});
+}
+/** This function gives the verdict of a list of case verdicts. */
+function verdictOf$2(cases, claim) {
+	const facts = {
+		...claim,
+		cases
+	};
+	if (cases.length === 0) return {
+		outcome: "cannot decide",
+		reason: "The verdict has no cases.",
+		...facts
+	};
+	const first = cases.find((c) => c.outcome === "beyond") ?? cases.find((c) => c.outcome === "cannot decide");
+	if (first === void 0) {
+		const top = cases.reduce((a, b) => b.high > a.high ? b : a);
+		return {
+			outcome: "within",
+			reason: `Each of the ${cases.length} cases is within. The largest is this one: ${top.reason}`,
+			...facts
+		};
+	}
+	const count = cases.filter((c) => c.outcome === first.outcome).length;
+	return {
+		outcome: first.outcome,
+		reason: `${count} of ${cases.length} cases have this outcome. The first is this one: ${first.reason}`,
+		...facts
+	};
+}
+function round$6(x) {
+	return Math.round(x * 1e4) / 1e4;
+}
+
+function checked(name, values) {
+	if (values.length === 0) throw new RangeError(`${name}: the list is empty.`);
+	for (const v of values) if (Number.isNaN(v)) throw new RangeError(`${name}: the list has a NaN.`);
+}
+/** A new list with the values from the smallest to the largest. */
+function sorted(values) {
+	return [...values].sort((a, b) => a - b);
+}
+/**
+* The median: the middle value, or the midpoint `(a + b) / 2` of the two middle values. The midpoint is correctly
+* rounded. `quantile(values, 0.5)` computes `a + 0.5 * (b - a)`, which can differ from it in the last bit.
+*/
+function median(values) {
+	checked("median", values);
+	const s = sorted(values);
+	const middle = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[middle] : (s[middle - 1] + s[middle]) / 2;
+}
+/** The summary of no value. It is the unit of `mergeRunning`. */
+const EMPTY_RUNNING = Object.freeze({
+	n: 0,
+	sum: 0,
+	min: 1e400,
+	max: -1e400,
+	m2: 0
+});
+const HALF_LOG_2PI_E = .5 * Math.log(2 * Math.PI * Math.E);
+/** The share of a golden section: `(sqrt(5) - 1) / 2`. */
+const INVERSE_GOLDEN = (Math.sqrt(5) - 1) / 2;
+
+/**
+* The gate of the slow phone pass. A file of the site keeps the numbers of its earlier runs, and each limit comes from them.
+* A limit is the worst median plus the spread of the medians. A run measures two arms of the same build. Their difference is the noise
+* of the run.
+*
+* The verdict is `budgetVerdict` of `@mark1russell7/rigor-bench`. A run with too much noise cannot decide, and it does not fail.
+* But a run fails when each time is above the limit by more than the noise. It also fails when an arm lost too many times.
+*/
+/** The format of the file with the limits. */
+const SLOW_PHONE_FORMAT = "site-pages-slow-phone/1";
+/** The fewest runs that give a limit. With fewer runs, the budget of the measure is its limit. */
+const SLOW_PHONE_RUNS = 5;
+/** The fewest times of each arm. A lost round is often a round that was too slow, so more than one lost round of 7 is no result. */
+const ARM_TIMES = 6;
+/** The largest difference between the arms of a measure with too few runs, as a part of its budget. */
+const YOUNG_NOISE = .25;
+/** This function gives the time of a measure in a round, or undefined when the round did not see it. */
+function timeOf(round, measure) {
+	if (measure === "firstPaint") return round.firstPaintMs;
+	if (measure === "press") return round.pressMs;
+	if (measure === "frame") return round.frameMs;
+	return Object.hasOwn(round.marks, measure.slice(5)) ? round.marks[measure.slice(5)] : void 0;
+}
+/** This function tells if a value is a time: a finite number of 0 or more. */
+const isTime = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+/**
+* This function checks the content of the file with the limits. `names` has each measure that the pass takes, and `where`
+* names the file in the message.
+*/
+function slowPhoneLimits(value, names, where) {
+	if (!isRecord(value) || value["format"] !== "site-pages-slow-phone/1") return /* @__PURE__ */ new Error(`${where} does not have the format ${SLOW_PHONE_FORMAT}`);
+	const { measures, runs } = value;
+	if (!isRecord(measures) || Object.keys(measures).length === 0) return /* @__PURE__ */ new Error(`${where}: measures must be an object with one measure or more`);
+	if (!Array.isArray(runs)) return /* @__PURE__ */ new Error(`${where}: runs must be a list`);
+	const ids = /* @__PURE__ */ new Set();
+	for (const [index, entry] of runs.entries()) {
+		const at = `${where}: run ${index + 1}`;
+		if (!isRecord(entry) || typeof entry["run"] !== "string" || entry["run"] === "" || !isRecord(entry["times"])) return /* @__PURE__ */ new Error(`${at} must have a name in run and its numbers in times`);
+		if (ids.has(entry["run"])) return /* @__PURE__ */ new Error(`${at} has the name ${JSON.stringify(entry["run"])} of an earlier run`);
+		ids.add(entry["run"]);
+		for (const [name, time] of Object.entries(entry["times"])) if (!isRecord(time) || !isTime(time["median"]) || !isTime(time["difference"])) return /* @__PURE__ */ new Error(`${at}: ${name} must have a median and a difference of 0 or more`);
+	}
+	const limits = {
+		measures,
+		runs
+	};
+	for (const [name, measure] of Object.entries(measures)) {
+		if (!names.includes(name)) return /* @__PURE__ */ new Error(`${where}: the pass does not take the measure ${JSON.stringify(name)}. It takes ${names.join(", ")}`);
+		if (!isRecord(measure) || measure["budget"] !== void 0 && !(isTime(measure["budget"]) && measure["budget"] > 0)) return /* @__PURE__ */ new Error(`${where}: the budget of ${name} must be a number above 0`);
+		const count = runsOf(limits, name).length;
+		if (measure["budget"] === void 0 && count < 5) return /* @__PURE__ */ new Error(`${where}: ${name} needs a budget, because ${count} of the ${5} necessary runs have it`);
+	}
+	return limits;
+}
+/** This function reads the file with the limits. A missing file is an Error too, so a wrong path does not turn the gate off. */
+function readSlowPhoneLimits(file, names, where) {
+	let value;
+	try {
+		value = JSON.parse(readFileSync(file, "utf8"));
+	} catch (error) {
+		return /* @__PURE__ */ new Error(`${where}: the file does not read as JSON: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return slowPhoneLimits(value, names, where);
+}
+/** This function gives the numbers of a measure in each earlier run that has it. */
+function runsOf(limits, measure) {
+	return limits.runs.flatMap((run) => Object.hasOwn(run.times, measure) ? [run.times[measure]] : []);
+}
+/**
+* This function gives the limit of a measure and the largest difference between its two arms. A budget that each earlier run
+* holds is an upper bound of the limit. A budget below an earlier run is a goal, and the limit comes from the runs.
+*/
+function slowPhoneLimit(limits, measure) {
+	const found = runsOf(limits, measure);
+	const budget = limits.measures[measure]?.budget;
+	if (found.length < 5) {
+		if (budget === void 0) throw new RangeError(`${measure} has no budget and ${found.length} runs`);
+		return {
+			limit: budget,
+			maxDifference: budget * YOUNG_NOISE,
+			runs: found.length
+		};
+	}
+	const { limit, worst } = runLimit(found.map((time) => time.median), {
+		minimum: 5,
+		digits: 1
+	});
+	const noise = runLimit(found.map((time) => time.difference), {
+		minimum: 5,
+		digits: 1,
+		spread: "worse-half"
+	});
+	return {
+		limit: budget !== void 0 && worst <= budget ? Math.min(limit, budget) : limit,
+		maxDifference: noise.limit,
+		runs: found.length
+	};
+}
+/** This function gives the verdict of each measure of the file over the rounds of the two arms. */
+function slowPhoneGate(limits, rounds) {
+	const times = {};
+	const verdicts = Object.keys(limits.measures).map((measure) => {
+		const limit = slowPhoneLimit(limits, measure);
+		const arm = (name) => rounds.flatMap((round, index) => {
+			const value = round.arm === name ? timeOf(round, measure) : void 0;
+			return value === void 0 ? [] : [{
+				case: measure,
+				round: index,
+				value
+			}];
+		});
+		const [a, b] = [arm("a"), arm("b")];
+		const values = [...a, ...b].map(({ value }) => value);
+		if (Math.min(a.length, b.length) < ARM_TIMES) {
+			const all = (name) => rounds.filter((round) => round.arm === name).length;
+			return {
+				measure,
+				...limit,
+				outcome: "missing",
+				reason: `${a.length} of ${all("a")} rounds of the arm a and ${b.length} of ${all("b")} of the arm b saw the time. Each arm needs ${ARM_TIMES}.`
+			};
+		}
+		const middle = median(values);
+		const difference = Math.abs(median(a.map(({ value }) => value)) - median(b.map(({ value }) => value)));
+		times[measure] = {
+			median: middle,
+			difference
+		};
+		const { outcome, cases, reason } = budgetVerdict(a, b, limit);
+		const least = Math.min(...values);
+		if (outcome === "cannot decide" && least > limit.limit + difference) return {
+			measure,
+			median: middle,
+			...limit,
+			outcome: "beyond",
+			reason: `Each time is above the limit by more than the difference of the arms: the least time is ${least} ms, and the difference is ${difference} ms.`
+		};
+		return {
+			measure,
+			median: middle,
+			...limit,
+			outcome,
+			reason: cases[0]?.reason ?? reason
+		};
+	});
+	return {
+		ok: verdicts.every(({ outcome }) => outcome !== "beyond" && outcome !== "missing"),
+		verdicts,
+		times
+	};
+}
+/** The word of each outcome in the log. A run that cannot decide is not a pass, so it has a word of its own. */
+const WORDS = {
+	within: "PASS",
+	beyond: "FAIL",
+	missing: "FAIL",
+	"cannot decide": "NO READ"
+};
+/** This function gives the log lines of the gate: one line for each measure. */
+function slowPhoneGateLines(gate) {
+	return gate.verdicts.map(({ measure, limit, outcome, reason }) => `${WORDS[outcome]} slow phone ${measure}: ${outcome}, the limit is ${limit} ms. ${reason}`);
+}
+/** This function gives the lines of the Markdown summary of the gate. `cell` makes a text safe for a cell. */
+function slowPhoneGateTable(gate, cell) {
+	return [
+		"| Limit of the slow phone | Median | Limit | Runs of the limit | Result | Reason |",
+		"| --- | ---: | ---: | ---: | --- | --- |",
+		...gate.verdicts.map(({ measure, median: middle, limit, runs, outcome, reason }) => {
+			const result = outcome === "beyond" || outcome === "missing" ? `**${outcome}**` : outcome;
+			return `| \`${cell(measure)}\` | ${middle === void 0 ? "none" : `${Math.round(middle * 100) / 100} ms`} | ${limit} ms | ${runs} | ${result} | ${cell(reason)} |`;
+		}),
+		""
+	];
+}
+
 /**
 * The slow phone pass of the `check` command. It opens the first page of the check in a phone with a slow network and CPU.
 * It measures two times:
@@ -6969,8 +7395,10 @@ function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
 * The network, the CPU and the screen are the mobile values of Lighthouse. Each request takes 150 ms more. The network
 * gives 1.6 Mbit/s down, and the CPU is 4 times slower. Each round starts a new browser, so its cache is empty.
 *
-* The pass is a measure, not a gate: it does not fail the check. A time limit needs many times from one
-* kind of computer, and the shared runners have more than one CPU model.
+* A third time is possible: the work of the main thread for one frame of a moving picture, for example after a key press.
+*
+* With no file of limits, the pass is a measure and does not fail the check. With the file, it is a gate (`slow-phone-limits.ts`).
+* Then it measures two arms of the same build. The limits come from earlier runs on the same kind of computer.
 *
 * The pass throttles the page. The requests of a service worker have no throttle.
 */
@@ -6989,17 +7417,65 @@ const SLOW_PHONE = {
 };
 /** The largest count of rounds. */
 const SLOW_PHONE_MAX_ROUNDS = 25;
-/** This function checks the settings of the pass. `where` names their source in the message. */
-function slowPhoneOptions(value, where) {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
-	const { rounds, marks = [], ...others } = value;
-	const unknown = Object.keys(others);
-	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds and marks`);
+/** The fields of `SlowPhoneFrame`. */
+const FRAME_FIELDS = [
+	"focus",
+	"key",
+	"ready"
+];
+/** This function gives the problem of a count of rounds, or undefined for a correct count. */
+function roundsProblem(rounds, gated, where) {
 	if (typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 1 || rounds > 25 || rounds % 2 === 0) return /* @__PURE__ */ new Error(`${where}: rounds must be an odd whole number from 1 to ${25}, not ${JSON.stringify(rounds)}`);
+	if (gated && rounds < 7) return /* @__PURE__ */ new Error(`${where}: rounds must be ${7} or more with a file of limits, not ${rounds}`);
+}
+/** This function checks the field `frame`. */
+function frameProblem(frame, where) {
+	if (!isRecord(frame)) return /* @__PURE__ */ new Error(`${where}: frame must be an object with the fields ${FRAME_FIELDS.join(", ")}`);
+	const unknown = Object.keys(frame).find((field) => !FRAME_FIELDS.some((known) => known === field));
+	if (unknown !== void 0) return /* @__PURE__ */ new Error(`${where}: frame has the field ${JSON.stringify(unknown)}: the fields are ${FRAME_FIELDS.join(", ")}`);
+	for (const field of FRAME_FIELDS) if (frame[field] !== void 0 && (typeof frame[field] !== "string" || frame[field] === "")) return /* @__PURE__ */ new Error(`${where}: ${field} of frame must be a text`);
+	if (typeof frame["key"] === "string" && keyOf(frame["key"]) === void 0) return /* @__PURE__ */ new Error(`${where}: key of frame must be one letter, one digit, Enter or Space, not ${JSON.stringify(frame["key"])}`);
+}
+/**
+* This function gives the settings with a different count of rounds, for the option `--slow-phone`. With no settings, it gives
+* settings with the rounds only.
+*/
+function withRounds(options, rounds, where) {
+	return roundsProblem(rounds, options?.limits !== void 0, where) ?? {
+		marks: [],
+		...options,
+		rounds
+	};
+}
+/**
+* This function checks the settings of the pass. `where` names their source in the message. The field `limits` is the path of
+* a file from the folder `cwd`, and the function reads the file.
+*/
+function slowPhoneOptions(value, where, cwd = ".") {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return /* @__PURE__ */ new Error(`${where} must be an object with the field rounds, not ${JSON.stringify(value)}`);
+	const { rounds, marks = [], frame, limits, ...others } = value;
+	const unknown = Object.keys(others);
+	if (unknown.length > 0) return /* @__PURE__ */ new Error(`${where} has the field ${JSON.stringify(unknown[0])}: the fields are rounds, marks, frame and limits`);
+	const wrong = roundsProblem(rounds, limits !== void 0, where) ?? (frame === void 0 ? void 0 : frameProblem(frame, where));
+	if (wrong !== void 0) return wrong;
 	if (!Array.isArray(marks) || !marks.every((mark) => typeof mark === "string" && mark !== "")) return /* @__PURE__ */ new Error(`${where}: marks must be a list of names of performance marks`);
-	return {
+	const options = {
 		rounds,
-		marks
+		marks,
+		...frame === void 0 ? {} : { frame }
+	};
+	if (limits === void 0) return options;
+	if (typeof limits !== "string" || limits === "") return /* @__PURE__ */ new Error(`${where}: limits must be the path of a file`);
+	const names = [
+		"firstPaint",
+		"press",
+		...frame === void 0 ? [] : ["frame"],
+		...marks.map((mark) => `mark:${mark}`)
+	];
+	const read = readSlowPhoneLimits(resolve(cwd, limits), names, limits);
+	return read instanceof Error ? read : {
+		...options,
+		limits: read
 	};
 }
 /**
@@ -7015,7 +7491,7 @@ function readSlowPhone(cwd) {
 		return;
 	}
 	const value = manifest?.sitePages?.slowPhone;
-	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json");
+	return value === void 0 ? void 0 : slowPhoneOptions(value, "the field sitePages.slowPhone of package.json", cwd);
 }
 /** This function gives the middle value of a list, or undefined for an empty list. A list with an even count gives the lower one of its two middle values. */
 function middleOf(values) {
@@ -7031,6 +7507,7 @@ function middleRound(rounds, marks) {
 	return {
 		firstPaintMs: seen(rounds.map((round) => round.firstPaintMs)),
 		pressMs: seen(rounds.map((round) => round.pressMs)),
+		frameMs: seen(rounds.map((round) => round.frameMs)),
 		marks: Object.fromEntries(times)
 	};
 }
@@ -7090,6 +7567,58 @@ const WAIT_FOR_MARK = `async function (name, limitMs) {
     await new Promise((done) => setTimeout(done, 50));
   }
 }`;
+/** The count of frames of the frame time, and the wait before them, so the start of the picture is not in the time. */
+const FRAMES = 90;
+const WARM_MS = 1e3;
+/** This page function waits for a match of a CSS selector, and tells if it came before `limitMs`. With `focus`, the match gets the focus. */
+const WAIT_FOR_MATCH = `async function (selector, focus, limitMs) {
+  const end = performance.now() + limitMs;
+  for (;;) {
+    const match = document.querySelector(selector);
+    if (match !== null) {
+      if (focus) match.focus();
+      return true;
+    }
+    if (performance.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}`;
+/** This page function waits for the load of its page, and tells if it came before `limitMs`. */
+const WAIT_FOR_LOAD = `async function (limitMs) {
+  const end = performance.now() + limitMs;
+  while (document.readyState !== "complete") {
+    if (performance.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}`;
+/** This page function waits for a count of frames. */
+const WAIT_FRAMES = `async function (count) {
+  for (let left = count; left > 0; left -= 1) await new Promise((done) => requestAnimationFrame(done));
+}`;
+/** This function gives the fields of a key event of the DevTools protocol, or undefined for a key that the pass does not know. */
+function keyOf(key) {
+	if (key === "Enter") return {
+		key,
+		code: key,
+		text: "\r",
+		windowsVirtualKeyCode: 13
+	};
+	if (key === "Space") return {
+		key: " ",
+		code: key,
+		text: " ",
+		windowsVirtualKeyCode: 32
+	};
+	if (!/^[a-zA-Z0-9]$/.test(key)) return void 0;
+	const upper = key.toUpperCase();
+	return {
+		key,
+		code: `${/\d/.test(key) ? "Digit" : "Key"}${upper}`,
+		text: key,
+		windowsVirtualKeyCode: upper.charCodeAt(0)
+	};
+}
 /**
 * This function measures the page in each round and gives the times. A round with a fault keeps the reason in `problems`, and
 * the next round starts. The function does not throw for a fault of a round.
@@ -7100,11 +7629,13 @@ async function measureSlowPhone(input) {
 	if (!home.pathname.endsWith("/")) home.pathname += "/";
 	const rounds = [];
 	try {
-		for (let index = 0; index < input.rounds; index += 1) {
+		const arms = input.limits === void 0 ? 1 : 2;
+		for (let index = 0; index < input.rounds * arms; index += 1) {
 			const round = {
 				marks: {},
 				problems: []
 			};
+			if (arms === 2) round.arm = index % 2 === 0 === (Math.floor(index / 2) % 2 === 0) ? "a" : "b";
 			rounds.push(round);
 			try {
 				const browser = await launch(input.browser, input.timeoutMs, input.callMs);
@@ -7121,14 +7652,70 @@ async function measureSlowPhone(input) {
 	} finally {
 		await server?.close();
 	}
+	const gate = input.limits === void 0 ? void 0 : slowPhoneGate(input.limits, rounds);
+	for (const line of gate === void 0 ? [] : slowPhoneGateLines(gate)) input.log?.(line);
 	return {
 		page: input.page,
 		rounds,
-		middle: middleRound(rounds, input.marks)
+		middle: middleRound(rounds, input.marks),
+		...gate === void 0 ? {} : { gate }
 	};
+}
+/** This function gives the time of all tasks of the main thread of the page since its start, in milliseconds. */
+async function taskMs(page) {
+	const { metrics } = await page.send("Performance.getMetrics");
+	const task = metrics.find(({ name }) => name === "TaskDuration");
+	if (task === void 0) throw new Error("the browser gives no TaskDuration, so the frame has no time");
+	return task.value * 1e3;
+}
+/** This function opens the page again, does the steps to its moving picture, and writes the time of one frame in `round`. */
+async function measureFrame(page, url, frame, input, round) {
+	const navigation = await page.send("Page.navigate", { url });
+	if (navigation.errorText) throw new Error(`no frame time: the page did not open: ${navigation.errorText}`);
+	if (!await page.call(WAIT_FOR_LOAD, input.timeoutMs)) {
+		round.problems.push(`no frame time: no load in ${input.timeoutMs} ms`);
+		return;
+	}
+	for (const mark of input.marks) {
+		if (await page.call(WAIT_FOR_MARK, mark, input.timeoutMs) !== null) continue;
+		round.problems.push(`no frame time: no mark ${mark} in ${input.timeoutMs} ms`);
+		return;
+	}
+	if (frame.focus !== void 0 && !await page.call(WAIT_FOR_MATCH, frame.focus, true, input.timeoutMs)) {
+		round.problems.push(`no frame time: no element ${frame.focus} in ${input.timeoutMs} ms`);
+		return;
+	}
+	const key = frame.key === void 0 ? void 0 : keyOf(frame.key);
+	if (key !== void 0) {
+		await page.send("Input.dispatchKeyEvent", {
+			...key,
+			type: "keyDown"
+		});
+		await page.send("Input.dispatchKeyEvent", {
+			key: key.key,
+			code: key.code,
+			windowsVirtualKeyCode: key.windowsVirtualKeyCode,
+			type: "keyUp"
+		});
+	}
+	if (frame.ready !== void 0 && !await page.call(WAIT_FOR_MATCH, frame.ready, false, input.timeoutMs)) {
+		round.problems.push(`no frame time: no element ${frame.ready} in ${input.timeoutMs} ms`);
+		return;
+	}
+	await new Promise((done) => setTimeout(done, WARM_MS));
+	await page.send("Performance.enable");
+	const before = await taskMs(page);
+	await page.call(WAIT_FRAMES, FRAMES);
+	round.frameMs = Math.round((await taskMs(page) - before) * 100 / FRAMES) / 100;
 }
 /** This function measures one round in a new browser, and writes each time in `round` when it sees it. */
 async function measureRound(page, home, input, round) {
+	const url = new URL(input.page.replace(/^\/+/, ""), home).href;
+	await measureLoad(page, url, home, input, round);
+	if (input.frame !== void 0) await measureFrame(page, url, input.frame, input, round);
+}
+/** This function measures the load of the page and the press on a link. */
+async function measureLoad(page, url, home, input, round) {
 	const told = [];
 	/** This function gives the first event that `wanted` accepts, or undefined after the time limit. */
 	const hear = async (wanted) => {
@@ -7163,7 +7750,7 @@ async function measureRound(page, home, input, round) {
 	});
 	await page.send("Emulation.setCPUThrottlingRate", { rate: SLOW_PHONE.cpu });
 	const loaded = page.once("Page.loadEventFired", input.timeoutMs);
-	const navigation = await page.send("Page.navigate", { url: new URL(input.page.replace(/^\/+/, ""), home).href });
+	const navigation = await page.send("Page.navigate", { url });
 	if (navigation.errorText) throw new Error(`the page did not open: ${navigation.errorText}`);
 	await loaded;
 	const paint = await hear((event) => event.kind === "paint");
@@ -7208,7 +7795,8 @@ const ms = (time) => time === void 0 ? "none" : `${time} ms`;
 function roundLine(page, index, round) {
 	const marks = Object.entries(round.marks).map(([mark, time]) => ` ${mark}=${time} ms`);
 	const next = round.next === void 0 ? "" : ` to ${round.next}`;
-	return `slow phone ${page} round ${index}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
+	const frame = round.frameMs === void 0 ? "" : `, frame ${ms(round.frameMs)}`;
+	return `slow phone ${page} round ${index}${round.arm ?? ""}: first paint ${ms(round.firstPaintMs)}, press ${ms(round.pressMs)}${next}${frame}${marks.join("")}${round.problems.map((problem) => `\n  ~ ${problem}`).join("")}`;
 }
 /**
 * This function gives the lines of the Markdown summary of the pass: a table with a row for each time, and each problem one
@@ -7219,16 +7807,18 @@ function slowPhoneLines(result, cell) {
 	const next = result.rounds.find((round) => round.next !== void 0)?.next;
 	const names = [...new Set(result.rounds.flatMap((round) => Object.keys(round.marks)))];
 	return [
-		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}. They do not fail the check.`,
+		`The times of \`${cell(result.page)}\` on a slow phone: ${SLOW_PHONE.latencyMs} ms for each request, 1.6 Mbit/s and a CPU slowdown of ${SLOW_PHONE.cpu}.${result.gate === void 0 ? " They do not fail the check." : ""}`,
 		"",
 		"| Time | Middle round | Each round (ms) |",
 		"| --- | ---: | --- |",
 		row("First paint", result.middle.firstPaintMs, result.rounds.map((round) => round.firstPaintMs)),
 		row(`Press to the next page${next === void 0 ? "" : ` (\`${cell(next)}\`)`}`, result.middle.pressMs, result.rounds.map((round) => round.pressMs)),
+		...result.rounds.some((round) => round.frameMs !== void 0) ? [row("Main thread for one frame", result.middle.frameMs, result.rounds.map((round) => round.frameMs))] : [],
 		...names.map((name) => row(`Mark \`${cell(name)}\``, result.middle.marks[name], result.rounds.map((round) => round.marks[name]))),
 		"",
 		...[...new Set(result.rounds.flatMap((round) => round.problems))].map((problem) => `- ${cell(problem)}`),
-		...result.rounds.some((round) => round.problems.length > 0) ? [""] : []
+		...result.rounds.some((round) => round.problems.length > 0) ? [""] : [],
+		...result.gate === void 0 ? [] : slowPhoneGateTable(result.gate, cell)
 	];
 }
 
@@ -7809,7 +8399,7 @@ async function checkSite(options) {
 		log
 	});
 	const result = {
-		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
+		ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0) && slowPhone?.gate?.ok !== false,
 		url: homeUrl.href,
 		browser: executable,
 		views,
@@ -8387,7 +8977,8 @@ Options:
                        Also measures the first page on a phone with a slow network and a slow CPU
                        (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
                        the time from a press on a link to the next page. The rounds are an odd
-                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check,
+                       but a file of limits in the field can. Then each of two arms has the rounds.
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
@@ -8620,10 +9211,7 @@ async function runCheckCli(argv, io) {
 	const configuredSlow = readSlowPhone(io.cwd);
 	if (configuredSlow instanceof Error) return usage(configuredSlow.message);
 	const givenRounds = text("slow-phone");
-	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : slowPhoneOptions({
-		...configuredSlow,
-		rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds
-	}, "--slow-phone");
+	const slowPhone = givenRounds === void 0 ? configuredSlow : givenRounds === "0" ? void 0 : withRounds(configuredSlow, /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds, "--slow-phone");
 	if (slowPhone instanceof Error) return usage(slowPhone.message);
 	const shots = text("shots");
 	const result = await checkSite({
@@ -8663,7 +9251,7 @@ async function runCheckCli(argv, io) {
 	const failed = result.views.filter((view) => !view.ok).length;
 	const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
 	const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
+	const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "") + (result.slowPhone?.gate?.ok === false ? " A limit of the slow phone failed." : "");
 	io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];
 	if (step) appendFileSync(step, summary(result));
@@ -9374,6 +9962,490 @@ async function runFreshnessCli(argv, io, fetcher) {
 }
 
 /**
+* This module has the named character references of HTML. The script `scripts/html-references.ts` made it. Do not
+* edit it. Start the script again to make it.
+*
+* The source is the table of the HTML Living Standard, `https://html.spec.whatwg.org/entities.json`. Copyright WHATWG
+* (Apple, Google, Mozilla, Microsoft). The table has the license CC BY 4.0,
+* `https://creativecommons.org/licenses/by/4.0/`. The SHA-256 of the source file is
+* `d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6`.
+*
+* The script changed the format of the table, not its content. The source has 2231 names. 106 of them are
+* legacy names, which are in the source with a semicolon and with no semicolon.
+*/
+/**
+* The names and the values of the named character references. The names with one value make one group. A comma or a
+* line end comes between two groups. Each group has these parts:
+*
+* - the first code point of the value, as the difference from the first code point of the group before it,
+* - a plus sign and the second code point, only for a value with two code points,
+* - an equals sign and the names of the group, with a space between two names.
+*
+* Each number is in base 36. A name has no ampersand and no semicolon. A star after a name tells that the name is also
+* correct with no semicolon. The groups are in the order of their values. The longest name has 31 characters, and the
+* longest legacy name has 6 characters.
+*/
+const NAMED_REFERENCES = `9=Tab,1=NewLine,n=excl,1=QUOT* quot*,1=num,1=dollar,1=percnt,1=AMP* amp*,1=apos,1=lpar,1=rpar,1=ast midast,1=plus
+1=comma,2=period,1=sol,b=colon,1=semi,1=LT* lt*,0+6he=nvlt,1=equals,0+6hx=bne,1=GT* gt*,0+6he=nvgt,1=quest,1=commat
+r=lbrack lsqb,1=bsol,1=rbrack rsqb,1=Hat,1=UnderBar lowbar,1=DiacriticalGrave grave,6+2y=fjlig,l=lbrace lcub
+1=VerticalLine verbar vert,1=rbrace rcub,z=NonBreakingSpace nbsp*,1=iexcl*,1=cent*,1=pound*,1=curren*,1=yen*
+1=brvbar*,1=sect*,1=Dot DoubleDot die uml*,1=COPY* copy*,1=ordf*,1=laquo*,1=not*,1=shy*,1=REG* circledR reg*
+1=macr* strns,1=deg*,1=PlusMinus plusmn* pm,1=sup2*,1=sup3*,1=DiacriticalAcute acute*,1=micro*,1=para*
+1=CenterDot centerdot middot*,1=Cedilla cedil*,1=sup1*,1=ordm*,1=raquo*,1=frac14*,1=frac12* half,1=frac34*,1=iquest*
+1=Agrave*,1=Aacute*,1=Acirc*,1=Atilde*,1=Auml*,1=Aring* angst,1=AElig*,1=Ccedil*,1=Egrave*,1=Eacute*,1=Ecirc*
+1=Euml*,1=Igrave*,1=Iacute*,1=Icirc*,1=Iuml*,1=ETH*,1=Ntilde*,1=Ograve*,1=Oacute*,1=Ocirc*,1=Otilde*,1=Ouml*
+1=times*,1=Oslash*,1=Ugrave*,1=Uacute*,1=Ucirc*,1=Uuml*,1=Yacute*,1=THORN*,1=szlig*,1=agrave*,1=aacute*,1=acirc*
+1=atilde*,1=auml*,1=aring*,1=aelig*,1=ccedil*,1=egrave*,1=eacute*,1=ecirc*,1=euml*,1=igrave*,1=iacute*,1=icirc*
+1=iuml*,1=eth*,1=ntilde*,1=ograve*,1=oacute*,1=ocirc*,1=otilde*,1=ouml*,1=div divide*,1=oslash*,1=ugrave*,1=uacute*
+1=ucirc*,1=uuml*,1=yacute*,1=thorn*,1=yuml*,1=Amacr,1=amacr,1=Abreve,1=abreve,1=Aogon,1=aogon,1=Cacute,1=cacute
+1=Ccirc,1=ccirc,1=Cdot,1=cdot,1=Ccaron,1=ccaron,1=Dcaron,1=dcaron,1=Dstrok,1=dstrok,1=Emacr,1=emacr,3=Edot,1=edot
+1=Eogon,1=eogon,1=Ecaron,1=ecaron,1=Gcirc,1=gcirc,1=Gbreve,1=gbreve,1=Gdot,1=gdot,1=Gcedil,2=Hcirc,1=hcirc,1=Hstrok
+1=hstrok,1=Itilde,1=itilde,1=Imacr,1=imacr,3=Iogon,1=iogon,1=Idot,1=imath inodot,1=IJlig,1=ijlig,1=Jcirc,1=jcirc
+1=Kcedil,1=kcedil,1=kgreen,1=Lacute,1=lacute,1=Lcedil,1=lcedil,1=Lcaron,1=lcaron,1=Lmidot,1=lmidot,1=Lstrok,1=lstrok
+1=Nacute,1=nacute,1=Ncedil,1=ncedil,1=Ncaron,1=ncaron,1=napos,1=ENG,1=eng,1=Omacr,1=omacr,3=Odblac,1=odblac,1=OElig
+1=oelig,1=Racute,1=racute,1=Rcedil,1=rcedil,1=Rcaron,1=rcaron,1=Sacute,1=sacute,1=Scirc,1=scirc,1=Scedil,1=scedil
+1=Scaron,1=scaron,1=Tcedil,1=tcedil,1=Tcaron,1=tcaron,1=Tstrok,1=tstrok,1=Utilde,1=utilde,1=Umacr,1=umacr,1=Ubreve
+1=ubreve,1=Uring,1=uring,1=Udblac,1=udblac,1=Uogon,1=uogon,1=Wcirc,1=wcirc,1=Ycirc,1=ycirc,1=Yuml,1=Zacute,1=zacute
+1=Zdot,1=zdot,1=Zcaron,1=zcaron,k=fnof,z=imped,1s=gacute,1u=jmath,3z=circ,1=Hacek caron,h=Breve breve
+1=DiacriticalDot dot,1=ring,1=ogon,1=DiacriticalTilde tilde,1=DiacriticalDoubleAcute dblac,1g=DownBreve,3k=Alpha
+1=Beta,1=Gamma,1=Delta,1=Epsilon,1=Zeta,1=Eta,1=Theta,1=Iota,1=Kappa,1=Lambda,1=Mu,1=Nu,1=Xi,1=Omicron,1=Pi,1=Rho
+2=Sigma,1=Tau,1=Upsilon,1=Phi,1=Chi,1=Psi,1=Omega ohm,8=alpha,1=beta,1=gamma,1=delta,1=epsi epsilon,1=zeta,1=eta
+1=theta,1=iota,1=kappa,1=lambda,1=mu,1=nu,1=xi,1=omicron,1=pi,1=rho,1=sigmaf sigmav varsigma,1=sigma,1=tau
+1=upsi upsilon,1=phi,1=chi,1=psi,1=omega,8=thetasym thetav vartheta,1=Upsi upsih,3=phiv straightphi varphi
+1=piv varpi,6=Gammad,1=digamma gammad,j=kappav varkappa,1=rhov varrho,4=epsiv straightepsilon varepsilon
+1=backepsilon bepsi,b=IOcy,1=DJcy,1=GJcy,1=Jukcy,1=DScy,1=Iukcy,1=YIcy,1=Jsercy,1=LJcy,1=NJcy,1=TSHcy,1=KJcy,2=Ubrcy
+1=DZcy,1=Acy,1=Bcy,1=Vcy,1=Gcy,1=Dcy,1=IEcy,1=ZHcy,1=Zcy,1=Icy,1=Jcy,1=Kcy,1=Lcy,1=Mcy,1=Ncy,1=Ocy,1=Pcy,1=Rcy,1=Scy
+1=Tcy,1=Ucy,1=Fcy,1=KHcy,1=TScy,1=CHcy,1=SHcy,1=SHCHcy,1=HARDcy,1=Ycy,1=SOFTcy,1=Ecy,1=YUcy,1=YAcy,1=acy,1=bcy,1=vcy
+1=gcy,1=dcy,1=iecy,1=zhcy,1=zcy,1=icy,1=jcy,1=kcy,1=lcy,1=mcy,1=ncy,1=ocy,1=pcy,1=rcy,1=scy,1=tcy,1=ucy,1=fcy,1=khcy
+1=tscy,1=chcy,1=shcy,1=shchcy,1=hardcy,1=ycy,1=softcy,1=ecy,1=yucy,1=yacy,2=iocy,1=djcy,1=gjcy,1=jukcy,1=dscy
+1=iukcy,1=yicy,1=jsercy,1=ljcy,1=njcy,1=tshcy,1=kjcy,2=ubrcy,1=dzcy,5gj=ensp,1=emsp,1=emsp13,1=emsp14,2=numsp
+1=puncsp,1=ThinSpace thinsp,1=VeryThinSpace hairsp
+1=NegativeMediumSpace NegativeThickSpace NegativeThinSpace NegativeVeryThinSpace ZeroWidthSpace,1=zwnj,1=zwj,1=lrm
+1=rlm,1=dash hyphen,3=ndash,1=mdash,1=horbar,1=Verbar Vert,2=OpenCurlyQuote lsquo,1=CloseCurlyQuote rsquo rsquor
+1=lsquor sbquo,2=OpenCurlyDoubleQuote ldquo,1=CloseCurlyDoubleQuote rdquo rdquor,1=bdquo ldquor,2=dagger
+1=Dagger ddagger,1=bull bullet,3=nldr,1=hellip mldr,a=permil,1=pertenk,1=prime,1=Prime,1=tprime,1=backprime bprime
+4=lsaquo,1=rsaquo,4=OverBar oline,3=caret,2=hybull,1=frasl,b=bsemi,8=qprime,8=MediumSpace,0+6bu=ThickSpace,1=NoBreak
+1=ApplyFunction af,1=InvisibleTimes it,1=InvisibleComma ic,21=euro,1b=TripleDot tdot,1=DotDot,12=Copf complexes
+3=incare,5=gscr,1=HilbertSpace Hscr hamilt,1=Hfr Poincareplane,1=Hopf quaternions,1=planckh
+1=hbar hslash planck plankv,1=Iscr imagline,1=Ifr Im image imagpart,1=Laplacetrf Lscr lagran,1=ell,2=Nopf naturals
+1=numero,1=copysr,1=weierp wp,1=Popf primes,1=Qopf rationals,1=Rscr realine,1=Re Rfr real realpart,1=Ropf reals,1=rx
+4=TRADE trade,2=Zopf integers,3=mho,1=Zfr zeetrf,1=iiota,3=Bernoullis Bscr bernou,1=Cayleys Cfr,2=escr
+1=Escr expectation,1=Fouriertrf Fscr,2=Mellintrf Mscr phmmat,1=order orderof oscr,1=alefsym aleph,1=beth,1=gimel
+1=daleth,d=CapitalDifferentialD DD,1=DifferentialD dd,1=ExponentialE ee exponentiale,1=ImaginaryI ii,b=frac13
+1=frac23,1=frac15,1=frac25,1=frac35,1=frac45,1=frac16,1=frac56,1=frac18,1=frac38,1=frac58,1=frac78
+1e=LeftArrow ShortLeftArrow larr leftarrow slarr,1=ShortUpArrow UpArrow uarr uparrow
+1=RightArrow ShortRightArrow rarr rightarrow srarr,1=DownArrow ShortDownArrow darr downarrow
+1=LeftRightArrow harr leftrightarrow,1=UpDownArrow updownarrow varr,1=UpperLeftArrow nwarr nwarrow
+1=UpperRightArrow nearr nearrow,1=LowerRightArrow searr searrow,1=LowerLeftArrow swarr swarrow,1=nlarr nleftarrow
+1=nrarr nrightarrow,2=rarrw rightsquigarrow,0+mw=nrarrw,1=Larr twoheadleftarrow,1=Uarr,1=Rarr twoheadrightarrow
+1=Darr,1=larrtl leftarrowtail,1=rarrtl rightarrowtail,1=LeftTeeArrow mapstoleft,1=UpTeeArrow mapstoup
+1=RightTeeArrow map mapsto,1=DownTeeArrow mapstodown,2=hookleftarrow larrhk,1=hookrightarrow rarrhk
+1=larrlp looparrowleft,1=looparrowright rarrlp,1=harrw leftrightsquigarrow,1=nharr nleftrightarrow,2=Lsh lsh
+1=Rsh rsh,1=ldsh,1=rdsh,2=crarr,1=cularr curvearrowleft,1=curarr curvearrowright,3=circlearrowleft olarr
+1=circlearrowright orarr,1=LeftVector leftharpoonup lharu,1=DownLeftVector leftharpoondown lhard
+1=RightUpVector uharr upharpoonright,1=LeftUpVector uharl upharpoonleft,1=RightVector rharu rightharpoonup
+1=DownRightVector rhard rightharpoondown,1=RightDownVector dharr downharpoonright
+1=LeftDownVector dharl downharpoonleft,1=RightArrowLeftArrow rightleftarrows rlarr,1=UpArrowDownArrow udarr
+1=LeftArrowRightArrow leftrightarrows lrarr,1=leftleftarrows llarr,1=upuparrows uuarr,1=rightrightarrows rrarr
+1=ddarr downdownarrows,1=ReverseEquilibrium leftrightharpoons lrhar,1=Equilibrium rightleftharpoons rlhar
+1=nLeftarrow nlArr,1=nLeftrightarrow nhArr,1=nRightarrow nrArr,1=DoubleLeftArrow Leftarrow lArr
+1=DoubleUpArrow Uparrow uArr,1=DoubleRightArrow Implies Rightarrow rArr,1=DoubleDownArrow Downarrow dArr
+1=DoubleLeftRightArrow Leftrightarrow hArr iff,1=DoubleUpDownArrow Updownarrow vArr,1=nwArr,1=neArr,1=seArr,1=swArr
+1=Lleftarrow lAarr,1=Rrightarrow rAarr,2=zigrarr,7=LeftArrowBar larrb,1=RightArrowBar rarrb,g=DownArrowUpArrow duarr
+8=loarr,1=roarr,1=hoarr,1=ForAll forall,1=comp complement,1=PartialD part,0+mw=npart,1=Exists exist
+1=NotExists nexist nexists,1=empty emptyset emptyv varnothing,2=Del nabla,1=Element in isin isinv
+1=NotElement notin notinva,2=ReverseElement SuchThat ni niv,1=NotReverseElement notni notniva,3=Product prod
+1=Coproduct coprod,1=Sum sum,1=minus,1=MinusPlus mnplus mp,1=dotplus plusdo
+2=Backslash setminus setmn smallsetminus ssetmn,1=lowast,1=SmallCircle compfn,2=Sqrt radic
+3=Proportional prop propto varpropto vprop,1=infin,1=angrt,1=ang angle,0+6he=nang,1=angmsd measuredangle,1=angsph
+1=VerticalBar mid shortmid smid,1=NotVerticalBar nmid nshortmid nsmid
+1=DoubleVerticalBar par parallel shortparallel spar,1=NotDoubleVerticalBar npar nparallel nshortparallel nspar
+1=and wedge,1=or vee,1=cap,0+1e68=caps,1=cup,0+1e68=cups,1=Integral int,1=Int,1=iiint tint
+1=ContourIntegral conint oint,1=Conint DoubleContourIntegral,1=Cconint,1=cwint,1=ClockwiseContourIntegral cwconint
+1=CounterClockwiseContourIntegral awconint,1=Therefore there4 therefore,1=Because becaus because,1=ratio
+1=Colon Proportion,1=dotminus minusd,2=mDDot,1=homtht,1=Tilde sim thicksim thksim,0+6he=nvsim,1=backsim bsim
+0+mp=race,1=ac mstpos,0+mr=acE,1=acd,1=VerticalTilde wr wreath,1=NotTilde nsim,1=EqualTilde eqsim esim
+0+mw=NotEqualTilde nesim,1=TildeEqual sime simeq,1=NotTildeEqual nsime nsimeq,1=TildeFullEqual cong,1=simne
+1=NotTildeFullEqual ncong,1=TildeTilde ap approx asymp thickapprox thkap,1=NotTildeTilde nap napprox,1=ape approxeq
+1=apid,0+mw=napid,1=backcong bcong,1=CupCap asympeq,0+6he=nvap,1=Bumpeq HumpDownHump bump,0+mw=NotHumpDownHump nbump
+1=HumpEqual bumpe bumpeq,0+mw=NotHumpEqual nbumpe,1=DotEqual doteq esdot,0+mw=nedot,1=doteqdot eDot
+1=efDot fallingdotseq,1=erDot risingdotseq,1=Assign colone coloneq,1=ecolon eqcolon,1=ecir eqcirc,1=circeq cire
+2=wedgeq,1=veeeq,2=triangleq trie,3=equest questeq,1=NotEqual ne,1=Congruent equiv,0+6hx=bnequiv
+1=NotCongruent nequiv,2=le leq,0+6he=nvle,1=GreaterEqual ge geq,0+6he=nvge,1=LessFullEqual lE leqq,0+mw=nlE nleqq
+1=GreaterFullEqual gE geqq,0+mw=NotGreaterFullEqual ngE ngeqq,1=lnE lneqq,0+1e68=lvertneqq lvnE,1=gnE gneqq
+0+1e68=gvertneqq gvnE,1=Lt NestedLessLess ll,0+mw=NotLessLess nLtv,0+6he=nLt,1=Gt NestedGreaterGreater gg
+0+mw=NotGreaterGreater nGtv,0+6he=nGt,1=between twixt,1=NotCupCap,1=NotLess nless nlt,1=NotGreater ngt ngtr
+1=NotLessEqual nle nleq,1=NotGreaterEqual nge ngeq,1=LessTilde lesssim lsim,1=GreaterTilde gsim gtrsim
+1=NotLessTilde nlsim,1=NotGreaterTilde ngsim,1=LessGreater lessgtr lg,1=GreaterLess gl gtrless,1=NotLessGreater ntlg
+1=NotGreaterLess ntgl,1=Precedes pr prec,1=Succeeds sc succ,1=PrecedesSlantEqual prcue preccurlyeq
+1=SucceedsSlantEqual sccue succcurlyeq,1=PrecedesTilde precsim prsim,1=SucceedsTilde scsim succsim
+0+mw=NotSucceedsTilde,1=NotPrecedes npr nprec,1=NotSucceeds nsc nsucc,1=sub subset,0+6he=NotSubset nsubset vnsub
+1=Superset sup supset,0+6he=NotSuperset nsupset vnsup,1=nsub,1=nsup,1=SubsetEqual sube subseteq
+1=SupersetEqual supe supseteq,1=NotSubsetEqual nsube nsubseteq,1=NotSupersetEqual nsupe nsupseteq,1=subne subsetneq
+0+1e68=varsubsetneq vsubne,1=supne supsetneq,0+1e68=varsupsetneq vsupne,2=cupdot,1=UnionPlus uplus
+1=SquareSubset sqsub sqsubset,0+mw=NotSquareSubset,1=SquareSuperset sqsup sqsupset,0+mw=NotSquareSuperset
+1=SquareSubsetEqual sqsube sqsubseteq,1=SquareSupersetEqual sqsupe sqsupseteq,1=SquareIntersection sqcap
+0+1e68=sqcaps,1=SquareUnion sqcup,0+1e68=sqcups,1=CirclePlus oplus,1=CircleMinus ominus,1=CircleTimes otimes,1=osol
+1=CircleDot odot,1=circledcirc ocir,1=circledast oast,2=circleddash odash,1=boxplus plusb,1=boxminus minusb
+1=boxtimes timesb,1=dotsquare sdotb,1=RightTee vdash,1=LeftTee dashv,1=DownTee top,1=UpTee bot bottom perp,2=models
+1=DoubleRightTee vDash,1=Vdash,1=Vvdash,1=VDash,1=nvdash,1=nvDash,1=nVdash,1=nVDash,1=prurel
+2=LeftTriangle vartriangleleft vltri,1=RightTriangle vartriangleright vrtri,1=LeftTriangleEqual ltrie trianglelefteq
+0+6he=nvltrie,1=RightTriangleEqual rtrie trianglerighteq,0+6he=nvrtrie,1=origof,1=imof,1=multimap mumap,1=hercon
+1=intcal intercal,1=veebar,2=barvee,1=angrtvb,1=lrtri,1=Wedge bigwedge xwedge,1=Vee bigvee xvee
+1=Intersection bigcap xcap,1=Union bigcup xcup,1=Diamond diam diamond,1=sdot,1=Star sstarf,1=divideontimes divonx
+1=bowtie,1=ltimes,1=rtimes,1=leftthreetimes lthree,1=rightthreetimes rthree,1=backsimeq bsime,1=curlyvee cuvee
+1=curlywedge cuwed,1=Sub Subset,1=Sup Supset,1=Cap,1=Cup,1=fork pitchfork,1=epar,1=lessdot ltdot,1=gtdot gtrdot,1=Ll
+0+mw=nLl,1=Gg ggg,0+mw=nGg,1=LessEqualGreater leg lesseqgtr,0+1e68=lesg,1=GreaterEqualLess gel gtreqless,0+1e68=gesl
+3=cuepr curlyeqprec,1=cuesc curlyeqsucc,1=NotPrecedesSlantEqual nprcue,1=NotSucceedsSlantEqual nsccue
+1=NotSquareSubsetEqual nsqsube,1=NotSquareSupersetEqual nsqsupe,3=lnsim,1=gnsim,1=precnsim prnsim,1=scnsim succnsim
+1=NotLeftTriangle nltri ntriangleleft,1=NotRightTriangle nrtri ntriangleright
+1=NotLeftTriangleEqual nltrie ntrianglelefteq,1=NotRightTriangleEqual nrtrie ntrianglerighteq,1=vellip,1=ctdot
+1=utdot,1=dtdot,1=disin,1=isinsv,1=isins,1=isindot,0+mw=notindot,1=notinvc,1=notinvb,2=isinE,0+mw=notinE,1=nisd
+1=xnis,1=nis,1=notnivc,1=notnivb,7=barwed barwedge,1=Barwed doublebarwedge,2=LeftCeiling lceil,1=RightCeiling rceil
+1=LeftFloor lfloor,1=RightFloor rfloor,1=drcrop,1=dlcrop,1=urcrop,1=ulcrop,1=bnot,2=profline,1=profsurf,2=telrec
+1=target,6=ulcorn ulcorner,1=urcorn urcorner,1=dlcorn llcorner,1=drcorn lrcorner,3=frown sfrown,1=smile ssmile
+a=cylcty,1=profalar,8=topbot,7=ovbar,2=solbar,1p=angzarr,1g=lmoust lmoustache,1=rmoust rmoustache,3=OverBracket tbrk
+1=UnderBracket bbrk,1=bbrktbrk,12=OverParenthesis,1=UnderParenthesis,1=OverBrace,1=UnderBrace,3=trpezium,5=elinters
+1o=blank,4l=circledS oS,1k=HorizontalLine boxh,2=boxv,a=boxdr,4=boxdl,4=boxur,4=boxul,4=boxvr,8=boxvl,8=boxhd
+8=boxhu,8=boxvh,k=boxH,1=boxV,1=boxdR,1=boxDr,1=boxDR,1=boxdL,1=boxDl,1=boxDL,1=boxuR,1=boxUr,1=boxUR,1=boxuL
+1=boxUl,1=boxUL,1=boxvR,1=boxVr,1=boxVR,1=boxvL,1=boxVl,1=boxVL,1=boxHd,1=boxhD,1=boxHD,1=boxHu,1=boxhU,1=boxHU
+1=boxvH,1=boxVh,1=boxVH,k=uhblk,4=lhblk,4=block,9=blk14,1=blk12,1=blk34,e=Square squ square
+9=FilledVerySmallSquare blacksquare squarf squf,1=EmptyVerySmallSquare,2=rect,1=marker,3=fltns,2=bigtriangleup xutri
+1=blacktriangle utrif,1=triangle utri,3=blacktriangleright rtrif,1=rtri triangleright,4=bigtriangledown xdtri
+1=blacktriangledown dtrif,1=dtri triangledown,3=blacktriangleleft ltrif,1=ltri triangleleft,7=loz lozenge,1=cir
+x=tridot,3=bigcirc xcirc,9=ultri,1=urtri,1=lltri,1=EmptySmallSquare,1=FilledSmallSquare,9=bigstar starf,1=star
+8=phone,1e=female,2=male,u=spades spadesuit,3=clubs clubsuit,2=hearts heartsuit,1=diamondsuit diams,4=sung,3=flat
+1=natur natural,1=sharp,4k=check checkmark,4=cross,9=malt maltese,m=sext,y=VerticalSeparator,q=lbbrk,1=rbbrk
+2d=bsolhsub,1=suphsol,t=LeftDoubleBracket lobrk,1=RightDoubleBracket robrk,1=LeftAngleBracket lang langle
+1=RightAngleBracket rang rangle,1=Lang,1=Rang,1=loang,1=roang,8=LongLeftArrow longleftarrow xlarr
+1=LongRightArrow longrightarrow xrarr,1=LongLeftRightArrow longleftrightarrow xharr
+1=DoubleLongLeftArrow Longleftarrow xlArr,1=DoubleLongRightArrow Longrightarrow xrArr
+1=DoubleLongLeftRightArrow Longleftrightarrow xhArr,2=longmapsto xmap,3=dzigrarr,77=nvlArr,1=nvrArr,1=nvHarr,1=Map
+7=lbarr,1=bkarow rbarr,1=lBarr,1=dbkarow rBarr,1=RBarr drbkarow,1=DDotrahd,1=UpArrowBar,1=DownArrowBar,3=Rarrtl
+3=latail,1=ratail,1=lAtail,1=rAtail,1=larrfs,1=rarrfs,1=larrbfs,1=rarrbfs,3=nwarhk,1=nearhk,1=hksearow searhk
+1=hkswarow swarhk,1=nwnear,1=nesear toea,1=seswar tosa,1=swnwar,9=rarrc,0+mw=nrarrc,2=cudarrr,1=ldca,1=rdca
+1=cudarrl,1=larrpl,3=curarrm,1=cularrp,8=rarrpl,3=harrcir,1=Uarrocir,1=lurdshar,1=ldrushar,3=LeftRightVector
+1=RightUpDownVector,1=DownLeftRightVector,1=LeftUpDownVector,1=LeftVectorBar,1=RightVectorBar,1=RightUpVectorBar
+1=RightDownVectorBar,1=DownLeftVectorBar,1=DownRightVectorBar,1=LeftUpVectorBar,1=LeftDownVectorBar,1=LeftTeeVector
+1=RightTeeVector,1=RightUpTeeVector,1=RightDownTeeVector,1=DownLeftTeeVector,1=DownRightTeeVector,1=LeftUpTeeVector
+1=LeftDownTeeVector,1=lHar,1=uHar,1=rHar,1=dHar,1=luruhar,1=ldrdhar,1=ruluhar,1=rdldhar,1=lharul,1=llhard,1=rharul
+1=lrhard,1=UpEquilibrium udhar,1=ReverseUpEquilibrium duhar,1=RoundImplies,1=erarr,1=simrarr,1=larrsim,1=rarrsim
+1=rarrap,1=ltlarr,2=gtrarr,1=subrarr,2=suplarr,1=lfisht,1=rfisht,1=ufisht,1=dfisht,6=lopar,1=ropar,5=lbrke,1=rbrke
+1=lbrkslu,1=rbrksld,1=lbrksld,1=rbrkslu,1=langd,1=rangd,1=lparlt,1=rpargt,1=gtlPar,1=ltrPar,4=vzigzag,2=vangrt
+1=angrtvbd,7=ange,1=range,1=dwangle,1=uwangle,1=angmsdaa,1=angmsdab,1=angmsdac,1=angmsdad,1=angmsdae,1=angmsdaf
+1=angmsdag,1=angmsdah,1=bemptyv,1=demptyv,1=cemptyv,1=raemptyv,1=laemptyv,1=ohbar,1=omid,1=opar,2=operp,2=olcross
+1=odsold,2=olcir,1=ofcir,1=olt,1=ogt,1=cirscir,1=cirE,1=solb,1=bsolb,4=boxbox,4=trisb,1=rtriltri,1=LeftTriangleBar
+0+mw=NotLeftTriangleBar,1=RightTriangleBar,0+mw=NotRightTriangleBar,c=iinfin,1=infintie,1=nvinfin,5=eparsl
+1=smeparsl,1=eqvparsl,6=blacklozenge lozf,9=RuleDelayed,2=dsol,a=bigodot xodot,1=bigoplus xoplus,1=bigotimes xotime
+2=biguplus xuplus,2=bigsqcup xsqcup,6=iiiint qint,1=fpartint,3=cirfnint,1=awint,1=rppolint,1=scpolint,1=npolint
+1=pointint,1=quatint,1=intlarhk,b=pluscir,1=plusacir,1=simplus,1=plusdu,1=plussim,1=plustwo,2=mcomma,1=minusdu
+3=loplus,1=roplus,1=Cross,1=timesd,1=timesbar,2=smashp,1=lotimes,1=rotimes,1=otimesas,1=Otimes,1=odiv,1=triplus
+1=triminus,1=tritime,1=intprod iprod,3=amalg,1=capdot,2=ncup,1=ncap,1=capand,1=cupor,1=cupcap,1=capcup,1=cupbrcap
+1=capbrcup,1=cupcup,1=capcap,1=ccups,1=ccaps,3=ccupssm,3=And,1=Or,1=andand,1=oror,1=orslope,1=andslope,2=andv,1=orv
+1=andd,1=ord,2=wedbar,7=sdote,4=simdot,3=congdot,0+mw=ncongdot,1=easter,1=apacir,1=apE,0+mw=napE,1=eplus,1=pluse
+1=Esim,1=Colone,1=Equal,2=ddotseq eDDot,1=equivDD,1=ltcir,1=gtcir,1=ltquest,1=gtquest,1=LessSlantEqual leqslant les
+0+mw=NotLessSlantEqual nleqslant nles,1=GreaterSlantEqual geqslant ges,0+mw=NotGreaterSlantEqual ngeqslant nges
+1=lesdot,1=gesdot,1=lesdoto,1=gesdoto,1=lesdotor,1=gesdotol,1=lap lessapprox,1=gap gtrapprox,1=lne lneq,1=gne gneq
+1=lnap lnapprox,1=gnap gnapprox,1=lEg lesseqqgtr,1=gEl gtreqqless,1=lsime,1=gsime,1=lsimg,1=gsiml,1=lgE,1=glE
+1=lesges,1=gesles,1=els eqslantless,1=egs eqslantgtr,1=elsdot,1=egsdot,1=el,1=eg,3=siml,1=simg,1=simlE,1=simgE
+1=LessLess,0+mw=NotNestedLessLess,1=GreaterGreater,0+mw=NotNestedGreaterGreater,2=glj,1=gla,1=ltcc,1=gtcc,1=lescc
+1=gescc,1=smt,1=lat,1=smte,0+1e68=smtes,1=late,0+1e68=lates,1=bumpE,1=PrecedesEqual pre preceq
+0+mw=NotPrecedesEqual npre npreceq,1=SucceedsEqual sce succeq,0+mw=NotSucceedsEqual nsce nsucceq,3=prE,1=scE
+1=precneqq prnE,1=scnE succneqq,1=prap precapprox,1=scap succapprox,1=precnapprox prnap,1=scnap succnapprox,1=Pr
+1=Sc,1=subdot,1=supdot,1=subplus,1=supplus,1=submult,1=supmult,1=subedot,1=supedot,1=subE subseteqq
+0+mw=nsubE nsubseteqq,1=supE supseteqq,0+mw=nsupE nsupseteqq,1=subsim,1=supsim,3=subnE subsetneqq
+0+1e68=varsubsetneqq vsubnE,1=supnE supsetneqq,0+1e68=varsupsetneqq vsupnE,3=csub,1=csup,1=csube,1=csupe,1=subsup
+1=supsub,1=subsub,1=supsup,1=suphsub,1=supdsub,1=forkv,1=topfork,1=mlcp,9=Dashv DoubleLeftTee,2=Vdashl,1=Barv,1=vBar
+1=vBarv,2=Vbar,1=Not,1=bNot,1=rnmid,1=cirmid,1=midcir,1=topcir,1=nhpar,1=parsim,a=parsl,0+6hx=nparsl,1537=fflig
+1=filig,1=fllig,1=ffilig,1=ffllig,16zc=Ascr,2=Cscr,1=Dscr,3=Gscr,3=Jscr,1=Kscr,3=Nscr,1=Oscr,1=Pscr,1=Qscr,2=Sscr
+1=Tscr,1=Uscr,1=Vscr,1=Wscr,1=Xscr,1=Yscr,1=Zscr,1=ascr,1=bscr,1=cscr,1=dscr,2=fscr,2=hscr,1=iscr,1=jscr,1=kscr
+1=lscr,1=mscr,1=nscr,2=pscr,1=qscr,1=rscr,1=sscr,1=tscr,1=uscr,1=vscr,1=wscr,1=xscr,1=yscr,1=zscr,1h=Afr,1=Bfr,2=Dfr
+1=Efr,1=Ffr,1=Gfr,3=Jfr,1=Kfr,1=Lfr,1=Mfr,1=Nfr,1=Ofr,1=Pfr,1=Qfr,2=Sfr,1=Tfr,1=Ufr,1=Vfr,1=Wfr,1=Xfr,1=Yfr,2=afr
+1=bfr,1=cfr,1=dfr,1=efr,1=ffr,1=gfr,1=hfr,1=ifr,1=jfr,1=kfr,1=lfr,1=mfr,1=nfr,1=ofr,1=pfr,1=qfr,1=rfr,1=sfr,1=tfr
+1=ufr,1=vfr,1=wfr,1=xfr,1=yfr,1=zfr,1=Aopf,1=Bopf,2=Dopf,1=Eopf,1=Fopf,1=Gopf,2=Iopf,1=Jopf,1=Kopf,1=Lopf,1=Mopf
+2=Oopf,4=Sopf,1=Topf,1=Uopf,1=Vopf,1=Wopf,1=Xopf,1=Yopf,2=aopf,1=bopf,1=copf,1=dopf,1=eopf,1=fopf,1=gopf,1=hopf
+1=iopf,1=jopf,1=kopf,1=lopf,1=mopf,1=nopf,1=oopf,1=popf,1=qopf,1=ropf,1=sopf,1=topf,1=uopf,1=vopf,1=wopf,1=xopf
+1=yopf,1=zopf`;
+/**
+* This module decodes the character references of HTML content, with no DOM. The table of the named references has
+* 2231 names. It is in a separate entry, so a bundle that only scans HTML does not get the table.
+*/
+/**
+* The values of the code points 0x80 to 0x9F in a numeric character reference, from the table of the standard. They are
+* the characters of windows-1252. The five code points that windows-1252 does not have stay as they are.
+*/
+const C1_VALUES = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+/** The value of each named character reference. A name with `;` is a key, and a legacy name is also a key with no `;`. */
+let named$1;
+/** The length of the longest name, with no `;`. */
+let longestName = 0;
+/** The length of the longest legacy name. */
+let longestLegacy = 0;
+/** This function reads the table of the named character references one time, when the decoder first needs it. */
+function namedReferences() {
+	if (named$1 !== void 0) return named$1;
+	const table = /* @__PURE__ */ new Map();
+	let point = 0;
+	for (const group of NAMED_REFERENCES.split(/[,\n]/)) {
+		const equals = group.indexOf("=");
+		const [first = "", second] = group.slice(0, equals).split("+");
+		point += parseInt(first, 36);
+		const value = second === void 0 ? String.fromCodePoint(point) : String.fromCodePoint(point, parseInt(second, 36));
+		for (const entry of group.slice(equals + 1).split(" ")) {
+			const legacy = entry.endsWith("*");
+			const name = legacy ? entry.slice(0, -1) : entry;
+			table.set(`${name};`, value);
+			longestName = Math.max(longestName, name.length);
+			if (legacy) {
+				table.set(name, value);
+				longestLegacy = Math.max(longestLegacy, name.length);
+			}
+		}
+	}
+	named$1 = table;
+	return table;
+}
+/** This function tells if a code unit is an ASCII letter or an ASCII digit. */
+const isAlphanumeric = (code) => code >= 48 && code <= 57 || (code | 32) >= 97 && (code | 32) <= 122;
+/** This function gives the value of a code unit as a decimal or a hexadecimal digit, or -1 for a different code unit. */
+function digitOf(code, hex) {
+	if (code >= 48 && code <= 57) return code - 48;
+	const lower = code | 32;
+	return hex && lower >= 97 && lower <= 102 ? lower - 97 + 10 : -1;
+}
+/**
+* This function reads the numeric character reference at the "&" at `amp`, with the fixes of the standard. It gives
+* undefined when no digit follows "&#" or "&#x".
+*/
+function readNumeric(text, amp) {
+	let at = amp + 2;
+	const hex = (text.charCodeAt(at) | 32) === 120;
+	if (hex) at += 1;
+	const start = at;
+	let point = 0;
+	for (let digit = digitOf(text.charCodeAt(at), hex); digit !== -1; digit = digitOf(text.charCodeAt(at), hex)) {
+		point = Math.min(point * (hex ? 16 : 10) + digit, 1114112);
+		at += 1;
+	}
+	if (at === start) return void 0;
+	if (text.charCodeAt(at) === 59) at += 1;
+	if (point === 0 || point > 1114111 || point >= 55296 && point <= 57343) return {
+		value: "�",
+		end: at
+	};
+	if (point >= 128 && point <= 159) return {
+		value: C1_VALUES.charAt(point - 128),
+		end: at
+	};
+	return {
+		value: String.fromCodePoint(point),
+		end: at
+	};
+}
+/**
+* This function reads the named character reference at the "&" at `amp`. The longest name wins. It gives undefined when
+* no name of the table follows the "&".
+*/
+function readNamed(text, amp) {
+	const from = amp + 1;
+	if (!isAlphanumeric(text.charCodeAt(from))) return void 0;
+	const table = namedReferences();
+	let at = from;
+	while (at - from <= longestName && isAlphanumeric(text.charCodeAt(at))) at += 1;
+	if (text.charCodeAt(at) === 59) {
+		const value = table.get(text.slice(from, at + 1));
+		if (value !== void 0) return {
+			value,
+			end: at + 1
+		};
+	}
+	for (let end = Math.min(at, from + longestLegacy); end > from; end -= 1) {
+		const value = table.get(text.slice(from, end));
+		if (value !== void 0) return {
+			value,
+			end
+		};
+	}
+}
+/**
+* This function decodes the character references of a text, as the tokenizer of the HTML Living Standard does in the
+* content of an element. Use it on the `text` of a scan of `scanHtml`.
+*
+* - A named reference gets its value from the table of the standard. The longest name wins.
+* - A legacy name, for example `&amp` or `&not`, is also correct with no semicolon. Thus `&notit;` gives `¬it;`.
+* - A decimal or hexadecimal reference, for example `&#8217;` or `&#x2019;`, gives its code point. The semicolon is optional.
+* - The value 0, a surrogate and a value above `0x10FFFF` give U+FFFD.
+* - The values `0x80` to `0x9F` give the characters of windows-1252, from the table of the standard.
+* - An ampersand with no reference after it stays as text. The function changes no other character.
+*
+* The function does not throw, and it is linear in the length of the text. The result is not longer than the text.
+*
+* @param text - The text of HTML content, with its character references.
+* @returns The text with the value of each character reference in place of the reference.
+*/
+function decodeReferences(text) {
+	let amp = text.indexOf("&");
+	if (amp === -1) return text;
+	const parts = [];
+	let at = 0;
+	while (amp !== -1) {
+		const reference = text.charCodeAt(amp + 1) === 35 ? readNumeric(text, amp) : readNamed(text, amp);
+		if (reference === void 0) amp = text.indexOf("&", amp + 1);
+		else {
+			parts.push(text.slice(at, amp), reference.value);
+			at = reference.end;
+			amp = text.indexOf("&", at);
+		}
+	}
+	parts.push(text.slice(at));
+	return parts.join("");
+}
+
+/**
+* The navigation crawl of a site with too many pages for a browser. A browser needs approximately 2 seconds for one page
+* at the two widths, so a site with 4000 pages needs more than 2 hours. This module reads the built HTML of each page with no browser. The
+* browser then opens a part of the pages.
+*
+* - The HTML gives the links of a page and its site bar. Thus the crawl finds each page with no bar and each link to a missing
+*   page. It also finds a page that no link reaches and a page too far from home.
+* - The browser opens at least one page of each kind (`kindsOf`), then pages at equal steps of the list. Only a browser shows a hidden
+*   link, a bar that is too wide, and a header that shows a link of the bar again.
+* - A kind with no page in the browser is a no-read, and it fails the crawl.
+*
+* The HTML does not have the links that a script makes. A page that only such a link reaches is found only from a page that
+* the browser opened.
+*/
+/** This function reads the links and the bar of a page from its HTML. `url` is the address of the page, for its relative links. */
+function readHtmlPage(html, url) {
+	const { elements } = scanHtml(html);
+	const links = [];
+	for (const { name, attributes } of elements) {
+		const raw = name === "a" ? attributes["href"] : void 0;
+		if (raw === void 0) continue;
+		const address = decodeReferences(raw).trim();
+		if (!URL.canParse(address, url)) continue;
+		const target = new URL(address, url);
+		target.hash = "";
+		const text = decodeReferences(attributes["aria-label"] ?? attributes["title"] ?? raw);
+		links.push({
+			href: target.href,
+			text,
+			target: attributes["target"] ?? "",
+			visible: !("hidden" in attributes)
+		});
+	}
+	return {
+		bar: elements.some((element) => BAR_ATTRIBUTE in element.attributes),
+		links
+	};
+}
+/** The part of a path that names its kind: its first folder and its depth, or only its depth. */
+const kindOf = (path, coarse) => {
+	const parts = path.split("/").filter(Boolean);
+	return coarse ? String(parts.length) : `${parts[0] ?? ""} ${String(parts.length)}`;
+};
+/**
+* This function puts the paths of a site in groups of one kind. The pages of one folder at one depth are one kind, for example
+* each `docs/<name>/`. A page at the first level is a kind of its own. With more than `most` such kinds, the depth alone makes the kind.
+*/
+function kindsOf(paths, most) {
+	const all = [...paths];
+	const group = (coarse) => [...Map.groupBy(all, (path) => kindOf(path, coarse)).values()];
+	const fine = group(false);
+	return fine.length <= most ? fine : group(true);
+}
+/** This function gives `count` paths at equal steps of the sorted list. With fewer paths, it gives each of them. */
+function spreadOf(paths, count) {
+	const sorted = [...paths].sort();
+	if (sorted.length <= count) return sorted;
+	return Array.from({ length: Math.max(0, count) }, (_, index) => sorted[Math.floor((index + .5) * sorted.length / count)]);
+}
+/** This function crawls a large site. It reads the HTML of each page, and the browser opens a part of them. */
+async function crawlLarge(site) {
+	const html = /* @__PURE__ */ new Map();
+	const opened = /* @__PURE__ */ new Map();
+	const htmlPage = (path) => {
+		const known = html.get(path);
+		if (known !== void 0) return known;
+		const file = site.read(path);
+		const { bar, links: all } = file === void 0 ? {
+			bar: false,
+			links: []
+		} : readHtmlPage(file.html, file.url);
+		const links = site.mark(all);
+		const opens = site.own(links.map((link) => link.href));
+		const back = links.find((link) => link.visible && site.own([link.href])[0] === "");
+		const kept = links.filter((link) => link === back || link.target !== "" && link.target !== "_self");
+		const page = {
+			path,
+			clicks: 0,
+			status: file === void 0 ? 404 : 200,
+			from: void 0,
+			links: kept,
+			homeAtPhone: back !== void 0,
+			bar,
+			opens: {
+				desktop: opens,
+				phone: opens
+			},
+			barPast: {
+				desktop: 0,
+				phone: 0
+			},
+			read: "html"
+		};
+		html.set(path, page);
+		return page;
+	};
+	const nextOf = (path) => {
+		const page = opened.get(path);
+		if (page !== void 0 && page.status >= 400) return [];
+		return page === void 0 ? htmlPage(path).opens.desktop : [
+			...site.own(page.links.map((link) => link.href)),
+			...page.opens.desktop,
+			...page.opens.phone
+		];
+	};
+	const reach = () => {
+		const graph = /* @__PURE__ */ new Map([["", {
+			clicks: 0,
+			from: void 0
+		}]]);
+		for (const [path, { clicks }] of graph) for (const next of nextOf(path)) if (!graph.has(next)) graph.set(next, {
+			clicks: clicks + 1,
+			from: path
+		});
+		return graph;
+	};
+	let graph = reach();
+	const open = async (path) => {
+		const at = graph.get(path);
+		opened.set(path, await site.open(path, at?.clicks ?? 0, at?.from));
+		if (nextOf(path).some((next) => !graph.has(next))) graph = reach();
+	};
+	const closedKinds = () => kindsOf(graph.keys(), Math.floor(site.browserPages / 2)).filter((kind) => !kind.some((path) => opened.has(path))).map((kind) => kind[0]);
+	const openKinds = async () => {
+		for (let [path] = closedKinds(); path !== void 0 && opened.size < 2 * site.browserPages; [path] = closedKinds()) await open(path);
+	};
+	await openKinds();
+	const kinds = [...opened.keys()];
+	for (const share of [2, 1]) {
+		const closed = [...graph.keys()].filter((path) => !opened.has(path));
+		for (const path of spreadOf(closed, Math.floor((site.browserPages - opened.size) / share))) await open(path);
+		await openKinds();
+	}
+	graph = reach();
+	return {
+		pages: [...graph].map(([path, at]) => ({
+			...opened.get(path) ?? htmlPage(path),
+			...at
+		})),
+		kinds,
+		unread: closedKinds()
+	};
+}
+
+/**
 * The navigation check of a site (`site-pages nav`). It opens the home page in a headless Chromium.
 * It follows the links that the browser shows, and counts the clicks from home to each page.
 * The check fails when a page of the sitemap is more than `maxClicks` clicks from home.
@@ -9865,6 +10937,31 @@ function repositoryOfUrl(url) {
 	if (owner === void 0) return void 0;
 	return `${owner}/${parsed.pathname.split("/").filter(Boolean)[0] ?? `${owner}.github.io`}`;
 }
+/**
+* This function gives the input of the crawl of a large site, or undefined for a site that the browser can read in full. The
+* number of the built HTML files makes a site large.
+*/
+function largeSite(options, home, other, mark, open) {
+	const { out, browserPages, previewBar } = options;
+	if (out === void 0 || browserPages === void 0 || previewBar !== void 0) return void 0;
+	const most = Math.min(browserPages, options.maxPages);
+	if (htmlFiles(out).length <= browserPages) return void 0;
+	const read = (path) => {
+		const url = new URL(path, home);
+		const file = resolveFile(out, home.pathname, url.pathname);
+		return file === void 0 ? void 0 : {
+			html: readFileSync(file, "utf8"),
+			url
+		};
+	};
+	return {
+		browserPages: most,
+		read,
+		open,
+		mark,
+		own: (hrefs) => ownPaths(hrefs, home, other)
+	};
+}
 /** This function crawls the site, clicks the links to the pages of site-pages, and gives the result. */
 async function crawlSite(options) {
 	const log = options.log ?? (() => {});
@@ -9878,7 +10975,8 @@ async function crawlSite(options) {
 	const pages = [];
 	const clicks = [];
 	let sitemap = [];
-	let left = [];
+	let unread = [];
+	let clickFrom;
 	const others = /* @__PURE__ */ new Set();
 	try {
 		const { out } = options;
@@ -9897,32 +10995,29 @@ async function crawlSite(options) {
 		for (const site of sitemap.map(other)) if (site !== void 0) others.add(site);
 		sitemap = sitemap.filter((path) => other(path) === void 0);
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
-		const queue = [{
-			path: "",
-			clicks: 0,
-			from: void 0
-		}];
-		const seen = /* @__PURE__ */ new Set([""]);
 		const time = { leftMs: MENU_CRAWL_MS };
-		while (queue.length > 0 && pages.length < options.maxPages) {
-			const next = queue.shift();
-			if (next === void 0) break;
-			const target = new URL(next.path, home).href;
+		const mark = (found) => {
+			const links = markSites(found, home, other);
+			for (const { site } of links) if (site !== void 0) others.add(site);
+			return links;
+		};
+		const visit = async (path, count, from) => {
+			const target = new URL(path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
 			const desktopCover = await page.call(NAV_COVER);
 			const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
 			const phone = await open(page, target, 360, options);
 			const phoneCover = await page.call(NAV_COVER);
 			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
-			const links = markSites(desktop.scan.links, home, other);
-			for (const { site } of links) if (site !== void 0) others.add(site);
+			const links = mark(desktop.scan.links);
 			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
 			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
-			const entry = {
-				path: next.path,
-				clicks: next.clicks,
+			log(`${count} ${named(path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
+			return {
+				path,
+				clicks: count,
 				status: desktop.status,
-				from: next.from,
+				from,
 				links,
 				homeAtPhone,
 				bar: desktop.scan.bar,
@@ -9940,25 +11035,45 @@ async function crawlSite(options) {
 				} } : {},
 				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
-			pages.push(entry);
-			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
-			if (desktop.status >= 400) continue;
-			for (const path of [
-				...ownPaths(links.map((link) => link.href), home, other),
-				...desktopOpens.paths,
-				...phoneOpens.paths
-			]) {
-				if (seen.has(path)) continue;
-				seen.add(path);
-				queue.push({
-					path,
-					clicks: next.clicks + 1,
-					from: next.path
-				});
+		};
+		const large = largeSite(options, home, other, mark, visit);
+		if (large === void 0) {
+			const queue = [{
+				path: "",
+				clicks: 0,
+				from: void 0
+			}];
+			const seen = /* @__PURE__ */ new Set([""]);
+			while (queue.length > 0 && pages.length < options.maxPages) {
+				const next = queue.shift();
+				if (next === void 0) break;
+				const entry = await visit(next.path, next.clicks, next.from);
+				pages.push(entry);
+				if (entry.status >= 400) continue;
+				for (const path of [
+					...ownPaths(entry.links.map((link) => link.href), home, other),
+					...entry.opens.desktop,
+					...entry.opens.phone
+				]) {
+					if (seen.has(path)) continue;
+					seen.add(path);
+					queue.push({
+						path,
+						clicks: next.clicks + 1,
+						from: next.path
+					});
+				}
 			}
+			unread = navUnread(queue.map((entry) => entry.path), pages, sitemap);
+		} else {
+			const crawl = await crawlLarge(large);
+			for (const entry of crawl.pages) pages.push(entry);
+			unread = [...crawl.unread];
+			clickFrom = new Set(crawl.kinds);
+			const count = pages.filter((entry) => entry.read === void 0).length;
+			log(`a large site: the crawl read ${pages.length} pages, ${count} of them in the browser`);
 		}
-		left = queue.map((entry) => entry.path);
-		for (const from of pages.filter((entry) => entry.clicks <= 1 && entry.status < 400)) {
+		for (const from of pages.filter((entry) => entry.clicks <= 1 && entry.status < 400 && (clickFrom?.has(entry.path) ?? true))) {
 			const targets = [...new Set(from.links.map((link) => sitePath(link.href, home)).filter((path) => path === "releases/" || path === "status/"))];
 			for (const to of targets) {
 				if (to === from.path) continue;
@@ -9986,7 +11101,6 @@ async function crawlSite(options) {
 		await browser?.close();
 		await server?.close();
 	}
-	const unread = navUnread(left, pages, sitemap);
 	const { problems, warnings } = splitFindings(navFindings({
 		pages,
 		sitemap,
@@ -10005,7 +11119,12 @@ async function crawlSite(options) {
 		unread
 	};
 	if (options.shots) {
-		writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+		const shown = {
+			...result,
+			pages: pages.filter((entry) => entry.read === void 0),
+			pagesRead: pages.length
+		};
+		writeFileSync(join(options.shots, "report.json"), `${JSON.stringify(shown, null, 2)}\n`);
 		writeFileSync(join(options.shots, "summary.md"), navSummary(result));
 	}
 	return result;
@@ -10014,23 +11133,32 @@ async function crawlSite(options) {
 function navUnreadText(result) {
 	const first = result.unread.slice(0, 10).map(named).join(", ");
 	const more = result.unread.length > 10 ? `, and ${String(result.unread.length - 10)} more` : "";
-	return `the crawl stopped at the limit of ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, so it did not read ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"}: ${first}${more}.`;
+	const opened = result.pages.filter((page) => page.read === void 0).length;
+	return `the crawl stopped at the limit of ${opened} ${opened === 1 ? "page" : "pages"}, so it did not read ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"}: ${first}${more}.`;
+}
+/** The most lines of one list in an output. One fault of a template can be on each of 4000 pages. */
+const LINES = 200;
+/** This function gives the first lines of a list, with one more line for the count of the other lines. */
+function firstLines(list) {
+	return list.length <= LINES ? list : [...list.slice(0, LINES), `and ${list.length - LINES} more. With --shots, report.json has each one`];
 }
 /** This function gives the summary of a crawl as Markdown. */
 function navSummary(result) {
+	const opened = result.pages.filter((page) => page.read === void 0);
+	const fromHtml = result.pages.length - opened.length;
 	const lines = [
 		`### Navigation of ${result.home}`,
 		"",
-		`${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"} opened, ${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`,
+		`${opened.length} ${opened.length === 1 ? "page" : "pages"} opened, ${fromHtml > 0 ? `${fromHtml} more read from the HTML, ` : ""}${result.sitemap.length} in the sitemap, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}.`,
 		""
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
 	if (result.others !== void 0 && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
-	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
-	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
+	for (const problem of firstLines(result.problems)) lines.push(`- ${cell(problem)}`);
+	for (const warning of firstLines(result.warnings ?? [])) lines.push(`- ${cell(warning)}`);
 	const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
 	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar | Clicks at 1280 px | Clicks at 360 px |", "|---|---|---|---|---|---|---|");
-	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
+	for (const page of opened) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
 	return `${lines.join("\n")}\n`;
 }
 const NAV_HELP = `Usage: site-pages nav (--out <dir> | --url <url>) [options]
@@ -10057,7 +11185,11 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --max-clicks <n>     The largest number of clicks from home to a page (default: 2)
-  --max-pages <n>      The largest number of pages to open (default: 60)
+  --max-pages <n>      The largest number of pages to open (default: 60). On a large site, this limit counts
+                       only the pages of the browser.
+  --browser-pages <n>  The largest number of pages that the browser opens on a large site (default: 100).
+                       When --out has more HTML files, the crawl reads the HTML of each page for its
+                       links and its bar. The browser opens a page of each kind and a part of the others.
   --require-bar        Each page must have the shared site bar ([data-site-bar])
   --preview-bar        The browser writes the shared site bar into each page of the site as it
                        loads, with Releases and Status. Thus a live site shows the bar before its
@@ -10088,6 +11220,7 @@ async function runNavCli(argv, io) {
 				base: { type: "string" },
 				"max-clicks": { type: "string" },
 				"max-pages": { type: "string" },
+				"browser-pages": { type: "string" },
 				"require-bar": { type: "boolean" },
 				"preview-bar": { type: "boolean" },
 				"bar-pages": { type: "string" },
@@ -10119,6 +11252,8 @@ async function runNavCli(argv, io) {
 	const maxClicks = Number(text("max-clicks") ?? 2);
 	const maxPages = Number(text("max-pages") ?? 60);
 	if (!Number.isInteger(maxClicks) || maxClicks < 1 || !Number.isInteger(maxPages) || maxPages < 1) return usage("--max-clicks and --max-pages must be whole numbers of 1 or more");
+	const browserPages = Number(text("browser-pages") ?? 100);
+	if (!Number.isInteger(browserPages) || browserPages < 4) return usage("--browser-pages must be a whole number of 4 or more");
 	const settleMs = Number(text("settle") ?? 800);
 	const timeoutMs = Number(text("timeout") ?? 3e4);
 	if (!(settleMs >= 0) || !(timeoutMs > 0)) return usage("--settle and --timeout must be numbers of milliseconds");
@@ -10157,6 +11292,7 @@ async function runNavCli(argv, io) {
 		base,
 		maxClicks,
 		maxPages,
+		browserPages,
 		requireBar: values["require-bar"] === true,
 		previewBar: preview,
 		shots: shots === void 0 ? void 0 : isAbsolute(shots) ? shots : resolve(io.cwd, shots),
@@ -10166,8 +11302,8 @@ async function runNavCli(argv, io) {
 		timeoutMs,
 		log: (line) => io.stdout(`${line}\n`)
 	});
-	for (const problem of result.problems) io.stdout(`FAIL ${problem}\n`);
-	for (const warning of result.warnings ?? []) io.stdout(`WARN ${warning}\n`);
+	for (const problem of firstLines(result.problems)) io.stdout(`FAIL ${problem}\n`);
+	for (const warning of firstLines(result.warnings ?? [])) io.stdout(`WARN ${warning}\n`);
 	if (result.unread.length > 0) io.stdout(`NO READ ${navUnreadText(result)}\n`);
 	io.stdout(`site-pages nav: ${result.pages.length} ${result.pages.length === 1 ? "page" : "pages"}, ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}, ${result.unread.length} ${result.unread.length === 1 ? "page" : "pages"} not read.\n`);
 	const step = io.env["GITHUB_STEP_SUMMARY"];

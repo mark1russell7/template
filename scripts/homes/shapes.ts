@@ -9,14 +9,16 @@
 // functions of each built JavaScript file with functionsOf of @mark1russell7/code-shape. For each exported function it keeps
 // the body (bodyTokens of the same package): the tokens in the braces, with no parameters and no first `return`. Thus a function that puts the
 // body in its own body, also in an `if`, contains it. It keeps a body of MIN_SHAPE_TOKENS to MAX_SHAPE_TOKENS tokens, and
-// one function for each shape: the first in the order of the map.
+// one function for each shape: the first in the order of the map. The index holds the key of each body (shapeKey of
+// code-shape: the count of the tokens and their rolling hash) and its weight (shapeWeight of the rule), not its tokens.
 // Thus the index is the published code, not the source of a branch. Run it again after each release of a home package
 // that changes the body of an export, and after each change of the published homes of the map.
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeHash, type FunctionShape } from "@mark1russell7/code-shape";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey, type FunctionShape } from "@mark1russell7/code-shape";
+import { shapeWeight, textOfRows, type HomeShapeRow } from "../../packages/conventions/src/home-shape-rows.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
 import { packageReport } from "@mark1russell7/api-report";
 import { indexPackages, unpackPackage, valueNames } from "./exports.ts";
@@ -25,27 +27,23 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const SHAPES_FILE: string = join(ROOT, "packages/conventions/src/home-shapes.ts");
 
 /**
- * The most tokens of the body of a function of the index. A longer body is rare as a whole copy, and it makes the index
- * big. On 2026-11-26 the 88 home packages had 4234 exported bodies of 16 to 400 tokens (2.7 MB as tokens), and 1330
- * bodies of 16 to 50 tokens (291 KB). A small helper is the usual copy, so the index keeps the short bodies.
+ * The most tokens of the body of a function of the index. A longer body is rare as a whole copy. On 2026-11-26 the 88
+ * home packages had 4234 exported bodies of 16 to 400 tokens: 2.7 MB as tokens. As keys, each body is one line of
+ * approximately 35 bytes. When the index does not fit in SHAPES_LIMIT_BYTES, the writer lowers this cap (fitShapes).
  */
-export const MAX_SHAPE_TOKENS: number = 50;
+export const MAX_SHAPE_TOKENS: number = 400;
+
+/** The limit of the index: it has fewer bytes. A test holds it, so a change of the format does not make the index big. */
+export const SHAPES_LIMIT_BYTES: number = 300 * 1024;
 
 /** The built JavaScript files of a package, and the files that the index does not read. */
 const BUILT_FILE = /\.[cm]?js$/;
 const SKIPPED = /(?:^|[\\/])node_modules[\\/]/;
 
-/** One function of the index: its exported name, the entry to import it from when it is not the root, and the shape tokens of its body. */
-export interface HomeFunction {
-  readonly name: string;
-  readonly from?: string;
-  readonly tokens: readonly string[];
-}
-
 /** The functions of one home package at one version. */
 export interface PackageShapes {
   readonly version: string;
-  readonly functions: readonly HomeFunction[];
+  readonly functions: readonly HomeShapeRow[];
 }
 
 /**
@@ -100,18 +98,18 @@ export function selectShapes(packages: readonly (readonly [string, PackageFuncti
   const seen = new Set<string>();
   const index: Record<string, PackageShapes> = {};
   for (const [name, entry] of packages) {
-    const functions: HomeFunction[] = [];
+    const functions: HomeShapeRow[] = [];
     for (const fn of entry.functions) {
       const exported = fn.name.replace(/\$\d+$/, "");
       const body = bodyTokens(fn.tokens);
       const from = specifierOf(name, entry.entries, exported);
       if (from === undefined || body.length < MIN_SHAPE_TOKENS || body.length > max) continue;
-      const hash = shapeHash(body);
-      if (seen.has(hash)) continue;
-      seen.add(hash);
-      functions.push({ name: exported, ...(from === name ? {} : { from }), tokens: body });
+      const key = shapeKey(body);
+      if (seen.has(`${key.length}:${key.hash}`)) continue;
+      seen.add(`${key.length}:${key.hash}`);
+      functions.push(from === name ? [exported, key.length, shapeWeight(body), key.hash] : [exported, key.length, shapeWeight(body), key.hash, from.slice(name.length)]);
     }
-    index[name] = { version: entry.version, functions: functions.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) };
+    index[name] = { version: entry.version, functions: functions.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)) };
   }
   return index;
 }
@@ -120,8 +118,14 @@ export function selectShapes(packages: readonly (readonly [string, PackageFuncti
 export function shapesModule(index: Readonly<Record<string, PackageShapes>>): string {
   const lines = [
     "// Generated by scripts/homes/shapes.ts from the latest version of each home package on npm. Do not edit by hand.",
-    "/** The shape tokens of the bodies of the exported functions of each home package, with the version that the functions come from. A function that the root entry does not export gives its entry in `from`. */",
-    "export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; readonly functions: readonly { readonly name: string; readonly from?: string; readonly tokens: readonly string[] }[] }>> = {",
+    'import { rowsOfText } from "./home-shape-rows.ts";',
+    "",
+    "/**",
+    " * The keys of the bodies of the exported functions of each home package, with the version that the functions come from.",
+    " * Each function is [name, count of the tokens of the body, weight of the body, hash of the tokens (shapeKey of code-shape), entry].",
+    " * A function that the root does not export has the path of its entry, for example /read.",
+    " */",
+    "export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; readonly functions: readonly (readonly [name: string, length: number, weight: number, hash: string, entry?: string])[] }>> = {",
   ];
   for (const name of Object.keys(index).sort()) {
     const entry = index[name];
@@ -130,12 +134,42 @@ export function shapesModule(index: Readonly<Record<string, PackageShapes>>): st
       lines.push(`  ${JSON.stringify(name)}: { version: ${JSON.stringify(entry.version)}, functions: [] },`);
       continue;
     }
-    lines.push(`  ${JSON.stringify(name)}: { version: ${JSON.stringify(entry.version)}, functions: [`);
-    for (const fn of entry.functions) lines.push(`    { name: ${JSON.stringify(fn.name)}, ${fn.from === undefined ? "" : `from: ${JSON.stringify(fn.from)}, `}tokens: ${JSON.stringify(fn.tokens)} },`);
-    lines.push("  ] },");
+    lines.push(`  ${JSON.stringify(name)}: { version: ${JSON.stringify(entry.version)}, functions: rowsOfText(\`${textOfRows(entry.functions)}\`) },`);
   }
   lines.push("};", "");
   return lines.join("\n");
+}
+
+/** An index that fits in a limit: the functions, the text of the module, and the most tokens of a body that it keeps. */
+export interface FittedShapes {
+  readonly index: Record<string, PackageShapes>;
+  readonly text: string;
+  readonly max: number;
+}
+
+/**
+ * This function gives the index with the highest cap of tokens, up to MAX_SHAPE_TOKENS, whose text has fewer than `limit` bytes.
+ * The homes grow with each release. Thus a fixed cap makes the index too big on some day, and then each refresh of the index
+ * fails its size test. A long body is the rarest whole copy, so the longest bodies go first. A higher cap only adds
+ * functions, so the search halves the range. An index that does not fit at MIN_SHAPE_TOKENS is an error.
+ */
+export function fitShapes(packages: readonly (readonly [string, PackageFunctions])[], limit: number = SHAPES_LIMIT_BYTES): FittedShapes {
+  const at = (max: number): FittedShapes & { readonly fits: boolean } => {
+    const index = selectShapes(packages, max);
+    const text = shapesModule(index);
+    return { index, text, max, fits: Buffer.byteLength(text) < limit };
+  };
+  const full = at(MAX_SHAPE_TOKENS);
+  if (full.fits) return full;
+  let best = at(MIN_SHAPE_TOKENS);
+  if (!best.fits) throw new Error(`The index has ${Buffer.byteLength(best.text)} bytes with only the bodies of ${MIN_SHAPE_TOKENS} tokens. The limit is ${limit} bytes.`);
+  let tooBig = MAX_SHAPE_TOKENS;
+  while (tooBig - best.max > 1) {
+    const next = at(Math.floor((best.max + tooBig) / 2));
+    if (next.fits) best = next;
+    else tooBig = next.max;
+  }
+  return best;
 }
 
 /** This function gives the top-level functions of each built JavaScript file of a folder, in the order of the paths. */
@@ -160,11 +194,10 @@ async function main(): Promise<number> {
       const unpacked = await unpackPackage(name, "latest", temp);
       packages.push([name, { version: unpacked.version, entries: entryNames(packageReport(unpacked.dir)), functions: builtFunctions(unpacked.dir) }]);
     }
-    const index = selectShapes(packages);
-    const text = shapesModule(index);
+    const { index, text, max } = fitShapes(packages);
     writeFileSync(SHAPES_FILE, text);
     const count = Object.values(index).reduce((sum, entry) => sum + entry.functions.length, 0);
-    process.stdout.write(`${Object.keys(index).length} packages, ${count} functions, ${Buffer.byteLength(text)} bytes: packages/conventions/src/home-shapes.ts\n`);
+    process.stdout.write(`${Object.keys(index).length} packages, ${count} functions of ${MIN_SHAPE_TOKENS} to ${max} tokens, ${Buffer.byteLength(text)} bytes: packages/conventions/src/home-shapes.ts\n`);
     return 0;
   } finally {
     rmSync(temp, { recursive: true, force: true });

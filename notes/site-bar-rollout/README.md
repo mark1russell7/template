@@ -47,7 +47,9 @@ The work found these faults:
 - **The crawl did not open a menu of the popover kind.** It then said that a page is 3 to 6 clicks from home at 360 px. The crawl of this version opens such a menu.
 - **The rule for a covered control counted the links of a closed `details`.** It leaves them out in this version.
 
-### Not ready: `client`
+### `client`: the crawl now reads a large site
+
+The option `--browser-pages` of `site-pages nav` gives the rule for a large site. The crawl reads the HTML of each page, and the browser opens at most 100 pages. Thus `client` can take its patch after it moves its pin of the template to this version. No run has read the real site of `client` with this rule. The first run is the check of its pull request. The text below is the state before the rule.
 
 The step `Site navigation` of the action `site-check` crawls each built page. `client` has 4336 pages, and 60 of them took 134 seconds on a busy computer. At that speed, the full crawl takes more than 2 hours. The read of the 60 pages found no problem, but 4276 pages have no read. Thus the command failed, and this is not a pass.
 

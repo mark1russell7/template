@@ -431,8 +431,8 @@ describe("the job rules of ci.yml", () => {
 
   it("starts the script, and CI OK needs the job and allows its skip", () => {
     assert.match(ci, /node next\/scripts\/workflows\/rule-compare\.ts /);
-    assert.match(ci, /needs: \[ci, presets, stamp, site, rules\]/);
-    assert.match(ci, /ALLOW_SKIP: "presets stamp rules"/);
+    assert.match(ci, /needs: \[ci, presets, site, rules\]/);
+    assert.match(ci, /ALLOW_SKIP: "presets rules\$/);
   });
 
   it("names the script in the paths of the job", () => {

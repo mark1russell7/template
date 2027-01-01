@@ -7,8 +7,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { functionsOf, shapeKey } from "@mark1russell7/code-shape";
 import { HOMES } from "../../packages/conventions/src/map.ts";
-import { homeShapesOf, SHAPE_FLOOR } from "../../packages/conventions/src/rules/home-shape.ts";
+import { homeShapesOf, SHAPE_FLOOR, type HomeShape } from "../../packages/conventions/src/rules/home-shape.ts";
 import { countBySize, floorOf, matchesOfSource, sweepClone, type ShapeMatch } from "./shape-sweep.ts";
 
 const SWEEP_FILE = join(dirname(fileURLToPath(import.meta.url)), "shape-sweep.jsonl");
@@ -49,6 +50,16 @@ test("matchesOfSource gives a match for each home body in a function, with its l
   const found = matchesOfSource("o/r", "src/a.ts", COPY, homeShapesOf(HOMES));
   const isRecord = found.find((item) => item.home === "isRecord");
   assert.deepEqual(isRecord && { name: isRecord.name, line: isRecord.line, length: isRecord.length, weight: isRecord.weight }, { name: "looksLikeRecord", line: 1, length: 16, weight: 7 });
+});
+
+test("matchesOfSource gives each home body of a function, with the longest first", () => {
+  const [fn] = functionsOf(COPY, { typescript: true });
+  const tokens = fn?.tokens ?? [];
+  const home = HOMES[0];
+  assert.ok(home !== undefined && tokens.length > 20);
+  const shape = (name: string, from: number, to: number): HomeShape => ({ name, pkg: "p", home, key: shapeKey(tokens.slice(from, to)), weight: 2 });
+  const found = matchesOfSource("o/r", "src/a.ts", COPY, [shape("short", 2, 18), shape("other", 2, 19), { ...shape("none", 0, 20), key: { length: 20, hash: "0" } }, shape("long", 1, 20)]);
+  assert.deepEqual(found.map((item) => item.home), ["long", "other", "short"]);
 });
 
 test("sweepClone reads each tracked code file, and no shape of a package of the clone", () => {

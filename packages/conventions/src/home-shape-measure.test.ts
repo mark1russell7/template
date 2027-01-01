@@ -1,8 +1,9 @@
+import { shapeKey } from "@mark1russell7/code-shape";
 import { random, seedOf } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
 import { addedLinesOfPatch, gateOf, hitId, hitsOfCase, isMeasured, parseReviews, reportText, shapesFor, type Case, type Hit, type RepoSample, type Review } from "./home-shape-measure.ts";
 import { HOMES } from "./map.ts";
-import { homeShapesOf } from "./rules/home-shape.ts";
+import { homeShapesOf, shapesOfSource } from "./rules/home-shape.ts";
 
 const SHAPES = homeShapesOf(HOMES);
 /** The body of `isRecord` of `@mark1russell7/optional/read`, in a function with another name. */
@@ -70,6 +71,19 @@ describe("hitsOfCase", () => {
 
   it("finds no hit when the function at the base has the same home body", () => {
     expect(hitsOfCase(change([file("src/read.ts", COPY, [2], COPY)]), SHAPES)).toEqual([]);
+  });
+
+  it("finds a new short copy in a function that has a long home body at the base", () => {
+    const long = Array.from({ length: 12 }, (_, index) => `  if (value !== ${index} && typeof value === "number") list.push(value * ${index});\n`).join("");
+    const source = (body: string): string => `export function fill(value: unknown, list: number[]) {\n${body}  return list;\n}\n`;
+    const tokens = shapesOfSource("src/fill.ts", source(long))[0]?.tokens ?? [];
+    const home = SHAPES.find((shape) => shape.name === "isRecord");
+    if (home === undefined) throw new Error("no isRecord");
+    const shapes = [{ ...home, name: "longBody", key: shapeKey(tokens.slice(10, 200)) }, home];
+    const after = source(`${long}  if (typeof value === "object" && value !== null && !Array.isArray(value)) return [];\n`);
+    expect(hitsOfCase(change([file("src/fill.ts", after, [14])]), shapes).map((hit) => hit.home)).toEqual(["longBody"]);
+    expect(hitsOfCase(change([file("src/fill.ts", after, [14], source(long))]), shapes).map((hit) => hit.home)).toEqual(["isRecord"]);
+    expect(hitsOfCase(change([file("src/fill.ts", after, [14], after)]), shapes)).toEqual([]);
   });
 
   it("finds a hit when the function at the base has the name but no home body", () => {

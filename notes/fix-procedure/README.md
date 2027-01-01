@@ -6,12 +6,13 @@ Its input is `{ folder, options }`. The options have the rules (`only`) and the 
 Its output is the report of the command `conventions fix --json`.
 
 The patch stands on the patch of the folder [`selector-procedures`](../selector-procedures/README.md). Apply that patch first.
+On 2026-12-31 the two patches applied, in this order, on the commit `5463ed4` of `main`.
 
 ## How to apply it
 
-1. Wait for the npm release of `@mark1russell7/conventions` that has `fixRepository`.
+1. Use the npm release 0.75.3 or later of `@mark1russell7/conventions`. It has `fixRepository`.
 2. In `mark1russell7/client`, apply the patch of `selector-procedures`, and then this patch, with `git apply`.
-3. In `packages/conventions/package.json`, raise the range of `@mark1russell7/conventions` to that release, and start `pnpm install`.
+3. In `packages/conventions/package.json`, raise the range of `@mark1russell7/conventions` to `^0.75.3` or later, and start `pnpm install`.
 4. Start `node scripts/wraps.ts generate --package conventions`. It writes the manifests, which the patch does not have.
 5. Start `node scripts/wraps.ts check`, and the tests of the package.
 

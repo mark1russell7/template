@@ -389,6 +389,18 @@ describe("the files of the presets", () => {
     const calls = files.filter((file) => /\bconsole\s*\.\s*\w+\s*\(/.test(readFileSync(join(presets, file), "utf8")));
     expect(calls).toEqual([]);
   });
+
+  it("take the drain rules from the entry rules of service, and define no rule", async () => {
+    const test = readFileSync(resolve(here, "..", "..", "presets", "service", "src", "service.test.ts.tmpl"), "utf8");
+    const names = /import \{([^}]+)\} from "@mark1russell7\/service\/rules"/.exec(test)?.[1]?.split(",").map((name) => name.trim());
+    expect(names).toEqual(["O10", "O16"]);
+    // A rule of the ordering law has an expression. The test of a new service has none of its own
+    expect(test).not.toMatch(/\bexpr(_more)?\s*:/);
+    expect(test).not.toMatch(/:\s*Rule\b/);
+    // The range of the CLI gives a version of service that has the entry with both rules
+    const rules = (await import("@mark1russell7/service/rules")) as Record<string, { readonly id?: string } | undefined>;
+    expect(names?.map((name) => rules[name]?.id)).toEqual(names);
+  });
 });
 
 describe("withMutationLane", () => {

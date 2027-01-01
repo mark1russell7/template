@@ -380,6 +380,105 @@ index d374845..7cc8434 100644
  import { createAppRoutes, routerBasename } from "./app/routes.tsx";
  import { SiteProviders } from "./app/SiteProviders.tsx";
  import { siteContent } from "./content/site-content.ts";
+diff --git a/packages/site/src/search/Search.tsx b/packages/site/src/search/Search.tsx
+index 956a687..a1a363d 100644
+--- a/packages/site/src/search/Search.tsx
++++ b/packages/site/src/search/Search.tsx
+@@ -1,16 +1,15 @@
+ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+ import { useNavigate } from "react-router";
+-import { SearchButton as KitSearchButton } from "@mark1russell7/site-pages/react";
++import { memoizePromise, SearchButton as KitSearchButton } from "@mark1russell7/site-pages/react";
+ import { search, type SearchEntry, type SearchResult } from "./match.ts";
++import { loadWithSecondTry } from "./second-try.ts";
+ import styles from "./Search.module.css";
+ 
+-let index: Promise<SearchEntry[]> | undefined;
+-
+-/** The page loads the index when the reader opens the search the first time, or points to the button. */
+-function loadIndex(): Promise<SearchEntry[]> {
+-  index ??= import("virtual:search-index").then((module) => module.default);
+-  return index;
+-}
++/**
++ * The page loads the index when the reader opens the search the first time, or points to the button.
++ * If the load fails, the open dialog loads the index one more time (refer to `loadWithSecondTry`).
++ */
++const loadIndex: () => Promise<SearchEntry[]> = memoizePromise(() => import("virtual:search-index").then((module) => module.default));
+ 
+ /** A page loads its content after the navigation. This function waits for the heading, and then shows it. */
+ function scrollToHeading(id: string): void {
+@@ -43,7 +42,7 @@ function SearchDialog({ onClose }: { onClose(): void }) {
+ 
+   useEffect(() => {
+     dialog.current?.showModal();
+-    loadIndex().then(setEntries, () => setFailed(true));
++    loadWithSecondTry(loadIndex).then(setEntries, () => setFailed(true));
+   }, []);
+ 
+   const results = useMemo(() => (entries === undefined ? [] : search(entries, query)), [entries, query]);
+diff --git a/packages/site/src/search/second-try.test.ts b/packages/site/src/search/second-try.test.ts
+new file mode 100644
+index 0000000..fc8b1db
+--- /dev/null
++++ b/packages/site/src/search/second-try.test.ts
+@@ -0,0 +1,32 @@
++import { memoizePromise } from "@mark1russell7/site-pages/react";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { loadWithSecondTry } from "./second-try.ts";
++
++beforeEach(() => {
++  vi.useFakeTimers();
++});
++afterEach(() => {
++  vi.useRealTimers();
++});
++
++describe("loadWithSecondTry", () => {
++  it("loads again after a failure that came before the call", async () => {
++    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error("The network is off")).mockResolvedValue("index");
++    const stored = memoizePromise(load);
++    // The pointer on the search button starts the load, and the click comes before the store drops the rejection
++    await expect(stored()).rejects.toThrow("The network is off");
++    await vi.advanceTimersByTimeAsync(300);
++    const opened = loadWithSecondTry(stored);
++    await vi.advanceTimersByTimeAsync(2000);
++    await expect(opened).resolves.toBe("index");
++    expect(load).toHaveBeenCalledTimes(2);
++  });
++
++  it("gives the error of the second failure, and does not start a third load", async () => {
++    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error("first")).mockRejectedValue(new Error("second"));
++    const result = expect(loadWithSecondTry(memoizePromise(load))).rejects.toThrow("second");
++    await vi.advanceTimersByTimeAsync(5000);
++    await result;
++    expect(load).toHaveBeenCalledTimes(2);
++  });
++});
+diff --git a/packages/site/src/search/second-try.ts b/packages/site/src/search/second-try.ts
+new file mode 100644
+index 0000000..8251831
+--- /dev/null
++++ b/packages/site/src/search/second-try.ts
+@@ -0,0 +1,18 @@
++/** A time longer than the second for which `memoizePromise` of the site kit keeps a rejection, in milliseconds. */
++const SECOND_TRY_MS = 1100;
++
++/**
++ * This function starts `load`. After a failure, it waits until the promise store has dropped the rejection, and then it
++ * starts `load` one more time. The first failure can be older than the call: for example, the pointer on a button
++ * starts a load before the click.
++ */
++export async function loadWithSecondTry<T>(load: () => Promise<T>): Promise<T> {
++  try {
++    return await load();
++  } catch {
++    await new Promise<void>((resolve) => {
++      setTimeout(resolve, SECOND_TRY_MS);
++    });
++    return load();
++  }
++}
 diff --git a/packages/site/tooling/static-routes.test.ts b/packages/site/tooling/static-routes.test.ts
 index 6569f6f..75e6251 100644
 --- a/packages/site/tooling/static-routes.test.ts

@@ -20,6 +20,7 @@ import {
   packageSelfVersioned,
   parseChangeset,
   resolveLabels,
+  versionClashErrors,
   versionsPrivate,
 } from "../../.github/actions/changeset-check/check.ts";
 
@@ -461,6 +462,91 @@ test("a version branch by hand fails when it leaves or adds a changeset of the p
   assert.match(left.out, /by hand.*\(\.changeset\/other\.md\)/);
   commit("pr", { ".changeset/other.md": undefined, ".changeset/own.md": BREAKING });
   assert.match(check().out, /by hand.*\(\.changeset\/own\.md\)/);
+});
+
+/** The files of a pull request that sets the version of the package by hand, with its change and its CHANGELOG entry. */
+const ownVersion = (version: string, file: string): Readonly<Record<string, string>> => ({
+  "packages/a/package.json": manifest(version),
+  "packages/a/CHANGELOG.md": `# @x/a\n\n## ${version}\n\n- A change.\n\n## 0.4.1\n`,
+  [`packages/a/${file}`]: "export const value = 1;\n",
+});
+
+test("two pull requests that set the same version: the first passes, and the second fails after the merge of the first", (t) => {
+  const { git, commit, check } = repository(t);
+  const label = { LABELS: '["no-changeset"]' };
+  commit("main", { ...CONFIG, "packages/a/package.json": manifest("0.4.1"), "packages/a/CHANGELOG.md": "# @x/a\n\n## 0.4.1\n" });
+  git("branch", "first");
+  git("branch", "pr");
+  commit("first", ownVersion("0.4.2", "first.js"));
+  commit("pr", ownVersion("0.4.2", "second.js"));
+  // Each one passes alone, because main has 0.4.1
+  for (const head of ["first", "pr"]) {
+    const alone = check({ HEAD_SHA: git("rev-parse", head), HEAD_REF: head });
+    assert.equal(alone.status, 0, alone.out);
+  }
+
+  git("checkout", "-q", "main");
+  git("merge", "-q", "--squash", "first");
+  git("commit", "-q", "-m", "first");
+  const clash = check(label);
+  assert.equal(clash.status, 1, clash.out);
+  assert.match(clash.out, /::error::@x\/a: the pull request sets the version 0\.4\.1 to 0\.4\.2, but main has 0\.4\.2 since the branch started\./);
+  // git has no conflict for the second merge, so the check is the only thing that stops it
+  assert.doesNotThrow(() => git("merge-tree", "--write-tree", "main", "pr"));
+
+  // The way out: the branch gets main, and sets the next version
+  git("checkout", "-q", "pr");
+  git("merge", "-q", "-m", "join main", "main");
+  // The join alone is not the way out, also with the label that turns the other rules off
+  const joined = check(label);
+  assert.equal(joined.status, 1, joined.out);
+  assert.match(joined.out, /::error::@x\/a: a commit of the pull request sets the version 0\.4\.2, and main already has 0\.4\.2\./);
+  // An empty changeset is not the way out either, and a changeset of the package is
+  const at = git("rev-parse", "pr");
+  for (const [text, status] of [["---\n---\n\nNo release.\n", 1], ['---\n"@x/a": patch\n---\n\nA fix.\n', 0]] as const) {
+    commit("pr", { ".changeset/way-out.md": text });
+    const out = check();
+    assert.equal(out.status, status, out.out);
+    git("reset", "-q", "--hard", at);
+  }
+  commit("pr", ownVersion("0.4.3", "third.js"));
+  const next = check(label);
+  assert.equal(next.status, 0, next.out);
+});
+
+test("a join of main that takes a higher version is a clash too, and a change that ships nothing is not", (t) => {
+  const { git, commit, check } = repository(t);
+  const label = { LABELS: '["no-changeset"]' };
+  const file = "packages/a/package.json";
+  commit("main", { ...CONFIG, [file]: manifest("0.4.1"), "packages/a/index.js": "1" });
+  git("branch", "pr");
+  git("branch", "stacked");
+  commit("pr", { [file]: manifest("0.4.2"), "packages/a/index.js": "2" });
+  commit("stacked", { [file]: manifest("0.4.2") });
+  commit("stacked", { "packages/a/a.test.js": "1" });
+  commit("main", { [file]: manifest("0.5.0") });
+  for (const branch of ["pr", "stacked"]) {
+    git("checkout", "-q", branch);
+    git("merge", "-q", "-s", "ours", "--no-commit", "main");
+    git("checkout", "-q", "main", "--", file);
+    git("commit", "-q", "-m", "join main");
+  }
+  const clash = check(label);
+  assert.equal(clash.status, 1, clash.out);
+  assert.match(clash.out, /sets the version 0\.4\.2, and main already has 0\.5\.0\./);
+  // The other branch changes only a test, so no change of it needs a number
+  const test = check({ ...label, HEAD_SHA: git("rev-parse", "stacked"), HEAD_REF: "stacked" });
+  assert.equal(test.status, 0, test.out);
+});
+
+test("a version clash needs a newer version of main that is not below the version of the pull request", () => {
+  const clash = (before: string, after: string, main?: string): number => versionClashErrors([{ name: "@x/a", before, after, main }]).length;
+  assert.equal(clash("0.4.1", "0.4.2", "0.4.2"), 1, "the same version");
+  assert.equal(clash("0.4.1", "0.4.2", "0.5.0"), 1, "main is higher");
+  assert.equal(clash("0.4.1", "0.5.0", "0.4.2"), 0, "the pull request is higher");
+  assert.equal(clash("0.4.1", "0.4.2", "0.4.1"), 0, "main did not move");
+  assert.equal(clash("0.4.1", "0.4.2"), 0, "main does not have the package");
+  assert.equal(clash("1.0.0", "0.4.1", "1.0.1"), 0, "a repair takes a wrong number back");
 });
 
 test("a version branch of one package gives no pass to a late changeset of an other package", () => {

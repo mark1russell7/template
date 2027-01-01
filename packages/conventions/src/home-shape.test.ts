@@ -2,12 +2,14 @@
 // bigger function; a short body, another body, a copy that exists at the base and the repository of the home do not break.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { functionsOf, MIN_SHAPE_TOKENS } from "@mark1russell7/code-shape";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey } from "@mark1russell7/code-shape";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type Home, type RuleResult } from "./index.ts";
 import { HOME_SHAPES } from "./home-shapes.ts";
-import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
+import { shapeWeight } from "./home-shape-rows.ts";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
+import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
 const repos = gitFixtures("conventions-shape-");
 afterAll(() => repos.remove());
@@ -49,9 +51,9 @@ const RENAMED = 'export function looksLikeRecord(input: unknown): input is Recor
 const INLINED = 'export function recordOf(input: unknown): Record<string, unknown> | undefined {\n  if (typeof input === "object" && input !== null && !Array.isArray(input)) return input as Record<string, unknown>;\n  return undefined;\n}\n';
 
 describe("home-shape", () => {
-  it("has the body of isRecord of @mark1russell7/optional in its index, with 16 tokens", () => {
-    const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item.name === "isRecord");
-    expect(isRecord?.tokens).toHaveLength(MIN_SHAPE_TOKENS);
+  it("has the key of the body of isRecord of @mark1russell7/optional in its index, with 16 tokens", () => {
+    const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item[0] === "isRecord");
+    expect(isRecord?.[1]).toBe(MIN_SHAPE_TOKENS);
     expect(homeShapesOf(HOMES).some((shape) => shape.name === "isRecord" && shape.home.area === "optional")).toBe(true);
   });
 
@@ -73,10 +75,10 @@ describe("home-shape", () => {
     const [short] = functionsOf("function short(a) {\n  return a.b.c + a.d.e - a.f;\n}\n");
     expect(short?.tokens.slice(5, -1)).toHaveLength(MIN_SHAPE_TOKENS - 1);
     const home = HOMES.find((item) => item.area === "optional") as Home;
-    const needle: HomeShape = { name: "short", pkg: "@mark1russell7/optional", home, tokens: short?.tokens.slice(5, -1) ?? [] };
+    const needle: HomeShape = { name: "short", pkg: "@mark1russell7/optional", home, key: shapeKey(short?.tokens.slice(5, -1) ?? []), weight: 2 };
     // The haystack has the 15 tokens as a contiguous run, and the rule does not find it
     expect(containedHome(short?.tokens ?? [], [needle])).toBeUndefined();
-    for (const entry of Object.values(HOME_SHAPES)) for (const item of entry.functions) expect(item.tokens.length).toBeGreaterThanOrEqual(MIN_SHAPE_TOKENS);
+    for (const entry of Object.values(HOME_SHAPES)) for (const item of entry.functions) expect(item[1]).toBeGreaterThanOrEqual(MIN_SHAPE_TOKENS);
     expect(check(changed("export const tiny = (value: unknown): boolean => typeof value === \"object\";\n")).breaks).toEqual([]);
   });
 
@@ -164,13 +166,14 @@ describe("home-shape", () => {
       [5, 8],
     ]);
     const home = HOMES.find((item) => item.area === "optional") as Home;
-    expect(shapeMessage("f", "src/x.ts", 3, { name: "isRecord", pkg: "@mark1russell7/optional/read", home, tokens: [] })).toBe("f at src/x.ts:3 contains the body of isRecord of @mark1russell7/optional/read. Import isRecord from @mark1russell7/optional/read.");
+    expect(shapeMessage("f", "src/x.ts", 3, { name: "isRecord", pkg: "@mark1russell7/optional/read", home, key: { length: 16, hash: "0" }, weight: 7 })).toBe("f at src/x.ts:3 contains the body of isRecord of @mark1russell7/optional/read. Import isRecord from @mark1russell7/optional/read.");
   });
 
   it("gives the weight of a shape: its keywords and operators, with no names, literals, brackets and separators", () => {
-    const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item.name === "isRecord");
+    const isRecord = HOME_SHAPES["@mark1russell7/optional"]?.functions.find((item) => item[0] === "isRecord");
     // typeof, ===, &&, !==, null, && and ! count. The names, "object" and the brackets do not
-    expect(shapeWeight(isRecord?.tokens ?? [])).toBe(7);
+    expect(shapeWeight("typeof $id === $str && $id !== null && ! $id . $id ( $id )".split(" "))).toBe(7);
+    expect(isRecord?.[2]).toBe(7);
     expect(shapeWeight(["$id", ".", "$id", "(", "(", "$id", ")", "=>", "$id", ".", "$id", "===", "$id", ")"])).toBe(1);
     expect(shapeWeight(["`", "${", "$id", "}", "`", "$str", "$num", "?.", "..."])).toBe(0);
     expect(SHAPE_FLOOR).toBe(2);
@@ -187,9 +190,43 @@ describe("home-shape", () => {
     const floored = examinedShapes(shapes, "mark1russell7/other", new Set());
     expect(names(floored)).toContain("isRecord");
     expect(names(floored)).not.toContain("faultsOf");
-    expect(floored.every((shape) => shapeWeight(shape.tokens) >= SHAPE_FLOOR)).toBe(true);
+    expect(floored.every((shape) => shape.weight >= SHAPE_FLOOR)).toBe(true);
     expect(names(examinedShapes(shapes, "mark1russell7/other", new Set(["@mark1russell7/optional"])))).not.toContain("isRecord");
     expect(names(examinedShapes(shapes, "mark1russell7/optional", new Set()))).not.toContain("isRecord");
+  });
+
+  it("finds a renamed copy of a home body of 300 tokens inside a bigger function", () => {
+    const branch = (index: number): string => `  if (record.kind === "k${index}" && record.items.length > ${index}) { const total = record.items.reduce((sum, item) => sum + item.size * ${index}, 0); if (total > record.limit) return "over"; }\n`;
+    const text = `export function describeRecord(record) {\n${Array.from({ length: 6 }, (_, index) => branch(index)).join("")}  return "ok";\n}\n`;
+    const body = bodyTokens(functionsOf(text)[0]?.tokens ?? []);
+    expect(body.length).toBeGreaterThanOrEqual(300);
+    const key = shapeKey(body);
+    const copy = text.replace("describeRecord(record) {", "audit(entry) {\n  const started = Date.now();").replaceAll("record", "entry");
+    const breaks = (): string[] => breaksOnFiles(repos, homeShape, { name: "one" }, { "src/a.ts": copy }, { scope: "all" }, "mark1russell7/other").map((item) => item.message);
+    // The rule reads HOME_SHAPES at each check, so the home has the long body only in this test
+    const functions = HOME_SHAPES["@mark1russell7/optional"]?.functions as (readonly [string, number, number, string, string?])[];
+    expect(breaks()).toEqual([]);
+    functions.push(["describeRecord", key.length, shapeWeight(body), key.hash, "/read"]);
+    try {
+      expect(breaks()).toEqual(["audit at src/a.ts:1 contains the body of describeRecord of @mark1russell7/optional/read. Import describeRecord from @mark1russell7/optional/read."]);
+    } finally {
+      functions.pop();
+    }
+  });
+
+  it("gives the contained shape with the most tokens, and the first in the list for the same body", () => {
+    const home = HOMES.find((item) => item.area === "optional") as Home;
+    const [fn] = functionsOf(INLINED, { typescript: true });
+    const tokens = fn?.tokens ?? [];
+    expect(tokens.length).toBeGreaterThan(25);
+    const shape = (name: string, from: number, to: number): HomeShape => ({ name, pkg: "@mark1russell7/optional", home, key: shapeKey(tokens.slice(from, to)), weight: 2 });
+    const long = shape("long", 1, 25);
+    const short = shape("short", 2, 20);
+    expect(containedHome(tokens, [long, short])?.name).toBe("long");
+    expect(containedHome(tokens, [short, long])?.name).toBe("long");
+    expect(containedHome(tokens, [short, { ...long, name: "first" }, long])?.name).toBe("first");
+    expect(containedHome(tokens.slice(0, 24), [long, short])?.name).toBe("short");
+    expect(containedHome(tokens, [])).toBeUndefined();
   });
 
   it("refuses an option floor that is not a whole number from 0", () => {

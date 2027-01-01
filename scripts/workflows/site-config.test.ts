@@ -190,7 +190,10 @@ describe("the site of the template", () => {
     assert.deepEqual(workflowAt(".github/workflows/pages.yml").jobs.filter((job) => Object.keys(job.with).length > 0).map((job) => job.id), []);
     assert.equal(jobOf(ci, "site").uses, "./.github/workflows/reusable-pages-check.yml");
     assert.ok(jobOf(ci, "ci-ok").needs.includes("site"));
-    const skips = jobOf(ci, "ci-ok").steps.flatMap((step) => (step.env["ALLOW_SKIP"] ?? "").split(/\s+/));
-    assert.ok(!skips.includes("site"), "ALLOW_SKIP of ci-ok does not name site");
+    // Only a draft skips the site check. With this one expression removed, no part of the value names the job
+    const ONLY_DRAFT = "${{ github.event.pull_request.draft && ' site' || '' }}";
+    const skips = jobOf(ci, "ci-ok").steps.map((step) => step.env["ALLOW_SKIP"] ?? "").join("\n");
+    assert.ok(skips.includes(ONLY_DRAFT), skips);
+    assert.doesNotMatch(skips.replace(ONLY_DRAFT, ""), /\bsite\b/u, "ALLOW_SKIP of ci-ok names site only for a draft");
   });
 });

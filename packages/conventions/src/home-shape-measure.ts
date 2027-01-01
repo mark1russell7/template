@@ -11,7 +11,7 @@
  */
 import { isObject } from "./config.ts";
 import { HOMES } from "./map.ts";
-import { containedHome, examinedShapes, homeShapesOf, isExamined, isMoved, SHAPE_FLOOR, shapeMessage, shapesOfSource, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
+import { addedHome, examinedShapes, homeShapesOf, isExamined, isMoved, SHAPE_FLOOR, shapeMessage, shapesOfSource, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
 /** The merged commits that the measure reads in each repository. */
 export const COMMITS_PER_REPO: number = 200;
@@ -134,11 +134,9 @@ export function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor: nu
     functions.forEach((fn, index) => {
       const [from, to] = spans[index] ?? [fn.line, fn.line];
       if (!file.added.some((line) => line >= from && line <= to)) return;
-      const shape = containedHome(fn.tokens, usable);
-      if (shape === undefined) return;
       const old = baseFunctions.find((item) => item.name === fn.name);
-      if (old !== undefined && containedHome(old.tokens, [shape]) !== undefined) return;
-      if (isMoved(fn.name, shape, base(), after)) return;
+      const shape = addedHome(fn.tokens, old?.tokens, usable, (item) => isMoved(fn.name, item, base(), after));
+      if (shape === undefined) return;
       hits.push({
         id: hitId(change.repo, change.kind, change.ref, file.path, fn.name),
         repo: change.repo,

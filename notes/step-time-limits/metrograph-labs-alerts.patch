@@ -1,9 +1,9 @@
 diff --git a/.github/workflows/gates.yml b/.github/workflows/gates.yml
-index b4041d3..d3b772d 100644
+index 66999ec..108c5c6 100644
 --- a/.github/workflows/gates.yml
 +++ b/.github/workflows/gates.yml
 @@ -217,9 +217,16 @@ jobs:
-       - uses: mark1russell7/template/.github/actions/pnpm-install@5ed5ba9613f48fce4c744bfbbced960d026438ac # main
+       - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
        # multimon-ng reads a WAV file through sox.
        - name: Install the decoder
 +        uses: mark1russell7/template/.github/actions/apt-install@TEMPLATE_COMMIT # main

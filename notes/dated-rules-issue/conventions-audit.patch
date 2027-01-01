@@ -1,0 +1,51 @@
+--- a/.github/workflows/conventions-audit.yml
++++ b/.github/workflows/conventions-audit.yml
+@@ -9,9 +9,11 @@
+ # the counts, their changes and the baselines of the rule no-console. The artifact conventions-audit has
+ # conventions-audit.json. One run takes about 8 reads for each repository, thus it stays under the limit of the token
+ # of GitHub Actions, 1000 reads each hour.
+-# The audit also runs each rule whose day failsFrom is in the next 14 days over the same files. The summary lists the
++# The audit also runs each rule whose day failsFrom is in the next 30 days over the same files. The summary lists the
+ # repository, the rule, the file and the line of each break. From 7 days before the day, such a break fails the
+ # scheduled run, with an error that names the repository. GitHub then sends its notice of a failed run to the owner.
++# The job issue then writes one item for each such repository into one open issue with the label dated-rules. It starts
++# only after a scheduled run, also after a red audit.
+ # The scheduled run fails when the audit could not read a repository. A gap gives a warning until the day FAILS_FROM,
+ # and from that day it fails the run. A rise of the console calls in a repository with no baseline gives a warning
+ # until the day CONSOLE_FAILS_FROM, and from that day it fails the run. An entry of scripts/conventions-audit/exceptions.json covers a gap of one
+@@ -103,3 +105,35 @@
+           name: conventions-audit
+           path: ${{ runner.temp }}/conventions-audit
+           if-no-files-found: warn
++  # The issue of the dated rules. It is a job of its own, so the job that reads other repositories cannot write.
++  issue:
++    needs: audit
++    # A red audit is the usual case here: a break of the next 7 days fails it
++    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      issues: write
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: 26
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
++      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++        with:
++          name: conventions-audit
++          path: ${{ runner.temp }}/conventions-audit
++      - name: The issue of the dated rules
++        shell: bash
++        env:
++          GH_TOKEN: ${{ github.token }}
++          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
++        run: |
++          set -euo pipefail
++          node scripts/conventions-audit/issue.ts --items "$RUNNER_TEMP/conventions-audit/dated-items.json" --repo "$GITHUB_REPOSITORY" --run "$RUN"

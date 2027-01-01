@@ -10,13 +10,16 @@
 // For each repository with a package.json, the script also unpacks the tarball of the default branch into a temporary
 // folder and counts the console calls in its sources, with the functions of the rule no-console. --previous is the report
 // of the last run: the script compares each count with it. A missing file is a first count.
-// In the same folder, the script runs each rule of this checkout whose day `failsFrom` is in the next 14 days
+// In the same folder, the script runs each rule of this checkout whose day `failsFrom` is in the next 30 days
 // (`upcoming.ts`), and the summary lists the repository, the rule, the file and the line of each break. A rule whose day
 // moved has the day of the version in the lockfile of the repository (`moved-days.ts`). The summary also lists these
 // installed versions, the oldest first (`versions.ts`).
+// The script also examines each dated step of the shared CI of this checkout in the same folder (`shared-steps.ts`), and
+// it adds the breaks to the breaks of the rules. A dated step with no check is a no-read.
+// The file dated-items.json has one item for each repository that turns red in the window (`items.ts`).
 // --today is a replay: the script takes that day as the day of the audit, and it reads the last commit of the default
 // branch of each repository up to the end of that day (UTC). The rules are the rules of this checkout.
-// The script writes conventions-audit.json and the summary into --out, and an annotation for each gap and each rise.
+// The script writes conventions-audit.json, dated-items.json and the summary into --out, and an annotation for each gap and each rise.
 // With --strict, exit code 1 tells that the script could not read a repository (a no-read is never a pass), or that a
 // repository has a gap with no exception on or after the day --fails-from. Before that day, a gap gives a warning. An
 // empty --fails-from fails at once. A rise of the console calls with no baseline fails from the day --console-fails-from.
@@ -51,8 +54,12 @@ import {
   judge,
   previousCounts,
   render,
+  SHARED_CI,
 } from "./conventions-audit.ts";
 import { type UpcomingResult, renderUpcoming, trackFiles, upcomingAnnotations, upcomingBreaks, upcomingExitCode, upcomingRules } from "./upcoming.ts";
+import { datedItems } from "./items.ts";
+import { type StepFacts, type StepResult, datedSteps, openSteps, pinsOf, renderSteps, stepNoReads, stepResults } from "./shared-steps.ts";
+import { renderSiteDays, siteDays, startsSiteCheck } from "./site-days.ts";
 import { installedVersions, renderVersions } from "./versions.ts";
 
 const { values } = parseArgs({
@@ -104,6 +111,12 @@ if (defaultScripts === "") {
   console.error("reusable-ci.yml has no default of its input scripts.");
   process.exit(2);
 }
+const sharedWorkflows = join(here, "../../.github/workflows");
+const steps = datedSteps(
+  readdirSync(sharedWorkflows)
+    .filter((file) => /^reusable-.*\.ya?ml$/.test(file))
+    .map((file) => ({ file, text: readFileSync(join(sharedWorkflows, file), "utf8") })),
+);
 
 const owners = ownersOf(values.owners);
 const all = await publicRepos(owners);
@@ -154,16 +167,24 @@ function unpack(full: string, ref: string, into: string): Promise<void> {
   });
 }
 
-/** This function gives the results of the rules of the window in the files of a repository. The rules read the repository as a dispatched run of its CI does. */
-function upcomingOf(full: string, folder: string): UpcomingResult {
+/**
+ * This function gives the results of the rules and of the dated steps of the window in the files of a repository. The
+ * rules read the repository as a dispatched run of its CI does.
+ */
+function upcomingOf(facts: Omit<StepFacts, "lock">): { readonly upcoming: UpcomingResult; readonly stepped: readonly StepResult[] } {
+  const { repo: full, root: folder } = facts;
   const events = mkdtempSync(join(tmpdir(), "conventions-audit-event-"));
   try {
     const eventFile = join(events, "event.json");
     writeFileSync(eventFile, dispatchEvent(full));
     trackFiles(folder);
     const lock = join(folder, "pnpm-lock.yaml");
-    const version = existsSync(lock) ? lockedVersion(readFileSync(lock, "utf8"), CONVENTIONS) : undefined;
-    return upcomingBreaks(full, folder, today, checkEnv(process.env, full, eventFile), undefined, version);
+    const lockText = existsSync(lock) ? readFileSync(lock, "utf8") : null;
+    const version = lockText === null ? undefined : lockedVersion(lockText, CONVENTIONS);
+    const rules = upcomingBreaks(full, folder, today, checkEnv(process.env, full, eventFile), undefined, version);
+    const stepped = stepResults(steps, { ...facts, lock: lockText }, today);
+    const breaks = [...rules.breaks, ...stepped.flatMap((each) => each.breaks)].sort((a, b) => a.failsFrom.localeCompare(b.failsFrom));
+    return { upcoming: { ...rules, breaks, noRead: [...rules.noRead, ...stepped.flatMap((each) => each.noRead)] }, stepped };
   } finally {
     rmSync(events, { recursive: true, force: true });
   }
@@ -173,7 +194,7 @@ function upcomingOf(full: string, folder: string): UpcomingResult {
  * This function reads the tarball of a branch or a commit of a repository into a temporary folder. It counts the console
  * calls of the files, and it runs the rules whose day `failsFrom` comes soon over them.
  */
-async function examineFiles(full: string, ref: string, packageJson: string): Promise<{ readonly counted: ConsoleCount; readonly upcoming: UpcomingResult }> {
+async function examineFiles(full: string, ref: string, packageJson: string, workflows: readonly WorkflowFile[]): Promise<{ readonly counted: ConsoleCount; readonly upcoming: UpcomingResult; readonly stepped: readonly StepResult[] }> {
   const folder = mkdtempSync(join(tmpdir(), "conventions-audit-"));
   try {
     await retry(
@@ -196,22 +217,39 @@ async function examineFiles(full: string, ref: string, packageJson: string): Pro
     };
     const options = consoleOptionsOf(packageJson);
     const counted = { count: consoleCount(paths, read, options?.skip ?? null, options?.page ?? null), previous: previous.get(full.toLowerCase()) ?? null };
-    return { counted, upcoming: upcomingOf(full, folder) };
+    return { counted, ...upcomingOf({ repo: full, root: folder, packageJson, workflows, defaultScripts, pinned: await sharedAt(workflows) }) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
 let calls = 0;
+const atPins = new Map<string, Promise<string | null>>();
+
+/** This function gives the text of the shared CI at each pin of a repository. Most repositories have one pin in common, so each pin is one read. */
+async function sharedAt(workflows: readonly WorkflowFile[]): Promise<Map<string, string | null>> {
+  const texts = new Map<string, string | null>();
+  for (const pin of pinsOf(workflows)) {
+    let text = atPins.get(pin);
+    if (text === undefined) {
+      calls++;
+      text = fileText(`repos/${SHARED_CI.replace("/.github/", "/contents/.github/")}?ref=${encodeURIComponent(pin)}`).catch(() => null);
+      atPins.set(pin, text);
+    }
+    texts.set(pin, await text);
+  }
+  return texts;
+}
+
 const results = await pool(repos, 4, async (repo) => {
   const full = `${repo.owner}/${repo.name}`;
   let ref = encodeURIComponent(repo.default_branch);
   try {
-    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), upcoming: undefined, error: undefined };
+    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), upcoming: undefined, stepped: undefined, site: undefined, error: undefined };
     if (replay) {
       const [sha] = await page<string>(`repos/${full}/commits?sha=${ref}&until=${today}T23:59:59Z&per_page=1`, ".[] | .sha | tojson");
       calls++;
-      if (sha === undefined) return { result: undefined, upcoming: undefined, error: `${full} (no commit up to ${today})` };
+      if (sha === undefined) return { result: undefined, upcoming: undefined, stepped: undefined, site: undefined, error: `${full} (no commit up to ${today})` };
       ref = sha;
     }
     const packageJson = await fileText(`repos/${full}/contents/package.json?ref=${ref}`);
@@ -233,18 +271,21 @@ const results = await pool(repos, 4, async (repo) => {
     }
     let files: Awaited<ReturnType<typeof examineFiles>> | null = null;
     if (packageJson !== null) {
-      files = await examineFiles(full, ref, packageJson);
+      files = await examineFiles(full, ref, packageJson, workflows);
       calls++;
     }
     const result = judge({ repo: full, fork: false, packageJson, workflows, console: files?.counted ?? null }, defaultScripts, exceptions as Exception[], today);
-    return { result, upcoming: files?.upcoming, error: undefined };
+    return { result, upcoming: files?.upcoming, stepped: files?.stepped, site: startsSiteCheck(workflows, full) ? full : undefined, error: undefined };
   } catch (error) {
     const text = errorText(error).split("\n").find((line) => line.trim() !== "") ?? "no message";
-    return { result: undefined, upcoming: undefined, error: `${full} (${text.slice(0, 120)})` };
+    return { result: undefined, upcoming: undefined, stepped: undefined, site: undefined, error: `${full} (${text.slice(0, 120)})` };
   }
 });
 const read: RepoResult[] = [];
 const upcoming: UpcomingResult[] = [];
+const stepped: StepResult[] = results.flatMap((each) => each.stepped ?? []);
+const sites = siteDays(results.flatMap((each) => (each.site === undefined ? [] : [each.site])), today);
+notRead.push(...stepNoReads(steps, today));
 for (const each of results) {
   if (each.result !== undefined) read.push(each.result);
   if (each.upcoming !== undefined) {
@@ -256,8 +297,9 @@ for (const each of results) {
 
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming, installed: installedVersions(upcoming) }, null, 2)}\n`);
-const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...renderVersions(upcoming), ...render(read, notRead)];
+writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming, steps: stepped, installed: installedVersions(upcoming) }, null, 2)}\n`);
+writeFileSync(join(out, "dated-items.json"), `${JSON.stringify(datedItems(upcoming, today, notRead, [...openSteps(stepped), ...sites]), null, 2)}\n`);
+const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...renderSteps(stepped), ...renderSiteDays(sites), ...renderVersions(upcoming), ...render(read, notRead)];
 writeFileSync(join(out, "summary.md"), `${summary.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summary.join("\n")}\n`);
 for (const result of read.filter((each) => GAPS.includes(each.verdict))) console.log(annotation(result, failsFrom, today));

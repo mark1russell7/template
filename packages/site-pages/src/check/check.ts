@@ -41,7 +41,7 @@ import { MAIN_TEXT, MAIN_TEXT_MODES, mainTextProblems, readMainTextMode, type Ma
 import { NULL_TEXT, NULL_TEXT_MODES, nullTextProblems, readNullTextMode, type NullText, type NullTextMode } from "./null-text.ts";
 import { readTextLayoutMode, TEXT_LAYOUT, TEXT_LAYOUT_MODES, textLayoutProblems, type TextLayout, type TextLayoutMode } from "./text-layout.ts";
 import { checkNotFound, NOT_FOUND_FAILS_FROM, NOT_FOUND_MODES, readNotFoundMode, type NotFoundMode, type NotFoundResult } from "./not-found.ts";
-import { measureSlowPhone, readSlowPhone, slowPhoneLines, slowPhoneOptions, type SlowPhoneOptions, type SlowPhoneResult } from "./slow-phone.ts";
+import { measureSlowPhone, readSlowPhone, slowPhoneLines, type SlowPhoneOptions, type SlowPhoneResult, withRounds } from "./slow-phone.ts";
 import { parseScreenBudget, readScreenBudgets, SCREEN_COUNTS, SCREEN_KINDS, screenCell, screenLine, screenResults, type ScreenBudget, type ScreenMeasure, type ScreenResult } from "./screen.ts";
 import { cell, PHONE_WIDTH } from "./audit-parts.ts";
 
@@ -167,7 +167,8 @@ export interface CheckOptions extends CheckDays {
   screenBudgets?: readonly ScreenBudget[] | undefined;
   /**
    * The slow phone pass (`slow-phone.ts`). After the views, the check measures the first page on a phone with a slow network
-   * and a slow CPU. It measures the first paint and the time from a press to the next page. The times do not fail the check.
+   * and a slow CPU. It measures the first paint and the time from a press to the next page. Only a pass with `limits` can
+   * fail the check.
    */
   slowPhone?: SlowPhoneOptions | undefined;
   /**
@@ -451,7 +452,7 @@ export async function checkSite(options: CheckOptions): Promise<CheckResult> {
   const site = options.out === undefined ? { url: homeUrl.href } : { out: options.out, base: options.base ?? "/", headers: options.headers };
   const slowPhone = options.slowPhone === undefined ? undefined : await measureSlowPhone({ ...options.slowPhone, browser: executable, site, page: options.pages[0] ?? "/", settleMs: options.settleMs, timeoutMs: options.timeoutMs, callMs: options.callMs, log });
   const result: CheckResult = {
-    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0),
+    ok: views.length > 0 && views.every((view) => view.ok) && (budgets ?? []).every((budget) => budget.ok) && (screens ?? []).every((screen) => screen.ok) && !(notFound?.mode === "fail" && notFound.problems.length > 0) && slowPhone?.gate?.ok !== false,
     url: homeUrl.href,
     browser: executable,
     views,
@@ -1147,7 +1148,8 @@ Options:
                        Also measures the first page on a phone with a slow network and a slow CPU
                        (150 ms for each request, 1.6 Mbit/s, CPU slowdown 4): the first paint, and
                        the time from a press on a link to the next page. The rounds are an odd
-                       number from 1 to 25, and 0 skips the pass. The times do not fail the check.
+                       number from 1 to 25, and 0 skips the pass. The times do not fail the check,
+                       but a file of limits in the field can. Then each of two arms has the rounds.
                        Default: the field sitePages.slowPhone of the package.json in the working
                        folder, for example { "rounds": 5, "marks": ["ready"] }, else 0. The marks
                        are names of performance marks of the page.
@@ -1365,7 +1367,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const configuredSlow = readSlowPhone(io.cwd);
   if (configuredSlow instanceof Error) return usage(configuredSlow.message);
   const givenRounds = text("slow-phone");
-  const slowPhone = givenRounds === undefined ? configuredSlow : givenRounds === "0" ? undefined : slowPhoneOptions({ ...configuredSlow, rounds: /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds }, "--slow-phone");
+  const slowPhone = givenRounds === undefined ? configuredSlow : givenRounds === "0" ? undefined : withRounds(configuredSlow, /^\d+$/.test(givenRounds) ? Number(givenRounds) : givenRounds, "--slow-phone");
   if (slowPhone instanceof Error) return usage(slowPhone.message);
   const shots = text("shots");
   const result = await checkSite({
@@ -1405,7 +1407,7 @@ export async function runCheckCli(argv: readonly string[], io: CheckIo): Promise
   const failed = result.views.filter((view) => !view.ok).length;
   const overBudget = (result.budgets ?? []).filter((budget) => !budget.ok).length;
   const overScreen = (result.screens ?? []).filter((screen) => !screen.ok).length;
-  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "");
+  const budgetText = (overBudget > 0 ? ` ${overBudget} size budget(s) failed.` : "") + (overScreen > 0 ? ` ${overScreen} first-screen budget(s) failed.` : "") + (result.notFound?.mode === "fail" && result.notFound.problems.length > 0 ? " The page 404.html failed." : "") + (result.slowPhone?.gate?.ok === false ? " A limit of the slow phone failed." : "");
   io.stdout(`site-pages check: ${result.views.length - failed} of ${result.views.length} views passed (${result.browser}).${budgetText}\n`);
   const step = io.env["GITHUB_STEP_SUMMARY"];
   if (step) appendFileSync(step, summary(result));

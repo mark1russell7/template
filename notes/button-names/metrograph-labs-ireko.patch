@@ -6,7 +6,7 @@ index 328b3c6..c6b9b3e 100644
      "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
      "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
      "@mark1russell7/rigor-generators": "^0.2.10",
-+    "@mark1russell7/site-pages": "^0.13.0",
++    "@mark1russell7/site-pages": "^0.14.4",
      "@xyflow/react": "^12.12.1",
      "astro": "^7.3.8",
      "ireko": "workspace:*",
