@@ -1,5 +1,12 @@
 # @mark1russell7/conventions
 
+## 0.76.2
+
+### Patch Changes
+
+- f8ec329: The job of the home indexes wrote `home-exports.ts` and `home-shapes.ts` again from the latest version of each home on npm.
+- d53fa88: The rule `job-install` finds no import in a string, in a template or in a comment at the end of a line. Before, a script that held the text of a test file in a string got a break, and the job needed no install. The rule also reads an import with options, for example `import("p", { with: { type: "json" } })`.
+
 ## 0.76.1
 
 ### Patch Changes
