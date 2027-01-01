@@ -4,32 +4,34 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 
 ## The order
 
-1. Merge this change, and release `@mark1russell7/site-pages` 0.14.4. If the release has another version, change the range in each patch.
+1. `@mark1russell7/site-pages` 0.14.4 is on npm, and it has the four parts.
 2. In a site, apply the patch at the commit of the table, or at a newer one: `git apply --3way <file>`.
 3. Start `pnpm install`. The patches do not change the lockfile.
-4. If the patch uses `button`, set the pin of the template in the workflows to a commit that has this change. The site check runs the bundle of its own commit, not the npm release. An older bundle has no `button`, and the probe then fails.
+4. If the patch uses `button`, the pin of the template in the workflows must be `ca945514` or newer. On 2026-12-31 only `text` has an older pin. The site check runs the bundle of its own commit, not the npm release. An older bundle has no `button`, and the probe then fails.
 5. Start the type check, the tests and the site check of the repository.
 
 ## The patches
 
 | Site | Commit | What the site takes from the kit | Lines added | Lines removed |
 | --- | --- | --- | --- | --- |
-| AsyncBrowserContext | `7b2350d` | the handoff, the error boundary, the promise store | 11 | 397 |
-| lag | `ece1378` | the handoff, the error boundary, the promise store | 29 | 342 |
-| page-lifecycle-tracker | `8d3f9e2` | the handoff, the error boundary, the promise store | 6 | 291 |
-| client | `497ca20ab` | the handoff, the error boundary | 40 | 178 |
-| desktop | `3c12196` | the button finder | 13 | 20 |
-| files | `84e52d6` | the button finder | 12 | 19 |
-| sqlite | `713d56a` | the button finder | 7 | 15 |
-| strategy-space | `0e4feaa` | the button finder | 8 | 15 |
-| text | `046a274` | the button finder | 11 | 18 |
-| netdiag | `3df591b` | the button finder | 7 | 13 |
+| AsyncBrowserContext | `81d03eb` | the handoff, the error boundary, the promise store | 11 | 397 |
+| lag | `42dbcff` | the handoff, the error boundary, the promise store | 29 | 342 |
+| page-lifecycle-tracker | `b81f639` | the handoff, the error boundary, the promise store | 6 | 291 |
+| client | `5463ed429` | the handoff, the error boundary | 40 | 178 |
+| desktop | `c1b011c` | the button finder | 13 | 20 |
+| files | `be6b43d` | the button finder | 12 | 19 |
+| sqlite | `18af7f6` | the button finder | 7 | 15 |
+| strategy-space | `70854d4` | the button finder | 8 | 15 |
+| text | `5f57e74` | the button finder | 11 | 18 |
+| netdiag | `280ee0a` | the button finder | 7 | 13 |
 
-`git apply --check` accepts each patch at its commit.
+`git apply --check` accepts each patch at its commit. These are the commits of `main` on 2026-12-31. Six patches changed only in the lines around the range of `site-pages`.
 
 One thing changes for the readers of a site. The old promise stores dropped a rejection at once. With `use()` of React, a slow load that failed then started again with no end. The store of the kit keeps a rejection for one second. A second try in that second gives the same error, but `reset` of `ErrorBoundary` ends it at once. The patch of `lag` changes one test for this.
 
 ## The proof
+
+This proof is of the first commits of the patches. The new commits have no new proof.
 
 Each site used a local pack of this package, and the site check of this branch. The check looked at the home page and the page of the probe, at three widths, in light and dark.
 
