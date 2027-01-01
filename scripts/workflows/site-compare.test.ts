@@ -134,23 +134,32 @@ describe("siteTarget", () => {
 
   it("reads the pages and the widths of .github/site.json", () => {
     const files = { config: config({ "site-check": true, "site-check-pages": "/,/releases/", "site-check-widths": "360,1280" }), workflows: [caller([])] };
-    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "/,/releases/", widths: "360,1280" });
+    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "/,/releases/", widths: "360,1280", wideFont: "" });
   });
 
   it("reads the inputs of the caller of reusable-pages.yml", () => {
     const files = { config: undefined, workflows: [caller(["build: pnpm build", "out: dist", "site-check: true"])] };
-    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "", widths: "" });
+    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "", widths: "", wideFont: "" });
   });
 
   it("skips a test call with deploy: false, as the template has", () => {
     const test = caller(["build: pnpm build", "out: fixture", "site-check: true", "site-check-pages: /fixture/", "deploy: false"]);
     const files = { config: config({ "site-check": true, "site-check-pages": "/" }), workflows: [test, caller([])] };
-    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "/", widths: "" });
+    assert.deepEqual(siteTarget("owner/site", url, files), { repo: "site", url, pages: "/", widths: "", wideFont: "" });
   });
 
   it("reads the inputs of the action site-check of a site with its own Pages workflow", () => {
     const own = "jobs:\n  build:\n    steps:\n      - uses: mark1russell7/template/.github/actions/site-check@v1\n        with:\n          out: site\n          site-check-pages: /,/app/\n";
-    assert.deepEqual(siteTarget("owner/site", url, { config: undefined, workflows: [own] }), { repo: "site", url, pages: "/,/app/", widths: "" });
+    assert.deepEqual(siteTarget("owner/site", url, { config: undefined, workflows: [own] }), { repo: "site", url, pages: "/,/app/", widths: "", wideFont: "" });
+  });
+
+  it("reads the wide-font mode that a site chose, from its config and from its own workflow", () => {
+    const own = "jobs:\n  build:\n    steps:\n      - uses: mark1russell7/template/.github/actions/site-check@v1\n        with:\n          out: site\n          site-check-wide-font: off\n";
+    const modes = [
+      { config: config({ "site-check": true, "site-check-wide-font": "report" }), workflows: [caller([])] },
+      { config: undefined, workflows: [own] },
+    ].map((files) => (siteTarget("owner/site", url, files) as { wideFont: string }).wideFont);
+    assert.deepEqual(modes, ["report", "off"]);
   });
 
   it("puts a site with no site check out of scope", () => {
@@ -291,7 +300,26 @@ describe("the shards", () => {
 });
 
 describe("the time limits of the compare", () => {
-  const target = { repo: "r", url: "https://o.github.io/r/", pages: "", widths: "" };
+  const target = { repo: "r", url: "https://o.github.io/r/", pages: "", widths: "", wideFont: "" };
+
+  it("gives the check the wide-font mode of the site, and no mode for a site that chose none", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
+    const folder = mkdtempSync(join(tmpdir(), "site-compare-mode-"));
+    try {
+      const source = join(folder, "packages/site-pages/src/check");
+      mkdirSync(source, { recursive: true });
+      writeFileSync(join(source, "main.ts"), [
+        'import { writeFileSync } from "node:fs";',
+        'writeFileSync(process.argv[process.argv.indexOf("--shots") + 1] + "/report.json", JSON.stringify({ views: [], args: process.argv }));',
+        "",
+      ].join("\n"));
+      const args = (wideFont: string): string[] => (runCheck(folder, { ...target, wideFont }, join(folder, "shots"), 30) as unknown as { args: string[] }).args;
+      const given = args("report");
+      assert.equal(given[given.indexOf("--wide-font") + 1], "report");
+      assert.ok(!args("").includes("--wide-font"));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 
   it("stops a check that hangs and refuses SIGTERM, and gives no report for it", { skip: process.platform === "linux" ? false : "the command timeout is on Linux" }, () => {
     const folder = mkdtempSync(join(tmpdir(), "site-compare-limit-"));
