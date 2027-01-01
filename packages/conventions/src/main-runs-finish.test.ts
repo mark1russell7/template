@@ -101,6 +101,7 @@ describe("the fix of main-runs-finish", () => {
       [path("nothing")]: workflow([...byHand, first, "# A push to main cancels nothing."], cancel, split),
       [path("keeps")]: workflow([...byHand, `${first} A push to main keeps each run.`], cancel, split),
       [path("bare")]: workflow(byHand, cancel, split),
+      [path("split-old")]: workflow([...byHand, ...(olds[2] ?? [])], cancel, split),
       [path("inputs")]: workflow(["on: [push, pull_request, workflow_dispatch]"], PR, inputs),
       [path("inputs-called")]: workflow(called, PR, inputs),
       [path("split-called")]: workflow(called, PR, split),
@@ -113,6 +114,9 @@ describe("the fix of main-runs-finish", () => {
     });
     for (const name of ["nothing", "keeps"]) expect(text(name), name).toBe(workflow([...byHand, first, shared], cancel, pushApart));
     expect(text("bare")).toBe(workflow(byHand, cancel, pushApart));
+    // Two runs by hand on one branch share the group of the ref, so the comment does not name the commit
+    expect(text("split-old")).toContain("(main-runs-finish). Each other run has the group of its ref.\n");
+    expect(text("split-old")).not.toContain("the group of its commit");
     expect(text("inputs")).toContain(`  group: ci-\${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || ${end}\n`);
     expect(text("inputs-called")).toContain(`  group: ci-\${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || ${end}\n`);
     // A release that starts this workflow has the event push, and the form of push gives two releases one group. So the break stays

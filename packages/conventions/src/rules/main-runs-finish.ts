@@ -40,6 +40,9 @@ export const CALLED_PUSH_GROUP: string = `\${{ (github.event_name == 'pull_reque
 /** The groups that repositories wrote before the form of the template. The fix knows them, because the new form keeps their one group for a pull request. */
 const EARLIER_GROUPS: readonly string[] = ["${{ github.event.pull_request.number || github.ref }}", "${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}"];
 
+/** The part of a group that gives the pushes a group with a name of their own. Each other event keeps the group of its ref. */
+const PUSH_APART = "github.event_name == 'push' && format('push-{0}', github.ref) || github.ref";
+
 /**
  * This function gives the new forms of a group that no whole form of the rule fits. Each form changes only the runs of push:
  * - A group with inputs keeps its end, for example the commit and the inputs of a run by hand.
@@ -52,7 +55,7 @@ function partForms(group: string, wanted: string): readonly string[] {
   const splitsPush = "github.event_name != 'push' && github.ref || github.sha";
   return [
     ...(group.includes(own) && wanted.endsWith(commit) ? [group.replace(own, () => wanted.slice(0, -commit.length))] : []),
-    ...(group.includes(splitsPush) ? [group.replace(splitsPush, () => "github.event_name == 'push' && format('push-{0}', github.ref) || github.ref")] : []),
+    ...(group.includes(splitsPush) ? [group.replace(splitsPush, () => PUSH_APART)] : []),
   ];
 }
 
@@ -63,10 +66,16 @@ const OLD_COMMENTS: readonly RegExp[] = [
   /^A new push to a pull request cancels the old run\. Each commit on main gets its full run\.$/,
 ];
 
+/** This function gives the last sentence of the comment above the new group. It tells the group of each run that is not a push. */
+function otherRuns(group: string, wanted: string): string {
+  if (group.includes(PUSH_APART)) return "Each other run has the group of its ref.";
+  return wanted === CALLED_PUSH_GROUP ? "The gates of a release and a run by hand have the group of their commit." : "Each other run has the group of its commit.";
+}
+
 /** The comment above the new group, on two lines. For `CALLED_PUSH_GROUP` it is the comment of `ci.yml` of the template. */
-const newComment = (wanted: string): readonly string[] => [
+const newComment = (group: string, wanted: string): readonly string[] => [
   "# A newer push cancels the run of a pull request. The pushes of main share one group, so a row of merges starts at most two",
-  `# runs, and no run that started stops (main-runs-finish). ${wanted === CALLED_PUSH_GROUP ? "The gates of a release and a run by hand have the group of their commit." : "Each other run has the group of its commit."}`,
+  `# runs, and no run that started stops (main-runs-finish). ${otherRuns(group, wanted)}`,
 ];
 
 /**
@@ -85,7 +94,7 @@ function withNewComment(text: string, top: number, group: number, wanted: string
       comment = `${comment} ${(lines[end] ?? "").replace(/^\s*#\s*/, "").trimEnd()}`.trimStart();
       if (!OLD_COMMENTS.some((old) => old.test(comment))) continue;
       const indent = /^\s*/.exec(lines[first] ?? "")?.[0] ?? "";
-      lines.splice(first, end - first + 1, ...newComment(wanted).map((line) => indent + line));
+      lines.splice(first, end - first + 1, ...newComment(lines[group] ?? "", wanted).map((line) => indent + line));
       return lines.join(text.includes("\r\n") ? "\r\n" : "\n");
     }
   }
