@@ -77,7 +77,7 @@ The versions before 0.8.0 write the form 1, which has no names and no private de
 - The semver gate compares a report of the form 1 with a report of the form 2. The names and the private declarations of the second one then also apply to the first one. Thus the new form is not a change of the API.
 - An older version of the tool ignores the two sections, but its `check` fails for a report of the form 2.
 
-A repository moves in one step: raise the version, build, start `api-report update` and commit the reports. The step can wait, because the form 1 stays valid. Until then, the gate does not see a change of a private declaration. It can also read a name wrongly when two declarations have that name.
+A repository moves in one step: raise the version, build, start `api-report update` and commit the reports. The step can wait, because the form 1 stays valid. Until then, the gate does not see a change of a private declaration. It can also read a name wrongly when two declarations have that name. The command `semver --self` finds such a report, and its note names this step.
 
 ### A number in each form
 

@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { reportFolders } from "@mark1russell7/conventions/workspace";
 import { relativePath, type Manifest } from "./entries.ts";
 import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId } from "./failures.ts";
+import { REPORT_FORM, reportForm } from "./links.ts";
 import type { CliIo } from "./run.ts";
 import { fitChanges, fitSelf, type FitResult, type Typecheck, type TypeDiagnostic } from "./fit.ts";
 import { apiLevel, bumpOf, changesetBumps, checkBump, classifyReports, largerBump, type ApiChange, type BumpCheck } from "./semver.ts";
@@ -252,6 +253,9 @@ export interface SelfPackage {
   readonly error?: string;
 }
 
+/** The note of a report that does not fit itself and has an old form. The new form can give each export its verdict. */
+const OLD_FORM_NOTE = "The report has the form 1, and this form cannot tell two declarations with one name apart. Start `api-report update`, and compare again.";
+
 /**
  * This function compares the report of each package with itself (`fitSelf`). A report that is current and does not
  * pass has a declaration that the gate cannot read. So the gate does not see a change of it.
@@ -265,9 +269,10 @@ export function runSelf(options: SelfOptions): SelfPackage[] {
     const file = join(folder, report);
     if (!existsSync(file)) return { folder: shown, status: "skip", exports: 0, faults: [], notes: [] };
     try {
-      const fits = fitSelf(readFileSync(file, "utf8"), options.typecheck ?? tscTypecheck(root, folder));
+      const text = readFileSync(file, "utf8");
+      const fits = fitSelf(text, options.typecheck ?? tscTypecheck(root, folder));
       const faults = fits.filter((fit) => fit.verdict !== "fits");
-      return { folder: shown, status: faults.length > 0 ? "fail" : "pass", exports: fits.length, faults, notes: [...new Set(fits.flatMap((fit) => fit.notes ?? []))] };
+      return { folder: shown, status: faults.length > 0 ? "fail" : "pass", exports: fits.length, faults, notes: [...new Set(fits.flatMap((fit) => fit.notes ?? [])), ...(faults.length > 0 && reportForm(text) < REPORT_FORM ? [OLD_FORM_NOTE] : [])] };
     } catch (error) {
       return { folder: shown, status: "error", exports: 0, faults: [], notes: [], error: error instanceof Error ? error.message : String(error) };
     }

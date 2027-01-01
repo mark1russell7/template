@@ -73,4 +73,54 @@ describe("the fix of main-runs-finish", () => {
     expect(text("job.yml")).toContain(`    # Before the group.\n    ${old}.\n    concurrency:\n      group: a-${OWN}\n`);
     expect(text("own.yml")).toBe(workflow(["on: [push, pull_request]", "", own], PR));
   });
+
+  // One fix of one repository, because each fix starts git. The comments are those of 11 workflows, and the groups are those of 7
+  it("writes the earlier forms of the comment, and it changes only the runs of push in a group that has a form of its own", () => {
+    const olds: readonly (readonly string[])[] = [
+      ["# A new push to a pull request cancels its old run. Each commit of main has its own group."],
+      ["# A new push to a pull request cancels its old run. Each commit of main has its own group, so each run of main ends", "# with a result."],
+      ["# A newer push cancels the run of a pull request. Each commit of main has its own group."],
+      ["# A newer push cancels the job of a pull request. Each commit of main has its own group."],
+      ["# Each commit of main has its own group, so a newer push does not cancel a run that waits (RUNNER-SLOTS)."],
+      ["# Each commit of main has its own group, so each run of main ends with a result."],
+    ];
+    const byHand = ["on:", "  workflow_dispatch:", "  pull_request:", "  push:", "    branches: [main]", ""];
+    // A run by hand cancels the older run of its branch, so the pushes get a group with a name of its own
+    const cancel = "${{ github.event_name != 'push' }}";
+    const split = "${{ github.event_name != 'push' && github.ref || github.sha }}";
+    const pushApart = "${{ github.event_name == 'push' && format('push-{0}', github.ref) || github.ref }}";
+    const first = "# A pull request and a dispatch share a group with the newer runs of their ref, which cancel them.";
+    const shared = "# The pushes of main share one group, and no run that started stops (main-runs-finish).";
+    // A run by hand has the group of its inputs
+    const end = "format('{0}-{1}', github.sha, inputs.hz) }}";
+    const inputs = `\${{ github.event_name == 'pull_request' && github.ref || ${end}`;
+    const called = ["on: [push, pull_request, workflow_call]"];
+    const path = (name: string): string => `.github/workflows/${name}.yml`;
+    const root = repository({
+      ...Object.fromEntries(olds.map((old, at) => [path(`old-${String(at)}`), workflow(["on: [push, pull_request]", "", ...old], PR, OWN)])),
+      [path("nothing")]: workflow([...byHand, first, "# A push to main cancels nothing."], cancel, split),
+      [path("keeps")]: workflow([...byHand, `${first} A push to main keeps each run.`], cancel, split),
+      [path("bare")]: workflow(byHand, cancel, split),
+      [path("split-old")]: workflow([...byHand, ...(olds[2] ?? [])], cancel, split),
+      [path("inputs")]: workflow(["on: [push, pull_request, workflow_dispatch]"], PR, inputs),
+      [path("inputs-called")]: workflow(called, PR, inputs),
+      [path("split-called")]: workflow(called, PR, split),
+    });
+    const fixed = runFix({ root, only: [ID] });
+    const text = (name: string): string => readFileSync(join(root, path(name)), "utf8");
+    olds.forEach((old, at) => {
+      expect(text(`old-${String(at)}`), old[0]).toContain("# A newer push cancels the run of a pull request. The pushes of main share one group");
+      expect(text(`old-${String(at)}`), old[0]).not.toContain("has its own group");
+    });
+    for (const name of ["nothing", "keeps"]) expect(text(name), name).toBe(workflow([...byHand, first, shared], cancel, pushApart));
+    expect(text("bare")).toBe(workflow(byHand, cancel, pushApart));
+    // Two runs by hand on one branch share the group of the ref, so the comment does not name the commit
+    expect(text("split-old")).toContain("(main-runs-finish). Each other run has the group of its ref.\n");
+    expect(text("split-old")).not.toContain("the group of its commit");
+    expect(text("inputs")).toContain(`  group: ci-\${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || ${end}\n`);
+    expect(text("inputs-called")).toContain(`  group: ci-\${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || ${end}\n`);
+    // A release that starts this workflow has the event push, and the form of push gives two releases one group. So the break stays
+    expect(fixed.result.rules[0]?.breaks.map((item) => item.file)).toEqual([path("split-called")]);
+    expect(text("split-called")).toBe(workflow(called, PR, split));
+  });
 });
