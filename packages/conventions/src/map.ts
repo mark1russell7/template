@@ -235,13 +235,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "identity",
     title: "Sign-in, people and workspaces",
-    covers: "the sign-in of a person with GitHub, Google and passkeys, sessions, agent tokens, and a request hook that gives the principal of each call (@procedures/better-auth); people and workspaces as records (planned): a person with their emails and groups, the workspaces and their members, invites and guests, the workspace of each call, with the store adapter as a parameter",
+    covers: "the sign-in of a person with GitHub, Google and passkeys, sessions, agent tokens, and a request hook that gives the principal of each call (@procedures/better-auth); people and workspaces as records (@procedures/people): a person with their emails and groups, the workspaces and their members, invites and guests, the workspace of each call, with the store adapter as a parameter",
     packages: ["@procedures/better-auth", "@procedures/people"],
     repo: "mark1russell7/client",
-    pending: ["@procedures/people"],
     state: "published",
     words: ["sign-in", "sign in", "signin", "login", "logout", "session", "passkey", "webauthn", "authentication", "identity", "user", "users", "people", "person", "member", "members", "workspace", "workspaces", "invite", "guest", "agent token"],
-    note: "The package @procedures/people is planned in mark1russell7/client. The rights of each person go to the area access. The OAuth 2.0 client-credentials tokens of a call to the API of others stay in polite-crawler. A site keeps only its sign-in page.",
+    note: "The package @procedures/people is in mark1russell7/client. The rights of each person go to the area access. The OAuth 2.0 client-credentials tokens of a call to the API of others stay in polite-crawler. A site keeps only its sign-in page.",
   },
   {
     area: "datastores",
