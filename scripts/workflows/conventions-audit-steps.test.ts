@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { API_STEP, type DatedStep, NOTE_SINCE, type StepFacts, checkApiStep, datedSteps, renderSteps, stepResults, stepsWithoutCheck } from "../conventions-audit/shared-steps.ts";
+import { API_STEP, type DatedStep, NOTE_SINCE, type StepFacts, checkApiStep, datedSteps, openSteps, pinsOf, renderSteps, stepNoReads, stepResults, stepsWithoutCheck } from "../conventions-audit/shared-steps.ts";
+import { SITE_DAYS, renderSiteDays, siteDays, startsSiteCheck } from "../conventions-audit/site-days.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-audit-steps-"));
 after(() => rmSync(temp, { recursive: true, force: true }));
@@ -52,6 +53,8 @@ test("a dated step with no check is found", () => {
   const steps = datedSteps([{ file: "reusable-x.yml", text }]);
   assert.deepEqual(steps, [{ file: "reusable-x.yml", name: "New gate", failsFrom: "2027-02-01" }]);
   assert.deepEqual(stepsWithoutCheck(steps), steps);
+  assert.match(stepNoReads(steps, "2027-01-10")[0] ?? "", /^reusable-x\.yml \(the step "New gate" fails from 2027-02-01/);
+  assert.deepEqual(stepNoReads(steps, "2027-02-01"), [], "outside the window");
 });
 
 test("an api-report with no command semver gives no gate, and not a red", () => {
@@ -60,6 +63,37 @@ test("an api-report with no command semver gives no gate, and not a red", () => 
   assert.equal(found.version, "0.5.40");
   assert.deepEqual(found.breaks, []);
   assert.equal(checkApiStep(facts("no-lock", "0.7.3", PLAIN, { lock: null })).state, "no gate");
+});
+
+test("an old api-report is red when the pin of the shared CI has the step without its repair", () => {
+  const now = shared.find(({ file }) => file === "reusable-ci.yml")?.text ?? "";
+  const before = now.replace('[[ "$(pnpm exec api-report semver --help 2>&1 || true)" == *"api-report semver"* ]] ||', "pnpm exec api-report semver --help > /dev/null 2>&1 ||");
+  assert.notEqual(before, now, "the step has its repair in this checkout");
+  const at = (text: string | null, version = "0.5.40") => checkApiStep(facts("pinned", version, PLAIN, { pinned: new Map([["0123456", text]]) }));
+  assert.equal(at(now).state, "no gate");
+  const red = at(before);
+  assert.equal(red.state, "red");
+  assert.match(red.breaks[0]?.message ?? "", /0\.5\.40 has no command semver, and the step at the pin 0123456 of the shared CI fails for it/);
+  assert.equal(at(before, "0.7.3").state, "ready", "a version with the command needs no repair");
+  assert.equal(at("name: CI\non: workflow_call\njobs: {}\n").state, "not started", "the pin is older than the step");
+  assert.equal(at(null).state, "not read");
+  assert.equal(at(null).noRead.length, 1);
+  assert.deepEqual(pinsOf([{ file: "ci.yml", text: CI }, { file: "b.yml", text: CI }]), ["0123456"]);
+});
+
+test("each check of a built site with a day is in the list, and the audit names the sites that it cannot examine", () => {
+  const source = resolve(import.meta.dirname, "../../packages/site-pages/src/check");
+  const days = readdirSync(source).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts")).flatMap((file) => [...readFileSync(join(source, file), "utf8").matchAll(/(?:\bfailsFrom: |_FAILS_FROM = )"(\d{4}-\d{2}-\d{2})"/g)].map((match) => match[1] ?? ""));
+  assert.deepEqual(Object.values(SITE_DAYS).sort(), days.sort(), "add the new check to SITE_DAYS in scripts/conventions-audit/site-days.ts");
+  const site = { file: "pages.yml", text: CI.replace("reusable-ci.yml", "reusable-pages.yml") };
+  assert.equal(startsSiteCheck([site], "o/r"), true);
+  const local = { file: "pages.yml", text: site.text.replace("mark1russell7/template/", "./") };
+  assert.deepEqual(["mark1russell7/template", "o/r"].map((repo) => startsSiteCheck([local], repo)), [true, false]);
+  assert.equal(startsSiteCheck([{ file: "ci.yml", text: CI }], "o/r"), false);
+  const parts = siteDays(["o/b", "o/a"], "2027-01-01", { one: "2027-01-15", two: "2027-01-15", late: "2027-03-01", past: "2027-01-01" });
+  assert.deepEqual(parts, [{ what: "The site check, from 2027-01-15 (one, two): the audit builds no site", repos: ["o/a", "o/b"] }]);
+  assert.match(renderSiteDays(parts).join("\n"), /not examined/);
+  assert.deepEqual(siteDays([], "2027-01-01"), []);
 });
 
 test("a renamed field of a parameter is red with 0.7.3, and it is ready from the version that takes it as a note", () => {
@@ -98,6 +132,9 @@ test("a fault that needs an installed package is no break, and the reason names 
   assert.equal(found.state, "not read");
   assert.equal(found.reason, "the audit installs no packages, so it cannot judge a of packages/lib");
   assert.deepEqual(found.noRead, [], "the run of the audit stays green");
+  const open = openSteps(stepResults([STEP], facts("outside-open", "0.8.3", OUTSIDE), "2027-01-01"));
+  assert.deepEqual(open.map((each) => each.repos), [["o/outside-open"]]);
+  assert.match(open[0]?.what ?? "", /from 2027-01-15: the audit installs no packages/);
 });
 
 test("a repository whose CI does not start check:api has the state not started, with the reason", () => {

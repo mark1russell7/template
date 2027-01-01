@@ -38,7 +38,7 @@ export async function keepIssue(list: DatedItems, options: IssueOptions): Promis
   };
   if (list.items.length === 0) {
     if (number === null) return { change: "none", number };
-    if (list.notRead.length > 0) return { change: "kept", number };
+    if (list.notRead.length > 0 || list.open.length > 0) return { change: "kept", number };
     await write(["issue", "close", String(number), "-R", options.repo, "--comment", `No repository turns red in the ${String(list.windowDays)} days after ${list.today}.`]);
     return { change: "closed", number };
   }
@@ -62,7 +62,7 @@ export async function keepIssue(list: DatedItems, options: IssueOptions): Promis
 /** This function reads the file `dated-items.json`. It throws when the file has another format. */
 export function readItems(text: string): DatedItems {
   const value = JSON.parse(text) as Partial<DatedItems> | null;
-  if (value?.format !== ITEMS_FORMAT || !Array.isArray(value.items) || !Array.isArray(value.notRead)) throw new Error(`the file has not the format ${ITEMS_FORMAT}`);
+  if (value?.format !== ITEMS_FORMAT || !Array.isArray(value.items) || !Array.isArray(value.notRead) || !Array.isArray(value.open)) throw new Error(`the file has not the format ${ITEMS_FORMAT}`);
   return value as DatedItems;
 }
 

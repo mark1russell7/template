@@ -13,6 +13,7 @@ import { type SelfPackage, runSelf } from "../../packages/api-report/src/semver-
 import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { escapeMarkdown } from "@mark1russell7/text";
 import { type WorkflowFile, callsSharedCi } from "./conventions-audit.ts";
+import { type OpenPart } from "./items.ts";
 import { type UpcomingBreak, daysUntil, inWindow } from "./upcoming.ts";
 
 /** A step of a reusable workflow that fails from a day. */
@@ -68,6 +69,8 @@ export interface StepResult {
   /** The reason of the states "no gate", "not started" and "not read", else an empty text. */
   readonly reason: string;
   readonly breaks: readonly UpcomingBreak[];
+  /** The exports that the check cannot judge, because the audit installs no packages. They are no fault of the read. */
+  readonly unjudged?: readonly string[];
   /** The parts that the check could not read, each with its reason. */
   readonly noRead: readonly string[];
 }
@@ -85,10 +88,15 @@ export interface StepFacts {
   readonly lock: string | null;
   /** The default of the input `scripts` of the shared CI. */
   readonly defaultScripts: string;
+  /**
+   * The text of `reusable-ci.yml` at each pin of `pinsOf(workflows)`, or null when the audit could not read it. With no
+   * map, the check takes the step of this checkout.
+   */
+  readonly pinned?: ReadonlyMap<string, string | null>;
 }
 
 /** The answer of the check of one step, with no day. */
-type Answer = Pick<StepResult, "state" | "reason" | "noRead"> & { readonly version?: string; readonly breaks: readonly Pick<UpcomingBreak, "file" | "message">[] };
+type Answer = Pick<StepResult, "state" | "reason" | "noRead" | "unjudged"> & { readonly version?: string; readonly breaks: readonly Pick<UpcomingBreak, "file" | "message">[] };
 
 /** A check of one dated step in the files of one repository. */
 export type StepCheck = (facts: StepFacts, typecheck?: Typecheck) => Answer;
@@ -125,6 +133,34 @@ function startsApiCheck(facts: StepFacts): boolean {
  */
 const needsPackages = (fault: SelfPackage["faults"][number]): boolean => (fault.notes ?? []).some((note) => note.startsWith("The checker does not find "));
 
+/** This function gives the pins (`uses: ...@<pin>`) of the calls of the shared CI in the workflows of a repository. A local call has none. */
+export const pinsOf = (workflows: readonly WorkflowFile[]): string[] => [...new Set(workflows.flatMap(({ text }) => [...text.matchAll(/^\s*uses:\s*["']?mark1russell7\/template\/\.github\/workflows\/reusable-ci\.yml@([\w./-]+)/gim)].map((match) => match[1] ?? "")))];
+
+/** The comparison of the help text in the step. A step with no such text takes the general help of an old `api-report` as the command. */
+const READS_HELP_TEXT = '*"api-report semver"*';
+
+/** What the step does at the pins of a repository. */
+interface PinFacts {
+  /** One pin or more has the step. */
+  readonly has: boolean;
+  /** The pins whose step is red with an `api-report` that has no command semver. */
+  readonly old: readonly string[];
+  /** The pins that the audit could not read. */
+  readonly noRead: readonly string[];
+}
+
+/** This function reads the step at each pin of a repository. A repository gets a repair of the step only when its pin moves. */
+function pinFacts(facts: StepFacts): PinFacts {
+  const pins = [...(facts.pinned ?? [])];
+  if (pins.length === 0) return { has: true, old: [], noRead: [] };
+  const read = pins.flatMap(([pin, text]) => (text === null ? [] : [{ pin, step: parseWorkflow("reusable-ci.yml", text).jobs.flatMap((job) => job.steps).find((step) => step.label === API_STEP) }]));
+  return {
+    has: read.length < pins.length || read.some(({ step }) => step !== undefined),
+    old: read.flatMap(({ pin, step }) => (step !== undefined && !step.run.includes(READS_HELP_TEXT) ? [pin] : [])),
+    noRead: pins.flatMap(([pin, text]) => (text === null ? [pin] : [])),
+  };
+}
+
 /** This function gives the breaks of one package: the exports that the installed version cannot compare with themselves. */
 function selfBreaks(found: SelfPackage, version: string | undefined, report: string): Pick<UpcomingBreak, "file" | "message">[] {
   const file = found.folder === "." ? report : `${found.folder}/${report}`;
@@ -149,9 +185,18 @@ export const checkApiStep: StepCheck = (facts, typecheck) => {
   // The same test as in the step
   if (!/\bapi-report\b/.test(String(pkg.scripts?.["check:api"] ?? ""))) return idle("not started", "no script check:api starts api-report");
   if (!startsApiCheck(facts)) return idle("not started", "no job calls the shared CI with the script check:api");
+  const pins = pinFacts(facts);
+  if (!pins.has) return idle("not started", "the pin of the shared CI is older than the step");
   const own = String(pkg.devDependencies?.[API_REPORT] ?? "").startsWith("workspace:");
   const version = facts.lock === null || own ? undefined : lockedVersion(facts.lock, API_REPORT);
   if (version === undefined && !own) return idle("no gate", "the lockfile gives no version of api-report");
+  if (version !== undefined && olderThan(version, SEMVER_SINCE) && pins.noRead.length > 0) {
+    return { state: "not read", reason: "no read of the pin of the shared CI", version, breaks: [], noRead: pins.noRead.map((pin) => `${API_STEP}: no read of reusable-ci.yml at ${pin}`) };
+  }
+  if (version !== undefined && olderThan(version, SEMVER_SINCE) && pins.old.length > 0) {
+    const message = `api-report ${version} has no command semver, and the step at the pin ${pins.old.map((pin) => pin.slice(0, 12)).join(", ")} of the shared CI fails for it. Move the pin, and update ${API_REPORT}.`;
+    return { state: "red", reason: "", version, breaks: [{ file: "pnpm-lock.yaml", message }], noRead: [] };
+  }
   if (version !== undefined && olderThan(version, SEMVER_SINCE)) return idle("no gate", `api-report ${version} has no command semver`, version);
   const config = readConfig(facts.root);
   const report = config.report ?? "test/api/public-api.txt";
@@ -166,6 +211,7 @@ export const checkApiStep: StepCheck = (facts, typecheck) => {
     state,
     reason: state === "not read" ? reasons.join("; ") : "",
     breaks,
+    ...(open.length === 0 ? {} : { unjudged: open }),
     noRead: failed.map((each) => `${API_STEP}: ${each.folder}: ${each.error ?? "unknown error"}`),
     ...(version === undefined ? {} : { version }),
   };
@@ -176,6 +222,19 @@ export const STEP_CHECKS: Readonly<Record<string, StepCheck>> = { [API_STEP]: ch
 
 /** This function gives the dated steps that have no check in `STEP_CHECKS`. The audit cannot tell which repositories such a step turns red. */
 export const stepsWithoutCheck = (steps: readonly DatedStep[], checks: Readonly<Record<string, StepCheck>> = STEP_CHECKS): DatedStep[] => steps.filter((step) => !Object.hasOwn(checks, step.name));
+
+/** This function gives the no-reads of the dated steps of the window that have no check. */
+export const stepNoReads = (steps: readonly DatedStep[], today: string, checks: Readonly<Record<string, StepCheck>> = STEP_CHECKS): string[] =>
+  stepsWithoutCheck(steps, checks)
+    .filter((step) => inWindow(step.failsFrom, today))
+    .map((step) => `${step.file} (the step "${step.name}" fails from ${step.failsFrom}, and STEP_CHECKS of shared-steps.ts has no check for it)`);
+
+/** This function gives the repositories with an export that the check cannot judge, as one open part for each step. */
+export const openSteps = (results: readonly StepResult[]): OpenPart[] =>
+  [...Map.groupBy(results.filter((each) => (each.unjudged ?? []).length > 0), (each) => each.step)].map(([step, group]) => ({
+    what: `${step}, from ${group[0]?.failsFrom ?? ""}: the audit installs no packages, so it cannot judge an export`,
+    repos: group.map((each) => each.repo).sort(),
+  }));
 
 /**
  * This function examines the dated steps of the window in the files of one repository. A step whose day is in the past has

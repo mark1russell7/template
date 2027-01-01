@@ -29,6 +29,15 @@ test("each repository with a break gets one item, with its first day, and the ea
   assert.throws(() => readItems("{}"), /dated-items\/1/);
 });
 
+test("an item with a day in the past tells that the repository is red now", () => {
+  const list = datedItems([{ repo: "o/past", breaks: [item({ failsFrom: "2026-12-28", daysLeft: -4 })] }, { repo: "o/next", breaks: [item()] }], TODAY);
+  assert.equal(list.items[0]?.title, "o/past is red since 2026-12-28: job-fails");
+  const { title, body } = issueText(list);
+  assert.equal(title, "Dated rules: 1 repository is red now, and 1 more in the next 30 days");
+  assert.match(body, /### o\/past: 2026-12-28 \(red now\)/);
+  assert.match(body, /### o\/next: 2027-01-11 \(10 days\)/);
+});
+
 test("the text of the issue names no account outside a code span, and it stays under the limit of GitHub", () => {
   const few = issueText(datedItems([{ repo: "o/r", breaks: [item({ file: "packages/@scope/a.ts" })] }], TODAY, ["o/gone (HTTP 502)"]), "https://example.test/run/1");
   assert.equal(few.title, "Dated rules: 1 repository turns red in the next 30 days");
@@ -78,4 +87,8 @@ test("a run that could not read a repository does not close the issue, and a dry
   const kept = await keep(datedItems([], TODAY, ["o/gone (HTTP 502)"]), [bot(5)]);
   assert.deepEqual([kept.change, kept.calls], ["kept", []]);
   assert.deepEqual((await keep(one, [], true)).calls, []);
+  // A check that the audit cannot examine is not a pass
+  const open = datedItems([], TODAY, [], [{ what: "A check with a day", repos: ["o/site"] }]);
+  assert.equal((await keep(open, [bot(5)])).change, "kept");
+  assert.match(issueText(open).body, /Not examined, so these repositories can also turn red:\n\n- `A check with a day`: `o\/site`/);
 });

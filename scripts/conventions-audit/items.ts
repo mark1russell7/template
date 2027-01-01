@@ -3,7 +3,7 @@
 //
 // The summary of a run is a text that a person must open. An item is data: it has the repository, the first day and the
 // places, so a tracker or an issue can take it before the day comes.
-import { type UpcomingBreak, type UpcomingResult, WINDOW_DAYS, daysUntil } from "./upcoming.ts";
+import { type UpcomingBreak, type UpcomingResult, WINDOW_DAYS, daysUntil, placeOf } from "./upcoming.ts";
 
 /** The format of the file `dated-items.json`. */
 export const ITEMS_FORMAT = "dated-items/1";
@@ -34,6 +34,13 @@ export interface DatedItem {
   readonly rules: readonly ItemRule[];
 }
 
+/** A dated check that the audit does not examine in some repositories. They can turn red with no item. */
+export interface OpenPart {
+  /** The check, its day and the reason. */
+  readonly what: string;
+  readonly repos: readonly string[];
+}
+
 /** The content of the file `dated-items.json`. */
 export interface DatedItems {
   readonly format: typeof ITEMS_FORMAT;
@@ -42,12 +49,12 @@ export interface DatedItems {
   readonly items: readonly DatedItem[];
   /** The repositories with a part that the audit could not read. They can have work that no item tells. */
   readonly notRead: readonly string[];
+  /** The dated checks that the audit cannot examine. An open part keeps the issue open, and it does not fail the audit. */
+  readonly open: readonly OpenPart[];
 }
 
-const placeOf = (item: UpcomingBreak): string => (item.line === null ? item.file : `${item.file}:${String(item.line)}`);
-
 /** This function gives one item for each repository with a break, in the order of the first days. */
-export function datedItems(results: readonly Pick<UpcomingResult, "repo" | "breaks">[], today: string, notRead: readonly string[] = []): DatedItems {
+export function datedItems(results: readonly Pick<UpcomingResult, "repo" | "breaks">[], today: string, notRead: readonly string[] = [], open: readonly OpenPart[] = []): DatedItems {
   const items = results
     .filter((each) => each.breaks.length > 0)
     .map((each): DatedItem => {
@@ -59,10 +66,10 @@ export function datedItems(results: readonly Pick<UpcomingResult, "repo" | "brea
         })
         .sort((a, b) => a.failsFrom.localeCompare(b.failsFrom) || a.rule.localeCompare(b.rule));
       const due = rules[0]?.failsFrom ?? today;
-      return { id: each.repo, due, title: `${each.repo} turns red on ${due}: ${rules.map((rule) => rule.rule).join(", ")}`, rules };
+      return { id: each.repo, due, title: `${each.repo} ${due > today ? "turns red on" : "is red since"} ${due}: ${rules.map((rule) => rule.rule).join(", ")}`, rules };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
-  return { format: ITEMS_FORMAT, today, windowDays: WINDOW_DAYS, items, notRead };
+  return { format: ITEMS_FORMAT, today, windowDays: WINDOW_DAYS, items, notRead, open };
 }
 
 /** This function gives a text as a code span, so GitHub reads no mention and no link in it. */
@@ -71,16 +78,17 @@ const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+
 /** This function gives the title and the text of the issue. The text stays under `ISSUE_LIMIT`, and it tells how many items it leaves out. */
 export function issueText(list: DatedItems, run = ""): { readonly title: string; readonly body: string } {
   const head = [
-    `Each repository of this list passes its CI today, and its CI turns red on the day of its first row. The audit looked ${String(list.windowDays)} days ahead on ${list.today}.`,
+    `The CI of each repository of this list turns red on the day of its first row. When that day is in the past, the CI is red now. The audit looked ${String(list.windowDays)} days ahead on ${list.today}.`,
     "",
     "The daily conventions audit writes this text again. It closes the issue when no repository is left.",
     ...(run === "" ? [] : ["", `The run: ${run}`]),
     ...(list.notRead.length === 0 ? [] : ["", `Not read, so this list can miss work: ${list.notRead.map(code).join(", ")}`]),
+    ...(list.open.length === 0 ? [] : ["", "Not examined, so these repositories can also turn red:", "", ...list.open.map((part) => `- ${code(part.what)}: ${part.repos.map(code).join(", ")}`)]),
     "",
   ];
   const parts = list.items.map((item) =>
     [
-      `### ${item.id}: ${item.due} (${String(daysUntil(item.due, list.today))} days)`,
+      `### ${item.id}: ${item.due} (${item.due > list.today ? `${String(daysUntil(item.due, list.today))} days` : "red now"})`,
       "",
       ...item.rules.map((rule) => `- [ ] ${code(rule.rule)} from ${rule.failsFrom}, ${String(rule.breaks)} ${rule.breaks === 1 ? "break" : "breaks"}: ${rule.places.map(code).join(", ")}${rule.breaks > rule.places.length ? " and more" : ""}`),
       "",
@@ -95,5 +103,7 @@ export function issueText(list: DatedItems, run = ""): { readonly title: string;
   }
   if (shown < parts.length) body += `\n${String(parts.length - shown)} more repositories are in the file dated-items.json of the artifact conventions-audit.\n`;
   const count = list.items.length;
+  const red = list.items.filter((item) => item.due <= list.today).length;
+  if (red > 0) return { title: `Dated rules: ${String(red)} ${red === 1 ? "repository is" : "repositories are"} red now, and ${String(count - red)} more in the next ${String(list.windowDays)} days`, body };
   return { title: `Dated rules: ${String(count)} ${count === 1 ? "repository turns" : "repositories turn"} red in the next ${String(list.windowDays)} days`, body };
 }

@@ -54,10 +54,12 @@ import {
   judge,
   previousCounts,
   render,
+  SHARED_CI,
 } from "./conventions-audit.ts";
-import { type UpcomingResult, inWindow, renderUpcoming, trackFiles, upcomingAnnotations, upcomingBreaks, upcomingExitCode, upcomingRules } from "./upcoming.ts";
+import { type UpcomingResult, renderUpcoming, trackFiles, upcomingAnnotations, upcomingBreaks, upcomingExitCode, upcomingRules } from "./upcoming.ts";
 import { datedItems } from "./items.ts";
-import { type StepFacts, type StepResult, datedSteps, renderSteps, stepResults, stepsWithoutCheck } from "./shared-steps.ts";
+import { type StepFacts, type StepResult, datedSteps, openSteps, pinsOf, renderSteps, stepNoReads, stepResults } from "./shared-steps.ts";
+import { renderSiteDays, siteDays, startsSiteCheck } from "./site-days.ts";
 import { installedVersions, renderVersions } from "./versions.ts";
 
 const { values } = parseArgs({
@@ -215,22 +217,39 @@ async function examineFiles(full: string, ref: string, packageJson: string, work
     };
     const options = consoleOptionsOf(packageJson);
     const counted = { count: consoleCount(paths, read, options?.skip ?? null, options?.page ?? null), previous: previous.get(full.toLowerCase()) ?? null };
-    return { counted, ...upcomingOf({ repo: full, root: folder, packageJson, workflows, defaultScripts }) };
+    return { counted, ...upcomingOf({ repo: full, root: folder, packageJson, workflows, defaultScripts, pinned: await sharedAt(workflows) }) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
 let calls = 0;
+const atPins = new Map<string, Promise<string | null>>();
+
+/** This function gives the text of the shared CI at each pin of a repository. Most repositories have one pin in common, so each pin is one read. */
+async function sharedAt(workflows: readonly WorkflowFile[]): Promise<Map<string, string | null>> {
+  const texts = new Map<string, string | null>();
+  for (const pin of pinsOf(workflows)) {
+    let text = atPins.get(pin);
+    if (text === undefined) {
+      calls++;
+      text = fileText(`repos/${SHARED_CI.replace("/.github/", "/contents/.github/")}?ref=${encodeURIComponent(pin)}`).catch(() => null);
+      atPins.set(pin, text);
+    }
+    texts.set(pin, await text);
+  }
+  return texts;
+}
+
 const results = await pool(repos, 4, async (repo) => {
   const full = `${repo.owner}/${repo.name}`;
   let ref = encodeURIComponent(repo.default_branch);
   try {
-    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), upcoming: undefined, stepped: undefined, error: undefined };
+    if (repo.fork === true) return { result: judge({ repo: full, fork: true, packageJson: null, workflows: [] }, defaultScripts, [], today), upcoming: undefined, stepped: undefined, site: undefined, error: undefined };
     if (replay) {
       const [sha] = await page<string>(`repos/${full}/commits?sha=${ref}&until=${today}T23:59:59Z&per_page=1`, ".[] | .sha | tojson");
       calls++;
-      if (sha === undefined) return { result: undefined, upcoming: undefined, stepped: undefined, error: `${full} (no commit up to ${today})` };
+      if (sha === undefined) return { result: undefined, upcoming: undefined, stepped: undefined, site: undefined, error: `${full} (no commit up to ${today})` };
       ref = sha;
     }
     const packageJson = await fileText(`repos/${full}/contents/package.json?ref=${ref}`);
@@ -256,16 +275,17 @@ const results = await pool(repos, 4, async (repo) => {
       calls++;
     }
     const result = judge({ repo: full, fork: false, packageJson, workflows, console: files?.counted ?? null }, defaultScripts, exceptions as Exception[], today);
-    return { result, upcoming: files?.upcoming, stepped: files?.stepped, error: undefined };
+    return { result, upcoming: files?.upcoming, stepped: files?.stepped, site: startsSiteCheck(workflows, full) ? full : undefined, error: undefined };
   } catch (error) {
     const text = errorText(error).split("\n").find((line) => line.trim() !== "") ?? "no message";
-    return { result: undefined, upcoming: undefined, stepped: undefined, error: `${full} (${text.slice(0, 120)})` };
+    return { result: undefined, upcoming: undefined, stepped: undefined, site: undefined, error: `${full} (${text.slice(0, 120)})` };
   }
 });
 const read: RepoResult[] = [];
 const upcoming: UpcomingResult[] = [];
 const stepped: StepResult[] = results.flatMap((each) => each.stepped ?? []);
-for (const step of stepsWithoutCheck(steps).filter((each) => inWindow(each.failsFrom, today))) notRead.push(`${step.file} (the step "${step.name}" fails from ${step.failsFrom}, and STEP_CHECKS of shared-steps.ts has no check for it)`);
+const sites = siteDays(results.flatMap((each) => (each.site === undefined ? [] : [each.site])), today);
+notRead.push(...stepNoReads(steps, today));
 for (const each of results) {
   if (each.result !== undefined) read.push(each.result);
   if (each.upcoming !== undefined) {
@@ -278,8 +298,8 @@ for (const each of results) {
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "conventions-audit.json"), `${JSON.stringify({ date: new Date().toISOString(), today, repos: repos.length, calls, defaultScripts, notRead, results: read, upcoming, steps: stepped, installed: installedVersions(upcoming) }, null, 2)}\n`);
-writeFileSync(join(out, "dated-items.json"), `${JSON.stringify(datedItems(upcoming, today, notRead), null, 2)}\n`);
-const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...renderSteps(stepped), ...renderVersions(upcoming), ...render(read, notRead)];
+writeFileSync(join(out, "dated-items.json"), `${JSON.stringify(datedItems(upcoming, today, notRead, [...openSteps(stepped), ...sites]), null, 2)}\n`);
+const summary = [...renderUpcoming(upcoming, upcomingRules(today), today), ...renderSteps(stepped), ...renderSiteDays(sites), ...renderVersions(upcoming), ...render(read, notRead)];
 writeFileSync(join(out, "summary.md"), `${summary.join("\n")}\n`);
 if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${summary.join("\n")}\n`);
 for (const result of read.filter((each) => GAPS.includes(each.verdict))) console.log(annotation(result, failsFrom, today));

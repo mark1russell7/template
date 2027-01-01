@@ -261,14 +261,34 @@ test("the annotation is an error from 7 days before the day and a warning before
   assert.match(lines[1] ?? "", /^::warning title=Rule with a day%3A o\/early::/);
 });
 
+test("a rule with decide that throws is a no-read, and a part that it skips is in the report", () => {
+  const root = fixture("decide-throws", SOFT_JOB);
+  const throws = rule("throws", "2026-12-05", {
+    check: () => {
+      throw new Error("no such file");
+    },
+    decide: () => undefined,
+  });
+  const found = upcomingBreaks("o/r", root, "2026-12-02", {}, [throws]);
+  assert.deepEqual(found.breaks, []);
+  assert.equal(found.noRead.length, 1, "one time, and not one time for each day");
+  assert.match(found.noRead[0] ?? "", /^throws: the rule threw: /);
+});
+
 // The audit itself, with a fake `gh`. The fake is a script with a shebang line, so these tests need a POSIX system.
 const posix = { skip: process.platform === "win32" ? "the fake gh is a script with a shebang line" : false };
 const main = fileURLToPath(new URL("../conventions-audit/main.ts", import.meta.url));
 
+const sharedCi = fileURLToPath(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url));
+
 /** This function starts the audit on one fixture repository, o/r, and gives its exit code, its log and the calls of `gh`. */
-function audit(name: string, workflow: string, args: readonly string[], lock?: string): { code: number | null; log: string; calls: string; report: { upcoming: UpcomingResult[] }; items: DatedItems } {
+function audit(name: string, workflow: string, args: readonly string[], lock?: string, files: Readonly<Record<string, string>> = {}): { code: number | null; log: string; calls: string; report: { upcoming: UpcomingResult[]; steps: { state: string }[] }; items: DatedItems } {
   const root = fixture(name, workflow);
   if (lock !== undefined) writeFileSync(join(root, "pnpm-lock.yaml"), lock);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
   const work = join(temp, `${name}-run`);
   mkdirSync(work, { recursive: true });
   const tarball = join(work, "repo.tar.gz");
@@ -284,6 +304,7 @@ const answer = path.startsWith("users/") ? JSON.stringify({ owner: "o", name: "r
   : path.includes("/commits?") ? JSON.stringify("abc123")
   : path.includes("/tarball/") ? readFileSync(${JSON.stringify(tarball)})
   : path.includes("/contents/package.json") ? readFileSync(${JSON.stringify(join(root, "package.json"))})
+  : path.includes("/workflows/reusable-ci.yml") ? readFileSync(${JSON.stringify(sharedCi)})
   : path.includes("/workflows/ci.yml") ? readFileSync(${JSON.stringify(join(root, ".github/workflows/ci.yml"))})
   : JSON.stringify("ci.yml");
 process.stdout.write(answer);
@@ -293,7 +314,7 @@ process.stdout.write(answer);
   const env = { ...process.env, PATH: `${work}${delimiter}${process.env["PATH"] ?? ""}`, GITHUB_STEP_SUMMARY: "" };
   const out = join(work, "out");
   const run = spawnSync(process.execPath, [main, "--owners", "o", "--fails-from", "2099-01-01", "--out", out, ...args], { encoding: "utf8", env });
-  return { code: run.status, log: `${run.stdout}${run.stderr}`, calls: readFileSync(calls, "utf8"), report: JSON.parse(readFileSync(join(out, "conventions-audit.json"), "utf8")) as { upcoming: UpcomingResult[] }, items: readItems(readFileSync(join(out, "dated-items.json"), "utf8")) };
+  return { code: run.status, log: `${run.stdout}${run.stderr}`, calls: readFileSync(calls, "utf8"), report: JSON.parse(readFileSync(join(out, "conventions-audit.json"), "utf8")) as { upcoming: UpcomingResult[]; steps: { state: string }[] }, items: readItems(readFileSync(join(out, "dated-items.json"), "utf8")) };
 }
 
 test("the strict audit fails on a fixture repository with a warning of a rule that fails in 5 days", posix, () => {
@@ -329,4 +350,24 @@ test("the audit refuses a --today that is not a day", posix, () => {
   const run = spawnSync(process.execPath, [main, "--today", "2026-13-45"], { encoding: "utf8" });
   assert.equal(run.status, 2);
   assert.match(run.stderr, /--today/);
+});
+
+test("the audit gives an item for a repository that a dated step of the shared CI turns red", posix, () => {
+  const day = (/^ +FAILS_FROM: "([\d-]+)"$/m.exec(readFileSync(sharedCi, "utf8")) ?? [])[1] ?? "";
+  const today = new Date(Date.parse(day) - 20 * 86_400_000).toISOString().slice(0, 10);
+  const call = "name: CI\non: push\njobs:\n  ci:\n    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@0123456 # main\n  pages:\n    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@0123456 # main\n";
+  const lock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n      '@mark1russell7/api-report':\n        specifier: ^0.7.0\n        version: 0.7.3\n";
+  const report = '# The public API of @demo/lib\n\n## . (build/index.d.ts): names\n\na: .#a\nLevel: .#Level\n\n## Declarations\n\n### .#a\nexport declare const a: Level<number>;\n\n### .#Level\nexport interface Level {\n    b: number;\n}\n';
+  const run = audit("step", call, ["--today", today], lock, {
+    "package.json": JSON.stringify({ name: "step", private: true, scripts: { "check:api": "api-report check" }, devDependencies: { "@mark1russell7/api-report": "^0.7.0" } }),
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+    "packages/lib/package.json": JSON.stringify({ name: "@demo/lib", version: "0.1.0" }),
+    "packages/lib/test/api/public-api.txt": report,
+  });
+  const own = run.items.items[0]?.rules.find((each) => each.rule === "Version bump of the API change");
+  assert.deepEqual(own, { rule: "Version bump of the API change", failsFrom: day, breaks: 1, places: ["packages/lib/test/api/public-api.txt"] }, run.log);
+  assert.equal(run.report.steps[0]?.state, "red");
+  assert.match(run.calls, /repos\/mark1russell7\/template\/contents\/\.github\/workflows\/reusable-ci\.yml\?ref=0123456/, "the audit reads the step at the pin");
+  assert.deepEqual(run.items.open.filter((each) => !each.repos.includes("o/r")), []);
+  assert.match(run.log, /The step \\?"Version bump of the API change\\?" fails from/);
 });

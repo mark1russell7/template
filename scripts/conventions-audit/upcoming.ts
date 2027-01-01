@@ -92,23 +92,44 @@ export function trackFiles(root: string): void {
   }
 }
 
+type RuleResult = ReturnType<typeof runChecks>["rules"][number];
+
+/** This function gives the text of a rule that threw. */
+const threw = (result: RuleResult): string => `${result.id}: the rule threw: ${result.note ?? ""}`;
+
+/**
+ * This function gives the parts that a rule did not examine. The check of the repository passes over a part with no
+ * read, so such a part is not a fault of the audit.
+ */
+const skippedParts = (result: RuleResult): { rule: string; reason: string }[] => [
+  ...(result.status === "skipped" ? [{ rule: result.id, reason: result.note ?? "" }] : []),
+  ...(result.noRead === undefined ? [] : [{ rule: result.id, reason: `no read of a part: ${result.noRead}` }]),
+];
+
 type RunOn = (ids: readonly string[], day: string) => ReturnType<typeof runChecks>["rules"];
 
 /**
  * This function gives the breaks of the rules with the function `decide` that warn today and fail on a day of the window.
- * Such a rule stays red from its first red day, so a search by halves finds that day.
+ * Such a rule stays red from its first red day, so a search by halves finds that day. A rule that throws on a day is a
+ * no-read, as for each other rule.
  */
-function decidedBreaks(rules: readonly Rule[], today: string, run: RunOn): UpcomingBreak[] {
-  const failing = (ids: readonly string[], day: string): ReturnType<RunOn> => (ids.length === 0 ? [] : run(ids, day));
-  const warned = failing(rules.filter((rule) => rule.decide !== undefined).map((rule) => rule.id), today).filter((result) => result.status === "warn");
+function decidedBreaks(rules: readonly Rule[], today: string, run: RunOn): Pick<UpcomingResult, "breaks" | "skipped" | "noRead"> {
+  const noRead = new Set<string>();
+  const failing = (ids: readonly string[], day: string): ReturnType<RunOn> => {
+    const results = ids.length === 0 ? [] : run(ids, day);
+    for (const result of results) if (result.status === "error") noRead.add(threw(result));
+    return results;
+  };
+  const now = failing(rules.filter((rule) => rule.decide !== undefined).map((rule) => rule.id), today);
+  const warned = now.filter((result) => result.status === "warn");
   const red = failing(warned.map((result) => result.id), dayAfter(today, WINDOW_DAYS)).filter((result) => result.status === "break");
-  return red.flatMap((last) => {
+  const breaks = red.flatMap((last) => {
     let result = last;
     let warns = 0;
     let fails = WINDOW_DAYS;
     while (fails - warns > 1) {
       const middle = Math.floor((warns + fails) / 2);
-      const [next] = run([last.id], dayAfter(today, middle));
+      const [next] = failing([last.id], dayAfter(today, middle));
       if (next?.status === "break") {
         result = next;
         fails = middle;
@@ -116,6 +137,7 @@ function decidedBreaks(rules: readonly Rule[], today: string, run: RunOn): Upcom
     }
     return result.breaks.map((item: Break) => ({ rule: last.id, failsFrom: dayAfter(today, fails), daysLeft: fails, file: item.file, line: item.line ?? null, message: item.message }));
   });
+  return { breaks, skipped: now.flatMap(skippedParts), noRead: [...noRead] };
 }
 
 /**
@@ -141,16 +163,17 @@ export function upcomingBreaks(repo: string, root: string, today: string, env: R
       continue;
     }
     for (const result of results) {
-      if (result.status === "skipped") skipped.push({ rule: result.id, reason: result.note ?? "" });
-      if (result.status === "error") noRead.push(`${result.id}: the rule threw: ${result.note ?? ""}`);
-      // The check of the repository passes over a part with no read, so it is not a fault of the audit
-      if (result.noRead !== undefined) skipped.push({ rule: result.id, reason: `no read of a part: ${result.noRead}` });
+      skipped.push(...skippedParts(result));
+      if (result.status === "error") noRead.push(threw(result));
       if (result.status !== "break") continue;
       breaks.push(...result.breaks.map((item: Break) => ({ rule: result.id, failsFrom, daysLeft: daysUntil(failsFrom, today), file: item.file, line: item.line ?? null, message: item.message })));
     }
   }
   try {
-    breaks.push(...decidedBreaks(own, today, run));
+    const decided = decidedBreaks(own, today, run);
+    breaks.push(...decided.breaks);
+    skipped.push(...decided.skipped);
+    noRead.push(...decided.noRead);
   } catch (error) {
     noRead.push(`the rules that decide their day: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -164,7 +187,8 @@ export const isDue = (item: UpcomingBreak): boolean => item.daysLeft <= FAIL_DAY
 /** This function gives the exit code of this part: 1 when the audit is strict and a repository has a break that is due. */
 export const upcomingExitCode = (results: readonly UpcomingResult[], strict: boolean): number => (strict && results.some((each) => each.breaks.some(isDue)) ? 1 : 0);
 
-const placeOf = (item: UpcomingBreak): string => (item.line === null ? item.file : `${item.file}:${String(item.line)}`);
+/** This function gives the place of a break, as `file` or `file:line`. */
+export const placeOf = (item: UpcomingBreak): string => (item.line === null ? item.file : `${item.file}:${String(item.line)}`);
 
 const days = (count: number): string => `${String(count)} ${count === 1 ? "day" : "days"}`;
 

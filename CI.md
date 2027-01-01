@@ -1735,10 +1735,12 @@ A rule holds only in a repository whose CI starts the full check. The workflow `
 - Each dated step needs a check in `STEP_CHECKS` of that file. A test fails for a step with no check, and the audit then reports a no-read.
 - The check of the step "Version bump of the API change" compares each API report with itself. An export that does not fit itself makes a correct change red.
 - The audit installs no packages. A fault that can come from a missing package is thus no break. The state is then "not read", and the summary names the export.
+- The audit reads the step at the pin of each repository. An `api-report` older than 0.7.0 is red when the pin has the step without its repair.
+- The checks of a built site also have days (`scripts/conventions-audit/site-days.ts`). The audit builds no site, so it lists each such check and the repositories that start it as "not examined".
 - The check uses the compare of the template. An older installed version can find a fault that this compare does not find. On 2027-01-01, 40 of 41 ready repositories also fit with version 0.7.3.
 - The summary gives the state of that step in each repository: ready, red for a correct change, no gate (the installed `api-report` is older than 0.7.0), not started or not read.
 - The artifact has the file `dated-items.json` in the format `dated-items/1`. It has one item for each repository that turns red in the window, with the first day, the rules and the first places.
-- `scripts/conventions-audit/issue.ts` writes these items into one open issue with the label `dated-rules`. It closes the issue when no repository is left. A repository with no read keeps the issue open.
+- `scripts/conventions-audit/issue.ts` writes these items into one open issue with the label `dated-rules`. It closes the issue when no repository is left. A repository with no read, or a check that the audit does not examine, keeps the issue open.
 - The folder `notes/dated-rules-issue` has the job that starts this script, as a patch of the workflow. Until a person applies it, no issue opens.
 - A repository runs the rules of its lockfile. When the day of a rule moves, a repository with an older version keeps the older day. `scripts/conventions-audit/moved-days.ts` has each move, and the audit uses the day of the version in `pnpm-lock.yaml` of the repository.
 - A new rule protects a repository only from the bump that installs it. The summary lists each installed version with its repositories, the oldest first (`scripts/conventions-audit/versions.ts`).
