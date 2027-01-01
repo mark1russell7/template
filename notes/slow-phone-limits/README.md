@@ -35,8 +35,8 @@ In `packages/site/slow-phone.json`:
 
 ## The order
 
-1. Wait for the release, and move the pin of the template in the workflows to a commit that has the new bundle.
+1. Wait for the release. Then move the pin of the template in the workflows to a commit with the new bundle.
 2. Add the settings and the file above.
 3. Give the bytes of the first screen and of the 3D code a limit with `--budget` of the site check. The pass does not count bytes.
-4. Delete `timing.yml`, `home-timing.json`, and the two files `timing.ts` and `timing-main.ts` of `packages/gates/src` with their test. Remove the exception of `timing.yml` in the root `package.json`.
+4. Delete `timing.yml` and `home-timing.json`. In `packages/gates/src`, delete `timing.ts`, its test and `timing-main.ts`. Remove the exception of `timing.yml` in the root `package.json`.
 5. `rungs.yml` also starts `scripts/map-timing.ts`. Keep that script until `rungs.yml` reads the times of the pass.

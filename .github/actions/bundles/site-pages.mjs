@@ -7203,8 +7203,8 @@ const HALF_LOG_2PI_E = .5 * Math.log(2 * Math.PI * Math.E);
 const INVERSE_GOLDEN = (Math.sqrt(5) - 1) / 2;
 
 /**
-* The gate of the slow phone pass. A file of the site keeps the numbers of its earlier runs, and each limit comes from them: it is
-* the worst median plus the spread of the medians. A run measures two arms of the same build. Their difference is the noise
+* The gate of the slow phone pass. A file of the site keeps the numbers of its earlier runs, and each limit comes from them.
+* A limit is the worst median plus the spread of the medians. A run measures two arms of the same build. Their difference is the noise
 * of the run.
 *
 * The verdict is `budgetVerdict` of `@mark1russell7/rigor-bench`. A run with too much noise cannot decide, and it does not fail.
