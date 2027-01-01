@@ -1,0 +1,31 @@
+diff --git a/packages/site/src/check-probe.ts b/packages/site/src/check-probe.ts
+index 5fd627c..6ea2312 100644
+--- a/packages/site/src/check-probe.ts
++++ b/packages/site/src/check-probe.ts
+@@ -173,6 +173,11 @@ const steps = $$(".rail .step").length;
+ check("the first view is the step at index 4", current() === "4", current());
+ check("the label of the first view is Step 5 of 10", title().startsWith("Step 5 of 10: "), title());
+ check("the total of the label is the count of the rail buttons", title().startsWith(`Step 5 of ${String(steps)}: `), [title(), steps]);
++check(
++  "the name of each rail button contains its text",
++  $$(".rail .step").every((one) => (one.getAttribute("aria-label") ?? "").startsWith((one.textContent ?? "").trim())),
++  $$(".rail .step").map((one) => one.getAttribute("aria-label")),
++);
+ check(
+   "the rail buttons show the numbers 1 to N",
+   $$(".rail .step .number").map((one) => one.textContent).join(" ") === Array.from({ length: steps }, (_, at) => String(at + 1)).join(" "),
+diff --git a/packages/site/src/index.ts b/packages/site/src/index.ts
+index d18ebfd..6a9c7f7 100644
+--- a/packages/site/src/index.ts
++++ b/packages/site/src/index.ts
+@@ -48,8 +48,9 @@ const globe = loadGlobe(
+ frames.forEach((frame, at) => {
+   const button = h(
+     "button",
+-    { type: "button", class: "step", "data-step": at, "aria-label": `${stepLabel(at, frames.length)}: ${frame.step.title}, ${clock(frame.step.at)}` },
++    { type: "button", class: "step", "data-step": at, "aria-label": `${String(at + 1)} ${frame.step.title}, ${stepLabel(at, frames.length)}, ${clock(frame.step.at)}` },
+     h("span", { class: "number" }, String(at + 1)),
++    " ",
+     h("span", { class: "label" }, frame.step.title),
+   );
+   button.addEventListener("click", () => {

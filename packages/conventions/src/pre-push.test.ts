@@ -1,8 +1,10 @@
 // The private name list, the command pre-push and the command hook install, on fixture repositories.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   firstNameMatch,
@@ -29,11 +31,14 @@ import {
   privatePatterns,
   privateTextBreaks,
   runCli,
+  runGit,
   runPrePushArgs,
   type CliIo,
   type NameRule,
 } from "./index.ts";
-import { addedRuns, ALL_NAME_LISTS_VERSION } from "./pre-push.ts";
+import { addedRuns, ALL_NAME_LISTS_VERSION, checkGit, PRIVATE_TERMS_VERSION } from "./pre-push.ts";
+import { steLint, steLintArguments } from "./pre-push-ste.ts";
+import type { ProseStep } from "./pre-push.ts";
 
 /** The private probe of each test. No real name is private here. */
 const PROBE = "zz-test-pattern-7316";
@@ -58,8 +63,9 @@ const list = parsePrivateNames(LIST_TEXT);
 const HTTPS = "https://github.com/acme-labs/site.git";
 const SSH = "git@github.com:acme-labs/site.git";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-pre-push-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const repos = gitFixtures("conventions-pre-push-");
+const { temp } = repos;
+afterAll(() => repos.remove());
 let fixtures = 0;
 
 // The tests do not read the git configuration of the computer: a global core.hooksPath or a list file there changes the result
@@ -91,25 +97,31 @@ function write(root: string, files: Record<string, string>): void {
   }
 }
 
+/** A repository with a first commit of the files, which `origin/main` has. The cases with the same files share one build: each case gets a copy. */
+function pushedFixture(files: Record<string, string>): { root: string; base: string } {
+  const root = repos.shared(JSON.stringify(files), () => {
+    const built = repos.fixture(files);
+    repos.commitAll(built);
+    // The ref as its file, so the build needs no start of git for it
+    write(built, { ".git/refs/remotes/origin/main": `${repos.commitOf(built)}\n` });
+    return built;
+  });
+  return { root, base: repos.commitOf(root) };
+}
+
 /** A repository with a first commit, which `origin/main` has. It gives the root and the sha of the first commit. */
 function repository(): { root: string; base: string } {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  write(root, { "package.json": `${JSON.stringify({ name: "one" })}\n`, "notes.md": "1\n" });
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
-  const base = git(root, "rev-parse", "HEAD");
-  git(root, "update-ref", "refs/remotes/origin/main", base);
-  return { root, base };
+  return pushedFixture({ "package.json": `${JSON.stringify({ name: "one" })}\n`, "notes.md": "1\n" });
 }
 
 /** This function makes a commit of `files` with `message`, and gives its sha. */
 function commit(root: string, files: Record<string, string>, message: string): string {
+  // A change of files that exist needs no git add: one start of git in place of two
+  const known = Object.keys(files).every((file) => existsSync(join(root, file)));
   write(root, files);
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", message);
-  return git(root, "rev-parse", "HEAD");
+  if (!known) git(root, "add", "-A");
+  git(root, "commit", "-q", known ? "-am" : "-m", message);
+  return repos.commitOf(root);
 }
 
 /** This function writes a private name list, and gives its path. */
@@ -117,6 +129,11 @@ function listFile(text = LIST_TEXT): string {
   const file = join(temp, `names-${String(fixtures++)}.json`);
   writeFileSync(file, text);
   return file;
+}
+
+/** This function adds the paths of lists to the git configuration of `root`, in the file, with no start of git. */
+function configureLists(root: string, ...paths: string[]): void {
+  appendFileSync(join(root, ".git", "config"), `[conventions]\n${paths.map((path) => `\tprivateNamesFile = ${JSON.stringify(path)}\n`).join("")}`);
 }
 
 /** This function starts prePush, and gives the exit code and the text of stderr. */
@@ -157,7 +174,7 @@ describe("the private name list", () => {
       properties: Record<string, unknown>;
       $defs: { name: { properties: Record<string, unknown>; required: string[] }; allowed: { properties: Record<string, unknown>; required: string[] } };
     };
-    expect(Object.keys(schema.properties).sort()).toEqual(["$comment", "$schema", "allow", "names"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["$comment", "$schema", "allow", "names", "terms"]);
     expect(Object.keys(schema.$defs.name.properties).sort()).toEqual(["commonAfter", "id", "patterns", "project", "seeds", "word"]);
     expect(schema.$defs.name.required.sort()).toEqual(["id", "patterns", "project", "seeds"]);
     expect(Object.keys(schema.$defs.allowed.properties).sort()).toEqual(["name", "path", "repo", "why"]);
@@ -338,6 +355,12 @@ describe("the private text core", () => {
     expect(mergePrivateNames([])).toEqual({ names: [], allow: [] });
     expect(() => mergePrivateNames([list, list])).toThrow(PrivateNameListError);
     expect(() => mergePrivateNames([other, list, other])).toThrow("name 4 of the private name list (list 3): the id is also the id of a name of an earlier list");
+  });
+
+  it("reads a path with a space, which git ends with a tab in the header of a patch", () => {
+    const { root } = repository();
+    commit(root, { "docs/a b.md": "one\n" }, "a path with a space");
+    expect(addedRuns(gitIn(root)(["show", "--format=", "--unified=0", "HEAD"]) ?? "")).toEqual([{ file: "docs/a b.md", first: 1, lines: ["one"] }]);
   });
 
   it("reads the added lines of a patch by the counts of the hunks", () => {
@@ -539,7 +562,7 @@ describe("conventions pre-push", () => {
 
   it("reads the list of the git configuration", () => {
     const { root, base } = repository();
-    git(root, "config", "conventions.privateNamesFile", listFile());
+    configureLists(root, listFile());
     const head = commit(root, { "notes.md": `${PROBE}\n` }, "second");
     expect(push(root, `refs/heads/main ${head} refs/heads/main ${base}\n`, {}).code).toBe(1);
   });
@@ -554,8 +577,7 @@ describe("conventions pre-push", () => {
     expect(both.code).toBe(1);
     expect(both.stderr).toContain(`commit ${head.slice(0, 12)} notes.md:1  ${named(3)}`);
     expect(both.stderr).not.toContain("zorbit");
-    git(root, "config", "conventions.privateNamesFile", listFile());
-    git(root, "config", "--add", "conventions.privateNamesFile", second);
+    configureLists(root, listFile(), second);
     expect(push(root, input, {}).code).toBe(1);
   });
 
@@ -584,7 +606,7 @@ describe("conventions pre-push", () => {
   it("stops the push when the list of the git configuration does not exist, or is a folder", () => {
     const { root, base } = repository();
     const head = commit(root, { "notes.md": "2\n" }, "second");
-    git(root, "config", "conventions.privateNamesFile", join(temp, "missing-too.json"));
+    configureLists(root, join(temp, "missing-too.json"));
     const missing = push(root, `refs/heads/main ${head} refs/heads/main ${base}\n`, {});
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain("that the git config conventions.privateNamesFile names: the file does not exist.");
@@ -703,7 +725,7 @@ describe("conventions pre-push --base", () => {
     expect(stderr).toContain(`  pull request body:2  ${named(1)}`);
     for (const text of [PROBE, "acme-app"]) expect(stderr).not.toContain(text);
     // A push with the hook does not read the pull request of the environment
-    expect(push(root, `refs/heads/main ${git(root, "rev-parse", "HEAD")} refs/heads/main ${base}\n`, { CONVENTIONS_PRIVATE_NAMES_FILE: listFile(), CONVENTIONS_PULL_REQUEST: named2 }).code).toBe(0);
+    expect(push(root, `refs/heads/main ${repos.commitOf(root)} refs/heads/main ${base}\n`, { CONVENTIONS_PRIVATE_NAMES_FILE: listFile(), CONVENTIONS_PULL_REQUEST: named2 }).code).toBe(0);
   });
 
   it("fails when git cannot list the change, and writes the line of no read with no list", () => {
@@ -729,10 +751,214 @@ describe("conventions pre-push --base", () => {
     for (const args of [["pre-push", "--head", head], ["pre-push", "--base"], ["pre-push", "--base", "--head"], ["pre-push", "origin", "--base", base], ["pre-push", "--base", base, "--nope"], ["pre-push", "origin", HTTPS, "x"]]) {
       stderr = "";
       expect(runCli(args, io), args.join(" ")).toBe(2);
-      expect(stderr).toMatch(/^conventions: The command pre-push takes the name of the remote and, after it, its URL\. In CI, it takes --base <ref> and, as an option, --head <ref>\./);
+      expect(stderr).toMatch(/^conventions: The command pre-push takes the name of the remote and, after it, its URL\. In CI, it takes --base <ref> and, as an option, --head <ref>\. For a check of all files, it takes --tree <ref>\./);
     }
     expect(runCli(["--help"], io)).toBe(0);
     expect(stdout).toContain("conventions pre-push --base <ref> [--head <ref>]");
+  });
+});
+
+describe("conventions pre-push --tree", () => {
+  /** This function starts prePush on the tree of `ref`, and gives the exit code and the text of stderr. */
+  function tree(root: string, ref: string, env: Record<string, string>): { code: number; stderr: string } {
+    let stderr = "";
+    const code = prePush({ remote: "origin", tree: ref, input: "not a line of the hook\n", env, root, git: gitIn(root) }, { stderr: (text) => (stderr += text) });
+    return { code, stderr };
+  }
+
+  it("examines each path and each line of the tree, and not the history", () => {
+    const { root } = repository();
+    commit(root, { "gone.md": `the ${PROBE}\n` }, `the ${PROBE}`);
+    rmSync(join(root, "gone.md"));
+    const clean = commit(root, { "docs/allowed.md": `${PROBE}\n`, "blob.bin": "\0\u0001" }, "no file has the name");
+    git(root, "remote", "add", "origin", SSH);
+    const env = { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() };
+    // The files: package.json, notes.md, docs/allowed.md (permitted in this repository) and blob.bin
+    expect(tree(root, "HEAD", env)).toEqual({ code: 0, stderr: "conventions pre-push: 4 files of the tree, 7 lines read, 0 breaks.\n" });
+    commit(root, { "docs/a b.md": `1\n2\nthe ${PROBE}\nAcme corp\n`, [`docs/${PROBE}.bin`]: "\0", "home.md": `${["", "home", "somebody", "x"].join("/")}\n` }, "three files");
+    const { code, stderr } = tree(root, "HEAD", env);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/^conventions pre-push: 7 files of the tree, \d+ lines read, 2 breaks\. The check fails\.\n/);
+    expect(stderr).toContain(`  tree docs/a b.md:3  ${named(2)}`);
+    expect(stderr).toMatch(/\n {2}tree path \d+(:1)? {2}The path names name 2 of the private name list\./);
+    expect(stderr).toMatch(/\nRemove each text from the files\. The history keeps the old text, so tell the owner of the repository\.\n$/);
+    for (const text of [PROBE, "Acme", "somebody"]) expect(stderr).not.toContain(text);
+    expect(tree(root, clean, env).code).toBe(0);
+  });
+
+  it("fails on a commit that git does not have, and writes the line of no read with no list", () => {
+    const { root } = repository();
+    expect(tree(root, "no-such-ref", { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() })).toEqual({ code: 1, stderr: "conventions pre-push: git cannot show the tree of no-such-ref. The check fails.\n" });
+    expect(tree(root, "HEAD", {})).toEqual({ code: 0, stderr: `${NO_READ_LINE}\n` });
+  });
+
+  it("starts from the bin with only --tree", () => {
+    const { root } = repository();
+    commit(root, { "notes.md": `the ${PROBE}\n` }, "second");
+    let stderr = "";
+    const io: CliIo = { cwd: root, env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stdout: () => undefined, stderr: (text) => (stderr += text) };
+    expect(runCli(["pre-push", "--tree", "HEAD"], io)).toBe(1);
+    expect(stderr).toMatch(/^conventions pre-push: 2 files of the tree, /);
+    for (const args of [["--tree"], ["--tree", "HEAD", "--base", "HEAD"], ["origin", "--tree", "HEAD"], ["--tree", "HEAD", "--head", "HEAD"]]) expect(parsePrePushArgs(args), args.join(" ")).toBeUndefined();
+  });
+});
+
+/** The ste-lint of this repository: a fixture repository has no node_modules. */
+const STE_LINT: unknown = createRequire(fileURLToPath(new URL("../../../package.json", import.meta.url)))("@mark1russell7/ste-lint");
+
+/** The STE step with the ste-lint of `load`. */
+const steStep =
+  (load: (root: string) => unknown = () => STE_LINT): ProseStep =>
+  (options, io, tipsOfPush, pathsOf) =>
+    steLint(options, io, tipsOfPush, pathsOf, load);
+
+/** A text with no finding, and a text with one error of ste-lint (rule semicolon, line 1, column 24). */
+const CLEAN = "The tool reads the file.\n";
+const SEMICOLON = "The tool reads the file; it writes the result.\n";
+
+/** A repository with the script lint:ste and a ste.config.json, and a first commit that origin/main has. */
+function steRepository(script = "ste-lint", config: Record<string, unknown> = { include: ["**/*.md"] }, files: Record<string, string> = {}): { root: string; base: string } {
+  return pushedFixture({ "package.json": `${JSON.stringify({ name: "one", scripts: { "lint:ste": script } })}\n`, "ste.config.json": `${JSON.stringify(config)}\n`, "notes.md": CLEAN, ...files });
+}
+
+/** This function starts prePush with no private name list, and gives the exit code and the text of stderr. */
+function stePush(root: string, input: string, load?: (root: string) => unknown): { code: number; stderr: string } {
+  let stderr = "";
+  const code = prePush({ remote: "origin", input, env: {}, root, git: gitIn(root), proseStep: steStep(load) }, { stderr: (text) => (stderr += text) });
+  return { code, stderr };
+}
+
+/** The input line of a push of main from `base` to `head`. */
+const mainPush = (head: string, base: string): string => `refs/heads/main ${head} refs/heads/main ${base}\n`;
+
+describe("the STE step of conventions pre-push", () => {
+  it("reads the arguments of a script of one command ste-lint, and refuses each other form", () => {
+    expect(steLintArguments("ste-lint")).toEqual([]);
+    expect(steLintArguments("ste-lint --max-warnings 0 'docs/**/*.md' \"a b.md\"")).toEqual(["--max-warnings", "0", "docs/**/*.md", "a b.md"]);
+    for (const script of ["npx ste-lint", "ste-lint && tsc", "ste-lint; echo", "ste-lint | tee out", "ste-lint $FILES", "ste-lint a\"b\"", "eslint ."]) expect(steLintArguments(script), script).toBeUndefined();
+  });
+
+  it("stops a push with an error in a changed file, after the No read line of the private names", () => {
+    const { root, base } = steRepository();
+    const head = commit(root, { "README.md": SEMICOLON }, "a readme");
+    const { code, stderr } = stePush(root, mainPush(head, base));
+    expect(code).toBe(1);
+    expect(stderr.split("\n").slice(0, 3)).toEqual([
+      NO_READ_LINE,
+      "conventions pre-push: STE: 1 files read, 1 errors, 0 warnings. The push stops.",
+      expect.stringMatching(/^ {2}README\.md:1:24 {2}error {2}Do not use a semicolon\..* {2}semicolon$/u),
+    ]);
+    expect(stderr).toContain("Correct the prose in a new commit, and push again.\n");
+  });
+
+  it("passes a clean push with a summary line, and reads only the files of the new commits", () => {
+    // The first commit has an error. The push does not change that file, so the step does not read it
+    const { root, base } = steRepository("ste-lint", { include: ["**/*.md"] }, { "old.md": SEMICOLON });
+    const head = commit(root, { "notes.md": `${CLEAN}${CLEAN}`, "code.json": "{}\n" }, "a clean change");
+    const { code, stderr } = stePush(root, mainPush(head, base));
+    expect(code).toBe(0);
+    expect(stderr).toBe(`${NO_READ_LINE}\nconventions pre-push: STE: 1 files read, 0 errors, 0 warnings.\n`);
+  });
+
+  it("lints the text at the tip of the push, not the working tree", () => {
+    const { root, base } = steRepository();
+    commit(root, { "README.md": SEMICOLON }, "an error");
+    const fixed = commit(root, { "README.md": CLEAN }, "the fix");
+    // A change that is not committed does not go with the push
+    write(root, { "README.md": SEMICOLON });
+    expect(stePush(root, mainPush(fixed, base))).toMatchObject({ code: 0 });
+    git(root, "checkout", "-q", "--", "README.md");
+    const broken = commit(root, { "README.md": SEMICOLON }, "a new error");
+    write(root, { "README.md": CLEAN });
+    expect(stePush(root, mainPush(broken, base)).code).toBe(1);
+  });
+
+  it("skips a file that a later commit of the push removes", () => {
+    const { root, base } = steRepository();
+    commit(root, { "draft.md": SEMICOLON }, "a draft");
+    git(root, "rm", "-q", "draft.md");
+    git(root, "commit", "-q", "-m", "no draft");
+    const head = repos.commitOf(root);
+    const { code, stderr } = stePush(root, mainPush(head, base));
+    expect(code).toBe(0);
+    expect(stderr).toContain("conventions pre-push: STE: 0 files read, 0 errors, 0 warnings.\n");
+  });
+
+  it("selects the files with the include and ignore of ste.config.json, and with the patterns of the script", () => {
+    const files = { "README.md": SEMICOLON, "docs/guide.md": SEMICOLON, "docs/old/x.md": SEMICOLON };
+    const configured = steRepository("ste-lint", { include: ["**/*.md"], ignore: ["docs/old/**", "README.md"] });
+    const one = stePush(configured.root, mainPush(commit(configured.root, files, "prose"), configured.base));
+    expect(one.code).toBe(1);
+    expect(one.stderr).toContain("STE: 1 files read, 1 errors");
+    expect(one.stderr).toContain("  docs/guide.md:1:24");
+    const patterned = steRepository("ste-lint 'docs/*.md'", { include: ["**/*.md"] });
+    const two = stePush(patterned.root, mainPush(commit(patterned.root, files, "prose"), patterned.base));
+    expect(two.stderr).toContain("STE: 1 files read, 1 errors");
+    expect(two.stderr).toContain("  docs/guide.md:1:24");
+  });
+
+  it("prints a warning, and stops the push only when the warnings are more than --max-warnings", () => {
+    const config = { include: ["**/*.md"], rules: { semicolon: "warning" } };
+    const loose = steRepository("ste-lint", config);
+    const warned = stePush(loose.root, mainPush(commit(loose.root, { "README.md": SEMICOLON }, "a warning"), loose.base));
+    expect(warned.code).toBe(0);
+    expect(warned.stderr).toContain("conventions pre-push: STE: 1 files read, 0 errors, 1 warnings.\n  README.md:1:24  warning  ");
+    const strict = steRepository("ste-lint --max-warnings 0", config);
+    const stopped = stePush(strict.root, mainPush(commit(strict.root, { "README.md": SEMICOLON }, "a warning"), strict.base));
+    expect(stopped.code).toBe(1);
+    expect(stopped.stderr).toContain("STE: 1 files read, 0 errors, 1 warnings, more than the 0 of --max-warnings. The push stops.\n");
+  });
+
+  it("writes a No STE read line and does not stop the push when it cannot lint", () => {
+    const cases: readonly [string, (root: string) => unknown, RegExp][] = [
+      ["ste-lint && tsc", () => STE_LINT, /No STE read: the script lint:ste is not one command ste-lint \("ste-lint && tsc"\)\./u],
+      ["ste-lint", () => ({ loadConfig: () => ({}) }), /No STE read: the @mark1russell7\/ste-lint of the repository does not have parseArgs, fileKind, .*Use version 0\.3\.0 or later\./u],
+      ["ste-lint --no-such-option", () => STE_LINT, /No STE read: ste-lint refuses the arguments of the script lint:ste: "--no-such-option" is not a known option\./u],
+      ["ste-lint --config missing.json", () => STE_LINT, /No STE read: ste-lint cannot read its configuration: /u],
+    ];
+    for (const [script, load, line] of cases) {
+      const { root, base } = steRepository(script);
+      const { code, stderr } = stePush(root, mainPush(commit(root, { "README.md": SEMICOLON }, "prose"), base), load);
+      expect(code, script).toBe(0);
+      expect(stderr, script).toMatch(line);
+    }
+  });
+
+  it("loads the ste-lint of the node_modules of the repository by default", () => {
+    // The fixture repository has no node_modules
+    const { root, base } = steRepository();
+    const head = commit(root, { "README.md": SEMICOLON }, "prose");
+    let stderr = "";
+    const code = prePush({ remote: "origin", input: mainPush(head, base), env: {}, root, git: gitIn(root), proseStep: steLint }, { stderr: (text) => (stderr += text) });
+    expect(code).toBe(0);
+    expect(stderr).toContain("conventions pre-push: No STE read: the node_modules of the repository do not have @mark1russell7/ste-lint. Install the dependencies.\n");
+  });
+
+  it("writes an input error one time, also when both steps read the commits", () => {
+    const { root } = steRepository();
+    let stderr = "";
+    const env = { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() };
+    const code = prePush({ remote: "origin", input: "not a line\n", env, root, git: gitIn(root), proseStep: steStep() }, { stderr: (text) => (stderr += text) });
+    expect(code).toBe(1);
+    expect(stderr.match(/does not have the form/gu)).toHaveLength(1);
+  });
+
+  it("reads the private names and the prose of one push, and each step can stop it", () => {
+    const { root, base } = steRepository();
+    const head = commit(root, { "README.md": `${SEMICOLON}${PROBE}\n` }, "prose");
+    let stderr = "";
+    const code = prePush({ remote: "origin", input: mainPush(head, base), env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, root, git: gitIn(root), proseStep: steStep() }, { stderr: (text) => (stderr += text) });
+    expect(code).toBe(1);
+    expect(stderr).toContain(`commit ${head.slice(0, 12)} README.md:2  ${named(2)}`);
+    expect(stderr).toMatch(/conventions pre-push: STE: 1 files read, [1-9]\d* errors, /u);
+  });
+
+  it("does not lint in the check of a change in CI, because CI starts the script lint:ste", () => {
+    const { root, base } = steRepository();
+    commit(root, { "README.md": SEMICOLON }, "prose");
+    let stderr = "";
+    const code = prePush({ remote: "origin", base, input: "", env: {}, root, git: gitIn(root), proseStep: steStep() }, { stderr: (text) => (stderr += text) });
+    expect({ code, stderr }).toEqual({ code: 0, stderr: `${NO_READ_LINE}\n` });
   });
 });
 
@@ -773,21 +999,23 @@ describe("conventions hook install", () => {
       return result.stdout.trim();
     }
 
-    it("has the floor of the first version that reads all private name lists", () => {
+    it("has the floor of the first version that reads a list with terms, and that version also reads all lists", () => {
       expect(ALL_NAME_LISTS_VERSION).toBe("0.47.2");
-      expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${ALL_NAME_LISTS_VERSION} 2>/dev/null`);
+      expect(PRIVATE_TERMS_VERSION).toBe("0.74.3");
+      expect(PRE_PUSH_HOOK).toContain(`"$pkg" ${PRIVATE_TERMS_VERSION} 2>/dev/null`);
     });
 
-    it.runIf(sh)("starts the local conventions when it reads all private name lists", () => {
-      expect(startHook(ALL_NAME_LISTS_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
-      expect(startHook("0.48.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
+    it.runIf(sh)("starts the local conventions when it reads a list with terms", () => {
+      expect(startHook(PRIVATE_TERMS_VERSION)).toBe(`local pre-push origin ${HTTPS}`);
+      expect(startHook("0.75.0-rc.1")).toBe(`local pre-push origin ${HTTPS}`);
       expect(startHook("1.0.0")).toBe(`local pre-push origin ${HTTPS}`);
     });
 
-    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push, 0.47.1 reads one list)", () => {
+    it.runIf(sh)("red: starts the version that wrote the hook when the local conventions is older (0.35.0 has no pre-push, 0.47.1 reads one list, 0.74.1 refuses terms)", () => {
       const own = (JSON.parse(readFileSync(join(dirname(import.meta.dirname), "package.json"), "utf8")) as { version: string }).version;
       expect(startHook("0.35.0")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook("0.37.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
+      expect(startHook("0.74.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook("0.47.1")).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
       expect(startHook(undefined)).toBe(`pnpm dlx @mark1russell7/conventions@${own} pre-push origin ${HTTPS}`);
     });
@@ -853,6 +1081,34 @@ describe("the arguments and the settings of conventions pre-push", () => {
     const code = runPrePushArgs(args, { cwd: join(root, "deep", "er"), env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stderr: (out) => (stderr += out) });
     expect(code).toBe(1);
     expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 1 breaks\. The check fails\.\n/);
+  });
+
+  it("starts git with no command of the git configuration: no hook, no external diff, no textconv driver and no file system monitor", () => {
+    const { root, base } = repository();
+    commit(root, { "notes.md": `1\nthe ${PROBE}\n` }, "second");
+    write(root, { ".git/info/attributes": "*.md diff=poison\n" });
+    const slash = (path: string): string => path.replace(/\\/g, "/");
+    const marker = join(temp, `marker-${String(fixtures++)}.txt`);
+    const script = join(temp, `poison-${String(fixtures++)}.sh`);
+    writeFileSync(script, `#!/bin/sh\necho "$0" >> "${slash(marker)}"\n`, { mode: 0o755 });
+    mkdirSync(join(root, "poison-hooks"));
+    writeFileSync(join(root, "poison-hooks", "pre-push"), `#!/bin/sh\n"${slash(script)}"\n`, { mode: 0o755 });
+    const command = `"${slash(script)}"`;
+    appendFileSync(join(root, ".git", "config"), `[diff]\n\texternal = ${command}\n[diff "poison"]\n\ttextconv = ${command}\n[core]\n\tfsmonitor = ${command}\n\thooksPath = poison-hooks\n`);
+    // The configuration is live: a plain git start that reads the index starts the command of core.fsmonitor
+    expect(runGit(root, ["status", "--short"])).toBeDefined();
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    expect(checkGit(root)(["status", "--short"])).toBeDefined();
+    expect(existsSync(marker), "The git function of the check starts a command of the configuration").toBe(false);
+    let stderr = "";
+    const args = parsePrePushArgs(["--base", base]);
+    if (args === undefined) throw new Error("The arguments do not parse");
+    const code = runPrePushArgs(args, { cwd: root, env: { CONVENTIONS_PRIVATE_NAMES_FILE: listFile() }, stderr: (out) => (stderr += out) });
+    // The textconv driver gives an empty text, and the external diff gives no patch: then the check finds no name
+    expect(stderr).toMatch(/^conventions pre-push: 1 commits, \d+ lines read, 1 breaks\. The check fails\.\n/);
+    expect(code).toBe(1);
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("reads the entry of one rule, and not the other entries", () => {

@@ -8,9 +8,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   type Api,
-  type ApiResponse,
   type Facts,
-  type Fetch,
   type Reason,
   type Verdict,
   DEFAULT_JOBS,
@@ -25,6 +23,7 @@ import {
   timeOf,
   verify,
 } from "./verified-tree.ts";
+import type { ApiResponse, Fetch } from "./rest.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repo = "owner/repo";
@@ -42,8 +41,11 @@ const MADE = "2026-11-16T09:00:00Z";
 const MERGED = "2026-11-16T10:00:00Z";
 /** The head commit of a different pull request of the head branch. */
 const OTHER = "9".repeat(40);
+/** The merge commit that the run of a pull request tested, and the tree of a head that is behind the default branch. */
+const M = "7".repeat(40);
+const HEAD_TREE = "e".repeat(40);
 
-type Kind = "repo" | "commit" | "pulls" | "head" | "compare" | "runs" | "head-pulls" | "timeline" | "jobs";
+type Kind = "repo" | "commit" | "pulls" | "head" | "merge" | "compare" | "runs" | "head-pulls" | "timeline" | "jobs";
 const KINDS: readonly Kind[] = ["commit", "pulls", "repo", "head", "compare", "runs", "head-pulls", "timeline", "jobs"];
 
 /** The answers of the fake API. Each test changes the fields that it needs. */
@@ -55,6 +57,7 @@ interface World {
   branch: string;
   headPulls: unknown[];
   head: unknown;
+  merge: unknown;
   compare: unknown;
   runs: unknown[];
   timeline: unknown[];
@@ -103,6 +106,18 @@ const runBody = (over: Json = {}): Json => ({
 const baseChange = (event: string, created_at: unknown): Json => ({ id: 1, event, created_at, commit_id: null });
 const jobBody = (name: string, over: Json = {}): Json => ({ id: 1, run_id: RUN, name, status: "completed", conclusion: "success", ...over });
 
+/** A workflow file that a run called, in the shape of `referenced_workflows`. */
+const called = (over: Json = {}): Json => ({ path: `${repo}/.github/workflows/reusable-ci.yml@${M}`, sha: M, ref: `refs/pull/${String(PULL)}/merge`, ...over });
+/** The merge commit of the run: its first parent is the base commit and its second parent is the head. */
+const mergeBody = (over: Json = {}): Json => commitBody(M, { parents: [{ sha: P }, { sha: H }], ...over });
+
+/** This function makes a world where the head is behind the default branch, and its run tested the merge commit M. */
+function behindMain(w: World): void {
+  w.head = commitBody(H, { commit: { tree: { sha: HEAD_TREE } } });
+  w.compare = { status: "diverged", ahead_by: 2, behind_by: 3, merge_base_commit: { sha: OTHER } };
+  w.runs = [runBody({ referenced_workflows: [called(), called({ path: `${repo}/.github/workflows/reusable-pages-check.yml@${M}` })] })];
+}
+
 /** A repository where each rule holds: a squash merge of a head that has the parent, and a gate that passed. */
 function world(): World {
   return {
@@ -112,6 +127,7 @@ function world(): World {
     branch: "feature",
     headPulls: [pullBody()],
     head: commitBody(H),
+    merge: mergeBody(),
     compare: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: P } },
     runs: [runBody()],
     // The shapes of a live timeline: a committed item has no created_at, and a review has submitted_at
@@ -138,6 +154,7 @@ function kindOf(pathname: string): Kind | null {
   if (pathname === `${base}/commits/${C}/pulls`) return "pulls";
   if (pathname === `${base}/pulls`) return "head-pulls";
   if (pathname === `${base}/commits/${H}`) return "head";
+  if (pathname === `${base}/commits/${M}`) return "merge";
   if (pathname === `${base}/compare/${P}...${H}`) return "compare";
   if (pathname === `${base}/actions/workflows/ci.yml/runs`) return "runs";
   if (pathname === `${base}/issues/${String(PULL)}/timeline`) return "timeline";
@@ -171,6 +188,8 @@ function answer(w: World, path: string): ApiResponse {
       return ok(params.get("state") === "all" && params.get("head") === `owner:${w.branch}` ? page(w.headPulls) : []);
     case "head":
       return ok(w.head);
+    case "merge":
+      return ok(w.merge);
     case "compare":
       return ok(w.compare);
     case "runs":
@@ -273,6 +292,7 @@ describe("verified tree: the rules", () => {
     { name: "another pull request of the head branch, opened one second after the run", change: (w) => void w.headPulls.push(otherPull({ state: "open", created_at: "2026-11-16T09:00:01Z", closed_at: null })) },
     { name: "a run made in the second of the open of the pull request", change: (w) => (w.headPulls = [pullBody({ created_at: MADE })]) },
     { name: "a newer run on the head commit from a different branch that failed", change: (w) => void w.runs.push(runBody({ id: 7002, run_number: 11, head_branch: "copy", conclusion: "failure" })) },
+    { name: "a merge commit of the head", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })) },
     { name: "a run made in the second before the second of the merge", change: (w) => (w.runs = [runBody({ created_at: "2026-11-16T09:59:59.999Z" })]) },
     { name: "a rerun after the merge of a run made before it (created_at decides, not run_started_at)", change: (w) => (w.runs = [runBody({ run_attempt: 3, run_started_at: "2026-11-16T11:00:00Z" })]) },
   ];
@@ -283,8 +303,12 @@ describe("verified tree: the rules", () => {
   }
 
   const no: { readonly name: string; readonly change: (w: World) => void; readonly reason: Reason; readonly over?: Partial<Facts> }[] = [
-    { name: "a commit with two parents (a merge commit)", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })), reason: "not-one-parent" },
-    { name: "a commit with no parent", change: (w) => (w.commit = commitBody(C, { parents: [] })), reason: "not-one-parent" },
+    { name: "a merge commit of a commit that is not the head", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: OTHER }] })), reason: "merge-not-of-head" },
+    { name: "a merge commit with its parents in the other order", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: H }, { sha: P }] })), reason: "merge-not-of-head" },
+    { name: "a merge commit with a different tree", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }], commit: { tree: { sha: "e".repeat(40) } } })), reason: "tree-differs" },
+    { name: "a merge commit of a head that is behind the first parent", change: (w) => ((w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }] })), (w.compare = { status: "diverged", ahead_by: 2, behind_by: 3, merge_base_commit: { sha: "e".repeat(40) } })), reason: "head-behind-parent" },
+    { name: "a commit with three parents", change: (w) => (w.commit = commitBody(C, { parents: [{ sha: P }, { sha: H }, { sha: OTHER }] })), reason: "parent-count" },
+    { name: "a commit with no parent", change: (w) => (w.commit = commitBody(C, { parents: [] })), reason: "parent-count" },
     { name: "no pull request", change: (w) => (w.pulls = []), reason: "no-pull" },
     { name: "only an open pull request", change: (w) => (w.pulls = [pullBody({ state: "open", merged_at: null, merge_commit_sha: C })]), reason: "no-pull" },
     { name: "a merged pull request with a different merge commit", change: (w) => (w.pulls = [pullBody({ merge_commit_sha: "9".repeat(40) })]), reason: "no-pull" },
@@ -496,6 +520,57 @@ describe("verified tree: a fact that the script cannot read is never a pass", ()
   });
 });
 
+describe("verified tree: a head that is behind the default branch", () => {
+  const passed: Verdict = { verified: true, reason: "passed", head: H, run: RUN };
+  /** The files that a run called, for a world with a head behind the default branch. */
+  const calls = (...files: unknown[]) => (w: World): void => void (w.runs = [runBody({ referenced_workflows: files })]);
+
+  it("gives yes when the newest run tested a merge commit with the tree of the commit, and needs no compare", async () => {
+    const w = world();
+    behindMain(w);
+    const api = fakeApi(w);
+    assert.deepEqual(await verify(api, input()), passed);
+    assert.ok(api.calls.includes(`repos/${repo}/commits/${M}`));
+    assert.ok(!api.calls.some((path) => path.includes("/compare/")));
+  });
+
+  it("gives yes for a head with the same tree that does not contain the parent", async () => {
+    const verdict = await verdictOf((w) => {
+      behindMain(w);
+      w.head = commitBody(H);
+    });
+    assert.deepEqual(verdict, passed);
+  });
+
+  const no: { readonly name: string; readonly change: (w: World) => void; readonly reason: Reason }[] = [
+    { name: "a default branch that moved after the run", change: (w) => (w.merge = mergeBody({ commit: { tree: { sha: "f".repeat(40) } } })), reason: "tree-differs" },
+    { name: "the same tree of the head, and a default branch that moved after the run", change: (w) => ((w.head = commitBody(H)), (w.merge = mergeBody({ commit: { tree: { sha: "f".repeat(40) } } }))), reason: "head-behind-parent" },
+    { name: "a run that called no workflow file", change: calls(), reason: "tree-differs" },
+    { name: "a list of called files that is not a list", change: (w) => (w.runs = [runBody({ referenced_workflows: "M" })]), reason: "tree-differs" },
+    { name: "a called file of a different repository", change: calls(called({ path: `someone/repo/.github/workflows/reusable-ci.yml@${M}` })), reason: "tree-differs" },
+    { name: "a called file at a branch", change: calls(called({ ref: "refs/heads/main" })), reason: "tree-differs" },
+    { name: "a called file at the merge of a different pull request", change: calls(called({ ref: "refs/pull/6/merge" })), reason: "tree-differs" },
+    { name: "a called file with a sha that is not a sha", change: calls(called({ sha: "main" })), reason: "tree-differs" },
+    { name: "two called files at different merge commits", change: calls(called(), called({ sha: OTHER })), reason: "tree-differs" },
+    { name: "a newest run that failed", change: (w) => (w.runs = [runBody({ referenced_workflows: [called()], conclusion: "failure" })]), reason: "run-not-success" },
+    { name: "a merge commit of a different head", change: (w) => (w.merge = mergeBody({ parents: [{ sha: P }, { sha: OTHER }] })), reason: "no-read-merge" },
+    { name: "a merge commit with one parent", change: (w) => (w.merge = mergeBody({ parents: [{ sha: H }] })), reason: "no-read-merge" },
+    { name: "a read of the merge commit that gives a different commit", change: (w) => (w.merge = commitBody(OTHER)), reason: "no-read-merge" },
+    { name: "a merge commit that GitHub does not have", change: (w) => (w.fail.merge = 404), reason: "no-read-merge" },
+    { name: "a job that did not pass", change: (w) => (w.jobs = [jobBody(GATE, { conclusion: "failure" })]), reason: "job-not-success" },
+    { name: "a base change after the run", change: (w) => void w.timeline.push(baseChange("base_ref_changed", "2026-11-16T09:30:00Z")), reason: "base-changed-after-run" },
+  ];
+  for (const each of no) {
+    it(`gives ${each.reason} for ${each.name}`, async () => {
+      const verdict = await verdictOf((w) => {
+        behindMain(w);
+        each.change(w);
+      });
+      assert.deepEqual([verdict.verified, verdict.reason], [false, each.reason]);
+    });
+  }
+});
+
 describe("verified tree: decide is a pure function over the facts", () => {
   const made = Date.parse(MADE) / 1000;
   const merged = Date.parse(MERGED) / 1000;
@@ -520,6 +595,7 @@ describe("verified tree: decide is a pure function over the facts", () => {
         createdAt: made,
         status: "completed",
         conclusion: "success",
+        merges: [],
       },
     ],
     headPulls: { ref: "feature", pulls: [own] },
@@ -732,11 +808,11 @@ describe("verified tree: the files", () => {
     assert.deepEqual(DEFAULT_JOBS, [GATE]);
   });
 
-  it("the script imports only node: built-ins, so it runs with no install", () => {
+  it("the script imports only node: built-ins and rest.ts, which imports nothing, so it runs with no install", () => {
     const source = readFileSync(join(root, "scripts/workflows/verified-tree.ts"), "utf8");
     const imports = [...source.matchAll(/^import\b[^;]*?from "([^"]+)";$/gms)].map((match) => match[1] ?? "");
     assert.ok(imports.length > 0);
-    for (const specifier of imports) assert.match(specifier, /^node:/);
+    for (const specifier of imports) assert.match(specifier, /^node:|^\.\/rest\.ts$/);
     assert.doesNotMatch(source, /\bimport\(/);
   });
 });

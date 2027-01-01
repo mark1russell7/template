@@ -1,0 +1,7 @@
+# The sha256 of each archive of the cue CLI that setup-cue knows. scripts/actions/cue-sums.ts writes this file.
+e761c85f060283d7c52b0b80e3ae57b569a0c4e7f7029bdbf38d7f079b2128bc  cue_v0.15.1_darwin_amd64.tar.gz
+9ee183ec8686675a0aea24f9f5cfb64235ee4e7583e8e771432a0bf58e64411a  cue_v0.15.1_darwin_arm64.tar.gz
+aa282261245e9ab0d65b17ec3c7207f5231600106f7b26fc0c2e158b3937ca3f  cue_v0.15.1_linux_amd64.tar.gz
+6bb80ec3262c7cedf898a21e9e9481c86da54488f144788b1fa0a5dc01879a0b  cue_v0.15.1_linux_arm64.tar.gz
+516fa080c1af12578ff76a4165cc7bf14ad9bbe5d9724a0c07553860d038885e  cue_v0.15.1_windows_amd64.zip
+bf789490a4c9b1fe2aec8b1b078fb5cdd428c4653fae1a0572cb75c1ade50ca7  cue_v0.15.1_windows_arm64.zip

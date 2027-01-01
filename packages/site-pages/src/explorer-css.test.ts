@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { hexContrast as contrast } from "./check/contrast-ratio.ts";
 
 const root = new URL("../", import.meta.url);
 const pkg = JSON.parse(readFileSync(new URL("package.json", root), "utf8")) as {
@@ -34,20 +35,24 @@ function token(rule: readonly string[], name: string): string {
   return line!.slice(name.length + 2, -1);
 }
 
-/** This function gives the relative luminance of a color of the form #rrggbb, by the formula of WCAG 2. */
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const v = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
+describe("the series of the explorer", () => {
+  const slots = Array.from({ length: 8 }, (_, i) => i);
 
-/** This function gives the contrast of two colors, by the formula of WCAG 2. */
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
+  it("have a color and a dash for each slot, in the light and in the dark scheme", () => {
+    for (const rule of [declarations(".response-explorer"), declarations(':root[data-theme="dark"] .response-explorer'), declarations(':root:not([data-theme="light"]) .response-explorer')]) {
+      expect(new Set(slots.map((i) => token(rule, `--rx-cat-${i}`))).size).toBe(slots.length);
+    }
+    const dashes = slots.map((i) => new RegExp(`\\.rx-k${i} \\{ --rx-key: var\\(--rx-cat-${i}\\); --rx-dash: ([^;]+); \\}`).exec(css)?.[1]);
+    expect(dashes).not.toContain(undefined);
+    expect(new Set(dashes).size).toBe(slots.length);
+  });
+
+  it("have the same dark colors for the scheme of the system and for the choice of the visitor", () => {
+    const system = declarations(':root:not([data-theme="light"]) .response-explorer');
+    const chosen = declarations(':root[data-theme="dark"] .response-explorer');
+    for (const i of slots) expect(token(system, `--rx-cat-${i}`)).toBe(token(chosen, `--rx-cat-${i}`));
+  });
+});
 
 describe("the colors of the explorer without the tokens of a site", () => {
   const light = declarations(".response-explorer");

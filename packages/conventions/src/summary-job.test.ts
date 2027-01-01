@@ -1,15 +1,13 @@
 // The rule summary-job on fixture repositories: the triggers it reads, the job it adds, the gates it leaves, the fix and its second run.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
 import { addSummaryJob, hasSummaryJob, startsOnPullRequest, summaryJobRule } from "./rules/summary-job.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-summary-job-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-summary-job-");
+afterAll(() => repos.remove());
 
 const ID = "summary-job";
 const CI = ".github/workflows/ci.yml";
@@ -35,16 +33,10 @@ const caller = [
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
+  const root = repos.folder();
   writeFileSync(join((mkdirSync(root, { recursive: true }), root), "package.json"), '{ "name": "one" }\n');
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 

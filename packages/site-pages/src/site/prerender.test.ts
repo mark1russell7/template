@@ -15,6 +15,7 @@ import {
   type PrerenderRoute,
 } from "./prerender.ts";
 import type { StaticRoute } from "./routes.ts";
+import { notFoundProblems } from "../check/not-found.ts";
 import { staticSitePlugin, type StaticSiteOptions, type StaticSiteResult } from "./static-site-plugin.ts";
 
 type Answer = { status: number; body?: unknown } | "aborted";
@@ -332,7 +333,9 @@ describe("the static site plugin", () => {
     );
     expect(launched).toBe(false);
     expect(log.warn).toEqual(["SITE_PRERENDER is off: the pages have no prerendered HTML, and the Open Graph images are not in the output."]);
-    expect(await read("404.html")).toBe(TEMPLATE);
+    const missing = await read("404.html");
+    expect(missing).toContain(`<title>Page not found – ${SITE.name}</title>`);
+    expect(notFoundProblems(missing, TEMPLATE)).toEqual([]);
     const page = await read("docs/api/index.html");
     expect(page).toBe(await read("docs/api.html"));
     expect(page).toContain(`<title>API – lib</title>\n    <link rel="canonical" href="https://owner.github.io/repo/docs/api" />`);
@@ -343,6 +346,35 @@ describe("the static site plugin", () => {
       `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://owner.github.io/repo/</loc>\n  </url>\n  <url>\n    <loc>https://owner.github.io/repo/docs/api</loc>\n  </url>\n</urlset>\n`,
     );
     await expect(read("robots.txt")).rejects.toThrow();
+  });
+
+  it("gives the 404 page the title of the option, or the HTML of the function", async () => {
+    const launch = (): Promise<never> => Promise.reject(new Error("no browser"));
+    const env = { SITE_PRERENDER: "0" };
+    await build(staticSitePlugin(site({ env, launch, notFoundTitle: "Nothing here" })));
+    expect(await read("404.html")).toContain("<title>Nothing here</title>");
+    await writeFile(path.join(outDir(), "index.html"), TEMPLATE);
+    await build(staticSitePlugin(site({ env, launch, notFound: (template) => template })));
+    expect(await read("404.html")).toBe(TEMPLATE);
+  });
+
+  it("writes the redirect page of each folder with no page, and keeps the files of the build", async () => {
+    const launch = (): Promise<never> => Promise.reject(new Error("no browser"));
+    const env = { SITE_PRERENDER: "0" };
+    // Without the option, a folder with no page has no file.
+    await build(staticSitePlugin(site({ env, launch })));
+    await expect(read("docs.html")).rejects.toThrow();
+    const log = await build(staticSitePlugin(site({ env, launch, redirects: true, trailingSlash: true })));
+    const page = await read("docs.html");
+    expect(await read("docs/index.html")).toBe(page);
+    expect(page).toContain('<meta http-equiv="refresh" content="0; url=/repo/docs/api/" />');
+    expect(page).toContain('<link rel="canonical" href="https://owner.github.io/repo/docs/api/" />');
+    expect(await read("sitemap.xml")).not.toContain("<loc>https://owner.github.io/repo/docs/</loc>");
+    expect(log.warn.filter((line) => line.includes("redirect"))).toEqual([]);
+    // The second build finds the files, as it finds a file of the folder `public`. A redirect of a site also goes through the plugin.
+    const again = await build(staticSitePlugin(site({ env, launch, redirects: ({ routes }) => routes.filter((route) => route.path === "docs/api").map((target) => ({ path: "docs", target })) })));
+    expect(again.warn).toContain("The redirect of docs does not replace the file docs.html of the build.");
+    expect(await read("docs.html")).toBe(page);
   });
 
   it("warns and builds with no browser in the mode auto when the browser does not start", async () => {

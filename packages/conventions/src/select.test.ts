@@ -1,18 +1,21 @@
 // The selector of precise CI: the workspace read, the closure of the dependents, the global files, the jobs, the summary,
 // and the read of a change from git on a fixture repository.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  SHARED_JOBS,
   affectedPackages,
   packageOf,
+  readJobRules,
   readWorkspace,
   runSelect,
   select,
   selectFromGit,
   selectionSummary,
+  skippedJobs,
   type ChangedFile,
   type Selection,
   type SelectionRecord,
@@ -106,20 +109,17 @@ describe("select", () => {
       run: true,
       because: { kind: "packages", packages: ["packages/app", "packages/cli", "packages/core"] },
     });
-    expect(job(selection, "changesets").run).toBe(true);
-    expect(job(selection, "release-window")).toEqual({ workflow: "reusable-ci.yml", job: "release-window", packages: [], run: false, because: { kind: "none" } });
+    expect(job(selection, "release-check").run).toBe(true);
   });
   it("gives a change of a private package only to the jobs of each package", () => {
     const selection = run(["site/src/page.ts"]);
     expect(job(selection, "checks").packages).toEqual(["site"]);
-    expect(job(selection, "changesets").run).toBe(false);
-    expect(job(selection, "release-check").run).toBe(false);
+    expect(job(selection, "release-check")).toEqual({ workflow: "reusable-ci.yml", job: "release-check", packages: [], run: false, because: { kind: "none" } });
   });
   it("selects a job by its paths when it reads no affected package", () => {
     const selection = run([".changeset/brave-fox.md"]);
     expect(selection.packages.changed).toEqual(["."]);
-    expect(job(selection, "changesets").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
-    expect(job(selection, "release-check").run).toBe(false);
+    expect(job(selection, "release-check").because).toEqual({ kind: "paths", files: [".changeset/brave-fox.md"] });
   });
   it.each(["pnpm-lock.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", ".github/workflows/ci.yml", ".github/actions/x/action.yml"])(
     "selects everything on the global file %s",
@@ -157,15 +157,46 @@ describe("select", () => {
   });
 });
 
+describe("skippedJobs", () => {
+  it("gives the shared jobs that the change cannot affect, and none for a global change", () => {
+    expect(skippedJobs(run(["site/src/page.ts"]))).toEqual(["release-check"]);
+    expect(skippedJobs(run(["packages/core/src/index.ts"]))).toEqual([]);
+    expect(skippedJobs(run(["pnpm-lock.yaml"]))).toEqual([]);
+  });
+});
+
 describe("selectionSummary", () => {
   it("tells that each job still runs, and gives the choice of each job", () => {
     const lines = selectionSummary(run(["packages/core/src/index.ts"]));
-    expect(lines[0]).toMatch(/shadow mode/);
-    expect(lines).toContain("| release-window | skips | no file that the job reads |");
+    const site = selectionSummary(run(["site/src/page.ts"]));
+    expect(lines[0]).toMatch(/^### Selection/);
+    expect(site).toContain("| release-check | skips | no file that the job reads |");
     expect(lines.some((line) => line.includes("affects 3 of 5 packages"))).toBe(true);
   });
   it("gives the reason of a no read", () => {
     expect(selectionSummary({ format: "selection/1", noRead: "git cannot read the change" }).at(-1)).toBe("No read: git cannot read the change");
+  });
+});
+
+describe("readJobRules", () => {
+  const rule = { workflow: "lab.yml", job: "rate", packages: "none", paths: ["plans/rate.json"] };
+
+  it("gives the rules, with no other field", () => {
+    expect(readJobRules(JSON.stringify([{ ...rule, note: "text" }, { ...rule, job: "all", packages: "all", paths: [] }]))).toEqual([rule, { ...rule, job: "all", packages: "all", paths: [] }]);
+  });
+
+  it.each([
+    ["a value that is not a list", rule, "not a list"],
+    ["a rule that is not an object", ["rate"], "is not an object"],
+    ["no workflow", [{ ...rule, workflow: "" }], "has no workflow"],
+    ["no job", [{ ...rule, job: 1 }], "has no job"],
+    ["a wrong value of packages", [{ ...rule, packages: "some" }], "wrong value of packages"],
+    ["paths that are not a list of texts", [{ ...rule, paths: [1] }], "no list of paths"],
+    ["a rule that never runs", [{ ...rule, paths: [] }], "reads no package and no path"],
+    ["two rules of one job", [rule, rule], "the job rule 1 names a job that has a rule"],
+    ["a rule of a shared job", [{ ...rule, workflow: "reusable-ci.yml", job: "checks" }], "names a job that has a rule"],
+  ])("refuses %s", (_name, value, message) => {
+    expect(() => readJobRules(JSON.stringify(value))).toThrow(message);
   });
 });
 
@@ -193,7 +224,9 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     "packages/other/package.json": JSON.stringify({ name: "@x/other", version: "1.0.0" }),
     "packages/core/src/index.test.ts": 'import { a } from "./index.ts";\n',
     "packages/other/src/other.test.ts": "export {};\n",
+    "gates/names.test.ts": "// @scans packages/*/src/index.ts\n",
   });
+  const SCAN = { path: "gates/names.test.ts", via: "packages/core/src/index.ts", glob: "packages/*/src/index.ts" };
   gitIn(repo, "add", "-A");
   gitIn(repo, "commit", "-q", "-m", "base");
   gitIn(repo, "switch", "-q", "-c", "change");
@@ -219,27 +252,57 @@ describe("selectFromGit and runSelect on a fixture repository", () => {
     ]);
   });
 
-  it("writes the record and the summary, with the ref and the time", () => {
+  it("writes the record, the summary and the cut: the test files that the change can affect", () => {
     const out = join(temp, "out", "selection.json");
     const summary = join(temp, "summary.md");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, GITHUB_STEP_SUMMARY: summary, SELECTOR_REF: "abc" }, repo, () => 12.6)).toBe(0);
-    const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
+    const cut = join(temp, "out", "cut.txt");
+    const output = join(temp, "output.txt");
+    const rules = join(temp, "jobs.json");
+    const rule = { workflow: "lab.yml", packages: "none" };
+    writeFileSync(rules, JSON.stringify([{ ...rule, job: "core", paths: ["packages/core/src/**"] }, { ...rule, job: "other", paths: ["packages/other/**"] }]));
+    const env = { BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, SELECTOR_REF: "abc", TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md", JOBS_FILE: rules };
+    expect(runSelect(env, repo, () => 12.6)).toBe(0);
+    // The output has only the jobs of the shared workflow
+    expect(readFileSync(output, "utf8")).toBe("skip=[]\n");
+    const record = JSON.parse(readFileSync(out, "utf8")) as Selection & SelectionRecord;
+    // The choice of each job of the repository comes after the shared jobs
+    expect(record.jobs.map((job) => job.job)).toEqual([...SHARED_JOBS.map((job) => job.job), "core", "other"]);
+    expect(record.jobs.slice(-2)).toEqual([
+      { workflow: "lab.yml", job: "core", run: true, because: { kind: "paths", files: ["packages/core/src/index.ts"] }, packages: [] },
+      { workflow: "lab.yml", job: "other", run: false, because: { kind: "none" }, packages: [] },
+    ]);
     expect(record).toMatchObject({ format: "selection/1", ref: "abc", durationMs: 13, base: mainTip, head });
     expect(readFileSync(summary, "utf8")).toMatch(/affects 2 of 4 packages/);
+    expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 3, selected: [{ path: SCAN.path, via: SCAN.via }, { path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }], scans: [SCAN] });
+    expect(readFileSync(cut, "utf8")).toBe("gates/names.test.ts\npackages/core/src/index.test.ts\n");
   });
 
-  it("writes the cut: the test files that the change can affect", () => {
-    const out = join(temp, "out", "tests.json");
-    const cut = join(temp, "out", "cut.txt");
-    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, TESTS: "**/*.test.ts\n# a comment\n", INERT: "**/*.md" }, repo, () => 1)).toBe(0);
+  it("gives the scan gates of a global change, and writes no cut", () => {
+    const out = join(temp, "out", "global.json");
+    const cut = join(temp, "out", "global-cut.txt");
+    expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, CUT_OUT: cut, TESTS: "**/*.test.ts", GLOBAL: "packages/core/src/**" }, repo, () => 1)).toBe(0);
     const record = JSON.parse(readFileSync(out, "utf8")) as Selection;
-    expect(record.tests).toEqual({ everything: false, because: { kind: "files" }, count: 2, selected: [{ path: "packages/core/src/index.test.ts", via: "packages/core/src/index.ts" }] });
-    expect(readFileSync(cut, "utf8")).toBe("packages/core/src/index.test.ts\n");
+    expect(record.tests).toEqual({ everything: true, because: { kind: "global", files: ["packages/core/src/index.ts"] }, count: 3, selected: [], scans: [SCAN] });
+    expect(existsSync(cut)).toBe(false);
+  });
+
+  it("writes a no read when it cannot read the job rules", () => {
+    const file = join(temp, "wrong.json");
+    writeFileSync(file, JSON.stringify([{ workflow: "lab.yml", job: "rate", packages: "none", paths: [] }]));
+    const out = join(temp, "out", "wrong-rules.json");
+    const noRead = (path: string): unknown => {
+      expect(runSelect({ BASE_SHA: mainTip, HEAD_SHA: head, OUT: out, JOBS_FILE: path }, repo, () => 1)).toBe(0);
+      return (JSON.parse(readFileSync(out, "utf8")) as { noRead?: unknown }).noRead;
+    };
+    expect(noRead(file)).toBe("the job rule 0 reads no package and no path");
+    expect(noRead(join(temp, "missing.json"))).toMatch(/ENOENT/);
   });
 
   it("writes a no read and gives 0 when it cannot read the change", () => {
     const out = join(temp, "out", "no-read.json");
-    expect(runSelect({ BASE_SHA: BASE, HEAD_SHA: head, OUT: out }, repo, () => 1)).toBe(0);
+    const output = join(temp, "no-read-output.txt");
+    expect(runSelect({ BASE_SHA: BASE, HEAD_SHA: head, OUT: out, GITHUB_OUTPUT: output }, repo, () => 1)).toBe(0);
+    expect(readFileSync(output, "utf8")).toBe("skip=[]\n");
     const record = JSON.parse(readFileSync(out, "utf8")) as SelectionRecord;
     expect("noRead" in record).toBe(true);
   });

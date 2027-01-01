@@ -23,6 +23,7 @@ interface Item {
   readonly permissions?: Readonly<Record<string, string>>;
   readonly steps?: readonly Item[];
   readonly with?: Readonly<Record<string, unknown>>;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** The parts of a workflow that the tests read. */
@@ -117,14 +118,30 @@ describe("reusable-release-build.yml in the two modes", () => {
     );
     // The steps of the release: the install, the build, the pack, the plan of the tags, and the two uploads.
     const text = steps.slice(modeIndex + 1).map((step) => `${step.uses ?? ""} ${step.run ?? ""}`).join("\n");
-    for (const part of ["pnpm install --frozen-lockfile", "scripts/release/pack.ts", "scripts/release/tags.ts", "actions/upload-artifact"]) {
+    for (const part of [".github/actions/pnpm-install@", "scripts/release/pack.ts", "scripts/release/tags.ts", "actions/upload-artifact"]) {
       assert.ok(text.includes(part), `The mode publish starts ${part}.`);
     }
+    // The install takes the lockfile as it is: the step gives no arguments, and the default of the action holds the flag.
+    const install = steps.find((step) => step.uses?.includes(".github/actions/pnpm-install@"));
+    assert.equal(install?.with?.["args"], undefined);
+    const action = parse(readFileSync(join(root, ".github/actions/pnpm-install/action.yml"), "utf8")) as { inputs: { args: { default: string } } };
+    assert.equal(action.inputs.args.default, "--frozen-lockfile");
   });
 
   it("starts no step after the mode in the mode version: no install, no pack, no upload", () => {
     const version = steps.slice(modeIndex + 1).filter((step) => splitMode(step.if, "version").runs);
     assert.deepEqual(version.map(keyOf), []);
+  });
+
+  it("takes the input mode, auto by default, and gives it to mode.ts", () => {
+    // The default auto keeps the release of each caller that gives no input mode (mode.test.ts holds the decision).
+    const input = workflow("reusable-release-build.yml").on.workflow_call?.inputs?.["mode"];
+    assert.equal(input?.default, "auto");
+    assert.notEqual(input?.required, true);
+    assert.equal(steps[modeIndex]?.env?.["RELEASE_MODE"], "${{ inputs.mode }}");
+    // No other step reads the input: the conditions read only the output of the step mode.
+    const others = steps.filter((_, index) => index !== modeIndex).map((step) => JSON.stringify(step));
+    assert.deepEqual(others.filter((text) => text.includes("inputs.mode")), []);
   });
 
   it("gives the mode as an output of the workflow", () => {
@@ -182,8 +199,8 @@ describe("release.yml in the two modes", () => {
     assert.equal(job?.secrets?.["app-key"], "${{ secrets.VERSION_PR_APP_KEY }}");
   });
 
-  it("starts on the files of a version and on the changesets", () => {
-    assert.deepEqual(release.on.push?.paths, ["package.json", "packages/*/package.json", ".changeset/*.md", "pnpm-lock.yaml"]);
+  it("starts on the files of a version, on the changesets and on their config", () => {
+    assert.deepEqual(release.on.push?.paths, ["package.json", "packages/*/package.json", ".changeset/*.md", ".changeset/config.json", "pnpm-lock.yaml"]);
   });
 });
 

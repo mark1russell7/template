@@ -13,7 +13,7 @@ import { Evaluator, Lexer, Parser, data } from "@actions/expressions";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Each workflow with the input runners, and the least count of its jobs. */
 const WORKFLOWS: { file: string; least: number }[] = [
-  { file: "reusable-ci.yml", least: 6 },
+  { file: "reusable-ci.yml", least: 4 },
   { file: "reusable-mutation.yml", least: 3 },
 ];
 

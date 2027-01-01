@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { NpmVersionTime, WorkspaceVersion } from "../data/types.ts";
-import { checkFreshness, DATA_STAMP_SCHEMA, failingCases, latestAt, minorsBehind, parseDataStamps, runFreshnessCli, VERSION_GRACE_DAYS, WORKSPACE_RULE_START, type DataLimit, type NoAgeLimit, type FreshnessCheck, type FreshnessOptions, type DataRun, type DataStamps, type PageStamp } from "./freshness.ts";
+import { checkAgainstBase, checkFreshness, DATA_STAMP_SCHEMA, failingCases, latestAt, minorsBehind, parseDataStamps, runFreshnessCli, VERSION_GRACE_DAYS, WORKSPACE_RULE_START, type CheckSide, type DataLimit, type NoAgeLimit, type FreshnessCheck, type FreshnessOptions, type DataRun, type DataStamps, type PageStamp } from "./freshness.ts";
 import { scheduleGapDays } from "./schedule.ts";
 
 const ENGINE = "@scope/engine";
@@ -343,6 +343,64 @@ describe("the limit of a page", () => {
   });
 });
 
+describe("checkAgainstBase", () => {
+  const WORKFLOW = ".github/workflows/study.yml";
+  const COMMIT = "abcdef0123456789abcdef0123456789abcdef01";
+  const limit: DataLimit = { days: 30, reason: "The runs are heavy.", workflow: WORKFLOW, ruling: "https://example.com/ruling" };
+  const aged = (days: number, over: Partial<DataRun> = {}): DataRun =>
+    run({ date: new Date(Date.parse(NOW) - days * 86_400_000).toISOString(), commit: COMMIT, engines: { redis: "7.4" }, ...over });
+  const pageOf = (runs: readonly DataRun[], page = "index.html"): PageStamp => ({ page, study: true, runs, limit });
+  const side = (pages: readonly PageStamp[], gap = 28): CheckSide => ({ stamps: { schema: DATA_STAMP_SCHEMA, pages }, options: { now: NOW, times, schedules: { [WORKFLOW]: gap } } });
+  const OLD_7 = "index.html: the run 7 is 40.0 days old, over the limit of 30, and no run on newer engines is in flight.";
+
+  it("passes a change that does not touch the data when the data of the base is old, and the check with no base still fails", () => {
+    const stale = side([pageOf([aged(40)])]);
+    expect(checkFreshness(stale.stamps, stale.options).faults).toEqual([OLD_7]);
+    const result = checkAgainstBase(stale, stale);
+    expect(result.faults).toEqual([]);
+    expect(result.kept).toEqual([`${OLD_7} The base has the same fault.`]);
+  });
+
+  it("fails a change that swaps in an older run, or makes a page old", () => {
+    expect(checkAgainstBase(side([pageOf([aged(45, { id: "9" })])]), side([pageOf([aged(40)])])).faults).toEqual(["index.html: the run 9 is 45.0 days old, over the limit of 30, and no run on newer engines is in flight."]);
+    expect(checkAgainstBase(side([pageOf([aged(31, { id: "9" })])]), side([pageOf([aged(1)])])).faults).toEqual(["index.html: the run 9 is 31.0 days old, over the limit of 30, and no run on newer engines is in flight."]);
+  });
+
+  it("keeps a newer run that is still old, because the change makes the page newer", () => {
+    const result = checkAgainstBase(side([pageOf([aged(35, { id: "9" })])]), side([pageOf([aged(40)])]));
+    expect(result.faults).toEqual([]);
+    expect(result.kept).toEqual(["index.html: the run 9 is 35.0 days old, over the limit of 30, and no run on newer engines is in flight. The base has a run on this page that is 40.0 days old."]);
+  });
+
+  it("pairs each old run of the change with a different old run of the base", () => {
+    // The run 7 is in the two sides, so it pairs with itself. The base has no other old run for the run 9.
+    const result = checkAgainstBase(side([pageOf([aged(40), aged(35, { id: "9" })])]), side([pageOf([aged(40), aged(10, { id: "8" })])]));
+    expect(result.faults).toEqual(["index.html: the run 9 is 35.0 days old, over the limit of 30, and no run on newer engines is in flight."]);
+    expect(result.kept).toEqual([`${OLD_7} The base has the same fault.`]);
+  });
+
+  it("fails a change that drops the commit of a run, and keeps a run with no commit in place of another one", () => {
+    const bare = { commit: undefined as unknown as string };
+    expect(checkAgainstBase(side([pageOf([aged(1, bare)])]), side([pageOf([aged(1)])])).faults).toEqual(["index.html: the run 7 names no commit."]);
+    const swapped = checkAgainstBase(side([pageOf([aged(1, { id: "9", ...bare })])]), side([pageOf([aged(2, bare)])]));
+    expect(swapped.faults).toEqual([]);
+    expect(swapped.kept).toEqual(["index.html: the run 9 names no commit. The base has as many runs with no commit on this page."]);
+  });
+
+  it("keeps a fault only on the same page, and each other rule only by the same words", () => {
+    const other = checkAgainstBase(side([pageOf([aged(40)])]), side([pageOf([aged(50)], "other.html")]));
+    expect(other.faults).toEqual([OLD_7]);
+    const slower = checkAgainstBase(side([pageOf([aged(1)])], 31), side([pageOf([aged(1)])]));
+    expect(slower.faults).toEqual([`index.html: the schedule of ${WORKFLOW} has a gap of 31.0 days, over the limit of 30.`]);
+    expect(checkAgainstBase(side([pageOf([aged(1)])], 31), side([pageOf([aged(1)])], 31)).faults).toEqual([]);
+  });
+
+  it("needs the same time on the two sides", () => {
+    const base = side([pageOf([aged(1)])]);
+    expect(() => checkAgainstBase({ ...base, options: { ...base.options, now: "2026-11-11T00:00:00Z" } }, base)).toThrow("The two sides need the same time.");
+  });
+});
+
 describe("failingCases", () => {
   const cases = (s: DataStamps, more: Partial<FreshnessOptions> = {}) => failingCases(s, { now: NOW, times, ...more });
 
@@ -531,6 +589,72 @@ describe("runFreshnessCli", () => {
     const clone = await start(["--stamps", "same.json", "--now", now], {}, shallow);
     expect(clone.code).toBe(1);
     expect(clone.err).toContain(`${OWN_TEXT} The clone has no commit that tells when the version passed the limit, so the page has no grace.\n`);
+  });
+
+  it("flip: with no base, as in the scheduled build, a study page 31 days old fails, and a page 30 days old passes", async () => {
+    file("daily.yml", 'on:\n  schedule:\n    - cron: "0 5 * * *"\n');
+    const limit: DataLimit = { days: 30, reason: "The runs are heavy.", workflow: "daily.yml", ruling: "https://example.com/ruling" };
+    const page = (date: string) => ({ schema: DATA_STAMP_SCHEMA, pages: [{ page: "index.html", study: true, limit, runs: [run({ date, commit: "abcdef0123456789abcdef0123456789abcdef01", engines: { redis: "7.4" } })] }] });
+    expect((await start(["--stamps", file("day-30.json", page("2026-10-11T12:00:00Z")), "--now", NOW])).code).toBe(0);
+    const old = await start(["--stamps", file("day-31.json", page("2026-10-10T12:00:00Z")), "--now", NOW]);
+    expect(old.code).toBe(1);
+    expect(old.err).toContain("index.html: the run 7 is 31.0 days old, over the limit of 30");
+  });
+
+  describe("--base", () => {
+    const COMMIT = "abcdef0123456789abcdef0123456789abcdef01";
+    const SCHEDULE = 'on:\n  schedule:\n    - cron: "0 5 * * *"\n';
+    const limit: DataLimit = { days: 30, reason: "The runs are heavy.", workflow: "base-study.yml", ruling: "https://example.com/ruling" };
+    const page = (...runs: DataRun[]) => ({ schema: DATA_STAMP_SCHEMA, pages: [{ page: "index.html", study: true, limit, runs }] });
+    // The data of the base is 40.5 days old at NOW.
+    const OLD = run({ date: "2026-10-01T00:00:00Z", commit: COMMIT, engines: { redis: "7.4" } });
+    const base = mkdtempSync(join(tmpdir(), "stamps-base-"));
+    writeFileSync(join(base, "base-study.yml"), SCHEDULE);
+    writeFileSync(join(base, "ratchet.json"), JSON.stringify(page(OLD)));
+    file("base-study.yml", SCHEDULE);
+
+    it("flip: a change that does not touch the old data of its base passes, and the same file with no base fails", async () => {
+      const name = file("ratchet.json", page(OLD));
+      const alone = await start(["--stamps", name, "--now", NOW]);
+      expect(alone.code).toBe(1);
+      expect(alone.err).toContain("index.html: the run 7 is 40.5 days old, over the limit of 30");
+      const against = await start(["--stamps", name, "--base", base, "--now", NOW]);
+      expect(against.err).toBe("");
+      expect(against.code).toBe(0);
+      expect(against.out).toContain("Warning: index.html: the run 7 is 40.5 days old, over the limit of 30, and no run on newer engines is in flight. The base has the same fault.\n");
+      expect(against.out).toContain("The data stamps of 1 page pass. The change causes no new fault. The base has the 1 fault of the warnings above.\n");
+    });
+
+    it("flip: a change that swaps in an older run fails against its base, and a change to a newer old run passes", async () => {
+      const older = await start(["--stamps", file("ratchet.json", page(run({ ...OLD, id: "9", date: "2026-09-20T00:00:00Z" }))), "--base", base, "--now", NOW]);
+      expect(older.code).toBe(1);
+      expect(older.err).toBe("index.html: the run 9 is 51.5 days old, over the limit of 30, and no run on newer engines is in flight.\n");
+      const newer = await start(["--stamps", file("ratchet.json", page(run({ ...OLD, id: "9", date: "2026-10-05T00:00:00Z" }))), "--base", base, "--now", NOW]);
+      expect(newer.code).toBe(0);
+      expect(newer.out).toContain("The base has a run on this page that is 40.5 days old.");
+    });
+
+    it("fails a change that drops the commit of a run", async () => {
+      const { commit: _commit, ...bare } = OLD;
+      const dropped = await start(["--stamps", file("ratchet.json", page(bare)), "--base", base, "--now", NOW]);
+      expect(dropped.code).toBe(1);
+      expect(dropped.err).toBe("index.html: the run 7 names no commit.\n");
+    });
+
+    it("checks with no base when the base has no file of stamps, and says so", async () => {
+      const empty = mkdtempSync(join(tmpdir(), "stamps-no-base-"));
+      const { code, out, err } = await start(["--stamps", file("ratchet.json", page(OLD)), "--base", empty, "--now", NOW]);
+      expect(code).toBe(1);
+      expect(out).toContain(`Not run: the base in ${empty} has no file of stamps that the gate can use at ratchet.json: it cannot be read:`);
+      expect(err).toContain("index.html: the run 7 is 40.5 days old");
+    });
+
+    it("exits with 2 when the file of stamps is not in the folder of the check", async () => {
+      const outside = join(base, "ratchet.json");
+      const { code, err } = await start(["--stamps", outside, "--base", base, "--now", NOW]);
+      expect(code).toBe(2);
+      expect(err).toContain("must be in the folder of the check");
+    });
   });
 
   it("exits with 2 on an incorrect command line, and gives the help", async () => {

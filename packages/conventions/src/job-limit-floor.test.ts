@@ -1,32 +1,22 @@
 // The rule job-limit-floor on fixture repositories: short job limits, step limits, expressions, the fix, and the jobs
 // that the other rules write.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { convertGate, summaryJob } from "./rules/gate-trigger.ts";
 import { JOB_LIMIT_FLOOR_MINUTES, raiseJobLimits, shortJobLimits } from "./rules/job-limit-floor.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-job-limit-floor-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-job-limit-floor-");
+afterAll(() => repos.remove());
 
 const ID = "job-limit-floor";
 const FILE = ".github/workflows/ci.yml";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

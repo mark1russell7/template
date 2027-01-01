@@ -2,36 +2,22 @@
 // one, and each process start leaks kernel memory on Windows. The rules version-title and unreleased-change read all the
 // commits and all the packages of a change with a fixed count of git starts: the count for 20 commits and for 10
 // packages is the count for 1.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { countProcessStarts, startsIn } from "@mark1russell7/rigor-testkit/process-starts";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseCatFileBatch, runChecks, type RegistryAnswer } from "./index.ts";
+import { parseCatFileBatch, RULES, runChecks, type RegistryAnswer } from "./index.ts";
+import { sharedDocsRule } from "./rules/shared-docs.ts";
 import { unreleasedChangeRule } from "./rules/unreleased-change.ts";
 import { versionTitle } from "./rules/version-title.ts";
 
 const counts = countProcessStarts();
-const temp = mkdtempSync(join(tmpdir(), "conventions-starts-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
-
-/** This function starts git in `root`, and gives its output. */
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout.trim();
-}
+const repos = gitFixtures("conventions-starts-");
+afterAll(() => repos.remove());
 
 /** This function writes each file and commits the change with the title. */
 function commit(root: string, title: string, files: Record<string, unknown>): void {
-  for (const [file, value] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), `${JSON.stringify(value, null, 2)}\n`);
-  }
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", title);
+  repos.write(root, files);
+  repos.commitAll(root, title);
 }
 
 /** The manifests of `packages` packages, each at `version`. */
@@ -48,12 +34,9 @@ const lookup = (names: readonly string[]): ReadonlyMap<string, RegistryAnswer> =
  * change by the two rules.
  */
 function startsOfCheck(commits: number, packages: number): number {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  git(root, "init", "-q", "-b", "main");
-  writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
-  commit(root, "first", { "package.json": { name: "root", private: true }, ...manifests(packages, "0.1.0") });
-  const base = git(root, "rev-parse", "HEAD");
+  const root = repos.folder();
+  commit(root, "first", { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "package.json": { name: "root", private: true }, ...manifests(packages, "0.1.0") });
+  const base = repos.commitOf(root);
   for (let index = 1; index <= commits; index++) commit(root, `feat: change ${String(index)} (0.1.${String(index)}) (#${String(index)})`, manifests(packages, `0.1.${String(index)}`));
   counts.clear();
   const result = runChecks({ root, base, env: {}, only: ["version-title", "unreleased-change"], rules: [versionTitle, unreleasedChangeRule(lookup)] });
@@ -72,6 +55,50 @@ describe("the process starts of a check", () => {
   it("are the same for 1 and for 10 packages", () => {
     expect(startsOfCheck(3, 10)).toBe(startsOfCheck(3, 1));
   });
+});
+
+/** The rules of a check, with no network: a registry with no versions, and no shared document. */
+const offline = RULES.map((rule) => (rule.id === "unreleased-change" ? unreleasedChangeRule(lookup) : rule.id === "shared-docs" ? sharedDocsRule(() => new Map()) : rule));
+
+/**
+ * This function makes a workspace with a change of `commits` commits, and runs each rule on it. Each package has a
+ * source file, a tsconfig and a typecheck. It gives the starts of each program, by command.
+ */
+function startsOfFullCheck(commits: number, packages: number): Record<string, number> {
+  const root = repos.folder();
+  const names = Array.from({ length: packages }, (_, index) => `packages/p${String(index)}`);
+  const files = (version: string): Record<string, unknown> =>
+    Object.fromEntries(
+      names.flatMap((name, index) => [
+        [`${name}/package.json`, { name: `@x/p${String(index)}`, version, scripts: { typecheck: "tsc -p tsconfig.json" } }],
+        [`${name}/tsconfig.json`, { compilerOptions: { noEmit: true, types: [] }, include: ["src"] }],
+        [`${name}/src/index.ts`, `export const version = "${version}";\n`],
+      ]),
+    );
+  commit(root, "first", { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "package.json": { name: "root", private: true }, ...files("0.1.0") });
+  const base = repos.commitOf(root);
+  for (let index = 1; index <= commits; index++) commit(root, `feat: change ${String(index)} (0.1.${String(index)}) (#${String(index)})`, files(`0.1.${String(index)}`));
+  repos.git(root, "remote", "add", "origin", "https://github.com/octo/one.git");
+  counts.clear();
+  const result = runChecks({ root, base, env: {}, rules: offline });
+  const status = (id: string): string | undefined => result.rules.find((rule) => rule.id === id)?.status;
+  // The rules that read the most from git and the compiler ran, so the count is not the count of a skipped check
+  expect([status("version-title"), status("typed-files"), status("unreleased-change")]).toEqual(["pass", "pass", "pass"]);
+  return Object.fromEntries(counts);
+}
+
+describe("a check with each rule", () => {
+  // git ls-files, git log, git diff, git cat-file and one compiler
+  const LIMIT = 5;
+  const sum = (starts: Record<string, number>): number => Object.values(starts).reduce((total, count) => total + count, 0);
+
+  it("starts at most 5 processes, for each count of commits and of packages", () => {
+    const small = startsOfFullCheck(1, 1);
+    const large = startsOfFullCheck(12, 10);
+    expect(sum(small), JSON.stringify(small)).toBeLessThanOrEqual(LIMIT);
+    expect(sum(large), JSON.stringify(large)).toBeLessThanOrEqual(LIMIT);
+    expect(sum(small)).toBeGreaterThan(1);
+  }, 60_000);
 });
 
 describe("parseCatFileBatch", () => {

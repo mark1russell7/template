@@ -21,11 +21,11 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
 
 /** These are the options of the service. */
 export interface Options {
-  /** This number is the port of the procedures: HTTP under `/api` and WebSocket under `/ws`. */
+  /** This number is the port of the procedures: HTTP under `/api` and WebSocket under `/ws`. 0 gives a free port (`ports()` of `assemble`). */
   readonly port: number;
   /** The address of the procedures. The default is `127.0.0.1`: only this computer can reach them. In a pod, give `0.0.0.0`. */
   readonly host?: string | undefined;
-  /** This number is the port of the probes: `/startup`, `/readiness`, `/liveness` and `/report`. */
+  /** This number is the port of the probes: `/startup`, `/readiness`, `/liveness` and `/report`. 0 gives a free port. */
   readonly probePort: number;
   /** This profile gives the phases of the shutdown and the effect of a second signal. */
   readonly profile: Profile;
@@ -39,8 +39,31 @@ export interface Options {
   readonly registry?: ProcedureRegistry | undefined;
 }
 
+/** These are the ports on which the service listens. */
+export interface Ports {
+  /** The port of the procedures. */
+  readonly port: number;
+  /** The port of the probes. */
+  readonly probePort: number;
+}
+
+/** This is the declaration of the service, with the read of its ports. */
+export interface Assembled {
+  /** The declaration. Only the entry (`main.ts`) and the tests use its `run()`. */
+  readonly service: ServiceBuilder;
+  /**
+   * This function gives the ports that the service has now. With port 0, the system gives the port to the listener of the
+   * service itself, so no other process can take it. It throws when the service does not listen: before its start, after
+   * its stop, and after a start that failed.
+   */
+  readonly ports: () => Ports;
+}
+
+/** This function gives the declaration of the service. It starts nothing. `assemble` also gives the ports of the service. */
+export const declare = (options: Options): ServiceBuilder => assemble(options).service;
+
 /**
- * This function declares the one service of the process. It starts nothing. `describe()` gives the
+ * This function declares the one service of the process, and gives the read of its ports. It starts nothing. `describe()` gives the
  * declaration as data, and `lint()` examines it. Only the entry (`main.ts`) uses `run()`.
  *
  * The procedures host of `@procedures/peer` gives the parts of the service: the procedure server, the stop part of
@@ -49,7 +72,7 @@ export interface Options {
  * The host also puts `request.id` and `enduser.id` into the context of each call, so each span and each log record of
  * the call has them. The test `src/context-gate.test.ts` holds this.
  */
-export const declare = (options: Options): ServiceBuilder => {
+export const assemble = (options: Options): Assembled => {
   const host = createProcedureHost({
     registry: options.registry ?? proceduresRegistry(),
     ...(options.token === undefined ? {} : { policy: hostPolicy({ token: options.token }) }),
@@ -65,14 +88,22 @@ export const declare = (options: Options): ServiceBuilder => {
     // The probes have a port of their own (the health server below). Thus they answer through the whole shutdown.
     probes: false,
   });
-  return (
-    host
-      .declare(service("{{name}}"))
-      .healthServer(probeServer({ port: options.probePort, server_retry_after: s(1) }))
-      // The policies apply to the checks of the service. Add a check with `check(check, run)`.
-      .readiness({ type: "debounce", interval: s(5), failAfter: 3, recoverAfter: 1 })
-      .liveness({ type: "window", failAfter: s(45) })
-      .startup(s(30))
-      .profile(options.profile)
-  );
+  const probes = probeServer({ port: options.probePort, server_retry_after: s(1) });
+  const declaration = host
+    .declare(service("{{name}}"))
+    .healthServer(probes)
+    // The policies apply to the checks of the service. Add a check with `check(check, run)`.
+    .readiness({ type: "debounce", interval: s(5), failAfter: 3, recoverAfter: 1 })
+    .liveness({ type: "window", failAfter: s(45) })
+    .startup(s(30))
+    .profile(options.profile);
+  const ports = (): Ports => {
+    // The host gives the address of its listener, and the probe server gives the address of its socket
+    const [endpoint] = host.info.endpoints();
+    const probe = probes.server.address();
+    if (endpoint === undefined || typeof probe !== "object" || probe === null) throw new Error("The service {{name}} does not listen. The field errors of its lifecycle has the cause of a start that failed.");
+    // A URL has no port text for port 80, the default of HTTP and WebSocket
+    return { port: Number(new URL(endpoint.address).port || 80), probePort: probe.port };
+  };
+  return { service: declaration, ports };
 };

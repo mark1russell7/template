@@ -32,14 +32,14 @@ const LOCAL_CALL = /uses:\s*["']?\.\/(\.github\/workflows\/[^\s"'@]+)/g;
 const NAMED_BRANCH = /refs\/heads\/([\w./-]+)|ref_name\s*[!=]=\s*["']([^"']+)["']/gi;
 
 /** A trigger of a workflow: its name, the index of its line, and the text after its key. */
-interface Trigger {
+export interface Trigger {
   readonly name: string;
   readonly at: number;
   readonly value: string;
 }
 
 /** The triggers of a workflow, with the form of `on`: a key on each line, a block list, `on: [a, b]`, or `on: { a: ... }`. */
-interface Triggers {
+export interface Triggers {
   readonly form: "keys" | "items" | "flow" | "map";
   readonly on: number;
   /** The index after the last line of a flow value. */
@@ -48,7 +48,7 @@ interface Triggers {
 }
 
 /** A filter of a trigger: its key, its lines and its values. The values are undefined when the rule cannot read them. */
-interface Filter {
+export interface Filter {
   readonly key: string;
   readonly at: number;
   readonly end: number;
@@ -138,7 +138,7 @@ function keyOf(line: string): { key: string; value: string } | undefined {
 const isItem = (line: string): boolean => line.trimStart().startsWith("- ");
 
 /** This function reads the triggers of a workflow, in each form of `on`. */
-function readTriggers(lines: readonly string[]): Triggers | undefined {
+export function readTriggers(lines: readonly string[]): Triggers | undefined {
   const on = lines.findIndex((line) => indentOf(line) === 0 && keyValue(line, "on") !== undefined);
   if (on < 0) return undefined;
   const value = keyValue(lines[on] ?? "", "on") ?? "";
@@ -174,7 +174,7 @@ function readTriggers(lines: readonly string[]): Triggers | undefined {
 }
 
 /** This function gives the filters of a trigger, in the block form and in the flow form. */
-function filtersOf(lines: readonly string[], trigger: Trigger): Filter[] {
+export function filtersOf(lines: readonly string[], trigger: Trigger): Filter[] {
   if (trigger.value.startsWith("{")) {
     const flow = flowValue(lines, trigger.at, trigger.value);
     return flowParts(flow.text).map((part) => {

@@ -1,14 +1,7 @@
 // conventions fix on fixture repositories: each fix that a rule declares, an edit that is stale, and the bin.
-import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   replaceLine,
@@ -21,42 +14,14 @@ import {
 } from "./index.ts";
 import { hasImportMetaMain } from "./rules/main-check.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-fix-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-fix-");
+afterAll(() => repos.remove());
 
 /** This function writes the files of a fixture repository, commits them, and gives its root. */
 function repo(files: Record<string, unknown>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(
-      join(root, file),
-      typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`,
-    );
-  }
-  for (const args of [
-    ["init", "-q", "-b", "main"],
-    ["add", "-A"],
-    ["commit", "-q", "-m", "first"],
-  ]) {
-    const result = spawnSync(
-      "git",
-      [
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        ...args,
-      ],
-      { cwd: root, encoding: "utf8" },
-    );
-    if (result.status !== 0)
-      throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 
@@ -526,6 +491,25 @@ if (${argv} !== undefined && realpathSync(${argv}) === realpathSync(fileURLToPat
       result: { failed: true },
     });
     expect(runChecks({ root, rules: [stale] }).failed).toBe(true);
+  });
+
+  it("does not write an edit that makes a YAML fault in a correct workflow, and its break stays", () => {
+    const file = ".github/workflows/ci.yml";
+    const good = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n";
+    const root = repo({ "package.json": { name: "one" }, [file]: good });
+    const writes = (after: string): Rule => ({
+      id: "writes",
+      title: "t",
+      reason: "r",
+      fix: "f",
+      sources: [],
+      options: {},
+      check: () => (read(root, file) === good ? [{ file, message: "m", edits: [{ file, before: good, after }] }] : []),
+    });
+    // The line is in no block text, so it is no key of the job
+    const bad = runFix({ root, rules: [writes(`${good}\n  # The next job\n      pnpm-lock.yaml\n  b:\n    runs-on: ubuntu-latest\n`)] });
+    expect([bad.changed, bad.result.failed, read(root, file)]).toEqual([[], true, good]);
+    expect(runFix({ root, rules: [writes(`${good}    timeout-minutes: 5\n`)] }).changed).toEqual([file]);
   });
 
   it("is a command of the bin, and its JSON has fixable and not the texts of the edits", () => {

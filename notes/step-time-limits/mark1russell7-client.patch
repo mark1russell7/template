@@ -1,0 +1,94 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8c4476c..98b6dbf 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -338,10 +338,10 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/s3-data"
+           docker run -d --name s3-gateway --user "$(id -u):$(id -g)" -p 9000:9000 -v "$RUNNER_TEMP/s3-data:/data" versity/versitygw:v1.10.0 --access test-access --secret test-secret-key --port :9000 posix /data
+           for i in $(seq 1 30); do
+-            curl -s -o /dev/null http://localhost:9000/ && break
++            curl --max-time 5 -s -o /dev/null http://localhost:9000/ && break
+             sleep 1
+           done
+-          curl -s -o /dev/null http://localhost:9000/ || { docker logs s3-gateway; exit 1; }
++          curl --max-time 5 -s -o /dev/null http://localhost:9000/ || { docker logs s3-gateway; exit 1; }
+       # The scaffold test of mark runs cue-config, which needs the CUE binary
+       # The SHA-256 that GitHub records for the release asset (CUE publishes no checksums.txt for v0.15.1)
+       - name: Install CUE
+@@ -645,8 +645,8 @@ jobs:
+       - name: Wait for the servers
+         if: ${{ !cancelled() }}
+         run: |
+-          curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:2334/health > /dev/null
+-          curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:2335/health > /dev/null
++          curl --max-time 5 --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:2334/health > /dev/null
++          curl --max-time 5 --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:2335/health > /dev/null
+       - name: The contract tests and the faults on etcd 3.4
+         if: ${{ !cancelled() }}
+         env:
+@@ -671,7 +671,7 @@ jobs:
+           package-manager-cache: false
+       - name: Wait for the graph server
+         if: ${{ !cancelled() }}
+-        run: curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://localhost:7474 > /dev/null
++        run: curl --max-time 5 --silent --fail --retry 60 --retry-delay 1 --retry-all-errors http://localhost:7474 > /dev/null
+       - name: The contract tests on Neo4j
+         if: ${{ !cancelled() }}
+         env:
+diff --git a/.github/workflows/event-brokers.yml b/.github/workflows/event-brokers.yml
+index f5ea8c6..1d531d5 100644
+--- a/.github/workflows/event-brokers.yml
++++ b/.github/workflows/event-brokers.yml
+@@ -39,7 +39,7 @@ jobs:
+           docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.11-alpine -js -sd /data -m 8222
+           docker run -d --name redis -p 6379:6379 redis:7.4-alpine redis-server --appendonly yes --appendfsync always
+           for i in $(seq 1 30); do
+-            curl -sf "http://localhost:8222/healthz?js-enabled-only=true" >/dev/null && [ "$(docker exec redis redis-cli ping)" = "PONG" ] && exit 0
++            curl --max-time 5 -sf "http://localhost:8222/healthz?js-enabled-only=true" >/dev/null && [ "$(docker exec redis redis-cli ping)" = "PONG" ] && exit 0
+             sleep 1
+           done
+           docker logs nats
+diff --git a/.github/workflows/harness.yml b/.github/workflows/harness.yml
+index 1a0f4fd..ff4acd8 100644
+--- a/.github/workflows/harness.yml
++++ b/.github/workflows/harness.yml
+@@ -139,9 +139,12 @@ jobs:
+       # The router of a middlebox lists the conntrack table each 50 to 100 ms. A listing walks each
+       # bucket of the table with the softirqs off, and a segment that comes in that walk waits for
+       # its end. The cells.yml of systems gives the table 16384 buckets for that reason: this job does the same.
++      - name: Install conntrack
++        uses: mark1russell7/template/.github/actions/apt-install@TEMPLATE_COMMIT # main
++        with:
++          packages: conntrack
+       - name: A small conntrack table
+         run: |
+-          sudo apt-get install -y -qq conntrack >/dev/null
+           sudo modprobe nf_conntrack
+           before="$(sudo cat /sys/module/nf_conntrack/parameters/hashsize)"
+           echo 16384 | sudo tee /sys/module/nf_conntrack/parameters/hashsize >/dev/null
+diff --git a/.github/workflows/llm-speed.yml b/.github/workflows/llm-speed.yml
+index cff82ff..dfa72c6 100644
+--- a/.github/workflows/llm-speed.yml
++++ b/.github/workflows/llm-speed.yml
+@@ -105,7 +105,7 @@ jobs:
+           MODEL_URL: ${{ inputs.model_url }}
+           MODEL_SHA256: ${{ inputs.model_sha256 }}
+         run: |
+-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
++          curl --max-time 240 -fsSL --retry 3 -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
+           have=$(node -e "const h=require('node:crypto').createHash('sha256');require('node:fs').createReadStream(process.argv[1]).on('data',(b)=>h.update(b)).on('end',()=>process.stdout.write(h.digest('hex')))" "$RUNNER_TEMP/model.gguf")
+           if [ "$have" != "$MODEL_SHA256" ]; then echo "::error::The model has the SHA-256 $have, not $MODEL_SHA256"; exit 1; fi
+       - name: The speed run
+diff --git a/.github/workflows/stream-cost.yml b/.github/workflows/stream-cost.yml
+index d33e300..e7bbe46 100644
+--- a/.github/workflows/stream-cost.yml
++++ b/.github/workflows/stream-cost.yml
+@@ -221,7 +221,7 @@ jobs:
+         env:
+           DELAY: ${{ inputs.mongo_delay_ms }}
+         run: |
+-          sudo modprobe sch_netem || { sudo apt-get update -q; sudo apt-get install -y -q "linux-modules-extra-$(uname -r)"; sudo modprobe sch_netem; }
++          sudo modprobe sch_netem || { sudo timeout 120 apt-get update -q; sudo timeout 120 apt-get install -y -q "linux-modules-extra-$(uname -r)"; sudo modprobe sch_netem; }
+           sudo tc qdisc add dev docker0 root netem delay "${DELAY}ms"
+           tc qdisc show dev docker0
+       - name: Run the job

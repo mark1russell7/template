@@ -1,37 +1,37 @@
 // The rule home-shape on fixture repositories: a copy of the body of a home function is found with another name and inside a
 // bigger function; a short body, another body, a copy that exists at the base and the repository of the home do not break.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { functionsOf, MIN_SHAPE_TOKENS, shapeKey } from "@mark1russell7/code-shape";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey } from "@mark1russell7/code-shape";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type Home, type RuleResult } from "./index.ts";
 import { HOME_SHAPES } from "./home-shapes.ts";
-import { containedHome, examinedShapes, homeShape, homeShapesOf, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type HomeShape } from "./rules/home-shape.ts";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
+import { containedHome, examinedShapes, homeShape, homeShapesOf, isMoved, packageOfSpecifier, SHAPE_FLOOR, shapeMessage, shapeWeight, spansOf, type BaseFunction, type HomeShape } from "./rules/home-shape.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-shape-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-shape-");
+afterAll(() => repos.remove());
 
-function git(root: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout;
+const { git } = repos;
+
+/** This function gives the last commit of `root` the tag `base`. */
+function tagBase(root: string): void {
+  mkdirSync(join(root, ".git/refs/tags"), { recursive: true });
+  writeFileSync(join(root, ".git/refs/tags/base"), `${repos.commitOf(root)}\n`);
 }
 
 /** A repository of `repo` with a first commit of src/a.ts (`first`), and a second commit that adds `added` to it. */
 function changed(added: string, repo = "mark1russell7/other", first = "export const one = 1;\n", manifest: Record<string, unknown> = { name: "one" }): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": `${JSON.stringify(manifest)}\n`, "src/a.ts": first })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git(root, "init", "-q", "-b", "main");
-  git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "first");
-  git(root, "remote", "add", "origin", `https://github.com/${repo}.git`);
-  git(root, "tag", "base");
+  // The cases with the same first commit share it: each case gets a copy
+  const root = repos.shared(JSON.stringify([repo, first, manifest]), () => {
+    const built = repos.fixture({ "package.json": `${JSON.stringify(manifest)}\n`, "src/a.ts": first });
+    repos.commitAll(built);
+    // The remote and the tag are text files of the git folder, so they need no start of git
+    appendFileSync(join(built, ".git/config"), `[remote "origin"]\n\turl = https://github.com/${repo}.git\n`);
+    tagBase(built);
+    return built;
+  });
   writeFileSync(join(root, "src/a.ts"), `${first}${added}`);
   git(root, "commit", "-q", "-am", "change");
   return root;
@@ -102,6 +102,43 @@ describe("home-shape", () => {
     expect(check(root).breaks.map((item) => item.line)).toEqual([1]);
   });
 
+  it("does not break on a function that the change moves to another file, and breaks on a copy whose first place stays", () => {
+    // The cases share the first commit, with the home body in src/a.ts
+    const movedTo = (rest: string | undefined): RuleResult => {
+      const root = repos.shared("moved", () => {
+        const built = repos.fixture({ "package.json": '{ "name": "one" }\n', "src/a.ts": INLINED });
+        repos.commitAll(built);
+        tagBase(built);
+        return built;
+      });
+      writeFileSync(join(root, "src/model.ts"), `export const one = 1;\n${INLINED}`);
+      if (rest === undefined) rmSync(join(root, "src/a.ts"));
+      else writeFileSync(join(root, "src/a.ts"), rest);
+      git(root, "add", "--all");
+      git(root, "commit", "-q", "-m", "the move");
+      return check(root);
+    };
+    // The first file exports the function again (visuals#138), or the file goes
+    expect(movedTo('export { recordOf } from "./model.ts";\n').breaks).toEqual([]);
+    expect(movedTo(undefined).breaks).toEqual([]);
+    expect(movedTo(`export const three = 3;\n${INLINED}`).breaks).toMatchObject([{ file: "src/model.ts", line: 2 }]);
+  });
+
+  it("tells a move only for a function with the same name and the same home body in its first place", () => {
+    const shape = homeShapesOf(HOMES).find((item) => item.name === "isRecord") as HomeShape;
+    const [copy] = functionsOf(INLINED, { typescript: true });
+    const [other] = functionsOf("function recordOf(input) {\n  return input;\n}\n");
+    if (copy === undefined || other === undefined) throw new Error("no function");
+    const at = (name: string, tokens: readonly string[]): BaseFunction[] => [{ file: "src/a.ts", name, tokens }];
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [])).toBe(true);
+    // The first place keeps the name with another body, for example a call of the moved function
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [other])).toBe(true);
+    expect(isMoved("recordOf", shape, at("recordOf", copy.tokens), () => [copy])).toBe(false);
+    // A new name, and a function that gets the home body in the move
+    expect(isMoved("recordOf", shape, at("tableOf", copy.tokens), () => [])).toBe(false);
+    expect(isMoved("recordOf", shape, at("recordOf", other.tokens), () => [])).toBe(false);
+  });
+
   it("skips with no change, examines each function with the option scope all, and fails with the option level fail", () => {
     const root = changed(RENAMED);
     expect(check(root, {}).status).toBe("skipped");
@@ -155,6 +192,25 @@ describe("home-shape", () => {
     expect(floored.every((shape) => shape.weight >= SHAPE_FLOOR)).toBe(true);
     expect(names(examinedShapes(shapes, "mark1russell7/other", new Set(["@mark1russell7/optional"])))).not.toContain("isRecord");
     expect(names(examinedShapes(shapes, "mark1russell7/optional", new Set()))).not.toContain("isRecord");
+  });
+
+  it("finds a renamed copy of a home body of 300 tokens inside a bigger function", () => {
+    const branch = (index: number): string => `  if (record.kind === "k${index}" && record.items.length > ${index}) { const total = record.items.reduce((sum, item) => sum + item.size * ${index}, 0); if (total > record.limit) return "over"; }\n`;
+    const text = `export function describeRecord(record) {\n${Array.from({ length: 6 }, (_, index) => branch(index)).join("")}  return "ok";\n}\n`;
+    const body = bodyTokens(functionsOf(text)[0]?.tokens ?? []);
+    expect(body.length).toBeGreaterThanOrEqual(300);
+    const key = shapeKey(body);
+    const copy = text.replace("describeRecord(record) {", "audit(entry) {\n  const started = Date.now();").replaceAll("record", "entry");
+    const breaks = (): string[] => breaksOnFiles(repos, homeShape, { name: "one" }, { "src/a.ts": copy }, { scope: "all" }, "mark1russell7/other").map((item) => item.message);
+    // The rule reads HOME_SHAPES at each check, so the home has the long body only in this test
+    const functions = HOME_SHAPES["@mark1russell7/optional"]?.functions as (readonly [string, number, number, string, string?])[];
+    expect(breaks()).toEqual([]);
+    functions.push(["describeRecord", key.length, shapeWeight(body), key.hash, "/read"]);
+    try {
+      expect(breaks()).toEqual(["audit at src/a.ts:1 contains the body of describeRecord of @mark1russell7/optional/read. Import describeRecord from @mark1russell7/optional/read."]);
+    } finally {
+      functions.pop();
+    }
   });
 
   it("gives the first contained shape in the order of the list, also when a later shape is shorter", () => {

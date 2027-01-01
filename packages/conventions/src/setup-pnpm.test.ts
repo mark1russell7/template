@@ -1,31 +1,21 @@
 // The rule setup-pnpm on fixture repositories: the forms of a hand-written install of pnpm, comments, and the shared
 // action itself.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { pnpmInstalls } from "./rules/setup-pnpm.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-setup-pnpm-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-setup-pnpm-");
+afterAll(() => repos.remove());
 
 const ID = "setup-pnpm";
 const PIN = "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one", "packageManager": "pnpm@11.1.0" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one", "packageManager": "pnpm@11.1.0" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

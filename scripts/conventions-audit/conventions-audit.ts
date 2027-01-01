@@ -14,7 +14,7 @@
 // no-console. A repository with no baseline has only a warning until the last day of the rule, so its count can grow.
 // The audit compares each count with the count of its last run: a count that rises with no baseline is a fault.
 import { isObject } from "../../packages/conventions/src/config.ts";
-import { consoleBreaks, isConsoleSource, NOT_SOURCE } from "../../packages/conventions/src/rules/no-console.ts";
+import { consoleBreaks, isConsoleSource, NOT_SOURCE, pageCallsOf } from "../../packages/conventions/src/rules/no-console.ts";
 import { parseWorkflow, shellCode, type ParsedJob, type ParsedWorkflow } from "../../packages/conventions/src/workflow.ts";
 
 /** The shared CI of the template. A job that calls it runs the scripts of its input `scripts`, or the default list. */
@@ -55,6 +55,8 @@ export interface ConsoleOptions {
   readonly off: string | null;
   /** The globs of the option `skip`: the files that are not sources. Null is the default of the rule. */
   readonly skip: readonly string[] | null;
+  /** The entries of the option `page`: the calls that a browser page runs. Null when the repository has none. */
+  readonly page: readonly string[] | null;
 }
 
 /** The count of the console calls in the sources of the default branch of a repository. */
@@ -181,12 +183,13 @@ export function consoleOptions(pkg: Json): ConsoleOptions | null {
   const options = isObject(rule["options"]) ? rule["options"] : rule;
   const baseline = options["baseline"];
   const failFrom = options["failFrom"];
-  const skip = options["skip"];
+  const texts = (value: unknown): string[] | null => (Array.isArray(value) && value.every((each) => typeof each === "string") ? (value as string[]) : null);
   return {
     baseline: typeof baseline === "number" ? baseline : null,
     failFrom: typeof failFrom === "string" ? failFrom : null,
     off: typeof rule["off"] === "string" ? rule["off"] : null,
-    skip: Array.isArray(skip) && skip.every((glob) => typeof glob === "string") ? (skip as string[]) : null,
+    skip: texts(options["skip"]),
+    page: texts(options["page"]),
   };
 }
 
@@ -204,14 +207,18 @@ export function consoleOptionsOf(packageJson: string | null): ConsoleOptions | n
 /**
  * This function counts the console calls in the sources of a repository, as the rule no-console does: `paths` are the
  * paths of the files of the branch from its root, and `read` gives the text of a file, or null. `skip` is the option of
- * the repository, or the default of the rule.
+ * the repository, or the default of the rule. `page` has the calls that a browser page runs: a file with the count of its
+ * entry adds no call.
  */
-export function consoleCount(paths: readonly string[], read: (path: string) => string | null, skip: readonly string[] | null = null): number {
+export function consoleCount(paths: readonly string[], read: (path: string) => string | null, skip: readonly string[] | null = null, page: readonly string[] | null = null): number {
+  const inPage = new Map((page ?? []).map(pageCallsOf).flatMap((each) => (each === undefined ? [] : [[each.file, each.count] as const])));
   let count = 0;
   for (const path of paths) {
     if (!isConsoleSource(path, skip ?? NOT_SOURCE)) continue;
     const text = read(path);
-    if (text !== null && text.includes("console")) count += consoleBreaks(path, text).length;
+    if (text === null || !text.includes("console")) continue;
+    const calls = consoleBreaks(path, text).length;
+    if (calls !== inPage.get(path)) count += calls;
   }
   return count;
 }

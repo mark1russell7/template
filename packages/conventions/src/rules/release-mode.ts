@@ -12,10 +12,16 @@
  * set of shipped files that differ from npm at the same version, with no code change. An example is a lock file update
  * of Renovate. The job `version` then also starts, and writes a patch changeset for them. Its condition reads the output drift. The
  * condition is safe at each pin of the template, because an older build job gives no output drift.
+ *
+ * From 2026-12-23, the rule also reads each other path filter of `on.push` in a repository that uses Changesets. The
+ * filter of one repository had only the package.json of each package, so two merges with a changeset started no release
+ * run. This check has its own day (CHANGESET_FILTER_FAILS_FROM).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Break, Rule } from "../rule.ts";
+import { parseWorkflow } from "../workflow.ts";
+import { pathsMatch } from "./lock-in-gate-paths.ts";
 
 /** The release workflow of a repository. */
 const RELEASE = ".github/workflows/release.yml";
@@ -129,6 +135,10 @@ export function withDrift(text: string): string {
 
 /** The path filter of the changesets: the merge of a changeset starts the release, which opens the version pull request. */
 const CHANGESET_PATH = ".changeset/*.md";
+/** The configuration of Changesets. A repository with this file uses changesets. */
+const CHANGESET_CONFIG = ".changeset/config.json";
+/** The path of a changeset, as an example for the patterns of a filter. */
+const CHANGESET_FILE = ".changeset/one-change.md";
 const PATHS_FLOW = /^( {4}paths:[ \t]*\[)([^\]]*)(\][ \t]*(#.*)?)$/u;
 const PATHS_BLOCK = /^ {4}paths:\s*(#.*)?$/u;
 
@@ -143,11 +153,12 @@ function isTemplateFilter(items: readonly string[]): boolean {
 }
 
 /**
- * This function adds `.changeset/*.md` to the path filter of `on.push`, when the filter has `package.json` and no
- * changeset path. Without it, the merge of a changeset does not start the release, and no version pull request opens
- * until the next change of a package.json. It gives the reason for a filter that it cannot read.
+ * This function adds `.changeset/*.md` to the path filter of `on.push`, when `applies` accepts its items. The default
+ * accepts a filter that has `package.json` and no changeset path. Without the path, the merge of a changeset does not
+ * start the release. Then no version pull request opens until the next change of a package.json. The function gives the
+ * reason for a filter that it cannot read.
  */
-function addChangesetPath(lines: string[]): string | undefined {
+function addChangesetPath(lines: string[], applies: (items: readonly string[]) => boolean = isTemplateFilter): string | undefined {
   const on = lines.findIndex((line) => /^on:\s*$/u.test(line));
   if (on < 0) return undefined;
   let end = on + 1;
@@ -163,14 +174,14 @@ function addChangesetPath(lines: string[]): string | undefined {
     const flow = PATHS_FLOW.exec(line);
     if (flow !== null) {
       const items = flow[2] ?? "";
-      if (!isTemplateFilter(items.split(","))) return undefined;
+      if (!applies(items.split(","))) return undefined;
       lines.splice(i, 1, comment, `${flow[1]}${items.trimEnd()}, "${CHANGESET_PATH}"${flow[3]}`);
       return undefined;
     }
     if (!PATHS_BLOCK.test(line)) return "the path filter of on.push is not a list in [ ] or a block list";
     let last = i;
     while (last + 1 < pushEnd && /^ {6}- /u.test(lines[last + 1] ?? "")) last += 1;
-    if (!isTemplateFilter(lines.slice(i + 1, last + 1))) return undefined;
+    if (!applies(lines.slice(i + 1, last + 1))) return undefined;
     lines.splice(last + 1, 0, `      - "${CHANGESET_PATH}"`);
     lines.splice(i, 0, comment);
     return undefined;
@@ -207,12 +218,46 @@ export function addReleaseMode(text: string): { text: string; reason?: string } 
   return { text: lines.join(eol) };
 }
 
+/**
+ * This function tells if the push filter of a release.yml leaves the changesets out, so the merge of a changeset starts
+ * no run. The filter is `paths` with no pattern for a changeset, or `paths-ignore` with one. The last pattern that
+ * matches decides. A push with no path filter starts for each file.
+ */
+export function missesChangesets(text: string): boolean {
+  const push = parseWorkflow("release.yml", text).filters["push"];
+  if (push?.paths !== undefined) return !pathsMatch(push.paths, CHANGESET_FILE);
+  return push?.["paths-ignore"] !== undefined && pathsMatch(push["paths-ignore"], CHANGESET_FILE);
+}
+
+/**
+ * This function gives a release.yml whose push filter has `.changeset/*.md` as its last path (missesChangesets). A text
+ * that already starts for a changeset does not change. For a filter that it cannot edit, it gives a reason and the text
+ * as it is.
+ */
+export function addChangesetFilter(text: string): { text: string; reason?: string } {
+  if (!missesChangesets(text)) return { text };
+  const lines = text.split(/\r?\n/u);
+  const reason = addChangesetPath(lines, () => true);
+  if (reason !== undefined) return { text, reason };
+  const after = lines.join(text.includes("\r\n") ? "\r\n" : "\n");
+  // The new text must be correct YAML, and it must start for a changeset
+  const known = parseWorkflow("release.yml", after).faults.length === 0 && !missesChangesets(after);
+  return known ? { text: after } : { text, reason: "the fix does not know the form of the push filter" };
+}
+
+/** The first day on which a different push filter with no changeset path fails the check. The older checks fail from 2026-12-07. */
+export const CHANGESET_FILTER_FAILS_FROM = "2027-01-18";
+/** The day of the older checks of the rule. */
+const MODE_FAILS_FROM = "2026-12-07";
+/** The message of a break of the push filter. The function `decide` knows the break by it. */
+const FILTER_MESSAGE = `${RELEASE}: the path filter of on.push leaves .changeset/*.md out, and the repository uses Changesets. A merged changeset starts no release run, so no pull request "Version the packages" opens.`;
+
 export const releaseModeRule: Rule = {
   id: "release-mode",
-  failsFrom: "2026-12-07",
+  failsFrom: MODE_FAILS_FROM,
   title: "A release.yml that calls the build of the template has the job version, which also starts for a drift, its jobs publish and tag skip the mode version, and it starts on a change of .changeset/*.md.",
   reason:
-    'From 2026-11-29, the build of the template packs nothing while a changeset waits (the mode "version"). A release.yml with no job version then fails its publish ("Artifact not found for name: release") and opens no pull request "Version the packages", so the repository releases nothing. On 2026-11-30, 48 callers had this form, and three had a changeset that waited.',
+    'From 2026-11-29, the build of the template packs nothing while a changeset waits (the mode "version"). A release.yml with no job version then fails its publish ("Artifact not found for name: release") and opens no pull request "Version the packages", so the repository releases nothing. On 2026-11-30, 48 callers had this form, and three had a changeset that waited. On 2026-12-23, the filter of one repository had only the package.json of each package, so two merges with a changeset started no release run.',
   fix: 'Add the job "version" of the release.yml of the template (reusable-release-version.yml), add "needs.build.outputs.mode != \'version\'" to the conditions of the jobs publish and tag, add ".changeset/*.md" to the paths of on.push, and let the condition of the job version also start on needs.build.outputs.drift.',
   sources: [{ repo: "private", rule: "release-mode", doc: "a decision of 2026-11-30 (the guidebook release failure of 01:05Z)" }],
   options: {},
@@ -228,7 +273,21 @@ export const releaseModeRule: Rule = {
     }
     if (!callsReleaseBuild(text)) return { skipped: "release.yml calls no reusable-release-build.yml of the template" };
     const added = addReleaseMode(text);
-    if (added.reason === undefined && added.text === text) return [];
+    if (added.reason === undefined && added.text === text) {
+      if (!files.includes(CHANGESET_CONFIG) || !missesChangesets(text)) return [];
+      const filtered = addChangesetFilter(text);
+      const line = parseWorkflow(RELEASE, text).lines["on.push"];
+      return [
+        {
+          file: RELEASE,
+          ...(line === undefined ? {} : { line }),
+          message: FILTER_MESSAGE,
+          ...(filtered.reason === undefined
+            ? { edits: [{ file: RELEASE, before: text, after: filtered.text }] }
+            : { fix: `A person must change it, because ${filtered.reason}. Let the filter of on.push start for ".changeset/*.md".` }),
+        },
+      ];
+    }
     const noDrift = hasReleaseMode(text) && !text.includes("needs.build.outputs.drift") && added.text.includes("needs.build.outputs.drift");
     const message = !hasReleaseMode(text)
       ? `${RELEASE} has no job "version", and its jobs publish and tag do not skip the mode "version": a changeset on main stops each release.`
@@ -243,5 +302,11 @@ export const releaseModeRule: Rule = {
       },
     ];
     return breaks;
+  },
+  decide(_options, { breaks, today }) {
+    const onlyFilter = breaks.every((item) => item.message === FILTER_MESSAGE);
+    const day = onlyFilter ? CHANGESET_FILTER_FAILS_FROM : MODE_FAILS_FROM;
+    if (today >= day) return undefined;
+    return onlyFilter ? `A push filter with no changeset path fails from ${day}.` : `The rule fails from ${day}.`;
   },
 };

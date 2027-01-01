@@ -1,0 +1,177 @@
+diff --git a/.github/workflows/bench-bigfloat.yml b/.github/workflows/bench-bigfloat.yml
+index 45eeaf2..3ab6225 100644
+--- a/.github/workflows/bench-bigfloat.yml
++++ b/.github/workflows/bench-bigfloat.yml
+@@ -70,11 +70,21 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       # The step stops before the job, so a long run still gets to the summary and the upload.
+       - name: Bench
+         timeout-minutes: 320
+         working-directory: packages/bigfloat-bench
+         run: node src/bench.ts --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" --ms "$MS" --precisions "$PRECISIONS" --limit "$LIMIT"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-bigfloat
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench-expression.yml b/.github/workflows/bench-expression.yml
+index cb3e3e4..40acbfa 100644
+--- a/.github/workflows/bench-expression.yml
++++ b/.github/workflows/bench-expression.yml
+@@ -58,12 +58,22 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/expression-bench
+         run: |
+           only=()
+           if [ -n "$FAMILIES" ]; then only=(--families "$FAMILIES"); fi
+           node src/bench.ts --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" --ms "$MS" --pairs "$PAIRS" --seeds "$SEEDS" "${only[@]}"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-expression
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench-integer.yml b/.github/workflows/bench-integer.yml
+index b084a30..714b215 100644
+--- a/.github/workflows/bench-integer.yml
++++ b/.github/workflows/bench-integer.yml
+@@ -106,9 +106,19 @@ jobs:
+           pattern: a34-bench-*
+           path: ${{ runner.temp }}/records
+           merge-multiple: true
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Verdict
+         working-directory: packages/integer-bench
+         run: node src/verdict.ts --out "$RUNNER_TEMP/report" "$RUNNER_TEMP/records"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-integer
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/report/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench-polynomial.yml b/.github/workflows/bench-polynomial.yml
+index 4774157..9303b81 100644
+--- a/.github/workflows/bench-polynomial.yml
++++ b/.github/workflows/bench-polynomial.yml
+@@ -47,9 +47,19 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/polynomial-bench
+         run: node src/bench.ts --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" --ms "$MS"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-polynomial
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench-predicates.yml b/.github/workflows/bench-predicates.yml
+index c8303f1..69bde4d 100644
+--- a/.github/workflows/bench-predicates.yml
++++ b/.github/workflows/bench-predicates.yml
+@@ -53,6 +53,10 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/predicates-bench
+         run: |
+@@ -64,6 +68,12 @@ jobs:
+               node src/bench.ts --out "$RUNNER_TEMP/out/r$i" --rounds "$ROUNDS" --ms "$MS" ${CASES:+--cases "$CASES"}
+             done
+           fi
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-predicates
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench-select.yml b/.github/workflows/bench-select.yml
+index 945972d..ab8129a 100644
+--- a/.github/workflows/bench-select.yml
++++ b/.github/workflows/bench-select.yml
+@@ -56,9 +56,19 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/evaluator-bench
+         run: node src/bench.ts --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" --ms "$MS"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-select
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+diff --git a/.github/workflows/bench.yml b/.github/workflows/bench.yml
+index 2661655..4fa2042 100644
+--- a/.github/workflows/bench.yml
++++ b/.github/workflows/bench.yml
+@@ -45,9 +45,19 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/rational-bench
+         run: node src/bench.ts --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" --ms "$MS"
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
++          name: bench-rational
+       - name: Summary
+         if: always()
+         run: cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" || true

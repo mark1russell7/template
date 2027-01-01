@@ -1,12 +1,11 @@
 // The rule shared-ci on fixture repositories: a ci.yml that calls the shared CI, one with its own steps, a missing
 // ci.yml, local copies of a shared workflow and of a shared action, and the template itself.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
-import { SHARED_ACTIONS, SHARED_WORKFLOWS, callsSharedCi } from "./rules/shared-ci.ts";
+import { SHARED_ACTIONS, SHARED_WORKFLOWS, callsSharedCi, sharedCi } from "./rules/shared-ci.ts";
 
 // The lists of the rule are the files of the template: a new shared workflow or action without a change here fails.
 describe("the shared lists", () => {
@@ -19,9 +18,8 @@ describe("the shared lists", () => {
   });
 });
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-shared-ci-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-shared-ci-");
+afterAll(() => repos.remove());
 
 const ID = "shared-ci";
 const CI = ".github/workflows/ci.yml";
@@ -34,17 +32,10 @@ const ownSteps = ["name: CI", "", "on:", "  pull_request:", "", "jobs:", "  run:
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Readonly<Record<string, string>>, name = "one"): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
+  const root = repos.folder();
   writeFileSync(join(root, "package.json"), `{ "name": "${name}" }\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 
@@ -85,6 +76,14 @@ describe("the rule shared-ci", () => {
       ".github/actions/flip/action.yml": "name: flip\nruns:\n  using: composite\n  steps: []\n",
     });
     expect(messages(check(root))).toEqual([".github/workflows/reusable-ci.yml", ".github/actions/gate-summary"]);
+  });
+
+  it("warns of a copy of a new shared action until its day, and a different break still fails", () => {
+    const decide = (today: string, ...files: string[]): string | undefined => sharedCi.decide?.({}, { today, breaks: files.map((file) => ({ file, message: "A copy." })) });
+    const copy = ".github/actions/apt-install";
+    expect(decide("2027-01-17", copy)).toBe("A local copy of the shared action `apt-install` is a warning until 2027-01-18.");
+    expect(decide("2027-01-18", copy)).toBeUndefined();
+    for (const other of [CI, ".github/actions/gate-summary", ".github/workflows/reusable-ci.yml"]) expect(decide("2027-01-17", copy, other), other).toBeUndefined();
   });
 
   it("does not examine the template, the home of the shared workflows", () => {

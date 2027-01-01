@@ -1,9 +1,10 @@
 /**
- * The text probe of the site check. It finds two faults that the width of a page does not show, because the page does not
+ * The text probe of the site check. It finds three faults that the width of a page does not show, because the page does not
  * scroll for them:
  *
  * - a text that starts past the left edge of the screen: a page does not scroll to the left,
- * - two texts that overlap: for example a badge that goes out of its column onto the text of the next column.
+ * - two texts that overlap: for example a badge that goes out of its column onto the text of the next column,
+ * - a placeholder that its field cuts: the visitor sees only the start of the hint.
  *
  * The mode `report`, the default, gives the problems in `textLayout` of the view, and the view does not fail. A site turns the
  * failure on with the field `sitePages.textLayout` of its package.json, or with `--text-layout fail`. The mode `off` skips the
@@ -25,6 +26,8 @@ export interface TextLayout {
   under: string[];
   /** The pairs of texts that overlap, each with the two elements and the place, at most 5. */
   overlap: string[];
+  /** The placeholders that are wider than their field, each with the field and the two widths, at most 5. */
+  placeholder?: string[];
 }
 
 /** The largest number of texts of each kind that the page expression gives. */
@@ -45,11 +48,17 @@ export const TEXT_LAYOUT_LIMIT = 5;
  * - two texts of different layers. A fixed or sticky box, a dialog and a popover are layers that cover the page on purpose,
  * - a text in an element with `data-overlap-ok`,
  * - a box fully left of the page or above it.
+ *
+ * A placeholder of an `input` counts when its text is more than 1 px wider than the field without its padding. A canvas gives
+ * the width of the text in the font of the placeholder. The field also counts when it has a value, because the visitor can
+ * delete the value. These fields do not count:
+ * - a hidden field, and a type with no placeholder, for example a checkbox,
+ * - a field with `text-overflow` other than `clip`, or in an element with `data-overflow-ok`.
  */
 export const TEXT_LAYOUT: string = `(() => {
   const root = document.documentElement;
   const body = document.body;
-  if (!body) return { under: [], overlap: [] };
+  if (!body) return { under: [], overlap: [], placeholder: [] };
   const name = ${ELEMENT_NAME};
   ${PAGE_CLIPS}
   const some = (element, test) => {
@@ -70,7 +79,22 @@ export const TEXT_LAYOUT: string = `(() => {
     return null;
   };
   const under = new Map();
+  const cutHints = [];
   const boxes = [];
+  let ruler;
+  const hint = (field) => {
+    const words = (field.placeholder || "").trim();
+    if (words === "" || !/^(text|search|url|tel|email|password|number)$/.test(field.type) || cutHints.length >= ${String(TEXT_LAYOUT_LIMIT)}) return;
+    const style = getComputedStyle(field);
+    if (!visible(field) || field.clientWidth === 0 || style.textOverflow !== "clip" || some(field, (e) => forReader(e) || e.hasAttribute("data-overflow-ok"))) return;
+    ruler ??= document.createElement("canvas").getContext("2d");
+    if (!ruler) return;
+    const font = getComputedStyle(field, "::placeholder");
+    ruler.font = [font.fontStyle, font.fontWeight, font.fontSize, font.fontFamily].join(" ");
+    const width = ruler.measureText(words).width + (parseFloat(font.letterSpacing) || 0) * words.length;
+    const room = field.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    if (width > room + 1) cutHints.push(name(field) + " " + JSON.stringify(words.slice(0, 30)) + ": " + Math.round(width) + " px of text in " + Math.round(room) + " px");
+  };
   const range = document.createRange();
   const text = (node) => {
     const parent = parentOf(node);
@@ -101,6 +125,7 @@ export const TEXT_LAYOUT: string = `(() => {
     const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === Node.TEXT_NODE) text(node);
+      else if (node.localName === "input") hint(node);
       else if (node.shadowRoot) walk(node.shadowRoot);
     }
   };
@@ -116,7 +141,7 @@ export const TEXT_LAYOUT: string = `(() => {
       overlap.push(a.label + " on " + b.label + " at " + Math.round(Math.max(a.left, b.left)) + "," + Math.round(b.top));
     }
   }
-  return { under: [...under.values()].slice(0, ${String(TEXT_LAYOUT_LIMIT)}), overlap };
+  return { under: [...under.values()].slice(0, ${String(TEXT_LAYOUT_LIMIT)}), overlap, placeholder: cutHints };
 })()`;
 
 /** This function gives the problems of a `TextLayout`, each with the way to correct it. */
@@ -124,6 +149,7 @@ export function textLayoutProblems(layout: TextLayout): string[] {
   return [
     ...layout.under.map((entry) => `text starts past the left edge of the screen: ${entry}. Move the text into the screen, or add data-overflow-ok to its box.`),
     ...layout.overlap.map((entry) => `two texts overlap: ${entry}. Give each text its own space, or add data-overlap-ok to its box.`),
+    ...(layout.placeholder ?? []).map((entry) => `a field cuts its placeholder: ${entry}. Make the field wider or the words shorter, or add data-overflow-ok to the field.`),
   ];
 }
 

@@ -6,93 +6,182 @@
 
 ## . (build/index.d.ts): names
 
-type ApiDeclaration: build/index.d.ts#ApiDeclaration
-type ApiEntry: build/index.d.ts#ApiEntry
-type ApiModel: build/index.d.ts#ApiModel
-type ApiName: build/index.d.ts#ApiName
-type ApiNameKind: build/index.d.ts#ApiNameKind
-type ApiPage: build/index.d.ts#ApiPage
-type ApiReportConfig: build/index.d.ts#ApiReportConfig
-type Bin: build/index.d.ts#Bin
-type CliIo: build/index.d.ts#CliIo
-DEFAULT_TOOL: build/index.d.ts#DEFAULT_TOOL
-type DeclarationInfo: build/index.d.ts#DeclarationInfo
-type DeclarationKind: build/index.d.ts#DeclarationKind
-type DiffLine: build/index.d.ts#DiffLine
-type Entry: build/index.d.ts#Entry
-type EntryFile: build/index.d.ts#EntryFile
-type FrontmatterValue: build/index.d.ts#FrontmatterValue
-HEADER_LINES: build/index.d.ts#HEADER_LINES
-type ImportBinding: build/index.d.ts#ImportBinding
-type LocalExport: build/index.d.ts#LocalExport
-type Manifest: build/index.d.ts#Manifest
-type Mode: build/index.d.ts#Mode
-PUBLISH_CONFIG_FIELDS: build/index.d.ts#PUBLISH_CONFIG_FIELDS
-type PackageReportOptions: build/index.d.ts#PackageReportOptions
-type PackageResult: build/index.d.ts#PackageResult
-REPORT_FILE: build/index.d.ts#REPORT_FILE
-type Reexport: build/index.d.ts#Reexport
-type ReportOptions: build/index.d.ts#ReportOptions
-type RunOptions: build/index.d.ts#RunOptions
-type RunResult: build/index.d.ts#RunResult
-USAGE: build/index.d.ts#USAGE
-type UnifiedDiffOptions: build/index.d.ts#UnifiedDiffOptions
-apiModel: build/index.d.ts#apiModel
-apiReport: build/index.d.ts#apiReport
-binsOf: build/index.d.ts#binsOf
-byCode: build/index.d.ts#byCode
-declarationKinds: build/index.d.ts#declarationKinds
-declarationPathOf: build/index.d.ts#declarationPathOf
-diffLines: build/index.d.ts#diffLines
-entriesOf: build/index.d.ts#entriesOf
-formatResult: build/index.d.ts#formatResult
+type ApiChange: .#ApiChange
+type ApiChangeKind: .#ApiChangeKind
+type ApiDeclaration: .#ApiDeclaration
+type ApiEntry: .#ApiEntry
+type ApiExport: .#ApiExport
+type ApiLevel: .#ApiLevel
+type ApiModel: .#ApiModel
+type ApiModelFile: .#ApiModelFile
+type ApiName: .#ApiName
+type ApiNameKind: .#ApiNameKind
+type ApiPage: .#ApiPage
+type ApiReportConfig: .#ApiReportConfig
+type Bin: .#Bin
+type Bump: .#Bump
+type BumpCheck: .#BumpCheck
+type CliIo: .#CliIo
+DEFAULT_TOOL: .#DEFAULT_TOOL
+type DeclarationInfo: .#DeclarationInfo
+type DeclarationKind: .#DeclarationKind
+type DiffLine: .#DiffLine
+type Entry: .#Entry
+type EntryFile: .#EntryFile
+FAILURE_KINDS: .#FAILURE_KINDS
+type FailureDays: .#FailureDays
+type FailureId: .#FailureId
+type FailureKind: .#FailureKind
+type FailureKinds: .#FailureKinds
+type FitCheck: .#FitCheck
+type FitProgram: .#FitProgram
+type FitResult: .#FitResult
+type FitStubs: .#FitStubs
+type FitVerdict: .#FitVerdict
+type FrontmatterValue: .#FrontmatterValue
+type GitRead: .#GitRead
+HEADER_LINES: .#HEADER_LINES
+type ImportBinding: .#ImportBinding
+type LocalExport: .#LocalExport
+MODEL_FORMAT: .#MODEL_FORMAT
+type Manifest: .#Manifest
+type Mode: .#Mode
+type ModelOptions: .#ModelOptions
+PUBLISH_CONFIG_FIELDS: .#PUBLISH_CONFIG_FIELDS
+type PackageReportOptions: .#PackageReportOptions
+type PackageResult: .#PackageResult
+REPORT_FILE: .#REPORT_FILE
+REPORT_FORM: .#REPORT_FORM
+type Reexport: .#Reexport
+type ReportGraph: .#ReportGraph
+type ReportNode: .#ReportNode
+type ReportOptions: .#ReportOptions
+type RunOptions: .#RunOptions
+type RunResult: .#RunResult
+SEMVER_USAGE: .#SEMVER_USAGE
+type SelfOptions: .#SelfOptions
+type SelfPackage: .#SelfPackage
+type SemverOptions: .#SemverOptions
+type SemverPackage: .#SemverPackage
+type SemverResult: .#SemverResult
+type TypeDiagnostic: .#TypeDiagnostic
+type Typecheck: .#Typecheck
+USAGE: .#USAGE
+type UnifiedDiffOptions: .#UnifiedDiffOptions
+type Version: .#Version
+apiLevel: .#apiLevel
+apiModel: .#apiModel
+apiReport: .#apiReport
+binsOf: .#binsOf
+bumpOf: .#bumpOf
+byCode: .#byCode
+changesetBumps: .#changesetBumps
+checkBump: .#checkBump
+classifyReports: .#classifyReports
+declarationKinds: .#declarationKinds
+declarationPathOf: .#declarationPathOf
+diffLines: .#diffLines
+entriesOf: .#entriesOf
+fitChanges: .#fitChanges
+fitProgram: .#fitProgram
+fitSelf: .#fitSelf
+formatResult: .#formatResult
+formatSelf: .#formatSelf
+formatSemver: .#formatSemver
+gitRead: .#gitRead
 globFolders: @mark1russell7/conventions/workspace#globFolders (external)
 globToRegExp: @mark1russell7/conventions/workspace#globToRegExp (external)
+largerBump: .#largerBump
+neededBump: .#neededBump
 packageFolders: @mark1russell7/conventions/workspace#packageFolders (external)
-packageModel: build/index.d.ts#packageModel
-packageReport: build/index.d.ts#packageReport
-pageFaults: build/index.d.ts#pageFaults
-parseDeclarations: build/index.d.ts#parseDeclarations
-patternMatch: build/index.d.ts#patternMatch
-publishedManifest: build/index.d.ts#publishedManifest
-readConfig: build/index.d.ts#readConfig
-referencePage: build/index.d.ts#referencePage
-reportEntries: build/index.d.ts#reportEntries
+packageModel: .#packageModel
+packageReport: .#packageReport
+pageFaults: .#pageFaults
+parseDeclarations: .#parseDeclarations
+parseTscOutput: .#parseTscOutput
+parseVersion: .#parseVersion
+patternMatch: .#patternMatch
+publishedManifest: .#publishedManifest
+readConfig: .#readConfig
+referencePage: .#referencePage
+reportEntries: .#reportEntries
 reportFolders: @mark1russell7/conventions/workspace#reportFolders (external)
-runCli: build/index.d.ts#runCli
-runReports: build/index.d.ts#runReports
-statementsOf: build/index.d.ts#statementsOf
-summaryMarkdown: build/index.d.ts#summaryMarkdown
-targetOf: build/index.d.ts#targetOf
-unifiedDiff: build/index.d.ts#unifiedDiff
+reportForm: .#reportForm
+reportGraph: .#reportGraph
+runCli: .#runCli
+runReports: .#runReports
+runSelf: .#runSelf
+runSemver: .#runSemver
+runSemverCli: .#runSemverCli
+statementsOf: .#statementsOf
+summaryMarkdown: .#summaryMarkdown
+targetOf: .#targetOf
+tscTypecheck: .#tscTypecheck
+typeParametersOf: .#typeParametersOf
+undocumentedExports: .#undocumentedExports
+unifiedDiff: .#unifiedDiff
+warningText: .#warningText
+warnsUntil: .#warnsUntil
 workspaceGlobs: @mark1russell7/conventions/workspace#workspaceGlobs (external)
+writeModel: .#writeModel
 
-## bin: 1 commands
+## bin: commands
 
 api-report: ./build/cli.js
 
+## Names: form 2
+
 ## Declarations
 
-### build/index.d.ts#ApiDeclaration
+### .#ApiChange
+interface ApiChange {
+  readonly change: ApiChangeKind;
+  readonly subpath: string;
+  readonly name: string;
+  readonly before?: ApiExport;
+  readonly after?: ApiExport;
+}
+
+### .#ApiChangeKind
+type ApiChangeKind = "removed" | "changed" | "added";
+
+### .#ApiDeclaration
 interface ApiDeclaration {
   readonly text: string;
   readonly doc?: string;
 }
 
-### build/index.d.ts#ApiEntry
+### .#ApiEntry
 interface ApiEntry {
   readonly subpath: string;
   readonly names: readonly ApiName[];
 }
 
-### build/index.d.ts#ApiModel
+### .#ApiExport
+interface ApiExport {
+  readonly key: string;
+  readonly isType: boolean;
+  readonly kind: ApiNameKind;
+  readonly text: string;
+}
+
+### .#ApiLevel
+type ApiLevel = "break" | "feature" | "none";
+
+### .#ApiModel
 interface ApiModel {
   readonly packageName: string;
   readonly entries: readonly ApiEntry[];
   readonly declarations: Readonly<Record<string, ApiDeclaration>>;
 }
 
-### build/index.d.ts#ApiName
+### .#ApiModelFile
+interface ApiModelFile {
+  readonly format: typeof MODEL_FORMAT;
+  readonly packages: readonly ApiModel[];
+}
+
+### .#ApiName
 interface ApiName {
   readonly name: string;
   readonly key: string;
@@ -100,10 +189,10 @@ interface ApiName {
   readonly kind: ApiNameKind;
 }
 
-### build/index.d.ts#ApiNameKind
+### .#ApiNameKind
 type ApiNameKind = "declaration" | "namespace" | "external" | "ambient";
 
-### build/index.d.ts#ApiPage
+### .#ApiPage
 interface ApiPage {
   readonly package: string;
   readonly pages: readonly string[];
@@ -113,7 +202,7 @@ interface ApiPage {
   readonly except?: Readonly<Record<string, string>>;
 }
 
-### build/index.d.ts#ApiReportConfig
+### .#ApiReportConfig
 interface ApiReportConfig {
   readonly packages?: readonly string[];
   readonly report?: string;
@@ -123,15 +212,28 @@ interface ApiReportConfig {
   readonly entriesOnly?: boolean;
   readonly uniqueNames?: boolean;
   readonly pages?: readonly ApiPage[];
+  readonly undocumented?: Readonly<Record<string, number>>;
 }
 
-### build/index.d.ts#Bin
+### .#Bin
 interface Bin {
   readonly name: string;
   readonly path: string;
 }
 
-### build/index.d.ts#CliIo
+### .#Bump
+type Bump = "none" | "patch" | "minor" | "major";
+
+### .#BumpCheck
+interface BumpCheck {
+  readonly ok: boolean;
+  readonly level: ApiLevel;
+  readonly needed: Bump;
+  readonly actual: Bump;
+  readonly message: string;
+}
+
+### .#CliIo
 interface CliIo {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -139,10 +241,10 @@ interface CliIo {
   readonly stderr: (text: string) => void;
 }
 
-### build/index.d.ts#DEFAULT_TOOL
+### .#DEFAULT_TOOL
 export declare const DEFAULT_TOOL = "api-report";
 
-### build/index.d.ts#DeclarationInfo
+### .#DeclarationInfo
 interface DeclarationInfo {
   readonly locals: Map<string, string[]>;
   readonly exported: Map<string, LocalExport>;
@@ -162,16 +264,16 @@ interface DeclarationInfo {
   readonly docs: Map<string, string>;
 }
 
-### build/index.d.ts#DeclarationKind
+### .#DeclarationKind
 type DeclarationKind = "function" | "class" | "interface" | "type" | "enum" | "namespace" | "variable" | "alias" | "other";
 
-### build/index.d.ts#DiffLine
+### .#DiffLine
 interface DiffLine {
   readonly kind: " " | "-" | "+";
   readonly text: string;
 }
 
-### build/index.d.ts#Entry
+### .#Entry
 interface Entry {
   readonly subpath: string;
   readonly types?: string;
@@ -179,32 +281,91 @@ interface Entry {
   readonly files?: readonly EntryFile[];
 }
 
-### build/index.d.ts#EntryFile
+### .#EntryFile
 interface EntryFile {
   readonly subpath: string;
   readonly path: string;
 }
 
-### build/index.d.ts#FrontmatterValue
+### .#FAILURE_KINDS
+export declare const FAILURE_KINDS: FailureKinds;
+
+### .#FailureDays
+interface FailureDays {
+  readonly today?: string;
+  readonly kinds?: FailureKinds;
+}
+
+### .#FailureId
+type FailureId = "report-changed" | "report-missing" | "report-stale" | "package-error" | "page-missing" | "page-reference" | "page-names" | "doc-missing" | "doc-limit" | "bump-too-small" | "bump-error";
+
+### .#FailureKind
+interface FailureKind {
+  readonly title: string;
+  readonly failsFrom?: string;
+  readonly onlyWith?: "undocumented";
+}
+
+### .#FailureKinds
+type FailureKinds = Readonly<Record<FailureId, FailureKind>>;
+
+### .#FitCheck
+interface FitCheck {
+  readonly file: string;
+  readonly line: number;
+  readonly changes: readonly ApiChange[];
+}
+
+### .#FitProgram
+interface FitProgram {
+  readonly files: Readonly<Record<string, string>>;
+  readonly checks: readonly FitCheck[];
+  readonly decided: readonly FitResult[];
+}
+
+### .#FitResult
+interface FitResult {
+  readonly change: ApiChange;
+  readonly verdict: FitVerdict;
+  readonly reason: string;
+  readonly notes?: readonly string[];
+}
+
+### .#FitStubs
+interface FitStubs {
+  readonly names: readonly string[];
+  readonly modules: readonly string[];
+}
+
+### .#FitVerdict
+type FitVerdict = "fits" | "breaks" | "unchecked";
+
+### .#FrontmatterValue
 type FrontmatterValue = string | number | boolean;
 
-### build/index.d.ts#HEADER_LINES
+### .#GitRead
+type GitRead = (args: readonly string[]) => string | undefined;
+
+### .#HEADER_LINES
 export declare const HEADER_LINES = 5;
 
-### build/index.d.ts#ImportBinding
+### .#ImportBinding
 interface ImportBinding {
   readonly from: string;
   readonly imported: string;
   readonly typeOnly: boolean;
 }
 
-### build/index.d.ts#LocalExport
+### .#LocalExport
 interface LocalExport {
   readonly local: string;
   readonly typeOnly: boolean;
 }
 
-### build/index.d.ts#Manifest
+### .#MODEL_FORMAT
+export declare const MODEL_FORMAT = "api-model/1";
+
+### .#Manifest
 interface Manifest {
   readonly name?: string;
   readonly private?: boolean;
@@ -218,13 +379,20 @@ interface Manifest {
   readonly [field: string]: unknown;
 }
 
-### build/index.d.ts#Mode
+### .#Mode
 type Mode = "check" | "update";
 
-### build/index.d.ts#PUBLISH_CONFIG_FIELDS
+### .#ModelOptions
+interface ModelOptions extends Pick<ApiReportConfig, "packages" | "includePrivate" | "publishConfig"> {
+  readonly root: string;
+  readonly out: string;
+  readonly folders?: readonly string[];
+}
+
+### .#PUBLISH_CONFIG_FIELDS
 export declare const PUBLISH_CONFIG_FIELDS: readonly string[];
 
-### build/index.d.ts#PackageReportOptions
+### .#PackageReportOptions
 interface PackageReportOptions {
   readonly tool?: string;
   readonly publishConfig?: boolean;
@@ -232,21 +400,27 @@ interface PackageReportOptions {
   readonly uniqueNames?: boolean;
 }
 
-### build/index.d.ts#PackageResult
+### .#PackageResult
 interface PackageResult {
   readonly folder: string;
   readonly file: string;
   readonly status: "same" | "changed" | "new" | "stale" | "private" | "error";
   readonly diff?: string;
   readonly error?: string;
+  readonly oldForm?: number;
   readonly pageFaults?: readonly string[];
+  readonly docFaults?: readonly string[];
+  readonly warnings?: readonly string[];
   readonly writtenPages?: readonly string[];
 }
 
-### build/index.d.ts#REPORT_FILE
+### .#REPORT_FILE
 export declare const REPORT_FILE = "test/api/public-api.txt";
 
-### build/index.d.ts#Reexport
+### .#REPORT_FORM
+export declare const REPORT_FORM = 2;
+
+### .#Reexport
 interface Reexport {
   readonly imported: string;
   readonly exported: string;
@@ -254,7 +428,22 @@ interface Reexport {
   readonly from: string;
 }
 
-### build/index.d.ts#ReportOptions
+### .#ReportGraph
+interface ReportGraph {
+  readonly form: number;
+  readonly nodes: ReadonlyMap<string, ReportNode>;
+  readonly lines: ReadonlyMap<string, string>;
+}
+
+### .#ReportNode
+interface ReportNode {
+  readonly key: string;
+  readonly local: string;
+  readonly text: string;
+  readonly links: ReadonlyMap<string, string>;
+}
+
+### .#ReportOptions
 interface ReportOptions {
   readonly manifest?: Manifest;
   readonly tool?: string;
@@ -262,99 +451,248 @@ interface ReportOptions {
   readonly uniqueNames?: boolean;
 }
 
-### build/index.d.ts#RunOptions
-interface RunOptions extends ApiReportConfig {
+### .#RunOptions
+interface RunOptions extends ApiReportConfig, FailureDays {
   readonly mode: Mode;
   readonly root: string;
   readonly folders?: readonly string[];
 }
 
-### build/index.d.ts#RunResult
+### .#RunResult
 interface RunResult {
   readonly mode: Mode;
   readonly packages: readonly PackageResult[];
   readonly failed: boolean;
 }
 
-### build/index.d.ts#USAGE
+### .#SEMVER_USAGE
+export declare const SEMVER_USAGE: string;
+
+### .#SelfOptions
+type SelfOptions = Pick<SemverOptions, "root" | "packages" | "folders" | "report" | "typecheck">;
+
+### .#SelfPackage
+interface SelfPackage {
+  readonly folder: string;
+  readonly status: "pass" | "fail" | "skip" | "error";
+  readonly exports: number;
+  readonly faults: readonly FitResult[];
+  readonly notes: readonly string[];
+  readonly error?: string;
+}
+
+### .#SemverOptions
+interface SemverOptions extends FailureDays {
+  readonly root: string;
+  readonly base: string;
+  readonly packages?: readonly string[];
+  readonly folders?: readonly string[];
+  readonly report?: string;
+  readonly git?: GitRead;
+  readonly typecheck?: Typecheck;
+}
+
+### .#SemverPackage
+interface SemverPackage {
+  readonly folder: string;
+  readonly name: string;
+  readonly status: "pass" | "fail" | "new" | "skip" | "error";
+  readonly changes?: readonly ApiChange[];
+  readonly fits?: readonly FitResult[];
+  readonly check?: BumpCheck;
+  readonly error?: string;
+  readonly warning?: string;
+}
+
+### .#SemverResult
+interface SemverResult {
+  readonly base: string;
+  readonly packages: readonly SemverPackage[];
+  readonly failed: boolean;
+}
+
+### .#TypeDiagnostic
+interface TypeDiagnostic {
+  readonly file: string;
+  readonly line: number;
+  readonly code: number;
+  readonly text: string;
+}
+
+### .#Typecheck
+type Typecheck = (files: Readonly<Record<string, string>>) => readonly TypeDiagnostic[];
+
+### .#USAGE
 export declare const USAGE: string;
 
-### build/index.d.ts#UnifiedDiffOptions
+### .#UnifiedDiffOptions
 interface UnifiedDiffOptions {
   readonly context?: number;
   readonly from?: string;
   readonly to?: string;
 }
 
-### build/index.d.ts#apiModel
+### .#Version
+interface Version {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: string;
+}
+
+### .#apiLevel
+export declare function apiLevel(changes: readonly ApiChange[], fits: readonly FitResult[]): ApiLevel;
+
+### .#apiModel
 export declare function apiModel(report: string, packageName: string, docs?: ReadonlyMap<string, string>): ApiModel;
 
-### build/index.d.ts#apiReport
+### .#apiReport
 export declare function apiReport(packageName: string, root: string, entries: readonly Entry[], options?: ReportOptions): string;
 
-### build/index.d.ts#binsOf
+### .#binsOf
 export declare function binsOf(manifest: Manifest): Bin[];
 
-### build/index.d.ts#byCode
+### .#bumpOf
+export declare function bumpOf(base: string, head: string): Bump;
+
+### .#byCode
 export declare const byCode: (a: string, b: string) => number;
 
-### build/index.d.ts#declarationKinds
+### .#changesetBumps
+export declare function changesetBumps(files: readonly string[]): Map<string, Bump>;
+
+### .#checkBump
+export declare function checkBump(level: ApiLevel, base: string, actual: Bump): BumpCheck;
+
+### .#classifyReports
+export declare function classifyReports(base: string, head: string): ApiChange[];
+
+### .#declarationKinds
 export declare function declarationKinds(text: string): DeclarationKind[];
 
-### build/index.d.ts#declarationPathOf
+### .#declarationPathOf
 export declare function declarationPathOf(path: string): string | undefined;
 
-### build/index.d.ts#diffLines
+### .#diffLines
 export declare function diffLines(before: readonly string[], after: readonly string[]): DiffLine[];
 
-### build/index.d.ts#entriesOf
+### .#entriesOf
 export declare function entriesOf(manifest: Manifest, root: string): Entry[];
 
-### build/index.d.ts#formatResult
+### .#fitChanges
+export declare function fitChanges(base: string, head: string, typecheck: Typecheck, changes?: readonly ApiChange[]): FitResult[];
+
+### .#fitProgram
+export declare function fitProgram(base: string, head: string, changes: readonly ApiChange[], stubs?: FitStubs): FitProgram;
+
+### .#fitSelf
+export declare function fitSelf(report: string, typecheck: Typecheck): FitResult[];
+
+### .#formatResult
 export declare function formatResult(result: RunResult, tool?: string): string;
 
-### build/index.d.ts#packageModel
+### .#formatSelf
+export declare function formatSelf(packages: readonly SelfPackage[]): string;
+
+### .#formatSemver
+export declare function formatSemver(result: SemverResult): string;
+
+### .#gitRead
+export declare function gitRead(root: string): GitRead;
+
+### .#largerBump
+export declare const largerBump: (a: Bump, b: Bump) => Bump;
+
+### .#neededBump
+export declare function neededBump(level: ApiLevel, version: string): Bump;
+
+### .#packageModel
 export declare function packageModel(dir: string, options?: PackageReportOptions): ApiModel;
 
-### build/index.d.ts#packageReport
+### .#packageReport
 export declare function packageReport(dir: string, options?: PackageReportOptions): string;
 
-### build/index.d.ts#pageFaults
+### .#pageFaults
 export declare function pageFaults(report: string, packageName: string, pages: readonly string[], except?: Readonly<Record<string, string>>, complete?: boolean): string[];
 
-### build/index.d.ts#parseDeclarations
+### .#parseDeclarations
 export declare function parseDeclarations(source: string, file?: string): DeclarationInfo;
 
-### build/index.d.ts#patternMatch
+### .#parseTscOutput
+export declare function parseTscOutput(output: string): TypeDiagnostic[];
+
+### .#parseVersion
+export declare function parseVersion(text: string): Version | undefined;
+
+### .#patternMatch
 export declare function patternMatch(pattern: string, subpath: string): string | undefined;
 
-### build/index.d.ts#publishedManifest
+### .#publishedManifest
 export declare function publishedManifest(manifest: Manifest): Manifest;
 
-### build/index.d.ts#readConfig
+### .#readConfig
 export declare function readConfig(root: string): ApiReportConfig;
 
-### build/index.d.ts#referencePage
+### .#referencePage
 export declare function referencePage(model: ApiModel, frontmatter?: Readonly<Record<string, FrontmatterValue>>): string;
 export declare function referencePage(report: string, packageName: string, frontmatter?: Readonly<Record<string, FrontmatterValue>>): string;
 
-### build/index.d.ts#reportEntries
+### .#reportEntries
 export declare function reportEntries(report: string): ReadonlyMap<string, ReadonlySet<string>>;
 
-### build/index.d.ts#runCli
+### .#reportForm
+export declare function reportForm(report: string): number;
+
+### .#reportGraph
+export declare function reportGraph(report: string, other?: string): ReportGraph;
+
+### .#runCli
 export declare function runCli(args: readonly string[], io: CliIo): number;
 
-### build/index.d.ts#runReports
+### .#runReports
 export declare function runReports(options: RunOptions): RunResult;
 
-### build/index.d.ts#statementsOf
+### .#runSelf
+export declare function runSelf(options: SelfOptions): SelfPackage[];
+
+### .#runSemver
+export declare function runSemver(options: SemverOptions): SemverResult;
+
+### .#runSemverCli
+export declare function runSemverCli(args: readonly string[], io: CliIo, config: (root: string) => {
+  readonly packages?: readonly string[];
+  readonly report?: string;
+}, options?: Pick<SemverOptions, "git" | "typecheck">): number;
+
+### .#statementsOf
 export declare function statementsOf(source: string): string[];
 
-### build/index.d.ts#summaryMarkdown
+### .#summaryMarkdown
 export declare function summaryMarkdown(result: RunResult): string;
 
-### build/index.d.ts#targetOf
+### .#targetOf
 export declare function targetOf(value: unknown): string | null | undefined;
 
-### build/index.d.ts#unifiedDiff
+### .#tscTypecheck
+export declare function tscTypecheck(root: string, folder?: string): Typecheck;
+
+### .#typeParametersOf
+export declare function typeParametersOf(text: string, name: string): {
+  readonly list: string;
+  readonly names: readonly string[];
+};
+
+### .#undocumentedExports
+export declare function undocumentedExports(model: ApiModel): string[];
+
+### .#unifiedDiff
 export declare function unifiedDiff(before: string, after: string, options?: UnifiedDiffOptions): string;
+
+### .#warningText
+export declare const warningText: (text: string, failsFrom: string) => string;
+
+### .#warnsUntil
+export declare function warnsUntil(id: FailureId, days?: FailureDays): string | undefined;
+
+### .#writeModel
+export declare function writeModel(options: ModelOptions): ApiModelFile;

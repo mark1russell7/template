@@ -1,0 +1,19 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3e13c3e..074ce56 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -107,9 +107,13 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/pnpm-install@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+       - run: node scripts/stamp/main.ts stamp-demo --description "A repository of the stamp test." --ref HEAD --out "$DEMO"
+       - name: The new repository installs
++        uses: mark1russell7/template/.github/actions/pnpm-install@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
++        with:
++          working-directory: ${{ env.DEMO }}
++          args: --no-frozen-lockfile
++      - name: The first commit of the new repository
+         run: |
+           cd "$DEMO"
+-          pnpm install --no-frozen-lockfile
+           git add -A
+           git -c user.name=stamp -c user.email=stamp@example.com commit -q -m "first commit"
+       # The default list of reusable-ci.yml, with each missing script skipped

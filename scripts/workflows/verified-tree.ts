@@ -5,7 +5,7 @@
 // The script tells if the tree of a commit on the default branch already passed CI in its pull request. It writes
 // verified=true or verified=false, and reason=<code>, to GITHUB_OUTPUT. It writes one line to GITHUB_STEP_SUMMARY and the
 // same line to stdout. The exit code is 0 for a yes and for a no. A no is not an error: the caller then starts the full
-// checks. No workflow starts the script yet.
+// checks. The workflow reusable-release-tree.yml starts the script.
 //
 // The inputs: the repository is GITHUB_REPOSITORY (<owner>/<name>). The commit is --sha, else GITHUB_SHA. The workflow file
 // is --workflow, else WORKFLOW_FILE, else ci.yml. The required jobs are each --job, else the lines of REQUIRED_JOBS, else
@@ -13,11 +13,17 @@
 //
 // decide() is a pure function over the facts that the script read: it gives the verdict, or the next fact to read. The
 // answer is yes only when each rule holds. Each failed rule has its own reason code. The cheap rules come first:
-//   1. The commit C has exactly one parent P (not-one-parent).
+//   1. The commit C has one parent P (a squash or a rebase of one commit), or two parents: P, then a second parent
+//      (parent-count). A merge commit of the merge button has that form.
 //   2. Exactly one merged pull request has the merge commit C (no-pull, many-pulls). Its base is the default branch
-//      (pull-base-not-default). Its head is a branch of the same repository, not of a fork (pull-head-fork).
-//   3. The tree of C is the tree of H (tree-differs).
-//   4. P is H or an ancestor of H: the compare P...H gives behind_by 0 (head-behind-parent).
+//      (pull-base-not-default). Its head is a branch of the same repository, not of a fork (pull-head-fork). When C has
+//      two parents, the second parent is the head H of the pull request (merge-not-of-head).
+//   3. The tree of C is the tree of H (tree-differs), or rule 4b holds.
+//   4. P is H or an ancestor of H: the compare P...H gives behind_by 0 (head-behind-parent), or rule 4b holds.
+//   4b. The second way of rules 3 and 4, for a head that is behind the default branch: the newest run of rule 5 tested the
+//      merge commit M, and the tree of M is the tree of C. The API gives M as the sha of each workflow file of this
+//      repository that the run called (referenced_workflows, with the ref refs/pull/<number>/merge). M has two parents,
+//      and the second one is H. A run that gives no M keeps the reason of rule 3 or rule 4.
 //   5. Of the runs of the workflow file with the event pull_request on H from the head branch of the same repository, the
 //      newest run (the highest run_number, then the highest run_attempt) is completed (run-not-completed) with the
 //      conclusion success (run-not-success). A newer run that is in progress, failed, cancelled or held is a no. No such
@@ -45,6 +51,10 @@
 //   - The default branch only moves forward, so B is P or an ancestor of P. Rule 4 makes P an ancestor of H, so B is an
 //     ancestor of H too. A merge of an ancestor of H into H gives the tree of H with no change, and rule 3 makes that tree
 //     the tree of C.
+//   - A merge commit C has the parents P and H. The proof is the same: P is the commit of the default branch before the
+//     merge, and rule 3 compares the trees. A merge that is not of H can hold a change that no run tested, so it is a no.
+//   - Rule 4b needs no such step: M is the commit that the run tested, and its tree is the tree of C. This is the case of a
+//     head behind the default branch when the default branch did not move between the run and the merge.
 //
 // The fail-safe direction: each HTTP error, each missing or malformed field and each fact that the script cannot read
 // gives verified=false, with a reason that starts with no-read-. A case that the script cannot read is never a pass. Each
@@ -57,11 +67,14 @@
 //     or workflow_dispatch). A job of ci.yml with a condition on the event is not the same in the two runs. The required
 //     jobs are the tool for this: the owner of the release names each job that must have passed.
 //   - The proof needs a default branch that only moves forward (a ruleset blocks a force push).
+//   - Rule 4b needs a gate workflow that calls a workflow file of its own repository (./.github/workflows/...). The API
+//     gives no merge commit for other runs, so there a head behind the default branch stays a no.
 //   - Rules 6, 7 and 8 compare the times of GitHub to the second. A change in the time between an event and its run is
 //     not seen.
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { type ApiResponse, type Fetch, githubCall } from "./rest.ts";
 
 /** The pattern of a full commit sha. Each sha passes it before it goes into a URL or an output. */
 export const SHA: RegExp = /^[0-9a-f]{40}$/;
@@ -76,13 +89,11 @@ export const DEFAULT_JOBS: readonly string[] = ["CI OK"];
 const PER_PAGE = 100;
 const MAX_PAGES = 10;
 
-/** The longest time of one call of the API, in milliseconds. A call that takes longer is a no read. */
-const TIMEOUT_MS = 30_000;
-
 /** The reason codes. `passed` is the only reason of a yes. */
 export type Reason =
   | "passed"
-  | "not-one-parent"
+  | "parent-count"
+  | "merge-not-of-head"
   | "no-pull"
   | "many-pulls"
   | "pull-base-not-default"
@@ -105,6 +116,7 @@ export type Reason =
   | "no-read-head-pulls"
   | "no-read-head"
   | "no-read-compare"
+  | "no-read-merge"
   | "no-read-runs"
   | "no-read-timeline"
   | "no-read-jobs"
@@ -116,7 +128,8 @@ export type NoReadReason = Extract<Reason, `no-read-${string}`>;
 /** The sentence of each reason code. The outputs contain only these texts, the codes, checked shas and integers. */
 export const REASONS: Readonly<Record<Reason, string>> = {
   passed: "The tree of the commit passed CI in its pull request.",
-  "not-one-parent": "The commit does not have exactly one parent.",
+  "parent-count": "The commit has no parent, or more than two parents.",
+  "merge-not-of-head": "The second parent of the merge commit is not the head of its pull request.",
   "no-pull": "No merged pull request has this commit as its merge commit.",
   "many-pulls": "More than one merged pull request has this commit as its merge commit.",
   "pull-base-not-default": "The base of the pull request is not the default branch.",
@@ -139,6 +152,7 @@ export const REASONS: Readonly<Record<Reason, string>> = {
   "no-read-head-pulls": "The script cannot read the pull requests of the head branch.",
   "no-read-head": "The script cannot read the head commit of the pull request.",
   "no-read-compare": "The script cannot read the compare of the parent and the head.",
+  "no-read-merge": "The script cannot read the merge commit that the newest run tested.",
   "no-read-runs": "The script cannot read the runs of the workflow on the head.",
   "no-read-timeline": "The script cannot read the timeline of the pull request.",
   "no-read-jobs": "The script cannot read the jobs of the newest run.",
@@ -223,6 +237,14 @@ export interface RunFact {
   readonly createdAt: number;
   readonly status: string;
   readonly conclusion: string | null;
+  /** The merge commits that the run tested, from `referenced_workflows`. The list is empty when the API gives none. */
+  readonly merges: readonly MergeFact[];
+}
+
+/** A merge commit that a run tested: the merge of the base branch into the head of a pull request. */
+export interface MergeFact {
+  readonly pull: number;
+  readonly sha: string;
 }
 
 /** A job of a run, from `GET /repos/{o}/{r}/actions/runs/{id}/jobs?filter=latest`. */
@@ -258,6 +280,7 @@ export interface Facts {
   readonly head?: Read<CommitFact>;
   readonly compare?: Read<CompareFact>;
   readonly runs?: Read<readonly RunFact[]>;
+  readonly merge?: Read<CommitFact>;
   readonly headPulls?: Read<HeadPullsFact>;
   readonly timeline?: Read<TimelineFact>;
   readonly jobs?: Read<JobsFact>;
@@ -271,6 +294,7 @@ export type Need =
   | { readonly fact: "head"; readonly sha: string }
   | { readonly fact: "compare"; readonly base: string; readonly head: string }
   | { readonly fact: "runs"; readonly head: string }
+  | { readonly fact: "merge"; readonly sha: string }
   | { readonly fact: "headPulls"; readonly owner: string; readonly ref: string }
   | { readonly fact: "timeline"; readonly pull: number }
   | { readonly fact: "jobs"; readonly run: number };
@@ -324,6 +348,15 @@ export function newestRun(runs: readonly RunFact[], head: string, branch: string
 }
 
 /**
+ * This function gives the merge commit that a run tested for a pull request. It gives null when the run gives none, or
+ * when the run gives two different commits.
+ */
+export function testedMerge(run: RunFact, pull: number): string | null {
+  const [sha, ...others] = new Set(run.merges.filter((merge) => merge.pull === pull).map((merge) => merge.sha));
+  return sha === undefined || others.length > 0 ? null : sha;
+}
+
+/**
  * This function decides from the facts. It examines the rules in their order, and gives the verdict of the first rule
  * that fails. When a rule needs a fact that is absent, it gives that fact as the next read. It reads nothing itself.
  */
@@ -334,13 +367,13 @@ export function decide(facts: Facts): Step {
   const need = (next: Need): Step => ({ kind: "read", need: next });
   if (!SHA.test(facts.sha) || !validRepository(facts.repository) || !validWorkflow(facts.workflow) || !validJobs(facts.required)) return no("no-read-input");
 
-  // Rule 1: one parent
+  // Rule 1: one parent, or the two parents of a merge commit
   const commit = facts.commit;
   if (commit === undefined) return need({ fact: "commit", sha: facts.sha });
   if (failed(commit)) return no(commit.noRead);
   if (commit.sha !== facts.sha) return no("no-read-commit");
-  const [parent, ...others] = commit.parents;
-  if (parent === undefined || others.length > 0) return no("not-one-parent");
+  const [parent, merged, ...others] = commit.parents;
+  if (parent === undefined || others.length > 0) return no("parent-count");
 
   // Rule 2: one merged pull request into the default branch, from a branch of the repository
   const pulls = facts.pulls;
@@ -356,22 +389,26 @@ export function decide(facts: Facts): Step {
   if (pull.headRepository !== facts.repository) return no("pull-head-fork");
   if (!SHA.test(pull.headSha)) return no("no-read-pulls");
   head = pull.headSha;
+  if (merged !== undefined && merged !== head) return no("merge-not-of-head");
 
   // Rule 3: the same tree
   const headCommit = facts.head;
   if (headCommit === undefined) return need({ fact: "head", sha: head });
   if (failed(headCommit)) return no(headCommit.noRead);
   if (headCommit.sha !== head) return no("no-read-head");
-  if (headCommit.tree !== commit.tree) return no("tree-differs");
+  // A head behind the default branch fails rule 3 or rule 4. Its reason stays, unless rule 4b holds after rule 5
+  let behind: "tree-differs" | "head-behind-parent" | null = headCommit.tree === commit.tree ? null : "tree-differs";
 
   // Rule 4: the head has the parent
-  const compare = facts.compare;
-  if (compare === undefined) return need({ fact: "compare", base: parent, head });
-  if (failed(compare)) return no(compare.noRead);
-  if (compare.base !== parent || compare.head !== head) return no("no-read-compare");
-  if (compare.behindBy !== 0) return no("head-behind-parent");
-  // With behind_by 0, the merge base is the parent. A different merge base is a contradiction, not a pass
-  if (compare.mergeBase !== parent) return no("no-read-compare");
+  if (behind === null) {
+    const compare = facts.compare;
+    if (compare === undefined) return need({ fact: "compare", base: parent, head });
+    if (failed(compare)) return no(compare.noRead);
+    if (compare.base !== parent || compare.head !== head) return no("no-read-compare");
+    if (compare.behindBy !== 0) behind = "head-behind-parent";
+    // With behind_by 0, the merge base is the parent. A different merge base is a contradiction, not a pass
+    else if (compare.mergeBase !== parent) return no("no-read-compare");
+  }
 
   // Rule 5: the newest run of the head branch passed
   const runs = facts.runs;
@@ -383,6 +420,17 @@ export function decide(facts: Facts): Step {
   run = newest.id;
   if (newest.status !== "completed") return no("run-not-completed");
   if (newest.conclusion !== "success") return no("run-not-success");
+
+  // Rule 4b: for a head behind the default branch, the run tested a merge commit with the tree of the commit
+  if (behind !== null) {
+    const tested = testedMerge(newest, pull.number);
+    if (tested === null) return no(behind);
+    const merge = facts.merge;
+    if (merge === undefined) return need({ fact: "merge", sha: tested });
+    if (failed(merge)) return no(merge.noRead);
+    if (merge.sha !== tested || merge.parents.length !== 2 || merge.parents[1] !== head) return no("no-read-merge");
+    if (merge.tree !== commit.tree) return no(behind);
+  }
 
   // Rule 6: the run is older than the merge. The same second is a no
   if (newest.createdAt >= pull.mergedAt) return no("run-after-merge");
@@ -423,44 +471,16 @@ export function decide(facts: Facts): Step {
   return { kind: "verdict", verdict: { verified: true, reason: "passed", head, run } };
 }
 
-/** An answer of the REST API. */
-export interface ApiResponse {
-  /** The HTTP status, or 0 when the call failed with no answer. */
-  readonly status: number;
-  /** The parsed JSON body, or null when the body is empty or not JSON. */
-  readonly body: unknown;
-}
-
 /** The calls of the GitHub API that the script makes: GET only. The tests give a fake. */
 export interface Api {
   /** This function does not throw at any time. A failed call gives the status 0. */
   get(path: string): Promise<ApiResponse>;
 }
 
-/** A function with the shape of `fetch`, for the tests. */
-export type Fetch = (url: string, init: { method: "GET"; headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
-
-/** This function gives the API of GitHub on a fetch. The token goes only into the header `authorization`. */
+/** This function gives the API of GitHub on a fetch. A call that throws gives the status 0. */
 export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly token: string }): Api {
-  const headers: Record<string, string> = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
-  if (input.token !== "") headers["authorization"] = `Bearer ${input.token}`;
-  return {
-    async get(path) {
-      try {
-        const response = await fetcher(`${input.api}/${path}`, { method: "GET", headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
-        const text = await response.text();
-        let body: unknown = null;
-        try {
-          body = text === "" ? null : (JSON.parse(text) as unknown);
-        } catch {
-          body = null;
-        }
-        return { status: response.status, body };
-      } catch {
-        return { status: 0, body: null };
-      }
-    },
-  };
+  const call = githubCall(fetcher, input.token);
+  return { get: (path) => call("GET", `${input.api}/${path}`).catch((): ApiResponse => ({ status: 0, body: null })) };
 }
 
 /** This function gives an object of JSON, or null for each other value. */
@@ -573,8 +593,25 @@ export function parseTimelineItem(item: unknown): number | "other" | null {
   return timeOf(field(item, "created_at"));
 }
 
-/** This function gives the facts of a run, or null when a field is missing or malformed. */
-export function parseRun(item: unknown): RunFact | null {
+/**
+ * This function gives the merge commits that a run tested, from its `referenced_workflows`. A workflow file of the same
+ * repository has the ref `refs/pull/<number>/merge` and the sha of the merge commit. The function leaves out each other
+ * item, so a missing or malformed list gives no merge commit. That is not a pass at any time.
+ */
+export function parseMerges(value: unknown, repository: string): readonly MergeFact[] {
+  if (!Array.isArray(value)) return [];
+  const merges: MergeFact[] = [];
+  for (const item of value as readonly unknown[]) {
+    const sha = shaOf(field(item, "sha"));
+    const pull = /^refs\/pull\/([1-9]\d{0,9})\/merge$/.exec(textOf(field(item, "ref")) ?? "")?.[1];
+    if (sha === null || pull === undefined || textOf(field(item, "path"))?.startsWith(`${repository}/.github/workflows/`) !== true) continue;
+    merges.push({ pull: Number(pull), sha });
+  }
+  return merges;
+}
+
+/** This function gives the facts of a run of a repository, or null when a field is missing or malformed. */
+export function parseRun(item: unknown, repository: string): RunFact | null {
   const id = positiveOf(field(item, "id"));
   const runNumber = positiveOf(field(item, "run_number"));
   const runAttempt = positiveOf(field(item, "run_attempt"));
@@ -590,7 +627,7 @@ export function parseRun(item: unknown): RunFact | null {
   if (id === null || runNumber === null || runAttempt === null || path === null || event === null || headSha === null) return null;
   if ((branchField !== null && headBranch === null) || headRepository === null || createdAt === null || status === null || conclusion === undefined) return null;
   // A path can end with the ref of a called file, for example ".github/workflows/ci.yml@refs/heads/main"
-  return { id, runNumber, runAttempt, path: path.replace(/@.*$/, ""), event, headSha, headBranch, headRepository, createdAt, status, conclusion };
+  return { id, runNumber, runAttempt, path: path.replace(/@.*$/, ""), event, headSha, headBranch, headRepository, createdAt, status, conclusion, merges: parseMerges(field(item, "referenced_workflows"), repository) };
 }
 
 /**
@@ -648,7 +685,7 @@ async function readBody(api: Api, path: string): Promise<unknown> {
 const orNoRead = <T>(fact: T | null, reason: NoReadReason): Read<T> => (fact === null ? { noRead: reason } : fact);
 
 /** This function reads a commit. It gives a no read when the API gives a different commit. */
-export async function readCommit(api: Api, repository: string, sha: string, reason: "no-read-commit" | "no-read-head"): Promise<Read<CommitFact>> {
+export async function readCommit(api: Api, repository: string, sha: string, reason: "no-read-commit" | "no-read-head" | "no-read-merge"): Promise<Read<CommitFact>> {
   if (!SHA.test(sha)) return { noRead: reason };
   const commit = parseCommit(await readBody(api, `repos/${repository}/commits/${sha}`));
   return orNoRead(commit !== null && commit.sha === sha ? commit : null, reason);
@@ -706,7 +743,7 @@ export async function readCompare(api: Api, repository: string, base: string, he
 export async function readRuns(api: Api, repository: string, workflow: string, head: string): Promise<Read<readonly RunFact[]>> {
   if (!SHA.test(head) || !validWorkflow(workflow)) return { noRead: "no-read-runs" };
   const path = `repos/${repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${head}&event=pull_request`;
-  return orNoRead(parseAll(await readList(api, path, "workflow_runs"), parseRun), "no-read-runs");
+  return orNoRead(parseAll(await readList(api, path, "workflow_runs"), (item) => parseRun(item, repository)), "no-read-runs");
 }
 
 /** This function reads the jobs of the newest `run_attempt` of a run, page by page. */
@@ -732,6 +769,8 @@ async function gather(api: Api, facts: Facts, need: Need): Promise<Facts> {
       return { ...facts, compare: await readCompare(api, repository, need.base, need.head) };
     case "runs":
       return { ...facts, runs: await readRuns(api, repository, facts.workflow, need.head) };
+    case "merge":
+      return { ...facts, merge: await readCommit(api, repository, need.sha, "no-read-merge") };
     case "headPulls":
       return { ...facts, headPulls: await readHeadPulls(api, repository, need.owner, need.ref) };
     case "timeline":
@@ -742,7 +781,7 @@ async function gather(api: Api, facts: Facts, need: Need): Promise<Facts> {
 }
 
 /** The number of facts. Each step of verify() reads one fact that was absent, so it ends after this number of reads. */
-const FACTS = 9;
+const FACTS = 10;
 
 /** This function reads the facts that decide() asks for, one at a time, and gives the verdict. */
 export async function verify(api: Api, input: Facts): Promise<Verdict> {

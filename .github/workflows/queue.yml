@@ -3,6 +3,7 @@
 # pull_request runs of the new head. With strict off, no pull request is behind, and the job updates no branch.
 # Other repositories call mark1russell7/template/.github/workflows/reusable-queue.yml@<commit> # main
 name: Queue
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   # A merge into main makes the other pull requests behind

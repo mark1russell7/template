@@ -14,8 +14,9 @@
  * - `saving`: the worker keeps the files. The copy is not complete.
  * - `ready`: an active worker kept each file. The site opens with no network.
  * - `failed`: the browser refused the worker, or the worker did not keep each file.
+ * - `gone`: the worker removed the offline copy and its registration. The next visit goes to the network only.
  */
-export const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed"] = ["none", "outside", "saving", "ready", "failed"];
+export const OFFLINE_STATES: readonly ["none", "outside", "saving", "ready", "failed", "gone"] = ["none", "outside", "saving", "ready", "failed", "gone"];
 
 /** A state of the offline copy. */
 export type OfflineState = (typeof OFFLINE_STATES)[number];
@@ -25,6 +26,32 @@ export const OFFLINE_EVENT = "site-offline";
 
 /** The attribute of the root element with the current state, so a style can show it. */
 export const OFFLINE_ATTRIBUTE = "data-offline";
+
+/**
+ * The type of the message that the worker posts to each open page of its scope when it decides about the offline copy. The register
+ * script sends the same name as an event on `window`, with the record as its `detail`.
+ */
+export const OFFLINE_FORGET_EVENT = "site-offline-forget";
+
+/**
+ * What the worker did:
+ * - `forget`: the home page gave a final status again after the grace time. The worker removed each cache of its base and its registration.
+ * - `retire`: the retire worker took the place of the old worker. It removed each cache of its scope and its registration.
+ * - `hold`: the home page gave a final status, but the worker kept the copy. The grace time is not over, so a short fault of a deploy does not delete the copy.
+ */
+export type OfflineForgetAction = "forget" | "retire" | "hold";
+
+/** The record that the worker posts for each `forget`, `retire` and `hold`. */
+export interface OfflineForgetRecord {
+  readonly type: typeof OFFLINE_FORGET_EVENT;
+  readonly action: OfflineForgetAction;
+  /** The path of the scope of the worker, for example `/site/`. */
+  readonly scope: string;
+  /** The status of the home page that caused the action. The `retire` action has none. */
+  readonly status?: number | undefined;
+  /** The number of caches that the action removed. A `hold` removes none. */
+  readonly caches: number;
+}
 
 /** A child of `h`: a node or a text. The values `null`, `undefined` and `false` give no child. */
 export type Child = Node | string | null | undefined | false;
@@ -148,8 +175,16 @@ export function nextTheme(storageKey: string): Theme {
 }
 
 /**
+ * This function gives the name of a theme button that shows "Theme: auto", "Theme: light" or "Theme: dark". The name starts
+ * with that text, so a person who controls the page by voice can say the text that the button shows.
+ */
+export function themeButtonName(theme: Theme): string {
+  return `Theme: ${theme}. Select to change.`;
+}
+
+/**
  * This function makes a theme button. Each click sets the next theme. The text of the button is
- * "Theme: auto", "Theme: light" or "Theme: dark", and its `aria-label` tells the same theme.
+ * "Theme: auto", "Theme: light" or "Theme: dark", and its `aria-label` is `themeButtonName` of the same theme.
  *
  * @remarks Before the first paint, a script in the `head` of the page reads `storageKey` from
  * `localStorage` and sets `data-theme`. Thus a dark page does not show white for a moment. The
@@ -158,10 +193,36 @@ export function nextTheme(storageKey: string): Theme {
 export function setupTheme(button: HTMLButtonElement, storageKey: string): void {
   const show = (theme: Theme): void => {
     button.textContent = `Theme: ${theme}`;
-    button.setAttribute("aria-label", `Color theme: ${theme}. Select to change.`);
+    button.setAttribute("aria-label", themeButtonName(theme));
   };
   show(currentTheme());
   button.addEventListener("click", () => show(nextTheme(storageKey)));
+}
+
+/**
+ * This function gives a search button a name with its word and its shortcut keys, for example "Search Ctrl K". A button that
+ * shows its keys in `kbd` elements, for example the search button of Starlight, has the name "Search" without this function. The
+ * name then leaves out a part of the visible text. The function also puts a space before each `kbd`, so the keys are
+ * separate words. A button with no text keeps its label. A second call changes nothing.
+ *
+ * @remarks Use it after the script that shows the keys. The search of Starlight does that in an inline script.
+ */
+export function setupSearchButton(button: HTMLElement): void {
+  const keys = [...button.querySelectorAll("kbd")];
+  for (const key of keys) {
+    const before = key.previousSibling;
+    if (before !== null && !/\s$/.test(before instanceof Element ? "" : (before.textContent ?? ""))) key.before(" ");
+  }
+  const one = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim();
+  const copy = button.cloneNode(true) as HTMLElement;
+  for (const icon of copy.querySelectorAll("svg")) icon.remove();
+  const shown = one(copy.textContent);
+  for (const key of copy.querySelectorAll("kbd")) key.remove();
+  const label = one(button.getAttribute("aria-label"));
+  // A button that shows no word gets its word from the label. After an earlier call, the label already has the keys at its end
+  const labelled = label.endsWith(shown) ? label : one(`${label} ${shown}`);
+  const name = one(copy.textContent) === "" ? labelled : shown;
+  if (name !== "") button.setAttribute("aria-label", name);
 }
 
 /** The data of a build: `siteShell` writes it, and `showBuild` shows it. */
@@ -367,6 +428,77 @@ export function watchOffline(listener: (state: OfflineState) => void): () => voi
   };
   addEventListener(OFFLINE_EVENT, changed);
   return () => removeEventListener(OFFLINE_EVENT, changed);
+}
+
+/** This function gives a value as a record of the worker, or `undefined` when it is not one. */
+export function offlineForgetOf(value: unknown): OfflineForgetRecord | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { type, action, scope, status, caches } = value as Record<string, unknown>;
+  if (type !== OFFLINE_FORGET_EVENT || (action !== "forget" && action !== "retire" && action !== "hold")) return undefined;
+  if (typeof scope !== "string" || typeof caches !== "number") return undefined;
+  return { type, action, scope, caches, ...(typeof status === "number" ? { status } : {}) };
+}
+
+/**
+ * This function calls `listener` with the record of each decision of the worker about the offline copy: a `forget`, a `retire` and a
+ * `hold`. The register script of `siteOffline` tells them. It gives the function that stops the calls. A page with no register script gets no call.
+ * Give `offlineForgetTelemetry` as the listener to log and count each record.
+ */
+export function watchOfflineForget(listener: (record: OfflineForgetRecord) => void): () => void {
+  const changed = (event: Event): void => {
+    const record = offlineForgetOf((event as CustomEvent<unknown>).detail);
+    if (record !== undefined) listener(record);
+  };
+  addEventListener(OFFLINE_FORGET_EVENT, changed);
+  return () => removeEventListener(OFFLINE_FORGET_EVENT, changed);
+}
+
+/** The attributes of a log record or a metric point. */
+type SignalAttributes = Record<string, string | number | boolean>;
+
+/** The part of an OpenTelemetry `Logger` that `offlineForgetTelemetry` uses. */
+export interface OfflineLogger {
+  emit(record: { severityNumber?: number; severityText?: string; body?: string; attributes?: SignalAttributes }): void;
+}
+
+/** The part of an OpenTelemetry `Meter` that `offlineForgetTelemetry` uses. */
+export interface OfflineMeter {
+  createCounter(name: string, options?: { description?: string; unit?: string }): { add(value: number, attributes?: SignalAttributes): void };
+}
+
+/** The name of the counter of `offlineForgetTelemetry`. */
+export const OFFLINE_FORGET_METRIC = "site.offline.removals";
+
+/** The OpenTelemetry severity numbers that the log record uses. */
+const SEVERITY_INFO = 9;
+const SEVERITY_WARN = 13;
+
+/**
+ * This function gives a listener for `watchOfflineForget`. For each record it writes one log record, and it adds 1 to the counter
+ * `site.offline.removals`. Give it the logger and the meter of `@mark1russell7/otel-ts`.
+ * Then the log record has the trace context of the page. This module imports no OpenTelemetry package, so a site that has no telemetry bundles no more code.
+ *
+ * A `forget` and a `retire` are warnings, because a visitor loses the offline copy. A `hold` is an info record. The metric attributes are
+ * `site.offline.action` and, when the record has it, `http.response.status_code`. The scope goes to the log record only.
+ */
+export function offlineForgetTelemetry(telemetry: { readonly logger: OfflineLogger; readonly meter: OfflineMeter }): (record: OfflineForgetRecord) => void {
+  const counter = telemetry.meter.createCounter(OFFLINE_FORGET_METRIC, { description: "The decisions of the offline worker to remove or keep the offline copy of the site.", unit: "{decision}" });
+  return (record) => {
+    const metric: SignalAttributes = { "site.offline.action": record.action, ...(record.status === undefined ? {} : { "http.response.status_code": record.status }) };
+    const text =
+      record.action === "hold"
+        ? `The home page of ${record.scope} gave the status ${record.status}. The offline worker keeps the offline copy for now.`
+        : record.action === "retire"
+          ? `The offline worker of ${record.scope} removed ${record.caches} caches and its registration, because the site retired it.`
+          : `The offline worker of ${record.scope} removed ${record.caches} caches and its registration, because the home page gave the status ${record.status}.`;
+    telemetry.logger.emit({
+      severityNumber: record.action === "hold" ? SEVERITY_INFO : SEVERITY_WARN,
+      severityText: record.action === "hold" ? "INFO" : "WARN",
+      body: text,
+      attributes: { ...metric, "site.offline.scope": record.scope, "site.offline.caches": record.caches },
+    });
+    counter.add(1, metric);
+  };
 }
 
 /**

@@ -1,0 +1,81 @@
+diff --git a/.github/workflows/measure-sink.yml b/.github/workflows/measure-sink.yml
+index ea8b599..92d3972 100644
+--- a/.github/workflows/measure-sink.yml
++++ b/.github/workflows/measure-sink.yml
+@@ -77,9 +77,9 @@ jobs:
+           node scripts/build-dashboards.ts
+           docker compose up -d
+           for i in $(seq 1 60); do
+-            if curl -fsS http://localhost:12345/-/ready && curl -fsS http://localhost:9009/ready \
+-              && curl -fsS http://localhost:3100/ready && curl -fsS http://localhost:3200/ready \
+-              && curl -fsS http://localhost:3000/api/health; then exit 0; fi
++            if curl --max-time 5 -fsS http://localhost:12345/-/ready && curl --max-time 5 -fsS http://localhost:9009/ready \
++              && curl --max-time 5 -fsS http://localhost:3100/ready && curl --max-time 5 -fsS http://localhost:3200/ready \
++              && curl --max-time 5 -fsS http://localhost:3000/api/health; then exit 0; fi
+             sleep 5
+           done
+           echo "The stack did not become ready in 5 minutes" >&2
+@@ -91,7 +91,7 @@ jobs:
+           docker run -d --name sqlite-sink -p 4318:4318 -v "$PWD:/work" -w /work node:24-slim \
+             node bench/sink/sqlite-sink.ts --db /data/otlp.db
+           for i in $(seq 1 30); do
+-            if curl -fsS http://localhost:4318/ready; then exit 0; fi
++            if curl --max-time 5 -fsS http://localhost:4318/ready; then exit 0; fi
+             sleep 1
+           done
+           docker logs sqlite-sink
+@@ -129,14 +129,14 @@ jobs:
+           if [ "${{ matrix.arm }}" = stack ]; then
+             sleep 15
+             end=$(date +%s)
+-            s=$(curl -fsS -o "$OUT/query-body.json" -w '%{time_total}' -G http://localhost:3200/api/search \
++            s=$(curl --max-time 30 -fsS -o "$OUT/query-body.json" -w '%{time_total}' -G http://localhost:3200/api/search \
+               --data-urlencode 'q={ resource.service.name = "load-0" && kind = server && duration > 50ms }' \
+               --data-urlencode limit=20 --data-urlencode start=$((end - 3600)) --data-urlencode end=$end)
+             found=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).traces?.length ?? 0)' "$OUT/query-body.json")
+           else
+-            s=$(curl -fsS -o "$OUT/query-body.json" -w '%{time_total}' "http://localhost:4318/query/slow?service=load-0&ms=50")
++            s=$(curl --max-time 30 -fsS -o "$OUT/query-body.json" -w '%{time_total}' "http://localhost:4318/query/slow?service=load-0&ms=50")
+             found=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).rows.length)' "$OUT/query-body.json")
+-            curl -fsS http://localhost:4318/stats > "$OUT/rows.json"
++            curl --max-time 30 -fsS http://localhost:4318/stats > "$OUT/rows.json"
+           fi
+           echo "{\"query\":\"the server spans of load-0 over 50 ms in the last hour\",\"seconds\":$s,\"found\":$found}" > "$OUT/query.json"
+           cat "$OUT/query.json"
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index eb1c09e..db3abe5 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -41,5 +41,5 @@ jobs:
+         run: |
+           set -eu
+           for path in "" data/releases.json data/status.json releases/ status/; do
+-            curl --fail --silent --show-error --location --retry 5 --retry-delay 10 --retry-all-errors --output /dev/null "$SITE/$path"
++            curl --max-time 30 --fail --silent --show-error --location --retry 5 --retry-delay 10 --retry-all-errors --output /dev/null "$SITE/$path"
+           done
+diff --git a/.github/workflows/verify.yml b/.github/workflows/verify.yml
+index 486b834..79fe258 100644
+--- a/.github/workflows/verify.yml
++++ b/.github/workflows/verify.yml
+@@ -41,9 +41,9 @@ jobs:
+         shell: bash
+         run: |
+           for i in $(seq 1 60); do
+-            if curl -fsS http://localhost:12345/-/ready && curl -fsS http://localhost:9009/ready \
+-              && curl -fsS http://localhost:3100/ready && curl -fsS http://localhost:3200/ready \
+-              && curl -fsS http://localhost:3000/api/health; then exit 0; fi
++            if curl --max-time 5 -fsS http://localhost:12345/-/ready && curl --max-time 5 -fsS http://localhost:9009/ready \
++              && curl --max-time 5 -fsS http://localhost:3100/ready && curl --max-time 5 -fsS http://localhost:3200/ready \
++              && curl --max-time 5 -fsS http://localhost:3000/api/health; then exit 0; fi
+             sleep 5
+           done
+           echo "The stack did not become ready in 5 minutes" >&2
+@@ -62,7 +62,7 @@ jobs:
+           TRACE_SAMPLE_PERCENT=0 docker compose up -d alloy
+           docker compose exec -T alloy printenv TRACE_SAMPLE_PERCENT | grep -qx 0
+           for i in $(seq 1 60); do
+-            if curl -fsS http://localhost:12345/-/ready; then exit 0; fi
++            if curl --max-time 5 -fsS http://localhost:12345/-/ready; then exit 0; fi
+             sleep 2
+           done
+           echo "Alloy did not become ready in 2 minutes" >&2

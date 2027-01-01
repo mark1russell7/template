@@ -1,31 +1,23 @@
 // The rule test-ports on fixture repositories: each line shape of a port that a test makes itself, the lines with a
 // port from the system, the marker with its reason, the field ignore, and the old line of a daemon test of 2026-12-12.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { RULES, runChecks, type RuleResult } from "./index.ts";
+import { portPicks } from "./rules/port-picks.ts";
 import { isTestFile, portHits, testPortBreaks } from "./rules/test-ports.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-test-ports-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-test-ports-");
+afterAll(() => repos.remove());
 
 const ID = "test-ports";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Record<string, string>, conventions?: unknown): string {
-  const root = join(temp, String(fixtures++));
+  const root = repos.folder();
   const manifest = { name: "one", ...(conventions === undefined ? {} : { conventions }) };
-  for (const [file, text] of Object.entries({ "package.json": `${JSON.stringify(manifest)}\n`, ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, { "package.json": `${JSON.stringify(manifest)}\n`, ...files });
+  repos.stageAll(root);
   return root;
 }
 
@@ -137,5 +129,46 @@ describe("the rule test-ports", () => {
     expect(before.breaks).toHaveLength(1);
     // The audit runs each rule whose day failsFrom is 1 to 14 days away (scripts/conventions-audit/upcoming.ts).
     expect((Date.parse(rule?.failsFrom ?? "") - Date.parse("2026-12-19")) / 86_400_000).toBe(14);
+  });
+});
+
+/** The old form of the tests of the preset service: the helper gives the port of a closed server to the service. */
+const OLD_GENERATED = [
+  'import { createServer } from "node:net";',
+  'import type { AddressInfo } from "node:net";',
+  "const freePort = (): Promise<number> =>",
+  "  new Promise((resolve, reject) => {",
+  "    const probe = createServer();",
+  '    probe.once("error", reject);',
+  '    probe.listen(0, "127.0.0.1", () => {',
+  "      const { port } = probe.address() as AddressInfo;",
+  "      probe.close(() => resolve(port));",
+  "    });",
+  "  });",
+  "const life = await declare({ port: await freePort(), probePort: await freePort(), profile: localDev }).run({ process: embeddedProcess() });",
+  "await fetch(`http://127.0.0.1:${port}/api/{{name}}/greet`);",
+].join("\n");
+
+describe("the templates of scripts", () => {
+  it("finds a pick of a free port and a fixed port in a template, as in the script that it makes", () => {
+    const pick = check(repository({ "presets/service/src/service.test.ts.tmpl": `${OLD_GENERATED}\n` }), "2027-01-13");
+    expect(pick.status).toBe("break");
+    expect(pick.breaks.map((each) => [each.file, each.line])).toEqual([["presets/service/src/service.test.ts.tmpl", 9]]);
+    expect(check(repository({ "presets/src/a.test.ts.tmpl": "server.listen(4731);\n" })).breaks).toHaveLength(1);
+    expect(isTestFile("presets/src/a.test.ts.tmpl")).toBe(true);
+    expect(["presets/README.md.tmpl", "presets/src/a.d.ts.tmpl"].filter((path) => isTestFile(path, ["**"]))).toEqual([]);
+  });
+
+  // The rule fails a pick from 2027-01-13. This test refuses it in the presets now, because each new package gets a copy.
+  it("finds no pick of a free port in the presets of the CLI, and it can parse each script with a port", () => {
+    const presets = new URL("../../cli/src/presets/", import.meta.url);
+    const texts = readdirSync(presets, { recursive: true, encoding: "utf8" })
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter((path) => isTestFile(path, ["**"]))
+      .map((path) => ({ path, text: readFileSync(new URL(path, presets), "utf8") }));
+    expect(texts.map(({ path }) => path)).toEqual(expect.arrayContaining(["context-gate", "server-span", "service"].map((name) => `service/src/${name}.test.ts.tmpl`)));
+    expect(texts.flatMap(({ path, text }) => testPortBreaks(path, text, isTestFile(path)))).toEqual([]);
+    const unread = texts.filter(({ path, text }) => /listen|port/.test(text) && !/x\.tmpl$/.test(path) && portPicks(text, path.replace(/\.tmpl$/, "")) === undefined);
+    expect(unread.map(({ path }) => path)).toEqual([]);
   });
 });

@@ -1,5 +1,23 @@
 # @mark1russell7/boundaries
 
+## 0.4.3
+
+### Patch Changes
+
+- c1e330a: The escapes of regular expressions, workflow commands and HTML come from `@mark1russell7/text`, and the local copies go away. Each output stays the same, with one exception: a new site of `template-cli` also escapes a `'` in its description, as `&#39;`. The build of `boundaries` holds the function in the bundle, so its CommonJS entry needs no ES module.
+
+## 0.4.2
+
+### Patch Changes
+
+- c6ecd3b: The new option `spaces` of `boundaries()` refuses an import of a package whose space lacks a guard of this repository. A vet of each version in `pnpm-lock.yaml`, pinned by its `integrity`, permits the import. The data of the spaces is an input. `lessStrictPackages` and `lockedVersions` give the parts. A config without the option gives the same rules as before.
+
+## 0.4.1
+
+### Patch Changes
+
+- Release the files that the current dependencies build. The shipped files differed from npm at the same version, and no code of the package changed (a dependency or tool update).
+
 ## 0.4.0
 
 ### Minor Changes

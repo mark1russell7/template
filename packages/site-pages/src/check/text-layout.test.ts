@@ -24,6 +24,8 @@ interface ElementOptions {
   style?: Record<string, string>;
   box?: Box;
   data?: string[];
+  type?: string;
+  placeholder?: string;
 }
 
 /** An element of the false DOM. `tag` is the name with its classes, for example `span.badge`. */
@@ -37,11 +39,15 @@ class Element {
   readonly shadowRoot = null;
   parentElement: Element | null = null;
   scrollLeft = 0;
+  readonly type: string;
+  readonly placeholder: string;
   readonly children: (Element | Text)[];
   readonly options: ElementOptions;
   constructor(tag: string, children: (Element | Text)[], options: ElementOptions = {}) {
     this.children = children;
     this.options = options;
+    this.type = options.type ?? "text";
+    this.placeholder = options.placeholder ?? "";
     const [name = "", ...classes] = tag.split(".");
     this.localName = name;
     this.tagName = name.toUpperCase();
@@ -58,6 +64,9 @@ class Element {
   hasAttribute(name: string): boolean {
     return this.options.data?.includes(name) === true;
   }
+  get clientWidth(): number {
+    return this.getBoundingClientRect().width;
+  }
   getBoundingClientRect(): Box {
     return this.options.box ?? at(0, 0, 390, 800);
   }
@@ -68,7 +77,7 @@ const words = (data: string, ...lines: Box[]): Text => ({ nodeType: 3, data, lin
 /** A span with one line of text in the given box. */
 const span = (tag: string, data: string, box: Box, options?: ElementOptions) => el(tag, [words(data, box)], { box, ...options });
 
-const DEFAULTS = { display: "block", visibility: "visible", position: "static", overflowX: "visible", overflowY: "visible", clip: "auto", clipPath: "none", contain: "none", transform: "none", translate: "none", fontSize: "20px" };
+const DEFAULTS = { display: "block", visibility: "visible", position: "static", overflowX: "visible", overflowY: "visible", clip: "auto", clipPath: "none", contain: "none", transform: "none", translate: "none", fontSize: "20px", textOverflow: "clip", paddingLeft: "10px", paddingRight: "10px", letterSpacing: "normal" };
 
 /** This function runs `TEXT_LAYOUT` on a body with the given elements. */
 function probe(...children: (Element | Text)[]): TextLayout {
@@ -78,6 +87,8 @@ function probe(...children: (Element | Text)[]): TextLayout {
   const document = {
     documentElement: root,
     body,
+    // Each letter of the canvas is 10 px wide
+    createElement: () => ({ getContext: () => ({ font: "", measureText: (text: string) => ({ width: text.length * 10 }) }) }),
     createTreeWalker: (start: Element) => {
       const rest = below(start);
       return { nextNode: () => rest.shift() ?? null };
@@ -152,6 +163,35 @@ describe("TEXT_LAYOUT: two texts that overlap", () => {
   });
 });
 
+describe("TEXT_LAYOUT: a placeholder that its field cuts", () => {
+  /** A field with a padding of 10 px on each side. The placeholder "Find a word" is 110 px wide. */
+  const field = (width: number, options?: ElementOptions) => el("input.find", [], { placeholder: "Find a word", box: at(0, 0, width), ...options });
+
+  it("finds a placeholder that is wider than the field without its padding, and passes one that fits", () => {
+    expect(probe(field(120)).placeholder).toEqual([`input.find "Find a word": 110 px of text in 100 px`]);
+    expect(probe(field(130)).placeholder).toEqual([]);
+  });
+
+  it("adds the space between the letters", () => {
+    expect(probe(field(130, { style: { letterSpacing: "1px" } })).placeholder).toEqual([`input.find "Find a word": 121 px of text in 110 px`]);
+  });
+
+  it("does not count a hidden field, an ellipsis, a marked field, a type with no placeholder or a field with no hint", () => {
+    const fields = [
+      field(60, { style: { visibility: "hidden" } }),
+      field(60, { style: { textOverflow: "ellipsis" } }),
+      field(60, { data: ["data-overflow-ok"] }),
+      field(60, { type: "checkbox" }),
+      field(60, { placeholder: "" }),
+    ];
+    expect(probe(...fields).placeholder).toEqual([]);
+  });
+
+  it("gives at most 5 fields", () => {
+    expect(probe(...Array.from({ length: 8 }, () => field(60))).placeholder).toHaveLength(5);
+  });
+});
+
 describe("textLayoutProblems and the mode", () => {
   it("gives each text and each pair as a problem with the way to correct it", () => {
     expect(textLayoutProblems({ under: [`span "a" from -14`], overlap: [`p "b" on p "c" at 1,2`] })).toEqual([
@@ -159,6 +199,9 @@ describe("textLayoutProblems and the mode", () => {
       `two texts overlap: p "b" on p "c" at 1,2. Give each text its own space, or add data-overlap-ok to its box.`,
     ]);
     expect(textLayoutProblems({ under: [], overlap: [] })).toEqual([]);
+    expect(textLayoutProblems({ under: [], overlap: [], placeholder: ["input#find"] })).toEqual([
+      "a field cuts its placeholder: input#find. Make the field wider or the words shorter, or add data-overflow-ok to the field.",
+    ]);
   });
 
   it("reads the field sitePages.textLayout, and refuses a wrong mode of the field or of --text-layout with code 2", async () => {

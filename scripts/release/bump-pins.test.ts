@@ -19,6 +19,7 @@ import {
   replacePins,
   resolveTarget,
   workflowPath,
+  workflowPull,
   type Commit,
   type Pull,
   type PullFile,
@@ -282,6 +283,45 @@ test("bumpRepo() continues past an open version pull request", () => {
 test("bumpRepo() continues past a pull request that changes only dependencies", () => {
   const gh = github({ pulls: [{ number: 9, head: "renovate/npm-patch", url: "pr-url" }], files: { 9: [{ filename: "package.json", patch: '-    "tsx": "^4.0.0"\n+    "tsx": "^4.1.0"' }] } });
   assert.equal(bumpRepo(REPO, { target: TARGET }, gh.run).result, "opened");
+});
+
+// 2026-11-27: this script opened two pull requests next to open pull requests of the release train on the same pages.yml. Both conflicted.
+test("bumpRepo() skips a repository where an open pull request changes the same workflow, also in a dry run", () => {
+  const release = ".github/workflows/release.yml";
+  const pulls = [
+    { number: 8, head: "feature", url: "u8" },
+    { number: 9, head: "release-train/template", url: "u9" },
+  ];
+  const changes: readonly PullFile[] = [
+    { filename: release, patch: "-a\n+b" },
+    // A big change has no patch, and a rename has the old path.
+    { filename: release },
+    { filename: ".github/workflows/publish.yml", previous_filename: release },
+  ];
+  for (const change of changes) {
+    for (const dryRun of [true, false]) {
+      const gh = github({ pulls, files: { 9: [{ filename: "package.json", patch: '+    "tsx": "^4.1.0"' }, change] } });
+      const result = bumpRepo(REPO, { target: TARGET, dryRun }, gh.run);
+      assert.deepEqual([result.result, result.url], ["skipped", "u9"]);
+      assert.equal(result.text, "the open pull request #9 (release-train/template) changes .github/workflows/release.yml");
+      assert.deepEqual(gh.writes(), []);
+      // One read of the files for each pull request, for the versions and for the workflow.
+      assert.equal(gh.calls.filter(({ args }) => args.some((arg) => arg.endsWith("/files?per_page=100"))).length, 2);
+    }
+  }
+});
+
+test("bumpRepo() continues past a pull request that changes a different workflow", () => {
+  const files = { 9: [{ filename: ".github/workflows/ci.yml" }] };
+  const pulls = [{ number: 9, head: "release-train/template", url: "u9" }];
+  assert.equal(bumpRepo(REPO, { target: TARGET }, github({ pulls, files }).run).result, "opened");
+});
+
+test("workflowPull() does not count the pull request of the own branch", () => {
+  const pulls = [{ number: 5, head: branchName(TARGET), url: "u5" }];
+  const filesOf = (): PullFile[] => [{ filename: ".github/workflows/release.yml" }];
+  assert.equal(workflowPull({ pulls, filesOf, workflow: ".github/workflows/release.yml", ownBranch: branchName(TARGET) }), undefined);
+  assert.equal(workflowPull({ pulls, filesOf, workflow: ".github/workflows/release.yml" })?.number, 5);
 });
 
 test("bumpRepo() refuses when the release check fails, and when the target is older than a pin", () => {

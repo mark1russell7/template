@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { findUp } from "@mark1russell7/files";
 import { globToRegExp } from "./workspace.ts";
 
 /** A row of the invariants audit that a rule comes from: the repository, the id of the rule in that audit, and the document line. */
@@ -99,7 +100,7 @@ export interface RuleContext {
   readonly today?: string;
   /** This function gives the files that git tracks, relative to the root, or undefined when the root is not in a git repository. */
   gitFiles(): readonly string[] | undefined;
-  /** This function starts git in the root, and gives its output, or undefined when git fails. A context of createContext starts git one time for each list of arguments. */
+  /** This function starts git in the root, and gives its output, or undefined when git fails. A context of createContext starts git one time for each list of arguments. It answers some questions from the files of the git folder, with no start. */
   git(args: readonly string[]): string | undefined;
   /**
    * This function gives the text of the file of each `<commit>:<path>` (as `git show` does), or undefined for each one
@@ -149,6 +150,11 @@ export interface Rule {
   readonly failsFrom?: string;
   check(context: RuleContext, options: Options): RuleOutcome;
   /**
+   * This function gives the names `<commit>:<path>` of the files at a commit that `check` reads with showFiles. The
+   * runner reads the files of all the rules in one start of git, before the first rule.
+   */
+  shows?(context: RuleContext, options: Options): readonly string[];
+  /**
    * This function gives a reason when the breaks of the rule are only warnings with these options. An example is a
    * rule that warns until a repository sets an option. It gives undefined when a break fails the check. With no function, a
    * break fails the check after the day `failsFrom`.
@@ -160,6 +166,12 @@ export interface Rule {
    * uses it, because it compares the count of the breaks with a baseline on the day of the check.
    */
   decide?(options: Options, state: RuleState): string | undefined;
+  /**
+   * This function gives the breaks of the count itself, for example a count that is not the baseline of a ratchet. The
+   * runner calls it after `ignore` and `generated`, so `state.breaks` has only the breaks that are left. Its breaks come
+   * first in the result.
+   */
+  summary?(options: Options, state: RuleState): readonly Break[];
   /**
    * This function gives the reason when the rule cannot read a part of its cases, for example a private source that CI
    * does not give. It gives undefined when the rule reads each part. The check then shows "no read" and the reason with
@@ -205,12 +217,8 @@ export function matchesAny(path: string, globs: readonly string[]): boolean {
   return globs.some((glob) => globToRegExp(cleanPath(glob)).test(path));
 }
 
-/**
- * This function reads a JSON file with comments and commas at the end of a list (a `tsconfig.json`).
- *
- * @throws SyntaxError when the text is not JSON after the comments are removed
- */
-export function parseJsonc(text: string): unknown {
+/** This function gives `text` with the comments `//` and `/* *\/` removed. It keeps each string, and it keeps the line ends. */
+export function stripJsoncComments(text: string): string {
   let out = "";
   let inString = false;
   for (let index = 0; index < text.length; index++) {
@@ -233,7 +241,16 @@ export function parseJsonc(text: string): unknown {
       index = end < 0 ? text.length : end + 1;
     } else out += char;
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  return out;
+}
+
+/**
+ * This function reads a JSON file with comments and commas at the end of a list (a `tsconfig.json`).
+ *
+ * @throws SyntaxError when the text is not JSON after the comments are removed
+ */
+export function parseJsonc(text: string): unknown {
+  return JSON.parse(stripJsoncComments(text).replace(/,(\s*[}\]])/g, "$1"));
 }
 
 /** This function reads a JSON file with comments, or gives undefined when the file does not exist or is not JSON. */
@@ -254,7 +271,7 @@ export function readJsonc(file: string): unknown {
 export function runGitShow(root: string, specs: readonly string[]): (string | undefined)[] {
   const batch = specs.filter((spec) => !/[\r\n]/.test(spec));
   let texts: readonly (string | undefined)[] = [];
-  if (batch.length > 0) {
+  if (batch.length > 0 && inRepository(root)) {
     const result = spawnSync("git", ["cat-file", "--batch"], { cwd: root, input: `${batch.join("\n")}\n`, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
     texts = result.error || result.status !== 0 ? batch.map(() => undefined) : parseCatFileBatch(result.stdout, batch.length);
   }
@@ -291,8 +308,41 @@ export function parseCatFileBatch(out: Uint8Array, count: number): (string | und
   return texts;
 }
 
-/** This function starts git in `root` with `args`, and gives its output, or undefined when git fails. */
+/**
+ * This function tells if git can find a repository from `root`. A repository is a `.git` folder or file in `root` or in
+ * a parent folder, or the variable `GIT_DIR`.
+ */
+export function inRepository(root: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return (env["GIT_DIR"] ?? "") !== "" || findUp(".git", root) !== null;
+}
+
+/**
+ * The git commands that work with no repository. For example, `git config --get` reads the global configuration, and the
+ * pre-push check reads the path of the private name list that way.
+ */
+const NO_REPOSITORY_COMMANDS: ReadonlySet<string> = new Set(["config", "version", "help", "init", "clone", "ls-remote", "var", "hash-object"]);
+
+/**
+ * This function tells if the git arguments `args` need a repository. The command is the first argument that is not an
+ * option, and not the value of `-c`. With `-C`, git finds the repository from another folder, so the function gives false.
+ */
+export function needsRepository(args: readonly string[]): boolean {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? "";
+    if (arg === "-C") return false;
+    if (arg === "-c") index++;
+    else if (!arg.startsWith("-")) return !NO_REPOSITORY_COMMANDS.has(arg);
+  }
+  return false;
+}
+
+/**
+ * This function starts git in `root` with `args`, and gives its output, or undefined when git fails. For a command that
+ * needs a repository, in a folder with no repository, it starts no process and gives undefined. Git fails there.
+ * Each process start costs time, and on Windows also kernel memory.
+ */
 export function runGit(root: string, args: readonly string[]): string | undefined {
+  if (needsRepository(args) && !inRepository(root)) return undefined;
   const result = spawnSync("git", [...args], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   if (result.error || result.status !== 0) return undefined;
   return result.stdout;

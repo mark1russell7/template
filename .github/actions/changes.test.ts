@@ -83,6 +83,8 @@ interface Case {
   readonly paths?: string;
   /** github.event.before of a push. */
   readonly before?: string;
+  /** github.event.merge_group.base_sha of a run of the merge queue. */
+  readonly groupBase?: string;
   /** The input push-files. */
   readonly pushFiles?: string;
   /** The input version-bumps. */
@@ -95,6 +97,8 @@ interface Outcome {
   readonly status: number | null;
   /** Each value of match in GITHUB_OUTPUT. */
   readonly match: readonly string[];
+  /** The text of the step summary. */
+  readonly summary: string;
   readonly log: string;
   /** The arguments of each call of gh. */
   readonly calls: readonly string[];
@@ -124,6 +128,8 @@ function runStep(test: Case): Outcome {
   writeFileSync(script, stepScript());
   const output = join(temp, "output");
   writeFileSync(output, "");
+  const summary = join(temp, "summary");
+  writeFileSync(summary, "");
   // On Windows, the name of the variable is "Path". A second variable "PATH" would make two.
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name.toUpperCase() !== "PATH") env[name] = value;
@@ -131,6 +137,8 @@ function runStep(test: Case): Outcome {
     PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`,
     FAKE_GH: posix(fake),
     GITHUB_OUTPUT: posix(output),
+    GITHUB_STEP_SUMMARY: posix(summary),
+    GITHUB_JOB: "changes",
     GITHUB_REPOSITORY: REPO,
     GITHUB_SHA: HEAD,
     GITHUB_ACTION_PATH: posix(join(here, "changes")),
@@ -141,13 +149,14 @@ function runStep(test: Case): Outcome {
     PATHS: test.paths ?? "packages/core/src/**",
     IGNORE: "",
     BEFORE: test.before ?? "",
+    GROUP_BASE: test.groupBase ?? "",
     PUSH_FILES: test.pushFiles ?? "",
     VERSION_BUMPS: test.versionBumps ?? "",
   });
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", posix(script)], { cwd: temp, env, encoding: "utf8" });
   const calls = readdirSync(fake).includes("calls") ? readFileSync(join(fake, "calls"), "utf8").split("\n").filter((line) => line !== "") : [];
   const match = [...readFileSync(output, "utf8").matchAll(/^match=(.*)$/gmu)].map((line) => line[1] ?? "");
-  return { status: result.status, match, log: `${result.stdout}${result.stderr}`, calls };
+  return { status: result.status, match, summary: readFileSync(summary, "utf8"), log: `${result.stdout}${result.stderr}`, calls };
 }
 
 const HEAD_CALL = (number: number): string => `api repos/${REPO}/pulls/${String(number)} --jq .head.sha`;
@@ -232,6 +241,18 @@ describe("changes: the files of the pull request of the input", { skip: skipJq }
     assert.match(out.log, /2 files\. Match: false\./u);
   });
 
+  it("writes the reason of a skip to the step summary, and writes nothing for a match", () => {
+    const skipped = runStep({ event: "pull_request", number: "7", files: ["docs/a.md", "README.md"], paths: "packages/core/src/**\n  !packages/core/src/x.ts\n" });
+    assert.deepEqual(skipped.match, ["false"], skipped.log);
+    assert.equal(
+      skipped.summary,
+      "### Skipped jobs\n\nThe jobs that need a match of the job `changes` did not run. Reason: the change has 2 files, and no file matches the paths:\n\n    packages/core/src/**\n    !packages/core/src/x.ts\n",
+    );
+    const matched = runStep({ event: "pull_request", number: "7", files: ["packages/core/src/a.ts"] });
+    assert.deepEqual(matched.match, ["true"], matched.log);
+    assert.equal(matched.summary, "");
+  });
+
   it("runs the gate when the pull request changes a file of the gate", () => {
     const out = runStep({ event: "workflow_dispatch", pull: "7", heads: [HEAD, HEAD], files: ["docs/a.md", "packages/core/src/a.ts"] });
     assert.equal(out.status, 0, out.log);
@@ -307,6 +328,40 @@ describe("changes: a push run with the input push-files", { skip: skipBash }, ()
     const out = runStep({ event: "pull_request", number: "5", pushFiles: "true", before: BEFORE, files: ["docs/a.md"], compare: ["packages/core/src/a.ts"] });
     assert.deepEqual(out.match, ["false"]);
     assert.deepEqual(out.calls, [FILES_CALL(5)]);
+  });
+});
+
+describe("changes: a run of the merge queue", { skip: skipBash }, () => {
+  const group = { event: "merge_group", groupBase: BEFORE } as const;
+
+  it("decides with the files that the group adds, with no input", { skip: skipJq }, () => {
+    const docs = runStep({ ...group, compare: ["docs/a.md", "README.md"] });
+    assert.equal(docs.status, 0, docs.log);
+    assert.deepEqual(docs.match, ["false"]);
+    assert.equal(docs.calls.length, 1);
+    assert.ok(docs.calls[0]?.startsWith(COMPARE_CALL), docs.calls.join("\n"));
+    assert.ok(docs.log.includes(`The event is merge_group. The action reads the files of the merge group from ${BEFORE} to ${HEAD}.`), docs.log);
+    assert.deepEqual(runStep({ ...group, compare: ["docs/a.md", "packages/core/src/a.ts"] }).match, ["true"]);
+  });
+
+  it("runs the gate for a group with no base, and reads nothing", () => {
+    for (const groupBase of ["", "abc"]) {
+      const out = runStep({ ...group, groupBase, compare: ["docs/a.md"] });
+      assert.deepEqual(out.match, ["true"], out.log);
+      assert.deepEqual(out.calls, []);
+      assert.ok(out.log.includes(`The merge group has no base commit ("${groupBase}"). So the gate runs.`), out.log);
+    }
+  });
+
+  it("runs the gate for a failed read, for a group that is not ahead of its base, and for 300 files or more", () => {
+    const failed = runStep({ ...group, compare: "fail" });
+    assert.equal(failed.status, 0, failed.log);
+    assert.deepEqual(failed.match, ["true"]);
+    assert.match(failed.log, /The read of the files of the merge group failed\. So the gate runs\./u);
+    assert.deepEqual(runStep({ ...group, compare: ["not-ahead diverged", "docs/a.md"] }).match, ["true"]);
+    const many = runStep({ ...group, compare: ["files-limit", "docs/a.md"] });
+    assert.deepEqual(many.match, ["true"]);
+    assert.match(many.log, /The merge group has 300 files or more, the limit of the API\. So the gate runs\./u);
   });
 });
 

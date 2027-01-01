@@ -66,6 +66,9 @@ runs:
           dirs=("${kept[@]}")
           if [ ${#dirs[@]} -eq 0 ]; then exit 0; fi
         fi
+        flags=(--coverage.enabled --coverage.reporter=json-summary --coverage.reporter=json --coverage.reporter=text-summary --coverage.reportsDirectory=coverage)
+        # Not strict: a failed test does not remove the report. The checks of the repository give the verdict of the tests.
+        if [ "$STRICT" != "true" ]; then flags+=(--coverage.reportOnFailure); fi
         failed=()
         stopped=()
         for dir in "${dirs[@]}"; do
@@ -73,7 +76,9 @@ runs:
           # The step continues after a failure, so the summary has each package. The thresholds of the Vitest config
           # of a package also fail its run. The step fails after the summary, and names each package that failed.
           # With a deadline, the step stops in time, so the job ends with its summary and not at the limit of the job.
-          if (cd "$dir" && node "$DEADLINE_TS" pnpm exec vitest run --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=json --coverage.reporter=text-summary --coverage.reportsDirectory=coverage); then :; else
+          # A test script with work before "vitest run" starts as it is, so its tests find the files of that work.
+          read -r -a start <<< "$(node "$SCRIPT" command "$dir")"
+          if (cd "$dir" && node "$DEADLINE_TS" pnpm "${start[@]}" "${flags[@]}"); then :; else
             code=$?
             if [ -n "$DEADLINE" ] && [ "$code" -eq 124 ]; then
               stopped+=("$dir")
@@ -85,6 +90,7 @@ runs:
           echo "::endgroup::"
         done
         echo "stopped=${stopped[*]}" >> "$GITHUB_OUTPUT"
+        node "$SCRIPT" collect "$RUNNER_TEMP/coverage-reports" "${dirs[@]}"
         summary=0
         node "$SCRIPT" summary "$FLOOR" "${dirs[@]}" >> "$GITHUB_STEP_SUMMARY" 2> >(sed "s/^::error::/::$level::/" >&2) || summary=$?
         for f in "${failed[@]}"; do echo "::$level::The tests with coverage failed in $f."; done
@@ -94,9 +100,7 @@ runs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: coverage
-        path: |
-          ${{ inputs.working-directory }}/**/coverage/coverage-summary.json
-          ${{ inputs.working-directory }}/**/coverage/coverage-final.json
-          !${{ inputs.working-directory }}/**/node_modules/**
+        # One folder with only the reports. A glob of the workspace opens each folder of node_modules.
+        path: ${{ runner.temp }}/coverage-reports
         if-no-files-found: warn
         retention-days: 14

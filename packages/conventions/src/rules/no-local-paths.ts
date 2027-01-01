@@ -9,8 +9,8 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { delimiter, extname, join } from "node:path";
-import { rangeOf } from "../change.ts";
-import { lineNameHit, pathNameHit, PRIVATE_NAME_LIST, type PrivateNameList } from "../private-names.ts";
+import { commitsOf, rangeOf } from "../change.ts";
+import { lineNameHit, pathNameHit, PRIVATE_NAME_LIST, termHits, type PrivateNameList } from "../private-names.ts";
 import { pullRequestOfRun } from "../pull-request.ts";
 import { isCi, type Break, type Rule, type RuleContext } from "../rule.ts";
 
@@ -22,7 +22,7 @@ const BINARY = new Set(
 );
 
 /** The largest file that the rule reads, in bytes. */
-const MAX_BYTES = 2 * 1024 * 1024;
+export const MAX_BYTES: number = 2 * 1024 * 1024;
 
 /** The names in a home path that do not identify a person: CI users, container users and placeholders. */
 export const DEFAULT_ALLOWED: readonly string[] = ["runner", "runneradmin", "user", "username", "you", "me", "name", "yourname", "your-name", "example", "node", "ubuntu", "vscode", "codespace", "public", "default", "shared", "all users"];
@@ -81,7 +81,7 @@ export interface TextBreakOptions {
   readonly repo?: string;
   /** The path of the file of the text, from the root of the repository. The list `allow` of the private name list uses it. */
   readonly path?: string;
-  /** The value `true` tells that the text is a path of a file. Then only the patterns of the private name list apply. */
+  /** The value `true` tells that the text is a path of a file. Then only the patterns and the terms of the private name list apply. */
   readonly isPath?: boolean;
 }
 
@@ -129,6 +129,7 @@ function textBreaks(name: string, text: string, matchers: Matchers, options: Tex
   const breaks: Break[] = [];
   const first = options.firstLine ?? 1;
   const lines = text.split(/\r?\n/);
+  const terms = matchers.names === undefined ? undefined : termHits(matchers.names, lines);
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
     const at = first + index;
@@ -153,6 +154,14 @@ function textBreaks(name: string, text: string, matchers: Matchers, options: Tex
           line: at,
           message: `A text names name ${String(hit.name)} of ${PRIVATE_NAME_LIST}.`,
           fix: "Remove the text. The check does not show the text, because the name is private.",
+        });
+      const term = hit === undefined ? terms?.get(index) : undefined;
+      if (term !== undefined)
+        breaks.push({
+          file: name,
+          line: at,
+          message: `A text has term ${String(term.term)} of ${PRIVATE_NAME_LIST}.`,
+          fix: "Remove the text. The check does not show the text, because the term is private.",
         });
     }
     for (const matcher of matchers.extra) {
@@ -229,7 +238,7 @@ export function invalidPatternBreaks(patterns: readonly PrivatePattern[]): Break
 /**
  * This function gives the breaks of one text: a file, a commit message or the body of a pull request. Each break has the
  * file `name`. A break of a private source does not show the text, the name or the pattern. A line has one break or no
- * break of the private name list. The breaks of home folders use `HOME_PATTERNS` and the permitted names. A private pattern
+ * break of the private name list: its first name, else its first term. The breaks of home folders use `HOME_PATTERNS` and the permitted names. A private pattern
  * that is not valid gives no break here: refer to `invalidPatternBreaks`.
  */
 export function privateTextBreaks(name: string, text: string, privates: PrivateSources, options: TextBreakOptions = {}): Break[] {
@@ -252,10 +261,8 @@ export function changeTexts(context: RuleContext): ChangeText[] {
   const texts: ChangeText[] = [];
   const range = rangeOf(context);
   if (!("skipped" in range)) {
-    const log = context.git(["log", "--no-merges", "--format=%H%x00%B%x1e", ...range.log]) ?? "";
-    for (const entry of log.split("\x1e")) {
-      const [sha, message] = entry.replace(/^\s+/, "").split("\0");
-      if (sha !== undefined && sha !== "" && message !== undefined) texts.push({ name: `commit ${sha.slice(0, 12)}`, text: message });
+    for (const commit of commitsOf(context, range) ?? []) {
+      if (commit.parents.length < 2) texts.push({ name: `commit ${commit.sha.slice(0, 12)}`, text: commit.message });
     }
   }
   // The pull request of the run: the event file, or the file of CONVENTIONS_PULL_REQUEST on a dispatched run. A file

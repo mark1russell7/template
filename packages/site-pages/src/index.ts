@@ -12,16 +12,21 @@ export { changelogFaults, changelogGateProblem, changelogReading, changelogVersi
 export {
   checkStateOf,
   githubGreenRun,
+  githubRunProgress,
   githubOpenWork,
   githubReleaseLag,
   githubReleases,
   greenRunOf,
+  runProgressOf,
   GITHUB_API,
   GITHUB_GRAPHQL,
   releaseLagOf,
   type GitHubGreenRun,
   type GitHubOptions,
   type GitHubReleaseLag,
+  type GitHubRunProgress,
+  type RunProgress,
+  type WorkflowJobEnd,
   type WorkflowRunEnd,
 } from "./data/github.ts";
 export { npmPublishTimes, NPM_REGISTRY, type NpmOptions } from "./data/npm.ts";
@@ -60,7 +65,8 @@ export {
   type ReadStatusBoardOptions,
   type StatusBoardInput,
 } from "./data/status.ts";
-export { KPI_FILE, KPI_FORMAT, KpiError, kpiFile, kpiProblems, kpiText, readKpi, writeKpi, type KpiInput } from "./data/kpi.ts";
+export { KPI_FILE, KPI_FORMAT, KpiError, kpiFile, kpiProblems, kpiText, readKpi, writeKpi, type KpiInput, type KpiRules } from "./data/kpi.ts";
+export { readReference, REFERENCE_FILE, REFERENCE_FORMAT, ReferenceDataError, referenceProblems } from "./data/reference.ts";
 export { escapeHtml, inlineMarkdown, safeUrl } from "./render/html.ts";
 export { hasIconLink, iconLink, SITE_ICON_HREF, SITE_ICON_SVG } from "./render/icon.ts";
 export { dayRange, longDate, shortDate, utcDay } from "./render/dates.ts";
@@ -78,29 +84,40 @@ export {
   type TimelineOptions,
 } from "./render/timeline.ts";
 export { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./render/releases.ts";
+export { declarationKind, referenceLead, renderDoc, renderReferencePage, REFERENCE_SCRIPT, type AnchorOf } from "./render/reference.ts";
 export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, type BoardSection, type ItemGroup } from "./render/status.ts";
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
 export { TEXT_LAYOUT, TEXT_LAYOUT_LIMIT, textLayoutProblems, type TextLayout } from "./check/text-layout.ts";
+export { hasNoindex, NOT_FOUND_FAILS_FROM, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
+export { LABELS_FAILS_FROM, type LabelMode } from "./check/labels.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
+export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, type NoScriptMode } from "./check/noscript-mode.ts";
+export { noScriptProblems, noScriptText, type NoScriptText } from "./check/noscript.ts";
 export {
+  checkAgainstBase,
   checkFreshness,
   DATA_STAMP_SCHEMA,
   failingCases,
   latestAt,
   MAX_DATA_AGE_DAYS,
   LAST_LIMIT_START,
+  MAX_HOLD_HOURS,
   MAX_LIMIT_DAYS_WITHOUT_RULING,
   MAX_MINORS_BEHIND,
+  MAX_STALL_HOURS,
   MAX_STUDY_LIMIT_DAYS,
   minorsBehind,
   parseDataStamps,
   VERSION_GRACE_DAYS,
   WORKSPACE_RULE_START,
+  type BaseCheck,
+  type CheckSide,
   type DataLimit,
   type DataRun,
   type DataStamps,
   type DataStampsParse,
   type FailingCase,
+  type FlightHold,
   type NoAgeLimit,
   type FreshnessCheck,
   type FreshnessOptions,
@@ -109,6 +126,7 @@ export {
 export { renderDataStamp } from "./render/data-stamp.ts";
 export { build, HELP, parseBuildArgs, runCli, UsageError, type BuildOptions, type BuildResult, type CliIo } from "./build.ts";
 export { homeRoute, notFoundHtml, routeFiles, routeHtml, routeKind, sectionLabel, type HomeRouteOptions, type RouteKind, type StaticRoute } from "./site/routes.ts";
+export { folderRedirects, redirectHtml, type RedirectAddresses, type RouteRedirect } from "./site/redirects.ts";
 export { fileUrl, normalizeBase, resolveSiteUrl, routeHref, routeUrl, type RouteUrlOptions } from "./site/site-url.ts";
 export { robotsTxt, sitemapXml, type SitemapEntry, type SitemapOptions } from "./site/sitemap.ts";
 export {

@@ -1,0 +1,13 @@
+diff --git a/.github/site.json b/.github/site.json
+index c363b30..b9883eb 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -11,5 +11,7 @@
+   "packages": "@mark1russell7/render-optional,@mark1russell7/render-dsl,@mark1russell7/render-node,@mark1russell7/render-biblo,@mark1russell7/render-splay,@mark1russell7/render-seat,@mark1russell7/render-viewer",
+   "site-name": "render",
+   "data-stamps": "packages/site/dist/data-stamps.json",
+-  "site-bar": true
++  "site-bar": true,
++  "site-check": true,
++  "site-check-pages": "/,/releases/,/status/"
+ }

@@ -9,6 +9,7 @@ import { byCode } from "../workspace.ts";
 import { repositoryOfRemote, type Break, type Rule } from "../rule.ts";
 import { WORKFLOW, keyValue } from "../workflow.ts";
 import { repositoryIsPublic } from "./license-file.ts";
+import { PULL_REQUEST_ONLY, PUSH_GROUP } from "./main-runs-finish.ts";
 import { scheduleMinute } from "./runner-budget.ts";
 import { SECURITY_SCAN_COMMIT } from "./security-one-job.ts";
 import { startsOnPullRequest } from "./summary-job.ts";
@@ -35,8 +36,9 @@ export function isSecurityGate(text: string): boolean {
 }
 
 /**
- * The lines of `.github/workflows/security.yml` of the template, as the stamp writes them into a new repository: the
- * action is pinned to a commit. A test of the template holds them equal to its file. `@COMMIT` is the pin of the
+ * The lines of `.github/workflows/security.yml` of the template, as the stamp writes them into a new repository. The
+ * action is pinned to a commit. The step that only the template needs is not there. A test of the template holds
+ * them equal to the text that `repositoryWorkflow` gives for its file. `@COMMIT` is the pin of the
  * action, and `MINUTE` is the minute of the schedule.
  */
 const STANDARD: readonly string[] = [
@@ -44,6 +46,8 @@ const STANDARD: readonly string[] = [
   "# CodeQL, in one job. A pull request fails only for a new finding at or above high.",
   "# Other repositories use mark1russell7/template/.github/actions/security-scan@<commit> # main",
   "name: Security",
+  "# The API gives no action of a run (opened, edited, synchronize), so the title gives it. Another event keeps its own title.",
+  "run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}",
   "",
   "on:",
   "  pull_request:",
@@ -58,8 +62,8 @@ const STANDARD: readonly string[] = [
   "permissions: {}",
   "",
   "concurrency:",
-  "  group: security-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
-  "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  `  group: security-${PUSH_GROUP}`,
+  `  cancel-in-progress: ${PULL_REQUEST_ONLY}`,
   "",
   "defaults:",
   "  run:",
@@ -82,22 +86,13 @@ const STANDARD: readonly string[] = [
   "      security-events: write",
   "      actions: read",
   "    steps:",
-  "      # The template runs the action of this commit, so it checks out the folder of the actions first. A",
-  "      # repository that pins the action to a commit needs no such step: the action checks out the repository.",
-  "      # The stamp copies this file, so the step runs only in the template. In a private repository, its partial",
-  "      # clone makes the later checkout of the base fail: the fetch from the promisor remote has no credentials.",
-  "      - if: github.repository == 'mark1russell7/template'",
-  "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
-  "        with:",
-  "          sparse-checkout: .github/actions",
-  "          persist-credentials: false",
   "      - uses: mark1russell7/template/.github/actions/security-scan@COMMIT # main",
 ];
 
-/** This function gives the security gate of a repository. It is the file of the template, with the pin of the action and the minute of the repository. */
+/** This function gives the security gate of a repository. It is the file of the template as `repositoryWorkflow` gives it, with the minute of the repository. */
 export function securityWorkflow(repository: string, commit: string = SECURITY_SCAN_COMMIT): string {
   const minute = String(scheduleMinute(repository, SECURITY_FILE));
-  return `${STANDARD.join("\n").replace("@COMMIT", `@${commit}`).replace('"MINUTE ', `"${minute} `)}\n`;
+  return `${STANDARD.join("\n").replace("@COMMIT", () => `@${commit}`).replace('"MINUTE ', () => `"${minute} `)}\n`;
 }
 
 export const securityGate: Rule = {

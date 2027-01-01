@@ -6,31 +6,39 @@
 
 ## . (build/index.d.ts): names
 
-BoundaryOptions: build/index.d.ts#BoundaryOptions
-Config: build/index.d.ts#Config
-DefaultOptionsInput: build/index.d.ts#DefaultOptionsInput
-Rule: build/index.d.ts#Rule
-RuleOptions: build/index.d.ts#RuleOptions
-ScopeOptions: build/index.d.ts#ScopeOptions
-WorkspacePackage: build/index.d.ts#WorkspacePackage
-boundaries: build/index.d.ts#boundaries
-boundaryRules: build/index.d.ts#boundaryRules
-declaredDependencies: build/index.d.ts#declaredDependencies
-defaultOptions: build/index.d.ts#defaultOptions
-devOnlyDependencies: build/index.d.ts#devOnlyDependencies
-doNotFollowPaths: build/index.d.ts#doNotFollowPaths
-entryPattern: build/index.d.ts#entryPattern
-excludedSourceFolders: build/index.d.ts#excludedSourceFolders
-packageEntries: build/index.d.ts#packageEntries
-parserOptions: build/index.d.ts#parserOptions
-testFolders: build/index.d.ts#testFolders
-workspaceGlobs: build/index.d.ts#workspaceGlobs
-workspacePackages: build/index.d.ts#workspacePackages
-workspaceScopes: build/index.d.ts#workspaceScopes
+BoundaryOptions: .#BoundaryOptions
+Config: .#Config
+DefaultOptionsInput: .#DefaultOptionsInput
+type LessStrictPackages: .#LessStrictPackages
+type LockedVersion: .#LockedVersion
+Rule: .#Rule
+RuleOptions: .#RuleOptions
+ScopeOptions: .#ScopeOptions
+type SpacePolicy: .#SpacePolicy
+type SpaceVet: .#SpaceVet
+WorkspacePackage: .#WorkspacePackage
+boundaries: .#boundaries
+boundaryRules: .#boundaryRules
+declaredDependencies: .#declaredDependencies
+defaultOptions: .#defaultOptions
+devOnlyDependencies: .#devOnlyDependencies
+doNotFollowPaths: .#doNotFollowPaths
+entryPattern: .#entryPattern
+excludedSourceFolders: .#excludedSourceFolders
+lessStrictPackages: .#lessStrictPackages
+lockedVersions: .#lockedVersions
+packageEntries: .#packageEntries
+parserOptions: .#parserOptions
+testFolders: .#testFolders
+workspaceGlobs: .#workspaceGlobs
+workspacePackages: .#workspacePackages
+workspaceScopes: .#workspaceScopes
+
+## Names: form 2
 
 ## Declarations
 
-### build/index.d.ts#BoundaryOptions
+### .#BoundaryOptions
 export interface BoundaryOptions {
   packages?: string[];
   apps?: "private" | string[];
@@ -40,23 +48,40 @@ export interface BoundaryOptions {
   bundled?: string[];
   sourceFolders?: string[];
   cycles?: "error" | "warn" | "off";
+  spaces?: SpacePolicy;
   forbidden?: Rule[];
   options?: Record<string, unknown>;
 }
 
-### build/index.d.ts#Config
+### .#Config
 export interface Config {
   forbidden: Rule[];
   options: Record<string, unknown>;
 }
 
-### build/index.d.ts#DefaultOptionsInput
+### .#DefaultOptionsInput
 export interface DefaultOptionsInput {
   packages?: WorkspacePackage[];
   buildFolders?: string[];
 }
 
-### build/index.d.ts#Rule
+### .#LessStrictPackages
+interface LessStrictPackages {
+  key: string;
+  space: string | null;
+  missing: string[];
+  except: string[];
+  vetted: string[];
+}
+
+### .#LockedVersion
+interface LockedVersion {
+  name: string;
+  version: string;
+  integrity?: string;
+}
+
+### .#Rule
 export interface Rule {
   name: string;
   severity: "error" | "warn" | "info" | "ignore";
@@ -65,18 +90,35 @@ export interface Rule {
   to: Record<string, unknown>;
 }
 
-### build/index.d.ts#RuleOptions
-export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles"> {
+### .#RuleOptions
+export interface RuleOptions extends Pick<BoundaryOptions, "apps" | "reference" | "scopes" | "bundled" | "sourceFolders" | "cycles" | "spaces"> {
   dependencies?: string[];
+  locked?: LockedVersion[];
 }
 
-### build/index.d.ts#ScopeOptions
+### .#ScopeOptions
 export type ScopeOptions = string[] | {
   add?: string[];
   remove?: string[];
 };
 
-### build/index.d.ts#WorkspacePackage
+### .#SpacePolicy
+interface SpacePolicy {
+  space: string;
+  guards: Record<string, string[]>;
+  packages: Record<string, string | null>;
+  vets?: SpaceVet[];
+}
+
+### .#SpaceVet
+interface SpaceVet {
+  package: string;
+  version: string;
+  integrity: string;
+  guards: string[];
+}
+
+### .#WorkspacePackage
 export interface WorkspacePackage {
   name: string;
   dir: string;
@@ -87,44 +129,50 @@ export interface WorkspacePackage {
   bundled?: boolean;
 }
 
-### build/index.d.ts#boundaries
+### .#boundaries
 export declare function boundaries(root: string, opts?: BoundaryOptions): Config;
 
-### build/index.d.ts#boundaryRules
+### .#boundaryRules
 export declare function boundaryRules(packages: WorkspacePackage[], opts?: RuleOptions): Rule[];
 
-### build/index.d.ts#declaredDependencies
+### .#declaredDependencies
 export declare function declaredDependencies(manifest: Record<string, unknown>): string[];
 
-### build/index.d.ts#defaultOptions
+### .#defaultOptions
 export declare function defaultOptions(root?: string, input?: DefaultOptionsInput): Record<string, unknown>;
 
-### build/index.d.ts#devOnlyDependencies
+### .#devOnlyDependencies
 export declare function devOnlyDependencies(manifest: Record<string, unknown>): string[];
 
-### build/index.d.ts#doNotFollowPaths
+### .#doNotFollowPaths
 export declare function doNotFollowPaths(packages: Pick<WorkspacePackage, "dir">[], buildFolders?: string[]): string[];
 
-### build/index.d.ts#entryPattern
+### .#entryPattern
 export declare function entryPattern(dir: string, target: string): string;
 
-### build/index.d.ts#excludedSourceFolders
+### .#excludedSourceFolders
 export declare function excludedSourceFolders(packages: Pick<WorkspacePackage, "dir">[], exclude: unknown, sourceFolders?: string[]): string[];
 
-### build/index.d.ts#packageEntries
+### .#lessStrictPackages
+export declare function lessStrictPackages(policy: SpacePolicy, locked: LockedVersion[]): LessStrictPackages[];
+
+### .#lockedVersions
+export declare function lockedVersions(yaml: string): LockedVersion[];
+
+### .#packageEntries
 export declare function packageEntries(dir: string, manifest: Record<string, unknown>): string[];
 
-### build/index.d.ts#parserOptions
+### .#parserOptions
 export declare function parserOptions(root?: string): Record<string, unknown>;
 
-### build/index.d.ts#testFolders
+### .#testFolders
 export declare function testFolders(packages?: Pick<WorkspacePackage, "dir">[]): string;
 
-### build/index.d.ts#workspaceGlobs
+### .#workspaceGlobs
 export declare function workspaceGlobs(yaml: string): string[];
 
-### build/index.d.ts#workspacePackages
+### .#workspacePackages
 export declare function workspacePackages(root: string, globs?: string[]): WorkspacePackage[];
 
-### build/index.d.ts#workspaceScopes
+### .#workspaceScopes
 export declare function workspaceScopes(packages: Pick<WorkspacePackage, "name">[], opts?: ScopeOptions): string[];

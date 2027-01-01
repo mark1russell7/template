@@ -19,6 +19,15 @@ export const KPI_FILE = "kpi.json";
 /** The data of `kpi.json`, without the name of the format. */
 export type KpiInput = Omit<KpiFile, "format">;
 
+/** The rules of a project on top of the format. */
+export interface KpiRules {
+  /**
+   * With `true`, each measure has a target, or a reason in its field `noTarget`. Thus a reader can tell the distance of each number to its plan.
+   * The default is `false`, so a file without targets stays correct.
+   */
+  readonly requireTargets?: boolean | undefined;
+}
+
 /** The form of a project and a measure. A double hyphen separates fields in the file name of a reading. */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -85,9 +94,9 @@ function targetProblems(value: unknown, index: number): string[] {
 }
 
 /** This function gives the faults of one measure. */
-function measureProblems(value: unknown, index: number, seen: Set<string>, now: number): string[] {
+function measureProblems(value: unknown, index: number, seen: Set<string>, now: number, requireTargets: boolean): string[] {
   if (!isRecord(value)) return [`Measure ${index} is not an object.`];
-  const { id, value: amount, unit, at, notCounted, targets } = value;
+  const { id, value: amount, unit, at, notCounted, targets, noTarget } = value;
   const problems: string[] = [];
   if (typeof id !== "string" || !SLUG.test(id)) problems.push(`Measure ${index} has no id of lowercase words with single hyphens.`);
   else if (seen.has(id)) problems.push(`The id ${id} occurs two times.`);
@@ -97,6 +106,11 @@ function measureProblems(value: unknown, index: number, seen: Set<string>, now: 
   if (at !== undefined) problems.push(...timeProblems(at, `The field at of measure ${index}`, now));
   if (notCounted !== undefined && !isText(notCounted)) problems.push(`Measure ${index} has a field notCounted that is not a text.`);
   if (targets !== undefined) problems.push(...targetProblems(targets, index));
+  if (noTarget !== undefined && !isText(noTarget)) problems.push(`Measure ${index} has a field noTarget that is not a text.`);
+  if (noTarget !== undefined && targets !== undefined) problems.push(`Measure ${index} has targets and also a reason for no target.`);
+  if (requireTargets && targets === undefined && noTarget === undefined) {
+    problems.push(`Measure ${index} (${isText(id) ? id : "no id"}) has no target. Give it targets, or give the reason in its field noTarget.`);
+  }
   return problems;
 }
 
@@ -112,8 +126,9 @@ function engineProblems(value: unknown): string[] {
  *
  * @param value - The parsed file.
  * @param now - The time of the check, in milliseconds. A time of the data after this time is a fault.
+ * @param rules - The rules of the project on top of the format.
  */
-export function kpiProblems(value: unknown, now: number = Date.now()): string[] {
+export function kpiProblems(value: unknown, now: number = Date.now(), rules: KpiRules = {}): string[] {
   if (!isRecord(value)) return ["The file is not an object."];
   const problems: string[] = [];
   if (value["format"] !== KPI_FORMAT) problems.push(`The format is not ${KPI_FORMAT}.`);
@@ -124,14 +139,14 @@ export function kpiProblems(value: unknown, now: number = Date.now()): string[] 
   if (!Array.isArray(measures) || measures.length === 0) problems.push("The file has no measures.");
   else {
     const seen = new Set<string>();
-    problems.push(...measures.flatMap((measure: unknown, index) => measureProblems(measure, index, seen, now)));
+    problems.push(...measures.flatMap((measure: unknown, index) => measureProblems(measure, index, seen, now, rules.requireTargets === true)));
   }
   problems.push(...engineProblems(value["engines"]));
   return problems;
 }
 
 /** This function gives a copy of a measure with only its known fields. */
-function cleanMeasure({ id, value, unit, at, notCounted, targets }: KpiMeasure): KpiMeasure {
+function cleanMeasure({ id, value, unit, at, notCounted, targets, noTarget }: KpiMeasure): KpiMeasure {
   return {
     id,
     value,
@@ -139,6 +154,7 @@ function cleanMeasure({ id, value, unit, at, notCounted, targets }: KpiMeasure):
     ...(at === undefined ? {} : { at }),
     ...(notCounted === undefined ? {} : { notCounted }),
     ...(targets === undefined ? {} : { targets: targets.map(({ value: planned, by }) => ({ value: planned, by })) }),
+    ...(noTarget === undefined ? {} : { noTarget }),
   };
 }
 
@@ -152,8 +168,8 @@ function cleanEngine({ name, version }: KpiEngine): KpiEngine {
  *
  * @throws KpiError when the data is not correct
  */
-export function kpiFile(input: KpiInput, now?: number): KpiFile {
-  const problems = kpiProblems({ format: KPI_FORMAT, ...input }, now);
+export function kpiFile(input: KpiInput, now?: number, rules?: KpiRules): KpiFile {
+  const problems = kpiProblems({ format: KPI_FORMAT, ...input }, now, rules);
   if (problems.length > 0) throw new KpiError(problems);
   const { project, at, commit, measures, engines } = input;
   const file: KpiFile = { format: KPI_FORMAT, project, at, commit, measures: measures.map(cleanMeasure) };
@@ -188,8 +204,8 @@ export function readKpi(text: string, now?: number): KpiFile {
  *
  * @throws KpiError when the data is not correct
  */
-export function writeKpi(out: string, input: KpiInput, now?: number): string {
-  const text = kpiText(kpiFile(input, now));
+export function writeKpi(out: string, input: KpiInput, now?: number, rules?: KpiRules): string {
+  const text = kpiText(kpiFile(input, now, rules));
   mkdirSync(out, { recursive: true });
   const file = join(out, KPI_FILE);
   writeFileSync(file, text);

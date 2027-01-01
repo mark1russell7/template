@@ -39,6 +39,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # A runner of GitHub has a Node.js. An own runner can have none, and then the action sets one up. A Node.js on the PATH
+    # stays, because the later steps of the job use it.
+    - id: node
+      name: Look for Node.js
+      shell: bash
+      run: if command -v node > /dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.node.outputs.found == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
     # The script needs Node.js 22.18 or later (TypeScript with no build).
     - id: way
       name: Give way to the earlier runs

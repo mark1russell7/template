@@ -135,16 +135,23 @@ export function scriptsOf(
   return texts;
 }
 
-/** This function gives the path of `bin/tsc` of `typescript` of the repository, or of this package, or `undefined`. */
-function findTsc(root: string): string | undefined {
+/** The compiler of the repository or of this package: the path of `bin/tsc`, and the `require` of its place. */
+export interface Compiler {
+  readonly tsc: string;
+  readonly require: NodeJS.Require;
+}
+
+/** This function finds `typescript` of the repository, or of this package. */
+export function findCompiler(root: string): Compiler | undefined {
   for (const from of [join(root, "package.json"), import.meta.url]) {
     try {
+      const require = createRequire(from);
       const tsc = join(
-        dirname(createRequire(from).resolve("typescript/package.json")),
+        dirname(require.resolve("typescript/package.json")),
         "bin",
         "tsc",
       );
-      if (existsSync(tsc)) return tsc;
+      if (existsSync(tsc)) return { tsc, require };
     } catch {
       // Try the next place
     }
@@ -152,15 +159,16 @@ function findTsc(root: string): string | undefined {
   return undefined;
 }
 
-/** This function gives the files of the program of one config (`tsc --listFilesOnly`), or the error of tsc. */
-function listFiles(
+/** This function gives the files of the program of one config (`tsc --listFilesOnly`), or the error of tsc. The paths of an error start at `root`. */
+export function listFiles(
   tsc: string,
   config: string,
+  root?: string,
 ): { readonly files: readonly string[] } | { readonly error: string } {
   const result = spawnSync(
     process.execPath,
     [tsc, "-p", config, "--listFilesOnly"],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...(root === undefined ? {} : { cwd: root }) },
   );
   const lines = (result.stdout ?? "")
     .split(/\r?\n/)
@@ -173,6 +181,191 @@ function listFiles(
           .split(/\r?\n/)[0] ?? "",
     };
   return { files: lines.map((line) => line.trim()) };
+}
+
+/** A fault that the compiler tells for a config or for a source file of its program. */
+interface CompilerDiagnostic {
+  readonly fileName?: string | undefined;
+  /** The place in the file, in UTF-16 units from 0. It is -1 for a fault with no file. */
+  readonly pos: number;
+  readonly code: number;
+  /** The value 0 is a warning, and 1 is an error. */
+  readonly category: number;
+  readonly text: string;
+}
+
+/** The part of a program of TypeScript 7 that the rule uses. */
+interface CompilerProgram {
+  getSourceFileNames(): readonly string[];
+  getConfigFileParsingDiagnostics(): readonly CompilerDiagnostic[];
+  getSyntacticDiagnostics(): readonly CompilerDiagnostic[];
+  getProgramDiagnostics(): readonly CompilerDiagnostic[];
+}
+
+/** The projects to open and to close in a snapshot of the compiler. */
+interface SnapshotChange {
+  readonly openProjects: readonly string[];
+  readonly closeProjects?: readonly string[];
+}
+
+/** A snapshot of `typescript/unstable/sync`, the entry of TypeScript 7.0. */
+interface UnstableSnapshot {
+  getProject(config: string): { readonly program: CompilerProgram } | undefined;
+  dispose(): void;
+}
+
+/** A snapshot of `typescript/sync`, the entry from TypeScript 7.1. */
+interface StableSnapshot {
+  getConfiguredProject(config: string): { readonly program: CompilerProgram } | undefined;
+  update(change: SnapshotChange): StableSnapshot;
+  dispose(): void;
+}
+
+/** One process of the compiler. It keeps one project open at a time, so its memory is the memory of one program. */
+interface CompilerSession {
+  /**
+   * When true, a program whose only faults are parse errors gives its files. The rule always read TypeScript 7.0 in this
+   * way. With each other version, it gives the parse error of `tsc`.
+   */
+  readonly takesParseErrors: boolean;
+  /** This function closes the last project, opens the project of a config, and gives its program. */
+  open(config: string): CompilerProgram | undefined;
+  close(): void;
+}
+
+/** This function gives the change that opens the project of `config` in place of the project of `last`. */
+const changeTo = (config: string, last: string | undefined): SnapshotChange => ({
+  openProjects: [config],
+  ...(last === undefined ? {} : { closeProjects: [last] }),
+});
+
+/** This function opens a session with the entry of TypeScript 7.1 and later. It throws when the compiler has no such entry. */
+function stableSession(compiler: Compiler, root: string): CompilerSession {
+  const { API } = compiler.require("typescript/sync") as {
+    API: new (options: { cwd: string }) => { createSnapshot(change: SnapshotChange): StableSnapshot; close(): void };
+  };
+  const api = new API({ cwd: root });
+  let last: string | undefined;
+  let snapshot: StableSnapshot | undefined;
+  return {
+    takesParseErrors: false,
+    open(config) {
+      const before = snapshot;
+      const change = changeTo(config, last);
+      snapshot = before === undefined ? api.createSnapshot(change) : before.update(change);
+      last = config;
+      before?.dispose();
+      return snapshot.getConfiguredProject(config)?.program;
+    },
+    close: () => api.close(),
+  };
+}
+
+/** This function opens a session with the entry of TypeScript 7.0. It throws when the compiler has no such entry. */
+function unstableSession(compiler: Compiler, root: string): CompilerSession {
+  const { API } = compiler.require("typescript/unstable/sync") as {
+    API: new (options: { cwd: string }) => { updateSnapshot(change: SnapshotChange): UnstableSnapshot; close(): void };
+  };
+  const api = new API({ cwd: root });
+  let last: string | undefined;
+  let snapshot: UnstableSnapshot | undefined;
+  return {
+    takesParseErrors: true,
+    open(config) {
+      const before = snapshot;
+      snapshot = api.updateSnapshot(changeTo(config, last));
+      last = config;
+      before?.dispose();
+      return snapshot.getProject(config)?.program;
+    },
+    close: () => api.close(),
+  };
+}
+
+/**
+ * This function starts the compiler one time for all the configs, or gives undefined when it cannot. TypeScript before 7
+ * has no such entry, and Node.js before 22.12 cannot load it with `require`. TypeScript 7.1 changed the name of the
+ * entry, so the function tries the two names. The compiler collects its garbage more often (`GOGC`), because it reads
+ * many programs in turn. With 24 configs, the peak was 1.3 GB in place of 1.8 GB. One start of `tsc` for the largest of
+ * them has a peak of 1.1 GB.
+ */
+function openSession(compiler: Compiler, root: string): CompilerSession | undefined {
+  const before = process.env["GOGC"];
+  process.env["GOGC"] = before ?? "50";
+  try {
+    for (const session of [stableSession, unstableSession]) {
+      try {
+        return session(compiler, root);
+      } catch {
+        // The compiler does not have this entry: try the next one
+      }
+    }
+    return undefined;
+  } finally {
+    if (before === undefined) delete process.env["GOGC"];
+    else process.env["GOGC"] = before;
+  }
+}
+
+/**
+ * This function gives the text of a fault in the form of the first line of `tsc`. A fault with a file starts with the
+ * file from `root`, the line and the column. The code and the text come after them.
+ */
+function diagnosticLine(root: string, diagnostic: CompilerDiagnostic): string {
+  const text = `${diagnostic.category === 0 ? "warning" : "error"} TS${String(diagnostic.code)}: ${diagnostic.text.split(/\r?\n/)[0] ?? ""}`;
+  if (diagnostic.fileName === undefined || diagnostic.fileName === "" || diagnostic.pos < 0) return text;
+  const lines = readFileSync(diagnostic.fileName, "utf8").slice(0, diagnostic.pos).split("\n");
+  return `${fromRoot(root, diagnostic.fileName)}(${String(lines.length)},${String((lines.at(-1) ?? "").length + 1)}): ${text}`;
+}
+
+/**
+ * This function gives the fault that `tsc --listFilesOnly` tells first, or undefined for a program with no fault. Like
+ * `tsc`, it reads the faults of the options only when each file parses. The faults with no file come first, and then the
+ * faults in the order of their files and places. A session can take a program that has only parse errors.
+ */
+function firstFault(program: CompilerProgram, takesParseErrors: boolean): CompilerDiagnostic | undefined {
+  const ofConfig = program.getConfigFileParsingDiagnostics();
+  if (takesParseErrors && ofConfig.length === 0 && program.getProgramDiagnostics().length === 0) return undefined;
+  const syntax = program.getSyntacticDiagnostics();
+  const faults = [...ofConfig, ...(syntax.length > 0 ? syntax : program.getProgramDiagnostics())];
+  return faults.sort((a, b) => byCode(a.fileName ?? "", b.fileName ?? "") || a.pos - b.pos || a.code - b.code)[0];
+}
+
+/**
+ * This function gives the files of the program of each config, or the first fault of the config. One process of the
+ * compiler reads all the configs. A config goes to `tsc` alone only when the compiler has no interface for this use, or
+ * when the interface throws.
+ */
+export function listPrograms(
+  compiler: Compiler,
+  root: string,
+  configs: readonly string[],
+): Map<string, ReturnType<typeof listFiles>> {
+  const listed = new Map<string, ReturnType<typeof listFiles>>();
+  const session = configs.length === 0 ? undefined : openSession(compiler, root);
+  try {
+    for (const config of session === undefined ? [] : configs) {
+      const program = session?.open(config);
+      if (program === undefined) continue;
+      const fault = firstFault(program, session?.takesParseErrors ?? false);
+      listed.set(
+        config,
+        fault === undefined
+          ? { files: program.getSourceFileNames() }
+          : { error: diagnosticLine(root, fault) },
+      );
+    }
+  } catch {
+    // The interface can change between versions of TypeScript: tsc reads the configs that are left
+  } finally {
+    session?.close();
+  }
+  return new Map(
+    configs.map((config) => [
+      config,
+      listed.get(config) ?? listFiles(compiler.tsc, config, root),
+    ]),
+  );
 }
 
 /** This function gives the paths of the `references` of a config, as absolute paths. */
@@ -284,7 +477,7 @@ function configEdit(root: string, tsconfig: string, extension: string): Edit[] {
       Object.keys(options).length === 0
         ? after.replace(
             /("compilerOptions"\s*:\s*\{)\s*\}/,
-            `$1 ${entries.join(", ")} }`,
+            (_all, start: string) => `${start} ${entries.join(", ")} }`,
           )
         : after.replace(
             /("compilerOptions"\s*:\s*\{)(\s*)/,
@@ -364,8 +557,8 @@ export const typedFiles: Rule = {
       .filter((file) => TYPESCRIPT.test(file) && !DECLARATION.test(file))
       .sort(byCode);
     if (files.length === 0) return [];
-    const tsc = findTsc(context.root);
-    if (tsc === undefined)
+    const compiler = findCompiler(context.root);
+    if (compiler === undefined)
       return [
         {
           file: "package.json",
@@ -422,7 +615,7 @@ export const typedFiles: Rule = {
         });
       else queue.push(path);
     }
-    // Read each config and its references, once
+    // Find each config and its references, once
     const covered = new Set<string>();
     const seen = new Set<string>();
     while (queue.length > 0) {
@@ -432,7 +625,8 @@ export const typedFiles: Rule = {
       if (seen.has(path)) continue;
       seen.add(path);
       queue.push(...referencesOf(path));
-      const listed = listFiles(tsc, path);
+    }
+    for (const [path, listed] of listPrograms(compiler, context.root, [...seen])) {
       if ("error" in listed) {
         breaks.push({
           file: fromRoot(context.root, path),

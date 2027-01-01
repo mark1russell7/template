@@ -1,30 +1,22 @@
 // The rule pnpm-yaml-parses on fixture repositories: a good lockfile, a lockfile with a duplicate key after a merge, and a
 // workspace file.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import { PNPM_YAML } from "./rules/pnpm-yaml-parses.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-pnpm-yaml-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-pnpm-yaml-");
+afterAll(() => repos.remove());
 
 const ID = "pnpm-yaml-parses";
 
 /** This function makes a git repository with the files, and gives its root. */
 function repository(files: Readonly<Record<string, string>>): string {
-  const root = join(temp, String(fixtures++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "first"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

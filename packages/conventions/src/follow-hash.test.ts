@@ -2,29 +2,19 @@
  * The rule `follow-hash`: a source that reads `location.hash` also follows each change of the hash. On 2026-12-03, a docs
  * site had a link to a record and then a link to a second record in the same tab. The page kept the first record.
  */
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { followHashRule, hashReadBreaks, runChecks, type RuleResult } from "./index.ts";
 import { RULE_WARN_DAYS } from "./rule.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-follow-hash-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let count = 0;
+const repos = gitFixtures("conventions-follow-hash-");
+afterAll(() => repos.remove());
 
 /** This function writes the files of a repository, adds them to a new git index, and gives its root. */
 function repo(files: Record<string, string>): string {
-  const root = join(temp, String(count++));
-  for (const [file, text] of Object.entries({ "package.json": '{ "name": "one" }\n', ...files })) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q"], ["add", "-A"]]) {
-    const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr}`);
-  }
+  const root = repos.folder();
+  repos.write(root, { "package.json": '{ "name": "one" }\n', ...files });
+  repos.stageAll(root);
   return root;
 }
 

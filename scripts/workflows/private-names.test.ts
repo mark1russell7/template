@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { runBlock } from "./run-block.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -117,7 +118,7 @@ function step(cwd: string, vars: Record<string, string>): Run {
   writeFileSync(summary, "");
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", STEP], {
     cwd,
-    env: { ...env, PATH: poisonedPath(), MARKERS: markers, RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary, BUNDLE, NAMES: "", PULL_NUMBER: "", PULL_BASE: "", CONVENTIONS_PULL_REQUEST: "", ...vars },
+    env: { ...env, PATH: poisonedPath(), MARKERS: markers, RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary, BUNDLE, NAMES: "", PULL_NUMBER: "", PULL_BASE: "", TREE: "false", CONVENTIONS_PULL_REQUEST: "", ...vars },
     encoding: "utf8",
   });
   return { status: result.status, stdout: result.stdout, summary: readFileSync(summary, "utf8"), listLeft: existsSync(join(temp, "private-names.json")), markers: readdirSync(markers) };
@@ -141,7 +142,33 @@ describe("the step Private names of the change", () => {
     const run = step(work, { NAMES });
     assert.equal(run.status, 0);
     assert.equal(run.stdout, "");
-    assert.equal(run.summary, "**Private names of the change:** no read: the run has no pull request. The check reads only the change of a pull request.\n");
+    assert.equal(run.summary, "**Private names of the change:** no read: the run has no pull request and is not on the default branch.\n");
+  });
+
+  it("reads each file of the tree on the default branch, and a name that came before the check is a warning", () => {
+    const { work } = repository("clean");
+    writeFileSync(join(work, "old.md"), "one\ntwo\nthe zorbit\n");
+    git(work, ["add", "-A"]);
+    git(work, ["commit", "--quiet", "-m", "an old note"]);
+    writeFileSync(join(work, "notes.md"), "a later change\n");
+    git(work, ["commit", "--quiet", "-am", "a later change"]);
+    plantPackages(work);
+    // The read of the last change does not find the name of the older commit
+    const change = step(work, { NAMES, PULL_BASE: git(work, ["rev-parse", "HEAD^"]) });
+    assert.equal(change.status, 0, change.stdout);
+    const run = step(work, { NAMES, TREE: "true" });
+    assert.equal(run.status, 0, run.stdout);
+    assert.ok(run.stdout.includes("  tree old.md:3  A text names name 1 of the private name list."), run.stdout);
+    assert.match(run.stdout, /\n::warning title=Private names::conventions pre-push: 4 files of the tree, \d+ lines read, 1 breaks\. The check fails\.\n$/);
+    assert.match(run.summary, /^### Private names of the tree\n\n```text\nconventions pre-push: 4 files of the tree, /);
+    noName(run.stdout);
+    noName(run.summary);
+    assert.equal(run.listLeft, false);
+    assert.deepEqual(run.markers, []);
+    const clean = step(repository("clean").work, { NAMES, TREE: "true" });
+    assert.match(clean.stdout, /\nconventions pre-push: 3 files of the tree, \d+ lines read, 0 breaks\.\n$/);
+    const none = step(work, { TREE: "true" });
+    assert.deepEqual([none.status, none.stdout, none.summary], [0, "", "**Private names of the tree:** no read: the secret CONVENTIONS_PRIVATE_NAMES has no value.\n"]);
   });
 
   it("warns with no read and passes when the pull request gets no secret", () => {
@@ -241,7 +268,7 @@ describe("the place of the step Private names of the change in the job checks", 
     const text = stepText(name);
     for (const word of ["pnpm", "npx", "npm ", "node_modules", "yarn", "steps.install"]) assert.ok(!text.includes(word), `The step names ${word}`);
     assert.ok(text.includes("BUNDLE: ${{ github.workspace }}/.shared-actions/.github/actions/bundles/private-names.mjs\n"), "The step starts the bundle of the shared actions");
-    assert.ok(text.includes('node "$BUNDLE" --base "$base" --head "$head"'), "The step starts the bundle with node");
+    assert.ok(text.includes('read=(--tree HEAD); else read=(--base "$base" --head "$head"); fi\n') && text.includes('node "$BUNDLE" "${read[@]}"'), "The step starts the bundle with node");
     assert.ok(text.includes("continue-on-error: true\n"), "A break does not stop the install and the scripts");
     assert.ok(text.includes("id: private-names\n"));
   });
@@ -253,7 +280,7 @@ describe("the place of the step Private names of the change in the job checks", 
     const conditions = [...job.matchAll(/^ {6}- if: (.*CI_SELECTION_ON.*)$/gmu)].map((match) => match[1] ?? "");
     assert.equal(conditions.length, 2);
     for (const condition of conditions) assert.ok(condition.includes("env.CI_PRIVATE_NAMES_ON == 'true'"), condition);
-    assert.ok(job.includes("      CI_PRIVATE_NAMES_ON: ${{ strategy.job-index == 0 && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true') }}\n"));
+    assert.ok(job.includes("      CI_PRIVATE_NAMES_ON: ${{ strategy.job-index == 0 && (github.event.pull_request.commits > 0 || needs.pull.outputs.found == 'true' || (!github.event.repository.private && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) }}\n"));
   });
 
   it("has the download of the pull request of the run before it", () => {
@@ -267,5 +294,15 @@ describe("the place of the step Private names of the change in the job checks", 
     const text = stepText(result);
     assert.ok(text.includes("if: ${{ !cancelled() && steps.private-names.outcome == 'failure' }}\n"), text);
     assert.ok(text.includes("exit 1\n"), text);
+  });
+});
+
+// A caller that does not give the secret gets the warning "no read", and its check stays green. So this test holds the line.
+describe("The caller of this repository", () => {
+  it("gives the secret of the private name list to the shared CI, and takes it from a caller", () => {
+    const text = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+    const job = parseWorkflow(".github/workflows/ci.yml", text).jobs.find((other) => other.uses.endsWith("/reusable-ci.yml"));
+    assert.ok(job?.secrets.some((name) => name === "CONVENTIONS_PRIVATE_NAMES" || name === "inherit"), `The job ${job?.id ?? "of the shared CI"} does not give CONVENTIONS_PRIVATE_NAMES`);
+    assert.match(text, /^ {2}workflow_call:\n {4}secrets:\n(?: {6,}.*\n)*? {6}CONVENTIONS_PRIVATE_NAMES:\n/mu);
   });
 });

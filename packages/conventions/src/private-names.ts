@@ -4,8 +4,11 @@
  * path. It has no input or output.
  *
  * A result tells the place of a name by its index in the list, for example `name 3 of the private name list`. A result
- * does not show the text, the id, the project or a pattern, because the id of a name is the private name.
+ * does not show the text, the id, the project or a pattern, because the id of a name is the private name. The same is
+ * true for a term: a result has only its index, for example `term 3 of the private name list`.
  */
+import { escapeRegExp } from "@mark1russell7/text";
+
 
 /** The name of the private name list in a break and in an error. A break does not show the path of the file. */
 export const PRIVATE_NAME_LIST = "the private name list";
@@ -48,6 +51,19 @@ export interface AllowedHit {
 export interface PrivateNameList {
   readonly names: readonly NameRule[];
   readonly allow: readonly AllowedHit[];
+  /**
+   * The private terms: plain texts, for example from a list that a program writes. A term is a hit in any case. A term
+   * that starts or ends with a letter or a digit is a hit only as a whole word. The list `allow` does not permit a term.
+   */
+  readonly terms?: readonly string[];
+}
+
+/** The first term of the list that a line has. */
+export interface TermHit {
+  /** The index of the term in the list, from 1. */
+  readonly term: number;
+  /** The position of the match in the line, from 0. */
+  readonly index: number;
 }
 
 /** A name of the list that a line or a path has. */
@@ -182,7 +198,7 @@ export function parsePrivateNames(text: string): PrivateNameList {
     throw new PrivateNameListError("the text is not valid JSON");
   }
   if (!isObject(data)) throw new PrivateNameListError("the text is not a JSON object");
-  if (unknownField(data, ["$schema", "$comment", "names", "allow"]) !== undefined) throw new PrivateNameListError("the object has a field that the schema does not have");
+  if (unknownField(data, ["$schema", "$comment", "names", "allow", "terms"]) !== undefined) throw new PrivateNameListError("the object has a field that the schema does not have");
   if (data["$comment"] !== undefined && typeof data["$comment"] !== "string") throw new PrivateNameListError("the field $comment is not a text");
   const names = data["names"];
   const allow = data["allow"] ?? [];
@@ -194,12 +210,28 @@ export function parsePrivateNames(text: string): PrivateNameList {
     if (ids.has(rule.id)) throw new PrivateNameListError(`name ${String(index + 1)} of ${PRIVATE_NAME_LIST}: the id is also the id of an earlier name`);
     ids.add(rule.id);
   });
-  return { names: rules, allow: allow.map((entry, index) => allowedOf(entry, `allow entry ${String(index + 1)} of ${PRIVATE_NAME_LIST}`, ids)) };
+  const allowed = allow.map((entry, index) => allowedOf(entry, `allow entry ${String(index + 1)} of ${PRIVATE_NAME_LIST}`, ids));
+  return { names: rules, allow: allowed, ...(data["terms"] === undefined ? {} : { terms: termsOf(data["terms"]) }) };
+}
+
+/** This function gives the terms of a list after a check. An empty list is an error, because it looks like a list that finds terms. */
+function termsOf(value: unknown): string[] {
+  if (!isTexts(value) || value.length === 0) throw new PrivateNameListError("the field terms is not a list of one or more texts");
+  return value.map((text, index) => {
+    const fail = (reason: string): never => {
+      throw new PrivateNameListError(`term ${String(index + 1)} of ${PRIVATE_NAME_LIST} ${reason}`);
+    };
+    const term = text.trim();
+    if (term === "") fail("is blank");
+    // The check reads one line at a time, so it cannot find a term of two lines
+    if (/[\r\n]/.test(term)) fail("has a line break");
+    return term;
+  });
 }
 
 /**
  * This function merges private name lists into one list, in order. The names of each list come after the names of the
- * lists before it. Thus the index of a name in a result counts across the lists. `parsePrivateNames` makes sure that an
+ * lists before it. Thus the index of a name in a result counts across the lists, and so does the index of a term. `parsePrivateNames` makes sure that an
  * entry of `allow` refers to a name of its own list. The function throws a `PrivateNameListError` when two lists have
  * the same id. Then an entry of `allow` can refer to the two names.
  */
@@ -213,7 +245,53 @@ export function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNam
       names.push(rule);
     }
   });
-  return { names, allow: lists.flatMap((list) => list.allow) };
+  const terms = lists.flatMap((list) => list.terms ?? []);
+  return { names, allow: lists.flatMap((list) => list.allow), ...(terms.length === 0 ? {} : { terms }) };
+}
+
+/** A term, ready for a search. */
+interface CompiledTerm {
+  readonly upper: string;
+  readonly lower: string;
+  readonly pattern: RegExp;
+}
+
+/** The compiled terms, by list of terms. */
+const compiledTerms = new WeakMap<readonly string[], readonly CompiledTerm[]>();
+
+/** This function gives the compiled terms of a list. */
+function compiledTermsOf(terms: readonly string[]): readonly CompiledTerm[] {
+  const known = compiledTerms.get(terms);
+  if (known !== undefined) return known;
+  const made = terms.map((term) => {
+    const before = /^[A-Za-z0-9]/.test(term) ? "(?<![A-Za-z0-9])" : "";
+    const after = /[A-Za-z0-9]$/.test(term) ? "(?![A-Za-z0-9])" : "";
+    return { upper: term.toUpperCase(), lower: term.toLowerCase(), pattern: new RegExp(`${before}${escapeRegExp(term)}${after}`, "i") };
+  });
+  compiledTerms.set(terms, made);
+  return made;
+}
+
+/**
+ * This function gives the first term of the list in each line, by the index of the line from 0. A line with no term has
+ * no entry. A line is also a path, a ref name or the name of a person. The function first looks for each term in the
+ * whole text. Thus a term that the text does not have costs one search, not one search for each line.
+ */
+export function termHits(list: PrivateNameList, lines: readonly string[]): ReadonlyMap<number, TermHit> {
+  const hits = new Map<number, TermHit>();
+  if (list.terms === undefined) return hits;
+  const text = lines.join("\n");
+  const upper = text.toUpperCase();
+  const lower = text.toLowerCase();
+  compiledTermsOf(list.terms).forEach((term, at) => {
+    if (!upper.includes(term.upper) && !lower.includes(term.lower)) return;
+    lines.forEach((line, index) => {
+      if (hits.has(index)) return;
+      const found = term.pattern.exec(line);
+      if (found !== null) hits.set(index, { term: at + 1, index: found.index });
+    });
+  });
+  return hits;
 }
 
 /** The words before a name in code: a declaration, a type or an operator. */

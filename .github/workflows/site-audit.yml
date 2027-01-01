@@ -12,10 +12,12 @@
 # A run that workflow_dispatch starts on the branch of an open pull request (for example a run by hand)
 # also skips them when that pull request changes no file of the crawl. A schedule, and a run on a branch with no
 # open pull request, for example main, examine the sites.
+# A draft starts no job. The jobs start when the pull request is ready for review, and on each push after that.
 # The job compare starts on a pull request that changes the site check. It starts the check of the base and the check
 # of the pull request on the pages of the site check of each site, and fails on each problem that only the new check
 # finds (CI.md, "The compare of the site check").
 name: Site audit
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   workflow_dispatch:
@@ -29,9 +31,9 @@ on:
         type: string
         default: "360,1280"
       skip:
-        description: The repositories to skip, with commas.
+        description: "The repositories to skip, with commas, each with its reason: name=reason. An entry with no reason fails the run."
         type: string
-        default: "typeset"
+        default: ""
       preview-bar:
         description: "true: the job nav also crawls each site with a preview of the shared site bar, with screenshots."
         type: boolean
@@ -40,6 +42,7 @@ on:
   schedule:
     - cron: "28 5 * * 1"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
@@ -50,6 +53,7 @@ concurrency:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,6 +85,7 @@ jobs:
           paths: |
             .github/workflows/site-audit.yml
             packages/site-pages/src/bar/bar.ts
+            packages/site-pages/src/bar/other-sites.ts
             packages/site-pages/src/check/nav.ts
       # The files of the site check: main.ts imports nav.ts, nav.ts imports bar.ts, and bar.ts imports render/html.ts
       - id: check
@@ -89,6 +94,7 @@ jobs:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
             .github/workflows/site-audit.yml
+            scripts/workflows/rest.ts
             scripts/workflows/site-compare.ts
             packages/site-pages/src/check/**
             packages/site-pages/src/bar/**
@@ -124,7 +130,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SITES: ${{ inputs.sites }}
-          SKIP: ${{ github.event_name == 'workflow_dispatch' && inputs.skip || 'typeset' }}
+          SKIP: ${{ inputs.skip }}
         run: node scripts/workflows/site-list.ts
 
   audit:
@@ -158,11 +164,16 @@ jobs:
         env:
           LIST: ${{ needs.sites.outputs.list }}
         run: jq -r '.[]' <<< "$LIST" > "$RUNNER_TEMP/audit-sites.txt"
+      # The limits are in seconds. The check of one site takes approximately 30 s, and AUDIT_LIMIT ends before the job does.
+      # So a check that stands still gives a red result with the name of its site, and not only the end of the job.
       - name: Site audit
         shell: bash
         env:
           OWNERS: ${{ needs.sites.outputs.owners }}
           WIDTHS: ${{ inputs.widths || '360,1280' }}
+          SITE_LIMIT: "300"
+          AUDIT_LIMIT: "2100"
+          STOP_LIMIT: "30"
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/site-audit"
@@ -172,26 +183,41 @@ jobs:
             [ -n "$repo" ] || continue
             owner="$(jq -r --arg repo "$repo" '.[$repo] | ascii_downcase' <<< "$OWNERS")"
             if [ "${repo,,}" = "$owner.github.io" ]; then url="https://$owner.github.io/"; else url="https://$owner.github.io/$repo/"; fi
-            # The shell of the step has -e: a failed site must not end the loop.
+            limit=$((AUDIT_LIMIT - SECONDS))
+            [ "$limit" -le "$SITE_LIMIT" ] || limit=$SITE_LIMIT
+            if [ "$limit" -le 0 ]; then
+              echo "::error title=Site audit%3A time limit::$repo: no time was left for the check, so it did not start."
+              echo "$repo 124 $url" >> "$out/codes.txt"
+              broken=1
+              continue
+            fi
+            # The shell of the step has -e: a failed site must not end the loop. The check ignores the input, which has the
+            # other sites. After STOP_LIMIT, a check that does not end at SIGTERM gets SIGKILL (exit code 137).
             code=0
-            node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --shots "$out/$repo" --timeout 45000 > "$out/$repo.log" 2>&1 || code=$?
+            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts --url "$url" --widths "$WIDTHS" --shots "$out/$repo" --timeout 45000 < /dev/null > "$out/$repo.log" 2>&1 || code=$?
+            [ "$code" -ne 137 ] || code=124
             echo "$repo $code $url" >> "$out/codes.txt"
             echo "$repo: exit $code, $(tail -1 "$out/$repo.log")"
+            if [ "$code" -eq 124 ]; then
+              echo "::error title=Site audit%3A time limit::$repo: the check did not end in $limit s, so the step stopped it."
+              broken=1
+            fi
             # Exit code 2 is a wrong command line: the audit itself is wrong, not the site.
             [ "$code" -ne 2 ] || broken=1
           done < "$RUNNER_TEMP/audit-sites.txt"
-          node --input-type=module - "$out" "$PWD/packages/site-pages/src/check/check.ts" <<'EOF'
+          node --input-type=module - "$out" "$PWD/packages/site-pages/src/check/audit-parts.ts" <<'EOF'
           import { readFileSync, existsSync, writeFileSync, appendFileSync } from "node:fs";
           import { join } from "node:path";
           import { pathToFileURL } from "node:url";
-          const [out, check] = process.argv.slice(2);
-          const { scrollGaps } = await import(pathToFileURL(check).href);
+          const [out, parts] = process.argv.slice(2);
+          const { scrollGaps } = await import(pathToFileURL(parts).href);
           const rows = readFileSync(join(out, "codes.txt"), "utf8").trim().split("\n").filter(Boolean).map((line) => {
             const [repo, code, url] = line.split(" ");
             const file = join(out, repo, "report.json");
             const report = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
             const views = report?.views ?? [];
-            const problems = [...new Set(views.flatMap((view) => view.problems))];
+            const late = code === "124" ? ["the check did not end in its time, or it had no time to start"] : [];
+            const problems = [...new Set([...late, ...views.flatMap((view) => view.problems)])];
             const gaps = report === null ? [] : scrollGaps(report);
             return { repo, url, code: Number(code), ok: report?.ok ?? false, views: views.length, failed: views.filter((view) => !view.ok).length, problems, gaps };
           });
@@ -266,13 +292,20 @@ jobs:
       # the bar that the Pages workflow writes into each page: the screenshots show the bar on the live site, and the crawl
       # tells which problems the bar solves. A failed site does not stop the loop. After the last site, the step names each
       # failed site in the summary and fails (site-list.test.ts starts this step with a fake crawl).
+      # The limits are in seconds: each crawl, the two crawls of a site, and all sites of the shard. In the runs of
+      # 2026-12-23, the longest site took 6.6 minutes and the longest shard 18 minutes. SHARD_LIMIT ends before the job does.
+      # So a crawl that stands still gives a red result with the name of its site, and not only the end of the job.
       - name: The navigation of the sites of shard ${{ matrix.shard.name }}
         shell: bash
         env:
           SHARD: ${{ matrix.shard.name }}
           SITES: ${{ join(matrix.shard.sites, ' ') }}
           URLS: ${{ join(matrix.shard.urls, ' ') }}
-          BAR: ${{ github.event_name == 'pull_request' || inputs.preview-bar }}
+          BAR: ${{ github.event_name == 'pull_request' || github.event_name == 'schedule' || inputs.preview-bar }}
+          CRAWL_LIMIT: "600"
+          SITE_LIMIT: "720"
+          SHARD_LIMIT: "2400"
+          STOP_LIMIT: "30"
         run: |
           set -uo pipefail
           # A name of a repository and an address of a site have no space.
@@ -284,16 +317,30 @@ jobs:
           fi
           failed=()
           # One crawl: the folder of its report, its name in a message, and the other options of the command. Exit code 1
-          # is a site with problems, and the audit is a report. Exit code 2, a crawl longer than 10 minutes (exit code
-          # 124) or no report is a failed audit.
+          # is a site with problems, and the audit is a report. Exit code 2, a crawl that does not end in its time (exit
+          # code 124) or no report is a failed audit. After STOP_LIMIT, a crawl that does not end at SIGTERM gets SIGKILL
+          # (exit code 137).
           crawl() {
-            local out="$1" what="$2" code=0
+            local out="$1" what="$2" code=0 limit="$CRAWL_LIMIT" left
             shift 2
             mkdir -p "$out"
-            timeout 10m node packages/site-pages/src/check/main.ts nav --url "$url" --shots "$out" --timeout 45000 "$@" < /dev/null > "$out/nav.log" 2>&1 || code=$?
+            for left in $((site_end - SECONDS)) $((SHARD_LIMIT - SECONDS)); do
+              [ "$limit" -le "$left" ] || limit="$left"
+            done
+            if [ "$limit" -le 0 ]; then
+              echo "124 $url" > "$out/code.txt"
+              echo "::error title=Site navigation%3A time limit::$repo: no time was left for $what, so it did not start."
+              return 1
+            fi
+            timeout -k "$STOP_LIMIT" "$limit" node packages/site-pages/src/check/main.ts nav --url "$url" --shots "$out" --timeout 45000 "$@" < /dev/null > "$out/nav.log" 2>&1 || code=$?
+            [ "$code" -ne 137 ] || code=124
             cat "$out/nav.log"
             echo "$code $url" > "$out/code.txt"
-            if [ "$code" -eq 2 ] || [ "$code" -eq 124 ] || [ ! -f "$out/report.json" ]; then
+            if [ "$code" -eq 124 ]; then
+              echo "::error title=Site navigation%3A time limit::$repo: $what did not end in $limit s, so the step stopped it."
+              return 1
+            fi
+            if [ "$code" -eq 2 ] || [ ! -f "$out/report.json" ]; then
               echo "::error title=Site navigation%3A no report::$repo: $what gave exit code $code and no report."
               return 1
             fi
@@ -302,6 +349,7 @@ jobs:
           for at in "${!sites[@]}"; do
             repo="${sites[$at]}"
             url="${urls[$at]}"
+            site_end=$((SECONDS + SITE_LIMIT))
             echo "::group::$repo"
             if ! crawl "$RUNNER_TEMP/site-nav/$repo" "the crawl"; then
               failed+=("$repo")
@@ -332,6 +380,20 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The query of the site bar reads the list of the owners from its home, the package conventions
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/bundles
+            scripts/workflows
+            packages/conventions/src
+            packages/site-pages/src/bar
+            packages/site-pages/src/check
+            packages/site-pages/src/render
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: site-nav-*
@@ -349,7 +411,7 @@ jobs:
             const report = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
             const barFile = join(out, name, "bar", "report.json");
             const bar = existsSync(barFile) ? JSON.parse(readFileSync(barFile, "utf8")) : null;
-            return { repo: name, home: report?.home ?? "", ok: report?.ok ?? false, pages: report?.pages?.length ?? 0, problems: report?.problems ?? ["the crawl gave no report"], unread: report?.unread ?? [], bar: bar === null ? null : { ok: bar.ok, problems: bar.problems, unread: bar.unread ?? [] } };
+            return { repo: name, home: report?.home ?? "", ok: report?.ok ?? false, pages: report?.pages?.length ?? 0, problems: report?.problems ?? ["the crawl gave no report"], warnings: report?.warnings ?? [], unread: report?.unread ?? [], bar: bar === null ? null : { ok: bar.ok, problems: bar.problems, warnings: bar.warnings ?? [], unread: bar.unread ?? [] } };
           });
           // A no-read is never a pass: each one is a warning on the check of the pull request, with its count and its pages
           for (const row of rows) {
@@ -364,12 +426,20 @@ jobs:
           const cell = (text) => String(text).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
           const lines = [
             `## Site navigation: ${rows.filter((row) => row.ok).length} of ${rows.length} sites pass, ${rows.filter((row) => row.unread.length > 0).length} with no read`, "",
-            "| Site | Pages | Not read | Problems | With the site bar |", "| --- | ---: | ---: | --- | --- |",
-            ...rows.map((row) => `| [${row.repo}](${row.home}) | ${row.pages} | ${row.unread.length === 0 ? "0" : `**${row.unread.length}**`} | ${row.problems.length}: ${row.problems.slice(0, 5).map(cell).join("<br>") || "none"} | ${row.bar === null ? "not crawled" : `${row.bar.problems.length}: ${row.bar.problems.slice(0, 5).map(cell).join("<br>") || "none"}${row.bar.unread.length > 0 ? `<br>**${row.bar.unread.length} not read**` : ""}`} |`),
+            // A warning is a problem of a new check before its day (check-days.ts)
+            "| Site | Pages | Not read | Problems | Warnings | With the site bar |", "| --- | ---: | ---: | --- | --- | --- |",
+            ...rows.map((row) => `| [${row.repo}](${row.home}) | ${row.pages} | ${row.unread.length === 0 ? "0" : `**${row.unread.length}**`} | ${row.problems.length}: ${row.problems.slice(0, 5).map(cell).join("<br>") || "none"} | ${row.warnings.length}: ${row.warnings.slice(0, 5).map(cell).join("<br>") || "none"} | ${row.bar === null ? "not crawled" : `${row.bar.problems.length}: ${row.bar.problems.slice(0, 5).map(cell).join("<br>") || "none"}${row.bar.warnings.length > 0 ? `<br>${row.bar.warnings.length} warnings: ${row.bar.warnings.slice(0, 5).map(cell).join("<br>")}` : ""}${row.bar.unread.length > 0 ? `<br>**${row.bar.unread.length} not read**` : ""}`} |`),
           ];
           if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
           console.log(lines.join("\n"));
           EOF
+      # The state of the site bar on each public site: has it, can have it, needs a repair first, or no read (bar-sites.ts)
+      - name: The site bar on the public sites
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'schedule' || inputs.preview-bar }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/workflows/bar-sites.ts --report "$RUNNER_TEMP/site-nav/nav.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The navigation reports of all sites
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -419,6 +489,7 @@ jobs:
           path: base
           ref: ${{ steps.merge.outputs.base }}
           sparse-checkout: |
+            .github/actions
             packages/site-pages/src/bar
             packages/site-pages/src/check
             packages/site-pages/src/render
@@ -465,8 +536,9 @@ jobs:
           if-no-files-found: warn
 
   site-audit-ok:
-    name: Site audit OK
-    if: ${{ !cancelled() }}
+    # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Site audit OK".
+    name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Site audit OK' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [changes, sites, audit, nav, nav-report, compare]
     runs-on: ubuntu-latest
     timeout-minutes: 10

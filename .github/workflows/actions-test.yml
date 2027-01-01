@@ -9,6 +9,8 @@
 #                   main checks that the commit is on main (the input require-main). The input
 #                   after-pack tests the tarballs, writes an output, adds a title and the
 #                   tarballs to each entry of the plan, and sets "latest" on one entry.
+#   release-build-publish-mode reusable-release-build.yml with the input mode "publish": it packs also when changesets
+#                   wait on main. release-publish-mode-check reads its outputs: the mode "publish" and the tarballs.
 #   release-publish The npm-publish action examines the tarballs with "dry-run": it publishes nothing.
 #                   The job has no "id-token: write", so npm cannot accept a publish. A step reads
 #                   the output of after-pack.
@@ -31,10 +33,13 @@
 #   release-tag     reusable-release-tag.yml examines the plan, the tarballs and the tags with "dry-run".
 #                   Its log shows the flags of each release: --latest for the entry with "latest",
 #                   and --latest=false for the others.
+#   clock-forward   reusable-clock-forward.yml with one leg of 30 days. Its command is a check of the clock: Node.js is 30
+#                   days after the clock of the runner, and the checkout has no folder .shared-actions.
 #   rigs            reusable-rigs.yml checks the rig records of wirelab, a source of the map of rigor, on its default
 #                   branch. The file is the same as the source, so the check holds with no change.
 #   release-tree    reusable-release-tree.yml gets the script of this commit and gives its outputs. The commit of a
-#                   pull request run is a merge with two parents, so its answer is no with the reason not-one-parent.
+#                   pull request run is the merge commit of a pull request that is still open, so its answer is no with
+#                   the reason no-pull.
 #   release-check   The action release-check on a test repository of each case (release-check/fixture.ts): a shipped
 #                   change at a version on npm fails and names the package and the file. The same files pass, a greater
 #                   version passes, no published package passes with a notice, and Changesets pass only with a changeset.
@@ -42,6 +47,7 @@
 # ci.yml tests reusable-ci.yml on each push to main and each pull request. new-repo.ps1 does not copy this
 # workflow, the actions or the shared workflows: a repository uses them from GitHub.
 name: Actions test
+run-name: ${{ github.event_name == 'pull_request' && format('{0} ({1})', github.event.pull_request.title, github.event.action) || '' }}
 
 on:
   push:
@@ -53,9 +59,12 @@ on:
       - ".github/workflows/reusable-pages-check.yml"
       - ".github/workflows/reusable-release-*.yml"
       - ".github/workflows/reusable-ci.yml"
+      - ".github/workflows/reusable-clock-forward.yml"
       - ".github/workflows/reusable-lockfile.yml"
+      - ".github/workflows/reusable-stamp.yml"
       - ".github/workflows/reusable-rigs.yml"
       - "scripts/release/**"
+      - "scripts/workflows/rest.ts"
       - "scripts/workflows/verified-tree.ts"
       # The test site installs the workspace, so a change of a package file can break it
       - "package.json"
@@ -71,9 +80,12 @@ on:
       - "packages/site-pages/src/data/**"
       - "packages/site-pages/src/render/**"
       - "packages/site-pages/styles/**"
-  # Each pull request starts this workflow, so the check "Actions OK" of the ruleset is always there. The job
-  # changes skips the tests when the pull request changes no file of them (CI.md, "A gate with paths").
+  # The job changes starts each test whose files the pull request changes: scripts/workflows/job-plan.ts reads the files
+  # of a test from its job, its actions and their scripts. A push to main that changes a file of the tests starts them all.
+  # A draft starts no job, so it uses no runner here. The check "Actions OK" of the ruleset is there when the pull request
+  # is ready for review (CI.md, "A gate with paths").
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # A run on the branch of an open pull request, for example a run by hand, reads the files of that pull request
   # as a pull_request run does. A run on a branch with no open pull request, for example main, runs the tests.
   workflow_dispatch:
@@ -88,6 +100,7 @@ concurrency:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,6 +108,9 @@ jobs:
       pull-requests: read
     outputs:
       match: ${{ steps.changes.outputs.match }}
+      # The tests that start, as a JSON array, and the other tests
+      jobs: ${{ steps.plan.outputs.jobs || '[]' }}
+      skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,9 +143,12 @@ jobs:
             .github/workflows/reusable-pages-check.yml
             .github/workflows/reusable-release-*.yml
             .github/workflows/reusable-ci.yml
+            .github/workflows/reusable-clock-forward.yml
             .github/workflows/reusable-lockfile.yml
+            .github/workflows/reusable-stamp.yml
             .github/workflows/reusable-rigs.yml
             scripts/release/**
+            scripts/workflows/rest.ts
             scripts/workflows/verified-tree.ts
             package.json
             pnpm-lock.yaml
@@ -141,10 +160,27 @@ jobs:
             packages/site-pages/src/data/**
             packages/site-pages/src/render/**
             packages/site-pages/styles/**
+      # The plan reads the files of the commit. HEAD is the merge of the pull request, and its first parent is the base.
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - if: steps.changes.outputs.match == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - id: plan
+        name: The tests whose files change
+        if: steps.changes.outputs.match == 'true'
+        env:
+          # With no base, each test starts
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node scripts/workflows/job-plan.ts .github/workflows/actions-test.yml "$BASE"
 
   green-main:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'green-main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -179,7 +215,7 @@ jobs:
 
   setup-cue:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-cue')
     runs-on: ${{ matrix.os }}
     # A download on a cold cache takes at most 11 minutes
     timeout-minutes: 15
@@ -199,7 +235,7 @@ jobs:
         with:
           sparse-checkout: .github/actions
           persist-credentials: false
-      # The sha256 comes from the digest of the asset in the API of the release
+      # The sha256 comes from the table of the action (sums.txt)
       - id: cue
         uses: ./.github/actions/setup-cue
         with:
@@ -243,7 +279,7 @@ jobs:
   setup-playwright:
     name: setup-playwright (${{ matrix.fault }}, ${{ matrix.packages }}, Node.js ${{ matrix.node }})
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-playwright')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -291,11 +327,13 @@ jobs:
       - id: before
         name: Remove one font, then read the missing packages
         run: |
-          # The fonts of the list of Playwright 1.64.1 for ubuntu24.04-x64. Chromium starts with no such font. dpkg
-          # removes one that is installed and that no other installed package needs, with no network.
+          # The fonts of the list of Playwright for the image of the runner (FONTS_OF_HOST of install.ts). A new image
+          # has no list until a person adds it, and this step then fails with the name of the image. Chromium starts
+          # with no such font. dpkg removes one that is installed and that no other installed package needs, with no
+          # network.
           removed=""
-          for pkg in fonts-noto-color-emoji fonts-freefont-ttf fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
-            fonts-unifont xfonts-scalable xfonts-cyrillic fonts-liberation; do
+          fonts=$(node .github/actions/setup-playwright/install.ts fonts) || { echo "$fonts"; exit 1; }
+          for pkg in $fonts; do
             [ "$(dpkg-query -W -f='${db:Status-Abbrev}' "$pkg" 2>/dev/null)" = "ii " ] || continue
             if sudo dpkg --dry-run --remove "$pkg" > /dev/null 2>&1; then
               sudo dpkg --remove "$pkg"
@@ -512,7 +550,7 @@ jobs:
   # tries that fail (a package.json that is not there). A copy of the action gets the fault of the first try of each case.
   setup-pnpm:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'setup-pnpm')
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -581,7 +619,7 @@ jobs:
 
   cue-ci:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'cue-ci')
     uses: ./.github/workflows/reusable-ci.yml
     permissions:
       contents: read
@@ -598,7 +636,7 @@ jobs:
 
   coverage-deadline:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'coverage-deadline')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -607,12 +645,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@e925b4eafad204447aa33c6073a737e81e16be57 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
       # A deadline in the past: no package starts
       - name: The deadlines
         run: |
@@ -659,7 +697,7 @@ jobs:
 
   data-stamps:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'data-stamps')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -694,7 +732,7 @@ jobs:
 
   pages:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'pages')
     uses: ./.github/workflows/reusable-pages.yml
     permissions:
       contents: read
@@ -710,10 +748,14 @@ jobs:
       build: |
         test "$TEST_SITE" = actions-test
         mkdir -p test-site
+        # The site check needs an h1 and 200 characters of text in the HTML of each page, for a reader with no script.
+        # The sitePages field of this repository sets oneBar to fail, so the page has one bar at its top.
         cat > test-site/index.html <<'HTML'
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Test site</title></head><body><p>The test site of actions-test.yml.</p>
-        <button id="go">Go</button> <output id="out"></output>
+        <title>Test site</title></head><body><header><a href="./releases/">Releases</a></header><main><h1>Test site</h1>
+        <p>This page is the test site of actions-test.yml. The shared workflow reusable-pages.yml builds it and adds the Releases page and the Status page.
+        The site check then opens each page in a headless Chromium. The probe of the check clicks the button, and the button writes the word done.</p>
+        <button id="go">Go</button> <output id="out"></output></main>
         <script>document.getElementById("go").addEventListener("click", () => { document.getElementById("out").textContent = "done"; });</script>
         </body></html>
         HTML
@@ -730,6 +772,8 @@ jobs:
       site-check-pages: /,/releases/,/status/
       site-check-probe: test-site-probe.js, /releases/=test-releases-probe.js
       deploy: false
+      # A failure of this test is no failure of a site
+      failure-issue: false
       artifact-prefix: test-
 
   pages-check:
@@ -769,15 +813,65 @@ jobs:
   # artifact. A pull request starts it on its own merge commit, and a push starts it on main.
   lockfile:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'lockfile')
     uses: ./.github/workflows/reusable-lockfile.yml
     permissions:
       contents: read
 
+  # The test of reusable-clock-forward.yml: the clock of Node.js moves, and the clock of the runner does not
+  clock-forward:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'clock-forward')
+    uses: ./.github/workflows/reusable-clock-forward.yml
+    permissions:
+      contents: read
+    with:
+      days: "[30]"
+      timeout-minutes: 10
+      command: |
+        ahead=$(( $(node -p 'Math.round(Date.now() / 86_400_000)') - $(date +%s) / 86400 ))
+        echo "Node.js is $ahead days after the runner."
+        [ "$ahead" -ge 30 ] && [ "$ahead" -le 31 ] && [ ! -e .shared-actions ]
+
+  # The test of reusable-stamp.yml: the stamp of this commit on a runner, with another owner, and the artifact
+  stamp-runner:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'stamp-runner')
+    uses: ./.github/workflows/reusable-stamp.yml
+    permissions:
+      contents: read
+    with:
+      name: stamp-probe
+      description: A repository of the stamp test.
+      owner: acme-labs
+
+  stamp-runner-artifact:
+    needs: stamp-runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stamp-stamp-probe
+          path: ${{ runner.temp }}/artifact
+      - name: The tree names the owner and has its git folder
+        run: |
+          cd "$RUNNER_TEMP/artifact"
+          tar -xzf stamp-probe.tgz
+          grep -q 'github.com/acme-labs/stamp-probe' stamp-probe/packages/site/index.html
+          if grep -rq 'github.com/mark1russell7/stamp-probe' stamp-probe --exclude-dir=.git; then
+            echo "::error::The tree names the owner of the template"
+            exit 1
+          fi
+          test -d stamp-probe/.git
+          test -z "$(grep -n 'packing' stamp-probe/package.json)"
+
   # The test of reusable-rigs.yml: the install of the testkit, the read of the map and of its sources, and the check
   rigs:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'rigs')
     uses: ./.github/workflows/reusable-rigs.yml
     permissions:
       contents: read
@@ -790,7 +884,7 @@ jobs:
 
   release-build:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-build')
     uses: ./.github/workflows/reusable-release-build.yml
     permissions:
       contents: read
@@ -858,6 +952,34 @@ jobs:
           echo "after-pack: $AFTER_PACK"
           [ "$AFTER_PACK" = "{}" ]
 
+  # The input mode "publish": the build packs also when changesets wait, for the version commit of a caller gate
+  # (RELEASING.md, "The input mode"). Without changesets, the mode is "publish" also with the input "auto".
+  release-build-publish-mode:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-build-publish-mode')
+    uses: ./.github/workflows/reusable-release-build.yml
+    permissions:
+      contents: read
+    with:
+      require-main: ${{ github.ref == 'refs/heads/main' }}
+      mode: publish
+      after-pack: echo "packages=$(grep -c . "$RELEASE_DIR/packages.txt" || true)" >> "$GITHUB_OUTPUT"
+
+  release-publish-mode-check:
+    needs: release-build-publish-mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: With the input mode "publish", the build packs and runs the after-pack command
+        env:
+          MODE: ${{ needs.release-build-publish-mode.outputs.mode }}
+          AFTER_PACK: ${{ needs.release-build-publish-mode.outputs.after-pack }}
+        run: |
+          echo "mode: $MODE, after-pack: $AFTER_PACK"
+          [ "$MODE" = publish ]
+          [ "$AFTER_PACK" != "{}" ]
+
   release-tag:
     needs: [release-build, release-publish]
     uses: ./.github/workflows/reusable-release-tag.yml
@@ -869,7 +991,7 @@ jobs:
 
   release-tree:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-tree')
     uses: ./.github/workflows/reusable-release-tree.yml
     permissions:
       actions: read
@@ -878,7 +1000,7 @@ jobs:
       pull-requests: read
 
   # The outputs of release-tree get to a later job. Each answer of a run is a fixed value of the script, and a pull
-  # request run gives no, because its commit is the merge of the base into the head.
+  # request run gives no, because its commit is the merge commit of a pull request that did not merge.
   release-tree-check:
     needs: release-tree
     runs-on: ubuntu-latest
@@ -895,7 +1017,7 @@ jobs:
           [ "$VERIFIED" = true ] || [ "$VERIFIED" = false ]
           [[ "$REASON" =~ ^[a-z]+(-[a-z]+)*$ ]]
           if [ "$VERIFIED" = true ]; then [ "$REASON" = passed ]; fi
-          if [ "$EVENT" = pull_request ]; then [ "$VERIFIED" = false ] && [ "$REASON" = not-one-parent ]; fi
+          if [ "$EVENT" = pull_request ]; then [ "$VERIFIED" = false ] && [ "$REASON" = no-pull ]; fi
 
   # The action release-check on a test repository of each case (release-check/fixture.ts). Each case runs the action
   # with continue-on-error, and the next step asserts its outcome, its message and its outputs. Thus a case with an
@@ -903,7 +1025,7 @@ jobs:
   release-check:
     name: release-check (${{ matrix.case }})
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'release-check')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -998,7 +1120,7 @@ jobs:
   # this run, a check with no run gives a no read, and a bad token gives a read error.
   gate-summary-last:
     needs: changes
-    if: needs.changes.outputs.match == 'true'
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'gate-summary-last')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1033,9 +1155,10 @@ jobs:
           exit 1
 
   actions-ok:
-    name: Actions OK
-    if: ${{ !cancelled() }}
-    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, rigs, release-build, release-publish, release-version-mode, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
+    # A skipped job is a pass for the ruleset. Thus the check of a draft has another name, and a draft has no "Actions OK".
+    name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Actions OK' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [changes, green-main, setup-cue, setup-pnpm, setup-playwright, setup-playwright-warning, cue-ci, coverage-deadline, data-stamps, pages, pages-check, lockfile, clock-forward, stamp-runner, stamp-runner-artifact, rigs, release-build, release-publish, release-version-mode, release-build-publish-mode, release-publish-mode-check, release-tag, release-tree, release-tree-check, release-check, gate-summary-last]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
@@ -1048,5 +1171,5 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           # The mode of release-build starts one of release-publish (with release-tag) and release-version-mode.
-          # release-build must pass, so its mode is known.
-          allow-skip: release-publish release-tag release-version-mode
+          # release-build must pass, so its mode is known. The job changes gives the tests that did not start.
+          allow-skip: release-publish release-tag release-version-mode ${{ needs.changes.outputs.skip }}

@@ -1,0 +1,68 @@
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { contentRoutes, readContent, sitePages } from "../content.config.ts";
+import { SITE_NAME, SITE_URL, THEME_KEY, siteHref, sitePath } from "./site.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const template = readFileSync(join(root, "index.html"), "utf8");
+const build = {
+  root,
+  outDir: join(root, "dist"),
+  base: "/",
+  template,
+  env: {},
+  warn: () => undefined,
+  info: () => undefined,
+  write: () => Promise.resolve(),
+};
+
+describe("the content", () => {
+  // readContent throws on a problem, so a page with no title, description or order fails here
+  const routes = contentRoutes(readContent(root));
+
+  it("gives each MDX file a route, with a title and a description", () => {
+    expect(routes.length).toBe(globSync("content/**/*.mdx", { cwd: root }).length);
+    for (const route of routes) {
+      expect(route.title, route.path).toBe(`${route.heading} – ${SITE_NAME}`);
+      expect(route.description, route.path).toBeTruthy();
+    }
+  });
+
+  it("has no link to a page that is not there", () => {
+    const paths = new Set(["/", "/releases", "/status", ...routes.map((route) => `/${route.path}`)]);
+    for (const file of globSync("content/**/*.mdx", { cwd: root })) {
+      const links = [...readFileSync(join(root, file), "utf8").matchAll(/\]\((\/[^)#?\s]*)/g)].map((match) => sitePath(match[1] ?? "", "/"));
+      expect(links.filter((link) => !paths.has(link)), file).toEqual([]);
+    }
+  });
+});
+
+describe("the pages of the build", () => {
+  it("start with the home page, and each page has its canonical address", () => {
+    const { routes, head } = sitePages(build);
+    expect(routes[0]?.path).toBe("");
+    for (const route of routes) expect(head(route, { images: false }), route.path).toContain(`href="${SITE_URL}${route.path}"`);
+  });
+});
+
+describe("the links", () => {
+  it("get the base path of the site, and the browser path gives the link again", () => {
+    expect(siteHref("/docs/start", "/base/")).toBe("/base/docs/start");
+    expect(siteHref("/", "/base/")).toBe("/base/");
+    expect(siteHref("https://example.com/", "/base/")).toBe("https://example.com/");
+    expect(siteHref("//example.com/", "/base/")).toBe("//example.com/");
+    expect(siteHref("#part", "/base/")).toBe("#part");
+    for (const base of ["/", "/base/"]) for (const path of ["/", "/docs", "/docs/guide/start"]) expect(sitePath(siteHref(path, base), base)).toBe(path);
+    expect(sitePath("/base/docs/", "/base/")).toBe("/docs");
+    expect(sitePath("/based/docs", "/base/")).toBe("/based/docs");
+  });
+});
+
+describe("index.html", () => {
+  it("reads the theme of the site before the first paint, and has an icon link", () => {
+    expect(template).toContain(`localStorage.getItem("${THEME_KEY}")`);
+    expect(template).toMatch(/<link rel="icon" href="[^"]+">/);
+  });
+});

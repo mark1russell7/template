@@ -1,15 +1,16 @@
 // The rule no-raw-loop on texts and on fixture repositories: each shape of a raw loop, the shapes that are not loops,
 // the marker of an exception with its reason and its end, the option packages, and the ratchet (the option known).
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { seedOf } from "@mark1russell7/rigor-generators";
+import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { maskText, rawLoopBreaks, rawLoops, runChecks, type RuleResult } from "./index.ts";
+import { nodesOf, programOf } from "./syntax-tree.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-raw-loop-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-raw-loop-");
+afterAll(() => repos.remove());
 
 /** The day of each check: after the day failsFrom of the rule, so a break fails. */
 const TODAY = "2027-02-01";
@@ -19,17 +20,10 @@ const MAIN = 'import { run } from "@mark1russell7/service";\nrun(service);\n';
 
 /** This function makes a git repository of one package with the manifest and the files, and gives its root. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
+  const root = repos.folder();
   writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
+  repos.write(root, files);
+  repos.stageAll(root);
   return root;
 }
 
@@ -54,6 +48,49 @@ describe("maskText", () => {
 
   it("reads a division as code and not as a regular expression", () => {
     expect(maskText("const x = a / b; setInterval(f, c / 2);")).toBe("const x = a / b; setInterval(f, c / 2);");
+  });
+
+  it("reads a slash after a non-null assertion, an increment or a decrement as a division", () => {
+    for (const code of ["a! / b / c;", "list[0]! / size[1]!;", "f(x)! / n;", "sum! /= n;", "i++ / n / m;", "i-- / n / m;", "(a! as number) / b;", "gif(x)! / n;", "o.if(x)! / n;", "if (a) f(x)! / n;"]) expect(maskText(code)).toBe(code);
+  });
+
+  it("reads a slash after a negation, a spread or a keyword as the start of a regular expression", () => {
+    const starts = ["!", "a && !", "if (a) !", "if (a)!", "while (f(a))!", "if (a) ", "return !", "return!", "return ", "throw ", "await ", "yield ", "void ", "delete ", "else ", "do ", "x instanceof ", "[...", "f(...", "a + ", "a - ", "case "];
+    for (const start of starts) expect(maskText(`${start}/"x"/.test(b)`), start).toBe(`${start}/   /.test(b)`);
+  });
+
+  it("reads the code before a slash past a long comment, a line break and an indent", () => {
+    const gap = `\n${" ".repeat(40)}`;
+    expect(maskText(`size[i]!${gap}/ 2; f(/x/);`)).toBe(`size[i]!${gap}/ 2; f(/ /);`);
+    expect(maskText(`return /* ${"a".repeat(40)} */ /"/.test(b)`)).toBe(`return ${" ".repeat(46)} / /.test(b)`);
+    expect(maskText(`if${gap}(a) /"/.test(b)`)).toBe(`if${gap}(a) / /.test(b)`);
+  });
+
+  it("keeps the code after a template with a division of a non-null value", () => {
+    const text = ["log(`${(load[shard]! / 60000).toFixed(1)} minutes`);", "setInterval(f, 1);", "const name = `x`;"].join("\n");
+    expect(maskText(text, { expressions: true })).toBe(["log(`${(load[shard]! / 60000).toFixed(1)}        `);", "setInterval(f, 1);", "const name = ` `;"].join("\n"));
+    expect(rawLoops(text)).toEqual([{ line: 2, kind: "interval" }]);
+  });
+
+  it("agrees with a parser on each name, string and regular expression of a generated text", () => {
+    const operand = fc.constantFrom("a", "b[0]", "f(c)", "(d + 1)", '"s"', "`t${e / 2}u`", "/r`[/]/", "/q\"/g", "g++", "!/w'/", "[.../z/, h]");
+    const operator = fc.constantFrom(" / ", "/ ", " + ", " * ", " && ", ", ");
+    const statement = fc.tuple(operand, fc.array(fc.tuple(operator, operand), { maxLength: 4 })).map(([first, rest]) => `(${first}${rest.map((part) => part.join("")).join("")});`);
+    fc.assert(
+      fc.property(fc.array(statement, { minLength: 1, maxLength: 5 }), (statements) => {
+        const text = statements.join("\n");
+        const program = programOf(text, "x.js");
+        const masked = maskText(text, { expressions: true });
+        expect(masked).toHaveLength(text.length);
+        for (const node of nodesOf(program)) {
+          if (node.type === "Identifier") expect(masked.slice(node.start, node.end), text).toBe(node.name);
+          if (node.type !== "Literal" || !("raw" in node) || typeof node.value === "number") continue;
+          const flags = "regex" in node && node.regex ? node.regex.flags.length : 0;
+          expect(masked.slice(node.start + 1, node.end - 1 - flags).trim(), text).toBe("");
+        }
+      }),
+      { seed: seedOf("no-raw-loop: the mask and the parser"), numRuns: 1000 },
+    );
   });
 });
 

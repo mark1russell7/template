@@ -3,13 +3,15 @@
  * route, `404.html`, the Open Graph images, `sitemap.xml` and, as an option, `robots.txt`.
  */
 
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import type { SiteFacts } from "./head-tags.ts";
 import { prerenderRoutes, renderImages, type ImageRender, type PrerenderBrowser, type PrerenderOptions } from "./prerender.ts";
-import { routeFiles, type StaticRoute } from "./routes.ts";
-import { fileUrl, routeUrl } from "./site-url.ts";
+import { folderRedirects, redirectHtml, type RouteRedirect } from "./redirects.ts";
+import { notFoundHtml, routeFiles, type StaticRoute } from "./routes.ts";
+import { fileUrl, routeHref, routeUrl } from "./site-url.ts";
 import { robotsTxt, sitemapXml, type SitemapEntry, type SitemapOptions } from "./sitemap.ts";
 import { pageHtml, type ColorToken, type PageHtmlOptions, type PageSnapshot } from "./snapshot.ts";
 
@@ -82,8 +84,15 @@ export interface StaticSiteOptions {
   readonly prerender?: StaticPrerenderOptions | undefined;
   /** True to give each route except the home page a slash at the end of its URL, in the prerender and in the sitemap. */
   readonly trailingSlash?: boolean | undefined;
-  /** This function gives the HTML of `404.html`. The default is the template (refer to `notFoundHtml`). */
+  /** The title of `404.html`. The default is `Page not found – <site name>`. */
+  readonly notFoundTitle?: string | undefined;
+  /** This function gives the HTML of `404.html`. The default is `notFoundHtml` of the template with `notFoundTitle`. */
   notFound?(template: string): string;
+  /**
+   * The redirect pages of the site. The value true gives `folderRedirects` of the routes, so give the routes in reading order.
+   * A function gives its own redirects. The plugin does not replace the page of a route or a file of the build. The default is false.
+   */
+  readonly redirects?: boolean | ((result: StaticSiteResult) => readonly RouteRedirect[] | Promise<readonly RouteRedirect[]>) | undefined;
   readonly page?: PageHtmlOptions | undefined;
   /** The options of the sitemap, or false for no sitemap. */
   readonly sitemap?: (SitemapOptions & { entries?(result: StaticSiteResult): readonly (string | SitemapEntry)[] | Promise<readonly (string | SitemapEntry)[]> }) | false | undefined;
@@ -118,6 +127,7 @@ const NO_PRERENDER = "the pages have no prerendered HTML, and the Open Graph ima
  *
  * - An HTML file for each route, with its head tags and, from the browser, its full HTML. Search engines and link previews read it with no JavaScript.
  * - `404.html`. For an unknown path, GitHub Pages serves this file, and the router of the app shows the page.
+ * - A redirect page for each folder with no page of its own, when the option `redirects` is true.
  * - An Open Graph image for each route, when the site gives images.
  * - `sitemap.xml` with each route that has no `noindex`, and as an option `robots.txt`.
  *
@@ -151,10 +161,10 @@ export function staticSitePlugin(options: StaticSiteOptions): StaticSitePlugin {
           await writeFile(target, text, "utf8");
         },
       };
-      await build.write("404.html", options.notFound === undefined ? template : options.notFound(template));
-
       const pages = await options.pages(build);
       const { site, routes } = pages;
+      const missingPage = options.notFound === undefined ? notFoundHtml(template, options.notFoundTitle ?? `Page not found – ${site.name}`) : options.notFound(template);
+      await build.write("404.html", missingPage);
       const tokens = pages.tokens ?? [];
       let snapshots = new Map<string, PageSnapshot>();
       let images = false;
@@ -201,6 +211,16 @@ export function staticSitePlugin(options: StaticSiteOptions): StaticSitePlugin {
         for (const file of routeFiles(route)) await build.write(file, html);
       }
       const result: StaticSiteResult = { ...build, site, routes, snapshots, images };
+      const redirects = typeof options.redirects === "function" ? await options.redirects(result) : options.redirects === true ? folderRedirects(routes) : [];
+      const urls = { trailingSlash: options.trailingSlash };
+      for (const redirect of redirects) {
+        const { path: target } = redirect.target;
+        const html = redirectHtml(redirect.target, { href: routeHref(base, target, urls), canonical: routeUrl(site.url, target, urls) });
+        for (const file of routeFiles(redirect)) {
+          if (existsSync(path.join(outDir, file))) build.warn(`The redirect of ${redirect.path} does not replace the file ${file} of the build.`);
+          else await build.write(file, html);
+        }
+      }
       if (options.sitemap !== false) {
         const sitemap = options.sitemap ?? {};
         const entries =

@@ -1,7 +1,9 @@
 // The tests of refresh-pr.ts: node --test scripts/homes/
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 import { BRANCH, EXPORTS_FILE, type RefreshTools, SHAPES_FILE, TITLE, changedIndexFiles, changesetPath, changesetText, pullNumber, refresh } from "./refresh-pr.ts";
 
 const INPUTS = { repository: "o/r", runId: "42", appSlug: "app", day: "2026-12-19" };
@@ -99,4 +101,22 @@ test("a failure of auto-merge gives a warning and keeps the pull request", async
   const outcome = await refresh(INPUTS, tools);
   assert.equal(outcome.autoMerge, false);
   assert.ok(outcome.lines.some((line) => line.startsWith("::warning") && line.includes("#8") && line.includes("auto-merge is not allowed")));
+});
+
+// The job exports of homes-npm.yml gives the new index to this script with the token of the version App. Only a run on
+// main with a new index of the exports opens the pull request.
+test("the job exports opens the pull request of the refresh with the token of the App, only on main", () => {
+  const text = readFileSync(new URL("../../.github/workflows/homes-npm.yml", import.meta.url), "utf8");
+  const workflow = parseWorkflow("homes-npm.yml", text);
+  assert.deepEqual(workflow.faults, []);
+  const steps = workflow.jobs.flatMap((job) => job.steps);
+  const app = steps.find((step) => step.id === "app");
+  assert.equal(app?.if, "always() && github.ref == 'refs/heads/main' && steps.write.outputs.changed == 'true'");
+  assert.equal(app.uses, "actions/create-github-app-token");
+  assert.equal(app.with["app-id"], "${{ vars.VERSION_PR_APP_ID }}");
+  assert.equal(app.with["private-key"], "${{ secrets.VERSION_PR_APP_KEY }}");
+  // The reader gives the action with no pin
+  assert.match(text, /uses: actions\/create-github-app-token@[0-9a-f]{40} /u);
+  const open = steps.find((step) => step.run.trim() === "node scripts/homes/refresh-pr.ts");
+  assert.equal(open?.if, "always() && steps.app.outputs.token != ''");
 });

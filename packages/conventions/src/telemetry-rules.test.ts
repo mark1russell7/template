@@ -1,15 +1,15 @@
 // The rules of direction 112 on fixture repositories: telemetry-tested, context-gated, service-otel and otel-one-context, and their
 // ratchet (the option known). Each rule has a fixture that fails, a fixture that passes, and a known break.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
-import { otelRegistrations, parseKnown, runChecks, type RuleResult } from "./index.ts";
+import { breaksOnFiles } from "../test/rule-on-files.ts";
+import { HOME_EXPORTS, otelRegistrations, parseKnown, runChecks, type Break, type RuleResult } from "./index.ts";
+import { contextRange, raisedRange } from "./rules/context-range.ts";
 
-const temp = mkdtempSync(join(tmpdir(), "conventions-telemetry-"));
-afterAll(() => rmSync(temp, { recursive: true, force: true }));
-let fixtures = 0;
+const repos = gitFixtures("conventions-telemetry-");
+afterAll(() => repos.remove());
 
 /** The day of each check: after the day failsFrom of the three rules, so a break fails. */
 const TODAY = "2027-01-05";
@@ -24,20 +24,15 @@ const GATE_TEST = 'import { propagationGate } from "@mark1russell7/rigor-testkit
 /** A day after the day failsFrom of the rule context-gated, so a break fails. */
 const GATE_DAY = "2027-01-12";
 
-/** This function makes a git repository of one package with the manifest and the files, and gives its root. */
+/** This function gives the root of a git repository of one package. The cases with the same manifest and files share it. */
 function repository(manifest: Record<string, unknown>, files: Readonly<Record<string, string>>): string {
-  const root = join(temp, String(fixtures++));
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"]]) {
-    const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
-  return root;
+  return repos.shared(JSON.stringify([manifest, files]), () => {
+    const root = repos.folder();
+    writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    repos.write(root, files);
+    repos.stageAll(root);
+    return root;
+  });
 }
 
 function check(root: string, id: string, today = TODAY): RuleResult {
@@ -107,6 +102,19 @@ describe("the rule context-gated", () => {
     expect(check(repository(PROCEDURES, { "src/index.ts": "export const a = 1;\n" }), "context-gated", GATE_DAY).status).toBe("pass");
   });
 
+  it("is a ratchet with the option known: a listed package passes with no gate, and fails when it has one", () => {
+    const manifest = (name: string): string => `${JSON.stringify({ ...SERVER, name }, null, 2)}\n`;
+    const root = repository(withKnown({ name: "root", private: true }, "context-gated", ["bare ref-1", "gated ref-2"]), {
+      "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+      "packages/bare/package.json": manifest("bare"),
+      "packages/bare/src/main.ts": MAIN,
+      "packages/gated/package.json": manifest("gated"),
+      "packages/gated/src/main.ts": MAIN,
+      "packages/gated/src/context.test.ts": GATE_TEST,
+    });
+    expect(check(root, "context-gated", GATE_DAY).breaks.map((each) => each.message)).toEqual(["gated now passes context-gated. Remove its entry from context-gated.known, and close ref-2."]);
+  });
+
   it("passes the gate of the preset service, so a new service holds the rule", () => {
     const gate = readFileSync(new URL("../../cli/src/presets/service/src/context-gate.test.ts.tmpl", import.meta.url), "utf8");
     expect(check(repository(SERVER, { "src/main.ts": MAIN, "src/context-gate.test.ts": gate }), "context-gated", GATE_DAY).status).toBe("pass");
@@ -157,10 +165,13 @@ describe("the rule otel-one-context", () => {
     ]);
   });
 
-  it("breaks a source that registers a provider, and not a test or a script", () => {
+  it("breaks a source that registers a provider, and not a test, a page host of a browser test or a script", () => {
     const own = 'import { trace } from "@opentelemetry/api";\ntrace.setGlobalTracerProvider(provider);\n';
-    const result = check(repository({ name: "lib" }, { "src/telemetry.ts": own, "src/telemetry.test.ts": own, "scripts/setup.ts": own }), "otel-one-context");
-    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([["src/telemetry.ts", 2]]);
+    const result = check(repository({ name: "lib" }, { "src/telemetry.ts": own, "src/telemetry.test.ts": own, "scripts/setup.ts": own, "e2e/host.ts": own, "src/e2e.ts": own }), "otel-one-context");
+    expect(result.breaks.map((each) => [each.file, each.line])).toEqual([
+      ["src/e2e.ts", 2],
+      ["src/telemetry.ts", 2],
+    ]);
   });
 
   it("passes the home otel-ts, the capture of the test kit, and a package that registers nothing", () => {
@@ -168,6 +179,63 @@ describe("the rule otel-one-context", () => {
     expect(check(repository({ name: "@mark1russell7/otel-ts" }, { "src/tracing.ts": own }), "otel-one-context").status).toBe("pass");
     expect(check(repository({ name: "@mark1russell7/rigor-testkit" }, { "src/otel.ts": own }), "otel-one-context").status).toBe("pass");
     expect(check(repository({ name: "lib" }, { "src/index.ts": MAIN }), "otel-one-context").status).toBe("pass");
+  });
+});
+
+describe("the rule context-range", () => {
+  const ranges = (manifest: Record<string, unknown>, files: Readonly<Record<string, string>> = {}): RuleResult => check(repository(manifest, files), "context-range");
+
+  it("breaks the ranges of the old service preset, also in the root of a workspace", () => {
+    const old = { "@mark1russell7/otel-ts": "^0.10.3", "@mark1russell7/service": "^0.9.3" };
+    const result = ranges(
+      { name: "root", private: true, devDependencies: old },
+      { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "packages/api/package.json": `${JSON.stringify({ name: "api", dependencies: { "@mark1russell7/service": "0.12.4" } }, null, 2)}\n` },
+    );
+    expect(result.status).toBe("break");
+    expect(result.breaks.map((each) => [each.file, each.line, each.message.split(".")[0]?.split(":")[0]])).toEqual([
+      ["package.json", 5, "@mark1russell7/otel-ts"],
+      ["package.json", 6, "@mark1russell7/service"],
+      ["packages/api/package.json", 4, "@mark1russell7/service"],
+    ]);
+    expect(result.breaks[1]?.message).toBe(
+      "@mark1russell7/service: the range ^0.9.3 in devDependencies cannot reach 0.13, the first version that starts the context of telemetry. A service with it drops the trace of each caller. Raise the range to the newest version.",
+    );
+  });
+
+  it("passes the first version, a later version, a range that it does not read and a package with no dependency on them", () => {
+    const pass = { "@mark1russell7/otel-ts": "^0.11.0", "@mark1russell7/service": "^0.13.0" };
+    expect(ranges({ name: "a", dependencies: pass, devDependencies: { "@mark1russell7/service": "^1.0.0" }, peerDependencies: { "@mark1russell7/otel-ts": "^0.7.6 || ^0.16.9" } }).status).toBe("pass");
+    expect(ranges({ name: "b", dependencies: { "@mark1russell7/service": "workspace:*", "@mark1russell7/lag": "^0.1.0" } }).status).toBe("pass");
+  });
+
+  it("gives the range of the index of the homes as the fix, and no fix for a range of peerDependencies", () => {
+    const old = { "@mark1russell7/service": "^0.9.3" };
+    const read = (manifest: Record<string, unknown>): readonly Break[] => breaksOnFiles(repos, contextRange, manifest, {});
+    const breaks = read({ name: "a", devDependencies: { "@mark1russell7/lag": "^0.1.0", ...old }, peerDependencies: old });
+    const newest = `"@mark1russell7/service": "^${String(HOME_EXPORTS["@mark1russell7/service"]?.version)}"`;
+    const edits = breaks.map((each) => each.edits);
+    expect(edits).toHaveLength(2);
+    expect(edits.filter((each) => each === undefined)).toHaveLength(1);
+    const edit = edits.flatMap((each) => each ?? [])[0];
+    // Only the line of devDependencies changes
+    expect(edit?.after).toBe(edit?.before.replace('"@mark1russell7/service": "^0.9.3"', newest));
+    expect(read(JSON.parse(edit?.after ?? "{}") as Record<string, unknown>)).toHaveLength(1);
+  });
+
+  it("gives no fix from an index that is older than the first version, and for a manifest on one line", () => {
+    const name = "@mark1russell7/service";
+    const text = `{\n  "devDependencies": {\n    "${name}": "^0.9.3"\n  }\n}\n`;
+    expect(raisedRange({ text }, "devDependencies", name, "^0.9.3", [0, 13], "0.14.2")).toBe(text.replace("^0.9.3", "^0.14.2"));
+    expect(raisedRange({ text }, "devDependencies", name, "^0.9.3", [0, 13], "0.12.9")).toBeUndefined();
+    expect(raisedRange({ text }, "devDependencies", "@mark1russell7/otel-ts", "^0.9.3", [0, 11])).toBeUndefined();
+    expect(raisedRange({ text: JSON.stringify({ devDependencies: { [name]: "^0.9.3" } }) }, "devDependencies", name, "^0.9.3", [0, 13], "0.14.2")).toBeUndefined();
+  });
+
+  it("keeps a known break until its package passes, and warns before its day", () => {
+    const manifest = { name: "api", dependencies: { "@mark1russell7/service": "^0.9.3" } };
+    expect(ranges(withKnown(manifest, "context-range", ["api TK-4"])).status).toBe("pass");
+    expect(ranges(withKnown({ name: "api" }, "context-range", ["api TK-4"])).breaks[0]?.message).toContain("api now passes context-range");
+    expect(check(repository(manifest, {}), "context-range", "2027-01-04").status).toBe("warn");
   });
 });
 

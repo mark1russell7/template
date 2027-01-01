@@ -5,12 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { functionsOf, MIN_SHAPE_TOKENS, shapeKey, shapeTokens, type FunctionShape } from "@mark1russell7/code-shape";
+import { bodyTokens, functionsOf, MIN_SHAPE_TOKENS, shapeKey, shapeTokens, type FunctionShape } from "@mark1russell7/code-shape";
 import { HOME_SHAPES } from "../../packages/conventions/src/home-shapes.ts";
 import { HOMES } from "../../packages/conventions/src/map.ts";
 import { containedHome, homeShapesOf, shapeWeight } from "../../packages/conventions/src/rules/home-shape.ts";
 import { indexPackages } from "./exports.ts";
-import { bodyTokens, builtFunctions, entryNames, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, SHAPES_LIMIT_BYTES, shapesModule, specifierOf } from "./shapes.ts";
+import { builtFunctions, entryNames, fitShapes, MAX_SHAPE_TOKENS, selectShapes, SHAPES_FILE, SHAPES_LIMIT_BYTES, shapesModule, specifierOf } from "./shapes.ts";
 
 /** A function of `count` tokens with the name `name`. */
 const fn = (name: string, count: number, token = "$id"): FunctionShape => ({ name, line: 1, tokens: Array.from({ length: count }, (_, index) => (index === 0 ? token : "$id")) });
@@ -27,7 +27,7 @@ test("selectShapes keeps the exported functions with a body of 16 to MAX_SHAPE_T
   // A name of the root entry needs no entry. A name of another entry gives it
   assert.deepEqual(
     index["@o/a"]?.functions.map((item) => item[4]),
-    [undefined, "@o/a/sub", undefined],
+    [undefined, "/sub", undefined],
   );
   // Each function has the key of its body and the weight of the body, not its tokens
   const long = fn("long", 20, "a").tokens;
@@ -50,13 +50,13 @@ test("entryNames gives the values of each entry of a report, and specifierOf the
 });
 
 test("shapesModule sorts the packages, and writes one line for each function", () => {
-  const text = shapesModule({ b: { version: "1.0.0", functions: [["y", 20, 3, "abc"], ["z", 18, 0, "de", "b/sub"]] }, a: { version: "0.1.0", functions: [] } });
+  const text = shapesModule({ b: { version: "1.0.0", functions: [["y", 20, 3, "abc"], ["z", 18, 0, "de", "/sub"]] }, a: { version: "0.1.0", functions: [] } });
   const lines = text.split("\n");
   const first = lines.findIndex((line) => line.startsWith("export const HOME_SHAPES")) + 1;
   assert.equal(lines[first], '  "a": { version: "0.1.0", functions: [] },');
   assert.equal(lines[first + 1], '  "b": { version: "1.0.0", functions: [');
   assert.equal(lines[first + 2], '  ["y",20,3,"abc"],');
-  assert.equal(lines[first + 3], '  ["z",18,0,"de","b/sub"],');
+  assert.equal(lines[first + 3], '  ["z",18,0,"de","/sub"],');
   assert.equal(lines[first + 4], "  ] },");
   assert.ok(text.endsWith("};\n"));
 });
@@ -115,9 +115,30 @@ test("the index has the key of the body of isRecord of @mark1russell7/optional, 
   const body = "typeof $id === $str && $id !== null && ! $id . $id ( $id )".split(" ");
   assert.deepEqual(isRecord?.slice(1, 4), [body.length, 7, shapeKey(body).hash]);
   // As tokens, the bodies of up to 400 tokens were 2.7 MB on 11-26 (4234 bodies). As keys, each body is one line of
-  // approximately 50 bytes: 80 KB for the 1646 bodies of up to 50 tokens on 12-21.
+  // approximately 45 bytes: 92 KB for the 2056 bodies of up to 50 tokens on 2027-01-01.
   const bytes = readFileSync(SHAPES_FILE).byteLength;
   assert.ok(bytes < SHAPES_LIMIT_BYTES, `home-shapes.ts has ${bytes} bytes: more than ${SHAPES_LIMIT_BYTES}`);
+});
+
+test("fitShapes keeps each body when the index fits, and removes the longest bodies first when it does not", () => {
+  const lengths = [MIN_SHAPE_TOKENS, 40, 90, 200, MAX_SHAPE_TOKENS];
+  const names = lengths.map((length) => `body${length}`);
+  const packages = [["@o/a", { version: "1.0.0", entries: new Map([[".", names]]), functions: lengths.map((length, index) => fn(names[index] ?? "", length)) }]] as const;
+  const kept = (limit: number): number[] => (fitShapes(packages, limit).index["@o/a"]?.functions ?? []).map((item) => item[1]).sort((a, b) => a - b);
+  const all = fitShapes(packages);
+  assert.equal(all.max, MAX_SHAPE_TOKENS);
+  assert.equal(all.text, shapesModule(selectShapes(packages)));
+  assert.deepEqual(kept(SHAPES_LIMIT_BYTES), lengths);
+  // The size of each prefix of the lengths: a limit of this size is one byte too small for the prefix, so its longest body goes
+  for (let count = lengths.length; count > 1; count--) {
+    const bytes = Buffer.byteLength(shapesModule(selectShapes(packages, lengths[count - 1])));
+    assert.deepEqual(kept(bytes + 1), lengths.slice(0, count));
+    assert.deepEqual(kept(bytes), lengths.slice(0, count - 1));
+    const fitted = fitShapes(packages, bytes);
+    assert.ok(Buffer.byteLength(fitted.text) < bytes);
+    assert.equal(fitted.max, (lengths[count - 1] ?? 0) - 1);
+  }
+  assert.throws(() => fitShapes(packages, 100), /The limit is 100 bytes/);
 });
 
 /** A home function with a body of approximately 300 tokens: a switch over many kinds of records. */

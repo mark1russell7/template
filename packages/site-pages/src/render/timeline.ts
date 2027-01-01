@@ -104,6 +104,32 @@ export const PLOT_TOP = 6;
 /** The height of the axis labels under the plot. */
 export const AXIS_HEIGHT = 46;
 
+/** The width of one character of a day label (12 px semibold), and the least space between two labels. */
+const DAY_CHAR = 7;
+const DAY_GAP = 6;
+
+/**
+ * This function gives the bands whose day label shows. A label can be wider than its band, and then
+ * it goes over the bands next to it. The function starts at the newest day, because the page shows
+ * that end first. It keeps a label when the label touches no label that shows already. The label of
+ * a run of days with no release shows only when it fits in its band.
+ */
+export function labelledBands(bands: readonly TimelineBand[]): Set<TimelineBand> {
+  const shown = new Set<TimelineBand>();
+  const taken: Array<[from: number, to: number]> = [];
+  const place = (band: TimelineBand): void => {
+    const middle = (band.x0 + band.x1) / 2;
+    const half = (band.label.length * DAY_CHAR + DAY_GAP) / 2;
+    if (taken.some(([from, to]) => middle - half < to && middle + half > from)) return;
+    taken.push([middle - half, middle + half]);
+    shown.add(band);
+  };
+  const newestFirst = [...bands].reverse();
+  for (const band of newestFirst) if (!band.empty) place(band);
+  for (const band of newestFirst) if (band.empty && band.x1 - band.x0 >= band.label.length * DAY_CHAR + DAY_GAP) place(band);
+  return shown;
+}
+
 /** This function gives the y of the center line of a lane. */
 export function laneCenter(layout: { plotBottom: number; laneHeight: number }, lane: number): number {
   return layout.plotBottom - (lane + 0.5) * layout.laneHeight;

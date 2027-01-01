@@ -28,5 +28,6 @@ export function pinWorkflow(text: string, sha: string, owner: string = TEMPLATE_
   if (!COMMIT.test(sha)) throw new Error(`pinWorkflow: "${sha}" is not a full commit id (40 hexadecimal characters in lower case).`);
   const repo = `${owner}/template/`;
   const pinned = `@${sha} # main`;
-  return text.replace(LOCAL_USE, `$1${repo}$2${pinned}`).replace(remoteUse(owner), `$1${repo}$2${pinned}`);
+  const pin = (_all: string, start: string, path: string): string => `${start}${repo}${path}${pinned}`;
+  return text.replace(LOCAL_USE, pin).replace(remoteUse(owner), pin);
 }

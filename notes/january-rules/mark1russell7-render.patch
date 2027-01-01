@@ -1,0 +1,18 @@
+diff --git a/.github/workflows/mutation.yml b/.github/workflows/mutation.yml
+index 877df55..f6a443c 100644
+--- a/.github/workflows/mutation.yml
++++ b/.github/workflows/mutation.yml
+@@ -46,11 +46,12 @@ jobs:
+ 
+   mutation:
+     needs: changes
+-    if: needs.changes.outputs.match == 'true'
++    if: ${{ !cancelled() }}
+     permissions:
+       contents: read
+     uses: mark1russell7/template/.github/workflows/reusable-mutation.yml@a070787589834844e5be378eb61d7436ccdb615a # main
+     with:
++      plan-only: ${{ github.event_name == 'pull_request' && needs.changes.outputs.match != 'true' }}
+       timeout-minutes: 40
+ 
+   mutation-ok:

@@ -219,10 +219,10 @@ describe("the theme", () => {
     const el = button();
     setupTheme(el, "site-theme");
     expect(el.textContent).toBe("Theme: light");
-    expect(el.getAttribute("aria-label")).toBe("Color theme: light. Select to change.");
+    expect(el.getAttribute("aria-label")).toBe("Theme: light. Select to change.");
     fake(el).click();
     expect(el.textContent).toBe("Theme: dark");
-    expect(el.getAttribute("aria-label")).toBe("Color theme: dark. Select to change.");
+    expect(el.getAttribute("aria-label")).toBe("Theme: dark. Select to change.");
     expect(storage.getItem("site-theme")).toBe("dark");
     fake(el).click();
     expect(el.textContent).toBe("Theme: auto");

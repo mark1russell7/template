@@ -21,6 +21,7 @@ import { ATTACK_SHAPES, attackLines, attacksInValue, fieldOf, pathLine, secretLi
 // The sample tokens come from parts at run time, so this file holds no text in the shape of a token. A scan of the
 // repository, for example the push protection of GitHub, finds no token here.
 const CLASSIC = ["ghp", "_", "a1".repeat(18)].join("");
+const DASHED = ["sk", "-ant-", "d4".repeat(18)].join("");
 const NPM = ["npm", "_", "b2".repeat(18)].join("");
 const KEY_BLOCK = [["-----BEGIN", "PRIVATE KEY-----"].join(" "), "c3".repeat(30), ["-----END", "PRIVATE KEY-----"].join(" ")].join("\n");
 
@@ -230,15 +231,31 @@ describe("publish-text-safe", () => {
     }
   });
 
-  it("breaks on a token in the span of an attack before the cut of the span, and gives one break for each shape of a string", () => {
-    // The span of sql-tautology takes the two tokens: 86 characters, so the cut at 57 divides the second token.
+  it("shows no part of a token when the span of an attack ends inside the token", () => {
+    // In the raw text the span of sql-tautology is `' or sk=sk`: it ends after the first letters of the token.
+    const line = `x' or sk=${DASHED}`;
+    const manifest = `${JSON.stringify({ name: "@x/q", version: "1.0.0", description: line, config: { [line]: "on" } }, null, 2)}\n`;
+    const result = check(repo({ "package.json": manifest, "README.md": `# Use\n\n${line} and 1=1\n` }));
+    expect(result.breaks.map((item) => [item.file, item.line, /\(([a-z-]+)\)\. /.exec(item.message)?.[1]])).toEqual([
+      ["README.md", 3, "sql-boolean"],
+      ["README.md", 3, "anthropic"],
+      ["package.json", 4, "anthropic"],
+      ["package.json", 6, "anthropic"],
+    ]);
+    expect(attackLines(line)).toEqual([]);
+    expect(result.breaks[0]?.message).toContain('has "and 1=1", a SQL probe');
+    for (const item of result.breaks) {
+      expect(item.message).not.toContain("=sk");
+      expect(item.message).not.toContain("d4d4");
+    }
+  });
+
+  it("gives the break of the token, and not the attack, when the attack needs the text of a token", () => {
     const manifest = `${JSON.stringify({ name: "@x/q", version: "1.0.0", description: `x' or ${CLASSIC}=${CLASSIC}` }, null, 2)}\n`;
     const result = check(repo({ "package.json": manifest }));
     expect(result.breaks.map((item) => [item.line, /\(([a-z-]+)\)\. /.exec(item.message)?.[1]])).toEqual([
-      [4, "sql-tautology"],
       [4, "github-classic"],
     ]);
-    expect(result.breaks[0]?.message).toContain(`The field "description" of @x/q has "' or [secret]=[secret]", a SQL tautology`);
     for (const item of result.breaks) {
       expect(item.message).not.toContain(CLASSIC);
       expect(item.message).not.toContain("a1a1");
