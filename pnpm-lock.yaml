@@ -219,8 +219,8 @@ importers:
         specifier: ^0.13.9
         version: 0.13.9(@mark1russell7/otel-ts@0.16.9(112b8bbef8d89536b875a4ba7e7d9795))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0)(supports-color@7.2.0))(ws@8.23.4)(zod@4.6.7)
       '@mark1russell7/ste-lint':
-        specifier: ^0.12.0
-        version: 0.12.0
+        specifier: ^0.14.0
+        version: 0.14.0
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
@@ -1089,6 +1089,10 @@ packages:
     resolution: {integrity: sha512-FiiKK/sAbp39ypGv+2XzYRc+s911pdCtu97UQ4LiKmQKHjqPiyocGO48r2YObucxUkQhnm9mCdkiQxW6rFjiAg==}
     engines: {node: '>=22'}
 
+  '@mark1russell7/files@0.1.1':
+    resolution: {integrity: sha512-Fhf+HHWNgNcq2hXNsGQ5Lc0z15F8Umoso+zWECcsbLkVokaUCnyWNyAMEj2rJ+HFNYZIWyUvoj24gXzyXZiRsw==}
+    engines: {node: '>=22'}
+
   '@mark1russell7/integer@0.1.2':
     resolution: {integrity: sha512-8l+uassBEmDKYLUiYMx/IUyftrUTMi5zSOO7UlPNLSrVOOtDdBPNmo7mTA5OW783S8ujIyg0aabBjO1NfKSjIg==}
     engines: {node: '>=22'}
@@ -1351,9 +1355,9 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/ste-lint@0.12.0':
-    resolution: {integrity: sha512-zeD3SmwOtjOyM3BEfL2h1ltyU4BkYcZ4YoFgciHf/CgChaoCO74uUIjho3YKBC4agWrqiuQwrv91AvL3LeKu3g==}
-    engines: {node: '>=22'}
+  '@mark1russell7/ste-lint@0.14.0':
+    resolution: {integrity: sha512-4NHybRMSYyP96WXs9WKPISe6ZjEGADMMnyTWnav/puPVIL8iPCAqNKelzuok8lLPbOQLaEqNKAqnIaI2uf4y7Q==}
+    engines: {node: ^22.18.0 || >=24.11.0}
     hasBin: true
 
   '@mark1russell7/text@0.0.30':
@@ -3159,11 +3163,6 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  typescript@6.0.3:
-    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -3865,6 +3864,8 @@ snapshots:
 
   '@mark1russell7/files@0.0.3': {}
 
+  '@mark1russell7/files@0.1.1': {}
+
   '@mark1russell7/integer@0.1.2': {}
 
   '@mark1russell7/layout-contract@0.3.12':
@@ -4003,10 +4004,11 @@ snapshots:
       ws: 8.23.4
       zod: 4.6.7
 
-  '@mark1russell7/ste-lint@0.12.0':
+  '@mark1russell7/ste-lint@0.14.0':
     dependencies:
-      '@mark1russell7/files': 0.0.13
-      typescript: 6.0.3
+      '@babel/parser': 8.1.5
+      '@mark1russell7/files': 0.1.1
+      js-tokens: 10.0.2
 
   '@mark1russell7/text@0.0.30': {}
 
@@ -6031,8 +6033,6 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
-
-  typescript@6.0.3: {}
 
   typescript@7.0.2:
     optionalDependencies:
