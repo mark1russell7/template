@@ -1,0 +1,31 @@
+diff --git a/.github/workflows/nightly.yml b/.github/workflows/nightly.yml
+index 4cbffd4..e750590 100644
+--- a/.github/workflows/nightly.yml
++++ b/.github/workflows/nightly.yml
+@@ -42,16 +42,22 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/pnpm-install@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+       - run: mkdir -p reports && pnpm bench | tee reports/bench.txt
+       # The same runner benches the ref of the comparison, thus the two reports have the same machine
+-      - name: Bench the ref of the comparison
++      - name: Check out the ref of the comparison
+         if: inputs.compare != ''
+         env:
+           COMPARE: ${{ inputs.compare }}
+         run: |
+           git fetch --no-tags --depth=1 origin "$COMPARE"
+           git worktree add ../compare FETCH_HEAD
+-          cd ../compare
+-          pnpm install --frozen-lockfile
+-          pnpm bench | tee "$GITHUB_WORKSPACE/reports/bench-compare.txt"
++      - name: Install the ref of the comparison
++        if: inputs.compare != ''
++        uses: mark1russell7/template/.github/actions/pnpm-install@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
++        with:
++          working-directory: ../compare
++      - name: Bench the ref of the comparison
++        if: inputs.compare != ''
++        working-directory: ../compare
++        run: pnpm bench | tee "$GITHUB_WORKSPACE/reports/bench-compare.txt"
+       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+           name: bench-report

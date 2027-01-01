@@ -1,8 +1,9 @@
 name: site-config
 description: >-
   Gives the site config of the repository as one JSON output: the values of .github/site.json, or the old inputs of
-  reusable-pages.yml when the repository has no file. packages/site-pages/src/config/site-config.ts tells the rules.
-  The step runs no code of the repository. The checkout of the template needs packages/site-pages/src/config.
+  reusable-pages.yml when the repository has no file. CI.md, "The site config", tells the rules.
+  The step runs no code of the repository. It starts the bundle of site-pages, so the checkout of the template needs only
+  .github/actions.
 inputs:
   path:
     description: The path of the site config in the repository.
@@ -23,6 +24,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # A runner of GitHub has a Node.js. An own runner can have none, and then the action sets one up. A Node.js on the PATH
+    # stays, because the later steps of the job use it.
+    - id: node
+      name: Look for Node.js
+      shell: bash
+      run: if command -v node > /dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.node.outputs.found == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
     - id: config
       name: Site config
       shell: bash
@@ -30,7 +42,5 @@ runs:
         CONFIG_PATH: ${{ inputs.path }}
         CONFIG_ROOT: ${{ inputs.root }}
         INPUTS: ${{ inputs.inputs }}
-        # The action is .github/actions/site-config of the checkout of the template, so the script is three folders up.
-        SCRIPT: ${{ github.action_path }}/../../../packages/site-pages/src/config/main.ts
-      # Node 22.18 and later run TypeScript with no build. The ubuntu-latest image has such a Node.
-      run: node "$SCRIPT"
+      # The bundle has each dependency of site-pages in it, so the step needs no install
+      run: node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" config

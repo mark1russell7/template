@@ -4,6 +4,18 @@ import { readFileSync } from "node:fs";
 /** The state of a home: on npm, in a repository but not on npm, only on a roadmap, or with no package. */
 export type HomeState = "published" | "unpublished" | "planned" | "none";
 
+/** A function that a home has as a member of an export, and the name that a local copy of it has. */
+export interface HomeMember {
+  /** The whole name of a local copy, for example `mixColor`. */
+  readonly name: string;
+  /** The member that does the work of the copy, for example `Color.mix`. */
+  readonly use: string;
+  /** The package that exports the member. */
+  readonly package: string;
+  /** The first day (`YYYY-MM-DD`, UTC) on which a copy fails the check. Before that day, a copy is a warning. */
+  readonly failsFrom: string;
+}
+
 /** One area of code and its home. */
 export interface Home {
   /** The id of the area, in kebab case of lower-case letters and digits, for example `3d-stages`. */
@@ -40,6 +52,11 @@ export interface Home {
    * areas use (for example `parse` or `record`) are not signatures: they give false breaks.
    */
   readonly signatures?: readonly string[];
+  /**
+   * The functions that the home has as members of an export, for example `Color.mix`. The index of the exports has only
+   * the names of a module, so it cannot tell them. The rule home-package breaks on a local copy with the name of a member.
+   */
+  readonly members?: readonly HomeMember[];
   /**
    * The modules that only the home imports at run time, for example `node:sqlite`. The rule home-module of conventions
    * breaks on a value import of such a module in another repository. An `import type` does not break.
@@ -85,7 +102,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/rigor",
     state: "published",
     words: ["benchmark", "harness", "timing", "perf", "gate", "paired-time", "a/a", "warm-up", "bench", "measure", "timer", "stopwatch", "profile", "elapsed", "hrtime", "determinism", "deterministic", "baseline", "ratchet", "threshold", "bandwidth", "memory bandwidth"],
-    note: "The entry /fresh runs each arm of each pair in a fresh process, and the entry /supervise stops a case that passes its time budget. Five repositories have their own harness today (vex, packing, highways, layout-stack, typeset). Do not grow a local harness: the shared one replaces them.",
+    note: "The entry /fresh runs each arm of each pair in a fresh process, and the entry /supervise stops a case that passes its time budget. Four repositories still have parts of a harness of their own (vex, packing, highways, layout-stack). The repository typeset uses the shared harness. Do not grow a local harness: the shared one replaces them.",
   },
   {
     area: "capacity",
@@ -104,7 +121,7 @@ export const HOMES: readonly Home[] = [
     packages: ["@mark1russell7/rigor-testkit", "@mark1russell7/rigor-chaos", "@mark1russell7/rigor-proxy", "@mark1russell7/rigor-mutation"],
     repo: "mark1russell7/rigor",
     state: "published",
-    words: ["test", "testing", "property", "fast-check", "arbitrary", "pairwise", "metamorphic", "chaos", "load", "fake", "fastcheck", "covering", "combinatorial", "fault", "injection", "soak", "stress", "throughput", "shrink", "capture", "in-memory", "exporter", "testkit", "mutation", "mutant", "stryker", "coverage"],
+    words: ["test", "testing", "property", "fast-check", "arbitrary", "pairwise", "metamorphic", "chaos", "load", "fake", "fastcheck", "covering", "combinatorial", "fault", "injection", "soak", "stress", "throughput", "shrink", "capture", "in-memory", "exporter", "testkit", "propagation", "propagation gate", "mutation", "mutant", "stryker", "coverage"],
     note: "rigor-testkit has model-based tests on fast-check, the capture of the OpenTelemetry SDK for tests (captureTelemetry, entry /otel), the propagation gate (entry /propagation) and a scripted HTTP server with a wire record of each reply (entry /http). rigor-chaos has seeded fault plans (delay, cut, reset, split frame, reorder, duplicate, stall) as data, next to its load schedules. rigor-proxy applies a plan to TCP, WebSocket and HTTP streams and records each fault. Pairwise and covering arrays and metamorphic relations are planned in mark1russell7/rigor. @mark1russell7/vex-testkit is only for Vex domains. A fake shell for tests is in @procedures/shell.",
   },
   {
@@ -116,7 +133,7 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/algebra",
     state: "published",
     words: ["math", "arithmetic", "rational", "bigint", "interval", "error bound", "predicate", "orientation", "segment intersection", "symbolic", "exact", "linear program", "linear programming", "simplex", "lexicographic", "matrix", "linear algebra", "gaussian elimination", "farkas", "integer", "prime", "primality", "modular arithmetic", "modpow", "modular inverse", "chinese remainder", "crt", "sieve", "bpsw", "pocklington", "lucas certificate", "ntt", "number theoretic transform", "convolution"],
-    signatures: ["orient2d", "orientation", "inCircle", "incircle", "classifySegments", "modPow", "modInverse", "isProbablePrime"],
+    signatures: ["orient2d", "orient2dSign", "orientation", "inCircle", "incircle", "classifySegments", "modPow", "modInverse", "isProbablePrime"],
     note: "Statistics go to rigor-statistics, and geometry records go to layout-contract. A search over a strategy space goes to strategy-search, which can call linear for its linear parts. Integer programs (branch and bound) are planned in linear. There is no math package.",
   },
   {
@@ -186,12 +203,14 @@ export const HOMES: readonly Home[] = [
   {
     area: "files",
     title: "Paths and files on Node.js",
-    covers: "paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
+    covers: "the atomic write of a file and a rename with a retry for Windows (entry /atomic), paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
     packages: ["@mark1russell7/files"],
     repo: "mark1russell7/files",
+    // The atomic write moves from @procedures/fs. Remove the entry when that package re-exports the functions of the home
+    alsoIn: ["mark1russell7/client"],
     state: "published",
-    words: ["path", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
-    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase"],
+    words: ["path", "atomic", "rename", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
+    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase", "atomicWrite[A-Za-z0-9]*", "writeFileAtomic", "writeJsonAtomic", "writeAtomic"],
   },
   {
     area: "apps",
@@ -300,13 +319,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "system-io",
     title: "Files, commands, git, GitHub and npm",
-    covers: "atomic file and JSON writes, globs, safe commands with argv and no shell, git, the GitHub CLI and API, npm registry lookups and the use measures of a package (weekly downloads, dependents from deps.dev, jsDelivr hits, each a pure request builder and extractor with the fetch as a parameter), HTTP requests, the frame and CSP rules of a response, JSON, YAML and CSV, environment variables",
+    covers: "file and JSON writes as procedures, globs, safe commands with argv and no shell, git, the GitHub CLI and API, npm registry lookups and the use measures of a package (weekly downloads, dependents from deps.dev, jsDelivr hits, each a pure request builder and extractor with the fetch as a parameter), HTTP requests, the frame and CSP rules of a response, JSON, YAML and CSV, environment variables",
     packages: ["@procedures/fs", "@procedures/shell", "@procedures/git", "@procedures/gh", "@procedures/npm", "@procedures/http", "@procedures/json", "@procedures/env"],
     repo: "mark1russell7/client",
     state: "published",
-    words: ["file", "atomic", "write", "spawn", "exec", "shell", "command", "github", "registry", "fetch", "yaml", "csv", "env"],
-    signatures: ["atomicWrite[A-Za-z0-9]*", "writeFileAtomic", "writeJsonAtomic", "writeAtomic"],
-    note: "The plain path, glob and walk functions go to the area files (mark1russell7/files). These packages wrap them as procedures.",
+    words: ["file", "write", "spawn", "exec", "shell", "command", "github", "registry", "fetch", "yaml", "csv", "env"],
+    note: "The plain path, glob and walk functions and the replacement of a file in one step go to the area files (mark1russell7/files). These packages wrap them as procedures.",
   },
   {
     area: "package-id",
@@ -688,6 +706,14 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/vex",
     state: "published",
     words: ["formula", "spreadsheet", "roll-up", "aggregate", "per record", "grid"],
+    members: (
+      [
+        ["mixColor", "Color.mix"],
+        ["relativeLuminance", "Color.relativeLuminance"],
+        ["contrastRatio", "Color.contrast"],
+        ["readableOn", "Color.readableOn"],
+      ] as const
+    ).map(([name, use]) => ({ name, use, package: "@mark1russell7/vex-domains", failsFrom: "2027-01-19" })),
   },
   {
     area: "reactive-ui",
@@ -703,12 +729,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "browser-monitoring",
     title: "Observability and context",
-    covers: "OpenTelemetry for browsers and Node services, and the one context of logs, metrics and traces: trace and baggage in process and across calls (otel-ts, its /context and /node entries); metric readings on demand: a pull reader with no timer and no export, and each series of a collection as a reading with its time and value (entry /pull of otel-ts); main-thread lag, long tasks, Web Vitals, the page lifecycle, async context in browsers; the receiving side: an always-on OTLP sink that stores logs, metrics and traces in SQLite with retention rules as data and answers by query (@mark1russell7/otel-sink, on npm since 0.1.4, in the otel-ts repository: its store is @mark1russell7/sqlite, its runner @mark1russell7/service); the views of the sink in a browser: traces with a waterfall, logs, metrics and profiles on the Grafana UI packages with no Grafana server, mounted by one call mount(element, { query }) (@mark1russell7/otel-sink-ui, on npm since 0.1.0, in the otel-ts repository)",
+    covers: "OpenTelemetry for browsers and Node services, and the one context of logs, metrics and traces: trace and baggage in process and across calls (otel-ts, its /context and /node entries); metric readings on demand: a pull reader with no timer and no export, and each series of a collection as a reading with its time and value (entry /pull of otel-ts); meter combinators on the API types: a fan-out to two meters, a forwarding meter and a meter that does nothing (entry /meters of @mark1russell7/lag); main-thread lag, long tasks, Web Vitals, the page lifecycle, async context in browsers; the receiving side: an always-on OTLP sink that stores logs, metrics and traces in SQLite with retention rules as data and answers by query (@mark1russell7/otel-sink, on npm since 0.1.4, in the otel-ts repository: its store is @mark1russell7/sqlite, its runner @mark1russell7/service); the views of the sink in a browser: traces with a waterfall, logs, metrics and profiles on the Grafana UI packages with no Grafana server, mounted by one call mount(element, { query }) (@mark1russell7/otel-sink-ui, on npm since 0.1.0, in the otel-ts repository)",
     note: "The full Grafana stack stays for CI, the lag tests and the dashboards. Telemetry is not copied into the event log: a saved query of the sink with a threshold gives an event (@procedures/sink), and an event carries its trace.",
     packages: ["@mark1russell7/otel-ts", "@mark1russell7/otel-sink", "@mark1russell7/otel-sink-ui", "async-browser-context", "@mark1russell7/lag", "@mark1russell7/lag-hud", "page-lifecycle-tracker"],
     repo: "mark1russell7/otel-ts",
     state: "published",
-    words: ["telemetry", "web vitals", "inp", "long task", "visibility", "opentelemetry", "async context", "observability", "baggage", "traceparent", "tracing", "span", "asynclocalstorage", "context manager", "metric reader", "pull reader", "metric readings", "collect metrics", "otlp sink", "otlp receiver", "span store", "trace store", "telemetry retention"],
+    words: ["telemetry", "web vitals", "inp", "long task", "visibility", "opentelemetry", "async context", "observability", "baggage", "traceparent", "tracing", "span", "asynclocalstorage", "context manager", "metric reader", "pull reader", "metric readings", "collect metrics", "meter", "fan-out meter", "meter fan-out", "tee meter", "forwarding meter", "meter combinator", "otlp sink", "otlp receiver", "span store", "trace store", "telemetry retention"],
     signatures: ["runInIncomingSpan", "inRequestSpan", "inIncomingSpan", "withIncomingSpan", "runInRemoteTrace", "outgoingTraceparent", "parseTraceparent", "formatTraceparent"],
   },
   {

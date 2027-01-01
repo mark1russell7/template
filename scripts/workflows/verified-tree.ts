@@ -13,9 +13,11 @@
 //
 // decide() is a pure function over the facts that the script read: it gives the verdict, or the next fact to read. The
 // answer is yes only when each rule holds. Each failed rule has its own reason code. The cheap rules come first:
-//   1. The commit C has exactly one parent P (not-one-parent).
+//   1. The commit C has one parent P (a squash or a rebase of one commit), or two parents: P, then a second parent
+//      (parent-count). A merge commit of the merge button has that form.
 //   2. Exactly one merged pull request has the merge commit C (no-pull, many-pulls). Its base is the default branch
-//      (pull-base-not-default). Its head is a branch of the same repository, not of a fork (pull-head-fork).
+//      (pull-base-not-default). Its head is a branch of the same repository, not of a fork (pull-head-fork). When C has
+//      two parents, the second parent is the head H of the pull request (merge-not-of-head).
 //   3. The tree of C is the tree of H (tree-differs), or rule 4b holds.
 //   4. P is H or an ancestor of H: the compare P...H gives behind_by 0 (head-behind-parent), or rule 4b holds.
 //   4b. The second way of rules 3 and 4, for a head that is behind the default branch: the newest run of rule 5 tested the
@@ -49,6 +51,8 @@
 //   - The default branch only moves forward, so B is P or an ancestor of P. Rule 4 makes P an ancestor of H, so B is an
 //     ancestor of H too. A merge of an ancestor of H into H gives the tree of H with no change, and rule 3 makes that tree
 //     the tree of C.
+//   - A merge commit C has the parents P and H. The proof is the same: P is the commit of the default branch before the
+//     merge, and rule 3 compares the trees. A merge that is not of H can hold a change that no run tested, so it is a no.
 //   - Rule 4b needs no such step: M is the commit that the run tested, and its tree is the tree of C. This is the case of a
 //     head behind the default branch when the default branch did not move between the run and the merge.
 //
@@ -70,6 +74,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { type ApiResponse, type Fetch, githubCall } from "./rest.ts";
 
 /** The pattern of a full commit sha. Each sha passes it before it goes into a URL or an output. */
 export const SHA: RegExp = /^[0-9a-f]{40}$/;
@@ -84,13 +89,11 @@ export const DEFAULT_JOBS: readonly string[] = ["CI OK"];
 const PER_PAGE = 100;
 const MAX_PAGES = 10;
 
-/** The longest time of one call of the API, in milliseconds. A call that takes longer is a no read. */
-const TIMEOUT_MS = 30_000;
-
 /** The reason codes. `passed` is the only reason of a yes. */
 export type Reason =
   | "passed"
-  | "not-one-parent"
+  | "parent-count"
+  | "merge-not-of-head"
   | "no-pull"
   | "many-pulls"
   | "pull-base-not-default"
@@ -125,7 +128,8 @@ export type NoReadReason = Extract<Reason, `no-read-${string}`>;
 /** The sentence of each reason code. The outputs contain only these texts, the codes, checked shas and integers. */
 export const REASONS: Readonly<Record<Reason, string>> = {
   passed: "The tree of the commit passed CI in its pull request.",
-  "not-one-parent": "The commit does not have exactly one parent.",
+  "parent-count": "The commit has no parent, or more than two parents.",
+  "merge-not-of-head": "The second parent of the merge commit is not the head of its pull request.",
   "no-pull": "No merged pull request has this commit as its merge commit.",
   "many-pulls": "More than one merged pull request has this commit as its merge commit.",
   "pull-base-not-default": "The base of the pull request is not the default branch.",
@@ -363,13 +367,13 @@ export function decide(facts: Facts): Step {
   const need = (next: Need): Step => ({ kind: "read", need: next });
   if (!SHA.test(facts.sha) || !validRepository(facts.repository) || !validWorkflow(facts.workflow) || !validJobs(facts.required)) return no("no-read-input");
 
-  // Rule 1: one parent
+  // Rule 1: one parent, or the two parents of a merge commit
   const commit = facts.commit;
   if (commit === undefined) return need({ fact: "commit", sha: facts.sha });
   if (failed(commit)) return no(commit.noRead);
   if (commit.sha !== facts.sha) return no("no-read-commit");
-  const [parent, ...others] = commit.parents;
-  if (parent === undefined || others.length > 0) return no("not-one-parent");
+  const [parent, merged, ...others] = commit.parents;
+  if (parent === undefined || others.length > 0) return no("parent-count");
 
   // Rule 2: one merged pull request into the default branch, from a branch of the repository
   const pulls = facts.pulls;
@@ -385,6 +389,7 @@ export function decide(facts: Facts): Step {
   if (pull.headRepository !== facts.repository) return no("pull-head-fork");
   if (!SHA.test(pull.headSha)) return no("no-read-pulls");
   head = pull.headSha;
+  if (merged !== undefined && merged !== head) return no("merge-not-of-head");
 
   // Rule 3: the same tree
   const headCommit = facts.head;
@@ -466,44 +471,16 @@ export function decide(facts: Facts): Step {
   return { kind: "verdict", verdict: { verified: true, reason: "passed", head, run } };
 }
 
-/** An answer of the REST API. */
-export interface ApiResponse {
-  /** The HTTP status, or 0 when the call failed with no answer. */
-  readonly status: number;
-  /** The parsed JSON body, or null when the body is empty or not JSON. */
-  readonly body: unknown;
-}
-
 /** The calls of the GitHub API that the script makes: GET only. The tests give a fake. */
 export interface Api {
   /** This function does not throw at any time. A failed call gives the status 0. */
   get(path: string): Promise<ApiResponse>;
 }
 
-/** A function with the shape of `fetch`, for the tests. */
-export type Fetch = (url: string, init: { method: "GET"; headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
-
-/** This function gives the API of GitHub on a fetch. The token goes only into the header `authorization`. */
+/** This function gives the API of GitHub on a fetch. A call that throws gives the status 0. */
 export function githubApi(fetcher: Fetch, input: { readonly api: string; readonly token: string }): Api {
-  const headers: Record<string, string> = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
-  if (input.token !== "") headers["authorization"] = `Bearer ${input.token}`;
-  return {
-    async get(path) {
-      try {
-        const response = await fetcher(`${input.api}/${path}`, { method: "GET", headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
-        const text = await response.text();
-        let body: unknown = null;
-        try {
-          body = text === "" ? null : (JSON.parse(text) as unknown);
-        } catch {
-          body = null;
-        }
-        return { status: response.status, body };
-      } catch {
-        return { status: 0, body: null };
-      }
-    },
-  };
+  const call = githubCall(fetcher, input.token);
+  return { get: (path) => call("GET", `${input.api}/${path}`).catch((): ApiResponse => ({ status: 0, body: null })) };
 }
 
 /** This function gives an object of JSON, or null for each other value. */

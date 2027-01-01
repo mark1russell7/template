@@ -1,0 +1,145 @@
+import { useEffect, type ComponentProps, type ReactElement } from "react";
+import {
+  Callout,
+  ContentRegistryProvider,
+  PageFooter,
+  SectionSidebar,
+  SiteLinkProvider,
+  Tab,
+  TableOfContents,
+  Tabs,
+  ThemeProvider,
+  ThemeToggle,
+  createBrowserPreferenceStore,
+  folderLabel,
+  type ContentPage,
+  type PreferenceStore,
+} from "@mark1russell7/site-pages/react";
+import { registry, type PageModule } from "./registry.ts";
+import { REPOSITORY_URL, SITE_DESCRIPTION, SITE_NAME, THEME_KEY, editUrl, pageTitle, siteHref } from "./site.ts";
+
+const browserStore = createBrowserPreferenceStore();
+
+/** This component is a link of the site. A path such as `/docs/start` gets the base path of the site. */
+function Link({ href = "", ...props }: ComponentProps<"a">): ReactElement {
+  return <a {...props} href={siteHref(href, import.meta.env.BASE_URL)} />;
+}
+
+/** This component is a code block. A block with long lines scrolls and shows a cue at its edge. */
+function CodeBlock({ className = "", ...props }: ComponentProps<"pre">): ReactElement {
+  return <pre {...props} className={`${className} scroll-cue`} />;
+}
+
+/** This component is a table. A table wider than the page scrolls and shows a cue at its edge. */
+function Table(props: ComponentProps<"table">): ReactElement {
+  return (
+    <div className="table scroll-cue" tabIndex={0}>
+      <table {...props} />
+    </div>
+  );
+}
+
+/** The parts that an MDX page can use with no import, and the parts of the site for the elements of Markdown. */
+const MDX_COMPONENTS = { a: Link, pre: CodeBlock, table: Table, Callout, Tabs, Tab };
+
+function Header({ path }: { readonly path: string }): ReactElement {
+  return (
+    <header className="top">
+      <Link className="brand" href="/">
+        {SITE_NAME}
+      </Link>
+      <nav aria-label="Site">
+        {registry.sections().map((section) => (
+          <Link key={section} href={`/${section}`} aria-current={path.split("/")[1] === section ? "true" : undefined}>
+            {folderLabel(section)}
+          </Link>
+        ))}
+        <Link href="/releases/">Releases</Link>
+        <Link href="/status/">Status</Link>
+        <a href={REPOSITORY_URL}>GitHub</a>
+        <ThemeToggle />
+      </nav>
+    </header>
+  );
+}
+
+function Home(): ReactElement {
+  return (
+    <main className="home">
+      <h1>{SITE_NAME}</h1>
+      <p className="lead">{SITE_DESCRIPTION}</p>
+      <ul className="cards">
+        {registry.sections().flatMap((section) =>
+          registry.pages(section).map((page) => (
+            <li key={page.path}>
+              <Link href={page.path}>{page.meta.title}</Link>
+              <p>{page.meta.description}</p>
+            </li>
+          )),
+        )}
+      </ul>
+    </main>
+  );
+}
+
+function NotFound(): ReactElement {
+  return (
+    <main className="home">
+      <h1>Page not found</h1>
+      <p>
+        No page has this address. Go to the <Link href="/">home page</Link>.
+      </p>
+    </main>
+  );
+}
+
+function Article({ page, module }: { readonly page: ContentPage<PageModule>; readonly module: PageModule }): ReactElement {
+  const { default: Content, toc } = module;
+  const wide = page.meta.layout === "wide" || toc.length === 0;
+  return (
+    <div className="columns">
+      <SectionSidebar label={folderLabel(page.section)} items={registry.sidebar(page.section)} />
+      <main data-wide={wide ? "" : undefined}>
+        <div>
+          <h1>{page.meta.title}</h1>
+          {page.meta.status === "draft" ? <p className="draft">This page is a draft.</p> : null}
+          <p className="lead">{page.meta.description}</p>
+        </div>
+        {wide ? null : <TableOfContents entries={toc} className="toc" />}
+        <article className="prose">
+          <Content components={MDX_COMPONENTS} />
+        </article>
+        <PageFooter page={page} editUrl={editUrl} />
+      </main>
+    </div>
+  );
+}
+
+/** The properties of `App`. */
+export interface AppProps {
+  /** The path on the site, for example `/docs/guide/start`. The home page is `/`. */
+  readonly path: string;
+  readonly page?: ContentPage<PageModule> | undefined;
+  /** The loaded module of `page`. */
+  readonly module?: PageModule | undefined;
+  /** The store of the theme. A test gives a store in memory. */
+  readonly store?: PreferenceStore | undefined;
+}
+
+/** This component is the site at one address: the home page, a page of `content/`, or the page for an unknown address. */
+export function App({ path, page, module, store = browserStore }: AppProps): ReactElement {
+  const title = path === "/" ? undefined : pageTitle(page?.meta.title ?? "Page not found");
+  useEffect(() => {
+    if (title !== undefined) document.title = title;
+  }, [title]);
+  return (
+    <ThemeProvider store={store} storageKey={THEME_KEY}>
+      <ContentRegistryProvider registry={registry}>
+        <SiteLinkProvider link={Link} path={path}>
+          <Header path={path} />
+          {path === "/" ? <Home /> : page !== undefined && module !== undefined ? <Article page={page} module={module} /> : <NotFound />}
+        </SiteLinkProvider>
+      </ContentRegistryProvider>
+    </ThemeProvider>
+  );
+}

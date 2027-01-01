@@ -1,0 +1,41 @@
+{
+  "$schema": "./packages/conventions/schema/generated-files.schema.json",
+  "files": [
+    {
+      "kind": "record",
+      "path": "packages/*/test/api/public-api.txt",
+      "writer": "pnpm exec api-report update",
+      "scope": "package",
+      "reason": "A person reviews each change of a public API in the diff."
+    },
+    {
+      "kind": "record",
+      "path": "packages/conventions/src/home-exports.ts",
+      "writer": "node scripts/homes/exports.ts",
+      "scope": "package",
+      "reason": "The rule home-package imports the index, and a person reviews each new export of a home in the diff."
+    },
+    {
+      "kind": "record",
+      "path": "packages/conventions/src/home-shapes.ts",
+      "writer": "node scripts/homes/shapes.ts",
+      "scope": "package",
+      "reason": "The rule home-shape imports the index, and a person reviews each new shape of a home in the diff."
+    },
+    {
+      "kind": "record",
+      "path": "packages/site/src/packing-record.json",
+      "writer": "pnpm --filter @template/site run measure:packing",
+      "scope": "package",
+      "reason": "The site shows the numbers of one measured run, and a person reviews each new run in the diff."
+    },
+    {
+      "kind": "record",
+      "path": ".github/actions/setup-cue/sums.txt",
+      "writer": "node scripts/actions/cue-sums.ts <version>",
+      "scope": "repository",
+      "reason": "The action checks each archive of the cue CLI against these sums, so a person reviews each new sum.",
+      "end": "The action setup-cue moves to the folder of a package of its own."
+    }
+  ]
+}

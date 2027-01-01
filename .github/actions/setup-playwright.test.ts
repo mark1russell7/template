@@ -15,6 +15,8 @@ import {
   DPKG_FORMAT,
   dryRunPackages,
   FIRST_VERSION_OF_HOST,
+  FONTS_OF_HOST,
+  fontsOf,
   hostOf,
   hostProblem,
   install,
@@ -588,6 +590,41 @@ describe("setup-playwright: the runner image", () => {
 
   it("gives a version of three numbers for each host of the table", () => {
     for (const [host, first] of Object.entries(FIRST_VERSION_OF_HOST)) assert.match(first, /^\d+\.\d+\.\d+$/, host);
+  });
+});
+
+describe("setup-playwright: the font list of the runner image", () => {
+  it("has a list for each host of the table of first versions, and for ubuntu24.04", () => {
+    for (const host of [...Object.keys(FIRST_VERSION_OF_HOST), "ubuntu24.04"]) {
+      const answer = fontsOf(host);
+      assert.ok("fonts" in answer, host);
+      assert.ok(answer.fonts.length > 0, host);
+    }
+  });
+
+  it("gives only font packages, with no repeat", () => {
+    for (const [host, fonts] of Object.entries(FONTS_OF_HOST)) {
+      for (const name of fonts) assert.match(name, /^(x?fonts)-[a-z0-9.+-]+$/, `${host} ${name}`);
+      assert.equal(new Set(fonts).size, fonts.length, host);
+    }
+  });
+
+  it("names the host and the fix for an image with no list, and gives no list of another host", () => {
+    for (const host of ["ubuntu28.04", "debian12", "ubuntu24.4", undefined]) {
+      const answer = fontsOf(host);
+      assert.ok("problem" in answer, String(host));
+      assert.match(answer.problem, new RegExp(`^The table of fonts has no list for the runner image ${host ?? "\\(unknown\\)"}\\.`));
+      assert.match(answer.problem, /add it to FONTS_OF_HOST in install\.ts\.$/);
+    }
+  });
+
+  it("starts the mode fonts with no input of the action", () => {
+    const script = fileURLToPath(new URL("./setup-playwright/install.ts", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "fonts"], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "" } });
+    // The runner of the test can have any image. A known image prints its list, an unknown image stops with the error.
+    if (result.status === 0) assert.match(result.stdout, /^fonts-|^xfonts-/m);
+    else assert.match(result.stdout, /^::error::The table of fonts has no list for the runner image /);
+    assert.doesNotMatch(result.stdout, /The input (packages|command)/);
   });
 });
 

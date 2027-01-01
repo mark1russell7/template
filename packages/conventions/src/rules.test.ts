@@ -1,6 +1,6 @@
 // Each rule on fixture repositories: a case that passes and a case that breaks.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
@@ -8,10 +8,13 @@ import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { authorOf, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, messageOf, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type Break, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
-import { minuteField } from "./rules/runner-budget.ts";
-import { runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
+import { OWNERS } from "./owners.ts";
+import { matrixLimit, minuteField, planLimit, runnerBudget } from "./rules/runner-budget.ts";
+import { CALLED_PUSH_GROUP, needsEachCommit, PUSH_GROUP, runsOnMain, runsOnOneCommit, startsOnPush } from "./rules/main-runs-finish.ts";
+import { groupParts } from "./workflow-expression.ts";
+import { raisedTogether } from "./rules/release-break-mark.ts";
 import { triggersOf } from "./rules/site-check-in-ci.ts";
 import { localBase, runCli } from "./run.ts";
 
@@ -29,7 +32,23 @@ function fixture(files: Record<string, unknown>): string {
   return root;
 }
 
-const { commitAll, git, stageAll } = repos;
+const { commitAll, git } = repos;
+
+/**
+ * This function puts each file of `root` in the index. These cases read only the names of `git ls-files`, so the
+ * repositories with the same names and the same `.gitignore` share one index, with one start of git.
+ */
+function stageAll(root: string): void {
+  if (existsSync(join(root, ".git"))) return repos.stageAll(root);
+  const names = readdirSync(root, { recursive: true, encoding: "utf8" }).sort();
+  const ignores = names.filter((name) => basename(name) === ".gitignore").map((name) => readFileSync(join(root, name), "utf8"));
+  const index = repos.shared(JSON.stringify(["index", names, ignores]), () => {
+    const built = repos.copy(root);
+    repos.stageAll(built);
+    return built;
+  });
+  cpSync(join(index, ".git"), join(root, ".git"), { recursive: true });
+}
 
 /** This function starts one rule on `root`, and gives its result. */
 function rule(root: string, id: string, options: Omit<CheckOptions, "root" | "only"> = {}): RuleResult {
@@ -216,13 +235,21 @@ describe("tsconfig-test", () => {
     expect(hasTests(["packages/a/src/x.test.ts"], "packages/a")).toBe(true);
     expect(hasTests(["src/__tests__/x.ts", "README.md"], "")).toBe(true);
     expect(hasTests(["test/x.spec.mjs"], "")).toBe(true);
+    expect(hasTests(["src/x.unit.ts"], "")).toBe(true);
+    expect(hasTests(["src/unit.ts", "src/x.units.ts"], "")).toBe(false);
     expect(hasTests(["packages/b/src/x.test.ts", "packages/a/src/x.ts"], "packages/a")).toBe(false);
     expect(hasTests(["test/api/public-api.txt"], "")).toBe(false);
   });
 
+  it("reports a package whose only test files are `*.unit.ts`", () => {
+    const root = fixture({ "package.json": { name: "one" }, "tsconfig.json": {}, "src/index.ts": "export {};\n", "src/index.unit.ts": "export {};\n" });
+    stageAll(root);
+    expect(rule(root, "tsconfig-test").breaks.map((item) => item.file)).toEqual(["tsconfig.test.json"]);
+  });
+
   it("finds a test file as the old regular expression did, in linear time", () => {
-    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|__tests__\/.+)$/;
-    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
+    const old = /(?:^|\/)(?:[^/]+\.(?:test|spec|unit)\.[cm]?[jt]sx?|__tests__\/.+)$/;
+    const paths = ["x.test.ts", "a/b.spec.mjs", "a/.test.ts", ".test.ts", "x.test.tsx", "x.test.cjs", "x.tests.ts", "x.test.py", "x.unit.ts", "a/b.unit.mts", ".unit.ts", "unit.ts", "__tests__/a", "a/__tests__/b/c.md", "__tests__", "a/__tests__/", "x.test.ts/", "a/b.spec.jsx", "test.ts", "x.Test.ts"];
     for (const path of paths) expect(hasTests([path], ""), path).toBe(old.test(path));
     const start = performance.now();
     expect(hasTests([`${"/".repeat(100_000)}x.test.tss`, `${"a.".repeat(100_000)}`], "")).toBe(false);
@@ -475,6 +502,25 @@ describe("release-files", () => {
     expect(rule(root, "release-files", { base: "base", env: { GITHUB_EVENT_PATH: event } }).status).toBe("pass");
   });
 
+  it("leaves out a commit whose change a merge dropped, as git log does for the files", () => {
+    const bot = "mark1russell7-release-train[bot]";
+    const file = "scripts/release/x.mjs";
+    /** A side branch with a commit of a person, a merge that keeps the file or drops its change, then a commit of the bot. */
+    const merged = (drop: boolean): string => {
+      const root = changed("README.md", "docs");
+      git(root, "switch", "-q", "-c", "side", "base");
+      writeFileSync(join(root, file), "person\n");
+      git(root, "commit", "-q", "-am", "a person changes the file");
+      git(root, "switch", "-q", "main");
+      git(root, "merge", "-q", "--no-ff", ...(drop ? ["-s", "ours"] : []), "-m", "merge side", "side");
+      writeFileSync(join(root, file), "bot\n");
+      git(root, "-c", `user.name=${bot}`, "commit", "-q", "-am", "sync");
+      return root;
+    };
+    expect(rule(merged(true), "release-files", { base: "base" }).status).toBe("pass");
+    expect(rule(merged(false), "release-files", { base: "base" }).breaks.map((item) => item.file)).toEqual([file]);
+  });
+
   it("reads the body of the pull request of a dispatched run from the file of CONVENTIONS_PULL_REQUEST", () => {
     const root = changed("scripts/release/x.mjs", "change");
     const file = join(root, "..", `pull-request-${fixtures++}.json`);
@@ -620,6 +666,28 @@ describe("typed-files", () => {
     expect(rule(none, "typed-files").breaks.map((item) => item.message)).toEqual([expect.stringMatching(/No typecheck script names a tsconfig/), "src/a.ts is in no tsconfig that a typecheck script examines."]);
   });
 
+  it("gives the same files with one compiler for all the configs as tsc gives for each config", async () => {
+    const { findCompiler, listFiles, listPrograms } = await import("./rules/typed-files.ts");
+    const root = fixture({
+      "one/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["src"] },
+      "one/src/a.ts": 'export { b } from "../../lib/b.js";\n',
+      "lib/b.ts": "export const b = 1;\n",
+      "two/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["*.ts"] },
+      "two/c.ts": "export const c = 1;\n",
+      "bad/tsconfig.json": { compilerOptions: { noEmit: true, types: [] }, include: ["none"] },
+    });
+    const compiler = findCompiler(root);
+    if (compiler === undefined) throw new Error("no compiler");
+    const configs = ["one", "two", "bad"].map((name) => join(root, name, "tsconfig.json"));
+    const plain = (listed: ReturnType<typeof listFiles>): unknown => ("files" in listed ? { files: [...listed.files].map((file) => file.replaceAll("\\", "/")).sort() } : listed);
+    const each = configs.map((config) => [config, plain(listFiles(compiler.tsc, config))]);
+    expect([...listPrograms(compiler, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    // A compiler with no such interface: each config goes to tsc
+    const old = { ...compiler, require: (() => { throw new Error("no entry"); }) as unknown as NodeJS.Require };
+    expect([...listPrograms(old, root, configs)].map(([config, listed]) => [config, plain(listed)])).toEqual(each);
+    expect(JSON.stringify(each[2])).toContain("TS18003");
+  });
+
   it("follows the scripts that a typecheck starts in the same package, and not those of other packages", async () => {
     const { scriptsOf } = await import("./index.ts");
     const scripts = { typecheck: "pnpm -r run typecheck && pnpm run typecheck:scripts", "typecheck:scripts": "tsc -p tsconfig.scripts.json && npm run loop", loop: "pnpm typecheck" };
@@ -755,6 +823,41 @@ describe("no-console", () => {
       "src/index.html:8 diagnostic",
       "src/index.html:9 diagnostic",
     ]);
+  });
+
+  // The site check writes the failed loads of a page to the console of the page, and it reads that console.
+  it("lets a file keep the console calls of a browser page, and fails when their count changes", () => {
+    const page = (entry: string): RuleResult => {
+      const root = fixture({
+        "package.json": { name: "one", conventions: { rules: { "no-console": { baseline: 0, page: [entry], reason: "the calls of the page" } } } },
+        "src/watch.ts": 'export const WATCH = `\n  console.error("failed to load");\n  console.warn("slow");\n`;\n',
+      });
+      stageAll(root);
+      return rule(root, "no-console", { today: "2027-02-01" });
+    };
+    expect(page("src/watch.ts 2 The page writes its failed loads.")).toMatchObject({ status: "pass", breaks: [] });
+    // The message of the changed count is the one break: the calls of the file do not go to the baseline too.
+    const more = page("src/watch.ts 1 The page writes its failed loads.");
+    expect(more.status).toBe("break");
+    expect(more.breaks).toEqual([
+      { file: "package.json", line: 8, message: "src/watch.ts has 2 console calls, and no-console.page gives it 1. Make sure that a browser page runs each call, then correct the count." },
+    ]);
+  });
+
+  it("refuses an entry of the option page with no reason, no count, no call or a second entry of its file", () => {
+    const watch = consoleBreaks("src/watch.ts", 'console.error("a");\nconsole.warn("b");\n');
+    const other = consoleBreaks("src/lib.ts", "console.log(1);\n");
+    const apply = (...entries: string[]): string[] => applyPageCalls(entries, new Map([["src/watch.ts", watch], ["src/lib.ts", other]])).map((item) => `${item.file} ${item.message}`);
+    const lib = `src/lib.ts ${String(other[0]?.message)}`;
+    expect(apply()).toHaveLength(3);
+    expect(apply("src/watch.ts 2 The page writes.")).toEqual([lib]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/gone.ts 1 An old page.")).toEqual([lib, "package.json src/gone.ts has no console call, and no-console.page gives it 1. Remove the entry."]);
+    expect(apply("src/watch.ts 2 The page writes.", "src/watch.ts 2 Again.")).toEqual([lib, "package.json The option no-console.page has more than one entry for src/watch.ts. Write one entry with the full count."]);
+    for (const entry of ["src/watch.ts 2", "src/watch.ts The page writes.", "src/watch.ts 0 The page writes."]) {
+      const messages = apply(entry);
+      expect(messages, entry).toHaveLength(4);
+      expect(messages[3], entry).toContain('is not "<file> <count> <reason>"');
+    }
   });
 
   it("passes a repository with no call in its sources", () => {
@@ -904,14 +1007,42 @@ describe("runner-budget", () => {
     ];
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/scan.yml": scan.join("\n") });
     stageAll(root);
-    expect(show(root)).toEqual([
-      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel.",
+    const { breaks } = rule(root, "runner-budget", { env });
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}: ${item.message}`)).toEqual([
+      ".github/workflows/scan.yml:7: .github/workflows/scan.yml: a matrix has no max-parallel, and the most is 3.",
       ".github/workflows/scan.yml:12: .github/workflows/scan.yml: a matrix has max-parallel 8, and the most is 3.",
       ".github/workflows/scan.yml:6: .github/workflows/scan.yml: the job a has no concurrency group, and the workflow has none.",
       ".github/workflows/scan.yml:11: .github/workflows/scan.yml: the job b has no concurrency group, and the workflow has none.",
       `.github/workflows/scan.yml:3: .github/workflows/scan.yml: the schedule "${String(other)} 5 * * 1" starts at minute ${String(other)}, and the minute of this repository and file is ${String(minute)}.`,
     ]);
-    expect(rule(root, "runner-budget", { env }).breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+    expect(breaks.at(-1)?.fix).toBe(`cron: "${String(minute)} 5 * * 1"`);
+  });
+
+  it("gives each owner a limit from its runners, and at least 3", () => {
+    expect([matrixLimit("mark1russell7/a", 0.15), matrixLimit("Metrograph-Labs/a", 0.15)]).toEqual([6, 9]);
+    expect([matrixLimit("mark1russell7/a", 0.01), matrixLimit("o/a", 0.15), matrixLimit(undefined, 0.15)]).toEqual([3, 3, 3]);
+  });
+
+  it.each([
+    { plan: "free", jobs: 20, atDefault: 3, atQuarter: 5 },
+    { plan: "pro", jobs: 40, atDefault: 6, atQuarter: 10 },
+    { plan: "team", jobs: 60, atDefault: 9, atQuarter: 15 },
+  ])("gives the plan $plan of $jobs jobs its own limit", ({ jobs, atDefault, atQuarter }) => {
+    expect([planLimit(jobs, runnerBudget.options["matrixShare"]?.default as number), planLimit(jobs, 0.25)]).toEqual([atDefault, atQuarter]);
+    // Each owner of the plan gets the limit of the plan
+    for (const owner of OWNERS.filter((item) => item.jobs === jobs)) expect(matrixLimit(`${owner.login}/a`, 0.25)).toBe(atQuarter);
+  });
+
+  it("takes the limit of a matrix from the owner of the repository, and a fixed maxParallel goes first", () => {
+    const matrix = (most: number): string => `on: push\nconcurrency: a\njobs:\n  a:\n    strategy:\n      max-parallel: ${String(most)}\n      matrix:\n        node: [24, 26]\n    runs-on: ubuntu-latest\n`;
+    const files = Object.fromEntries([6, 7, 9, 10].map((most) => [`.github/workflows/m${String(most)}.yml`, matrix(most)]));
+    const breaks = (root: string, owner: string): string[] => rule(root, "runner-budget", { env: { GITHUB_REPOSITORY: `${owner}/one` } }).breaks.map((item) => item.message.replace(/^.*a matrix has /, "")).sort();
+    const root = fixture({ "package.json": { name: "one" }, ...files });
+    stageAll(root);
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 6.", "max-parallel 7, and the most is 6.", "max-parallel 9, and the most is 6."]);
+    expect(breaks(root, "metrograph-labs")).toEqual(["max-parallel 10, and the most is 9."]);
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "one", conventions: { rules: { "runner-budget": { maxParallel: 9, reason: "a test" } } } }));
+    expect(breaks(root, "mark1russell7")).toEqual(["max-parallel 10, and the most is 9."]);
   });
 
   it("lets a schedule start more than once in each hour, at equal steps from the minute", () => {
@@ -941,13 +1072,14 @@ describe("runner-budget", () => {
   });
 
   it("lets a job call a shared workflow of grouped, and examines the jobs of that workflow", () => {
-    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-ai-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
+    const caller = "on: pull_request\njobs:\n  review:\n    uses: ./.github/workflows/reusable-review.yml\n  other:\n    uses: o/template/.github/workflows/reusable-ci.yml@0123abc # main\n";
     const shared = "on:\n  workflow_call:\njobs:\n  review:\n    concurrency:\n      group: r\n    runs-on: ubuntu-latest\n  post:\n    runs-on: ubuntu-latest\n";
-    const root = fixture({ "package.json": { name: "one" }, ".github/workflows/ai.yml": caller, ".github/workflows/reusable-ai-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
+    const grouped = { conventions: { rules: { "runner-budget": { grouped: ["reusable-review.yml"], reason: "the shared review gives a group in each job" } } } };
+    const root = fixture({ "package.json": { name: "one", ...grouped }, ".github/workflows/review-caller.yml": caller, ".github/workflows/reusable-review.yml": shared, ".github/workflows/reusable-ci.yml": "on: workflow_call\njobs:\n  a:\n    runs-on: ubuntu-latest\n" });
     stageAll(root);
     expect(show(root)).toEqual([
-      ".github/workflows/ai.yml:5: .github/workflows/ai.yml: the job other has no concurrency group, and the workflow has none.",
-      ".github/workflows/reusable-ai-review.yml:8: .github/workflows/reusable-ai-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/reusable-review.yml:8: .github/workflows/reusable-review.yml: the job post has no concurrency group, and its callers rely on it (the option grouped).",
+      ".github/workflows/review-caller.yml:5: .github/workflows/review-caller.yml: the job other has no concurrency group, and the workflow has none.",
     ]);
   });
 
@@ -1193,12 +1325,51 @@ describe("home-package", () => {
     expect(rule(changed("function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\n", "mark1russell7/rigor"), "home-package", { base: "base", env: {} }).status).toBe("pass");
   });
 
+  describe("a function that its home has as a member of a class", () => {
+    const COLORS = "function mixColor(a: number, b: number): number {\n  return a + b;\n}\nconst relativeLuminance = (c: number): number => c;\nexport function contrastRatio(a: number, b: number): number {\n  return a / b;\n}\nexport const readableOn = (c: number): number => c;\n";
+    const day = "2027-01-19";
+    /** The reason of a warning on a day, or undefined when the breaks fail the check. It starts no git. */
+    const decide = (breaks: readonly Break[], today: string): string | undefined => RULES.find((item) => item.id === "home-package")?.decide?.({}, { breaks, today });
+
+    it("warns until its day for the four color functions, and names the member to use", () => {
+      const result = rule(changed(COLORS), "home-package", { base: "base", env: {}, today: "2027-01-18" });
+      expect(result.status).toBe("warn");
+      expect(result.note).toBe(`A break of \`mixColor\`, \`relativeLuminance\`, \`contrastRatio\`, \`readableOn\` is a warning until ${day}.`);
+      expect(result.breaks.map((item) => /Use `([^`]+)` of `@mark1russell7\/vex-domains`/.exec(item.message)?.[1])).toEqual(["Color.mix", "Color.relativeLuminance", "Color.contrast", "Color.readableOn"]);
+      expect(decide(result.breaks, day)).toBeUndefined();
+    });
+
+    it("breaks at once when a different copy is in the same change", () => {
+      const home = (area: string): Home => HOMES.find((item) => item.area === area) as Home;
+      const color = { file: "src/a.ts", message: messageOf("src/a.ts", "mixColor", home("formulas")) };
+      const median = { file: "src/a.ts", message: messageOf("src/a.ts", "median", home("statistics")) };
+      expect(decide([color], "2027-01-18")).toBe(`A break of \`mixColor\` is a warning until ${day}.`);
+      expect(decide([color, median], "2027-01-18")).toBeUndefined();
+      expect(decide([median], "2027-01-18")).toBeUndefined();
+    });
+
+    it("takes only the whole name, in one home", () => {
+      const areas = (name: string): string[] => signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home.area);
+      for (const name of ["mixColor", "relativeLuminance", "contrastRatio", "readableOn"]) expect(areas(name), name).toEqual(["formulas"]);
+      for (const name of ["mixColors", "contrast", "mix", "readable"]) expect(areas(name), name).toEqual([]);
+    });
+  });
+
   it("passes in a repository of alsoIn, where the code of a home moves", () => {
     const code = "function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\nfunction mulberry32(seed: number): number {\n  return seed;\n}\n";
     expect(rule(changed(code, "mark1russell7/algebra"), "home-package", { base: "base", env: {} }).status).toBe("pass");
     // The new name of the target repository after its rename.
     expect(rule(changed(code, "mark1russell7/math"), "home-package", { base: "base", env: {} }).status).toBe("pass");
     expect(rule(changed(code, "mark1russell7/other"), "home-package", { base: "base", env: {} }).breaks.length).toBe(2);
+  });
+
+  it("gives the atomic write to the package files, and passes in the repository that it moves from", () => {
+    for (const name of ["writeFileAtomic", "writeJsonAtomic", "writeAtomic", "atomicWriteFile"]) {
+      const homes = signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home);
+      expect(homes.map((home) => home.area), name).toEqual(["files"]);
+      expect(reposOf(homes[0] as Home), name).toEqual(expect.arrayContaining(["mark1russell7/files", "mark1russell7/client"]));
+      expect(messageOf("src/a.ts", name, homes[0] as Home)).toContain("`@mark1russell7/files`");
+    }
   });
 
   it("passes in the home after a move to the other owner, and breaks in a repository of the same name of a third owner", () => {
@@ -1384,6 +1555,40 @@ describe("api-report-script", () => {
 describe("license-file", () => {
   const MIT = mitText(2026, "Mark Russell");
 
+  /** The environment of a run in a repository with this visibility. */
+  function visibility(isPrivate: boolean): Record<string, string> {
+    const file = join(fixture({ "event.json": { repository: { private: isPrivate } } }), "event.json");
+    return { GITHUB_EVENT_PATH: file };
+  }
+
+  it("asks a private repository with a public package for no license file at its root", () => {
+    const root = workspace({}, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks.map((item) => item.file)).toEqual(["LICENSE"]);
+  });
+
+  it("writes no MIT text into a public repository whose root is UNLICENSED, because a person chooses the license", () => {
+    // The stamp writes this field into a private repository, and the repository becomes public later
+    const root = workspace({ license: "UNLICENSED", author: "Mark Russell" }, {});
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    expect(breaks[0]?.edits).toBeUndefined();
+    // The person writes the license into the field, and then the fix writes the file
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, author: "Mark Russell", license: "MIT" }));
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks[0]?.edits?.[0]?.after).toContain("MIT License");
+  });
+
+  it("gives no license of a public package to a root that is UNLICENSED", () => {
+    const root = workspace({ license: "UNLICENSED" }, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks.map((item) => [item.file, item.edits])).toEqual([["LICENSE", undefined]]);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    // With no event file, the visibility is not known, and a run of the fix on a computer writes no text
+    expect(rule(root, "license-file", { env: {} }).breaks).toEqual([]);
+  });
+
   it("passes with a license file in each public package and at the root, and with no public package", () => {
     const root = workspace({ license: "MIT" }, { LICENSE: MIT, "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT, "packages/b/package.json": { name: "b", private: true } });
     expect(rule(root, "license-file").status).toBe("pass");
@@ -1501,6 +1706,13 @@ describe("site-check-in-ci", () => {
     expect(rule(test, "site-check-in-ci").status).toBe("skipped");
   });
 
+  it("finds the check job by its workflow, so a repository with a job site of its own uses the free id site-check", () => {
+    const own = ci.replace("  site:\n", "  site:\n    runs-on: ubuntu-latest\n  site-check:\n").replace("      - site\n", "      - site\n      - site-check\n");
+    expect(breaksOf({ ".github/site.json": site, ".github/workflows/pages.yml": deploy, ".github/workflows/ci.yml": own })).toEqual([]);
+    const fix = RULES.find((item) => item.id === "site-check-in-ci")?.fix;
+    expect(fix).toContain("the id is the first free one of `site-check`, `site-check-2`");
+  });
+
   it("breaks on the old form: site values in the call, a deploy on a pull request, and no check", () => {
     const old = `on: [push, pull_request]\njobs:\n  pages:\n    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@${SHA} # main\n    with:\n      build: pnpm build\n      out: dist\n      deploy: \${{ github.event_name != 'pull_request' }}\n`;
     expect(breaksOf({ ".github/workflows/pages.yml": old })).toEqual([
@@ -1547,9 +1759,10 @@ describe("unreleased-change", () => {
     return { lookup, asked };
   }
   /** A workspace with one published package `@x/a` at `version`, committed and tagged `base`. The option sets the mode. */
-  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict = true): string {
-    const conventions = strict ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version" } } } } : {};
-    const root = workspace(conventions, {
+  function repo(version: string, extra: Record<string, unknown> = {}, manifest: Record<string, unknown> = {}, strict: boolean | Record<string, unknown> = true): string {
+    const more = typeof strict === "object" ? strict : {};
+    const conventions = strict !== false ? { conventions: { rules: { "unreleased-change": { versionEachChange: true, reason: "each pull request sets its version", ...more } } } } : {};
+    const files = {
       "packages/a/package.json": { name: "@x/a", version, ...manifest },
       "packages/a/src/index.ts": "export const a = 1;\n",
       "packages/a/src/index.test.ts": "test\n",
@@ -1557,19 +1770,22 @@ describe("unreleased-change", () => {
       "packages/b/package.json": { name: "@x/b", private: true, version: "1.0.0" },
       "packages/b/src/index.ts": "export const b = 1;\n",
       ...extra,
+    };
+    // The cases with the same files share one repository, and each case gets a copy
+    return repos.shared(JSON.stringify([conventions, files]), () => {
+      const root = workspace(conventions, files);
+      commitAll(root);
+      git(root, "tag", "base");
+      return root;
     });
-    commitAll(root);
-    git(root, "tag", "base");
-    return root;
   }
   /** This function writes each file and commits the change. */
   function change(root: string, files: Record<string, unknown>, message = "change"): void {
-    for (const [file, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
-    }
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", message);
+    // A change of files that exist needs no git add: one start of git in place of two
+    const known = Object.keys(files).length > 0 && Object.keys(files).every((file) => existsSync(join(root, file)));
+    repos.write(root, files);
+    if (!known) git(root, "add", "-A");
+    git(root, "commit", "-q", known ? "-am" : "-m", message);
   }
   /** This function starts the rule with a fake registry. */
   const check = (root: string, answers: Record<string, Fake>, options: Omit<CheckOptions, "root" | "only" | "rules"> = { base: "base" }): RuleResult =>
@@ -1667,6 +1883,47 @@ describe("unreleased-change", () => {
       const packed = repo("1.0.0", { "packages/a/cli/run.sh": "1\n" }, { files: ["schema"], bin: { run: "./cli/run.sh" } });
       change(packed, { "packages/a/cli/run.sh": "2\n" });
       expect(check(packed, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining("The change ships packages/a/cli/run.sh.")]);
+    });
+
+    it("counts the files that the include of the tsconfig names as inputs of a build output", () => {
+      const files = { "packages/a/web/page.vue": "<p/>\n", "packages/a/go/go.mod": "module a\n", "packages/a/assets/a.css": "a {}\n", "packages/a/assets/skip.txt": "x\n" };
+      const tsconfig = { "packages/a/tsconfig.json": '{\n  // comment\n  "include": ["web", "./assets/*.css", "../outside/**", "!src/x"],\n}\n' };
+      // Without an include, the vue file is not an input
+      const bare = repo("1.0.0", files, { files: ["build"] });
+      change(bare, { "packages/a/web/page.vue": "<b/>\n", "packages/a/assets/a.css": "b {}\n" });
+      expect(check(bare, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A folder, a glob and a path with ./ ship. A file that the include does not name, and a path outside the package, do not ship
+      for (const file of ["packages/a/web/page.vue", "packages/a/assets/a.css"]) {
+        const root = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+        change(root, { [file]: "changed\n" });
+        expect(check(root, { "@x/a": ["1.0.0"] }).breaks.map((item) => item.message)).toEqual([expect.stringContaining(`The change ships ${file}.`)]);
+      }
+      const other = repo("1.0.0", { ...files, ...tsconfig }, { files: ["build"] });
+      change(other, { "packages/a/go/go.mod": "module b\n", "packages/a/assets/skip.txt": "y\n" });
+      expect(check(other, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      // A tracked field files lists its own entries: the include does not add files
+      const tracked = repo("1.0.0", { ...files, ...tsconfig }, { files: ["go"] });
+      change(tracked, { "packages/a/web/page.vue": "<b/>\n" });
+      expect(check(tracked, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+    });
+
+    it("adds the globs of alsoUnshipped to the default list, and unshipped replaces the default list", () => {
+      const files = { "packages/a/src/gen/x.ts": "1\n" };
+      // alsoUnshipped keeps the defaults: the generated folder and the Markdown file do not ship, a source file does
+      const more = { alsoUnshipped: ["src/gen/**"] };
+      const added = repo("1.0.0", files, {}, more);
+      change(added, { "packages/a/src/gen/x.ts": "2\n", "packages/a/README.md": "# b\n", "packages/a/src/index.test.ts": "2\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).status).toBe("pass");
+      change(added, { "packages/a/src/index.ts": "export const a = 2;\n" });
+      expect(check(added, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // Without the option, the generated folder ships
+      const plain = repo("1.0.0", files);
+      change(plain, { "packages/a/src/gen/x.ts": "2\n" });
+      expect(check(plain, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
+      // unshipped replaces the defaults: the Markdown file ships again
+      const replaced = repo("1.0.0", files, {}, { unshipped: ["src/gen/**"] });
+      change(replaced, { "packages/a/README.md": "# b\n" });
+      expect(check(replaced, { "@x/a": ["1.0.0"] }).breaks).toHaveLength(1);
     });
 
     it("skips a Changesets repository, a placeholder version, a registry error and a run with no change", () => {
@@ -1899,10 +2156,94 @@ describe("changelog-version", () => {
   });
 });
 
+describe("release-break-mark", () => {
+  const ID = "release-break-mark";
+  const MARK = "### Breaking\n\n- 1234567: The export `old` is gone.\n";
+  const section = (version: string, body = "- 1234567: A change.\n"): string => `## ${version}\n\n${body}\n`;
+  const log = (...sections: string[]): string => `# Changelog\n\n${sections.join("")}`;
+  const one = (changelog: string | undefined, options: Record<string, unknown> = {}, version = "0.5.0"): string =>
+    fixture({ "package.json": { name: "@x/a", version, conventions: { rules: { [ID]: options } } }, ...(changelog === undefined ? {} : { "CHANGELOG.md": changelog }) });
+
+  it("skips a repository with no changelog", () => {
+    expect(rule(one(undefined), ID).status).toBe("skipped");
+  });
+
+  it("breaks on the newest section that is a break by the version rule and has no mark, with its line", () => {
+    const result = rule(one(log(section("0.5.0"), section("0.4.1"), section("0.4.0"))), ID);
+    expect(result.status).toBe("break");
+    expect(result.breaks).toHaveLength(1);
+    expect(result.breaks[0]?.file).toBe("CHANGELOG.md");
+    expect(result.breaks[0]?.line).toBe(3);
+    expect(result.breaks[0]?.message).toContain("section 0.5.0 is a break by the version rule");
+  });
+
+  it("passes a section with either of the two marks, and a release that is no break", () => {
+    expect(rule(one(log(section("0.5.0", MARK), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.5.0", "- 1234567: The release has breaking changes: `old` is gone.\n"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("0.4.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("1.2.0"), section("1.1.0"), section("1.0.0"))), ID).breaks).toEqual([]);
+    expect(rule(one(log(section("2.0.0"), section("1.0.0"))), ID).status).toBe("break");
+  });
+
+  it("reads only the newest section with no option from, so an old section needs no rewrite", () => {
+    const old = log(section("0.5.0", MARK), section("0.4.0"), section("0.3.0"), section("0.2.0"));
+    expect(rule(one(old), ID).breaks).toEqual([]);
+    const result = rule(one(old, { from: "0.3.0", reason: "the gate starts at 0.3.0" }), ID);
+    expect(result.breaks.map((b) => b.message.match(/section (\S+)/)?.[1])).toEqual(["0.4.0", "0.3.0"]);
+  });
+
+  it("gives a skip for an option from that is not a version, and ignores a pre-release", () => {
+    expect(rule(one(log(section("0.5.0")), { from: "next", reason: "a test" }), ID).status).toBe("skipped");
+    expect(rule(one(log(section("0.5.0-rc.1"), section("0.4.0"))), ID).breaks).toEqual([]);
+  });
+
+  it("with fixedGroup, passes a section with only dependency lines or PATCH changes", () => {
+    const deps = log(section("0.5.0", "### Patch Changes\n\n- Updated dependencies [abc1234]\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(deps), ID).status).toBe("break");
+    expect(rule(one(deps, { fixedGroup: true, reason: "one fixed group" }), ID).breaks).toEqual([]);
+    const minor = log(section("0.5.0", "### Minor Changes\n\n- 1234567: A new export.\n"), section("0.4.0"), section("0.3.0"));
+    expect(rule(one(minor, { fixedGroup: true, reason: "one fixed group" }), ID).status).toBe("break");
+  });
+
+  it("reads the groups of Changesets with no option: a raise that comes from the group needs no mark", () => {
+    const raised = log(section("0.2.0", "### Patch Changes\n\n- Updated dependencies [abc1234]\n"), section("0.1.0"));
+    const minor = log(section("0.2.0", "### Minor Changes\n\n- 1234567: The export `old` is gone.\n"), section("0.1.0"));
+    const files = {
+      "packages/a/package.json": { name: "@x/a", version: "0.2.0" },
+      "packages/a/CHANGELOG.md": minor,
+      "packages/b/package.json": { name: "@x/b", version: "0.2.0" },
+      "packages/b/CHANGELOG.md": raised,
+      "packages/c/package.json": { name: "@y/c", version: "0.2.0" },
+      "packages/c/CHANGELOG.md": raised,
+    };
+    const broken = (config: unknown): string[] => rule(workspace({}, { ...files, ".changeset/config.json": config }), ID).breaks.map((b) => b.file);
+    // The group names @x/a and @x/b. A MINOR change of its own still needs the mark, and @y/c is in no group
+    expect(broken({ fixed: [["@x/a", "@x/b"]], linked: [] })).toEqual(["packages/a/CHANGELOG.md", "packages/c/CHANGELOG.md"]);
+    expect(broken({ fixed: [], linked: [["@x/*"], ["@y/c"]] })).toEqual(["packages/a/CHANGELOG.md"]);
+    expect(broken({ fixed: [] })).toEqual(["packages/a/CHANGELOG.md", "packages/b/CHANGELOG.md", "packages/c/CHANGELOG.md"]);
+  });
+
+  it("gives no group for a text that is not a configuration of Changesets", () => {
+    for (const text of ["", "{", "null", "[]", '{"fixed": "@x/a", "linked": [[1, null]]}']) expect(raisedTogether(text)("@x/a")).toBe(false);
+  });
+
+  it("warns before its day failsFrom, and reads the changelog of each public package of a workspace", () => {
+    const root = workspace({}, {
+      "packages/a/package.json": { name: "@x/a", version: "0.2.0" },
+      "packages/a/CHANGELOG.md": log(section("0.2.0"), section("0.1.0")),
+      "packages/b/package.json": { name: "@x/b", version: "0.9.0", private: true },
+      "packages/b/CHANGELOG.md": log(section("0.9.0"), section("0.8.0")),
+    });
+    expect(rule(root, ID).breaks.map((b) => b.file)).toEqual(["packages/a/CHANGELOG.md"]);
+    expect(rule(root, ID, { today: "2026-12-21" }).status).toBe("warn");
+  });
+});
+
 describe("main-runs-finish", () => {
+  const ID_RUNS = "main-runs-finish";
   const PR = "${{ github.event_name == 'pull_request' }}";
   const OWN = "${{ github.event_name == 'pull_request' && github.ref || github.sha }}";
-  const flow = (on: string[], cancel: string, group: string = OWN): string => [...on, "concurrency:", `  group: ci-${group}`, `  cancel-in-progress: ${cancel}`, "jobs:", "  a:", "    runs-on: ubuntu-latest", ""].join("\n");
+  const flow = (on: string[], cancel: string, group: string = on.some((line) => line.includes("push")) ? PUSH_GROUP : OWN): string => [...on, "concurrency:", `  group: ci-${group}`, `  cancel-in-progress: ${cancel}`, "jobs:", "  a:", "    runs-on: ubuntu-latest", ""].join("\n");
 
   it("knows the forms of a push trigger", () => {
     expect(startsOnPush(["on: push"])).toBe(true);
@@ -1921,6 +2262,9 @@ describe("main-runs-finish", () => {
     expect(runsOnOneCommit(["on:", "  workflow_call:"])).toBe(true);
     expect(runsOnOneCommit(["on:", "  workflow_run:", "    workflows: [CI]"])).toBe(false);
     expect(runsOnOneCommit(["on:", "  push:", "  workflow_run:", "    workflows: [CI]"])).toBe(true);
+    expect(runsOnMain(["on:", "  schedule:", '    - cron: "0 3 * * *"'])).toBe(true);
+    expect(runsOnMain(["on: [schedule, workflow_dispatch]"])).toBe(true);
+    expect(runsOnOneCommit(["on:", "  schedule:", '    - cron: "0 3 * * *"'])).toBe(false);
   });
 
   // A run of workflow_run is a run of the default branch. render pages.yml (2026-11-17) deployed after CI with
@@ -1943,11 +2287,11 @@ describe("main-runs-finish", () => {
     expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/mixed.yml:6", ".github/workflows/pages.yml:9"]);
     expect(breaks.map((item) => item.message)).toEqual([
       expect.stringContaining("mixed.yml starts on push and workflow_run, and its concurrency group ends with the ref."),
-      expect.stringContaining("pages.yml starts on workflow_run and has `cancel-in-progress: true`. The next run of the default branch cancels the run in progress"),
+      expect.stringContaining("pages.yml starts on workflow_run and schedule and has `cancel-in-progress: true`. The next run of the default branch cancels the run in progress"),
     ]);
     runFix({ root, only: ["main-runs-finish"] });
     expect(readFileSync(join(root, ".github/workflows/pages.yml"), "utf8")).toContain(`  cancel-in-progress: ${PR}\n`);
-    expect(readFileSync(join(root, ".github/workflows/mixed.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
+    expect(readFileSync(join(root, ".github/workflows/mixed.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
     expect(readFileSync(join(root, ".github/workflows/probe.yml"), "utf8")).toContain("  group: ci-${{ github.event_name }}-${{ github.ref }}\n");
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
   });
@@ -1971,29 +2315,152 @@ describe("main-runs-finish", () => {
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
   });
 
-  it("reports a group that runs of main share, and the fix gives each commit its own group", () => {
+  it("reports a group that a run of push shares with a run by hand, a call or the next release, and the fix keeps them apart", () => {
     const shared = "${{ github.ref }}";
     const root = fixture({
       "package.json": { name: "one" },
-      ".github/workflows/ci.yml": flow(["on: [push, pull_request]"], PR, shared),
-      ".github/workflows/both.yml": flow(["on: push"], "true", shared),
+      ".github/workflows/ci.yml": flow(["on: [push, pull_request, workflow_dispatch]"], PR, shared),
+      ".github/workflows/both.yml": flow(["on: [push, workflow_call]"], "true", shared),
+      ".github/workflows/called.yml": flow(["on: workflow_call"], PR, shared),
+      ".github/workflows/gates.yml": flow(["on: [push, pull_request, workflow_call]"], PR, PUSH_GROUP),
+      ".github/workflows/good.yml": flow(["on: [push, pull_request, workflow_call]"], PR, CALLED_PUSH_GROUP),
       ".github/workflows/own.yml": flow(["on: [push, pull_request]"], PR),
       ".github/workflows/pr.yml": flow(["on: pull_request"], "true", shared),
       ".github/workflows/fixed-name.yml": flow(["on: push"], "false", "pages"),
     });
     stageAll(root);
-    expect(rule(root, "main-runs-finish").breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/both.yml:3", ".github/workflows/both.yml:4", ".github/workflows/ci.yml:3"]);
+    const breaks = rule(root, "main-runs-finish").breaks;
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/both.yml:3", ".github/workflows/both.yml:4", ".github/workflows/called.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/gates.yml:3"]);
+    expect(breaks[4]?.message).toContain("gates.yml starts on push and workflow_call, and a release that calls it shares its concurrency group with the next release.");
     const fixed = runFix({ root, only: ["main-runs-finish"] });
-    expect(fixed.changed).toEqual([".github/workflows/both.yml", ".github/workflows/ci.yml"]);
-    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
-    expect(readFileSync(join(root, ".github/workflows/both.yml"), "utf8")).toContain(`  group: ci-${OWN}\n  cancel-in-progress: ${PR}\n`);
+    expect(fixed.changed).toEqual([".github/workflows/both.yml", ".github/workflows/called.yml", ".github/workflows/ci.yml", ".github/workflows/gates.yml"]);
+    expect(readFileSync(join(root, ".github/workflows/gates.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/both.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n  cancel-in-progress: ${PR}\n`);
+    expect(readFileSync(join(root, ".github/workflows/called.yml"), "utf8")).toContain(`  group: ci-${OWN}\n`);
     expect(rule(root, "main-runs-finish").breaks).toEqual([]);
   });
 
-  it("skips a repository with no push, called or workflow_run workflow", () => {
+  // Before 2026-12-24 the rule wrote the group of the commit into each push workflow, so a batch of five merges started
+  // five full runs on main. The form warns until its day, because each repository has it.
+  // Two repositories had one group for push and release (shared.yml) before this rule read it. That form warns until the same day.
+  it("refuses one group for each commit in a push workflow from its day, and the fix gives the runs of push one group", () => {
+    const root = fixture({
+      "package.json": { name: "one", conventions: { rules: { [ID_RUNS]: { eachCommit: ["bench.yml"], reason: "The bench writes one measurement for each commit." } } } },
+      ".github/workflows/ci.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/callable.yml": flow(["on: [push, pull_request, workflow_call]"], PR, OWN),
+      ".github/workflows/number.yml": flow(["on: [push, pull_request]"], PR, "${{ github.head_ref || github.run_id }}"),
+      ".github/workflows/plain.yml": flow(["on: [push, pull_request]"], PR, "${{ github.ref }}"),
+      ".github/workflows/bisect.yml": flow(["on: push"], "false", "${{ github.sha }}"),
+      ".github/workflows/shared.yml": flow(["on: [push, pull_request, workflow_call]"], PR, PUSH_GROUP),
+      ".github/workflows/time-gate.yml": flow(["on: workflow_call"], PR, OWN),
+      ".github/workflows/release.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/bench.yml": flow(["on: [push, pull_request]"], PR, OWN),
+      ".github/workflows/files.yml": `${flow(["on: [push, pull_request]"], PR, OWN)}    steps:\n      - uses: ./.github/actions/changes\n        with:\n          push-files: "true"\n`,
+      ".github/workflows/job.yml": ["on: [push, pull_request]", "jobs:", "  a:", "    concurrency:", `      group: a-${OWN}`, "    runs-on: ubuntu-latest", ""].join("\n"),
+    });
+    stageAll(root);
+    const checked = (today: string) => runChecks({ root, only: [ID_RUNS], today }).rules[0];
+    expect(checked("2027-01-20")).toMatchObject({ status: "warn", note: expect.stringContaining("A break of a push workflow with one group for each commit is a warning until 2027-01-21. A break of a push workflow with one group for two releases is a warning until 2027-01-21.") });
+    const failed = checked("2027-01-21");
+    expect(failed?.status).toBe("break");
+    const breaks = failed?.breaks ?? [];
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3", ".github/workflows/shared.yml:3"]);
+    expect(breaks[1]?.message).toContain("ci.yml gives each commit of main its own concurrency group. Each merge of a batch starts a full run");
+    // The fix knows its own old form and two earlier forms. A person changes another form
+    const fixed = runFix({ root, only: [ID_RUNS] });
+    expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml", ".github/workflows/shared.yml"]);
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);
+    expect(readFileSync(join(root, ".github/workflows/callable.yml"), "utf8")).toContain(`  group: ci-${CALLED_PUSH_GROUP}\n`);
+    expect(fixed.result.rules[0]?.breaks.map((item) => item.file)).toEqual([".github/workflows/number.yml"]);
+  });
+
+  it("knows the workflows that need a run for each commit", () => {
+    expect(needsEachCommit(".github/workflows/release.yml", ["on: push"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/ci.yml", ["on: push"])).toBe(false);
+    expect(needsEachCommit(".github/workflows/bench.yml", ["on: push"], ["bench.yml"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/label.yml", ["on: [push, pull_request_target]"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/x.yml", ["on: push", "jobs:", "          push-files: true"])).toBe(true);
+    expect(needsEachCommit(".github/workflows/x.yml", ["on: push", "jobs:", "          push-files: false"])).toBe(false);
+  });
+
+  /**
+   * This function starts the runs of a list of events in the order of GitHub: one run of a group is in progress, and only the
+   * newest run waits. It gives the runs that started, with the group from the reader of the expressions.
+   */
+  const started = (group: string, events: readonly { event: string; ref: string; sha: string; workflow: string }[]): string[] => {
+    const waiting = new Map<string, string>();
+    const running = new Set<string>();
+    const out: string[] = [];
+    for (const run of events) {
+      const parts = groupParts(group, run.event, undefined, (path) => (path === "github.workflow" ? run.workflow : undefined));
+      const key = [run.workflow, ...(parts.has("ref") ? [run.ref] : []), ...(parts.has("commit") ? [run.sha] : [])].join(" ");
+      if (running.has(key)) waiting.set(key, run.sha);
+      else {
+        running.add(key);
+        out.push(run.sha);
+      }
+    }
+    return [...out, ...waiting.values()];
+  };
+
+  it("starts at most two runs of push for five merges in a row, and it keeps each release, each run by hand and each pull request", () => {
+    const merges = (event: string, workflow = "CI") => ["a", "b", "c", "d", "e"].map((sha) => ({ event, ref: "refs/heads/main", sha, workflow }));
+    for (const group of [PUSH_GROUP, CALLED_PUSH_GROUP]) expect(started(group, merges("push"))).toEqual(["a", "e"]);
+    // The old form starts each of them
+    expect(started(OWN, merges("push"))).toEqual(["a", "b", "c", "d", "e"]);
+    expect(started(CALLED_PUSH_GROUP, merges("push", "Release"))).toHaveLength(5);
+    expect(started(PUSH_GROUP, merges("workflow_dispatch"))).toHaveLength(5);
+    const pulls = ["1", "2", "3"].map((sha) => ({ event: "pull_request", ref: `refs/pull/${sha}/merge`, sha, workflow: "CI" }));
+    expect(started(CALLED_PUSH_GROUP, pulls)).toHaveLength(3);
+  });
+
+  it("fails at once when a break of push stands next to a break of schedule", () => {
+    const shared = "${{ github.ref }}";
+    const root = fixture({
+      "package.json": { name: "one" },
+      ".github/workflows/nightly.yml": flow(["on:", "  schedule:", '    - cron: "0 3 * * *"'], "true", shared),
+      ".github/workflows/push.yml": flow(["on: push"], "true", shared),
+    });
+    stageAll(root);
+    expect(runChecks({ root, only: ["main-runs-finish"], today: "2027-01-10" }).rules[0]?.status).toBe("break");
+  });
+
+  // A run of schedule is a run of the default branch on its last commit, as a run of workflow_run is. Three audits of
+  // the template (2026-11-17) started on schedule with cancel-in-progress true, so a dispatch by hand can cancel the
+  // scheduled run. The rule examines only the cancel of such a file. A file that starts only by hand stays out.
+  it("reports a schedule workflow that cancels a run in progress, and does not examine its group", () => {
+    const shared = "${{ github.ref }}";
+    const nightly = ["on:", "  schedule:", '    - cron: "0 3 * * *"', "  workflow_dispatch:"];
+    const root = fixture({
+      "package.json": { name: "one" },
+      ".github/workflows/nightly.yml": flow(nightly, "true", shared),
+      ".github/workflows/lean.yml": flow(["on:", "  schedule:", '    - cron: "4 4 * * *"', "  pull_request:"], "true", shared),
+      ".github/workflows/main-only.yml": flow(nightly, "${{ github.ref != 'refs/heads/main' }}", shared),
+      ".github/workflows/by-hand.yml": flow(["on: workflow_dispatch"], "true", shared),
+    });
+    stageAll(root);
+    const breaks = rule(root, "main-runs-finish").breaks;
+    expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/lean.yml:7", ".github/workflows/nightly.yml:7"]);
+    expect(breaks.map((item) => item.message)).toEqual([
+      expect.stringContaining("lean.yml starts on schedule and has `cancel-in-progress: true`. The next run of the default branch cancels the run in progress"),
+      expect.stringContaining("nightly.yml starts on schedule and has `cancel-in-progress: true`."),
+    ]);
+    // A break of schedule alone is new: it warns until its day, and it fails from it
+    const status = (today: string): string | undefined => runChecks({ root, only: ["main-runs-finish"], today }).rules[0]?.status;
+    expect([status("2027-01-10"), status("2027-01-11")]).toEqual(["warn", "break"]);
+    const fixed = runFix({ root, only: ["main-runs-finish"] });
+    expect(fixed.changed).toEqual([".github/workflows/lean.yml", ".github/workflows/nightly.yml"]);
+    expect(readFileSync(join(root, ".github/workflows/nightly.yml"), "utf8")).toContain(`  group: ci-${shared}
+  cancel-in-progress: ${PR}
+`);
+    expect(rule(root, "main-runs-finish").breaks).toEqual([]);
+  });
+
+  it("skips a repository with no push, called, workflow_run or schedule workflow", () => {
     const root = fixture({ "package.json": { name: "one" }, ".github/workflows/pr.yml": flow(["on: pull_request"], "true") });
     stageAll(root);
-    expect(rule(root, "main-runs-finish")).toMatchObject({ status: "skipped", note: "no workflow starts on push, workflow_call or workflow_run" });
+    expect(rule(root, "main-runs-finish")).toMatchObject({ status: "skipped", note: "no workflow starts on push, workflow_call, workflow_run or schedule" });
   });
 });
 

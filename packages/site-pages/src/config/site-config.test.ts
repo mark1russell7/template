@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSiteConfigStep } from "./main.ts";
+import { runSiteConfigStep } from "./step.ts";
 import { fillRepository, resolveSiteConfig, SITE_CONFIG_KEYS, SITE_CONFIG_PATH, type SiteConfig, type SiteConfigInput, type SiteConfigResult } from "./site-config.ts";
 
 const resolve = (over: Partial<SiteConfigInput>): SiteConfigResult =>
@@ -34,6 +34,14 @@ describe("the site config of a repository", () => {
     const got = config(result);
     expect(got).toMatchObject({ build: "pnpm build", "site-check": true, "site-pages": true, "scroll-cue": true, "node-version": "26", env: {} });
     expect(Object.keys(got).sort()).toEqual(Object.keys(SITE_CONFIG_KEYS).sort());
+  });
+
+  it("takes the artifacts of earlier jobs only from the file, with a default folder", () => {
+    const base = { build: "b", out: "o" };
+    expect(config(resolve({ file: JSON.stringify(base) }))).toMatchObject({ artifacts: "", "artifacts-path": "artifacts" });
+    expect(config(resolve({ file: JSON.stringify({ ...base, artifacts: "reports-*" }) })).artifacts).toBe("reports-*");
+    const fileOnly = Object.entries(SITE_CONFIG_KEYS).filter(([, spec]) => "fileOnly" in spec);
+    expect(fileOnly.map(([key]) => key)).toEqual(["site-check-main", "artifacts", "artifacts-path"]);
   });
 
   it("puts the owner and the name of the repository in for {owner} and {repo}", () => {

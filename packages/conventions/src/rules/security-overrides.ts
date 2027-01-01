@@ -1,6 +1,7 @@
 /**
  * The rule `security-overrides`: a repository whose lockfile has a bad path of `SHARED_OVERRIDES` sets the override of
- * pnpm for it. When the lockfile has no version of the parent of an override, the override ends, and the rule removes it.
+ * pnpm for it. An override is the last choice. When the parent range admits the fixed version, the path belongs
+ * in `SHARED_BUMPS` of the rule `security-bumps`, and the lockfile takes the version. When the lockfile has no version of the parent of an override, the override ends, and the rule removes it.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +17,8 @@ export interface SharedOverride {
   readonly parent: string;
   /** The child of the selector `parent>child`. */
   readonly child: string;
+  /** The range of the child in the manifest of the parent. It refuses the fixed version, else the update is a bump of `SHARED_BUMPS`. */
+  readonly parentRange: string;
   /** The range that the override writes. */
   readonly range: string;
   /**
@@ -38,6 +41,7 @@ export const SHARED_OVERRIDES: readonly SharedOverride[] = [
   {
     parent: "archiver-utils",
     child: "glob",
+    parentRange: "^10.0.0",
     range: "^14.0.3",
     fixed: "14.0.3",
     advisories: ["GHSA-3g3m-2fjr-6pw4", "GHSA-g3hv-75wg-m249"],

@@ -39,6 +39,12 @@ describe("the reader of expressions", () => {
     expect(evaluateExpression("github.event_name != 'push'", "push")?.truthy).toBe(false);
     expect(evaluateExpression("!(github.event_name == 'push') && true", "push")?.truthy).toBe(false);
     expect(evaluateExpression("contains(github.ref, 'main')", "push")?.truthy).toBeUndefined();
+    // Two known texts have a known answer, and one side can decide a condition whose other side is not known
+    expect(evaluateExpression("contains('checks e2e', 'E2E')", "push")?.truthy).toBe(true);
+    expect(evaluateExpression("startsWith('checks', 'e2e') || endsWith('checks', 'x')", "push")?.truthy).toBe(false);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' && github.event_name == 'schedule'", "push")?.truthy).toBe(false);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' || github.event_name == 'push'", "push")?.truthy).toBe(true);
+    expect(evaluateExpression("needs.a.outputs.b == 'true' && github.event_name == 'push'", "push")?.truthy).toBeUndefined();
     expect(evaluateExpression("github.event_name == 'push' &&", "push")).toBeUndefined();
     expect(evaluateExpression("'it''s' == 'it''s'", "push")?.truthy).toBe(true);
   });
@@ -81,6 +87,16 @@ describe("the reader of expressions", () => {
     expect(mayRun("${{ github.event_name == 'pull_request' }}", "pull_request")).toBe(true);
     expect(mayRun("always()", "push")).toBe(true);
     expect(mayRun("github.event_name == 'push' && failure()", "pull_request")).toBe(false);
+  });
+
+  it("decides an unknown side with the other side, and reads the values that the caller knows", () => {
+    expect(mayRun("github.actor == 'a' && github.event_name == 'push'", "pull_request")).toBe(false);
+    expect(evaluateExpression("github.actor == 'a' || github.event_name == 'push'", "push")?.truthy).toBe(true);
+    expect(mayRun("!github.event.pull_request.draft", "pull_request")).toBe(true);
+    const known = (path: string): boolean | undefined => (path === "github.event.pull_request.draft" ? true : undefined);
+    expect(mayRun("!github.event.pull_request.draft", "pull_request", undefined, known)).toBe(false);
+    expect(mayRun("github.event.pull_request['draft'] == false", "pull_request", undefined, known)).toBe(false);
+    expect(mayRun("github.event.pull_request.draft", "pull_request", undefined, known)).toBe(true);
   });
 
   it("tells if a job can run in the repository, and keeps the job when it does not know the repository", () => {

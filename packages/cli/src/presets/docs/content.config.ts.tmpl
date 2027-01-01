@@ -1,0 +1,53 @@
+/** The routes of the build: one HTML file for the home page and for each MDX file of `content/`. */
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { headTags, homeRoute, resolveSiteUrl, sectionLabel, type SiteFacts, type StaticRoute, type StaticSiteBuild, type StaticSitePages } from "@mark1russell7/site-pages";
+import { extractFrontmatter } from "@mark1russell7/site-pages/mdx";
+import { createContentRegistry, type ContentRegistry } from "@mark1russell7/site-pages/react";
+import { CONTENT_ROOT, REPOSITORY_URL, SITE_NAME, SITE_URL, pageTitle } from "./src/site.ts";
+
+/**
+ * This function reads the frontmatter of each MDX file of the folder `content/` in `root`. The registry is the same
+ * registry as in the browser, so the build and the page have the same paths and the same order.
+ *
+ * @throws Error with each problem, when the frontmatter of a page is not correct or two pages have one path.
+ */
+export function readContent(root: string): ContentRegistry<never> {
+  const entries = globSync("content/**/*.mdx", { cwd: root }).map((file) => ({
+    key: file,
+    frontmatter: extractFrontmatter(readFileSync(join(root, file), "utf8")),
+    load: () => Promise.reject(new Error("The build does not load the module of a page.")),
+  }));
+  const registry = createContentRegistry<never>(entries, { sourceRoot: CONTENT_ROOT });
+  const problems = registry.problems();
+  if (problems.length > 0) throw new Error(problems.map(({ sourcePath, message }) => `${sourcePath}: ${message}`).join("\n"));
+  return registry;
+}
+
+/** This function gives the route of each page in the order of the sidebar. A search engine must not keep a draft. */
+export function contentRoutes(registry: ContentRegistry<never>): StaticRoute[] {
+  return registry.sections().flatMap((section) =>
+    registry.pages(section).map((page) => ({
+      path: page.path.slice(1),
+      title: pageTitle(page.meta.title),
+      heading: page.meta.title,
+      description: page.meta.description,
+      section: sectionLabel(page.group ?? section),
+      noindex: page.meta.status === "draft",
+    })),
+  );
+}
+
+/** This function gives the pages of one build to `staticSitePlugin`. `SITE_URL` sets another address of the site. */
+export function sitePages(build: StaticSiteBuild): StaticSitePages {
+  const home = homeRoute(build.template, { fallbackTitle: SITE_NAME });
+  const routes = [home, ...contentRoutes(readContent(build.root))];
+  const site: SiteFacts = {
+    url: resolveSiteUrl(build.env["SITE_URL"], SITE_URL),
+    name: SITE_NAME,
+    softwareDescription: home.description ?? SITE_NAME,
+    repository: REPOSITORY_URL,
+    license: "MIT",
+  };
+  return { site, routes, head: (route, { images }) => headTags(route, routes, site, { images }) };
+}

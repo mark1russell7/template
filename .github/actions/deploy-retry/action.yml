@@ -1,0 +1,110 @@
+name: deploy-retry
+description: Deploys the Pages artifact with actions/deploy-pages. When GitHub refuses with a server error (HTTP 5xx), the step waits and tries one more time. Each other failure fails at once.
+inputs:
+  artifact-name:
+    description: The name of the Pages artifact.
+    default: github-pages
+  timeout:
+    description: The time in milliseconds after which each try of deploy-pages cancels its deployment.
+    default: "606000"
+  wait-seconds:
+    description: The wait between the first try and the second one, in seconds.
+    default: "60"
+outputs:
+  page-url:
+    description: The URL of the deployed page, from the try that passed.
+    value: ${{ steps.second.outputs.page_url || steps.first.outputs.page_url }}
+  tries:
+    description: 1 when the first try passed, 2 when the second try ran.
+    value: ${{ steps.refusal.outputs.retry == 'true' && '2' || '1' }}
+runs:
+  using: composite
+  steps:
+    # Node.js loads keep-errors.ts in the first try, so the errors of deploy-pages also go to a file. The log pages of the
+    # runner cannot give them: the runner holds them in a buffer until this action ends. With no script, the try starts
+    # without it, because a missing file in NODE_OPTIONS stops each deploy.
+    - id: keep
+      name: Keep the errors of the first try
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/keep-errors.ts
+      run: |
+        errors="$RUNNER_TEMP/deploy-retry-errors.log"
+        : > "$errors"
+        echo "errors=$errors" >> "$GITHUB_OUTPUT"
+        if [ -f "$SCRIPT" ]; then
+          echo "options=${NODE_OPTIONS:+$NODE_OPTIONS }--require=\"$SCRIPT\"" >> "$GITHUB_OUTPUT"
+        else
+          echo "options=${NODE_OPTIONS:-}" >> "$GITHUB_OUTPUT"
+          echo "::warning title=deploy-retry::The script keep-errors.ts is missing, so a server error gives no second try."
+        fi
+    # The failure of this step does not fail the job. The step refusal reads the errors and decides.
+    - id: first
+      continue-on-error: true
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      env:
+        NODE_OPTIONS: ${{ steps.keep.outputs.options }}
+        DEPLOY_RETRY_ERRORS: ${{ steps.keep.outputs.errors }}
+      with:
+        artifact_name: ${{ inputs.artifact-name }}
+        timeout: ${{ inputs.timeout }}
+    # A runner of GitHub has a Node.js. An own runner can have none, and then the action sets one up. A Node.js on the PATH
+    # stays, because the later steps of the job use it.
+    - id: node
+      name: Look for Node.js
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: if command -v node > /dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.first.outcome == 'failure' && steps.node.outputs.found == 'false'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26"
+        package-manager-cache: false
+    # A 5xx exits 0. Each other cause exits 1, and the job fails here with the cause in its summary.
+    # The script needs Node.js 22.18 or later (TypeScript with no build).
+    - id: refusal
+      if: steps.first.outcome == 'failure'
+      name: Read why the first try failed
+      shell: bash
+      env:
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        DEPLOY_RETRY_ERRORS: ${{ steps.keep.outputs.errors }}
+        SCRIPT: ${{ github.action_path }}/classify.ts
+      run: |
+        if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          echo "::error::Node.js $(node --version) cannot start the script of the action deploy-retry (Node.js 22.18 or later can)."
+          exit 1
+        fi
+        node "$SCRIPT"
+    - if: steps.refusal.outputs.retry == 'true'
+      name: Wait before the second try
+      shell: bash
+      env:
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+      run: sleep "$WAIT_SECONDS"
+    - id: second
+      if: steps.refusal.outputs.retry == 'true'
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      with:
+        artifact_name: ${{ inputs.artifact-name }}
+        timeout: ${{ inputs.timeout }}
+    # The log always tells which try passed. The summary tells it only after a second try.
+    - if: always() && (steps.first.outcome == 'success' || steps.refusal.outputs.retry == 'true')
+      name: Tell which try passed
+      shell: bash
+      env:
+        FIRST: ${{ steps.first.outcome }}
+        SECOND: ${{ steps.second.outcome }}
+        STATUS: ${{ steps.refusal.outputs.status }}
+      run: |
+        if [ "$FIRST" = success ]; then
+          echo "Try 1 of the Pages deploy passed."
+          exit 0
+        fi
+        if [ "$SECOND" = success ]; then
+          line="Try 2 of the Pages deploy passed. Try 1 got HTTP $STATUS."
+        else
+          line="The two tries of the Pages deploy did not pass. Try 1 got HTTP $STATUS. The outcome of try 2: $SECOND."
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"

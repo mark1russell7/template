@@ -2,7 +2,8 @@
 # public repository that is not archived, the summary checks ("CI OK", "Security OK") that passed on its last merged
 # pull requests, and fails when no ruleset of its default branch names one of them. It also reads the settings that
 # anyone can read: a ruleset when the repository has ci.yml, the dependency graph, and a Pages source when it has
-# pages.yml. A fault of a setting fails the run also for a new repository with no merged pull request, so the window
+# pages.yml. It also fails when the default branch has no deletion rule or no force-push rule (--guard adds them).
+# A fault of a setting fails the run also for a new repository with no merged pull request, so the window
 # between the first push and the first merge stays held. The red run goes to the owner of the template, who starts the
 # command in the summary (scripts/stamp/settings.ts sets the settings). A repository with no "CI OK" that passed and
 # no fault is a no read in the summary, never a pass. The run changes nothing, so its token only reads: the script

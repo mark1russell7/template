@@ -1,12 +1,11 @@
-import { siteStamps } from "@mark1russell7/site-pages/vite";
+import { buildInfo, siteShell, siteStamps } from "@mark1russell7/site-pages/vite";
 import { defineConfig, type Plugin } from "vite";
 import { STAMPS } from "./src/data-stamps.ts";
 import { siteData } from "./src/node/data.ts";
 
-// The Pages workflow sets SITE_BASE to "/template". A local build uses the root.
-const env = process.env;
-const base = env["SITE_BASE"] ? `${env["SITE_BASE"].replace(/\/$/, "")}/` : "/";
-const build = { sha: (env["GITHUB_SHA"] ?? "local").slice(0, 7), date: new Date().toISOString().slice(0, 10) };
+// The commit and the date of the build. The plugin siteShell sets the base (the Pages workflow gives
+// "/template", a local build uses the root), the build target and the theme script.
+const build = buildInfo();
 
 /**
  * This plugin gives the module `virtual:site-data`: the files that the CLI writes for each preset, and the shared
@@ -18,12 +17,10 @@ function data(): Plugin {
   return {
     name: "template-site-data",
     resolveId: (source) => (source === id ? resolved : null),
-    load: (name) => (name === resolved ? `export default ${JSON.stringify(siteData(build))};` : null),
+    load: (name) => (name === resolved ? `export default ${JSON.stringify(siteData({ sha: build.sha, date: build.date }))};` : null),
   };
 }
 
 export default defineConfig({
-  base,
-  plugins: [data(), siteStamps(STAMPS)],
-  build: { target: "es2022" },
+  plugins: [data(), siteShell({ themeKey: "theme", packageFile: false }), siteStamps(STAMPS)],
 });

@@ -1,0 +1,68 @@
+diff --git a/scripts/release/mode.test.ts b/scripts/release/mode.test.ts
+index e8f596be..6ae30149 100644
+--- a/scripts/release/mode.test.ts
++++ b/scripts/release/mode.test.ts
+@@ -75,8 +75,11 @@ test("changesets of only unversioned packages: the mode publish, as alerts PR 72
+   assert.match(off.reason, /^No changeset raises a version: \.changeset\/run\.md\. .*Delete those files\./u);
+   // The short form "privatePackages": false is the same
+   assert.equal(releaseMode(repo({ ...files, ".changeset/config.json": { privatePackages: false } })).mode, "publish");
+-  // The default versions private packages: the mode version
+-  assert.equal(releaseMode(repo({ ...files, ".changeset/config.json": {} })).mode, "version");
++  // With no setting, Changesets 3 does not version private packages, as visuals PR 308 on 12-29, and Changesets 2 does
++  const cli = (range: string) => ({ "package.json": { name: "root", private: true, devDependencies: { "@changesets/cli": range } } });
++  assert.equal(releaseMode(repo({ ...files, ...cli("^3.2.0"), ".changeset/config.json": {} })).mode, "publish");
++  assert.equal(releaseMode(repo({ ...files, ...cli("^2.29.0"), ".changeset/config.json": {} })).mode, "version");
++  assert.equal(releaseMode(repo({ ...files, ...cli("^3.2.0"), ".changeset/config.json": { privatePackages: { version: true } } })).mode, "version");
+   // The "ignore" of the config, with a glob, also makes a package unversioned
+   const ignored = repo({ ...files, ".changeset/config.json": { ignore: ["@x/site-*"] }, ".changeset/run.md": '---\n"@x/site-docs": minor\n---\n\nDocs.\n' });
+   assert.equal(releaseMode(ignored).mode, "publish");
+diff --git a/scripts/release/mode.ts b/scripts/release/mode.ts
+index 6c2bdf0d..d103aa14 100644
+--- a/scripts/release/mode.ts
++++ b/scripts/release/mode.ts
+@@ -16,7 +16,7 @@
+ // one that releases, so the version step stops on it.
+ //
+ // A changeset that names only packages that changesets does not version (the "ignore" of the config, or private packages
+-// with "privatePackages" version false) also raises no version, and `changeset version` keeps it for good: without this
++// that versionsPrivate() of the changeset check gives as not versioned) also raises no version, and `changeset version` keeps it for good: without this
+ // rule it held the mode version for good, and the version pull request was empty (alerts PR 725, 11-30).
+ //
+ // A pending changeset is a file .changeset/*.md other than README.md. In the pre mode of Changesets
+@@ -33,7 +33,7 @@
+ import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+ import { join } from "node:path";
+ import { fileURLToPath } from "node:url";
+-import { globToRegExp, parseChangeset } from "../../.github/actions/changeset-check/check.ts";
++import { changesetsRange, globToRegExp, parseChangeset, versionsPrivate } from "../../.github/actions/changeset-check/check.ts";
+ import { root, workspacePackages } from "./workspace.ts";
+ 
+ /** The two modes of a release run. */
+@@ -85,8 +85,8 @@ function listFiles(files: readonly string[]): string {
+ 
+ /**
+  * This function gives the names of the packages that `changeset version` never versions: each package that matches
+- * the "ignore" of .changeset/config.json (names or globs), and each private package when "privatePackages" is false or
+- * its "version" is false. A config that does not parse gives no name, so the version step stops on it.
++ * the "ignore" of .changeset/config.json (names or globs), and each private package when versionsPrivate() of the
++ * changeset check says so: the setting "privatePackages", or the default of the major version of Changesets. A config that does not parse gives no name, so the version step stops on it.
+  */
+ export function unversionedPackages(repo: string): ReadonlySet<string> {
+   let config: Record<string, unknown>;
+@@ -96,9 +96,13 @@ export function unversionedPackages(repo: string): ReadonlySet<string> {
+     return new Set();
+   }
+   const ignore = (Array.isArray(config["ignore"]) ? config["ignore"] : []).filter((x): x is string => typeof x === "string").map(globToRegExp);
+-  // "privatePackages": false is the short form of { version: false, tag: false }.
+-  const privatePackages = config["privatePackages"];
+-  const versionPrivate = privatePackages !== false && (privatePackages as { version?: unknown } | undefined)?.version !== false;
++  let manifest: Record<string, unknown> | undefined;
++  try {
++    manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as Record<string, unknown>;
++  } catch {
++    // With no manifest, versionsPrivate() takes the default of Changesets 3
++  }
++  const versionPrivate = versionsPrivate(config["privatePackages"], changesetsRange(manifest));
+   return new Set(
+     workspacePackages(repo)
+       .filter(({ manifest }) => ignore.some((re) => re.test(manifest.name)) || (manifest.private === true && !versionPrivate))

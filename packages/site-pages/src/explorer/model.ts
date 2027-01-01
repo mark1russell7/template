@@ -45,6 +45,11 @@ export const READ_BUDGET = 400_000;
 export const SURFACE_BUDGET_MS = 50;
 /** The largest number of panels of one view. */
 export const MAX_PANELS = 8;
+/**
+ * The largest number of series of one chart. The CSS classes `rx-k0` to `rx-k7` give each series its color and its dash,
+ * and `seriesMark` gives the form of its points.
+ */
+export const MAX_SERIES = 8;
 /** The largest number of stops of a held continuous dimension. */
 export const MAX_STOPS = 33;
 /** The most levels that a row of buttons shows. A longer group is a select, so it does not push the chart down the page. */
@@ -64,6 +69,11 @@ export interface ExplorerState {
   readonly y: string | null;
   /** The id of the dimension with one panel for each of its values. The value `null` gives one panel. */
   readonly facet: string | null;
+  /**
+   * The id of the categorical dimension that one chart compares: one line for each of its levels. The value `null`, or
+   * no field, gives one line. A surface has no series.
+   */
+  readonly series?: string | null;
   /** The held value of each dimension. A dimension on an axis keeps its value for a later view. */
   readonly hold: Readonly<Record<string, ResponseValue>>;
 }
@@ -149,8 +159,29 @@ export interface PointsPanel extends PanelBase {
   readonly points: readonly PlainPoint[];
 }
 
-/** One panel of a view. */
-export type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel;
+/** One line of a panel that compares the levels of a dimension. */
+export interface PanelSeries {
+  readonly level: ResponseValue;
+  readonly name: string;
+  /** The place of the level in its dimension. It gives the color and the dash, so a series keeps them in each view. */
+  readonly slot: number;
+  /** The fitted curve with its band. It is empty for a measure with no model. */
+  readonly curve: readonly ResponseCurvePoint[];
+  readonly points: readonly PlainPoint[];
+}
+
+/** The curves of the levels of one categorical dimension, in one chart. */
+export interface SeriesPanel extends PanelBase {
+  readonly kind: "series";
+  /** The value `false` means that the series have only their measured points. */
+  readonly fitted: boolean;
+  readonly series: readonly PanelSeries[];
+  /** The number of places that the range of the measure moved. */
+  readonly clipped: number;
+}
+
+/** One panel of a view. A panel has the kind `series` only when the state has the field `series`. */
+export type ExplorerPanel = CurvePanel | SurfacePanel | PointsPanel | SeriesPanel;
 
 /** The data of one view. */
 export interface ExplorerView {
@@ -158,6 +189,8 @@ export interface ExplorerView {
   readonly x: AxisSpec;
   readonly y: AxisSpec | null;
   readonly panels: readonly ExplorerPanel[];
+  /** The label of the dimension that the series compare. A view with no series has an empty string. */
+  readonly seriesLabel: string;
   /** The value `true` gives a log value axis. */
   readonly log: boolean;
   /** The held-out error. A measure with no model has none. */
@@ -340,13 +373,33 @@ function panelLevels(record: ResponseRecord, state: Pick<ExplorerState, "x" | "y
 }
 
 /** This function gives the reason that a dimension cannot be in panels. A good dimension gives an empty string. */
-function facetBlock(record: ResponseRecord, state: Pick<ExplorerState, "x" | "y" | "hold">, dimension: ResponseDimension): string {
+function facetBlock(record: ResponseRecord, state: Pick<ExplorerState, "x" | "y" | "hold" | "series">, dimension: ResponseDimension): string {
   if (variedOf(state).includes(dimension.id)) return "It is on an axis";
+  if (dimension.id === state.series) return "One chart compares it";
   const when = dimension.when;
+  if (when !== undefined && when.dimension === state.series) return `It needs ${dimensionOf(record, when.dimension).label} held`;
+  const compared = state.series === undefined || state.series === null ? undefined : dimensionOf(record, state.series);
+  if (compared?.when?.dimension === dimension.id) return `${compared.label} needs it held`;
   if (when !== undefined && !variedOf(state).includes(when.dimension) && !when.levels.includes(state.hold[when.dimension] as ResponseValue)) return `It applies ${whenText(record, dimension)}`;
   const count = panelLevels(record, state, dimension.id).length;
   if (count > MAX_PANELS) return `It has ${count} values, and a view has ${MAX_PANELS} panels or fewer`;
   if (count < 2) return "It has one value here";
+  return "";
+}
+
+/** This function gives the reason that one chart cannot compare the levels of a dimension. A good dimension gives an empty string. */
+function seriesBlock(record: ResponseRecord, state: Pick<ExplorerState, "x" | "y" | "hold" | "facet">, dimension: ResponseDimension): string {
+  if (state.y !== null) return "A surface shows one combination";
+  if (dimension.id === state.x) return "It is on an axis";
+  if (dimension.kind !== "categorical") return "Its values are an order and not names, so use panels";
+  if (dimension.id === state.facet) return "It is in panels";
+  const facet = state.facet === null ? undefined : dimensionOf(record, state.facet);
+  if (facet?.when?.dimension === dimension.id) return `${facet.label} needs it held`;
+  const when = dimension.when;
+  if (when !== undefined && when.dimension === state.facet) return `It needs ${dimensionOf(record, when.dimension).label} held`;
+  if (when !== undefined && when.dimension !== state.x && !when.levels.includes(state.hold[when.dimension] as ResponseValue)) return `It applies ${whenText(record, dimension)}`;
+  if (dimension.levels.length > MAX_SERIES) return `It has ${dimension.levels.length} levels, and a chart compares ${MAX_SERIES} or fewer`;
+  if (panelLevels(record, state, dimension.id).length < 2) return "It has one value here";
   return "";
 }
 
@@ -361,7 +414,7 @@ function axisBlock(record: ResponseRecord, state: ExplorerState, slot: AxisSlot,
   const parent = dimensionOf(record, when.dimension);
   if (parent.id === otherId) return `It needs ${parent.label} held`;
   const shared = other?.when?.dimension === parent.id ? when.levels.filter((level) => other.when?.levels.includes(level) === true) : when.levels;
-  const inView = parent.id === state.facet ? stopsOf(record, parent) : [state.hold[parent.id] as ResponseValue];
+  const inView = parent.id === state.facet || parent.id === state.series ? stopsOf(record, parent) : [state.hold[parent.id] as ResponseValue];
   return inView.some((level) => shared.includes(level)) ? "" : `It applies ${whenText(record, dimension)}`;
 }
 
@@ -375,7 +428,7 @@ function firstAxis(record: ResponseRecord): string {
 /**
  * This function gives the nearest good state for a wanted state. Each unknown or missing field takes its usual value.
  * A parent moves to a level that a varied conditional dimension needs. A combination that a view refuses loses its
- * second axis or its panels.
+ * second axis, its panels or its series.
  */
 export function settle(record: ResponseRecord, wanted: Partial<ExplorerState> = {}): ExplorerState {
   const known = (id: string | null | undefined): boolean => id !== null && id !== undefined && record.dimensions.some((d) => d.id === id);
@@ -388,13 +441,17 @@ export function settle(record: ResponseRecord, wanted: Partial<ExplorerState> = 
   const hold: Record<string, ResponseValue> = {};
   for (const dimension of record.dimensions) hold[dimension.id] = nearestStop(record, dimension, wanted.hold?.[dimension.id]) ?? usualValue(record, dimension);
 
-  const facetId = known(wanted.facet) ? (wanted.facet as string) : null;
-  const facet = facetId !== null && facetBlock(record, { x, y, hold }, dimensionOf(record, facetId)) === "" ? facetId : null;
+  const facetAt = (id: string | null | undefined): string | null => (known(id) && facetBlock(record, { x, y, hold }, dimensionOf(record, id as string)) === "" ? (id as string) : null);
+  const seriesAt = (id: string | null | undefined, facet: string | null): string | null => (known(id) && seriesBlock(record, { x, y, hold, facet }, dimensionOf(record, id as string)) === "" ? (id as string) : null);
+  const facet = facetAt(wanted.facet);
+  const series = seriesAt(wanted.series, facet);
   for (const [parent, levels] of neededLevels(record, variedOf({ x, y }))) {
-    if (parent === facet || levels.includes(hold[parent] as ResponseValue)) continue;
+    if (parent === facet || parent === series || levels.includes(hold[parent] as ResponseValue)) continue;
     hold[parent] = usualValue(record, dimensionOf(record, parent), levels);
   }
-  return { measure, x, y, facet: facet !== null && facetBlock(record, { x, y, hold }, dimensionOf(record, facet)) === "" ? facet : null, hold };
+  // A parent that moved can close a panel or a series, so the two get a second check with the last held values
+  const lastFacet = facetAt(facet);
+  return { measure, x, y, facet: lastFacet, series: seriesAt(series, lastFacet), hold };
 }
 
 /** This function gives each dimension as a choice for an axis. A disabled choice tells its reason. */
@@ -413,13 +470,21 @@ export function facetChoices(record: ResponseRecord, state: ExplorerState): read
   });
 }
 
-/** This function gives the control of each held dimension. A dimension on an axis or in panels has no control. */
+/** This function gives each dimension as a choice for the series of one chart. A disabled choice tells its reason. */
+export function seriesChoices(record: ResponseRecord, state: ExplorerState): readonly DimensionChoice[] {
+  return record.dimensions.map((d) => {
+    const reason = seriesBlock(record, state, d);
+    return { id: d.id, label: d.label, disabled: reason !== "", reason };
+  });
+}
+
+/** This function gives the control of each held dimension. A dimension on an axis, in panels or in series has no control. */
 export function holdControls(record: ResponseRecord, state: ExplorerState): readonly HoldControl[] {
   const needed = neededLevels(record, variedOf(state));
-  const held = record.dimensions.filter((d) => !variedOf(state).includes(d.id) && d.id !== state.facet);
+  const held = record.dimensions.filter((d) => !variedOf(state).includes(d.id) && d.id !== state.facet && d.id !== state.series);
   return held.map((d) => {
     const parent = d.when?.dimension;
-    const open = parent === undefined || parent === state.facet || variedOf(state).includes(parent);
+    const open = parent === undefined || parent === state.facet || parent === state.series || variedOf(state).includes(parent);
     const applies = open || d.when?.levels.includes(state.hold[parent as string] as ResponseValue) === true;
     const levels = needed.get(d.id);
     const options = stopsOf(record, d).map((value): HoldOption => {
@@ -446,13 +511,19 @@ export function setMeasure(record: ResponseRecord, state: ExplorerState, measure
 export function setAxis(record: ResponseRecord, state: ExplorerState, slot: AxisSlot, id: string | null): ExplorerState {
   if (id === null) return slot === "y" ? settle(record, { ...state, y: null }) : state;
   if (axisBlock(record, state, slot, dimensionOf(record, id)) !== "") return state;
-  return settle(record, { ...state, [slot]: id, facet: state.facet === id ? null : state.facet });
+  return settle(record, { ...state, [slot]: id, facet: state.facet === id ? null : state.facet, series: state.series === id ? null : (state.series ?? null) });
 }
 
 /** This function gives the state with new panels. It does not take a disabled choice. The value `null` gives one panel. */
 export function setFacet(record: ResponseRecord, state: ExplorerState, id: string | null): ExplorerState {
   if (id !== null && facetBlock(record, state, dimensionOf(record, id)) !== "") return state;
   return settle(record, { ...state, facet: id });
+}
+
+/** This function gives the state with new series. It does not take a disabled choice. The value `null` gives one line. */
+export function setSeries(record: ResponseRecord, state: ExplorerState, id: string | null): ExplorerState {
+  if (id !== null && seriesBlock(record, state, dimensionOf(record, id)) !== "") return state;
+  return settle(record, { ...state, series: id });
 }
 
 /** This function gives the state with a new held value. It does not take a disabled value. */
@@ -526,16 +597,29 @@ export function errorSentence(measure: ResponseMeasure, model: ResponseModel, er
 /** This function gives the name of a panel. */
 const panelTitle = (facet: ResponseDimension | undefined, level: ResponseValue | null): string => (facet === undefined || level === null ? "" : `${facet.label}: ${formatValue(level)}`);
 
-/** This function gives the panels of a measure with no model: the measured points that match the held values. */
-function pointPanels(record: ResponseRecord, state: ExplorerState, levels: readonly (ResponseValue | null)[], facet: ResponseDimension | undefined, tolerance: number): ExplorerPanel[] {
+/** This function gives the measured points that match the held values. */
+function matchedPoints(record: ResponseRecord, state: ExplorerState, hold: Readonly<Record<string, ResponseValue>>, tolerance: number): PlainPoint[] {
   const varied = variedOf(state);
+  return record.points.flatMap((p): PlainPoint[] => {
+    if (!pointMatches(record, p, state.measure, varied, hold, tolerance)) return [];
+    return [{ id: p.id, at: varied.map((id) => p.values[id] as ResponseValue), value: p.measures[state.measure] as number }];
+  });
+}
+
+/** This function gives the levels that the series of a view compare, each with its place in the dimension. */
+function seriesLevels(record: ResponseRecord, state: ExplorerState, dimension: ResponseDimension): readonly { readonly level: ResponseValue; readonly slot: number }[] {
+  const all = stopsOf(record, dimension);
+  return panelLevels(record, state, dimension.id).map((level) => ({ level, slot: all.indexOf(level) }));
+}
+
+/** This function gives the panels of a measure with no model: the measured points that match the held values. */
+function pointPanels(record: ResponseRecord, state: ExplorerState, levels: readonly (ResponseValue | null)[], facet: ResponseDimension | undefined, compared: ResponseDimension | undefined, tolerance: number): ExplorerPanel[] {
   return levels.map((level) => {
     const hold = level === null || facet === undefined ? state.hold : { ...state.hold, [facet.id]: level };
-    const points = record.points.flatMap((p): PlainPoint[] => {
-      if (!pointMatches(record, p, state.measure, varied, hold, tolerance)) return [];
-      return [{ id: p.id, at: varied.map((id) => p.values[id] as ResponseValue), value: p.measures[state.measure] as number }];
-    });
-    return { kind: "points", title: panelTitle(facet, level), level, points };
+    const base = { title: panelTitle(facet, level), level };
+    if (compared === undefined) return { kind: "points", ...base, points: matchedPoints(record, state, hold, tolerance) };
+    const series = seriesLevels(record, state, compared).map((at) => ({ ...at, name: formatValue(at.level), curve: [], points: matchedPoints(record, state, { ...hold, [compared.id]: at.level }, tolerance) }));
+    return { kind: "series", ...base, fitted: false, series, clipped: 0 };
   });
 }
 
@@ -555,12 +639,12 @@ function gridSentence(x: readonly ResponseValue[], y: readonly ResponseValue[], 
 
 /** This function gives the text of the places that a range moved. A view with no such place gives an empty string. */
 function rangeSentence(measure: ResponseMeasure, panels: readonly ExplorerPanel[]): string {
-  const moved = panels.reduce((count, panel) => count + (panel.kind === "curve" ? panel.slice.clipped : panel.kind === "surface" ? panel.surface.clipped : 0), 0);
+  const moved = panels.reduce((count, panel) => count + (panel.kind === "curve" ? panel.slice.clipped : panel.kind === "surface" ? panel.surface.clipped : panel.kind === "series" ? panel.clipped : 0), 0);
   if (moved === 0 || measure.range === undefined) return "";
   return `At ${moved} ${moved === 1 ? "place" : "places"}, the view stops at the range of the measure, ${measure.range[0]} to ${measure.range[1]}.`;
 }
 
-/** This function gives the steps of a view from its axes and the plan of `planSteps`. */
+/** This function gives the steps of a view from its axes and the plan of `planSteps`. Each series counts as a panel. */
 function stepsOfView(record: ResponseRecord, state: ExplorerState, panels: number, cap: number): number {
   const continuous = variedOf(state).filter((id) => dimensionOf(record, id).kind === "continuous").length;
   // A count at 2 steps, less the 2 of each continuous axis, leaves the levels of the other axes.
@@ -582,25 +666,32 @@ export function viewOf(record: ResponseRecord, state: ExplorerState, options: Vi
   const y = state.y === null ? null : axisOf(dimensionOf(record, state.y));
   const facet = state.facet === null ? undefined : dimensionOf(record, state.facet);
   const levels = facet === undefined ? [null] : panelLevels(record, state, facet.id);
-  const steps = stepsOfView(record, state, levels.length, stepsCap);
+  const compared = state.series === undefined || state.series === null ? undefined : dimensionOf(record, state.series);
+  const lines = compared === undefined ? [] : seriesLevels(record, state, compared);
+  const steps = stepsOfView(record, state, levels.length * Math.max(1, lines.length), stepsCap);
   const tolerance = toleranceOf(record);
-  const base = { measure, x, y, log: model?.scale === "log", steps, elapsedMs: 0, nextCap: stepsCap, gridText: "", rangeText: "", problem: "" };
+  const base = { measure, x, y, log: model?.scale === "log", steps, elapsedMs: 0, nextCap: stepsCap, gridText: "", rangeText: "", problem: "", seriesLabel: compared?.label ?? "" };
 
   if (model === undefined) {
     const modelText = "This measure has no valid model in the record, so the view shows only the measured points.";
-    return { ...base, panels: pointPanels(record, state, levels, facet, tolerance), error: null, errorText: "", modelText };
+    return { ...base, panels: pointPanels(record, state, levels, facet, compared, tolerance), error: null, errorText: "", modelText };
   }
   const modelText = model.kind === "table" ? "The model is the mean of each measured cell, so the view shows cells and no smooth surface." : "The model is a smooth fit over all the dimensions.";
   try {
     const heldOut = heldOutError(record, measure.id);
     if (model.kind !== "table" && heldOut.skill !== null && heldOut.skill <= 0) {
       const noBetter = "The model is no better than a plain mean on points that it did not see, so the view shows only the measured points.";
-      return { ...base, panels: pointPanels(record, state, levels, facet, tolerance), error: heldOut, errorText: errorSentence(measure, model, heldOut), modelText: noBetter };
+      return { ...base, panels: pointPanels(record, state, levels, facet, compared, tolerance), error: heldOut, errorText: errorSentence(measure, model, heldOut), modelText: noBetter };
     }
     const start = now();
     const panels = levels.map((level): ExplorerPanel => {
       const hold = requestHold(state, facet, level);
       const title = panelTitle(facet, level);
+      if (compared !== undefined) {
+        const slices = lines.map((at) => ({ ...at, slice: sliceResponse(record, measure.id, { vary: state.x, hold: { ...hold, [compared.id]: at.level }, steps, tolerance }) }));
+        const series = slices.map(({ level: value, slot, slice }): PanelSeries => ({ level: value, slot, name: formatValue(value), curve: slice.curve, points: slice.points.map((p) => ({ id: p.id, at: [p.at], value: p.value })) }));
+        return { kind: "series", title, level, fitted: true, series, clipped: slices.reduce((sum, { slice }) => sum + slice.clipped, 0) };
+      }
       if (state.y === null) return { kind: "curve", title, level, slice: sliceResponse(record, measure.id, { vary: state.x, hold, steps, tolerance }) };
       const surface = surfaceResponse(record, measure.id, { vary: [state.x, state.y], hold, steps, tolerance });
       return { kind: "surface", title, level, cells: model.kind === "table" || (x.kind === "levels" && y?.kind === "levels"), surface };
@@ -673,8 +764,9 @@ export function axisTicks(axis: AxisSpec, count: number): readonly Tick[] {
 /** This function gives the values of one panel that the value axis must show. */
 function panelValues(panel: ExplorerPanel, varied: number): number[] {
   if (panel.kind === "points") return varied === 1 ? panel.points.map((p) => p.value) : [];
-  if (panel.kind === "curve") return [...panel.slice.curve.flatMap((c) => [c.low, c.high]), ...panel.slice.points.map((p) => p.value)];
-  return [];
+  if (panel.kind === "surface") return [];
+  const lines = panel.kind === "series" ? panel.series : [panel.slice];
+  return lines.flatMap((line) => [...line.curve.flatMap((c) => [c.low, c.high]), ...line.points.map((p) => p.value)]);
 }
 
 /**
@@ -751,17 +843,68 @@ export function curveText(axis: AxisSpec, place: ResponseCurvePoint): string {
   return `${axis.label} ${formatValue(place.at)}: ${bandText(place)}`;
 }
 
+/** This function gives the text of one place of a panel with series: the fitted value and the band of each series. */
+export function seriesText(axis: AxisSpec, panel: SeriesPanel, index: number): string {
+  const at = panel.series[0]?.curve[index]?.at;
+  if (at === undefined) return "";
+  const parts = panel.series.flatMap((line) => {
+    const place = line.curve[index];
+    return place === undefined ? [] : [`${line.name} ${formatValue(place.value)} (${formatValue(place.low)} to ${formatValue(place.high)})`];
+  });
+  return `${axis.label} ${formatValue(at)}: ${parts.join(", ")}.`;
+}
+
+/** The form of the points of a series. */
+export interface SeriesMark {
+  readonly shape: "circle" | "square" | "triangle" | "diamond";
+  /** The value `false` gives an outline. */
+  readonly filled: boolean;
+}
+
+const SHAPES = ["circle", "square", "triangle", "diamond"] as const;
+
+/** This function gives the form of the points of a slot. With its form, a point names its series with no color. */
+export function seriesMark(slot: number): SeriesMark {
+  return { shape: SHAPES[slot % SHAPES.length] as SeriesMark["shape"], filled: slot % (2 * SHAPES.length) < SHAPES.length };
+}
+
+/** This function gives the path of a form of a point around a pixel. The forms have almost the same area. */
+export function markPath(shape: SeriesMark["shape"], [x, y]: Pixel, r: number): string {
+  if (shape === "circle") return `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  const corners: Readonly<Record<Exclude<SeriesMark["shape"], "circle">, readonly Pixel[]>> = {
+    square: [[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]],
+    triangle: [[0, -1.25], [1.2, 0.9], [-1.2, 0.9]],
+    diamond: [[0, -1.3], [1.3, 0], [0, 1.3], [-1.3, 0]],
+  };
+  return `${linePath(corners[shape].map(([dx, dy]): Pixel => [x + dx * r, y + dy * r]))}Z`;
+}
+
 /** This function gives the text of one place of a surface. */
 export function cellText(x: AxisSpec, y: AxisSpec, atX: ResponseValue, atY: ResponseValue, band: ResponseBand): string {
   return `${x.label} ${formatValue(atX)}, ${y.label} ${formatValue(atY)}: ${bandText(band)}`;
 }
 
-/** This function gives the numbers of a panel: each place of a curve, or the measured points of a surface. */
+/**
+ * This function gives the numbers of a panel: each place of a curve, or the measured points of a surface. In a panel with
+ * series, the rows of one place are together, so two levels compare by eye.
+ */
 export function numberTable(view: ExplorerView, panel: ExplorerPanel): NumberTable {
   const axes = view.y === null ? [view.x.label] : [view.x.label, view.y.label];
   if (panel.kind === "curve") {
     const rows = panel.slice.curve.map((c) => [formatValue(c.at), formatValue(c.value), formatValue(c.low), formatValue(c.high), `${Math.round(c.nearest * 100)}%`]);
     return { columns: [view.x.label, "Fitted", "Low", "High", "Distance"], rows };
+  }
+  if (panel.kind === "series") {
+    const name = view.seriesLabel;
+    if (!panel.fitted) return { columns: [view.x.label, name, "Measured"], rows: panel.series.flatMap((line) => line.points.map((p) => [...p.at.map(formatValue), line.name, formatValue(p.value)])) };
+    const places = panel.series[0]?.curve ?? [];
+    const rows = places.flatMap((_, i) =>
+      panel.series.flatMap((line) => {
+        const c = line.curve[i];
+        return c === undefined ? [] : [[formatValue(c.at), line.name, formatValue(c.value), formatValue(c.low), formatValue(c.high), `${Math.round(c.nearest * 100)}%`]];
+      }),
+    );
+    return { columns: [view.x.label, name, "Fitted", "Low", "High", "Distance"], rows };
   }
   const points: readonly { readonly at: readonly ResponseValue[]; readonly value: number }[] = panel.kind === "points" ? panel.points : panel.surface.points;
   return { columns: [...axes, "Measured"], rows: points.map((p) => [...p.at.map(formatValue), formatValue(p.value)]) };

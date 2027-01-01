@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { build as viteBuild, resolveConfig, type InlineConfig, type Plugin, type Rolldown } from "vite";
+import { build as viteBuild, createServer, resolveConfig, type InlineConfig, type Plugin, type Rolldown } from "vite";
+import { cspHash } from "./bar/csp.ts";
 import { applyTheme } from "./chrome.ts";
 import { iconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import type { DataStamps } from "./check/freshness.ts";
-import { buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
+import { BROWSER_API, buildInfo, commitTime, rehypeScrollCue, type RehypeNode, siteBase, siteKpi, type SiteKpiInput, siteShell, siteStamps, STAMP_MARK, STAMPS_FILE, themeScript } from "./vite.ts";
 
 // The compiler examines this line: Vite accepts the plugin without a cast.
 const asVitePlugin = (options: Parameters<typeof siteShell>[0]): Plugin => siteShell(options);
@@ -160,6 +161,18 @@ describe("siteShell in a real Vite", () => {
     expect(code).not.toContain("__BUILD__");
   });
 
+  it("adds the hash of the theme script to the policy of a page, in the files of the build", async () => {
+    const page = (policy: string) => `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><title>t</title></head><body></body></html>`;
+    writeFileSync(join(site, "index.html"), page("script-src 'self'; style-src 'self'"));
+    await viteBuild(config({ build: { outDir: join(dir, "out") } }));
+    const html = readFileSync(join(dir, "out", "index.html"), "utf8");
+    expect(html).toContain(`content="script-src 'self' ${cspHash(themeScript("site-theme"))}; style-src 'self'"`);
+
+    writeFileSync(join(site, "index.html"), page("script-src 'self' 'unsafe-inline'"));
+    await viteBuild(config({ build: { outDir: join(dir, "out"), emptyOutDir: true } }));
+    expect(readFileSync(join(dir, "out", "index.html"), "utf8")).toContain("content=\"script-src 'self' 'unsafe-inline'\"");
+  });
+
   it("sets the base and the target of a site that sets neither", async () => {
     const resolved = await resolveConfig(config(), "build");
     expect(resolved.base).toBe("/name/");
@@ -202,6 +215,15 @@ describe("siteShell in a real Vite", () => {
   it("stops the build when the data is not correct", async () => {
     const plugins = [asViteKpi({ ...KPI, measures: [] }, { GITHUB_SHA: COMMIT })];
     await expect(viteBuild(config({ plugins, build: { write: false } }))).rejects.toThrow("The file has no measures.");
+  });
+
+  it("stops the build at a measure with no target and no reason, when the project asks for it", async () => {
+    const strict = (measures: SiteKpiInput["measures"]) => viteBuild(config({ plugins: [asViteKpi({ ...KPI, measures, requireTargets: true }, { GITHUB_SHA: COMMIT })], build: { write: false } }));
+    await expect(strict(KPI.measures)).rejects.toThrow("Measure 0 (cases) has no target.");
+    const result = (await strict([{ id: "cases", value: 12, noTarget: "It is a control." }])) as Rolldown.RolldownOutput;
+    const file = result.output.find((item) => item.fileName === "kpi.json") as Rolldown.OutputAsset;
+    // The rule of the project is not data, so the file does not have it.
+    expect(JSON.parse(String(file.source))).toEqual({ format: "kpi/1", ...KPI, measures: [{ id: "cases", value: 12, noTarget: "It is a control." }], commit: COMMIT });
   });
 });
 
@@ -294,5 +316,20 @@ describe("commitTime", () => {
 
   it("stops the build when git cannot read the commit", () => {
     expect(() => commitTime({ GITHUB_SHA: "0000000000000000000000000000000000000000" })).toThrow(/cannot read the commit/);
+  });
+});
+
+describe("BROWSER_API", () => {
+  it("gives two servers of one computer two ports on 127.0.0.1", async () => {
+    const start = async () => (await createServer({ configFile: false, logLevel: "silent", server: { ...BROWSER_API, ws: false } })).listen();
+    const servers = [await start(), await start()];
+    try {
+      const ports = servers.map((server) => Number(new URL(server.resolvedUrls?.local[0] ?? "").port));
+      expect(ports[0]).toBeGreaterThanOrEqual(BROWSER_API.port);
+      expect(ports[1]).toBeGreaterThan(ports[0] ?? 0);
+      expect(servers.map((server) => new URL(server.resolvedUrls?.local[0] ?? "").hostname)).toEqual(["127.0.0.1", "127.0.0.1"]);
+    } finally {
+      await Promise.all(servers.map((server) => server.close()));
+    }
   });
 });

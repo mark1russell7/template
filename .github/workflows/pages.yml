@@ -32,13 +32,14 @@ jobs:
   pages:
     # The template calls the shared workflow of its own commit, as ci.yml does
     uses: ./.github/workflows/reusable-pages.yml
-    # The build job of the shared workflow gets only the read permissions. Only its deploy job,
-    # which runs no code of the repository, writes to Pages.
+    # The build job of the shared workflow gets only the read permissions. Only its deploy job
+    # writes to Pages, and only its job failure-issue writes an issue. These two run no code of the repository.
     permissions:
       contents: read
       # green-main reads the Actions runs. site-pages reads the pull requests, the issues and their checks.
       actions: read
-      issues: read
+      # The job failure-issue opens an issue when a run on main fails.
+      issues: write
       pull-requests: read
       checks: read
       statuses: read

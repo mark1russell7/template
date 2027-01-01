@@ -249,6 +249,37 @@ describe("the option paths", () => {
     expect(await githubReleaseLag({ ...options, paths: PACKAGES, fetch: github.fetch })).toEqual({ available: true, value: 3.5, at: NOW, release: "pkg@1.0.0" });
   });
 
+  it("takes a glob as an entry: the files that a package ships, not its tests", async () => {
+    // The field `files` of a package of vex: src, with no test file (vex, 2026-11-21).
+    const SHIPPED = ["packages/*/package.json", "packages/*/src", "!packages/*/src/**/*.test.ts", "!packages/*/src/__golden__"];
+    const tests = fakeGitHub({
+      ...RELEASE,
+      ...comparison(COMPARE, line("tag", "2026-11-02T00:00:00Z", 4), { files: changed("packages/core/src/a.test.ts", "packages/core/test/api/core.api.md", "packages/core/src/__golden__/x.json") }),
+    });
+    expect(await githubReleaseLag({ ...options, paths: SHIPPED, fetch: tests.fetch })).toEqual({ available: true, value: 0, at: NOW, release: "pkg@1.0.0" });
+    expect(tests.urls).toEqual([`${API}/releases?per_page=100`, COMPARE]);
+    const shipped = fakeGitHub({
+      ...RELEASE,
+      ...comparison(COMPARE, line("tag", "2026-11-02T00:00:00Z", 3), { files: changed("packages/core/src/a.test.ts", "packages/core/src/a.ts", "packages/mcp/package.json") }),
+      ...filesOf("tag", "c0", changed("packages/core/src/a.test.ts")),
+      ...filesOf("c0", "c1", changed("packages/core/src/a.ts")),
+    });
+    expect(await githubReleaseLag({ ...options, paths: SHIPPED, fetch: shipped.fetch })).toEqual({ available: true, value: 3.46, at: NOW, release: "pkg@1.0.0" });
+    expect(shipped.urls.slice(2)).toEqual([`${API}/compare/tag...c0?per_page=1`, `${API}/compare/c0...c1?per_page=1`]);
+    // A glob entry still lets the last entry decide: a later glob adds the test files again.
+    const again = fakeGitHub({
+      ...RELEASE,
+      ...comparison(COMPARE, line("tag", "2026-11-02T00:00:00Z", 1), { files: changed("packages/core/src/a.test.ts") }),
+      ...filesOf("tag", "c0", changed("packages/core/src/a.test.ts")),
+    });
+    expect(await githubReleaseLag({ ...options, paths: [...SHIPPED, "packages/*/src/**/*.test.ts"], fetch: again.fetch })).toEqual({ available: true, value: 3.5, at: NOW, release: "pkg@1.0.0" });
+  });
+
+  it("gives no read when a glob with ! is the only entry", async () => {
+    const none = fakeGitHub({});
+    expect(await githubReleaseLag({ ...options, paths: ["!packages/*/src/**/*.test.ts"], fetch: none.fetch })).toEqual({ available: false, reason: "the option paths has no entry that adds files" });
+  });
+
   it("gives no read when the paths add no file, a commit lists 300 files, a commit read fails or 100 commits change no file in the paths", async () => {
     const none = fakeGitHub({});
     expect(await githubReleaseLag({ ...options, paths: [], fetch: none.fetch })).toEqual({ available: false, reason: "the option paths has no entry that adds files" });

@@ -1,0 +1,125 @@
+name: upload-retry
+description: >-
+  Uploads an artifact with actions/upload-artifact, in 3 tries. One network fault of the artifact service (for example
+  "Failed to CreateArtifact: ETIMEDOUT") then does not fail a job whose work passed. The third failure fails the step.
+  Give the step "if: !cancelled()", so a job that fails also keeps its records.
+inputs:
+  name:
+    description: The name of the artifact.
+    default: artifact
+  path:
+    description: The files to upload, as for actions/upload-artifact.
+    required: true
+  if-no-files-found:
+    description: What to do with no files (warn, error or ignore). With error, each try fails, so the step fails after the two waits.
+    default: warn
+  retention-days:
+    description: The number of days that GitHub keeps the artifact. Empty gives the default of the repository.
+    default: ""
+  compression-level:
+    description: The level of the zip compression, from 0 to 9.
+    default: "6"
+  include-hidden-files:
+    description: Whether the artifact also gets the hidden files of the path.
+    default: "false"
+  overwrite:
+    description: >-
+      Whether an upload replaces an artifact with the same name, in each try. The default is false, so two jobs with
+      the same name fail and do not delete the records of each other. Give true when only this job uses the name: a try
+      then also replaces an artifact that an earlier try left behind.
+    default: "false"
+  wait-seconds:
+    description: The wait before the second try, in seconds. The wait before the third try is 3 times as long.
+    default: "15"
+outputs:
+  artifact-id:
+    description: The id of the artifact, from the try that passed.
+    value: ${{ steps.third.outputs.artifact-id || steps.second.outputs.artifact-id || steps.first.outputs.artifact-id }}
+  artifact-url:
+    description: The URL of the artifact, from the try that passed.
+    value: ${{ steps.third.outputs.artifact-url || steps.second.outputs.artifact-url || steps.first.outputs.artifact-url }}
+  artifact-digest:
+    description: The SHA-256 digest of the artifact, from the try that passed.
+    value: ${{ steps.third.outputs.artifact-digest || steps.second.outputs.artifact-digest || steps.first.outputs.artifact-digest }}
+  tries:
+    description: The number of tries (1, 2 or 3).
+    value: ${{ steps.wait_third.outputs.try || steps.wait_second.outputs.try || '1' }}
+runs:
+  using: composite
+  steps:
+    # The failure of the first two tries does not fail the job. The steps after them read the outcome.
+    - id: first
+      name: Upload the artifact
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: ${{ inputs.overwrite }}
+    - id: wait_second
+      name: Wait before the second try
+      if: ${{ !cancelled() && steps.first.outcome == 'failure' }}
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        TRY: "2"
+        SCRIPT: ${{ github.action_path }}/wait.ts
+      run: |
+        # Node.js starts a .ts file from 22.18. A job with an older version waits with no line in the summary.
+        if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          node "$SCRIPT"
+        else
+          echo "::warning title=upload-retry::An upload failed. Try $TRY of 3 starts after a wait."
+          echo "try=$TRY" >> "$GITHUB_OUTPUT"
+          sleep "$WAIT_SECONDS"
+        fi
+    - id: second
+      name: Upload the artifact, the second try
+      if: ${{ !cancelled() && steps.wait_second.outcome == 'success' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: ${{ inputs.overwrite }}
+    - id: wait_third
+      name: Wait before the third try
+      if: ${{ !cancelled() && steps.second.outcome == 'failure' }}
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        TRY: "3"
+        SCRIPT: ${{ github.action_path }}/wait.ts
+      run: |
+        # Node.js starts a .ts file from 22.18. A job with an older version waits with no line in the summary.
+        if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+          node "$SCRIPT"
+        else
+          echo "::warning title=upload-retry::An upload failed. Try $TRY of 3 starts after a wait."
+          echo "try=$TRY" >> "$GITHUB_OUTPUT"
+          sleep "$WAIT_SECONDS"
+        fi
+    # The last try has no continue-on-error, so its failure fails the step of the caller.
+    - id: third
+      name: Upload the artifact, the third try
+      if: ${{ !cancelled() && steps.wait_third.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: ${{ inputs.overwrite }}

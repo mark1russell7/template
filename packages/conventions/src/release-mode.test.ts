@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, runFix, type RuleResult } from "./index.ts";
-import { addReleaseMode, callsReleaseBuild, hasReleaseMode, releaseModeRule } from "./rules/release-mode.ts";
+import { CHANGESET_FILTER_FAILS_FROM, addChangesetFilter, addReleaseMode, callsReleaseBuild, hasReleaseMode, missesChangesets, releaseModeRule } from "./rules/release-mode.ts";
 
 const repos = gitFixtures("conventions-release-mode-");
 afterAll(() => repos.remove());
@@ -53,6 +53,13 @@ jobs:
       published: \${{ needs.publish.outputs.published }}
 `;
 
+/** This function gives a release.yml with the mode and with these lines of `on`. */
+function current(on: readonly string[]): string {
+  return expectChanged(addReleaseMode(OLD)).replace("on:\n  push:\n    branches: [main]\n", ["on:", ...on, ""].join("\n"));
+}
+/** The filter of one repository on 2026-12-23: only the package.json of each package. */
+const NARROW = current(["  push:", "    branches: [main]", '    paths: ["packages/*/package.json"]']);
+
 /** This function gives the changed text of a result, and fails the test when the result has a reason. */
 function expectChanged(result: { text: string; reason?: string }): string {
   expect(result.reason).toBeUndefined();
@@ -87,9 +94,16 @@ function repository(files: Record<string, string>): string {
   return root;
 }
 
-function check(root: string): RuleResult {
+/** This function gives the one repository of the tests with Changesets, with this release.yml. The rule reads the file from the disk. */
+function withChangesets(release: string): string {
+  const root = repos.shared("changesets", () => repository({ [RELEASE]: release, ".changeset/config.json": "{}\n" }));
+  repos.write(root, { [RELEASE]: release });
+  return root;
+}
+
+function check(root: string, today: string = releaseModeRule.failsFrom ?? ""): RuleResult {
   // No call reads the real day: a call with no day gets failsFrom (the break case). The day before it is the warn case.
-  const result = runChecks({ root, only: [ID], today: releaseModeRule.failsFrom ?? "" }).rules[0];
+  const result = runChecks({ root, only: [ID], today }).rules[0];
   if (result === undefined) throw new Error("no result");
   return result;
 }
@@ -186,11 +200,104 @@ describe("addReleaseMode", () => {
   });
 });
 
+describe("missesChangesets", () => {
+  const push = (...filter: string[]): string => current(["  push:", ...filter.map((line) => `    ${line}`)]);
+
+  it("finds a push filter that starts no run for a changeset", () => {
+    for (const filter of [
+      ['paths: ["packages/*/package.json"]'],
+      ["paths: [packages/client/package.json]"],
+      ["paths:", '  - "packages/*/package.json"'],
+      ['paths: [".changeset/config.json"]'],
+      ['paths: ["**", "!.changeset/**"]'],
+      ['paths-ignore: [".changeset/**"]'],
+      ['paths-ignore: ["**/*.md"]'],
+    ]) {
+      expect(missesChangesets(push(...filter)), filter.join(" ")).toBe(true);
+    }
+  });
+
+  it("passes a push with no path filter, and each filter that a changeset matches", () => {
+    for (const filter of [
+      ["branches: [main]"],
+      ['paths: ["packages/*/package.json", ".changeset/*.md"]'],
+      ['paths: [".changeset/**"]'],
+      ['paths: ["**"]'],
+      ['paths: ["!.changeset/**", ".changeset/*.md"]'],
+      ['paths-ignore: ["docs/**"]'],
+    ]) {
+      expect(missesChangesets(push(...filter)), filter.join(" ")).toBe(false);
+    }
+    expect(missesChangesets(current(["  workflow_dispatch:"]))).toBe(false);
+  });
+
+  it("passes the release.yml of the template, the source of each copy", () => {
+    expect(missesChangesets(readFileSync(TEMPLATE_RELEASE, "utf8"))).toBe(false);
+  });
+});
+
+describe("addChangesetFilter", () => {
+  it("adds the changeset path as the last path, once, and keeps the line ends", () => {
+    const text = expectChanged(addChangesetFilter(NARROW));
+    expect(text).toContain('    paths: ["packages/*/package.json", ".changeset/*.md"]\n');
+    expect(missesChangesets(text)).toBe(false);
+    expect(expectChanged(addChangesetFilter(text))).toBe(text);
+    expect(expectChanged(addChangesetFilter(NARROW.replace(/\n/gu, "\r\n")))).toBe(text.replace(/\n/gu, "\r\n"));
+    const block = NARROW.replace('    paths: ["packages/*/package.json"]\n', '    paths:\n      - "packages/*/package.json"\n');
+    expect(expectChanged(addChangesetFilter(block))).toContain('      - "packages/*/package.json"\n      - ".changeset/*.md"\n');
+  });
+
+  it("gives a reason, and the text as it is, for a filter that it cannot edit", () => {
+    for (const filter of ["paths: []", 'paths: ["a.json",]', "paths: a.json", 'paths:\n    - "a.json"', 'paths-ignore: [".changeset/**"]']) {
+      const text = NARROW.replace('paths: ["packages/*/package.json"]', filter);
+      const result = addChangesetFilter(text);
+      expect(result.reason, filter).toMatch(/push filter|path filter/u);
+      expect(result.text, filter).toBe(text);
+    }
+  });
+});
+
 describe("the rule release-mode", () => {
+  it("finds a push filter with no changeset path in a repository with Changesets, and its fix makes the check pass", () => {
+    const root = withChangesets(NARROW);
+    const late = check(root, CHANGESET_FILTER_FAILS_FROM);
+    expect(late.status).toBe("break");
+    expect(late.breaks).toHaveLength(1);
+    expect(late.breaks[0]?.message).toMatch(/leaves \.changeset\/\*\.md out/u);
+    // The line of on.push
+    expect(NARROW.split("\n")[(late.breaks[0]?.line ?? 0) - 1]).toBe("  push:");
+    const fixed = runFix({ root, only: [ID] });
+    expect(fixed.changed).toEqual([RELEASE]);
+    expect(readFileSync(join(root, RELEASE), "utf8")).toBe(expectChanged(addChangesetFilter(NARROW)));
+    // The last check of the fix, on the changed file
+    expect(fixed.result.rules[0]?.status).toBe("pass");
+  });
+
+  it("passes the same filter in a repository with no Changesets, where no changeset can wait", () => {
+    expect(check(repository({ [RELEASE]: NARROW }), CHANGESET_FILTER_FAILS_FROM).breaks).toHaveLength(0);
+  });
+
+  it("warns before the day of the filter, and gives a person the filter that it cannot edit", () => {
+    const root = withChangesets(NARROW.replace('paths: ["packages/*/package.json"]', 'paths-ignore: [".changeset/**"]'));
+    // The day is after the day of the older checks
+    const early = check(root, "2027-01-17");
+    expect(early.status).toBe("warn");
+    expect(early.note).toMatch(/fails from 2027-01-18/u);
+    const [found] = early.breaks;
+    expect(found?.edits).toBeUndefined();
+    expect(found?.fix).toMatch(/A person must change it/u);
+  });
+
+  it("keeps the day of the older checks", () => {
+    expect(releaseModeRule.failsFrom).toBe("2026-12-07");
+    expect(check(withChangesets(OLD), "2026-12-06").status).toBe("warn");
+  });
+
   it("breaks on an old release.yml, and its fix makes the check pass", () => {
     const root = repository({ [RELEASE]: OLD });
     const before = check(root);
     expect(before.breaks).toHaveLength(1);
+    expect(before.status).toBe("break");
     expect(runFix({ root, only: [ID] }).changed).toEqual([RELEASE]);
     expect(readFileSync(join(root, RELEASE), "utf8")).toBe(expectChanged(addReleaseMode(OLD)));
     expect(check(root).breaks).toHaveLength(0);

@@ -16,7 +16,8 @@ import { byCode } from "../workspace.ts";
 import { codePackages, inFolder, keyLine, specifiersOf, type Break, type Rule } from "../rule.ts";
 import { applyKnown, KNOWN_OPTION, packageKey } from "./known-packages.ts";
 import { isServerPackage, SERVICE_PACKAGE } from "./service-run-main.ts";
-import { CAN_READ_TYPESCRIPT, telemetryStartFault } from "./telemetry-start.ts";
+import { CAN_READ_TYPESCRIPT } from "../syntax-tree.ts";
+import { telemetryStartFault } from "./telemetry-start.ts";
 import { isTestFile } from "./tsconfig-test.ts";
 
 /** The home of telemetry: the one package that registers the providers, the propagator and the context manager. */
@@ -31,8 +32,8 @@ export const OTEL_REGISTRARS: readonly string[] = [OTEL_HOME, "@mark1russell7/ri
 /** The source files that the rule `otel-one-context` reads. */
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
-/** The folders that hold no source of the package: tests, fixtures, scripts, benches and examples. */
-const NOT_SOURCE_FOLDER = /(?:^|\/)(?:test|tests|__tests__|fixtures?|scripts?|bench(?:es|marks?)?|examples?)\//;
+/** The folders that hold no source of the package: tests (also `e2e`, as in the list of `no-console`), fixtures, scripts, benches and examples. */
+const NOT_SOURCE_FOLDER = /(?:^|\/)(?:test|tests|e2e|__tests__|fixtures?|scripts?|bench(?:es|marks?)?|examples?)\//;
 
 /**
  * A call that registers a global part of OpenTelemetry, or a constructor of an SDK or a tracer provider. The group

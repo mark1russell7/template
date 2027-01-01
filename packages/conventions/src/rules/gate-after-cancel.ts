@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { byCode } from "../workspace.ts";
 import type { Break, Rule } from "../rule.ts";
 import { WORKFLOW, childKeys, indentOf, keyValue, workflowLines } from "../workflow.ts";
+import { summaryNameOf } from "../summary-checks.ts";
 
 /** The condition of a summary job. */
 export const NOT_CANCELLED = "${{ !cancelled() }}";
@@ -20,13 +21,13 @@ export interface AlwaysGate {
   readonly only: boolean;
 }
 
-/** This function tells if a job is a summary job: its name ends with ` OK`, or a step uses the action `gate-summary`. */
+/** This function tells if a job is a summary job. Its name ends with ` OK`, or an expression gives that name. A step can also use the action `gate-summary`. */
 export function isSummary(lines: readonly string[], job: number): boolean {
   const end = lines.findIndex((line, at) => at > job && line.trim() !== "" && indentOf(line) <= indentOf(lines[job] ?? ""));
   const body = lines.slice(job + 1, end < 0 ? lines.length : end);
   const keys = childKeys(lines, job);
   const name = keys.map((at) => keyValue(lines[at] ?? "", "name")).find((value) => value !== undefined);
-  return name?.endsWith(" OK") === true || body.some((line) => (keyValue(line, "uses") ?? "").includes("/actions/gate-summary@"));
+  return name?.endsWith(" OK") === true || (name !== undefined && summaryNameOf(name) !== undefined) || body.some((line) => (keyValue(line, "uses") ?? "").includes("/actions/gate-summary@"));
 }
 
 /** This function gives the summary jobs of a workflow with `always()` in the condition of the job. It does not read the condition of a step. */

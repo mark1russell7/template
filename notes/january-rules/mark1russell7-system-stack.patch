@@ -1,0 +1,54 @@
+diff --git a/.github/workflows/debian-image.yml b/.github/workflows/debian-image.yml
+index a375d13..81e97cf 100644
+--- a/.github/workflows/debian-image.yml
++++ b/.github/workflows/debian-image.yml
+@@ -53,6 +53,7 @@ jobs:
+             .github/workflows/debian-image.yml
+             packages/stack-setup/e2e/vm-preseed.ts
+             packages/stack-setup/src/install.ts
++            pnpm-lock.yaml
+ 
+   prepare:
+     needs: changes
+@@ -417,7 +418,7 @@ jobs:
+           if-no-files-found: ignore
+ 
+   summary:
+-    name: Debian image OK
++    name: ${{ github.event_name == 'workflow_dispatch' && inputs.boot != true && 'Debian image part' || 'Debian image OK' }}
+     if: ${{ !cancelled() }}
+     needs: [changes, prepare, answer, validate, boot]
+     runs-on: ubuntu-latest
+diff --git a/.github/workflows/install-image.yml b/.github/workflows/install-image.yml
+index ffa393b..a6dea34 100644
+--- a/.github/workflows/install-image.yml
++++ b/.github/workflows/install-image.yml
+@@ -56,6 +56,7 @@ jobs:
+             .github/workflows/install-image.yml
+             packages/stack-setup/e2e/vm-answer.ts
+             packages/stack-setup/src/install.ts
++            pnpm-lock.yaml
+ 
+   prepare:
+     needs: changes
+@@ -239,7 +240,7 @@ jobs:
+           if-no-files-found: ignore
+ 
+   summary:
+-    name: Install image OK
++    name: ${{ github.event_name == 'workflow_dispatch' && inputs.boot != true && 'Install image part' || 'Install image OK' }}
+     if: ${{ !cancelled() }}
+     needs: [changes, prepare, answer, validate, boot]
+     runs-on: ubuntu-latest
+diff --git a/.github/workflows/windows-machine.yml b/.github/workflows/windows-machine.yml
+index be5d9aa..9605619 100644
+--- a/.github/workflows/windows-machine.yml
++++ b/.github/workflows/windows-machine.yml
+@@ -44,6 +44,7 @@ jobs:
+             packages/stack-setup/e2e/winget-run.ts
+             packages/stack-setup/e2e/winget.e2e.ts
+             packages/stack-setup/src/winget.ts
++            pnpm-lock.yaml
+ 
+   machine:
+     needs: changes

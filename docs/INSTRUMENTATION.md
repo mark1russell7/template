@@ -31,6 +31,7 @@ The start of otel-ts copies the keys of the context to each span and each log re
 2. Do not give a start `contextAttributes: false`. Then the spans and the log records get no keys.
 3. Write log records through `diagnostics()` of `@mark1russell7/otel-ts/log`. Do not use `console`: a console line has no context.
 4. Keep the test `src/context-gate.test.ts` of the preset `service`. It runs the propagation gate of `@mark1russell7/rigor-testkit/propagation`.
+5. In that test, start the service outside the context of the client. A service that starts inside it gets the context without the headers. Then the gate passes with a fault.
 
 ## The checks
 
@@ -38,5 +39,7 @@ The start of otel-ts copies the keys of the context to each span and each log re
 | --- | --- |
 | `service-otel` of `conventions` | The entry of a server package starts the telemetry with its context keys. A start with `contextAttributes: false` fails. |
 | `context-gated` of `conventions` | A server package has a test that imports the propagation gate. |
+| `metric-plan` of `conventions` | The metric table of a README has the instruments of the code, with their kinds and units. |
+| `error-kinds` of `conventions` | A package sets only the kinds that its table or the table of otel-ts has. |
 | `telemetry-tested` of `conventions` | A server package or a package with procedures has a test that imports `captureTelemetry`. |
 | `src/context-gate.test.ts` of the service | A caller sends one id of each key over HTTP and WebSocket. The id is on the server span, on the span and the log record of the handler, and on no metric point. A copy of each transport that drops the context fails. |

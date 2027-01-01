@@ -11,6 +11,8 @@ type Advisory: .#Advisory
 type AllowedHit: .#AllowedHit
 type AuditSource: .#AuditSource
 type Break: .#Break
+type BumpTarget: .#BumpTarget
+COMMON_ERROR_KINDS: .#COMMON_ERROR_KINDS
 CONSOLE_LAST_DAY: .#CONSOLE_LAST_DAY
 type CheckOptions: .#CheckOptions
 type CheckResult: .#CheckResult
@@ -20,41 +22,66 @@ type ConsoleKind: .#ConsoleKind
 type ConventionsConfig: .#ConventionsConfig
 DEFAULT_ALLOWED: .#DEFAULT_ALLOWED
 DEPENDENCY_FIELDS: .#DEPENDENCY_FIELDS
+ERROR_KIND_ENTRY: .#ERROR_KIND_ENTRY
 type Edit: .#Edit
 type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
+FIRST_CONTEXT_MINORS: .#FIRST_CONTEXT_MINORS
+type Finding: .#Finding
+type FixOptions: .#FixOptions
+type FixReport: .#FixReport
 type FixResult: .#FixResult
+type FixedRule: .#FixedRule
 GITHUB_YAML: .#GITHUB_YAML
+type GeneratedFacts: .#GeneratedFacts
+type GeneratedFault: .#GeneratedFault
+type GeneratedFile: .#GeneratedFile
 HOMES: .#HOMES
 HOME_EXPORTS: .#HOME_EXPORTS
 HOME_PATTERNS: .#HOME_PATTERNS
 HOME_SHAPES: .#HOME_SHAPES
 HOME_TIMEOUT_MS: .#HOME_TIMEOUT_MS
 HOOK_MARKER: .#HOOK_MARKER
+type HasFile: .#HasFile
 type HiddenFailure: .#HiddenFailure
 type Home: .#Home
 type HomeAnswer: .#HomeAnswer
 type HomeFetch: .#HomeFetch
+type HomeMember: .#HomeMember
 type HomeModule: .#HomeModule
 type HomeShape: .#HomeShape
 type HomeState: .#HomeState
 type HookOptions: .#HookOptions
 IGNORE_AFTER: .#IGNORE_AFTER
+INSTRUMENT_CALLS: .#INSTRUMENT_CALLS
+type InstallFix: .#InstallFix
 JOB_LIMIT_FLOOR_MINUTES: .#JOB_LIMIT_FLOOR_MINUTES
 type JobPeak: .#JobPeak
 KNOWN_OPTION: .#KNOWN_OPTION
 type KeyLines: .#KeyLines
+type KnownContext: .#KnownContext
 type KnownPackage: .#KnownPackage
+LADDER_FILES: .#LADDER_FILES
+LADDER_FORMAT: .#LADDER_FORMAT
 LICENSE_TEXTS: .#LICENSE_TEXTS
+LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
 type LinePlace: .#LinePlace
+type LinkedResult: .#LinkedResult
+type LockPlan: .#LockPlan
 MAP_RULE: .#MAP_RULE
 MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
 MAX_NOTES: .#MAX_NOTES
 type Manifest: .#Manifest
+type ManifestAnswer: .#ManifestAnswer
+type ManifestLookup: .#ManifestLookup
+type ManifestOf: .#ManifestOf
+type MergeCase: .#MergeCase
+type MergeResult: .#MergeResult
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
+NO_READ_DAYS: .#NO_READ_DAYS
 NO_READ_LINE: .#NO_READ_LINE
 NPM_REGISTRY: .#NPM_REGISTRY
 type NameHit: .#NameHit
@@ -70,6 +97,7 @@ type OptionValue: .#OptionValue
 type Options: .#Options
 type Owner: .#Owner
 PAGES_WORKFLOWS: .#PAGES_WORKFLOWS
+PNPM_INSTALL_COMMIT: .#PNPM_INSTALL_COMMIT
 PNPM_YAML: .#PNPM_YAML
 PORT_SHAPES: .#PORT_SHAPES
 PRE_PUSH_HOOK: .#PRE_PUSH_HOOK
@@ -79,15 +107,21 @@ PRIVATE_NAME_LIST: .#PRIVATE_NAME_LIST
 PRIVATE_PATTERNS_VARIABLE: .#PRIVATE_PATTERNS_VARIABLE
 PROPAGATION_ENTRY: .#PROPAGATION_ENTRY
 type PackageInfo: .#PackageInfo
+type PageCalls: .#PageCalls
 type PagesCall: .#PagesCall
+type ParentManifest: .#ParentManifest
+type ParsedAction: .#ParsedAction
 type ParsedConcurrency: .#ParsedConcurrency
+type ParsedInput: .#ParsedInput
 type ParsedJob: .#ParsedJob
+type ParsedRunner: .#ParsedRunner
 type ParsedStep: .#ParsedStep
 type ParsedWorkflow: .#ParsedWorkflow
 type PathFilter: .#PathFilter
 type PathsOfCommit: .#PathsOfCommit
 type PeakOptions: .#PeakOptions
 type PortHit: .#PortHit
+type PortPick: .#PortPick
 type PrePushArgs: .#PrePushArgs
 type PrePushOptions: .#PrePushOptions
 type PrivateNameList: .#PrivateNameList
@@ -95,14 +129,17 @@ PrivateNameListError: .#PrivateNameListError
 type PrivatePattern: .#PrivatePattern
 type PrivateSources: .#PrivateSources
 type ProseStep: .#ProseStep
+type PublishedPackage: .#PublishedPackage
 REAL_COMPARE: .#REAL_COMPARE
 RETIRED_FILES: .#RETIRED_FILES
 RULES: .#RULES
 RULE_WARN_DAYS: .#RULE_WARN_DAYS
 type RawLoop: .#RawLoop
 type RawLoopKind: .#RawLoopKind
+type RecordFile: .#RecordFile
 type RegistryAnswer: .#RegistryAnswer
 type RegistryLookup: .#RegistryLookup
+type ReplaceCall: .#ReplaceCall
 type RepoRef: .#RepoRef
 type RetiredFile: .#RetiredFile
 type Rule: .#Rule
@@ -116,24 +153,37 @@ SECURITY_FILE: .#SECURITY_FILE
 SECURITY_SCAN_COMMIT: .#SECURITY_SCAN_COMMIT
 SECURITY_SCAN_INPUTS: .#SECURITY_SCAN_INPUTS
 SECURITY_TIMEOUT_MINUTES: .#SECURITY_TIMEOUT_MINUTES
+SERVER_FRAMEWORKS: .#SERVER_FRAMEWORKS
 SERVICE_PACKAGE: .#SERVICE_PACKAGE
 SHARED_ACTIONS: .#SHARED_ACTIONS
+SHARED_BUMPS: .#SHARED_BUMPS
 SHARED_CI: .#SHARED_CI
 SHARED_WORKFLOWS: .#SHARED_WORKFLOWS
 SHIPPED_FIELDS: .#SHIPPED_FIELDS
 STRICT_OPTIONS: .#STRICT_OPTIONS
 SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
+type ServerPart: .#ServerPart
+type SharedBump: .#SharedBump
+type ShownResult: .#ShownResult
+type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
 TEMPLATE_CALLED: .#TEMPLATE_CALLED
+TEMPLATE_FILES: .#TEMPLATE_FILES
 TRAIN_SCOPES: .#TRAIN_SCOPES
+type TemplateGap: .#TemplateGap
+type TemplateMerge: .#TemplateMerge
+type TermHit: .#TermHit
 type TextBreakOptions: .#TextBreakOptions
 type TipsOfPush: .#TipsOfPush
+type Tree: .#Tree
 type TriggerFilters: .#TriggerFilters
 UNKNOWN_MATRIX_JOBS: .#UNKNOWN_MATRIX_JOBS
 UNSHIPPED_FILES: .#UNSHIPPED_FILES
 USAGE: .#USAGE
+type ViewFile: .#ViewFile
+type ViewRenderers: .#ViewRenderers
 type Workflow: .#Workflow
 type WorkflowInput: .#WorkflowInput
 type WorkflowJob: .#WorkflowJob
@@ -145,7 +195,9 @@ addReleaseMode: .#addReleaseMode
 addSummaryJob: .#addSummaryJob
 annotations: .#annotations
 apiReportScript: .#apiReportScript
+appBrowserTest: .#appBrowserTest
 applyKnown: .#applyKnown
+applyPageCalls: .#applyPageCalls
 authorOf: .#authorOf
 blockHash: .#blockHash
 callPermissions: .#callPermissions
@@ -156,35 +208,41 @@ callsSharedCi: .#callsSharedCi
 changelogSection: .#changelogSection
 cleanPath: .#cleanPath
 codePackages: .#codePackages
+compareLinked: .#compareLinked
 configsOfScript: .#configsOfScript
 consoleBreaks: .#consoleBreaks
 consoleGate: .#consoleGate
 consoleKind: .#consoleKind
 containedHome: .#containedHome
 contextGated: .#contextGated
+contextRange: .#contextRange
 convertGate: .#convertGate
 coverageProvider: .#coverageProvider
 createContext: .#createContext
+createWriteReader: .#createWriteReader
 cuePreset: .#cuePreset
 declaredName: .#declaredName
 declaresProcedures: .#declaresProcedures
 defaultOptions: .#defaultOptions
 dependencySpecifiers: .#dependencySpecifiers
+errorKinds: .#errorKinds
 evaluateExpression: .#evaluateExpression
 eventClass: .#eventClass
 exportsRequire: .#exportsRequire
 filteredInstall: .#filteredInstall
 findHomes: .#findHomes
 firstNameMatch: .#firstNameMatch
+fixRepository: .#fixRepository
 followHashRule: .#followHashRule
 formatResult: .#formatResult
 gateAfterCancel: .#gateAfterCancel
 gateTrigger: .#gateTrigger
+generatedFiles: .#generatedFiles
 gitPinOnNpm: .#gitPinOnNpm
 githubFetch: .#githubFetch
 giveWaySlots: .#giveWaySlots
 globFolders: .#globFolders
-globToRegExp: .#globToRegExp
+globToRegExp: @mark1russell7/files/glob#globToRegExp (external)
 groupParts: .#groupParts
 hasFile: .#hasFile
 hasImportMetaMain: .#hasImportMetaMain
@@ -199,22 +257,28 @@ homeShape: .#homeShape
 homeShapesOf: .#homeShapesOf
 importsPropagationEntry: .#importsPropagationEntry
 importsTelemetryEntry: .#importsTelemetryEntry
+inDependencyOrder: .#inDependencyOrder
 inFolder: .#inFolder
 installHook: .#installHook
 invalidPatternBreaks: .#invalidPatternBreaks
 isAllowedHit: .#isAllowedHit
+isBadVersion: .#isBadVersion
 isCliFile: .#isCliFile
 isCommonUse: .#isCommonUse
 isConsoleSource: .#isConsoleSource
 isGitSpecifier: .#isGitSpecifier
+isMarkedGenerated: .#isMarkedGenerated
 isPinned: .#isPinned
 isSecurityGate: .#isSecurityGate
 isServerPackage: .#isServerPackage
 isSourcePath: .#isSourcePath
 isWorkspaceFolder: .#isWorkspaceFolder
 jobFails: .#jobFails
+jobInstall: .#jobInstall
 jobLimitFloor: .#jobLimitFloor
 keyLine: .#keyLine
+ladderFile: .#ladderFile
+libraryMutated: .#libraryMutated
 licenseFile: .#licenseFile
 licenseFileOf: .#licenseFileOf
 lineNameHit: .#lineNameHit
@@ -222,6 +286,7 @@ lineNameHits: .#lineNameHits
 lineOf: .#lineOf
 listRules: .#listRules
 lockedVersions: .#lockedVersions
+looksLikeTest: .#looksLikeTest
 mainCheck: .#mainCheck
 mapMarkdown: .#mapMarkdown
 mapText: .#mapText
@@ -231,7 +296,11 @@ matrixPeak: .#matrixPeak
 mayRun: .#mayRun
 mergeHomes: .#mergeHomes
 mergePrivateNames: .#mergePrivateNames
+mergeProblems: .#mergeProblems
+mergeTemplate: .#mergeTemplate
+mergeViews: .#mergeViews
 messageOf: .#messageOf
+metricPlan: .#metricPlan
 minorOf: .#minorOf
 mitText: .#mitText
 moduleMessage: .#moduleMessage
@@ -239,25 +308,34 @@ moduleUses: .#moduleUses
 modulesOf: .#modulesOf
 nameMatches: .#nameMatches
 namedVersions: .#namedVersions
+networkStepLimit: .#networkStepLimit
 noBuildOutput: .#noBuildOutput
 noConsole: .#noConsole
 noLocalPaths: .#noLocalPaths
 noRawLoop: .#noRawLoop
+noStrayLockfiles: .#noStrayLockfiles
 npmDrift: .#npmDrift
 npmLookup: .#npmLookup
+npmManifests: .#npmManifests
 npmNames: .#npmNames
 npmPackagesOf: .#npmPackagesOf
 npmUrl: .#npmUrl
+oneServer: .#oneServer
 otelOneContext: .#otelOneContext
 otelRegistrations: .#otelRegistrations
 ownerOf: .#ownerOf
 ownersOf: .#ownersOf
 packNoBuildinfo: .#packNoBuildinfo
+packSourceMaps: .#packSourceMaps
 packageFolders: .#packageFolders
 packageKey: .#packageKey
+packageTested: .#packageTested
+pageCallsOf: .#pageCallsOf
 pagesAfterRelease: .#pagesAfterRelease
 pagesCalls: .#pagesCalls
 pagesSite: .#pagesSite
+parentsToRead: .#parentsToRead
+parseAction: .#parseAction
 parseAdvisory: .#parseAdvisory
 parseCatFileBatch: .#parseCatFileBatch
 parseConfig: .#parseConfig
@@ -265,6 +343,7 @@ parseJsonc: .#parseJsonc
 parseKnown: .#parseKnown
 parsePrePushArgs: .#parsePrePushArgs
 parsePrivateNames: .#parsePrivateNames
+parseRegistry: .#parseRegistry
 parseRuleConfig: .#parseRuleConfig
 parseWorkflow: .#parseWorkflow
 parseWorkspaceGlobs: .#parseWorkspaceGlobs
@@ -273,10 +352,13 @@ pathsOf: .#pathsOf
 pinWorkflow: .#pinWorkflow
 pinnedGitDeps: .#pinnedGitDeps
 pipeFails: .#pipeFails
+planNpmLock: .#planNpmLock
+planPnpmLock: .#planPnpmLock
 playwrightInstall: .#playwrightInstall
 pnpmInstall: .#pnpmInstall
 pnpmYamlParses: .#pnpmYamlParses
 portHits: .#portHits
+portPicks: .#portPicks
 prPathFilters: .#prPathFilters
 prePush: .#prePush
 privateNamesFile: .#privateNamesFile
@@ -286,6 +368,7 @@ privateTextBreaks: .#privateTextBreaks
 publishTextSafe: .#publishTextSafe
 publishedMinor: .#publishedMinor
 publishedMinorRule: .#publishedMinorRule
+publishedPackages: .#publishedPackages
 pushMainOnly: .#pushMainOnly
 rawLoopBreaks: .#rawLoopBreaks
 rawLoops: .#rawLoops
@@ -295,9 +378,13 @@ readConfig: .#readConfig
 readJsonc: .#readJsonc
 readOverlay: .#readOverlay
 readWorkflow: .#readWorkflow
+registryFaults: .#registryFaults
+releaseCheckInCi: .#releaseCheckInCi
 releaseFiles: .#releaseFiles
 releaseModeRule: .#releaseModeRule
 releaseNotes: .#releaseNotes
+replaceCalls: .#replaceCalls
+replaceFunction: .#replaceFunction
 replaceLine: .#replaceLine
 repoKeyer: .#repoKeyer
 repoOf: .#repoOf
@@ -305,11 +392,13 @@ reposOf: .#reposOf
 repositoryIsPublic: .#repositoryIsPublic
 repositoryOfRemote: .#repositoryOfRemote
 repositoryPeak: .#repositoryPeak
+repositoryWorkflow: .#repositoryWorkflow
 requiredScripts: .#requiredScripts
 retiredFile: .#retiredFile
 retiredFiles: .#retiredFiles
 roadmapOfLine: .#roadmapOfLine
 roadmapParses: .#roadmapParses
+rootScripts: .#rootScripts
 runCalls: .#runCalls
 runChecks: .#runChecks
 runCli: .#runCli
@@ -322,10 +411,12 @@ runnerPeak: .#runnerPeak
 runsAtOnce: .#runsAtOnce
 scheduleMinute: .#scheduleMinute
 scriptsOf: .#scriptsOf
+securityBumpsRule: .#securityBumpsRule
 securityCallers: .#securityCallers
 securityGate: .#securityGate
 securityOneJob: .#securityOneJob
 securityWorkflow: .#securityWorkflow
+serverParts: .#serverParts
 serviceOtel: .#serviceOtel
 serviceRunMain: .#serviceRunMain
 setVersions: .#setVersions
@@ -339,6 +430,7 @@ sharedNames: .#sharedNames
 showFiles: .#showFiles
 signaturesOf: .#signaturesOf
 siteCheckInCi: .#siteCheckInCi
+siteCheckOn: .#siteCheckOn
 skippableJobs: .#skippableJobs
 sourceMain: .#sourceMain
 spansOf: .#spansOf
@@ -353,6 +445,11 @@ summaryName: .#summaryName
 swallowsTests: .#swallowsTests
 tagName: .#tagName
 telemetryTested: .#telemetryTested
+templateCurrent: .#templateCurrent
+templateGaps: .#templateGaps
+templateTexts: .#templateTexts
+termHits: .#termHits
+testFilesRun: .#testFilesRun
 testPortBreaks: .#testPortBreaks
 testPorts: .#testPorts
 testsRequired: .#testsRequired
@@ -362,10 +459,12 @@ typedFiles: .#typedFiles
 typedScripts: .#typedScripts
 unreleasedChange: .#unreleasedChange
 unreleasedChangeRule: .#unreleasedChangeRule
+useInstallAction: .#useInstallAction
 versionTitle: .#versionTitle
 withOneJob: .#withOneJob
 workflowParses: .#workflowParses
 workflowPeaks: .#workflowPeaks
+workflowShape: .#workflowShape
 workspaceGlobs: .#workspaceGlobs
 workspaceProtocol: .#workspaceProtocol
 yamlFaults: .#yamlFaults
@@ -373,7 +472,7 @@ yamlFaults: .#yamlFaults
 ## ./workspace (build/workspace.d.ts): names
 
 globFolders: .#globFolders
-globToRegExp: .#globToRegExp
+globToRegExp: @mark1russell7/files/glob#globToRegExp (external)
 isWorkspaceFolder: .#isWorkspaceFolder
 packageFolders: .#packageFolders
 parseWorkspaceGlobs: .#parseWorkspaceGlobs
@@ -396,6 +495,7 @@ Access: ./permissions#Access
 GapWalk: ./permissions#GapWalk
 Grant: ./permissions#Grant
 KnownFiles: ./permissions#KnownFiles
+LOCAL: ./permissions#LOCAL
 MissingPermission: ./permissions#MissingPermission
 PERMISSION_SCOPES: ./permissions#PERMISSION_SCOPES
 PermissionGap: ./permissions#PermissionGap
@@ -404,17 +504,328 @@ TemplateCall: ./permissions#TemplateCall
 TemplateFile: ./permissions#TemplateFile
 callGaps: ./permissions#callGaps
 checkedCalls: ./permissions#checkedCalls
+checkedLocalCalls: ./permissions#checkedLocalCalls
 fileKey: ./permissions#fileKey
 gapLine: ./permissions#gapLine
 grantOf: ./permissions#grantOf
+localCalls: ./permissions#localCalls
 missingPermissions: ./permissions#missingPermissions
 templateCalls: ./permissions#templateCalls
 walkGaps: ./permissions#walkGaps
 workflowGaps: ./permissions#workflowGaps
 
-## bin: 1 commands
+## ./select (build/select.d.ts): names
+
+AffectedPackage: ./select#AffectedPackage
+Barrel: ./select#Barrel
+BumpedPackage: ./select#BumpedPackage
+CODE_FILE: ./select#CODE_FILE
+ChangeCause: ./select#ChangeCause
+ChangeReads: ./select#ChangeReads
+ChangeRule: ./select#ChangeRule
+ChangedFile: ./select#ChangedFile
+ConfigFacts: ./select#ConfigFacts
+ConfigTexts: ./select#ConfigTexts
+DATA_FILE: ./select#DATA_FILE
+DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
+DEFAULT_TEST_GLOBS: ./select#DEFAULT_TEST_GLOBS
+DiffForm: ./select#DiffForm
+FileReason: ./select#FileReason
+GLOBAL_FILES: ./select#GLOBAL_FILES
+GitSelectInput: ./select#GitSelectInput
+GlobalRule: ./select#GlobalRule
+INPUTS_MARK: ./select#INPUTS_MARK
+JobChoice: ./select#JobChoice
+JobRule: ./select#JobRule
+KnownPass: ./select#KnownPass
+LockfileChange: ./select#LockfileChange
+LockfileImporter: ./select#LockfileImporter
+PACKAGE_ENTRY_FIELDS: ./select#PACKAGE_ENTRY_FIELDS
+PACKAGE_LOAD_FIELDS: ./select#PACKAGE_LOAD_FIELDS
+PAGE_FILE: ./select#PAGE_FILE
+PackageScriptRule: ./select#PackageScriptRule
+PageRoute: ./select#PageRoute
+REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
+ReachCause: ./select#ReachCause
+ReachChange: ./select#ReachChange
+ReachChoice: ./select#ReachChoice
+ReachGate: ./select#ReachGate
+ReachInput: ./select#ReachInput
+ReachPick: ./select#ReachPick
+ReachTable: ./select#ReachTable
+ReachTest: ./select#ReachTest
+ReachWay: ./select#ReachWay
+Readers: ./select#Readers
+References: ./select#References
+ResultLimits: ./select#ResultLimits
+ResultShadow: ./select#ResultShadow
+SCANS_MARK: ./select#SCANS_MARK
+SELECTION_FORMAT: ./select#SELECTION_FORMAT
+SHARED_JOBS: ./select#SHARED_JOBS
+SPAWNS: ./select#SPAWNS
+ScanGlobs: ./select#ScanGlobs
+ScanPick: ./select#ScanPick
+ScriptCause: ./select#ScriptCause
+ScriptChoice: ./select#ScriptChoice
+ScriptPick: ./select#ScriptPick
+ScriptRule: ./select#ScriptRule
+SelectInput: ./select#SelectInput
+SelectScriptsInput: ./select#SelectScriptsInput
+SelectedTest: ./select#SelectedTest
+Selection: ./select#Selection
+SelectionCause: ./select#SelectionCause
+SelectionNoRead: ./select#SelectionNoRead
+SelectionRecord: ./select#SelectionRecord
+TEST_GLOBAL_FILES: ./select#TEST_GLOBAL_FILES
+TEST_INPUTS_FORMAT: ./select#TEST_INPUTS_FORMAT
+TEST_RESULTS_FORMAT: ./select#TEST_RESULTS_FORMAT
+TOOL_JOBS: ./select#TOOL_JOBS
+TestCause: ./select#TestCause
+TestChange: ./select#TestChange
+TestChoice: ./select#TestChoice
+TestEvent: ./select#TestEvent
+TestFacts: ./select#TestFacts
+TestKey: ./select#TestKey
+TestKeyInput: ./select#TestKeyInput
+TestOutcome: ./select#TestOutcome
+TestPackage: ./select#TestPackage
+TestPick: ./select#TestPick
+TestResult: ./select#TestResult
+TestResults: ./select#TestResults
+TestRules: ./select#TestRules
+TestSelectInput: ./select#TestSelectInput
+TextChange: ./select#TextChange
+ToolFile: ./select#ToolFile
+TracedInputs: ./select#TracedInputs
+WALKS: ./select#WALKS
+WorkChoice: ./select#WorkChoice
+WorkInput: ./select#WorkInput
+WorkReach: ./select#WorkReach
+WorkScripts: ./select#WorkScripts
+WorkTree: ./select#WorkTree
+WorkflowClosure: ./select#WorkflowClosure
+WorkspacePackage: ./select#WorkspacePackage
+addedLines: ./select#addedLines
+addressReaders: ./select#addressReaders
+affectedPackages: ./select#affectedPackages
+barrelOf: ./select#barrelOf
+buildReferences: ./select#buildReferences
+changeCause: ./select#changeCause
+changeReads: ./select#changeReads
+changedLists: ./select#changedLists
+configFacts: ./select#configFacts
+dependencyOnly: ./select#dependencyOnly
+globTest: ./select#globTest
+isReachTable: ./select#isReachTable
+joinResults: ./select#joinResults
+knownPasses: ./select#knownPasses
+listsOf: ./select#listsOf
+literalsIn: ./select#literalsIn
+lockfileChange: ./select#lockfileChange
+lockfileClosures: ./select#lockfileClosures
+namedImports: ./select#namedImports
+namesIn: ./select#namesIn
+namesOf: ./select#namesOf
+packageEntries: ./select#packageEntries
+packageFolderOf: ./select#packageFolderOf
+packageLoads: ./select#packageLoads
+packageOf: ./select#packageOf
+pageAddress: ./select#pageAddress
+pageLoads: ./select#pageLoads
+pageShows: ./select#pageShows
+parseRoutes: ./select#parseRoutes
+parseTraced: ./select#parseTraced
+pruneResults: ./select#pruneResults
+pullRequestChange: ./select#pullRequestChange
+pullRequestSkip: ./select#pullRequestSkip
+reachOfTable: ./select#reachOfTable
+reachTable: ./select#reachTable
+readJobRules: ./select#readJobRules
+readResults: ./select#readResults
+readTraced: ./select#readTraced
+readWorkspace: ./select#readWorkspace
+readersOf: ./select#readersOf
+referencesOf: ./select#referencesOf
+resultShadow: ./select#resultShadow
+resultShadowSummary: ./select#resultShadowSummary
+resultsOfRun: ./select#resultsOfRun
+resultsText: ./select#resultsText
+runSelect: ./select#runSelect
+scanGlobs: ./select#scanGlobs
+scanPicks: ./select#scanPicks
+select: ./select#select
+selectFromGit: ./select#selectFromGit
+selectReach: ./select#selectReach
+selectScripts: ./select#selectScripts
+selectTests: ./select#selectTests
+selectWork: ./select#selectWork
+selectionSummary: ./select#selectionSummary
+skippedJobs: ./select#skippedJobs
+testFacts: ./select#testFacts
+testKeys: ./select#testKeys
+testOfSnapshot: ./select#testOfSnapshot
+testSummary: ./select#testSummary
+toolJobs: ./select#toolJobs
+workflowClosure: ./select#workflowClosure
+workflowPath: ./select#workflowPath
+
+## ./import-closure (build/import-closure.d.ts): names
+
+AddressRoute: ./import-closure#AddressRoute
+Closure: ./import-closure#Closure
+ClosureOptions: ./import-closure#ClosureOptions
+FileEdges: ./import-closure#FileEdges
+Specifiers: ./import-closure#Specifiers
+TEST_FILE: ./import-closure#TEST_FILE
+TreeReader: ./import-closure#TreeReader
+UnresolvedImport: ./import-closure#UnresolvedImport
+WorkspaceEntry: ./import-closure#WorkspaceEntry
+edgesOf: ./import-closure#edgesOf
+importClosure: ./import-closure#importClosure
+pathOf: ./import-closure#pathOf
+resolveImport: ./import-closure#resolveImport
+specifiersOf: ./import-closure#specifiersOf
+workTreeReader: ./import-closure#workTreeReader
+
+## ./hot-spots (build/hot-spots.d.ts): names
+
+HOT_SPOT_LIMIT: ./hot-spots#HOT_SPOT_LIMIT
+HotSpot: ./hot-spots#HotSpot
+HotSpotOptions: ./hot-spots#HotSpotOptions
+PULL_LOG_FORMAT: ./hot-spots#PULL_LOG_FORMAT
+PullCommit: ./hot-spots#PullCommit
+PullConflict: ./hot-spots#PullConflict
+newHotSpots: ./hot-spots#newHotSpots
+pullCommitsOf: ./hot-spots#pullCommitsOf
+rankHotSpots: ./hot-spots#rankHotSpots
+
+## ./commit-gate (build/commit-gate.d.ts): names
+
+GateBreak: ./commit-gate#GateBreak
+HOME_NO_READ: ./commit-gate#HOME_NO_READ
+HeadReader: ./commit-gate#HeadReader
+HomePathCheck: ./commit-gate#HomePathCheck
+codeBreaks: ./commit-gate#codeBreaks
+codeCandidate: ./commit-gate#codeCandidate
+homeAsTilde: ./commit-gate#homeAsTilde
+homePathChangeGate: ./commit-gate#homePathChangeGate
+homePathGate: ./commit-gate#homePathGate
+homesAsTilde: ./commit-gate#homesAsTilde
+scriptBreaks: ./commit-gate#scriptBreaks
+scriptCandidate: ./commit-gate#scriptCandidate
+stagedScriptBreaks: ./commit-gate#stagedScriptBreaks
+
+## ./missing-package (build/missing-package.d.ts): names
+
+missingPackageHint: ./missing-package#missingPackageHint
+missingPackages: ./missing-package#missingPackages
+modulesRoot: ./missing-package#modulesRoot
+packageOfSpecifier: ./missing-package#packageOfSpecifier
+
+## ./source-scan (build/source-scan.d.ts): names
+
+BrowserReadOptions: ./source-scan#BrowserReadOptions
+Literal: ./source-scan#Literal
+PAGE_READS: ./source-scan#PAGE_READS
+PageRead: ./source-scan#PageRead
+ProgramStartOptions: ./source-scan#ProgramStartOptions
+RefusedArguments: ./source-scan#RefusedArguments
+SCRIPT_FILE: ./source-scan#SCRIPT_FILE
+SourceLiterals: ./source-scan#SourceLiterals
+SourceText: ./source-scan#SourceText
+TextPiece: ./source-scan#TextPiece
+UseForm: ./source-scan#UseForm
+ValueUse: ./source-scan#ValueUse
+WholeRead: ./source-scan#WholeRead
+WholeReadClass: ./source-scan#WholeReadClass
+WholeReadEntry: ./source-scan#WholeReadEntry
+WholeReadKind: ./source-scan#WholeReadKind
+browserReadProblems: ./source-scan#browserReadProblems
+fixedChannelLines: ./source-scan#fixedChannelLines
+groupWholeReads: ./source-scan#groupWholeReads
+heldTimerProblems: ./source-scan#heldTimerProblems
+literalsOf: ./source-scan#literalsOf
+pageReads: ./source-scan#pageReads
+pollPageReads: ./source-scan#pollPageReads
+programStartProblems: ./source-scan#programStartProblems
+readSources: ./source-scan#readSources
+readSourcesAt: ./source-scan#readSourcesAt
+refusedArgumentLines: ./source-scan#refusedArgumentLines
+startsHeldTimer: ./source-scan#startsHeldTimer
+useForm: ./source-scan#useForm
+valueUses: ./source-scan#valueUses
+wholeReadFaults: ./source-scan#wholeReadFaults
+wholeReads: ./source-scan#wholeReads
+
+## ./home-shape-measure (build/home-shape-measure.d.ts): names
+
+COMMITS_PER_REPO: ./home-shape-measure#COMMITS_PER_REPO
+Case: ./home-shape-measure#Case
+CaseFile: ./home-shape-measure#CaseFile
+Gate: ./home-shape-measure#Gate
+Hit: ./home-shape-measure#Hit
+RepoSample: ./home-shape-measure#RepoSample
+Review: ./home-shape-measure#Review
+SNIPPET_LINES: ./home-shape-measure#SNIPPET_LINES
+addedLinesOfPatch: ./home-shape-measure#addedLinesOfPatch
+gateOf: ./home-shape-measure#gateOf
+hitId: ./home-shape-measure#hitId
+hitsOfCase: ./home-shape-measure#hitsOfCase
+isMeasured: ./home-shape-measure#isMeasured
+parseReviews: ./home-shape-measure#parseReviews
+reportText: ./home-shape-measure#reportText
+shapesFor: ./home-shape-measure#shapesFor
+
+## ./procedures (build/procedures.d.ts): names
+
+GeneratedFilesInput: ./procedures#GeneratedFilesInput
+GeneratedFilesOutput: ./procedures#GeneratedFilesOutput
+GeneratedMergeCase: ./procedures#GeneratedMergeCase
+GeneratedMergeInput: ./procedures#GeneratedMergeInput
+GeneratedMergeOutput: ./procedures#GeneratedMergeOutput
+GeneratedViewTexts: ./procedures#GeneratedViewTexts
+type LinkedBlockInput: ./procedures#LinkedBlockInput
+type LinkedBlockResult: ./procedures#LinkedBlockResult
+type LinkedBlocksInput: ./procedures#LinkedBlocksInput
+type LinkedBlocksOutput: ./procedures#LinkedBlocksOutput
+type LoadParts: ./procedures#LoadParts
+type SourceGate: ./procedures#SourceGate
+type SourceGatesInput: ./procedures#SourceGatesInput
+type SourceGatesOutput: ./procedures#SourceGatesOutput
+checkGeneratedFiles: ./procedures#checkGeneratedFiles
+checkGeneratedMerge: ./procedures#checkGeneratedMerge
+checkSourceGates: ./procedures#checkSourceGates
+compareLinkedBlocks: ./procedures#compareLinkedBlocks
+generatedFilesCheck: ./procedures#generatedFilesCheck
+generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
+generatedFilesModule: ./procedures#generatedFilesModule
+generatedFilesRegistry: ./procedures#generatedFilesRegistry
+linkedBlocksCompare: ./procedures#linkedBlocksCompare
+linkedBlocksModule: ./procedures#linkedBlocksModule
+linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
+sourceGatesCheck: ./procedures#sourceGatesCheck
+sourceGatesModule: ./procedures#sourceGatesModule
+sourceGatesRegistry: ./procedures#sourceGatesRegistry
+
+## bin: commands
 
 conventions: ./build/cli.js
+
+## Names: form 2
+
+Clock: @mark1russell7/service#Clock
+FunctionShape: @mark1russell7/code-shape#FunctionShape
+Procedure: @procedures/client#Procedure
+ProcedureModule: @procedures/client#ProcedureModule
+ProcedureRegistry: @procedures/client#ProcedureRegistry
+
+## Private declarations
+
+### ~#Signature
+interface Signature {
+  readonly home: Home;
+  readonly pattern: RegExp;
+}
 
 ## Declarations
 
@@ -452,6 +863,17 @@ interface Break {
   readonly fix?: string;
   readonly edits?: readonly Edit[];
 }
+
+### .#BumpTarget
+interface BumpTarget {
+  readonly version: string;
+  readonly integrity: string;
+  readonly engines: Readonly<Record<string, string>>;
+  readonly dependencies: Readonly<Record<string, string>>;
+}
+
+### .#COMMON_ERROR_KINDS
+export declare const COMMON_ERROR_KINDS: ReadonlyMap<string, string>;
 
 ### .#CONSOLE_LAST_DAY
 export declare const CONSOLE_LAST_DAY = "2027-01-20";
@@ -501,7 +923,10 @@ interface ConventionsConfig {
 export declare const DEFAULT_ALLOWED: readonly string[];
 
 ### .#DEPENDENCY_FIELDS
-export declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+declare const DEPENDENCY_FIELDS: readonly ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+
+### .#ERROR_KIND_ENTRY
+export declare const ERROR_KIND_ENTRY = "@mark1russell7/otel-ts/error-kind";
 
 ### .#Edit
 interface Edit {
@@ -523,6 +948,32 @@ interface ExpressionValue {
 ### .#FILTER_KEYS
 export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches", "branches-ignore", "tags", "tags-ignore"];
 
+### .#FIRST_CONTEXT_MINORS
+export declare const FIRST_CONTEXT_MINORS: ReadonlyMap<string, Minor>;
+
+### .#Finding
+interface Finding {
+  readonly file: string;
+  readonly line?: number;
+  readonly message: string;
+  readonly fix?: string;
+  readonly fixable: boolean;
+}
+
+### .#FixOptions
+interface FixOptions extends Omit<CheckOptions, "root"> {
+  readonly dryRun?: boolean;
+}
+
+### .#FixReport
+interface FixReport {
+  readonly dryRun: boolean;
+  readonly changed: readonly string[];
+  readonly passes: number;
+  readonly rules: readonly FixedRule[];
+  readonly failed: boolean;
+}
+
 ### .#FixResult
 interface FixResult {
   readonly changed: readonly string[];
@@ -530,11 +981,33 @@ interface FixResult {
   readonly result: CheckResult;
 }
 
+### .#FixedRule
+interface FixedRule extends Omit<RuleResult, "breaks"> {
+  readonly before: number;
+  readonly breaks: readonly Finding[];
+}
+
 ### .#GITHUB_YAML
 export declare const GITHUB_YAML: RegExp;
 
+### .#GeneratedFacts
+interface GeneratedFacts {
+  readonly tracked: readonly string[];
+  readonly ignored: (path: string) => boolean;
+  readonly packages: readonly string[];
+}
+
+### .#GeneratedFault
+interface GeneratedFault {
+  readonly path: string;
+  readonly message: string;
+}
+
+### .#GeneratedFile
+type GeneratedFile = ViewFile | RecordFile;
+
 ### .#HOMES
-export declare const HOMES: readonly Home[];
+declare const HOMES: readonly Home[];
 
 ### .#HOME_EXPORTS
 export declare const HOME_EXPORTS: Readonly<Record<string, {
@@ -546,7 +1019,7 @@ export declare const HOME_EXPORTS: Readonly<Record<string, {
 export declare const HOME_PATTERNS: readonly RegExp[];
 
 ### .#HOME_SHAPES
-export declare const HOME_SHAPES: Readonly<Record<string, {
+declare const HOME_SHAPES: Readonly<Record<string, {
   readonly version: string;
   readonly functions: readonly {
     readonly name: string;
@@ -560,6 +1033,9 @@ export declare const HOME_TIMEOUT_MS = 3e4;
 
 ### .#HOOK_MARKER
 export declare const HOOK_MARKER = "# conventions hook: pre-push";
+
+### .#HasFile
+type HasFile = (path: string) => boolean;
 
 ### .#HiddenFailure
 interface HiddenFailure {
@@ -581,6 +1057,7 @@ interface Home {
   readonly state: HomeState;
   readonly words: readonly string[];
   readonly signatures?: readonly string[];
+  readonly members?: readonly HomeMember[];
   readonly modules?: readonly string[];
   readonly note?: string;
 }
@@ -590,10 +1067,19 @@ type HomeAnswer = {
   readonly text: string;
 } | {
   readonly error: string;
+  readonly noRead?: true;
 };
 
 ### .#HomeFetch
 type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAnswer>;
+
+### .#HomeMember
+interface HomeMember {
+  readonly name: string;
+  readonly use: string;
+  readonly package: string;
+  readonly failsFrom: string;
+}
 
 ### .#HomeModule
 interface HomeModule {
@@ -622,6 +1108,15 @@ interface HookOptions {
 ### .#IGNORE_AFTER
 export declare const IGNORE_AFTER = 10080;
 
+### .#INSTRUMENT_CALLS
+export declare const INSTRUMENT_CALLS: ReadonlyMap<string, string>;
+
+### .#InstallFix
+interface InstallFix {
+  readonly text: string;
+  readonly lines: ReadonlySet<number>;
+}
+
 ### .#JOB_LIMIT_FLOOR_MINUTES
 export declare const JOB_LIMIT_FLOOR_MINUTES = 10;
 
@@ -641,14 +1136,26 @@ export declare const KNOWN_OPTION: OptionSpec;
 ### .#KeyLines
 type KeyLines = Readonly<Record<string, number>>;
 
+### .#KnownContext
+type KnownContext = (path: string) => string | boolean | undefined;
+
 ### .#KnownPackage
 interface KnownPackage {
   readonly key: string;
   readonly item: string;
 }
 
+### .#LADDER_FILES
+export declare const LADDER_FILES: ReadonlyMap<string, readonly string[]>;
+
+### .#LADDER_FORMAT
+export declare const LADDER_FORMAT = "rigor-ladder/1";
+
 ### .#LICENSE_TEXTS
 export declare const LICENSE_TEXTS: Readonly<Record<string, RegExp>>;
+
+### .#LOOK_ALIKE_WORDS
+export declare const LOOK_ALIKE_WORDS: readonly string[];
 
 ### .#LinePlace
 interface LinePlace {
@@ -656,8 +1163,32 @@ interface LinePlace {
   readonly path?: string;
 }
 
+### .#LinkedResult
+type LinkedResult = {
+  readonly kind: "equal";
+} | {
+  readonly kind: "different";
+  readonly message: string;
+} | {
+  readonly kind: "no read";
+  readonly message: string;
+};
+
+### .#LockPlan
+type LockPlan = {
+  readonly kind: "none";
+} | {
+  readonly kind: "bump";
+  readonly versions: readonly string[];
+  readonly text: string;
+} | {
+  readonly kind: "override";
+  readonly versions: readonly string[];
+  readonly reasons: readonly string[];
+};
+
 ### .#MAP_RULE
-export declare const MAP_RULE: string;
+declare const MAP_RULE: string;
 
 ### .#MATRIX_EXPAND_MAX
 export declare const MATRIX_EXPAND_MAX: number;
@@ -667,6 +1198,37 @@ export declare const MAX_NOTES: number;
 
 ### .#Manifest
 type Manifest = Readonly<Record<string, unknown>>;
+
+### .#ManifestAnswer
+type ManifestAnswer = {
+  readonly manifest: ParentManifest;
+} | {
+  readonly error: string;
+};
+
+### .#ManifestLookup
+type ManifestLookup = (packages: readonly {
+  readonly name: string;
+  readonly version: string;
+}[], registry: string) => ReadonlyMap<string, ManifestAnswer>;
+
+### .#ManifestOf
+type ManifestOf = (name: string, version: string) => ParentManifest | undefined;
+
+### .#MergeCase
+interface MergeCase {
+  readonly name: string;
+  readonly base: Tree;
+  readonly a: Tree;
+  readonly b: Tree;
+}
+
+### .#MergeResult
+interface MergeResult {
+  readonly name: string;
+  readonly conflicts: readonly string[];
+  readonly stale: readonly string[];
+}
 
 ### .#Minor
 type Minor = readonly [major: number, minor: number];
@@ -679,6 +1241,9 @@ interface ModuleUse {
 
 ### .#NOT_SOURCE
 export declare const NOT_SOURCE: readonly string[];
+
+### .#NO_READ_DAYS
+export declare const NO_READ_DAYS = 7;
 
 ### .#NO_READ_LINE
 export declare const NO_READ_LINE: string;
@@ -728,7 +1293,7 @@ export declare const OTEL_HOME = "@mark1russell7/otel-ts";
 export declare const OTEL_REGISTRARS: readonly string[];
 
 ### .#OWNERS
-export declare const OWNERS: readonly Owner[];
+declare const OWNERS: readonly Owner[];
 
 ### .#OptionSpec
 interface OptionSpec {
@@ -744,7 +1309,7 @@ type OptionValue = string | number | boolean | readonly string[];
 type Options = Readonly<Record<string, OptionValue>>;
 
 ### .#Owner
-export interface Owner {
+interface Owner {
   readonly login: string;
   readonly kind: "user" | "organization";
   readonly plan: "pro" | "team";
@@ -754,6 +1319,9 @@ export interface Owner {
 
 ### .#PAGES_WORKFLOWS
 export declare const PAGES_WORKFLOWS: readonly string[];
+
+### .#PNPM_INSTALL_COMMIT
+export declare const PNPM_INSTALL_COMMIT: string;
 
 ### .#PNPM_YAML
 export declare const PNPM_YAML: RegExp;
@@ -791,16 +1359,46 @@ interface PackageInfo {
   readonly manifest: Manifest;
 }
 
+### .#PageCalls
+interface PageCalls {
+  readonly file: string;
+  readonly count: number;
+  readonly reason: string;
+}
+
 ### .#PagesCall
 interface PagesCall {
   readonly line: number;
   readonly deploys: boolean;
 }
 
+### .#ParentManifest
+type ParentManifest = Readonly<Partial<Record<"dependencies" | "optionalDependencies" | "peerDependencies", Readonly<Record<string, string>>>>>;
+
+### .#ParsedAction
+interface ParsedAction {
+  readonly file: string;
+  readonly name: string;
+  readonly description: string;
+  readonly using: string;
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
+  readonly steps: readonly ParsedStep[];
+  readonly faults: readonly YamlFault[];
+}
+
 ### .#ParsedConcurrency
 interface ParsedConcurrency {
   readonly group: string;
   readonly cancelInProgress: boolean | string;
+}
+
+### .#ParsedInput
+interface ParsedInput {
+  readonly type: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly default: string | number | boolean | null;
+  readonly options?: readonly string[];
 }
 
 ### .#ParsedJob
@@ -810,16 +1408,25 @@ interface ParsedJob {
   readonly lines: KeyLines;
   readonly name: string;
   readonly maxParallel: number | null;
+  readonly maxParallelExpression: boolean;
   readonly matrixJobs: number | null;
   readonly concurrency: ParsedConcurrency | null;
+  readonly runsOn: ParsedRunner | null;
   readonly if: string;
   readonly needs: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
   readonly uses: string;
   readonly with: Readonly<Record<string, string>>;
   readonly permissions: WorkflowPermissions;
   readonly secrets: readonly string[];
   readonly steps: readonly ParsedStep[];
   readonly defaultDirectory: string;
+}
+
+### .#ParsedRunner
+interface ParsedRunner {
+  readonly labels: readonly string[];
+  readonly group: string;
 }
 
 ### .#ParsedStep
@@ -830,7 +1437,11 @@ interface ParsedStep {
   readonly secrets: readonly string[];
   readonly with: Readonly<Record<string, string>>;
   readonly run: string;
+  readonly directory: string;
+  readonly id: string;
+  readonly env: Readonly<Record<string, string>>;
   readonly line: number;
+  readonly timeoutMinutes?: string;
 }
 
 ### .#ParsedWorkflow
@@ -838,8 +1449,11 @@ interface ParsedWorkflow {
   readonly file: string;
   readonly name: string;
   readonly triggers: readonly string[];
+  readonly inputs: Readonly<Record<string, ParsedInput>>;
+  readonly dispatchInputs: Readonly<Record<string, ParsedInput>>;
   readonly filters: Readonly<Record<string, TriggerFilters>>;
   readonly permissions: WorkflowPermissions;
+  readonly env?: Readonly<Record<string, string>>;
   readonly concurrency: ParsedConcurrency | null;
   readonly secrets: readonly string[];
   readonly jobs: readonly ParsedJob[];
@@ -872,12 +1486,19 @@ interface PortHit {
   readonly shape: string;
 }
 
+### .#PortPick
+interface PortPick {
+  readonly line: number;
+  readonly shape: string;
+}
+
 ### .#PrePushArgs
 interface PrePushArgs {
   readonly remote: string;
   readonly url?: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
 }
 
 ### .#PrePushOptions
@@ -887,6 +1508,7 @@ interface PrePushOptions {
   readonly input: string;
   readonly base?: string;
   readonly head?: string;
+  readonly tree?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly root: string;
   readonly git: (args: readonly string[]) => string | undefined;
@@ -898,6 +1520,7 @@ interface PrePushOptions {
 interface PrivateNameList {
   readonly names: readonly NameRule[];
   readonly allow: readonly AllowedHit[];
+  readonly terms?: readonly string[];
 }
 
 ### .#PrivateNameListError
@@ -922,6 +1545,14 @@ interface PrivateSources {
 ### .#ProseStep
 type ProseStep = (options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit) => number;
 
+### .#PublishedPackage
+interface PublishedPackage {
+  readonly dir: string;
+  readonly manifest: Manifest & {
+    readonly name: string;
+  };
+}
+
 ### .#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
 
@@ -932,7 +1563,7 @@ export declare const RETIRED_FILES: readonly RetiredFile[];
 export declare const RULES: readonly Rule[];
 
 ### .#RULE_WARN_DAYS
-export declare const RULE_WARN_DAYS = 14;
+declare const RULE_WARN_DAYS = 14;
 
 ### .#RawLoop
 interface RawLoop {
@@ -942,6 +1573,16 @@ interface RawLoop {
 
 ### .#RawLoopKind
 type RawLoopKind = "interval" | "timeout-again" | "await-timer";
+
+### .#RecordFile
+interface RecordFile {
+  readonly kind: "record";
+  readonly path: string;
+  readonly writer: string;
+  readonly scope: "package" | "repository";
+  readonly reason: string;
+  readonly end?: string;
+}
 
 ### .#RegistryAnswer
 type RegistryAnswer = {
@@ -955,8 +1596,15 @@ type RegistryAnswer = {
 ### .#RegistryLookup
 type RegistryLookup = (names: readonly string[], registry: string) => ReadonlyMap<string, RegistryAnswer>;
 
+### .#ReplaceCall
+interface ReplaceCall {
+  readonly line: number;
+  readonly method: "replace" | "replaceAll";
+  readonly argument: string;
+}
+
 ### .#RepoRef
-export interface RepoRef {
+interface RepoRef {
   readonly owner: string;
   readonly name: string;
 }
@@ -979,6 +1627,7 @@ interface Rule {
   readonly changeScoped?: boolean;
   readonly failsFrom?: string;
   check(context: RuleContext, options: Options): RuleOutcome;
+  shows?(context: RuleContext, options: Options): readonly string[];
   warnOnly?(options: Options): string | undefined;
   decide?(options: Options, state: RuleState): string | undefined;
   summary?(options: Options, state: RuleState): readonly Break[];
@@ -1045,11 +1694,17 @@ export declare const SECURITY_SCAN_INPUTS: readonly string[];
 ### .#SECURITY_TIMEOUT_MINUTES
 export declare const SECURITY_TIMEOUT_MINUTES = 30;
 
+### .#SERVER_FRAMEWORKS
+export declare const SERVER_FRAMEWORKS: ReadonlySet<string>;
+
 ### .#SERVICE_PACKAGE
 export declare const SERVICE_PACKAGE = "@mark1russell7/service";
 
 ### .#SHARED_ACTIONS
 export declare const SHARED_ACTIONS: readonly string[];
+
+### .#SHARED_BUMPS
+export declare const SHARED_BUMPS: readonly SharedBump[];
 
 ### .#SHARED_CI
 export declare const SHARED_CI = "mark1russell7/template/.github/workflows/reusable-ci.yml";
@@ -1072,6 +1727,35 @@ interface SecurityCaller {
   readonly id: string;
 }
 
+### .#ServerPart
+interface ServerPart {
+  readonly line: number;
+  readonly what: string;
+}
+
+### .#SharedBump
+interface SharedBump {
+  readonly name: string;
+  readonly from: string;
+  readonly fixed: string;
+  readonly target: BumpTarget;
+  readonly advisories: readonly string[];
+}
+
+### .#ShownResult
+interface ShownResult {
+  readonly rules: readonly (Omit<RuleResult, "breaks"> & {
+    readonly breaks: readonly (Break | Finding)[];
+  })[];
+  readonly failed: boolean;
+}
+
+### .#SourceWrite
+interface SourceWrite {
+  readonly path: string;
+  readonly line: number;
+}
+
 ### .#SummaryJob
 interface SummaryJob {
   readonly jobIndent: string;
@@ -1090,8 +1774,29 @@ export declare const TELEMETRY_ENTRY = "@mark1russell7/rigor-testkit/otel";
 ### .#TEMPLATE_CALLED
 export declare const TEMPLATE_CALLED: readonly string[];
 
+### .#TEMPLATE_FILES
+export declare const TEMPLATE_FILES: readonly string[];
+
 ### .#TRAIN_SCOPES
 export declare const TRAIN_SCOPES: readonly ["@mark1russell7/*", "@procedures/*"];
+
+### .#TemplateGap
+interface TemplateGap {
+  readonly place: string;
+  readonly state: "missing" | "differs";
+}
+
+### .#TemplateMerge
+interface TemplateMerge {
+  readonly text: string;
+  readonly left: readonly TemplateGap[];
+}
+
+### .#TermHit
+interface TermHit {
+  readonly term: number;
+  readonly index: number;
+}
 
 ### .#TextBreakOptions
 interface TextBreakOptions {
@@ -1108,6 +1813,9 @@ interface TextBreakOptions {
 ### .#TipsOfPush
 type TipsOfPush = () => ReadonlyMap<string, readonly string[]> | undefined;
 
+### .#Tree
+type Tree = ReadonlyMap<string, string>;
+
 ### .#TriggerFilters
 type TriggerFilters = Readonly<Partial<Record<(typeof FILTER_KEYS)[number], readonly string[]>>>;
 
@@ -1119,6 +1827,17 @@ export declare const UNSHIPPED_FILES: readonly string[];
 
 ### .#USAGE
 export declare const USAGE: string;
+
+### .#ViewFile
+interface ViewFile {
+  readonly kind: "view";
+  readonly path: string;
+  readonly writer: string;
+  readonly readAt: string;
+}
+
+### .#ViewRenderers
+type ViewRenderers = Readonly<Record<string, (sources: Tree) => string>>;
 
 ### .#Workflow
 interface Workflow {
@@ -1190,13 +1909,19 @@ export declare function addSummaryJob(text: string, file: string, commit?: strin
 };
 
 ### .#annotations
-export declare function annotations(result: CheckResult): string;
+export declare function annotations(result: ShownResult): string;
 
 ### .#apiReportScript
 export declare const apiReportScript: Rule;
 
+### .#appBrowserTest
+export declare const appBrowserTest: Rule;
+
 ### .#applyKnown
 export declare function applyKnown(ruleId: string, options: Options, rootText: string, byPackage: ReadonlyMap<string, readonly Break[]>): Break[];
+
+### .#applyPageCalls
+export declare function applyPageCalls(entries: readonly string[], byFile: ReadonlyMap<string, readonly Break[]>, rootText?: string): Break[];
 
 ### .#authorOf
 export declare function authorOf(author: unknown): string | undefined;
@@ -1223,10 +1948,13 @@ export declare function callsSharedCi(file: string, text: string): boolean;
 export declare function changelogSection(markdown: string, version: string, name: string): string | undefined;
 
 ### .#cleanPath
-export declare const cleanPath: (path: string) => string;
+declare const cleanPath: (path: string) => string;
 
 ### .#codePackages
-export declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
+declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
+
+### .#compareLinked
+export declare function compareLinked(id: string, sha256: string, url: string, answer: HomeAnswer): LinkedResult;
 
 ### .#configsOfScript
 export declare function configsOfScript(script: string): string[];
@@ -1241,10 +1969,13 @@ export declare function consoleGate(options: Options, count: number, today: stri
 export declare function consoleKind(cli: boolean, method: string): ConsoleKind;
 
 ### .#containedHome
-export declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
+declare function containedHome(tokens: readonly string[], shapes: readonly HomeShape[]): HomeShape | undefined;
 
 ### .#contextGated
 export declare const contextGated: Rule;
+
+### .#contextRange
+export declare const contextRange: Rule;
 
 ### .#convertGate
 export declare function convertGate(text: string, file: string, commit?: string): {
@@ -1258,6 +1989,9 @@ export declare const coverageProvider: Rule;
 
 ### .#createContext
 export declare function createContext(root: string, config: ConventionsConfig, options?: Pick<CheckOptions, "base" | "env" | "today">): RuleContext;
+
+### .#createWriteReader
+export declare function createWriteReader(read: (path: string) => string | undefined): (path: string) => readonly SourceWrite[] | undefined;
 
 ### .#cuePreset
 export declare const cuePreset: Rule;
@@ -1274,8 +2008,11 @@ export declare function defaultOptions(rule: Rule): Options;
 ### .#dependencySpecifiers
 export declare function dependencySpecifiers(manifest: Manifest): [string, string, string][];
 
+### .#errorKinds
+export declare const errorKinds: Rule;
+
 ### .#evaluateExpression
-export declare function evaluateExpression(body: string, event: string, repository?: string): ExpressionValue | undefined;
+export declare function evaluateExpression(body: string, event: string, repository?: string, known?: KnownContext): ExpressionValue | undefined;
 
 ### .#eventClass
 export declare function eventClass(event: string): EventClass | undefined;
@@ -1287,22 +2024,28 @@ export declare const exportsRequire: Rule;
 export declare const filteredInstall: Rule;
 
 ### .#findHomes
-export declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
+declare function findHomes(query: string, homes?: readonly Home[]): readonly Home[];
 
 ### .#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
+
+### .#fixRepository
+export declare function fixRepository(folder: string, options?: FixOptions): FixReport;
 
 ### .#followHashRule
 export declare const followHashRule: Rule;
 
 ### .#formatResult
-export declare function formatResult(result: CheckResult): string;
+export declare function formatResult(result: ShownResult): string;
 
 ### .#gateAfterCancel
 export declare const gateAfterCancel: Rule;
 
 ### .#gateTrigger
 export declare const gateTrigger: Rule;
+
+### .#generatedFiles
+export declare const generatedFiles: Rule;
 
 ### .#gitPinOnNpm
 export declare const gitPinOnNpm: Rule;
@@ -1316,14 +2059,11 @@ export declare function giveWaySlots(job: ParsedJob, event: string, repository?:
 ### .#globFolders
 declare function globFolders(root: string, glob: string): string[];
 
-### .#globToRegExp
-declare function globToRegExp(glob: string): RegExp;
-
 ### .#groupParts
-export declare function groupParts(group: string, event: string, repository?: string): ReadonlySet<RunPart>;
+export declare function groupParts(group: string, event: string, repository?: string, known?: KnownContext): ReadonlySet<RunPart>;
 
 ### .#hasFile
-export declare const hasFile: (dir: string, file: string) => boolean;
+declare const hasFile: (dir: string, file: string) => boolean;
 
 ### .#hasImportMetaMain
 export declare function hasImportMetaMain(range: unknown): boolean;
@@ -1350,10 +2090,10 @@ export declare const homeModule: Rule;
 export declare const homePackage: Rule;
 
 ### .#homeShape
-export declare const homeShape: Rule;
+declare const homeShape: Rule;
 
 ### .#homeShapesOf
-export declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
+declare function homeShapesOf(homes: readonly Home[], index?: typeof HOME_SHAPES): HomeShape[];
 
 ### .#importsPropagationEntry
 export declare const importsPropagationEntry: (text: string) => boolean;
@@ -1361,8 +2101,11 @@ export declare const importsPropagationEntry: (text: string) => boolean;
 ### .#importsTelemetryEntry
 export declare const importsTelemetryEntry: (text: string) => boolean;
 
+### .#inDependencyOrder
+export declare function inDependencyOrder(packages: readonly PublishedPackage[]): PublishedPackage[];
+
 ### .#inFolder
-export declare const inFolder: (folder: string, file: string) => string;
+declare const inFolder: (folder: string, file: string) => string;
 
 ### .#installHook
 export declare function installHook(options: HookOptions, io: Pick<CliIo, "stdout" | "stderr">): number;
@@ -1372,6 +2115,9 @@ export declare function invalidPatternBreaks(patterns: readonly PrivatePattern[]
 
 ### .#isAllowedHit
 export declare function isAllowedHit(allow: readonly AllowedHit[], repo: string, path: string, id: string): boolean;
+
+### .#isBadVersion
+export declare const isBadVersion: (bump: Pick<SharedBump, "from" | "fixed">, version: string) => boolean;
 
 ### .#isCliFile
 export declare function isCliFile(file: string, text: string): boolean;
@@ -1384,6 +2130,9 @@ export declare function isConsoleSource(path: string, skip?: readonly string[]):
 
 ### .#isGitSpecifier
 export declare function isGitSpecifier(spec: string): boolean;
+
+### .#isMarkedGenerated
+export declare function isMarkedGenerated(text: string): boolean;
 
 ### .#isPinned
 export declare function isPinned(spec: string, fullSha: boolean): boolean;
@@ -1403,11 +2152,20 @@ declare function isWorkspaceFolder(folder: string, globs: readonly string[]): bo
 ### .#jobFails
 export declare const jobFails: Rule;
 
+### .#jobInstall
+export declare const jobInstall: Rule;
+
 ### .#jobLimitFloor
 export declare const jobLimitFloor: Rule;
 
 ### .#keyLine
-export declare function keyLine(text: string, field: string, name: string): number | undefined;
+declare function keyLine(text: string, field: string, name: string): number | undefined;
+
+### .#ladderFile
+export declare const ladderFile: Rule;
+
+### .#libraryMutated
+export declare const libraryMutated: Rule;
 
 ### .#licenseFile
 export declare const licenseFile: Rule;
@@ -1422,7 +2180,7 @@ export declare function lineNameHit(list: PrivateNameList, line: string, place?:
 export declare function lineNameHits(list: PrivateNameList, line: string, place?: LinePlace): NameHit[];
 
 ### .#lineOf
-export declare function lineOf(text: string, needle: string, from?: number): number | undefined;
+declare function lineOf(text: string, needle: string, from?: number): number | undefined;
 
 ### .#listRules
 export declare function listRules(config: ConventionsConfig | undefined, rules?: readonly Rule[]): string;
@@ -1430,35 +2188,52 @@ export declare function listRules(config: ConventionsConfig | undefined, rules?:
 ### .#lockedVersions
 export declare function lockedVersions(text: string): ReadonlyMap<string, ReadonlyMap<string, string>>;
 
+### .#looksLikeTest
+export declare function looksLikeTest(path: string, words?: readonly string[]): boolean;
+
 ### .#mainCheck
 export declare const mainCheck: Rule;
 
 ### .#mapMarkdown
-export declare function mapMarkdown(homes?: readonly Home[]): string;
+declare function mapMarkdown(homes?: readonly Home[]): string;
 
 ### .#mapText
-export declare function mapText(homes: readonly Home[]): string;
+declare function mapText(homes: readonly Home[]): string;
 
 ### .#maskText
-export declare function maskText(text: string): string;
+export declare function maskText(text: string, options?: {
+  readonly expressions?: boolean;
+}): string;
 
 ### .#matchesAny
-export declare function matchesAny(path: string, globs: readonly string[]): boolean;
+declare function matchesAny(path: string, globs: readonly string[]): boolean;
 
 ### .#matrixPeak
 export declare function matrixPeak(job: ParsedJob): number;
 
 ### .#mayRun
-export declare function mayRun(condition: string, event: string, repository?: string): boolean;
+export declare function mayRun(condition: string, event: string, repository?: string, known?: KnownContext): boolean;
 
 ### .#mergeHomes
-export declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
+declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): readonly Home[];
 
 ### .#mergePrivateNames
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
 
+### .#mergeProblems
+declare function mergeProblems(results: readonly MergeResult[]): string[];
+
+### .#mergeTemplate
+export declare function mergeTemplate(path: string, template: string, own: string, has?: HasFile): TemplateMerge;
+
+### .#mergeViews
+declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
+
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
+
+### .#metricPlan
+export declare const metricPlan: Rule;
 
 ### .#minorOf
 export declare function minorOf(version: string): Minor | undefined;
@@ -1481,6 +2256,9 @@ export declare function nameMatches(line: string, names: readonly NameRule[]): N
 ### .#namedVersions
 export declare function namedVersions(title: string): string[];
 
+### .#networkStepLimit
+export declare const networkStepLimit: Rule;
+
 ### .#noBuildOutput
 export declare const noBuildOutput: Rule;
 
@@ -1493,20 +2271,29 @@ export declare const noLocalPaths: Rule;
 ### .#noRawLoop
 export declare const noRawLoop: Rule;
 
+### .#noStrayLockfiles
+export declare const noStrayLockfiles: Rule;
+
 ### .#npmDrift
-export declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
+declare function npmDrift(homes: readonly Home[], facts: ReadonlyMap<string, NpmPresence>): readonly NpmDrift[];
 
 ### .#npmLookup
 export declare const npmLookup: RegistryLookup;
 
+### .#npmManifests
+export declare const npmManifests: ManifestLookup;
+
 ### .#npmNames
-export declare function npmNames(homes?: readonly Home[]): readonly string[];
+declare function npmNames(homes?: readonly Home[]): readonly string[];
 
 ### .#npmPackagesOf
-export declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
+declare function npmPackagesOf(homes?: readonly Home[]): ReadonlySet<string>;
 
 ### .#npmUrl
 export declare function npmUrl(name: string, version: string): string;
+
+### .#oneServer
+export declare const oneServer: Rule;
 
 ### .#otelOneContext
 export declare const otelOneContext: Rule;
@@ -1518,19 +2305,28 @@ export declare function otelRegistrations(text: string): {
 }[];
 
 ### .#ownerOf
-export declare function ownerOf(login: string): Owner | undefined;
+declare function ownerOf(login: string): Owner | undefined;
 
 ### .#ownersOf
-export declare function ownersOf(value: string | undefined): string[];
+declare function ownersOf(value: string | undefined): string[];
 
 ### .#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
+
+### .#packSourceMaps
+export declare const packSourceMaps: Rule;
 
 ### .#packageFolders
 declare function packageFolders(root: string, globs?: readonly string[] | undefined): string[];
 
 ### .#packageKey
 export declare function packageKey(info: PackageInfo): string;
+
+### .#packageTested
+export declare const packageTested: Rule;
+
+### .#pageCallsOf
+export declare function pageCallsOf(entry: string): PageCalls | undefined;
 
 ### .#pagesAfterRelease
 export declare const pagesAfterRelease: Rule;
@@ -1541,17 +2337,26 @@ export declare function pagesCalls(text: string, workflows?: readonly string[]):
 ### .#pagesSite
 export declare const pagesSite: Rule;
 
+### .#parentsToRead
+export declare function parentsToRead(text: string, bump: SharedBump): readonly {
+  readonly name: string;
+  readonly version: string;
+}[];
+
+### .#parseAction
+export declare function parseAction(file: string, text: string): ParsedAction;
+
 ### .#parseAdvisory
 export declare function parseAdvisory(entry: string): Advisory | undefined;
 
 ### .#parseCatFileBatch
-export declare function parseCatFileBatch(out: Uint8Array, count: number): (string | undefined)[];
+declare function parseCatFileBatch(out: Uint8Array, count: number): (string | undefined)[];
 
 ### .#parseConfig
 export declare function parseConfig(value: unknown, rules: readonly Rule[]): ConventionsConfig;
 
 ### .#parseJsonc
-export declare function parseJsonc(text: string): unknown;
+declare function parseJsonc(text: string): unknown;
 
 ### .#parseKnown
 export declare function parseKnown(ruleId: string, options: Options, rootText: string): {
@@ -1564,6 +2369,12 @@ export declare function parsePrePushArgs(args: readonly string[]): PrePushArgs |
 
 ### .#parsePrivateNames
 export declare function parsePrivateNames(text: string): PrivateNameList;
+
+### .#parseRegistry
+export declare function parseRegistry(text: string): {
+  readonly files: readonly GeneratedFile[];
+  readonly problems: readonly string[];
+};
 
 ### .#parseRuleConfig
 export declare function parseRuleConfig(value: unknown, rule: Rule): RuleConfig;
@@ -1589,6 +2400,12 @@ export declare const pinnedGitDeps: Rule;
 ### .#pipeFails
 export declare const pipeFails: Rule;
 
+### .#planNpmLock
+export declare function planNpmLock(text: string, bump: SharedBump): LockPlan;
+
+### .#planPnpmLock
+export declare function planPnpmLock(text: string, bump: SharedBump, manifestOf: ManifestOf): LockPlan;
+
 ### .#playwrightInstall
 export declare const playwrightInstall: Rule;
 
@@ -1600,6 +2417,9 @@ export declare const pnpmYamlParses: Rule;
 
 ### .#portHits
 export declare function portHits(text: string): PortHit[];
+
+### .#portPicks
+export declare function portPicks(text: string, file: string): PortPick[] | undefined;
 
 ### .#prPathFilters
 export declare function prPathFilters(text: string): PathFilter[];
@@ -1628,6 +2448,9 @@ export declare const publishedMinor: Rule;
 ### .#publishedMinorRule
 export declare function publishedMinorRule(lookup?: RegistryLookup, now?: () => number): Rule;
 
+### .#publishedPackages
+export declare function publishedPackages(root: string): PublishedPackage[];
+
 ### .#pushMainOnly
 export declare const pushMainOnly: Rule;
 
@@ -1647,13 +2470,19 @@ export declare function readAction(file: string, text: string): Workflow;
 export declare function readConfig(root: string, rules?: readonly Rule[]): ConventionsConfig;
 
 ### .#readJsonc
-export declare function readJsonc(file: string): unknown;
+declare function readJsonc(file: string): unknown;
 
 ### .#readOverlay
-export declare function readOverlay(file: string): readonly Home[];
+declare function readOverlay(file: string): readonly Home[];
 
 ### .#readWorkflow
 export declare function readWorkflow(file: string, text: string): Workflow;
+
+### .#registryFaults
+export declare function registryFaults(files: readonly GeneratedFile[], facts: GeneratedFacts): GeneratedFault[];
+
+### .#releaseCheckInCi
+export declare const releaseCheckInCi: Rule;
 
 ### .#releaseFiles
 export declare const releaseFiles: Rule;
@@ -1664,11 +2493,17 @@ export declare const releaseModeRule: Rule;
 ### .#releaseNotes
 export declare function releaseNotes(name: string, version: string, changelog: string | undefined): string;
 
+### .#replaceCalls
+export declare function replaceCalls(text: string): ReplaceCall[];
+
+### .#replaceFunction
+export declare const replaceFunction: Rule;
+
 ### .#replaceLine
-export declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
+declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
 
 ### .#repoKeyer
-export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
+declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
 
 ### .#repoOf
 export declare function repoOf(context: RuleContext): string | undefined;
@@ -1680,10 +2515,13 @@ export declare function reposOf(home: Home): readonly string[];
 export declare function repositoryIsPublic(context: RuleContext): boolean | undefined;
 
 ### .#repositoryOfRemote
-export declare function repositoryOfRemote(url: string): string | undefined;
+declare function repositoryOfRemote(url: string): string | undefined;
 
 ### .#repositoryPeak
 export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
+
+### .#repositoryWorkflow
+export declare function repositoryWorkflow(text: string, sha: string, owner?: string): string;
 
 ### .#requiredScripts
 export declare const requiredScripts: Rule;
@@ -1700,6 +2538,9 @@ export declare function roadmapOfLine(line: string): string | undefined;
 ### .#roadmapParses
 export declare const roadmapParses: Rule;
 
+### .#rootScripts
+export declare function rootScripts(scripts: Readonly<Record<string, string>>): Record<string, string>;
+
 ### .#runCalls
 export declare function runCalls(text: string): number[];
 
@@ -1713,10 +2554,10 @@ export declare function runCli(args: readonly string[], io: CliIo): number;
 export declare function runFix(options: CheckOptions): FixResult;
 
 ### .#runGit
-export declare function runGit(root: string, args: readonly string[]): string | undefined;
+declare function runGit(root: string, args: readonly string[]): string | undefined;
 
 ### .#runGitShow
-export declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
+declare function runGitShow(root: string, specs: readonly string[]): (string | undefined)[];
 
 ### .#runPrePushArgs
 export declare function runPrePushArgs(args: PrePushArgs, io: Pick<CliIo, "cwd" | "env" | "stderr" | "stdin">, proseStep?: ProseStep): number;
@@ -1728,13 +2569,16 @@ export declare const runnerBudget: Rule;
 export declare const runnerPeak: Rule;
 
 ### .#runsAtOnce
-export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string): number;
+export declare function runsAtOnce(concurrency: ParsedConcurrency | null, event: string, burst: number, pushBurst?: number, measured?: number, repository?: string, workflowName?: string): number;
 
 ### .#scheduleMinute
 export declare function scheduleMinute(repository: string, file: string): number;
 
 ### .#scriptsOf
 export declare function scriptsOf(scripts: Readonly<Record<string, unknown>>, name: string, seen?: Set<string>): string[];
+
+### .#securityBumpsRule
+export declare function securityBumpsRule(lookup?: ManifestLookup, bumps?: readonly SharedBump[]): Rule;
 
 ### .#securityCallers
 export declare function securityCallers(text: string): SecurityCaller[];
@@ -1747,6 +2591,9 @@ export declare const securityOneJob: Rule;
 
 ### .#securityWorkflow
 export declare function securityWorkflow(repository: string, commit?: string): string;
+
+### .#serverParts
+export declare function serverParts(text: string): ServerPart[];
 
 ### .#serviceOtel
 export declare const serviceOtel: Rule;
@@ -1764,10 +2611,10 @@ export declare const setupCue: Rule;
 export declare const setupPnpm: Rule;
 
 ### .#shapeMessage
-export declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
+declare function shapeMessage(name: string, file: string, line: number, shape: HomeShape): string;
 
 ### .#shapesOfSource
-export declare function shapesOfSource(file: string, text: string): FunctionShape[];
+declare function shapesOfSource(file: string, text: string): FunctionShape[];
 
 ### .#sharedCi
 export declare const sharedCi: Rule;
@@ -1776,16 +2623,19 @@ export declare const sharedCi: Rule;
 export declare function sharedDocsRule(fetchHomes?: HomeFetch): Rule;
 
 ### .#sharedNames
-export declare function sharedNames(repos: readonly RepoRef[]): string[];
+declare function sharedNames(repos: readonly RepoRef[]): string[];
 
 ### .#showFiles
-export declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
+declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
 
 ### .#signaturesOf
 export declare function signaturesOf(homes: readonly Home[]): Signature[];
 
 ### .#siteCheckInCi
 export declare const siteCheckInCi: Rule;
+
+### .#siteCheckOn
+export declare const siteCheckOn: Rule;
 
 ### .#skippableJobs
 export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly string[]>, own: ReadonlySet<string>): Set<string>;
@@ -1794,10 +2644,10 @@ export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly stri
 export declare const sourceMain: Rule;
 
 ### .#spansOf
-export declare function spansOf(functions: readonly FunctionShape[], lineCount: number): (readonly [number, number])[];
+declare function spansOf(functions: readonly FunctionShape[], lineCount: number): (readonly [number, number])[];
 
 ### .#specifiersOf
-export declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
+declare function specifiersOf(manifest: Manifest, field: string): [string, string][];
 
 ### .#startsOnPullRequest
 export declare function startsOnPullRequest(text: string): boolean;
@@ -1815,7 +2665,7 @@ export declare function summaryJob(s: SummaryJob): string[];
 export declare const summaryJobRule: Rule;
 
 ### .#summaryMarkdown
-export declare function summaryMarkdown(result: CheckResult): string;
+export declare function summaryMarkdown(result: ShownResult): string;
 
 ### .#summaryName
 export declare function summaryName(workflowName: string): string;
@@ -1829,8 +2679,23 @@ export declare function tagName(name: string, version: string, packageCount: num
 ### .#telemetryTested
 export declare const telemetryTested: Rule;
 
+### .#templateCurrent
+export declare const templateCurrent: Rule;
+
+### .#templateGaps
+export declare function templateGaps(path: string, template: string, own: string, has?: HasFile): TemplateGap[];
+
+### .#templateTexts
+export declare function templateTexts(folder?: string): Readonly<Record<string, string>>;
+
+### .#termHits
+export declare function termHits(list: PrivateNameList, lines: readonly string[]): ReadonlyMap<number, TermHit>;
+
+### .#testFilesRun
+export declare const testFilesRun: Rule;
+
 ### .#testPortBreaks
-export declare function testPortBreaks(file: string, text: string): Break[];
+export declare function testPortBreaks(file: string, text: string, isTest?: boolean): Break[];
 
 ### .#testPorts
 export declare const testPorts: Rule;
@@ -1856,6 +2721,9 @@ export declare const unreleasedChange: Rule;
 ### .#unreleasedChangeRule
 export declare function unreleasedChangeRule(lookup?: RegistryLookup): Rule;
 
+### .#useInstallAction
+export declare function useInstallAction(file: string, text: string, commit?: string): InstallFix;
+
 ### .#versionTitle
 export declare const versionTitle: Rule;
 
@@ -1872,6 +2740,9 @@ export declare const workflowParses: Rule;
 ### .#workflowPeaks
 export declare function workflowPeaks(workflows: readonly ParsedWorkflow[], options: PeakOptions): WorkflowPeak[];
 
+### .#workflowShape
+export declare function workflowShape(text: string): string;
+
 ### .#workspaceGlobs
 declare function workspaceGlobs(root: string): string[] | undefined;
 
@@ -1880,6 +2751,271 @@ export declare const workspaceProtocol: Rule;
 
 ### .#yamlFaults
 export declare function yamlFaults(text: string): YamlFault[];
+
+### ./commit-gate#GateBreak
+export interface GateBreak {
+  readonly file: string;
+  readonly problem: string;
+  readonly noRead?: boolean;
+}
+
+### ./commit-gate#HOME_NO_READ
+export declare const HOME_NO_READ: string;
+
+### ./commit-gate#HeadReader
+export type HeadReader = (path: string) => string | null | undefined;
+
+### ./commit-gate#HomePathCheck
+export type HomePathCheck = (path: string, text: string) => string[];
+
+### ./commit-gate#codeBreaks
+export declare function codeBreaks(root: string, files: readonly string[], head: HeadReader, today?: string): GateBreak[];
+
+### ./commit-gate#codeCandidate
+export declare function codeCandidate(path: string, text: () => string | undefined): boolean;
+
+### ./commit-gate#homeAsTilde
+export declare function homeAsTilde(text: string, allow?: readonly string[]): string;
+
+### ./commit-gate#homePathChangeGate
+export declare function homePathChangeGate(root: string): (path: string, before: string, after: string) => string[];
+
+### ./commit-gate#homePathGate
+export declare function homePathGate(root: string): HomePathCheck;
+
+### ./commit-gate#homesAsTilde
+export declare function homesAsTilde<T>(value: T, allow?: readonly string[]): T;
+
+### ./commit-gate#scriptBreaks
+export declare function scriptBreaks(root: string, files: readonly string[], today?: string): GateBreak[];
+
+### ./commit-gate#scriptCandidate
+export declare function scriptCandidate(path: string): boolean;
+
+### ./commit-gate#stagedScriptBreaks
+export declare function stagedScriptBreaks(root: string): GateBreak[];
+
+### ./home-shape-measure#COMMITS_PER_REPO
+export declare const COMMITS_PER_REPO: number;
+
+### ./home-shape-measure#Case
+export interface Case {
+  readonly repo: string;
+  readonly kind: "pull" | "commit";
+  readonly ref: string;
+  readonly files: readonly CaseFile[];
+}
+
+### ./home-shape-measure#CaseFile
+export interface CaseFile {
+  readonly path: string;
+  readonly added: readonly number[];
+  readonly before: string | undefined;
+  readonly after: string | undefined;
+}
+
+### ./home-shape-measure#Gate
+export interface Gate {
+  readonly pass: boolean;
+  readonly level: "fail" | "warn";
+  readonly repos: number;
+  readonly cases: number;
+  readonly hits: number;
+  readonly trueHits: readonly string[];
+  readonly falseHits: readonly string[];
+  readonly unread: readonly string[];
+  readonly stale: readonly string[];
+  readonly gaps: readonly string[];
+  readonly reasons: readonly string[];
+}
+
+### ./home-shape-measure#Hit
+export interface Hit {
+  readonly id: string;
+  readonly repo: string;
+  readonly kind: Case["kind"];
+  readonly ref: string;
+  readonly file: string;
+  readonly line: number;
+  readonly name: string;
+  readonly home: string;
+  readonly pkg: string;
+  readonly message: string;
+  readonly snippet: string;
+}
+
+### ./home-shape-measure#RepoSample
+export interface RepoSample {
+  readonly repo: string;
+  readonly commits: number;
+  readonly pulls: number;
+  readonly failures: readonly string[];
+}
+
+### ./home-shape-measure#Review
+export interface Review {
+  readonly id: string;
+  readonly verdict: "true" | "false";
+  readonly note: string;
+}
+
+### ./home-shape-measure#SNIPPET_LINES
+export declare const SNIPPET_LINES: number;
+
+### ./home-shape-measure#addedLinesOfPatch
+export declare function addedLinesOfPatch(patch: string): number[];
+
+### ./home-shape-measure#gateOf
+export declare function gateOf(hits: readonly Hit[], reviews: readonly Review[], samples: readonly RepoSample[]): Gate;
+
+### ./home-shape-measure#hitId
+export declare function hitId(repo: string, kind: Case["kind"], ref: string, file: string, name: string): string;
+
+### ./home-shape-measure#hitsOfCase
+export declare function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor?: number): Hit[];
+
+### ./home-shape-measure#isMeasured
+export declare function isMeasured(path: string): boolean;
+
+### ./home-shape-measure#parseReviews
+export declare function parseReviews(text: string): Review[];
+
+### ./home-shape-measure#reportText
+export declare function reportText(gate: Gate, hits: readonly Hit[], reviews: readonly Review[], version: string): string;
+
+### ./home-shape-measure#shapesFor
+export declare function shapesFor(repo: string, shapes?: readonly HomeShape[], floor?: number): HomeShape[];
+
+### ./hot-spots#HOT_SPOT_LIMIT
+export declare const HOT_SPOT_LIMIT = 15;
+
+### ./hot-spots#HotSpot
+export interface HotSpot {
+  readonly file: string;
+  readonly pulls: number;
+  readonly conflicts: readonly number[];
+  readonly over: boolean;
+  readonly known?: string | undefined;
+}
+
+### ./hot-spots#HotSpotOptions
+export interface HotSpotOptions {
+  readonly limit?: number | undefined;
+  readonly top?: number | undefined;
+  readonly known?: Readonly<Record<string, string>> | undefined;
+  readonly skip?: ((file: string) => boolean) | undefined;
+}
+
+### ./hot-spots#PULL_LOG_FORMAT
+export declare const PULL_LOG_FORMAT = "%x1e%cI%x1f%s";
+
+### ./hot-spots#PullCommit
+export interface PullCommit {
+  readonly pull: number;
+  readonly at: string;
+  readonly files: readonly string[];
+}
+
+### ./hot-spots#PullConflict
+export interface PullConflict {
+  readonly pull: number;
+  readonly files: readonly string[];
+}
+
+### ./hot-spots#newHotSpots
+export declare function newHotSpots(rows: readonly HotSpot[]): HotSpot[];
+
+### ./hot-spots#pullCommitsOf
+export declare function pullCommitsOf(log: string): PullCommit[];
+
+### ./hot-spots#rankHotSpots
+export declare function rankHotSpots(commits: readonly PullCommit[], conflicts?: readonly PullConflict[], options?: HotSpotOptions): HotSpot[];
+
+### ./import-closure#AddressRoute
+export interface AddressRoute {
+  readonly prefix: string;
+  readonly folder: string | null;
+  readonly pages?: boolean | undefined;
+}
+
+### ./import-closure#Closure
+export interface Closure {
+  readonly files: ReadonlySet<string>;
+  readonly unresolved: readonly UnresolvedImport[];
+}
+
+### ./import-closure#ClosureOptions
+export interface ClosureOptions {
+  readonly routes?: readonly AddressRoute[] | undefined;
+  readonly addresses?: boolean | undefined;
+  readonly packages?: Readonly<Record<string, WorkspaceEntry>> | undefined;
+  readonly pages?: boolean | undefined;
+  readonly literals?: boolean | undefined;
+  readonly cache?: Map<string, FileEdges> | undefined;
+}
+
+### ./import-closure#FileEdges
+export interface FileEdges {
+  readonly to: readonly string[];
+  readonly unresolved: readonly UnresolvedImport[];
+}
+
+### ./import-closure#Specifiers
+export interface Specifiers {
+  readonly must: readonly string[];
+  readonly can: readonly string[];
+}
+
+### ./import-closure#TEST_FILE
+export declare const TEST_FILE: RegExp;
+
+### ./import-closure#TreeReader
+export interface TreeReader {
+  readonly text: (path: string) => string | null;
+  readonly size: (path: string) => number | null;
+}
+
+### ./import-closure#UnresolvedImport
+export interface UnresolvedImport {
+  readonly from: string;
+  readonly specifier: string;
+}
+
+### ./import-closure#WorkspaceEntry
+export interface WorkspaceEntry {
+  readonly folder: string;
+  readonly entry: string;
+}
+
+### ./import-closure#edgesOf
+export declare function edgesOf(reader: TreeReader, file: string, options?: ClosureOptions): FileEdges;
+
+### ./import-closure#importClosure
+export declare function importClosure(reader: TreeReader, entry: string, options?: ClosureOptions): Closure;
+
+### ./import-closure#pathOf
+export declare function pathOf(from: string, specifier: string, { routes, packages }?: ClosureOptions): string | null;
+
+### ./import-closure#resolveImport
+export declare function resolveImport(reader: TreeReader, from: string, specifier: string, options?: ClosureOptions): string | null;
+
+### ./import-closure#specifiersOf
+export declare function specifiersOf(file: string, text: string, options?: ClosureOptions): Specifiers;
+
+### ./import-closure#workTreeReader
+export declare function workTreeReader(root: string): TreeReader;
+
+### ./missing-package#missingPackageHint
+export declare function missingPackageHint(text: string, root?: string): string | undefined;
+
+### ./missing-package#missingPackages
+export declare function missingPackages(text: string): string[];
+
+### ./missing-package#modulesRoot
+export declare function modulesRoot(start: string, exists?: (path: string) => boolean): string | undefined;
+
+### ./missing-package#packageOfSpecifier
+export declare function packageOfSpecifier(specifier: string): string | undefined;
 
 ### ./permissions#Access
 export type Access = "none" | "read" | "write";
@@ -1898,6 +3034,9 @@ export interface Grant {
 
 ### ./permissions#KnownFiles
 export type KnownFiles = ReadonlyMap<string, string | null>;
+
+### ./permissions#LOCAL
+export declare const LOCAL = "local";
 
 ### ./permissions#MissingPermission
 export interface MissingPermission {
@@ -1946,6 +3085,11 @@ export declare function checkedCalls(text: string, owner: string, template?: str
   readonly grant: Grant;
 })[];
 
+### ./permissions#checkedLocalCalls
+export declare function checkedLocalCalls(text: string): (TemplateCall & {
+  readonly grant: Grant;
+})[];
+
 ### ./permissions#fileKey
 export declare const fileKey: (file: TemplateFile) => string;
 
@@ -1954,6 +3098,9 @@ export declare function gapLine(path: string, g: PermissionGap): string;
 
 ### ./permissions#grantOf
 export declare function grantOf(value: unknown): Grant | null;
+
+### ./permissions#localCalls
+export declare function localCalls(text: string): TemplateCall[];
 
 ### ./permissions#missingPermissions
 export declare function missingPermissions(granted: Grant, asked: Grant): MissingPermission[];
@@ -1968,6 +3115,1128 @@ export declare function walkGaps(calls: readonly (TemplateCall & {
 
 ### ./permissions#workflowGaps
 export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
+
+### ./procedures#GeneratedFilesInput
+export interface GeneratedFilesInput {
+  readonly root: string;
+  readonly today?: string | undefined;
+}
+
+### ./procedures#GeneratedFilesOutput
+export interface GeneratedFilesOutput {
+  readonly status: string;
+  readonly note?: string | undefined;
+  readonly failsFrom?: string | undefined;
+  readonly breaks: readonly {
+    readonly file: string;
+    readonly line?: number | undefined;
+    readonly message: string;
+  }[];
+}
+
+### ./procedures#GeneratedMergeCase
+export interface GeneratedMergeCase {
+  readonly name: string;
+  readonly base: Readonly<Record<string, string>>;
+  readonly a: Readonly<Record<string, string>>;
+  readonly b: Readonly<Record<string, string>>;
+  readonly views?: Readonly<Record<string, GeneratedViewTexts>> | undefined;
+}
+
+### ./procedures#GeneratedMergeInput
+export interface GeneratedMergeInput {
+  readonly cases: readonly GeneratedMergeCase[];
+}
+
+### ./procedures#GeneratedMergeOutput
+export interface GeneratedMergeOutput {
+  readonly results: readonly MergeResult[];
+  readonly problems: readonly string[];
+}
+
+### ./procedures#GeneratedViewTexts
+export interface GeneratedViewTexts {
+  readonly base: string;
+  readonly a: string;
+  readonly b: string;
+  readonly merged: string;
+}
+
+### ./procedures#LinkedBlockInput
+interface LinkedBlockInput {
+  readonly id: string;
+  readonly repo: string;
+  readonly path: string;
+  readonly commit: string;
+  readonly sha256: string;
+}
+
+### ./procedures#LinkedBlockResult
+interface LinkedBlockResult {
+  readonly id: string;
+  readonly url: string;
+  readonly result: "equal" | "different" | "no read";
+  readonly message?: string | undefined;
+}
+
+### ./procedures#LinkedBlocksInput
+interface LinkedBlocksInput {
+  readonly blocks: readonly LinkedBlockInput[];
+}
+
+### ./procedures#LinkedBlocksOutput
+interface LinkedBlocksOutput {
+  readonly results: readonly LinkedBlockResult[];
+}
+
+### ./procedures#LoadParts
+interface LoadParts {
+  readonly clock?: Clock | undefined;
+  readonly random?: (() => number) | undefined;
+  readonly get?: ((url: string, init: {
+    readonly headers: Readonly<Record<string, string>>;
+    readonly signal: AbortSignal;
+  }) => Promise<{
+    readonly status: number;
+    text(): Promise<string>;
+  }>) | undefined;
+}
+
+### ./procedures#SourceGate
+type SourceGate = "programStarts" | "browserReads" | "heldTimers" | "wholeReads";
+
+### ./procedures#SourceGatesInput
+interface SourceGatesInput {
+  readonly root: string;
+  readonly ref?: string | undefined;
+  readonly ignore?: readonly string[] | undefined;
+  readonly programStarts?: {
+    readonly use: string;
+    readonly allowed?: Readonly<Record<string, string>> | undefined;
+    readonly refused?: readonly RefusedArguments[] | undefined;
+  } | undefined;
+  readonly browserReads?: {
+    readonly helpers?: readonly string[] | undefined;
+    readonly timeout?: string | undefined;
+    readonly channel?: string | undefined;
+  } | undefined;
+  readonly heldTimers?: {
+    readonly kept?: Readonly<Record<string, string>> | undefined;
+  } | undefined;
+  readonly wholeReads?: {
+    readonly ledger: readonly WholeReadEntry[];
+  } | undefined;
+}
+
+### ./procedures#SourceGatesOutput
+interface SourceGatesOutput {
+  readonly files: number;
+  readonly gates: readonly {
+    readonly gate: SourceGate;
+    readonly problems: readonly string[];
+  }[];
+}
+
+### ./procedures#checkGeneratedFiles
+export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput;
+
+### ./procedures#checkGeneratedMerge
+export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
+
+### ./procedures#checkSourceGates
+export declare function checkSourceGates(value: SourceGatesInput): SourceGatesOutput;
+
+### ./procedures#compareLinkedBlocks
+export declare function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get, ...parts }?: LoadParts): Promise<LinkedBlocksOutput>;
+
+### ./procedures#generatedFilesCheck
+export declare const generatedFilesCheck: Procedure<GeneratedFilesInput, GeneratedFilesOutput>;
+
+### ./procedures#generatedFilesMergeCheck
+export declare const generatedFilesMergeCheck: Procedure<GeneratedMergeInput, GeneratedMergeOutput>;
+
+### ./procedures#generatedFilesModule
+export declare const generatedFilesModule: ProcedureModule;
+
+### ./procedures#generatedFilesRegistry
+export declare function generatedFilesRegistry(): ProcedureRegistry;
+
+### ./procedures#linkedBlocksCompare
+export declare const linkedBlocksCompare: Procedure<LinkedBlocksInput, LinkedBlocksOutput>;
+
+### ./procedures#linkedBlocksModule
+export declare const linkedBlocksModule: ProcedureModule;
+
+### ./procedures#linkedBlocksRegistry
+export declare function linkedBlocksRegistry(): ProcedureRegistry;
+
+### ./procedures#sourceGatesCheck
+export declare const sourceGatesCheck: Procedure<SourceGatesInput, SourceGatesOutput>;
+
+### ./procedures#sourceGatesModule
+export declare const sourceGatesModule: ProcedureModule;
+
+### ./procedures#sourceGatesRegistry
+export declare function sourceGatesRegistry(): ProcedureRegistry;
+
+### ./select#AffectedPackage
+export interface AffectedPackage {
+  readonly id: string;
+  readonly via: string;
+}
+
+### ./select#Barrel
+export interface Barrel {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly all: readonly string[];
+  readonly local: ReadonlySet<string>;
+}
+
+### ./select#BumpedPackage
+export interface BumpedPackage {
+  readonly folder: string;
+  readonly deps: readonly string[];
+  readonly via: string;
+}
+
+### ./select#CODE_FILE
+export declare const CODE_FILE: RegExp;
+
+### ./select#ChangeCause
+export interface ChangeCause {
+  readonly because: string;
+  readonly kind: "path" | "line";
+  readonly text: string;
+}
+
+### ./select#ChangeReads
+export interface ChangeReads {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly readFile: (path: string) => string;
+  readonly diff: (form: DiffForm) => string;
+}
+
+### ./select#ChangeRule
+export interface ChangeRule {
+  readonly paths?: readonly string[];
+  readonly not?: readonly string[];
+  readonly added?: RegExp;
+  readonly because: string;
+}
+
+### ./select#ChangedFile
+export interface ChangedFile {
+  readonly path: string;
+  readonly status: string;
+}
+
+### ./select#ConfigFacts
+export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "every"> {
+  readonly dependencies: readonly string[];
+  readonly scripts: readonly string[];
+  readonly fields: readonly string[];
+  readonly words: readonly string[];
+}
+
+### ./select#ConfigTexts
+export interface ConfigTexts {
+  readonly path: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
+}
+
+### ./select#DATA_FILE
+export declare const DATA_FILE: RegExp;
+
+### ./select#DEFAULT_INERT_GLOBS
+export declare const DEFAULT_INERT_GLOBS: readonly string[];
+
+### ./select#DEFAULT_TEST_GLOBS
+export declare const DEFAULT_TEST_GLOBS: readonly string[];
+
+### ./select#DiffForm
+export type DiffForm = "paths" | "lines";
+
+### ./select#FileReason
+export interface FileReason {
+  readonly path: string;
+  readonly reason: string;
+}
+
+### ./select#GLOBAL_FILES
+export declare const GLOBAL_FILES: readonly GlobalRule[];
+
+### ./select#GitSelectInput
+export interface GitSelectInput {
+  readonly cwd: string;
+  readonly base: string;
+  readonly head: string;
+  readonly root: string;
+  readonly global?: readonly string[];
+  readonly jobs?: readonly JobRule[];
+  readonly tests?: TestRules;
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
+  readonly workflow?: string;
+}
+
+### ./select#GlobalRule
+export interface GlobalRule {
+  readonly glob: string;
+  readonly reason: string;
+  readonly jobs?: readonly string[];
+}
+
+### ./select#INPUTS_MARK
+export declare const INPUTS_MARK: RegExp;
+
+### ./select#JobChoice
+export interface JobChoice {
+  readonly workflow: string;
+  readonly job: string;
+  readonly run: boolean;
+  readonly because: SelectionCause;
+  readonly packages: readonly string[];
+}
+
+### ./select#JobRule
+export interface JobRule {
+  readonly workflow: string;
+  readonly job: string;
+  readonly packages: "all" | "published" | "none";
+  readonly paths: readonly string[];
+}
+
+### ./select#KnownPass
+export interface KnownPass {
+  readonly path: string;
+  readonly key: string;
+  readonly pass: TestEvent;
+}
+
+### ./select#LockfileChange
+export interface LockfileChange {
+  readonly everything: string | null;
+  readonly importers: readonly LockfileImporter[];
+}
+
+### ./select#LockfileImporter
+export interface LockfileImporter {
+  readonly id: string;
+  readonly deps: readonly string[];
+}
+
+### ./select#PACKAGE_ENTRY_FIELDS
+export declare const PACKAGE_ENTRY_FIELDS: readonly string[];
+
+### ./select#PACKAGE_LOAD_FIELDS
+export declare const PACKAGE_LOAD_FIELDS: readonly string[];
+
+### ./select#PAGE_FILE
+export declare const PAGE_FILE: RegExp;
+
+### ./select#PackageScriptRule
+export interface PackageScriptRule {
+  readonly name: string;
+  readonly paths: readonly string[];
+  readonly reads?: Readonly<Record<string, readonly string[]>>;
+}
+
+### ./select#PageRoute
+export interface PageRoute {
+  readonly pattern: RegExp;
+  readonly address: string;
+}
+
+### ./select#REPOSITORY_GLOBAL_FILES
+export declare const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[];
+
+### ./select#ReachCause
+export type ReachCause = {
+  readonly kind: "global";
+  readonly files: readonly {
+    readonly path: string;
+    readonly reason: string;
+  }[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "files";
+};
+
+### ./select#ReachChange
+export interface ReachChange {
+  readonly path: string;
+  readonly users?: ReadonlySet<string>;
+  readonly words?: readonly string[];
+  readonly folder?: string;
+  readonly dependencies?: readonly string[];
+  readonly every?: string;
+}
+
+### ./select#ReachChoice
+export interface ReachChoice {
+  readonly everything: boolean;
+  readonly because: ReachCause;
+  readonly unplaced: readonly string[];
+  readonly count: number;
+  readonly selected: readonly ReachPick[];
+}
+
+### ./select#ReachGate
+export interface ReachGate extends ScanGlobs {
+  readonly file: string;
+}
+
+### ./select#ReachInput
+export interface ReachInput {
+  readonly tests: readonly ReachTest[];
+  readonly changes: readonly ReachChange[];
+  readonly always?: readonly string[];
+  readonly known?: readonly string[];
+}
+
+### ./select#ReachPick
+export interface ReachPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay;
+  readonly match?: string;
+}
+
+### ./select#ReachTable
+export interface ReachTable {
+  readonly tests: readonly string[];
+  readonly sets: readonly string[];
+  readonly files: Readonly<Record<string, number>>;
+  readonly globs: Readonly<Record<string, number>>;
+  readonly gates: readonly ReachGate[];
+}
+
+### ./select#ReachTest
+export interface ReachTest {
+  readonly path: string;
+  readonly loads: ReadonlySet<string>;
+  readonly inputs?: readonly string[];
+  readonly scans?: ScanGlobs;
+  readonly text?: string;
+}
+
+### ./select#ReachWay
+export type ReachWay = "test" | "snapshot" | "import" | "user" | "folder" | "input" | "scan" | "word";
+
+### ./select#Readers
+export interface Readers {
+  readonly loaders: Set<string>;
+  readonly walkers: Set<string>;
+}
+
+### ./select#References
+export interface References {
+  readonly names: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly mentions: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly paths: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly trees: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly folders: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly addresses: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly through: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+### ./select#ResultLimits
+export interface ResultLimits {
+  readonly now: number;
+  readonly maxAgeMs: number;
+}
+
+### ./select#ResultShadow
+export interface ResultShadow {
+  readonly tests: number;
+  readonly known: number;
+  readonly ms: number;
+  readonly savedMs: number;
+  readonly misses: readonly KnownPass[];
+}
+
+### ./select#SCANS_MARK
+export declare const SCANS_MARK: RegExp;
+
+### ./select#SELECTION_FORMAT
+export declare const SELECTION_FORMAT = "selection/1";
+
+### ./select#SHARED_JOBS
+export declare const SHARED_JOBS: readonly JobRule[];
+
+### ./select#SPAWNS
+export declare const SPAWNS: RegExp;
+
+### ./select#ScanGlobs
+export interface ScanGlobs {
+  readonly globs: readonly string[];
+  readonly excludes: readonly string[];
+}
+
+### ./select#ScanPick
+export interface ScanPick extends SelectedTest {
+  readonly glob: string;
+}
+
+### ./select#ScriptCause
+export type ScriptCause = ScriptChoice["because"] | {
+  readonly kind: "global" | "unplaced";
+  readonly files: readonly string[];
+};
+
+### ./select#ScriptChoice
+export interface ScriptChoice {
+  readonly name: string;
+  readonly package: string | null;
+  readonly run: boolean;
+  readonly because: {
+    readonly kind: "paths";
+    readonly files: readonly string[];
+  } | {
+    readonly kind: "none";
+  };
+}
+
+### ./select#ScriptPick
+export interface ScriptPick extends Omit<ScriptChoice, "because"> {
+  readonly because: ScriptCause;
+}
+
+### ./select#ScriptRule
+export interface ScriptRule {
+  readonly name: string;
+  readonly paths: readonly string[];
+  readonly not?: readonly string[];
+}
+
+### ./select#SelectInput
+export interface SelectInput {
+  readonly base: string;
+  readonly head: string;
+  readonly files: readonly ChangedFile[];
+  readonly root: string;
+  readonly packages: readonly WorkspacePackage[];
+  readonly jobs?: readonly JobRule[];
+  readonly global?: readonly GlobalRule[];
+  readonly repositoryGlobal?: readonly GlobalRule[];
+  readonly lockfile?: LockfileChange;
+  readonly versions?: readonly string[];
+  readonly run?: WorkflowClosure;
+  readonly unplaced?: readonly FileReason[];
+}
+
+### ./select#SelectScriptsInput
+export interface SelectScriptsInput {
+  readonly files: readonly string[];
+  readonly scripts?: readonly ScriptRule[];
+  readonly packageScripts?: readonly PackageScriptRule[];
+  readonly packages?: readonly string[];
+}
+
+### ./select#SelectedTest
+export interface SelectedTest {
+  readonly path: string;
+  readonly via: string;
+}
+
+### ./select#Selection
+export interface Selection {
+  readonly format: typeof SELECTION_FORMAT;
+  readonly base: string;
+  readonly head: string;
+  readonly everything: boolean;
+  readonly global: readonly FileReason[];
+  readonly unplaced: readonly FileReason[];
+  readonly tools: readonly ToolFile[];
+  readonly lockfile?: readonly LockfileImporter[];
+  readonly files: readonly (ChangedFile & {
+    readonly package: string | null;
+  })[];
+  readonly packages: {
+    readonly all: readonly string[];
+    readonly changed: readonly string[];
+    readonly affected: readonly AffectedPackage[];
+  };
+  readonly jobs: readonly JobChoice[];
+  readonly tests?: TestChoice;
+}
+
+### ./select#SelectionCause
+export type SelectionCause = {
+  readonly kind: "global";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "packages";
+  readonly packages: readonly string[];
+} | {
+  readonly kind: "paths";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "tools";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "none";
+};
+
+### ./select#SelectionNoRead
+export interface SelectionNoRead {
+  readonly format: typeof SELECTION_FORMAT;
+  readonly noRead: string;
+}
+
+### ./select#SelectionRecord
+export type SelectionRecord = (Selection | SelectionNoRead) & {
+  readonly ref: string;
+  readonly durationMs: number;
+};
+
+### ./select#TEST_GLOBAL_FILES
+export declare const TEST_GLOBAL_FILES: readonly string[];
+
+### ./select#TEST_INPUTS_FORMAT
+export declare const TEST_INPUTS_FORMAT = "test-inputs/1";
+
+### ./select#TEST_RESULTS_FORMAT
+export declare const TEST_RESULTS_FORMAT = "test-results/1";
+
+### ./select#TOOL_JOBS
+export declare const TOOL_JOBS: ReadonlyMap<string, readonly string[]>;
+
+### ./select#TestCause
+export type TestCause = {
+  readonly kind: "global";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "not-code";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "loader";
+  readonly file: string;
+  readonly chain: readonly string[];
+} | {
+  readonly kind: "files";
+};
+
+### ./select#TestChange
+export interface TestChange {
+  readonly path: string;
+  readonly status: string;
+  readonly via?: string;
+}
+
+### ./select#TestChoice
+export interface TestChoice {
+  readonly everything: boolean;
+  readonly because: TestCause;
+  readonly count: number;
+  readonly traced?: number;
+  readonly selected: readonly SelectedTest[];
+  readonly scans: readonly ScanPick[];
+}
+
+### ./select#TestEvent
+export interface TestEvent {
+  readonly run: string;
+  readonly at: number;
+  readonly ms: number;
+}
+
+### ./select#TestFacts
+export interface TestFacts extends Required<Pick<TestSelectInput, "changes" | "packages" | "data" | "bumped">> {
+  readonly because?: TestCause;
+}
+
+### ./select#TestKey
+export interface TestKey {
+  readonly path: string;
+  readonly key: string;
+  readonly files: readonly string[];
+}
+
+### ./select#TestKeyInput
+export interface TestKeyInput extends Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules" | "traced"> {
+  readonly ids: ReadonlyMap<string, string>;
+  readonly lockfile?: {
+    readonly path: string;
+    readonly text: string;
+  };
+  readonly env: Readonly<Record<string, string>>;
+}
+
+### ./select#TestOutcome
+export interface TestOutcome {
+  readonly path: string;
+  readonly passed: boolean;
+  readonly ms: number;
+}
+
+### ./select#TestPackage
+export interface TestPackage {
+  readonly folder: string;
+  readonly name: string;
+}
+
+### ./select#TestPick
+export interface TestPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay | "graph" | "everything";
+  readonly match?: string;
+}
+
+### ./select#TestResult
+export interface TestResult {
+  readonly key: string;
+  readonly path: string;
+  readonly pass?: TestEvent;
+  readonly fail?: TestEvent;
+}
+
+### ./select#TestResults
+export type TestResults = ReadonlyMap<string, TestResult>;
+
+### ./select#TestRules
+export interface TestRules {
+  readonly tests: readonly string[];
+  readonly inert: readonly string[];
+  readonly global: readonly string[];
+  readonly routes?: readonly string[];
+}
+
+### ./select#TestSelectInput
+export interface TestSelectInput {
+  readonly changes: readonly TestChange[];
+  readonly paths: readonly string[];
+  readonly texts: ReadonlyMap<string, string>;
+  readonly packages: readonly TestPackage[];
+  readonly rules: TestRules;
+  readonly data?: readonly string[];
+  readonly bumped?: readonly BumpedPackage[];
+  readonly traced?: ReadonlyMap<string, TracedInputs>;
+  readonly refs?: References;
+}
+
+### ./select#TextChange
+export interface TextChange {
+  readonly paths: readonly string[];
+  readonly added: readonly string[];
+}
+
+### ./select#ToolFile
+export interface ToolFile extends FileReason {
+  readonly jobs: readonly string[];
+}
+
+### ./select#TracedInputs
+export interface TracedInputs {
+  readonly files: ReadonlySet<string>;
+  readonly folders: ReadonlySet<string>;
+}
+
+### ./select#WALKS
+export declare const WALKS: RegExp;
+
+### ./select#WorkChoice
+export interface WorkChoice {
+  readonly everything: boolean;
+  readonly unplaced: readonly FileReason[];
+  readonly jobs: readonly JobChoice[];
+  readonly scripts: readonly ScriptPick[];
+  readonly tests: readonly TestPick[];
+  readonly testCount: number;
+  readonly selection: Selection;
+}
+
+### ./select#WorkInput
+export interface WorkInput extends Omit<SelectInput, "unplaced"> {
+  readonly scripts?: WorkScripts;
+  readonly tests?: {
+    readonly tree: WorkTree;
+  } | {
+    readonly reach: WorkReach;
+  };
+}
+
+### ./select#WorkReach
+export interface WorkReach extends Omit<ReachInput, "changes"> {
+  readonly facts?: readonly ReachChange[];
+}
+
+### ./select#WorkScripts
+export interface WorkScripts extends Pick<SelectScriptsInput, "scripts" | "packageScripts"> {
+  readonly unread?: readonly string[];
+}
+
+### ./select#WorkTree
+export type WorkTree = Pick<TestSelectInput, "paths" | "texts" | "rules" | "traced" | "refs">;
+
+### ./select#WorkflowClosure
+export interface WorkflowClosure {
+  readonly workflows: readonly string[];
+  readonly actions: boolean;
+}
+
+### ./select#WorkspacePackage
+export interface WorkspacePackage {
+  readonly id: string;
+  readonly name: string;
+  readonly private: boolean;
+  readonly deps: readonly string[];
+}
+
+### ./select#addedLines
+export declare function addedLines(diff: string): string[];
+
+### ./select#addressReaders
+export declare function addressReaders(address: string, refs: References): Set<string>;
+
+### ./select#affectedPackages
+export declare function affectedPackages(changed: readonly string[], packages: readonly WorkspacePackage[]): AffectedPackage[];
+
+### ./select#barrelOf
+export declare function barrelOf(text: string): Barrel | undefined;
+
+### ./select#buildReferences
+export declare function buildReferences(input: Pick<TestSelectInput, "paths" | "texts" | "packages">, isInert: (path: string) => boolean, isConfig?: (path: string) => boolean): References;
+
+### ./select#changeCause
+export declare function changeCause(rules: readonly ChangeRule[], change: TextChange): ChangeCause | null;
+
+### ./select#changeReads
+export declare function changeReads(root?: string): ChangeReads;
+
+### ./select#changedLists
+export declare function changedLists(changes: Iterable<{
+  readonly path: string;
+  readonly status: string;
+}>, paths: Iterable<string>): (path: string) => string[];
+
+### ./select#configFacts
+export declare function configFacts(texts: ConfigTexts): ConfigFacts | undefined;
+
+### ./select#dependencyOnly
+export declare function dependencyOnly(path: string, base: string | undefined, head: string | undefined): boolean;
+
+### ./select#globTest
+export declare function globTest(globs: readonly string[]): (path: string) => boolean;
+
+### ./select#isReachTable
+export declare function isReachTable(value: unknown): value is ReachTable;
+
+### ./select#joinResults
+export declare function joinResults(stores: Iterable<TestResults>): TestResults;
+
+### ./select#knownPasses
+export declare function knownPasses(keys: readonly TestKey[], store: TestResults, limits: ResultLimits): KnownPass[];
+
+### ./select#listsOf
+export declare function listsOf(folders: Iterable<string>, paths: readonly string[]): [folder: string, names: string[]][];
+
+### ./select#literalsIn
+export declare function literalsIn(text: string): string[];
+
+### ./select#lockfileChange
+export declare function lockfileChange(base: string | undefined, head: string | undefined): LockfileChange;
+
+### ./select#lockfileClosures
+export declare function lockfileClosures(text: string): Map<string, Record<string, string>>;
+
+### ./select#namedImports
+export declare function namedImports(text: string): {
+  spec: string;
+  names: string[];
+}[];
+
+### ./select#namesIn
+export declare function namesIn(text: string): Set<string>;
+
+### ./select#namesOf
+export declare function namesOf(path: string): string[];
+
+### ./select#packageEntries
+export declare function packageEntries(text: string | undefined, folder: string, files: ReadonlySet<string>): string[] | undefined;
+
+### ./select#packageFolderOf
+export declare function packageFolderOf(path: string, folders: readonly string[]): string;
+
+### ./select#packageLoads
+export declare function packageLoads(text: string, path: string): boolean;
+
+### ./select#packageOf
+export declare function packageOf(path: string, ids: readonly string[]): string;
+
+### ./select#pageAddress
+export declare function pageAddress(page: string, routes: readonly PageRoute[]): string | undefined;
+
+### ./select#pageLoads
+export declare function pageLoads(text: string, page: string, path: string): boolean;
+
+### ./select#pageShows
+export declare function pageShows(text: string, own: string | undefined, address: string): boolean;
+
+### ./select#parseRoutes
+export declare function parseRoutes(lines: readonly string[]): PageRoute[];
+
+### ./select#parseTraced
+export declare function parseTraced(records: Iterable<string>): Map<string, TracedInputs>;
+
+### ./select#pruneResults
+export declare function pruneResults(store: TestResults, limits: ResultLimits & {
+  readonly maxCount: number;
+}): TestResults;
+
+### ./select#pullRequestChange
+export declare function pullRequestChange(reads?: ChangeReads): TextChange | null;
+
+### ./select#pullRequestSkip
+export declare function pullRequestSkip(rules: readonly ChangeRule[], reads?: ChangeReads): string | false;
+
+### ./select#reachOfTable
+export declare function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<string>;
+
+### ./select#reachTable
+export declare function reachTable(tests: Iterable<ReachTest>, always?: readonly string[]): ReachTable;
+
+### ./select#readJobRules
+export declare function readJobRules(text: string): JobRule[];
+
+### ./select#readResults
+export declare function readResults(text: string): TestResults;
+
+### ./select#readTraced
+export declare function readTraced(folder: string): Map<string, TracedInputs>;
+
+### ./select#readWorkspace
+export declare function readWorkspace(workspaceYaml: string | undefined, manifests: ReadonlyMap<string, string>): WorkspacePackage[];
+
+### ./select#readersOf
+export declare function readersOf(path: string, refs: References): Readers;
+
+### ./select#referencesOf
+export declare function referencesOf(input: Pick<TestSelectInput, "paths" | "texts" | "packages" | "rules">): References;
+
+### ./select#resultShadow
+export declare function resultShadow(keys: readonly TestKey[], store: TestResults, outcomes: Iterable<TestOutcome>, limits: ResultLimits): ResultShadow;
+
+### ./select#resultShadowSummary
+export declare function resultShadowSummary(shadow: ResultShadow): string[];
+
+### ./select#resultsOfRun
+export declare function resultsOfRun(run: {
+  readonly run: string;
+  readonly at: number;
+}, keys: readonly TestKey[], outcomes: Iterable<TestOutcome>): TestResults;
+
+### ./select#resultsText
+export declare function resultsText(store: TestResults): string;
+
+### ./select#runSelect
+export declare function runSelect(env: Readonly<Record<string, string | undefined>>, cwd: string, now: () => number): number;
+
+### ./select#scanGlobs
+export declare function scanGlobs(text: string): ScanGlobs | undefined;
+
+### ./select#scanPicks
+export declare function scanPicks(changed: readonly string[], texts: ReadonlyMap<string, string>, isTest: (path: string) => boolean): ScanPick[];
+
+### ./select#select
+export declare function select(input: SelectInput): Selection;
+
+### ./select#selectFromGit
+export declare function selectFromGit(input: GitSelectInput): Selection;
+
+### ./select#selectReach
+export declare function selectReach(input: ReachInput): ReachChoice;
+
+### ./select#selectScripts
+export declare function selectScripts(input: SelectScriptsInput): ScriptChoice[];
+
+### ./select#selectTests
+export declare function selectTests(input: TestSelectInput): TestChoice;
+
+### ./select#selectWork
+export declare function selectWork(input: WorkInput): WorkChoice;
+
+### ./select#selectionSummary
+export declare function selectionSummary(record: Selection | SelectionNoRead): string[];
+
+### ./select#skippedJobs
+export declare function skippedJobs(record: Selection | SelectionNoRead, workflow?: string): string[];
+
+### ./select#testFacts
+export declare function testFacts(selection: Selection, packages: readonly WorkspacePackage[], prefix: string, versions?: readonly string[]): TestFacts;
+
+### ./select#testKeys
+export declare function testKeys(input: TestKeyInput): TestKey[];
+
+### ./select#testOfSnapshot
+export declare function testOfSnapshot(path: string): string | undefined;
+
+### ./select#testSummary
+export declare function testSummary(choice: TestChoice): string[];
+
+### ./select#toolJobs
+export declare function toolJobs(deps: readonly string[]): string[] | undefined;
+
+### ./select#workflowClosure
+export declare function workflowClosure(start: string, texts: ReadonlyMap<string, string>): WorkflowClosure | undefined;
+
+### ./select#workflowPath
+export declare function workflowPath(ref: string | undefined): string | undefined;
+
+### ./source-scan#BrowserReadOptions
+interface BrowserReadOptions {
+  readonly helpers?: readonly string[];
+  readonly helperPatterns?: readonly RegExp[];
+  readonly timeout?: string;
+  readonly channel?: string;
+}
+
+### ./source-scan#Literal
+interface Literal {
+  readonly value: string;
+  readonly start: number;
+}
+
+### ./source-scan#PAGE_READS
+declare const PAGE_READS: readonly string[];
+
+### ./source-scan#PageRead
+interface PageRead {
+  readonly line: number;
+  readonly shape: "resolves" | "await";
+  readonly read: string;
+  readonly start: number;
+  readonly end: number;
+  readonly expression: string;
+}
+
+### ./source-scan#ProgramStartOptions
+interface ProgramStartOptions {
+  readonly use: string;
+  readonly allowed?: ReadonlyMap<string, string>;
+  readonly refused?: readonly RefusedArguments[] | undefined;
+}
+
+### ./source-scan#RefusedArguments
+interface RefusedArguments {
+  readonly first: string;
+  readonly second: string;
+  readonly through?: string | undefined;
+  readonly why: string;
+}
+
+### ./source-scan#SCRIPT_FILE
+declare const SCRIPT_FILE: RegExp;
+
+### ./source-scan#SourceLiterals
+interface SourceLiterals {
+  readonly literals: readonly Literal[];
+  readonly texts: readonly TextPiece[];
+  readonly code: string;
+}
+
+### ./source-scan#SourceText
+interface SourceText {
+  readonly path: string;
+  readonly text: string;
+}
+
+### ./source-scan#TextPiece
+interface TextPiece {
+  readonly value: string;
+  readonly start: number;
+}
+
+### ./source-scan#UseForm
+type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
+
+### ./source-scan#ValueUse
+interface ValueUse {
+  readonly line: number;
+  readonly form: Exclude<UseForm, "type">;
+}
+
+### ./source-scan#WholeRead
+interface WholeRead {
+  readonly file: string;
+  readonly line: number;
+  readonly kind: WholeReadKind;
+  readonly text: string;
+}
+
+### ./source-scan#WholeReadClass
+type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
+
+### ./source-scan#WholeReadEntry
+interface WholeReadEntry {
+  readonly file: string;
+  readonly kind: WholeReadKind;
+  readonly count: number;
+  readonly class: WholeReadClass;
+  readonly why: string;
+  readonly rung?: string | undefined;
+  readonly test?: string | undefined;
+}
+
+### ./source-scan#WholeReadKind
+type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
+
+### ./source-scan#browserReadProblems
+declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
+
+### ./source-scan#fixedChannelLines
+declare function fixedChannelLines(text: string): number[];
+
+### ./source-scan#groupWholeReads
+declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
+
+### ./source-scan#heldTimerProblems
+declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
+
+### ./source-scan#literalsOf
+declare function literalsOf(text: string): SourceLiterals;
+
+### ./source-scan#pageReads
+declare function pageReads(text: string): PageRead[];
+
+### ./source-scan#pollPageReads
+declare function pollPageReads(text: string, timeout?: string): string;
+
+### ./source-scan#programStartProblems
+declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
+
+### ./source-scan#readSources
+declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+
+### ./source-scan#readSourcesAt
+declare function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes?: number): SourceText[];
+
+### ./source-scan#refusedArgumentLines
+declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
+
+### ./source-scan#startsHeldTimer
+declare function startsHeldTimer(text: string): boolean;
+
+### ./source-scan#useForm
+declare function useForm(before: string): UseForm;
+
+### ./source-scan#valueUses
+declare function valueUses(text: string, module: string): ValueUse[];
+
+### ./source-scan#wholeReadFaults
+declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
+
+### ./source-scan#wholeReads
+declare function wholeReads(file: string, text: string): WholeRead[];
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];

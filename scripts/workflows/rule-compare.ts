@@ -20,7 +20,9 @@
 //      failures in the check of the pull request than in the check of the base has new failures. A place with the same
 //      count and a different text has a changed text: that is not a new failure.
 //   4. A repository with a new failure gets a second pair, and confirmed() keeps the new failures that both pairs give.
-//   5. A confirmed new failure fails the job. A new failure of one pair only is a warning. A repository with no result of
+//   5. movesWithoutRow() compares the day failsFrom of each rule. A day that moves with no row in MOVED_DAYS fails the
+//      job, because the audit then does not know the day of the repositories with an older version.
+//   6. A confirmed new failure fails the job. A new failure of one pair only is a warning. A repository with no result of
 //      the base is a no read, with a warning. A result of the base and none of the pull request fails.
 // The summary names each rule that skips in each repository with a result: the compare cannot read such a rule.
 //
@@ -32,10 +34,12 @@
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { escapeMarkdown, escapeWorkflowData } from "@mark1russell7/text";
 import { OWNERS } from "../../packages/conventions/src/owners.ts";
+import type { Rule } from "../../packages/conventions/src/index.ts";
+import { movesWithoutRow } from "../conventions-audit/moved-days.ts";
 import { type OwnedRepo, pool, publicRepos } from "../lib/gh.ts";
 
 /** One break of a rule in the JSON output of `conventions check`. */
@@ -617,6 +621,16 @@ async function compareBoundaries(repo: string, options: Options): Promise<RepoOu
   return once.kind === "once" ? outcome(repo, first, await pair(2)) : once;
 }
 
+/** This function gives the rules of a checkout, from the source of its package conventions. */
+async function rulesOf(checkout: string): Promise<readonly Rule[]> {
+  return ((await import(pathToFileURL(join(checkout, "packages/conventions/src/index.ts")).href)) as { RULES: readonly Rule[] }).RULES;
+}
+
+/** This function gives an error for each day `failsFrom` that the pull request moves with no row in `MOVED_DAYS`. */
+export async function moveErrors(base: string, next: string, today: string): Promise<string[]> {
+  return movesWithoutRow(await rulesOf(base), await rulesOf(next), today).map((text) => `::error title=A day of a rule moves::${escapeWorkflowData(text)}`);
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({ options: { repos: { type: "string" }, base: { type: "string" }, next: { type: "string" }, out: { type: "string" }, work: { type: "string" }, jobs: { type: "string" }, tool: { type: "string" } } });
   const jobs = Number(values.jobs ?? "4");
@@ -640,8 +654,9 @@ async function main(): Promise<number> {
   writeFileSync(join(options.out, "rule-compare.json"), `${JSON.stringify({ date: new Date().toISOString(), tool: tool.name, repositories: outcomes }, null, 2)}\n`);
   const lines = summaryLines(outcomes, tool);
   if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${lines.join("\n")}\n`);
-  process.stdout.write(`${[...lines, ...annotations(outcomes, tool)].join("\n")}\n`);
-  return outcomes.some(fails) ? 1 : 0;
+  const moves = tool.name === "conventions" ? await moveErrors(options.base, options.next, new Date().toISOString().slice(0, 10)) : [];
+  process.stdout.write(`${[...lines, ...annotations(outcomes, tool), ...moves].join("\n")}\n`);
+  return moves.length > 0 || outcomes.some(fails) ? 1 : 0;
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

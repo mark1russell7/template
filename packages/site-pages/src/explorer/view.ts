@@ -21,15 +21,20 @@ import {
   holdControls,
   levelForm,
   linePath,
+  markPath,
   MAX_STEPS,
   numberTable,
   numberTicks,
   openRecord,
   placeOn,
+  seriesChoices,
+  seriesMark,
+  seriesText,
   setAxis,
   setFacet,
   setHold,
   setMeasure,
+  setSeries,
   settle,
   SURFACE_BUDGET_MS,
   valueRange,
@@ -37,6 +42,7 @@ import {
   viewOf,
   type AxisSpec,
   type CurvePanel,
+  type SeriesPanel,
   type DimensionChoice,
   type ExplorerPanel,
   type ExplorerState,
@@ -47,7 +53,7 @@ import {
   type SurfacePanel,
   type Tick,
 } from "./model.ts";
-import type { ResponseRecord, ResponseValue } from "@mark1russell7/rigor-statistics";
+import type { ResponseCurvePoint, ResponseRecord, ResponseValue } from "@mark1russell7/rigor-statistics";
 
 /** The options of `mountExplorer`. */
 export interface ExplorerOptions {
@@ -202,11 +208,45 @@ function chartFrame(plot: Plot, label: string): SVGElement {
   return s("svg", { class: "rx-svg", width: plot.width, height: plot.height, viewBox: `0 0 ${plot.width} ${plot.height}`, role: "img", "aria-label": label, tabindex: 0 });
 }
 
+/** One line of a chart. A line with a slot is one of the series of the chart. */
+interface ChartLine {
+  /** The place of the series in its dimension. The value `null` is the only line of a chart. */
+  readonly slot: number | null;
+  readonly name: string;
+  readonly curve: readonly ResponseCurvePoint[];
+  readonly points: readonly { readonly id: string; readonly at: ResponseValue; readonly value: number }[];
+}
+
+/** This function gives the lines of a panel. */
+function linesOf(panel: CurvePanel | SeriesPanel): readonly ChartLine[] {
+  if (panel.kind === "curve") return [{ slot: null, name: "", curve: panel.slice.curve, points: panel.slice.points }];
+  return panel.series.map((line) => ({ slot: line.slot, name: line.name, curve: line.curve, points: line.points.map((p) => ({ id: p.id, at: p.at[0] as ResponseValue, value: p.value })) }));
+}
+
+/** This function puts the marks of a series in a group with its color and its dash. The marks of the only line need no group. */
+function keyed(slot: number | null, marks: readonly SVGElement[]): readonly SVGElement[] {
+  return slot === null ? marks : [s("g", { class: `rx-k${slot}` }, ...marks)];
+}
+
+/** The place of the marks of a line in the band of a level: the distance from its center and the width, in pixels. */
+interface Lane {
+  readonly shift: number;
+  readonly room: number;
+}
+
+/** This function gives the lane of a line. On a level axis, the lines of a chart stand side by side. A number axis has no lanes. */
+function laneOf(plot: Plot, axis: AxisSpec, index: number, count: number): Lane {
+  if (axis.kind === "number") return { shift: 0, room: 0 };
+  const band = (plot.right - plot.left) / Math.max(1, axis.levels.length);
+  if (count === 1) return { shift: 0, room: Math.min(44, band * 0.5) };
+  const lane = Math.min(44, (band * 0.84) / count);
+  return { shift: (index - (count - 1) / 2) * lane, room: Math.max(2, lane - 2) };
+}
+
 /** This function draws a band with one strength for each place along the axis. */
-function fadedBand(plot: Plot, panel: CurvePanel, scale: ValueScale, axis: AxisSpec, id: string): SVGElement[] {
+function fadedBand(plot: Plot, curve: readonly ResponseCurvePoint[], scale: ValueScale, axis: AxisSpec, id: string): SVGElement[] {
   const length = plot.right - plot.left;
   const height = plot.bottom - plot.top;
-  const curve = panel.slice.curve;
   const px = (at: ResponseValue): number => plot.left + placeOn(axis, at) * length;
   const py = (value: number): number => plot.bottom - valuePlace(scale, value) * height;
   const stops = curve.map((place) => s("stop", { class: "rx-band-stop", offset: placeOn(axis, place.at), "stop-opacity": fadeOf(place.nearest).toFixed(3) }));
@@ -217,12 +257,11 @@ function fadedBand(plot: Plot, panel: CurvePanel, scale: ValueScale, axis: AxisS
 }
 
 /** This function draws a band and a mark at each level of a level axis. */
-function levelMarks(plot: Plot, panel: CurvePanel, scale: ValueScale, axis: AxisSpec): SVGElement[] {
+function levelMarks(plot: Plot, curve: readonly ResponseCurvePoint[], scale: ValueScale, axis: AxisSpec, { shift, room }: Lane): SVGElement[] {
   const length = plot.right - plot.left;
   const height = plot.bottom - plot.top;
-  const room = Math.min(44, (length / Math.max(1, axis.levels.length)) * 0.5);
-  return panel.slice.curve.flatMap((place) => {
-    const x = plot.left + placeOn(axis, place.at) * length;
+  return curve.flatMap((place) => {
+    const x = plot.left + placeOn(axis, place.at) * length + shift;
     const top = plot.bottom - valuePlace(scale, place.high) * height;
     const bottom = plot.bottom - valuePlace(scale, place.low) * height;
     const y = plot.bottom - valuePlace(scale, place.value) * height;
@@ -233,26 +272,42 @@ function levelMarks(plot: Plot, panel: CurvePanel, scale: ValueScale, axis: Axis
   });
 }
 
-/** This function draws a chart with a fitted curve, its band and the measured points. */
-function curveChart(view: ExplorerView, panel: CurvePanel, width: number, id: string, tell: (text: string) => void): SVGElement {
+/** This function draws a chart with a fitted curve, its band and the measured points, or with one such curve for each series. */
+function curveChart(view: ExplorerView, panel: CurvePanel | SeriesPanel, width: number, id: string, tell: (text: string) => void): SVGElement {
   const plot = plotOf(width, 270, view);
   const scale: ValueScale = { range: valueRange(view), log: view.log };
   const length = plot.right - plot.left;
   const height = plot.bottom - plot.top;
-  const curve = panel.slice.curve;
+  const lines = linesOf(panel);
+  // Each line has the same places on the axis, so the first line gives the places of the cursor
+  const curve = lines[0]?.curve ?? [];
   const px = (at: ResponseValue): number => plot.left + placeOn(view.x, at) * length;
   const py = (value: number): number => plot.bottom - valuePlace(scale, value) * height;
   const smooth = view.x.kind === "number";
-  const marks = smooth
-    ? [...fadedBand(plot, panel, scale, view.x, id), s("path", { class: "rx-line", d: linePath(curve.map((place): Pixel => [px(place.at), py(place.value)])) })]
-    : levelMarks(plot, panel, scale, view.x);
-  const room = smooth ? 0 : Math.min(30, (length / Math.max(1, view.x.levels.length)) * 0.35);
-  const dots = panel.slice.points.map((point) => s("circle", { class: "rx-dot", cx: px(point.at) + jitter(point.id, room), cy: py(point.value), r: 3.5 }));
+  const lanes = lines.map((_, i) => laneOf(plot, view.x, i, lines.length));
+  const shift = (i: number): number => lanes[i]?.shift ?? 0;
+  // The bands of all the lines are below all the curves, so no band hides a curve
+  const bands = smooth ? lines.filter((line) => line.curve.length > 0).flatMap((line) => keyed(line.slot, fadedBand(plot, line.curve, scale, view.x, line.slot === null ? id : `${id}-${line.slot}`))) : [];
+  const marks = lines.flatMap((line, i) => {
+    if (line.curve.length === 0) return [];
+    const path = (): SVGElement => s("path", { class: "rx-line", d: linePath(line.curve.map((place): Pixel => [px(place.at), py(place.value)])) });
+    return keyed(line.slot, smooth ? [path()] : levelMarks(plot, line.curve, scale, view.x, lanes[i] as Lane));
+  });
+  const dots = lines.flatMap((line, i) => {
+    const room = (lanes[i]?.room ?? 0) * 0.7;
+    const at = (point: ChartLine["points"][number]): Pixel => [px(point.at) + shift(i) + jitter(point.id, Math.min(30, room)), py(point.value)];
+    if (line.slot === null) return line.points.map((point) => s("circle", { class: "rx-dot", cx: at(point)[0], cy: at(point)[1], r: 3.5 }));
+    const { shape, filled } = seriesMark(line.slot);
+    return keyed(line.slot, line.points.map((point) => s("path", { class: filled ? "rx-point" : "rx-point rx-point-open", d: markPath(shape, at(point), 3.5) })));
+  });
   const ticks = numberTicks(scale.range[0], scale.range[1], scale.log, Math.max(2, Math.floor(height / 50)));
   const rule = s("line", { class: "rx-cursor", x1: 0, x2: 0, y1: plot.top, y2: plot.bottom, visibility: "hidden" });
-  const ring = s("circle", { class: "rx-ring", cx: 0, cy: 0, r: 5, visibility: "hidden" });
-  const svg = chartFrame(plot, `${panel.title} ${view.measure.label} over ${view.x.label}.`.trim());
-  svg.append(valueAxis(plot, ticks), ...marks, ...dots, xAxis(plot, view.x), rule, ring);
+  const rings = lines.map(() => s("circle", { class: "rx-ring", cx: 0, cy: 0, r: 5, visibility: "hidden" }));
+  const compared = panel.kind === "series" ? ` for each ${view.seriesLabel}: ${lines.map((line) => line.name).join(", ")}` : "";
+  const svg = chartFrame(plot, `${panel.title} ${view.measure.label} over ${view.x.label}${compared}.`.trim());
+  svg.append(valueAxis(plot, ticks), ...bands, ...marks, ...dots, xAxis(plot, view.x), rule, ...lines.flatMap((line, i) => keyed(line.slot, [rings[i] as SVGElement])));
+  // The measured points of a measure with no model have no fitted place to read
+  if (curve.length === 0) return svg;
   connect(
     svg,
     {
@@ -266,11 +321,15 @@ function curveChart(view: ExplorerView, panel: CurvePanel, width: number, id: st
       show: (column) => {
         const place = curve[column] as (typeof curve)[number];
         for (const [name, value] of [["x1", px(place.at)], ["x2", px(place.at)]] as const) rule.setAttribute(name, String(value));
-        ring.setAttribute("cx", String(px(place.at)));
-        ring.setAttribute("cy", String(py(place.value)));
         rule.setAttribute("visibility", "visible");
-        ring.setAttribute("visibility", "visible");
-        return curveText(view.x, place);
+        for (const [i, ring] of rings.entries()) {
+          const own = lines[i]?.curve[column];
+          if (own === undefined) continue;
+          ring.setAttribute("cx", String(px(own.at) + shift(i)));
+          ring.setAttribute("cy", String(py(own.value)));
+          ring.setAttribute("visibility", "visible");
+        }
+        return panel.kind === "series" ? seriesText(view.x, panel, column) : curveText(view.x, place);
       },
     },
     tell,
@@ -361,6 +420,7 @@ function pointsChart(view: ExplorerView, panel: PointsPanel, width: number): SVG
 /** This function gives the number of measured points of a panel. */
 function pointCount(panel: ExplorerPanel): number {
   if (panel.kind === "curve") return panel.slice.points.length;
+  if (panel.kind === "series") return panel.series.reduce((sum, line) => sum + line.points.length, 0);
   return panel.kind === "surface" ? panel.surface.points.length : panel.points.length;
 }
 
@@ -373,8 +433,23 @@ function pointsText(panel: ExplorerPanel): string {
 
 /** This function draws one panel. */
 function panelChart(view: ExplorerView, panel: ExplorerPanel, width: number, id: string, tell: (text: string) => void): SVGElement {
-  if (panel.kind === "curve") return curveChart(view, panel, width, id, tell);
+  if (panel.kind === "curve" || panel.kind === "series") return curveChart(view, panel, width, id, tell);
   return panel.kind === "surface" ? surfaceChart(view, panel, width, tell) : pointsChart(view, panel, width);
+}
+
+/** This function gives the mark of a series in the legend: its line with its dash, and the form of its points. */
+function seriesKey(slot: number, fitted: boolean): SVGElement {
+  const { shape, filled } = seriesMark(slot);
+  const line = fitted ? [s("line", { class: "rx-line", x1: 1, x2: 33, y1: 7, y2: 7 })] : [];
+  const point = s("path", { class: filled ? "rx-point" : "rx-point rx-point-open", d: markPath(shape, [17, 7], 3.5) });
+  return s("svg", { class: "rx-key-mark", width: 34, height: 14, viewBox: "0 0 34 14", "aria-hidden": "true" }, s("g", { class: `rx-k${slot}` }, ...line, point));
+}
+
+/** This function makes the legend of a view with series: the name of each series, and then the marks that all of them share. */
+function seriesLegend(view: ExplorerView, panel: SeriesPanel): HTMLElement {
+  const names = panel.series.map((line) => h("li", { class: "rx-key" }, seriesKey(line.slot, panel.fitted), line.name));
+  const band = panel.fitted ? "The bands show one held-out error each side. They fade away from the data. " : "";
+  return h("div", {}, h("p", { class: "rx-note" }, `${view.seriesLabel}:`), h("ul", { class: "rx-legend rx-series" }, ...names), h("p", { class: "rx-note" }, `${band}Each separate mark is a measured point.`));
 }
 
 /** This function makes the legend of a view. */
@@ -383,6 +458,7 @@ function legendOf(view: ExplorerView): HTMLElement {
   const mark = (name: string): HTMLElement => h("i", { class: `rx-mark ${name}`, "aria-hidden": "true" });
   const parts: Child[] = [];
   const panel = view.panels[0];
+  if (panel?.kind === "series") return seriesLegend(view, panel);
   const surface = view.y !== null && panel?.kind !== "curve";
   if (panel?.kind === "curve") parts.push(item(mark("rx-mark-line"), "fitted value"), item(mark("rx-mark-band"), "band: one held-out error each side. It fades away from the data."));
   if (surface) {
@@ -587,6 +663,7 @@ function mountRecord(host: HTMLElement, record: ResponseRecord, options: Explore
       dimensionSelect("Across", "x", axisChoices(record, state, "x"), state.x, null, (id) => update(setAxis(record, state, "x", id))),
       dimensionSelect("Up", "y", axisChoices(record, state, "y"), state.y, "None (a curve)", (id) => update(setAxis(record, state, "y", id))),
       dimensionSelect("Panels", "facet", facetChoices(record, state), state.facet, "One panel", (id) => update(setFacet(record, state, id))),
+      dimensionSelect("Compare", "series", seriesChoices(record, state), state.series ?? null, "Nothing (one line)", (id) => update(setSeries(record, state, id))),
     );
     const holdOf = (control: HoldControl): HTMLElement => {
       if (control.kind === "stops") {

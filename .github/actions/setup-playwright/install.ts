@@ -3,6 +3,7 @@
 //
 //   node install.ts check            checks the inputs and installs nothing
 //   node install.ts host <version>   fails when the Playwright <version> cannot install browsers on this runner image
+//   node install.ts fonts            prints the font packages of this runner image, one for each line
 //   node install.ts install          installs, and writes the outputs packages and packages-cause to GITHUB_OUTPUT
 //
 // The inputs come from the environment: COMMAND, BROWSERS, HIT, MINUTES, ATTEMPTS, PACKAGES and BEST_EFFORT_MINUTES
@@ -45,6 +46,51 @@ export const READ_SECONDS = 120;
  * a second try cannot change that.
  */
 export const FIRST_VERSION_OF_HOST: Readonly<Record<string, string>> = { "ubuntu26.04": "1.61.0" };
+
+/**
+ * The font packages that Playwright lists for each runner image (the key "tools" of its table for chromium, read in
+ * Playwright 1.65.1). A test of the fonts that Chromium needs removes one of them. So the list belongs to the image: a new
+ * image has no list here until a person reads its row of the table and adds it. The command `fonts` then stops with a
+ * named error in place of a wrong list.
+ */
+export const FONTS_OF_HOST: Readonly<Record<string, readonly string[]>> = {
+  "ubuntu24.04": [
+    "fonts-noto-color-emoji",
+    "fonts-unifont",
+    "xfonts-cyrillic",
+    "xfonts-scalable",
+    "fonts-liberation",
+    "fonts-ipafont-gothic",
+    "fonts-wqy-zenhei",
+    "fonts-tlwg-loma-otf",
+    "fonts-freefont-ttf",
+  ],
+  "ubuntu26.04": [
+    "fonts-noto-color-emoji",
+    "fonts-unifont",
+    "xfonts-cyrillic",
+    "xfonts-scalable",
+    "fonts-liberation",
+    "fonts-ipafont-gothic",
+    "fonts-wqy-zenhei",
+    "fonts-tlwg-loma-otf",
+    "fonts-freefont-ttf",
+  ],
+};
+
+/**
+ * This function gives the font packages of the host `host`, or the error text when the table {@link FONTS_OF_HOST}
+ * does not know the host. The list of another host does not replace a list that is missing.
+ */
+export function fontsOf(host: string | undefined): { readonly fonts: readonly string[] } | { readonly problem: string } {
+  const fonts = host === undefined ? undefined : FONTS_OF_HOST[host];
+  if (fonts !== undefined) return { fonts };
+  return {
+    problem:
+      `The table of fonts has no list for the runner image ${host ?? "(unknown)"}. ` +
+      `Read the row "tools" of this image in the registry of Playwright, and add it to FONTS_OF_HOST in install.ts.`,
+  };
+}
 
 /** This function gives the host of Playwright from the text of `/etc/os-release`: the fields ID and VERSION_ID. */
 export function hostOf(osRelease: string): string | undefined {
@@ -582,8 +628,11 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
   const mode = process.argv[2];
   let inputs: Inputs | undefined;
   try {
-    if (mode !== "check" && mode !== "host" && mode !== "install") throw new Error("Give the mode: node install.ts check|host|install.");
-    inputs = readInputs(process.env);
+    if (mode !== "check" && mode !== "host" && mode !== "fonts" && mode !== "install") {
+      throw new Error("Give the mode: node install.ts check|host|fonts|install.");
+    }
+    // The mode fonts reads no input: a workflow of tests starts it with no input of the action.
+    if (mode !== "fonts") inputs = readInputs(process.env);
   } catch (error) {
     process.stdout.write(`::error::${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
@@ -594,6 +643,16 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
     if (problem !== undefined) {
       process.stdout.write(`::error::${problem}
 `);
+      process.exitCode = 1;
+    }
+  }
+  if (mode === "fonts") {
+    const osRelease = existsSync("/etc/os-release") ? readFileSync("/etc/os-release", "utf8") : "";
+    const answer = fontsOf(hostOf(osRelease));
+    if ("fonts" in answer) {
+      process.stdout.write(`${answer.fonts.join("\n")}\n`);
+    } else {
+      process.stdout.write(`::error::${answer.problem}\n`);
       process.exitCode = 1;
     }
   }

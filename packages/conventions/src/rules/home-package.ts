@@ -3,9 +3,10 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { escapeRegExp } from "@mark1russell7/text";
 import { addedLines } from "../change.ts";
 import { HOME_EXPORTS } from "../home-exports.ts";
-import { HOMES, type Home } from "../map.ts";
+import { HOMES, type Home, type HomeMember } from "../map.ts";
 import { OWNERS } from "../owners.ts";
 import type { Break, Rule, RuleContext } from "../rule.ts";
 import { byCode } from "../workspace.ts";
@@ -37,9 +38,11 @@ export function reposOf(home: Home): readonly string[] {
   });
 }
 
-/** This function gives the signatures of the homes that a repository can use: on npm, or in a repository with a pin. */
+/** This function gives the signatures of the homes that a repository can use: on npm, or in a repository with a pin. The name of each member is a signature too. */
 export function signaturesOf(homes: readonly Home[]): Signature[] {
-  return homes.filter((home) => home.state === "published" || home.state === "unpublished").flatMap((home) => (home.signatures ?? []).map((source) => ({ home, pattern: new RegExp(`^(?:${source})$`) })));
+  return homes
+    .filter((home) => home.state === "published" || home.state === "unpublished")
+    .flatMap((home) => [...(home.signatures ?? []), ...(home.members ?? []).map((member) => escapeRegExp(member.name))].map((source) => ({ home, pattern: new RegExp(`^(?:${source})$`) })));
 }
 
 /** This function gives the name of the function that a line declares, or undefined. */
@@ -64,12 +67,23 @@ export function unpublishedNote(home: Home): string {
 
 /** This function gives the message of a break: the home, and if the home already exports the name. */
 export function messageOf(file: string, name: string, home: Home): string {
+  const member = home.members?.find((item) => item.name === name);
+  if (member !== undefined) return `${file} adds \`${name}\`, a function of the area ${home.title} (${home.area}). Use \`${member.use}\` of \`${member.package}\`${unpublishedNote(home)} in place of a local copy.`;
   const exporter = home.packages.find((pkg) => HOME_EXPORTS[pkg]?.names.includes(name) === true);
   const where = home.packages.length === 0 ? home.repo : home.packages.map((pkg) => `\`${pkg}\``).join(", ");
   const use = unpublishedNote(home);
   return exporter === undefined
     ? `${file} adds \`${name}\`, a function of the area ${home.title} (${home.area}). Its home is ${where}${use}, which does not export \`${name}\` yet: add it to the home in a pull request of ${home.repo}, then import it.`
     : `${file} adds \`${name}\`, a function of the area ${home.title} (${home.area}). Import \`${name}\` from \`${exporter}\`${use} in place of a local copy.`;
+}
+
+/** This function gives the member of a home that a break names, or undefined for a break of a signature. */
+function memberOf(item: Break): HomeMember | undefined {
+  for (const home of HOMES) {
+    const member = home.members?.find(({ name }) => item.message === messageOf(item.file, name, home));
+    if (member !== undefined) return member;
+  }
+  return undefined;
 }
 
 export const homePackage: Rule = {
@@ -87,6 +101,14 @@ export const homePackage: Rule = {
     },
   },
   changeScoped: true,
+  // The members are newer than the rule. A copy of a member warns until its day, so an update of this package blocks no repository
+  decide(_options, { breaks, today }) {
+    const members = breaks.map(memberOf);
+    if (members.some((member) => member === undefined || today >= member.failsFrom)) return undefined;
+    const byDay = new Map<string, Set<string>>();
+    for (const member of members) if (member !== undefined) byDay.set(member.failsFrom, (byDay.get(member.failsFrom) ?? new Set()).add(member.name));
+    return [...byDay].map(([day, names]) => `A break of ${[...names].map((name) => `\`${name}\``).join(", ")} is a warning until ${day}.`).join(" ");
+  },
   check(context, options) {
     const scope = options["scope"];
     if (scope !== "change" && scope !== "all") throw new Error(`The option scope is "change" or "all", not ${JSON.stringify(scope)}.`);

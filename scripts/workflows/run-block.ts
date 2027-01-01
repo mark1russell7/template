@@ -1,21 +1,21 @@
-// The run block of a step of a workflow or an action, for the tests that start a step with bash.
+// The run block of a step of a workflow or an action, for the tests that start a step with bash. The block comes from
+// the one reader of workflows and actions in conventions, so this file has no parser of its own.
 import assert from "node:assert/strict";
+import { parseAction, parseWorkflow } from "../../packages/conventions/src/workflow.ts";
 
 /**
- * This function gives the first "run: |" block after a line of a workflow or an action. The block has no indent and ends
- * with one newline. The line is its full text, for example `"      - name: Build\n"`.
+ * This function gives the script (`run`) of the step that starts at a line of a workflow or an action. The block has no
+ * indent and ends with one newline. The line is its full text, for example `"      - name: Build\n"`.
  */
 export function runBlock(text: string, line: string): string {
   const start = text.indexOf(line);
   assert.ok(start >= 0, `The file has the line ${line.trim()}.`);
-  const run = text.indexOf("run: |\n", start);
-  assert.ok(run >= 0, `A run block follows ${line.trim()}.`);
-  const lines = text.slice(run + "run: |\n".length).split("\n");
-  const indent = /^ */u.exec(lines[0] ?? "")?.[0].length ?? 0;
-  const block: string[] = [];
-  for (const next of lines) {
-    if (next.trim() !== "" && next.length - next.trimStart().length < indent) break;
-    block.push(next.slice(indent));
-  }
-  return `${block.join("\n").trimEnd()}\n`;
+  const at = text.slice(0, start).split("\n").length;
+  const workflow = parseWorkflow("workflow.yml", text);
+  assert.deepEqual(workflow.faults, [], "The file parses as YAML.");
+  const steps = [...workflow.jobs.flatMap((job) => job.steps), ...parseAction("action.yml", text).steps];
+  const step = steps.find((one) => one.line === at);
+  assert.ok(step !== undefined, `A step starts at the line ${line.trim()}.`);
+  assert.ok(step.run !== "", `The step ${line.trim()} has a run block.`);
+  return `${step.run}\n`;
 }

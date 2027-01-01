@@ -1,0 +1,35 @@
+diff --git a/.github/workflows/profile.yml b/.github/workflows/profile.yml
+index 3b27378..ef0058a 100644
+--- a/.github/workflows/profile.yml
++++ b/.github/workflows/profile.yml
+@@ -65,7 +65,12 @@ jobs:
+             n=$((n + 1))
+             git worktree add --detach "$RUNNER_TEMP/at-$n" "$ref"
+             # The core of a commit after #161 imports its dependencies, so the worktree installs them with its own lock file.
+-            (cd "$RUNNER_TEMP/at-$n" && pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter ./packages/core)
++            # The number of commits is not known before the run, so no step of the action pnpm-install can do it. The loop gives
++            # each try the limits of that action: 3 minutes, and 3 tries.
++            for try in 1 2 3; do
++              (cd "$RUNNER_TEMP/at-$n" && timeout 3m pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter ./packages/core) && break
++              if [ "$try" = 3 ]; then exit 1; fi
++            done
+             srcs+=(--src "$ref=$RUNNER_TEMP/at-$n/packages/core/src")
+           done
+           srcs+=(--src "this commit=$GITHUB_WORKSPACE/packages/core/src")
+diff --git a/package.json b/package.json
+index 8ba5217..5428829 100644
+--- a/package.json
++++ b/package.json
+@@ -56,6 +56,12 @@
+           "packages/site/src/check-probe.ts"
+         ],
+         "reason": "This probe runs in the browser check. It writes `location.hash` and reads what the page wrote. It shows no view from the hash."
++      },
++      "pnpm-install": {
++        "ignore": [
++          ".github/workflows/profile.yml"
++        ],
++        "reason": "profile.yml installs one worktree for each commit of its input compare. The count is not known before the run, so the loop gives each try the limits of the action pnpm-install."
+       }
+     }
+   }

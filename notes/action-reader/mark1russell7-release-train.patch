@@ -1,0 +1,82 @@
+diff --git a/package.json b/package.json
+index c0a15d0..27bc7ed 100644
+--- a/package.json
++++ b/package.json
+@@ -21,7 +21,7 @@
+   },
+   "devDependencies": {
+     "@mark1russell7/api-report": "^0.5.3",
+-    "@mark1russell7/conventions": "^0.69.1",
++    "@mark1russell7/conventions": "^0.74.9",
+     "@mark1russell7/cue": "^6.0.0",
+     "@mark1russell7/ste-lint": "^0.12.0",
+     "@mark1russell7/template-cli": "^0.1.0",
+diff --git a/packages/release-train/package.json b/packages/release-train/package.json
+index 2a87c9f..39c2bea 100644
+--- a/packages/release-train/package.json
++++ b/packages/release-train/package.json
+@@ -21,7 +21,7 @@
+     "vitest": "^5.0.3"
+   },
+   "dependencies": {
+-    "@mark1russell7/conventions": "^0.69.1",
++    "@mark1russell7/conventions": "^0.74.9",
+     "@mark1russell7/optional": "^1.5.1",
+     "@mark1russell7/service": "^0.9.0",
+     "@mark1russell7/site-pages": "^0.9.2",
+diff --git a/packages/release-train/src/summary-forms.test.ts b/packages/release-train/src/summary-forms.test.ts
+index f3c196d..a08ae42 100644
+--- a/packages/release-train/src/summary-forms.test.ts
++++ b/packages/release-train/src/summary-forms.test.ts
+@@ -272,6 +272,12 @@ describe("readTemplateForms", () => {
+     const noJq = withFile(TEMPLATE, ".github/actions/gate-summary", "summary.jq", '"ok"');
+     expect((await readTemplateForms(templateGitHub(noJq), OWNER)).unread).toEqual(['.github/actions/gate-summary/action.yml changes "FAIL " into an error, and no jq file of the step gives a line with it.']);
+ 
++    // An action file with a YAML fault gives no step, so the reader reports the fault and its place.
++    const badYaml = withFile(TEMPLATE, ".github/actions/gate-summary", "action.yml", "name: gate-summary\nname: again\n");
++    const faults = (await readTemplateForms(templateGitHub(badYaml), OWNER)).unread;
++    expect(faults).toHaveLength(1);
++    expect(faults[0]).toMatch(/^\.github\/actions\/gate-summary\/action\.yml has a fault: \{"line":2,/);
++
+     const printf = withFile(TEMPLATE, ".github/workflows", "ci.yml", CI_YML.replace('echo "::error::no job in needs"', "printf '::error::%s\\n' none"));
+     expect((await readTemplateForms(templateGitHub(printf), OWNER)).unread).toEqual([".github/workflows/ci.yml (CI OK) writes an error that the reader cannot read: if [ ! -s results ]; then printf '::error::%s\\n' none; exit 1; fi"]);
+ 
+diff --git a/packages/release-train/src/summary-forms.ts b/packages/release-train/src/summary-forms.ts
+index fc7c99e..78f23c6 100644
+--- a/packages/release-train/src/summary-forms.ts
++++ b/packages/release-train/src/summary-forms.ts
+@@ -1,6 +1,5 @@
+-import { ACTIONS_COMMIT, parseWorkflow, summaryJob } from "@mark1russell7/conventions";
++import { ACTIONS_COMMIT, parseAction, parseWorkflow, summaryJob } from "@mark1russell7/conventions";
+ import { escapeRegExp } from "@mark1russell7/text";
+-import { parse as parseYaml } from "yaml";
+ import { TREE_QUERY } from "./github.ts";
+ import type { GitHub, TreeAnswer } from "./github.ts";
+ import { TEMPLATE_REPO } from "./sync.ts";
+@@ -308,21 +307,12 @@ export async function readTemplateForms(gh: GitHub, owner: string): Promise<Temp
+         out.unread.push(`${path} has no action.yml.`);
+         continue;
+       }
+-      let steps: unknown[] = [];
+-      try {
+-        const doc = parseYaml(yml) as { runs?: { steps?: unknown } } | null;
+-        const raw = doc?.runs?.steps;
+-        steps = Array.isArray(raw) ? (raw as unknown[]) : [];
+-      } catch (e) {
+-        out.unread.push(`${path}/action.yml does not parse: ${e instanceof Error ? e.message : String(e)}`);
+-        continue;
+-      }
+-      for (const step of steps) {
+-        const run = typeof (step as { run?: unknown }).run === "string" ? (step as { run: string }).run : "";
+-        const uses = typeof (step as { uses?: unknown }).uses === "string" ? (step as { uses: string }).uses : "";
+-        const inner = templateAction(uses, owner);
++      const parsed = parseAction(`${path}/action.yml`, yml);
++      for (const fault of parsed.faults) out.unread.push(`${parsed.file} has a fault: ${JSON.stringify(fault)}`);
++      for (const step of parsed.steps) {
++        const inner = templateAction(step.uses, owner);
+         if (inner !== null) actions.add(inner);
+-        const s = readScript(run, `${path}/action.yml`);
++        const s = readScript(step.run, parsed.file);
+         for (const prefix of s.prefixes) {
+           let found = 0;
+           for (const jq of s.jqFiles) {

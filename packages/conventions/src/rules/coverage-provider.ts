@@ -77,7 +77,7 @@ function withRange(text: string, field: string, name: string, from: string, rang
   const entry = `${JSON.stringify(name)}: ${JSON.stringify(from)}`;
   const at = lines.findIndex((line, index) => index > start && line.trim().startsWith(entry));
   if (at < 0) return undefined;
-  lines[at] = (lines[at] ?? "").replace(entry, `${JSON.stringify(name)}: ${JSON.stringify(range)}`);
+  lines[at] = (lines[at] ?? "").replace(entry, () => `${JSON.stringify(name)}: ${JSON.stringify(range)}`);
   return lines.join(text.includes("\r\n") ? "\r\n" : "\n");
 }
 

@@ -27,7 +27,11 @@ inputs:
     default: ""
   site-check-wide-font:
     description: >-
-      What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives fail.
+      What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
+    default: ""
+  site-check-main:
+    description: >-
+      What a view with no main element, or with a main element that shows no text, does. fail: it fails the view. report: the check reports it only. off: the check skips it. Empty reads the field sitePages.mainText of package.json, and no field gives report.
     default: ""
   site-check-playwright:
     description: The version of playwright-core whose Chromium the check uses.
@@ -56,12 +60,12 @@ runs:
         VERSION: ${{ inputs.site-check-playwright }}
       run: npm install --prefix "$RUNNER_TEMP/site-check-playwright" --no-save --no-package-lock --no-audit --no-fund "playwright-core@$VERSION"
     # A composite action resolves a local path from the workspace, not from its own folder. So this step names a commit.
-    - uses: mark1russell7/template/.github/actions/setup-playwright@e925b4eafad204447aa33c6073a737e81e16be57 # main
+    - uses: mark1russell7/template/.github/actions/setup-playwright@316eedce2b0508a701eef50a9081ae31992afe9a # main
       with:
         command: ${{ runner.temp }}/site-check-playwright/node_modules/.bin/playwright-core
         browsers: chromium
-    # The check starts from the source of the commit of this action (packages/site-pages/src/check imports only
-    # Node.js and packages/site-pages/src/data), so it needs no npm release of site-pages.
+    # The check starts from the bundle of site-pages at the commit of this action, so it needs no install and no npm
+    # release of site-pages.
     - name: Site check
       if: inputs.visual == 'true'
       shell: bash
@@ -73,10 +77,12 @@ runs:
         PROBE: ${{ inputs.site-check-probe }}
         BARE: ${{ inputs.site-check-bare-errors }}
         WIDE: ${{ inputs.site-check-wide-font }}
+        MAIN: ${{ inputs.site-check-main }}
       run: |
-        args=(--out "$OUT" --repo "$GITHUB_REPOSITORY" --shots "$RUNNER_TEMP/site-check")
+        args=(check --out "$OUT" --repo "$GITHUB_REPOSITORY" --shots "$RUNNER_TEMP/site-check")
         [ -z "$BARE" ] || args+=(--bare-errors "$BARE")
         [ -z "$WIDE" ] || args+=(--wide-font "$WIDE")
+        [ -z "$MAIN" ] || args+=(--main-text "$MAIN")
         [ -z "$BASE" ] || args+=(--base "$BASE")
         [ -z "$PAGES" ] || args+=(--pages "$PAGES")
         [ -z "$WIDTHS" ] || args+=(--widths "$WIDTHS")
@@ -95,7 +101,7 @@ runs:
               args+=(--probe "$item") ;;
           esac
         done
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/main.ts" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" "${args[@]}"
     # The crawl of the built site from its home. The pages of the bar must have the bar (--require-bar).
     - name: Site navigation
       if: inputs.nav == 'true'
@@ -108,7 +114,7 @@ runs:
         built=$(find "$OUT" -type f -name '*.html' | wc -l)
         args=(nav --out "$OUT" --repo "$GITHUB_REPOSITORY" --require-bar --max-pages "$(( built > 60 ? built : 60 ))" --shots "$RUNNER_TEMP/site-check/nav")
         [ -z "$BASE" ] || args+=(--base "$BASE")
-        node "$GITHUB_ACTION_PATH/../../../packages/site-pages/src/check/main.ts" "${args[@]}"
+        node "$GITHUB_ACTION_PATH/../bundles/site-pages.mjs" "${args[@]}"
     # The screenshots, report.json and summary.md, also of a failed check, for a review of the site.
     - name: Screenshots of the site check
       if: always()

@@ -1,6 +1,6 @@
-// The test selection: the import graph, barrels, walkers, pages with routes, commands of `bin`, and the fail-open causes.
+// The test selection: the import graph, barrels, walkers, pages with routes, commands of `bin`, scan gates, and the fail-open causes.
 import { describe, expect, it } from "vitest";
-import { barrelOf, namedImports, pageAddress, parseRoutes, selectTests, testSummary, type TestChoice, type TestRules } from "./select-tests.ts";
+import { barrelOf, namedImports, pageAddress, parseRoutes, scanGlobs, scanPicks, selectTests, testSummary, type TestChoice, type TestRules } from "./select-tests.ts";
 
 const RULES: TestRules = {
   tests: ["**/*.test.ts"],
@@ -158,6 +158,63 @@ describe("selectTests: walkers, pages and commands", () => {
   });
 });
 
+describe("selectTests: a change of a page only", () => {
+  const tree = {
+    "package.json": "{}",
+    "vitest.config.ts": "export default {};\n",
+    "pages/hub/index.html": '<script type="module" src="./app.js"></script>',
+    "pages/hub/app.js": "export {};\n",
+    "pages/news/index.html": "<h1>News</h1>",
+    "src/hub.test.ts": 'const page = "/a/hub/";\n',
+    "src/news.test.ts": 'const page = "/a/news/";\n',
+    "src/file.test.ts": 'import { readFileSync } from "node:fs";\nreadFileSync("pages/hub/index.html");\n',
+    "src/each.test.ts": 'import { readdirSync } from "node:fs";\nfor (const name of readdirSync("pages")) name;\n',
+    "src/a.ts": "export const a = 1;\n",
+    "src/a.test.ts": 'import "./a.ts";\n',
+  };
+  const PAGE = ["pages/hub/index.html"];
+
+  it("selects the tests that open its address, read its path or walk its folder, and no other test", () => {
+    const choice = choose(tree, PAGE);
+    expect(choice.everything).toBe(false);
+    expect(choice.selected).toEqual(["src/each.test.ts", "src/file.test.ts", "src/hub.test.ts"].map((path) => ({ path, via: "pages/hub/index.html" })));
+  });
+
+  it("adds the readers of a code change in the same pull request", () => {
+    expect(picked(choose(tree, [...PAGE, "src/a.ts"]))).toEqual(["src/a.test.ts", "src/each.test.ts", "src/file.test.ts", "src/hub.test.ts"]);
+  });
+
+  it("goes on from code that reads the page to the tests that load that code, as for a data file", () => {
+    const files = { ...tree, "src/read.ts": 'export const text = read("pages/hub/index.html");\n', "src/read.test.ts": 'import { text } from "./read.ts";\n' };
+    expect(picked(choose(files, PAGE))).toContain("src/read.test.ts");
+  });
+
+  it("goes on from a script of an unknown kind that reads the page", () => {
+    const files = { ...tree, "scripts/look.sh": "grep title pages/hub/index.html\n", "src/look.test.ts": 'run("scripts/look.sh");\n' };
+    expect(picked(choose(files, PAGE))).toContain("src/look.test.ts");
+  });
+
+  it("goes on from a page that shows the page in a frame, and not from a page that has a link to it", () => {
+    for (const frame of ['<iframe src="/a/hub/"></iframe>', '<iframe src="../hub/?view=1"></iframe>', '<object data="/a/hub/index.html"></object>', '<script>fetch("/a/hub/")</script>']) {
+      expect(picked(choose({ ...tree, "pages/news/index.html": frame }, PAGE)), frame).toContain("src/news.test.ts");
+    }
+    for (const link of ['<a href="/a/hub/">hub</a>', '<iframe src="https://example.com/a/hub/"></iframe>', '<iframe src="/a/hub-old/"></iframe>']) {
+      expect(picked(choose({ ...tree, "pages/news/index.html": link }, PAGE)), link).not.toContain("src/news.test.ts");
+    }
+  });
+
+  it("selects each test when the graph cannot follow the page: no route, a deleted page, a page that a test config names", () => {
+    expect(choose({ ...tree, "other/index.html": "x" }, ["other/index.html"]).because).toEqual({ kind: "not-code", files: ["other/index.html"] });
+    const { "pages/hub/index.html": _gone, ...rest } = tree;
+    expect(choose(rest, PAGE).because).toEqual({ kind: "not-code", files: PAGE });
+    expect(choose({ ...tree, "vitest.config.ts": 'export default { page: "./pages/hub/index.html" };\n' }, PAGE).because).toEqual({ kind: "loader", file: "vitest.config.ts", chain: PAGE });
+  });
+
+  it("selects each test when another file of the change is not code, for example a style of the page", () => {
+    expect(choose({ ...tree, "pages/hub/app.css": "a{}" }, [...PAGE, "pages/hub/app.css"]).because).toEqual({ kind: "not-code", files: ["pages/hub/app.css"] });
+  });
+});
+
 describe("parseRoutes and pageAddress", () => {
   it("maps each star of the glob to a segment of the address", () => {
     const routes = parseRoutes(["pages/*/index.html /a/*/", "pages/*/*.html /a/*/*.html"]);
@@ -168,5 +225,63 @@ describe("parseRoutes and pageAddress", () => {
 
   it("refuses a route with no address from the root", () => {
     expect(() => parseRoutes(["pages/*/index.html a/*/"])).toThrow(/a route is/);
+  });
+});
+
+describe("selectTests: scan gates", () => {
+  // The gate reads each server file by a path that it makes, so the graph has no edge from the server to the gate.
+  const gate = 'import { readFileSync } from "node:fs";\nconst read = (name: string) => readFileSync(`${root}/${name}`, "utf8");\n';
+  const tree = {
+    "package.json": "{}",
+    "src/server.ts": "export const calls = 1;\n",
+    "src/skip.ts": "export const skip = 1;\n",
+    "src/server.test.ts": 'import "./server.ts";\n',
+    "src/data.json": "{}",
+    "docs/a.txt": "words\n",
+    "gates/table.test.ts": `// @scans src/*.{ts,json} !src/skip.ts\n${gate}`,
+    "gates/words.test.ts": `// @site-scans docs/**\n${gate}`,
+    "gates/none.test.ts": `// @scans none: it reads a temporary folder.\n${gate}`,
+  };
+
+  it("adds each gate with a glob that matches a changed file, with the file and the glob as its reason", () => {
+    const choice = choose(tree, ["src/server.ts"]);
+    expect(choice.selected).toEqual([
+      { path: "gates/table.test.ts", via: "src/server.ts" },
+      { path: "src/server.test.ts", via: "src/server.ts" },
+    ]);
+    expect(choice.scans).toEqual([{ path: "gates/table.test.ts", via: "src/server.ts", glob: "src/*.{ts,json}" }]);
+    expect(testSummary(choice).slice(-3)).toEqual(["", "Scan gates: 1. Each one reads a changed file as text.", "- `gates/table.test.ts` reads `src/server.ts` (glob `src/*.{ts,json}`)"]);
+  });
+
+  it("does not select the gate without its mark", () => {
+    expect(picked(choose({ ...tree, "gates/table.test.ts": gate }, ["src/server.ts"]))).toEqual(["src/server.test.ts"]);
+  });
+
+  it("adds the gate of an inert file and of a deleted file, and no gate for an excluded file", () => {
+    expect(picked(choose(tree, ["docs/a.txt"]))).toEqual(["gates/words.test.ts"]);
+    expect(choose(tree, ["src/gone.ts"]).scans.map((scan) => scan.via)).toEqual(["src/gone.ts"]);
+    expect(choose(tree, ["src/skip.ts"])).toMatchObject({ everything: false, selected: [], scans: [] });
+  });
+
+  it("gives the scan gates also when each test runs", () => {
+    expect(choose(tree, ["src/data.json"])).toMatchObject({ everything: true, selected: [], scans: [{ path: "gates/table.test.ts", via: "src/data.json" }] });
+  });
+
+  it("reads the marks of a text, with the literal globs of the inputs", () => {
+    expect(scanGlobs("// @scans a/*.ts !a/b.ts\r\n// @my-app-scans c/**\n// @my-app-inputs @code d/*.css\n")).toEqual({ globs: ["a/*.ts", "c/**", "d/*.css"], excludes: ["a/b.ts"] });
+    expect(scanGlobs("// @inputs @code\n")).toBeUndefined();
+    expect(scanGlobs("// @scans none: no file\n")).toBeUndefined();
+    expect(scanGlobs(`// @scans ${"\t".repeat(5000)}\n`)).toBeUndefined();
+    expect(scanGlobs(" // @scans a/*.ts\n * // @scans b/*.ts\nconst mark = '// @scans c';\n")).toBeUndefined();
+  });
+
+  it("reads an extended glob as Node.js does", () => {
+    const texts = new Map([["gates/a.test.ts", "// @scans pages/!(data)/**\n"]]);
+    expect(scanPicks(["pages/data/a.json"], texts, () => true)).toEqual([]);
+    expect(scanPicks(["pages/data/a.json", "pages/kit/a.css"], texts, () => true)).toEqual([{ path: "gates/a.test.ts", via: "pages/kit/a.css", glob: "pages/!(data)/**" }]);
+  });
+
+  it("does not give a gate for its own change", () => {
+    expect(scanPicks(["gates/a.test.ts"], new Map([["gates/a.test.ts", "// @scans gates/*.ts\n"]]), () => true)).toEqual([]);
   });
 });

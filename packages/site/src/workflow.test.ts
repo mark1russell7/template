@@ -16,7 +16,7 @@ describe("the reader of the shared workflows", () => {
     const pages = workflows.find((w) => w.file === "reusable-pages.yml");
     expect(pages?.inputs.find((i) => i.name === "site-check")).toMatchObject({ type: "boolean", default: "false" });
     expect(pages?.inputs.find((i) => i.name === "deploy")).toMatchObject({ type: "boolean", default: "true" });
-    expect(pages?.jobs.map((j) => j.id)).toEqual(["ref", "build", "deploy", "indexnow"]);
+    expect(pages?.jobs.map((j) => j.id)).toEqual(["ref", "build", "deploy", "indexnow", "failure-issue"]);
     expect(pages?.jobs[1]).toMatchObject({ if: "needs.ref.outputs.build == 'true'", needs: ["ref"] });
     expect(pages?.jobs[2]).toMatchObject({ if: "inputs.deploy && needs.ref.outputs.deploy == 'true'", needs: ["ref", "build"] });
     expect(pages?.jobs[3]).toMatchObject({ if: "inputs.deploy && needs.build.outputs.indexnow-key != '' && github.event_name != 'schedule'", needs: ["build", "deploy"] });

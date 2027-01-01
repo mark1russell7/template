@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { type Clock, type RetryOptions, retry } from "@mark1russell7/service";
 import { sharedNames } from "../../packages/conventions/src/owners.ts";
+import { type Fetch, found, githubCall } from "../workflows/rest.ts";
 
 const run = promisify(execFile);
 
@@ -138,6 +139,35 @@ export async function pool<T, R>(items: readonly T[], width: number, work: (item
   };
   await Promise.all(Array.from({ length: Math.min(width, items.length) }, lane));
   return out;
+}
+
+/** The parts of the fetch reader that a test changes: the fetch, the environment, the start of `gh` and the clock. */
+export interface RestOptions extends GhOptions {
+  readonly fetcher?: Fetch | undefined;
+  readonly env?: NodeJS.ProcessEnv | undefined;
+}
+
+/** This function gives the token of GitHub: GH_TOKEN, else GITHUB_TOKEN, else the token of `gh`. */
+export async function githubToken(options: RestOptions = {}): Promise<string> {
+  const env = options.env ?? process.env;
+  return env["GH_TOKEN"] || env["GITHUB_TOKEN"] || (await gh(["auth", "token"], options)).trim();
+}
+
+/** This function tells if a failed fetch is transient: its cause has the code of the connection, and a time limit has its name. */
+const transientFetch = (error: unknown): boolean =>
+  transient(error) || (error instanceof Error && (error.name === "TimeoutError" || transient(error.cause) || transient((error.cause as { code?: unknown } | undefined)?.code)));
+
+/**
+ * This function gives a reader of the REST API on `fetch`, for a script that reads many small records with no start of
+ * `gh` for each one. The reader gives the JSON body of a path, or undefined for a 404. It tries again after a transient
+ * error, as `gh` does. `readPages` of scripts/workflows/rest.ts reads the pages of a list with it.
+ */
+export async function restReader(options: RestOptions = {}): Promise<(path: string) => Promise<unknown>> {
+  const call = githubCall(options.fetcher ?? fetch, await githubToken(options));
+  return async (path) => {
+    const read = async (): Promise<unknown> => found(await call("GET", `https://api.github.com/${path}`), path)?.body;
+    return retry(read, { ...RETRY, retryable: transientFetch, clock: options.clock });
+  };
 }
 
 /** The core rate limit of the token: the reads that are left, and the time of the reset in milliseconds since 1970. */

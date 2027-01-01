@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { examples, markedText, setField, verdict, type TextPart } from "./demo.ts";
+import { hexContrast as contrast } from "./check/contrast-ratio.ts";
 
 // The package has no DOM for its tests. This fake has only the members that the parts use.
 
@@ -142,21 +143,6 @@ function declarations(selector: string): Map<string, string> {
   return new Map(lines.map((line) => line.trim()).filter(Boolean).map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2, -1)]));
 }
 
-/** This function gives the relative luminance of a color of the form #rrggbb, by the formula of WCAG 2. */
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const v = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** This function gives the contrast of two colors, by the formula of WCAG 2. */
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 describe("the style of the parts", () => {
   const light = declarations(":root");
   const dark = declarations(':root[data-theme="dark"]');
@@ -186,6 +172,22 @@ describe("the style of the parts", () => {
 
   it("keeps the input of a field below its label when a field next to it is taller", () => {
     expect(declarations(".sp-field").get("align-content")).toBe("start");
+  });
+
+  it("does not change the width of a button when it is chosen, so the buttons after it do not move", () => {
+    const chosen = declarations('.sp-choices > [aria-checked="true"]');
+    expect(chosen.size).toBeGreaterThan(0);
+    for (const name of ["font-weight", "padding", "border-width", "letter-spacing"]) expect(chosen.has(name), name).toBe(false);
+  });
+
+  it("puts the results side by side, and in one column where 18rem do not fit two times", () => {
+    expect(declarations(".sp-cards").get("grid-template-columns")).toBe("repeat(auto-fit, minmax(min(18rem, 100%), 1fr))");
+  });
+
+  it("gives a finger targets of 44 px, and an input of 16 px so a phone does not zoom in", () => {
+    const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
+    expect(touch).toMatch(/\.sp-choices > button \{\s*min-height: 2\.75rem;/);
+    expect(touch).toMatch(/textarea, select\) \{\s*font-size: 1rem;/);
   });
 
   it("is in the exports of the source and of the package", () => {

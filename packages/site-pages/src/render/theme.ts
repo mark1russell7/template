@@ -3,6 +3,7 @@
  * `--sp-accent` and the others), so a site can change the colors and the fonts with `extraCss`.
  */
 
+import { withEndSlash } from "@mark1russell7/files/url-path";
 import { longDate } from "./dates.ts";
 import { escapeHtml, link } from "./html.ts";
 import { iconLink } from "./icon.ts";
@@ -23,6 +24,8 @@ export interface PageOptions {
   commit: string | null;
   /** The `href` of the icon of the page. The default is `SITE_ICON_HREF`. */
   icon?: string | undefined;
+  /** True when the site has a reference page. The navigation then links it. */
+  reference?: boolean | undefined;
 }
 
 // The dark colors: for [data-theme="dark"], and for the dark system theme without [data-theme="light"]
@@ -48,8 +51,9 @@ a{color:var(--sp-accent);text-underline-offset:2px}
 a:hover{color:var(--sp-accent-strong)}
 :focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
 code{font-family:var(--sp-mono);font-size:.9em;background:var(--sp-sunken);border-radius:3px;padding:0 .25em;overflow-wrap:anywhere}
-h1{font-size:2rem;line-height:1.2;margin:.5rem 0 .75rem}
-h2{font-size:1.35rem;line-height:1.3;margin:0 0 .5rem}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:2rem;line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .75rem}
+h2{font-size:1.35rem;line-height:1.3;letter-spacing:-.01em;margin:0 0 .5rem}
 h3{font-size:1.1rem;line-height:1.3}
 p{margin:0 0 .75rem}
 button{font:inherit;color:inherit}
@@ -60,8 +64,9 @@ button{font:inherit;color:inherit}
 .sp-home{margin-right:auto;font-weight:700;color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
 .sp-header a[aria-current="page"]{color:var(--sp-fg);font-weight:600;text-decoration:none}
 .sp-main{max-width:var(--sp-width);margin:0 auto;padding:16px;min-width:0;overflow-wrap:break-word}
-.sp-footer{max-width:var(--sp-width);margin:2rem auto 0;padding:16px;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
-.sp-lead{font-size:1.2rem;max-width:70ch}
+.sp-footer{width:calc(100% - 32px);max-width:calc(var(--sp-width) - 32px);margin:2rem auto 0;padding:16px 0;border-top:1px solid var(--sp-rule);color:var(--sp-muted);font-size:.875rem}
+.sp-lead{font-size:1.2rem;max-width:60ch;text-wrap:pretty}
+.sp-main>p,.sp-section>p{max-width:75ch}
 .sp-small{font-size:.875rem}
 .sp-muted{color:var(--sp-muted)}
 .sp-panel{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:16px;min-width:0}
@@ -137,8 +142,16 @@ button{font:inherit;color:inherit}
 .sp-table-box{max-width:100%;overflow-x:auto}
 table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-table th,.sp-table td{text-align:left;vertical-align:top;padding:.5rem;border-bottom:1px solid var(--sp-rule)}
-.sp-table thead th{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--sp-muted)}
+.sp-table thead th{font-size:.8125rem;font-weight:600;color:var(--sp-muted)}
 .sp-table th[scope="row"]{font-family:var(--sp-mono);font-weight:600;white-space:nowrap;border-left:3px solid var(--sp-tone)}
+/* Each group of items has a table of its own. Fixed widths put the columns of all the groups on the same lines */
+@media (min-width:761px){
+.sp-group .sp-table{table-layout:fixed}
+.sp-group .sp-table thead th:first-child{width:8rem}
+.sp-group .sp-table thead th:nth-child(n+3){width:21%}
+.sp-group .sp-table thead th:nth-child(3):last-child{width:36%}
+.sp-group .sp-table th[scope="row"]{white-space:normal;overflow-wrap:anywhere}
+}
 .sp-item{min-width:16rem;overflow-wrap:anywhere}
 .sp-item-meta{display:block;margin-top:2px}
 .sp-status{color:var(--sp-ink);overflow-wrap:anywhere}
@@ -169,6 +182,37 @@ table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-check-pending .sp-dot-state{background:var(--sp-warn)}
 .sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
 .sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
+/* A finger needs a larger target than a pointer */
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}.sp-ref-index a{display:inline-block;padding-block:.6rem}.sp-ref-input{min-height:2.75rem}}
+
+/* The reference page */
+.sp-ref-input{font:inherit;padding:.3rem .6rem;border:1px solid var(--sp-rule-strong);border-radius:var(--sp-radius);background:var(--sp-surface);color:var(--sp-fg);width:18rem;max-width:100%;min-width:0}
+.sp-ref-input:focus-visible{border-color:var(--sp-accent)}
+.sp-ref-package{margin-top:2rem;min-width:0}
+.sp-ref-package>h2{font-family:var(--sp-mono);overflow-wrap:anywhere}
+.sp-ref-entry{margin-top:1.5rem;min-width:0}
+.sp-ref-entry>h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin:0 0 .5rem;padding-bottom:.25rem;border-bottom:2px solid var(--sp-rule-strong)}
+.sp-ref-entry>h3 code{font-size:1rem;background:none;padding:0}
+.sp-ref-index{display:flex;flex-wrap:wrap;gap:.25rem .9rem;margin:0 0 .75rem;padding:0;list-style:none;font-family:var(--sp-mono);font-size:.875rem}
+.sp-ref-index a{overflow-wrap:anywhere}
+.sp-ref-item{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:.75rem 16px;margin-top:.75rem;min-width:0;scroll-margin-top:1rem}
+.sp-ref-item:target{border-color:var(--sp-accent);box-shadow:0 0 0 1px var(--sp-accent)}
+.sp-ref-item h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;margin:0 0 .5rem;font-size:1.05rem}
+.sp-ref-item h4 a{font-family:var(--sp-mono);color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
+.sp-ref-item h4 a:hover{color:var(--sp-accent)}
+.sp-ref-doc{max-width:70ch;color:var(--sp-fg-2)}
+.sp-ref-doc p,.sp-ref-doc ul,.sp-ref-doc ol{margin:0 0 .5rem}
+.sp-ref-doc ul,.sp-ref-doc ol{padding-left:1.4rem}
+.sp-ref-tags{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;margin:.5rem 0}
+.sp-ref-tags>div{display:contents}
+.sp-ref-tags dt{font-size:.8125rem;font-weight:600;color:var(--sp-muted);padding-top:.1rem}
+.sp-ref-tags dd{margin:0;min-width:0}
+.sp-ref-tags dd>:last-child{margin-bottom:0}
+.sp-ref-deprecated dt{color:var(--sp-bad-ink)}
+.sp-ref-code{margin:.5rem 0 0;padding:.6rem .75rem;background:var(--sp-sunken);border-radius:var(--sp-radius);overflow-x:auto;max-width:100%;font-family:var(--sp-mono);font-size:.8125rem;line-height:1.5;tab-size:2}
+.sp-ref-code code{background:none;padding:0;font-size:inherit;white-space:pre;overflow-wrap:normal}
+.sp-ref-also{color:var(--sp-muted);font-size:.875rem;margin:.75rem 0 0}
+@media (max-width:560px){.sp-ref-tags{grid-template-columns:minmax(0,1fr);gap:0}.sp-ref-tags dd{margin-bottom:.5rem}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 `;
 
@@ -182,7 +226,7 @@ export interface PageParts {
   title: string;
   description: string;
   /** The page of the navigation that is current. */
-  current: "releases" | "status";
+  current: "releases" | "status" | "reference";
   /** The HTML of the main content. */
   main: string;
   /** The ES module of the interactions. */
@@ -196,7 +240,7 @@ export function repositoryName(repository: string): string {
 
 /** This function makes the complete HTML document of a page. */
 export function pageShell(parts: PageParts, options: PageOptions): string {
-  const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
+  const base = withEndSlash(options.base);
   const name = options.siteName || repositoryName(options.repository);
   const nav = (page: PageParts["current"], label: string): string =>
     `<a href="${escapeHtml(`${base}${page}/`)}"${parts.current === page ? ' aria-current="page"' : ""}>${label}</a>`;
@@ -218,7 +262,7 @@ ${iconLink(options.icon)}
 </head>
 <body>
 <a class="sp-skip" href="#main">Skip to the content</a>
-<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeHtml(base)}">${escapeHtml(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
+<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeHtml(base)}">${escapeHtml(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}${options.reference === true || parts.current === "reference" ? nav("reference", "Reference") : ""}</nav></header>
 <main id="main" class="sp-main">
 ${parts.main}
 </main>

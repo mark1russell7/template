@@ -5,7 +5,8 @@
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { countProcessStarts, startsIn } from "@mark1russell7/rigor-testkit/process-starts";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseCatFileBatch, runChecks, type RegistryAnswer } from "./index.ts";
+import { parseCatFileBatch, RULES, runChecks, type RegistryAnswer } from "./index.ts";
+import { sharedDocsRule } from "./rules/shared-docs.ts";
 import { unreleasedChangeRule } from "./rules/unreleased-change.ts";
 import { versionTitle } from "./rules/version-title.ts";
 
@@ -54,6 +55,50 @@ describe("the process starts of a check", () => {
   it("are the same for 1 and for 10 packages", () => {
     expect(startsOfCheck(3, 10)).toBe(startsOfCheck(3, 1));
   });
+});
+
+/** The rules of a check, with no network: a registry with no versions, and no shared document. */
+const offline = RULES.map((rule) => (rule.id === "unreleased-change" ? unreleasedChangeRule(lookup) : rule.id === "shared-docs" ? sharedDocsRule(() => new Map()) : rule));
+
+/**
+ * This function makes a workspace with a change of `commits` commits, and runs each rule on it. Each package has a
+ * source file, a tsconfig and a typecheck. It gives the starts of each program, by command.
+ */
+function startsOfFullCheck(commits: number, packages: number): Record<string, number> {
+  const root = repos.folder();
+  const names = Array.from({ length: packages }, (_, index) => `packages/p${String(index)}`);
+  const files = (version: string): Record<string, unknown> =>
+    Object.fromEntries(
+      names.flatMap((name, index) => [
+        [`${name}/package.json`, { name: `@x/p${String(index)}`, version, scripts: { typecheck: "tsc -p tsconfig.json" } }],
+        [`${name}/tsconfig.json`, { compilerOptions: { noEmit: true, types: [] }, include: ["src"] }],
+        [`${name}/src/index.ts`, `export const version = "${version}";\n`],
+      ]),
+    );
+  commit(root, "first", { "pnpm-workspace.yaml": "packages:\n  - packages/*\n", "package.json": { name: "root", private: true }, ...files("0.1.0") });
+  const base = repos.commitOf(root);
+  for (let index = 1; index <= commits; index++) commit(root, `feat: change ${String(index)} (0.1.${String(index)}) (#${String(index)})`, files(`0.1.${String(index)}`));
+  repos.git(root, "remote", "add", "origin", "https://github.com/octo/one.git");
+  counts.clear();
+  const result = runChecks({ root, base, env: {}, rules: offline });
+  const status = (id: string): string | undefined => result.rules.find((rule) => rule.id === id)?.status;
+  // The rules that read the most from git and the compiler ran, so the count is not the count of a skipped check
+  expect([status("version-title"), status("typed-files"), status("unreleased-change")]).toEqual(["pass", "pass", "pass"]);
+  return Object.fromEntries(counts);
+}
+
+describe("a check with each rule", () => {
+  // git ls-files, git log, git diff, git cat-file and one compiler
+  const LIMIT = 5;
+  const sum = (starts: Record<string, number>): number => Object.values(starts).reduce((total, count) => total + count, 0);
+
+  it("starts at most 5 processes, for each count of commits and of packages", () => {
+    const small = startsOfFullCheck(1, 1);
+    const large = startsOfFullCheck(12, 10);
+    expect(sum(small), JSON.stringify(small)).toBeLessThanOrEqual(LIMIT);
+    expect(sum(large), JSON.stringify(large)).toBeLessThanOrEqual(LIMIT);
+    expect(sum(small)).toBeGreaterThan(1);
+  }, 60_000);
 });
 
 describe("parseCatFileBatch", () => {

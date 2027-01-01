@@ -9,44 +9,51 @@
  *
  * A site changes a color with its own :root rule, after this file. To change a dark color, it
  * changes the two dark rules. A site with its own look does not import this file.
+ * The colors are the colors of the releases page and the status page (src/render/theme.ts) and of
+ * react.css, so a visitor who goes from one page to the next stays in one look. A test holds them in step.
+ *
  * The rules set no look for the content: buttons, cards, code and tables stay in the site.
+ * They give the text of the content its limits: the length of a line, the space in a heading of two
+ * lines and the scroll of a wide code block. These rules use :where(), so each rule of a site wins.
  */
 :root {
   color-scheme: light;
-  --bg: #f4f3ee;
+  --bg: #f5f6f9;
   --surface: #ffffff;
-  --sunken: #eceae3;
-  --ink: #191b23;
-  --muted: #5a5d6c;
-  --rule: #dad7cd;
+  --sunken: #eef1f6;
+  --ink: #151c2e;
+  --muted: #5f6880;
+  --rule: #d6dbe5;
   --focus: #2346c4;
+  --link: var(--focus);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
   --radius: 10px;
   --width: 75rem;
+  --measure: 70ch;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0f1117;
-    --surface: #171a23;
-    --sunken: #1f2330;
-    --ink: #e8e9ef;
-    --muted: #a0a4b6;
-    --rule: #2e3345;
+    --bg: #0e1220;
+    --surface: #151a2b;
+    --sunken: #1c2236;
+    --ink: #e6e9f3;
+    --muted: #949cb3;
+    --rule: #2b3350;
     --focus: #93abff;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1117;
-  --surface: #171a23;
-  --sunken: #1f2330;
-  --ink: #e8e9ef;
-  --muted: #a0a4b6;
-  --rule: #2e3345;
+  --bg: #0e1220;
+  --surface: #151a2b;
+  --sunken: #1c2236;
+  --ink: #e6e9f3;
+  --muted: #949cb3;
+  --rule: #2b3350;
   --focus: #93abff;
 }
 
@@ -72,6 +79,28 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+:where(a:any-link) {
+  color: var(--link);
+  text-underline-offset: 0.15em;
+}
+
+:where(h1, h2, h3) {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* A paragraph with a class is a part of the site, for example a row of buttons, so it keeps its width. */
+:where(main > p:not([class]), main > section > p:not([class])) {
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+
+/* A wide code block scrolls in its box. Without this rule, it makes the page of a phone scroll sideways. */
+:where(pre) {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .sr {
@@ -103,7 +132,7 @@ body {
   padding: 1.1rem 16px 0.6rem;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: first baseline;
   justify-content: space-between;
   gap: 0.5rem 2rem;
 }
@@ -116,6 +145,7 @@ body {
 .wordmark {
   margin: 0;
   font-size: 1.75rem;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   display: flex;
   align-items: center;
@@ -137,6 +167,7 @@ body {
 }
 
 .links a {
+  padding-block: 0.25rem;
   text-decoration: none;
 }
 
@@ -150,17 +181,45 @@ body {
   font-size: 0.875rem;
 }
 
+/* The look of the theme button of a site that sets no look for its buttons. */
+:where(.theme) {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+:where(.theme:hover) {
+  border-color: var(--focus);
+}
+
 main {
   max-width: var(--width);
   margin: 0 auto;
   padding: 0 16px;
 }
 
+/* The rule above the footer has the width of the content, not of its padding. */
 .foot {
-  max-width: var(--width);
+  width: calc(100% - 32px);
+  max-width: calc(var(--width) - 32px);
   margin: 3rem auto 0;
-  padding: 16px;
+  padding: 16px 0;
   border-top: 1px solid var(--rule);
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+/* A finger needs a larger target than a pointer. */
+@media (pointer: coarse) {
+  .links a {
+    padding-block: 0.7rem;
+  }
+
+  .theme {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
 }

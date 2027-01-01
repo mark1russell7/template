@@ -1,0 +1,23 @@
+diff --git a/.github/workflows/bench-suite.yml b/.github/workflows/bench-suite.yml
+index cde691c..5e2447b 100644
+--- a/.github/workflows/bench-suite.yml
++++ b/.github/workflows/bench-suite.yml
+@@ -72,9 +72,18 @@ jobs:
+           mkdir -p "$RUNNER_TEMP/out"
+           { lscpu; nproc; free -m; node --version; git rev-parse HEAD; } > "$RUNNER_TEMP/out/machine.txt"
+           cat "$RUNNER_TEMP/out/machine.txt"
++      # The folder of the gate records (gate-run/1). The bench writes the record of its gate line there
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        with:
++          mode: start
+       - name: Bench
+         working-directory: packages/bench
+         run: node src/bench.ts --suite "$SUITE" --out "$RUNNER_TEMP/out" --rounds "$ROUNDS" ${CASES:+--cases "$CASES"}
++      # The record of the gate, kept as an artifact whose name starts with gate-run. A read of the speed gates finds it by this name
++      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
++        if: always()
++        with:
++          mode: upload
+       # One more start of the head on the case of the profile, with the CPU profile of V8.
+       - name: CPU profile
+         if: always()

@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser } from "./browser.ts";
-import { cell, checkSite, cutProblems, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
+import { cell, checkSite, cutProblems, noScriptFloor, pageProbes, pageSlug, PHONE_WIDTH, runCheckCli, scrollGaps, summary, widthProblems, type CheckIo, type CheckOptions, type ViewResult } from "./check.ts";
 import { MEASURE, type Cut, type Measure } from "./measure.ts";
+import { noScriptProblems } from "./noscript.ts";
 import { parseHeader, readHeaders, resolveFile, serve } from "./serve.ts";
 
 let root: string;
@@ -23,8 +24,8 @@ const STACKED_CSS = `<style>.table-scroll{overflow-x:auto}table{min-width:0}@med
 /** A script that gives the box #box the width of its text #text, plus the given number of pixels. */
 const fit = (pixels: number) => `<div id="box" style="overflow: hidden; width: max-content; ${NOWRAP}"><span id="text">A short text</span></div><script>document.getElementById("box").style.width = document.getElementById("text").getBoundingClientRect().width + (${pixels}) + "px";</script>`;
 
-/** A paragraph that starts past the left edge, one in a shadow root, and a badge that goes out of its column, for the text probe. */
-const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
+/** A paragraph past the left edge, one in a shadow root, a badge that goes out of its column and a field that cuts its placeholder, for the text probe. */
+const TEXT_FAULTS = `<h1>Faults</h1><p style="margin-left: -40px">Text that starts left</p><div style="display: flex"><div style="width: 60px; min-width: 0"><span style="${NOWRAP}">a badge that spills out</span></div><div>the next column</div></div><input id="find" type="search" style="width: 60px" placeholder="Find a target by its name"><div id="host"></div><script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<p style="margin-left: -40px">In a shadow root</p>';</script>`;
 /** The usual ways to hide, to cover and to crowd a text on purpose. The text probe finds none of them. */
 const TEXT_TRAPS = [
   `<a href="#main" style="position: absolute; left: -9999px">Skip to the text</a>`,
@@ -36,6 +37,7 @@ const TEXT_TRAPS = [
   `<div style="overflow: hidden"><div style="display: flex; transform: translateX(-100%)"><div style="flex: 0 0 100%">Slide one</div><div style="flex: 0 0 100%">Slide two</div></div></div>`,
   `<div style="display: flex"><div style="width: 60px; overflow: hidden; text-overflow: ellipsis; ${NOWRAP}">a long name that the column cuts</div><div>the next column</div></div>`,
   `<div style="position: relative; height: 40px" data-overlap-ok><span style="position: absolute; left: 0">On purpose</span><span style="position: absolute; left: 10px">On purpose</span></div>`,
+  `<input style="width: 300px" placeholder="A short hint"><input style="width: 60px; text-overflow: ellipsis" placeholder="A long hint with an ellipsis"><input style="width: 60px" data-overflow-ok placeholder="A long hint on purpose">`,
   `<details><summary>More</summary><p>A closed part</p></details></main>`,
 ].join("");
 
@@ -57,6 +59,11 @@ beforeAll(() => {
   write("text-traps/index.html", page(TEXT_TRAPS));
   write("index.html", page(`<h1>Home</h1><button id="go">Go</button><output id="out"></output><script src="app.js"></script>`));
   write("app.js", `document.getElementById("go").addEventListener("click", () => { document.getElementById("out").textContent = "done"; });`);
+  // The pages of the pointer input. The fault of focus-bug: a handler that stops the default action of the press, so a click keeps the focus on the body.
+  const FOCUS_PAGE = (press: string) => page(`<h1>Menu</h1><button id="menu" ${press}>Menu</button><output id="out"></output><script>const out = document.getElementById("out"); document.getElementById("menu").addEventListener("click", (e) => { out.textContent = [e.isTrusted, e.pointerType || "mouse"].join(" "); });</script>`);
+  write("focus-good/index.html", FOCUS_PAGE(""));
+  write("focus-bug/index.html", FOCUS_PAGE(`onmousedown="event.preventDefault()"`));
+  write("covered/index.html", page(`<h1>Covered</h1><button id="menu">Menu</button><div style="position: fixed; inset: 0"></div>`));
   write("wide/index.html", page(`<h1>Wide</h1><div id="wide" style="width: 900px">A wide block</div>`));
   write("fixed-empty/index.html", page(`<h1>Panel</h1><aside id="panel" style="position: fixed; top: 0; left: 200px; width: 100%; height: 100vh"><div id="inner" style="width: 100%"><p style="width: 100px">Short</p></div></aside>`));
   write("fixed-text/index.html", page(`<h1>Panel</h1><aside id="over" style="position: fixed; top: 0; left: 200px; width: 100%; white-space: nowrap">This text is long, and the screen cuts it at the right edge of the view</aside>`));
@@ -76,6 +83,10 @@ beforeAll(() => {
   write("policy-worker/index.html", page(`<h1>Worker</h1><p>A page whose worker gets a data URL and catches the refusal.</p><script>new Worker("../worker.js");</script>`));
   write("worker.js", `fetch("data:text/plain,x").catch(() => {});`);
   write("live-cue/index.html", page(`<h1>Live cue</h1><div class="scroll-cue" style="overflow-x: auto"><table style="min-width: 46rem"><tr><td>${LONG}</td></tr></table></div>`, `<style>@keyframes fades{to{opacity:1}}@supports (animation-timeline:scroll()){.scroll-cue{background-image:none;animation-name:fades;animation-timeline:scroll(self inline)}}</style>`));
+  // An app that writes all its text with a script: the browser shows the text, but the HTML that the server sent has none.
+  write("script-app/index.html", page(`<div id="root"></div><script>document.getElementById("root").innerHTML = "<h1>App</h1><p>" + "A line of the app. ".repeat(20) + "</p>";</script>`));
+  write("static-text/index.html", page(`<h1>Static</h1><p>${"A line of the page. ".repeat(12)}</p><noscript>Turn on JavaScript</noscript>`));
+  write("noscript-text/index.html", page(`<noscript><h1>No script</h1><p>${"Turn on JavaScript to see this page. ".repeat(8)}</p></noscript><div id="root"></div>`));
   write("other-sites-bad/index.html", page(`<h1>Other sites</h1>`, `<meta name="site-check-other-paths" content="(">`));
   write("module/index.html", page(`<h1>Module</h1><p>A module script that imports a Node.js module</p><script type="module" src="page.js"></script>`));
   write("module/page.js", `import "node:perf_hooks";\ndocument.querySelector("p").textContent = "ran";`);
@@ -158,6 +169,27 @@ down two</p>`,
         `<p>The log gives <code>TypeError: Failed to fetch</code> for a refused request.</p><pre>Error: boom\n    at main.js:1</pre>` +
         `<p hidden>Error: hidden</p><p>No error: the save worked.</p><p>The job failed, and the view shows why.</p>`,
     ),
+  );
+  // The word null: in the HTML, put on the page by a script, in a shadow root and in a field
+  write(
+    "null-text/index.html",
+    page(
+      `<h1>Orders</h1><p id="owner">Owner: null</p><p id="later"></p><div id="host"></div><input id="name" value="undefined"><script>` +
+        `document.getElementById("later").append(document.querySelector("#none")); document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = "<b>undefined items</b>";</script>`,
+    ),
+  );
+  // The same word in code, in a marked text, in a name, in hidden elements, in a hidden field and in a password: no problem
+  write(
+    "null-text-ok/index.html",
+    page(
+      `<h1>Values</h1><p>The call gives <code>null</code> for no order.</p><pre>undefined</pre><p data-null-ok>The null hypothesis</p><p>A nullable field</p>` +
+        `<p hidden>null</p><p style="display: none">null</p><p style="visibility: hidden">null</p><div style="opacity: 0"><p>null</p></div><input type="hidden" value="null"><input type="password" value="null">`,
+    ),
+  );
+  // A page that breaks the null probe
+  write(
+    "null-text-broken/index.html",
+    page(`<h1>Find</h1><input aria-label="Find"><script>Object.defineProperty(HTMLInputElement.prototype, "placeholder", { get() { throw new Error("no placeholder"); } })</script>`),
   );
   // The islands of Astro: an island with client:visible starts when one of its children comes into view, and then removes the
   // attribute ssr. The island of coeval /learn/replay/ is below the first screen, and its content is wider than a phone.
@@ -388,6 +420,19 @@ describe("pageProbes", () => {
   });
 });
 
+describe("noScriptFloor", () => {
+  it("reads a whole number, 0 and off", () => {
+    expect([noScriptFloor(undefined), noScriptFloor("120"), noScriptFloor(" 0 "), noScriptFloor("off")]).toEqual([undefined, 120, 0, false]);
+  });
+  it("gives an Error with the reason for a value that is not a whole number or off", () => {
+    for (const value of ["", "-1", "1.5", "2e3", "ten", "OFF", "99999999999999999999"]) {
+      const floor = noScriptFloor(value);
+      expect(floor, value).toBeInstanceOf(Error);
+      expect(floor instanceof Error ? floor.message : "", value).toContain("--no-script-chars must be a whole number of characters or off");
+    }
+  });
+});
+
 describe("runCheckCli", () => {
   const io = () => {
     const out: string[] = [];
@@ -398,9 +443,15 @@ describe("runCheckCli", () => {
     const run = io();
     expect(await runCheckCli(["--help"], run.io)).toBe(0);
     expect(run.out.join("")).toContain("Usage: site-pages check");
+    expect(run.out.join("")).toContain("--no-script-chars <n|off>");
+  });
+  it("refuses --no-script fail in a start with no measure of the text", async () => {
+    const run = io();
+    expect(await runCheckCli(["--url", "http://x/", "--no-script", "fail"], run.io)).toBe(2);
+    expect(run.err.join("")).toContain("--no-script fail needs the command site-pages");
   });
   it("refuses a wrong command line with code 2", async () => {
-    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--nope"]]) {
+    for (const argv of [[], ["--out", ".", "--url", "http://x/"], ["--out", "."], ["--url", "http://x/", "--widths", "10"], ["--url", "http://x/", "--schemes", "blue"], ["--url", "http://x/", "--probe", "no-such-file.js"], ["--url", "http://x/", "--call-limit", "0"], ["--url", "http://x/", "--call-limit", "1.5"], ["--url", "http://x/", "--call-limit", "x"], ["--url", "http://x/", "--no-script-chars", "some"], ["--url", "http://x/", "--no-script", "warn"], ["--nope"]]) {
       const run = io();
       expect(await runCheckCli(argv, run.io), argv.join(" ")).toBe(2);
       expect(run.err.join("")).toContain("site-pages check:");
@@ -508,14 +559,67 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     schemes: ["light", "dark"],
     settleMs: 100,
     timeoutMs: 30_000,
+    // The pages of these tests are short. Only the test of the floor of text reads their HTML.
+    noScriptChars: false,
+    noScriptProblems,
     ...extra,
   });
+
+  it("fails the first view of a page whose HTML, with no script, has no h1 or too little text", async () => {
+    const result = await checkSite(options(["/script-app/", "/static-text/", "/noscript-text/"], { widths: [360, 1280], schemes: ["light"], noScript: "fail", noScriptChars: undefined }));
+    const at = (page: string) => result.views.filter((view) => view.page === page).map((view) => view.problems);
+    const noH1 = "with no script, the HTML of the page has no h1. Put the title of the page in an h1 of the HTML.";
+    const short = "with no script, the HTML of the page has 0 characters of text, less than 200. Put the main text of the page in its HTML.";
+    // The browser shows the text of the app, so only the read of the HTML fails, and only in the first view of the page.
+    expect(at("/script-app/")).toEqual([[noH1, short], []]);
+    expect(at("/static-text/")).toEqual([[], []]);
+    // The text in noscript does not count.
+    expect(at("/noscript-text/")[0]).toEqual(expect.arrayContaining([noH1, short]));
+    expect(at("/noscript-text/")[1]).not.toContain(noH1);
+    expect(result.ok).toBe(false);
+  }, 120_000);
+
+  it("only reports the same page by default, one time for each page, and does not read the HTML with off", async () => {
+    const lines: string[] = [];
+    const extra: Partial<CheckOptions> = { widths: [360, 1280], schemes: ["light"], noScriptChars: undefined, log: (line) => void lines.push(line) };
+    const result = await checkSite(options(["/script-app/", "/static-text/"], extra));
+    expect(result.ok).toBe(true);
+    expect(result.views.map((view) => view.noScript?.length)).toEqual([2, undefined, undefined, undefined]);
+    expect(lines.join("\n")).toContain("~ report only: with no script, the HTML of the page has no h1.");
+    expect(summary(result)).toContain("The HTML of 1 page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From 2027-01-15");
+    const off = await checkSite(options(["/script-app/"], { ...extra, noScript: "off" }));
+    expect(off.views.every((view) => view.noScript === undefined)).toBe(true);
+    // A start from the source with no install has no measure: the log tells it, and no view gets a problem.
+    lines.length = 0;
+    const none = await checkSite(options(["/script-app/"], { ...extra, noScript: "fail", noScriptProblems: undefined }));
+    expect(none.ok).toBe(true);
+    expect(lines.join("\n")).toContain("the check does not read the HTML for a reader with no script");
+  }, 120_000);
 
   it("fails a table with the class of the cue when the served CSS gives no cue, and passes a clean copy", async () => {
     const result = await checkSite(options(["/dead-cue/", "/live-cue/"], { widths: [360], schemes: ["light"] }));
     const problems = (page: string) => result.views.find((view) => view.page === page)?.problems;
     expect(problems("/dead-cue/")?.join(" ")).toContain("The box has the class scroll-cue, but its computed style has no animation and no shade.");
     expect(problems("/live-cue/")).toEqual([]);
+  }, 60_000);
+
+  it("fails a site whose 404.html is the home page in the mode fail, and only reports it by default", async () => {
+    const file = join(root, "404.html");
+    writeFileSync(file, readFileSync(join(root, "index.html"), "utf8"));
+    try {
+      const lines: string[] = [];
+      const one = { widths: [360], schemes: ["light"] as const, log: (line: string) => void lines.push(line) };
+      const strict = await checkSite(options(["/"], { ...one, notFound: "fail" }));
+      expect(strict.views.every((view) => view.ok)).toBe(true);
+      expect(strict.ok).toBe(false);
+      expect(lines.join("\n")).toContain("FAIL 404.html has no <meta");
+      const open = await checkSite(options(["/"], one));
+      expect(open.ok).toBe(true);
+      expect(open.notFound?.problems.join(" ")).toContain("404.html has no <meta");
+      expect(lines.join("\n")).toContain("~ report only: 404.html has no <meta");
+    } finally {
+      rmSync(file);
+    }
   }, 60_000);
 
   it("fails a page that the content security policy of the headers breaks, and passes it with no policy", async () => {
@@ -555,7 +659,9 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   }, 60_000);
 
   it("passes a view whose page hangs only at the first try, and marks it as retried", async () => {
-    // The first answer gives a page that blocks itself after its load. Each later answer gives a good page.
+    // The first answer gives a page that blocks itself after its load. Each later answer gives a good page. The check
+    // does not read the HTML (noScriptChars: false): that read also comes after the load, so the first call that waits
+    // is then Network.getResponseBody or Runtime.evaluate, by a race.
     let answers = 0;
     const server = createServer((request, response) => {
       if (request.url !== "/") {
@@ -570,7 +676,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
       const lines: string[] = [];
-      const result = await checkSite({ url, pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 30_000, callMs: 2_000, log: (line) => lines.push(line) });
+      const result = await checkSite({ url, pages: ["/"], widths: [360], schemes: ["light"], settleMs: 0, timeoutMs: 30_000, callMs: 2_000, noScriptChars: false, log: (line) => lines.push(line) });
       expect(result.ok).toBe(true);
       expect(result.views).toHaveLength(1);
       expect(result.views[0]).toMatchObject({ page: "/", width: 360, ok: true, problems: [] });
@@ -623,9 +729,34 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(failing)).not.toContain("views show an error text");
   }, 120_000);
 
-  it("finds a page that fits only in its own font, fails it by default and not in the mode report, and passes a word with a place to break", async () => {
+  it("finds the word null or undefined on a page only when a site asks for it, and fails it only in the mode fail", async () => {
+    const pages = ["/null-text/", "/null-text-ok/"];
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], nullText: "fail" }));
+    const [nulls, fine] = failing.views;
+    const problem = (text: string): string => `the page shows the word null or undefined: ${text}. Give a text for the empty value, or add data-null-ok to the element.`;
+    expect(nulls?.nullText).toEqual([`p#owner "Owner: null"`, `p#later "null"`, `b "undefined items"`, `input#name "undefined"`].map(problem));
+    expect(nulls?.problems).toEqual(nulls?.nullText);
+    expect(fine).toMatchObject({ ok: true, problems: [] });
+    expect(fine?.nullText).toBeUndefined();
+    expect(summary(failing)).not.toContain("views show the word null");
+
+    const reporting = await checkSite(options(pages, { widths: [360], nullText: "report" }));
+    expect(reporting.ok).toBe(true);
+    expect(reporting.views[0]?.nullText).toHaveLength(4);
+    expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.nullText === undefined)).toBe(true);
+    expect(summary(reporting)).toContain("1 of 4 views show the word null or undefined. The check does not fail");
+
+    // A probe that fails is a problem of the probe, so the mode report keeps the view green
+    const broken = await checkSite(options(["/null-text-broken/"], { widths: [360], schemes: ["light"], nullText: "report" }));
+    expect(broken.views[0]).toMatchObject({ ok: true, problems: [], nullText: [expect.stringMatching(/^the null probe failed: [^]*no placeholder/)] });
+
+    const byDefault = await checkSite(options(pages, { widths: [360], schemes: ["light"] }));
+    expect(byDefault.views.every((view) => view.ok && view.nullText === undefined)).toBe(true);
+  }, 120_000);
+
+  it("finds a page that fits only in its own font, fails it only in the mode fail, and passes a word with a place to break", async () => {
     const pages = ["/fonts-only/", "/fonts-any/"];
-    const reporting = await checkSite(options(pages, { widths: [360], wideFont: "report" }));
+    const reporting = await checkSite(options(pages, { widths: [360] }));
     expect(reporting.ok).toBe(true);
     const [only, any] = reporting.views;
     expect(only).toMatchObject({ page: "/fonts-only/", scheme: "light", ok: true, problems: [] });
@@ -636,7 +767,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(summary(reporting)).toContain("1 of 4 views fit only by the width of their fonts: in a wide font, they do not fit.");
     expect(summary(reporting)).toMatch(/- `\/fonts-only\/` at 360 px: the page is wider than the screen: \d+ &gt; 360/);
 
-    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"] }));
+    const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "fail" }));
     expect(failing.ok).toBe(false);
     expect(failing.views[0]?.problems.join(" ")).toMatch(/in a wide font: the page is wider than the screen: \d+ > 360/);
     expect(failing.views[1]).toMatchObject({ ok: true, problems: [] });
@@ -646,7 +777,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(off.views.every((view) => view.ok && view.wideFont === undefined)).toBe(true);
   }, 120_000);
 
-  it("finds a text past the left edge and two texts that overlap, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
+  it("finds a text past the left edge, two texts that overlap and a cut placeholder, fails them only in the mode fail, and passes texts that a page hides or covers on purpose", async () => {
     const pages = ["/text-faults/", "/text-traps/"];
     const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "fail" }));
     const [faults, traps] = failing.views;
@@ -654,6 +785,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
       expect.stringMatching(/^text starts past the left edge of the screen: p "Text that starts left" from -\d+\./),
       expect.stringMatching(/^text starts past the left edge of the screen: p "In a shadow root" from -\d+\./),
       expect.stringMatching(/^two texts overlap: span "a badge that spills out" on div "the next column" at \d+,\d+\./),
+      expect.stringMatching(/^a field cuts its placeholder: input#find "Find a target by its name": \d+ px of text in \d+ px\./),
     ]);
     expect(faults?.problems).toEqual(faults?.textLayout);
     expect(faults?.ok).toBe(false);
@@ -662,10 +794,10 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
 
     const reporting = await checkSite(options(pages, { widths: [360] }));
     expect(reporting.ok).toBe(true);
-    expect(reporting.views[0]?.textLayout).toHaveLength(3);
+    expect(reporting.views[0]?.textLayout).toHaveLength(4);
     // The places of texts do not depend on the scheme: the probe runs in the first scheme only.
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.textLayout === undefined)).toBe(true);
-    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, or a text on a text. The check does not fail");
+    expect(summary(reporting)).toContain("1 of 4 views have a text past the left edge of the screen, a text on a text, or a cut placeholder. The check does not fail");
     expect(summary(failing)).not.toContain("views have a text past the left edge");
 
     const off = await checkSite(options(pages, { widths: [360], schemes: ["light"], textLayout: "off" }));
@@ -787,7 +919,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
   }, 120_000);
 
   it("uses a tolerance of 1 px", async () => {
-    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"] }));
+    const result = await checkSite(options(["/over-1px/", "/under-1px/"], { widths: [360], schemes: ["light"], wideFont: "off" }));
     expect(result.views[0]?.problems.join("\n")).toContain("a box cuts text at 360 px: span#text in div#box");
     expect(result.views[1]?.problems).toEqual([]);
   }, 120_000);
@@ -808,6 +940,36 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(thrown.views[0]?.problems.join("\n")).toContain("probe: the probe runs to its end (Error: no element: #missing");
     const none = await checkSite(options(["/"], { widths: [1280], schemes: ["light"], probe: `await wait(1)` }));
     expect(none.views[0]?.problems).toEqual(["the probe made no check"]);
+  }, 120_000);
+
+  it("gives a probe trusted mouse input, so a click moves the focus", async () => {
+    const probe = `check("the page has the focus", document.hasFocus()); await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName); check("the click is trusted", $("#out").textContent === "true mouse", $("#out").textContent);`;
+    const good = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe }));
+    expect(good.views[0]?.problems).toEqual([]);
+    expect(good.views[0]?.probe?.map((entry) => entry.ok)).toEqual([true, true, true]);
+  }, 120_000);
+
+  it("fails a page whose click does not move the focus, and the click of a script does not tell it", async () => {
+    const press = `await mouse.click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"), document.activeElement && document.activeElement.tagName);`;
+    const bug = await checkSite(options(["/focus-bug/"], { widths: [1280], schemes: ["light"], probe: press }));
+    expect(bug.views[0]?.ok).toBe(false);
+    expect(bug.views[0]?.problems).toEqual(["probe: a click moves the focus to the button (BODY)"]);
+    // The click of a script moves the focus on no page, so it fails the good page too: only the trusted click tells the two pages apart.
+    const synthetic = await checkSite(options(["/focus-good/"], { widths: [1280], schemes: ["light"], probe: `click("#menu"); check("a click moves the focus to the button", document.activeElement === $("#menu"))` }));
+    expect(synthetic.views[0]?.problems).toEqual(["probe: a click moves the focus to the button"]);
+  }, 120_000);
+
+  it("gives a probe a trusted tap, and fails a press on a button that another element covers", async () => {
+    const tap = await checkSite(options(["/focus-good/"], { widths: [360], schemes: ["light"], probe: `await touchscreen.tap("#menu"); check("the tap is a trusted click of a touch", $("#out").textContent === "true touch", $("#out").textContent); check("the tap moves the focus", document.activeElement === $("#menu"));` }));
+    expect(tap.views[0]?.problems).toEqual([]);
+    const covered = await checkSite(options(["/covered/"], { widths: [1280], schemes: ["light"], probe: `await mouse.click("#menu"); check("not reached", true)` }));
+    expect(covered.views[0]?.problems.join("\n")).toContain("a person cannot press button#menu: div covers its middle");
+  }, 120_000);
+
+  it("ends the touch emulation at the end of a view, so a later view has no touch screen", async () => {
+    const probe = `check("no touch screen at the start", navigator.maxTouchPoints === 0, navigator.maxTouchPoints); await touchscreen.tap("#menu");`;
+    const result = await checkSite(options(["/focus-good/"], { widths: [1200, 1280], schemes: ["light"], probe }));
+    expect(result.views.map((view) => view.problems)).toEqual([[], []]);
   }, 120_000);
 
   it("runs the probe of each page on its page, fails the page whose probe fails, and runs no probe on a page with no entry", async () => {

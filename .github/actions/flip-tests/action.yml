@@ -1,0 +1,40 @@
+name: flip-tests
+description: >-
+  Runs the flip tests of the gates of a repository. The check of each gate must pass on the clean copy, and each fault of
+  a stated size must turn it red. The red run must state the reason of the fault, so a crash does not count as a red. The
+  flips are data in a JSON file. The bin rigor-flip of @mark1russell7/rigor-testkit runs them.
+inputs:
+  testkit-version:
+    description: The exact version of @mark1russell7/rigor-testkit that gives the bin rigor-flip.
+    required: true
+  file:
+    description: The JSON file of the flips, relative to working-directory.
+    default: flips.json
+  only:
+    description: The name of one gate of the file. "" runs each gate, for example when a matrix does not divide them.
+    default: ""
+  timeout-minutes:
+    description: The time limit of each command, in minutes. At the limit, the run is a no-read, and the step fails.
+    default: "20"
+  working-directory:
+    description: The folder of the commands and of the files of the faults, relative to the root of the repository.
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Flip tests
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSION: ${{ inputs.testkit-version }}
+        FILE: ${{ inputs.file }}
+        ONLY: ${{ inputs.only }}
+        MINUTES: ${{ inputs.timeout-minutes }}
+      run: |
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error title=flip::Give testkit-version as an exact version, not \"$VERSION\"."
+          exit 1
+        fi
+        args=(--file "$FILE" --timeout-minutes "$MINUTES")
+        if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+        npx --yes --package "@mark1russell7/rigor-testkit@$VERSION" -- rigor-flip "${args[@]}"

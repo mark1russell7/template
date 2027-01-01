@@ -1,0 +1,282 @@
+{
+  "$comment": "The tools that each runner image promises, for the check scripts/workflows/runner-tools.ts. 'documented' and 'apt' have the names of the readme lines of actions/runner-images: the weekly compare reads each name in the current readme. 'base' has the tools of the base system, which the readme does not name. 'gives' has the tools that a uses step puts on the PATH. 'own' has the tools of an own runner (CI.md, 'Own runners'), which has no gh, no Node and no sudo. Each exception has its reason.",
+  "images": {
+    "Linux": {
+      "label": "ubuntu-latest",
+      "readme": "images/ubuntu/Ubuntu2604-Readme.md",
+      "image": "Ubuntu 26.04 20261214.36.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Dash": ["dash", "sh"],
+        "Node.js": ["node"],
+        "Npm": ["npm", "npx"],
+        "Perl": ["perl", "shasum"],
+        "Python": ["python3"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "yq": ["yq"],
+        "zstd": ["zstd"],
+        "OpenSSL": ["openssl"],
+        "Docker Client": ["docker"],
+        "Kubectl": ["kubectl"],
+        "Kind": ["kind"]
+      },
+      "apt": {
+        "coreutils": ["base64", "basename", "cat", "chmod", "cp", "cut", "date", "dirname", "du", "env", "head", "id", "ln", "ls", "md5sum", "mkdir", "mktemp", "mv", "nice", "nohup", "nproc", "od", "paste", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha256sum", "sha512sum", "sleep", "sort", "stat", "tail", "tee", "timeout", "touch", "tr", "uname", "uniq", "wc"],
+        "findutils": ["find", "xargs"],
+        "curl": ["curl"],
+        "wget": ["wget"],
+        "tar": ["tar"],
+        "unzip": ["unzip"],
+        "zip": ["zip"],
+        "xz-utils": ["xz"],
+        "bzip2": ["bzip2"],
+        "7zip": ["7z"],
+        "sudo": ["sudo"],
+        "dpkg": ["dpkg", "dpkg-query"],
+        "xvfb": ["Xvfb", "xvfb-run"],
+        "rsync": ["rsync"],
+        "sqlite3": ["sqlite3"],
+        "file": ["file"],
+        "tree": ["tree"],
+        "shellcheck": ["shellcheck"]
+      },
+      "base": [
+        {
+          "tools": ["sed", "grep", "awk", "gzip", "gunzip", "diff", "cmp", "apt-get", "apt-cache", "ps", "pgrep", "pkill", "sysctl", "hostname", "systemctl"],
+          "note": "The essential and important packages of Ubuntu (sed, grep, mawk, gzip, diffutils, apt, procps, hostname, systemd). The readme does not name them."
+        }
+      ]
+    },
+    "macOS": {
+      "label": "macos-latest",
+      "readme": "images/macos/macos-26-arm64-Readme.md",
+      "image": "macOS 26 arm64 20261215.0569.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Node.js": ["node"],
+        "NPM": ["npm", "npx"],
+        "Perl": ["perl"],
+        "Python3": ["python3"],
+        "Homebrew": ["brew"],
+        "Curl": ["curl"],
+        "GNU Wget": ["wget"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "yq": ["yq"],
+        "zstd": ["zstd"],
+        "7-Zip": ["7z"],
+        "bsdtar": ["tar", "bsdtar"],
+        "GNU Tar": ["gtar"],
+        "OpenSSL": ["openssl"],
+        "gpg": ["gpg"]
+      },
+      "base": [
+        {
+          "tools": ["sh", "awk", "base64", "basename", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env", "find", "grep", "gzip", "gunzip", "head", "hostname", "id", "ln", "ls", "mkdir", "mktemp", "mv", "nice", "nohup", "od", "paste", "pgrep", "pkill", "ps", "readlink", "rm", "rmdir", "sed", "seq", "shasum", "sleep", "sort", "stat", "sudo", "sysctl", "tail", "tee", "touch", "tr", "uname", "uniq", "unzip", "wc", "xargs", "zip"],
+          "note": "The BSD tools of macOS in /bin and /usr/bin. The readme does not name them. macOS has no sha256sum and no timeout of GNU coreutils."
+        }
+      ]
+    },
+    "Windows": {
+      "label": "windows-latest",
+      "readme": "images/windows/Windows2025-VS2026-Readme.md",
+      "image": "Windows Server 2025 (windows-2025-vs2026) 20261213.340.1",
+      "documented": {
+        "Bash": ["bash"],
+        "Node": ["node"],
+        "NPM": ["npm", "npx"],
+        "Perl": ["perl"],
+        "Python": ["python"],
+        "Go": ["go"],
+        "Git": ["git"],
+        "GitHub CLI": ["gh"],
+        "jq": ["jq"],
+        "zstd": ["zstd"],
+        "7zip": ["7z"],
+        "OpenSSL": ["openssl"],
+        "Docker": ["docker"],
+        "Kubectl": ["kubectl"],
+        "Chocolatey": ["choco"]
+      },
+      "base": [
+        {
+          "with": "Git",
+          "tools": ["sh", "awk", "base64", "basename", "cat", "chmod", "cmp", "comm", "cp", "curl", "cut", "cygpath", "date", "diff", "dirname", "du", "env", "find", "grep", "gzip", "gunzip", "head", "ln", "ls", "mkdir", "mktemp", "mv", "od", "paste", "readlink", "realpath", "rm", "rmdir", "sed", "seq", "sha1sum", "sha256sum", "sleep", "sort", "ssh", "stat", "tail", "tar", "tee", "touch", "tr", "uname", "uniq", "wc", "xargs"],
+          "note": "Git for Windows: the bash of the runner (Git Bash) has its usr/bin and mingw64/bin on the PATH. Git for Windows has no unzip: on 2026-12-12 an unzip of setup-cue failed here with exit 127."
+        }
+      ]
+    }
+  },
+  "gives": {
+    "actions/setup-node": { "tools": ["node", "npm", "npx", "corepack"], "note": "Node.js of the input node-version." },
+    "actions/setup-python": { "tools": ["python", "python3", "pip", "pip3"], "note": "Python of the input python-version." },
+    "actions/setup-go": { "tools": ["go", "gofmt"], "note": "Go of the input go-version." },
+    "pnpm/action-setup": { "tools": ["pnpm", "pnpx"], "note": "pnpm of the input version or of packageManager." },
+    "setup-pnpm": { "tools": ["pnpm", "pnpx"], "note": "The shared action setup-pnpm." },
+    "setup-pnpm-case": { "tools": ["pnpm", "pnpx"], "note": "A copy of setup-pnpm with a fault, which the job setup-pnpm of actions-test.yml makes before its use." },
+    "setup-cue": { "tools": ["cue"], "note": "The shared action setup-cue adds the folder of the CLI to GITHUB_PATH." }
+  },
+  "uncalled": ["Linux"],
+  "outside": {
+    "stamp-gate": {
+      "os": ["Linux"],
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The caller sets up Node.js and installs the head with pnpm before the action (the input install-outcome), so both are on the PATH."
+    },
+    "flip-tests": {
+      "os": ["Linux"],
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The action starts the checks of the caller, so the caller sets up Node.js and installs its dependencies before the action."
+    },
+    "repeat-tests": {
+      "os": ["Linux"],
+      "given": ["node", "npm", "npx", "pnpm", "pnpx"],
+      "note": "The action starts the test files of the caller, so the caller sets up Node.js and installs its dependencies before the action."
+    }
+  },
+  "exceptions": [
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "check",
+      "tool": "cygpath",
+      "os": ["Linux", "macOS"],
+      "note": "The step calls cygpath only in the branch of a .zip asset. The step plan gives a .zip asset only on Windows, and Git for Windows has cygpath."
+    },
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "get",
+      "tool": "sha256sum",
+      "os": ["macOS"],
+      "note": "The step calls sha256sum only when `command -v sha256sum` finds it. Else it calls shasum, which macOS has."
+    },
+    {
+      "file": ".github/actions/setup-cue/action.yml",
+      "step": "get",
+      "tool": "shasum",
+      "os": ["Windows"],
+      "note": "The step calls shasum only when `command -v sha256sum` finds no sha256sum. Git for Windows has sha256sum."
+    }
+  ],
+  "own": {
+    "note": "The image of a one-job runner of runner-dispatch (GUEST_PACKAGES): Debian with these packages and the essential packages. Another own runner needs the same tools.",
+    "packages": {
+      "bash": ["bash"],
+      "dash": ["dash", "sh"],
+      "coreutils": ["base64", "basename", "cat", "chmod", "cp", "cut", "date", "dirname", "du", "env", "head", "id", "ln", "ls", "md5sum", "mkdir", "mktemp", "mv", "nice", "nohup", "nproc", "od", "paste", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha256sum", "sha512sum", "sleep", "sort", "stat", "tail", "tee", "timeout", "touch", "tr", "uname", "uniq", "wc"],
+      "findutils": ["find", "xargs"],
+      "diffutils": ["cmp", "diff"],
+      "sed": ["sed"],
+      "grep": ["grep"],
+      "mawk": ["awk"],
+      "gzip": ["gunzip", "gzip"],
+      "tar": ["tar"],
+      "dpkg": ["dpkg", "dpkg-query"],
+      "perl": ["perl", "shasum"],
+      "openssl": ["openssl"],
+      "curl": ["curl"],
+      "git": ["git"],
+      "jq": ["jq"],
+      "unzip": ["unzip"],
+      "zip": ["zip"],
+      "xz-utils": ["xz"],
+      "zstd": ["zstd"],
+      "python3": ["python3"],
+      "xvfb": ["Xvfb", "xvfb-run"]
+    },
+    "exceptions": [
+      {
+        "file": ".github/actions/apt-install/action.yml",
+        "step": "node",
+        "tool": "node",
+        "note": "The step calls node only when `command -v node` finds it. Else the next step sets up Node.js."
+      },
+      {
+        "file": ".github/actions/changes/action.yml",
+        "step": "match",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/green-main/action.yml",
+        "step": "find",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/release-check/action.yml",
+        "step": "Changed paths of the pull request",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/gate-summary/action.yml",
+        "step": "Each job of the gate passed",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/build-ref/action.yml",
+        "step": "ref",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/nightly-tick/action.yml",
+        "step": "tick",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/workflows/reusable-ci.yml",
+        "step": "window",
+        "tool": "gh",
+        "note": "The function github_read calls gh only when `command -v gh` finds it. Else it reads with curl and jq."
+      },
+      {
+        "file": ".github/actions/upload-retry/action.yml",
+        "step": "wait_second",
+        "tool": "node",
+        "note": "The step calls node in an `if`. With no Node.js, the other branch waits with no line in the summary."
+      },
+      {
+        "file": ".github/actions/upload-retry/action.yml",
+        "step": "wait_third",
+        "tool": "node",
+        "note": "The step calls node in an `if`. With no Node.js, the other branch waits with no line in the summary."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "sudo",
+        "tool": "sudo",
+        "note": "The step calls sudo in an `if`. With no sudo, its output sudo is false."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Keep the downloaded system packages for the cache",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Check that apt has an Ubuntu archive",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Set aside the apt sources that the browsers do not need",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      },
+      {
+        "file": ".github/actions/setup-playwright/action.yml",
+        "step": "Put back the apt sources that were set aside",
+        "tool": "sudo",
+        "note": "The step has a condition on the output of the step sudo. With no sudo, the step does not start."
+      }
+    ]
+  }
+}

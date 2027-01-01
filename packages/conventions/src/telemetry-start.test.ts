@@ -33,6 +33,8 @@ describe("a start in the entry", () => {
     ["a call in a comment and in a string", `${NODE}// startNodeTelemetry();\n/* startNodeTelemetry(); */\nconst text = "startNodeTelemetry()";\n`],
     ["a call of another function with the name", 'import { startNodeTelemetry } from "./fake.ts";\nstartNodeTelemetry();\n'],
     ["a call in a function that nothing uses", `${NODE}export function start(): void {\n  startNodeTelemetry();\n}\nconst log = { start: 1 };\nvoid log.start;\n`],
+    ["a call after a line separator in a comment", `${NODE}const a = 1; // startNodeTelemetry()\u2028`],
+    ["run() in a comment", "// declare().run();\nexport {};\n"],
     ["the context with no export", `${CONTEXT}startNodeContext();\nstartNodeContext({ serviceName: "api" });\n`],
   ])("finds a fault in %s", (_, main) => {
     expect(causeOf(main, { "src/fake.ts": "export const startNodeTelemetry = (): void => {};\n" })).toBe(NO_START);
@@ -73,7 +75,7 @@ describe("a start by run() of the service", () => {
   const RUN = 'import { declare } from "./index.ts";\n\nawait declare().run();\n';
 
   it("passes run() from service 0.13, and a range with no plain version", () => {
-    for (const range of ["^0.13.0", "~0.14.2", "^1.0.0", "workspace:*"]) expect(causeOf(RUN, {}, range), range).toBeUndefined();
+    for (const range of ["^0.13.0", "^0.13.9", "~0.14.2", "^1.0.0", "workspace:*", "workspace:^"]) expect(causeOf(RUN, {}, range), range).toBeUndefined();
   });
 
   it("finds a fault for an older service, for telemetry: false and for run() of this", () => {
@@ -85,6 +87,16 @@ describe("a start by run() of the service", () => {
     expect(causeOf(off)).toBe("run() has the option telemetry: false, and no code that it reaches calls startNodeTelemetry().");
     expect(causeOf(`${NODE}startNodeTelemetry();\n${off}`)).toBeUndefined();
     expect(causeOf("this.run();\n")).toBe(NO_START);
+  });
+
+  it("finds the option telemetry: false on a line of its own", () => {
+    const off = RUN.replace("run()", "run({\n  telemetry: false,\n})");
+    expect(causeOf(off)).toBe("run() has the option telemetry: false, and no code that it reaches calls startNodeTelemetry().");
+  });
+
+  it("passes telemetry: false when a module of the package starts the telemetry", () => {
+    const own = `import "./telemetry.ts";\n${RUN.replace("run()", "run({ telemetry: false })")}`;
+    expect(causeOf(own, { "src/telemetry.ts": `${NODE}startNodeTelemetry();\n` })).toBeUndefined();
   });
 
   it("does not count run() of another module", () => {

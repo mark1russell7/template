@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/near-rects.yml b/.github/workflows/near-rects.yml
+index 6311730..7973554 100644
+--- a/.github/workflows/near-rects.yml
++++ b/.github/workflows/near-rects.yml
+@@ -51,7 +51,7 @@ jobs:
+         run: |
+           mkdir -p "$RUNNER_TEMP/instances"
+           for name in albano dagli fu jakobs1 jakobs2 mao marques shapes0 shapes1 shirts swim trousers; do
+-            curl -fsSL "https://raw.githubusercontent.com/JeroenGar/sparrow/$SPARROW_COMMIT/data/input/$name.json" -o "$RUNNER_TEMP/instances/$name.json"
++            curl --max-time 120 -fsSL "https://raw.githubusercontent.com/JeroenGar/sparrow/$SPARROW_COMMIT/data/input/$name.json" -o "$RUNNER_TEMP/instances/$name.json"
+           done
+       - name: Measure
+         working-directory: packages/packing
+diff --git a/.github/workflows/raster-nofit.yml b/.github/workflows/raster-nofit.yml
+index 714570d..e9b9f55 100644
+--- a/.github/workflows/raster-nofit.yml
++++ b/.github/workflows/raster-nofit.yml
+@@ -62,7 +62,7 @@ jobs:
+         run: |
+           mkdir -p "$RUNNER_TEMP/instances"
+           for name in albano dagli fu jakobs1 jakobs2 mao marques shapes0 shapes1 shirts swim trousers; do
+-            curl -fsSL "https://raw.githubusercontent.com/JeroenGar/sparrow/$SPARROW_COMMIT/data/input/$name.json" -o "$RUNNER_TEMP/instances/$name.json"
++            curl --max-time 120 -fsSL "https://raw.githubusercontent.com/JeroenGar/sparrow/$SPARROW_COMMIT/data/input/$name.json" -o "$RUNNER_TEMP/instances/$name.json"
+           done
+       - name: Measure
+         working-directory: packages/packing

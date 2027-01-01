@@ -1,0 +1,149 @@
+diff --git a/.github/workflows/gate-flip.yml b/.github/workflows/gate-flip.yml
+index a126c5a..9f2ce76 100644
+--- a/.github/workflows/gate-flip.yml
++++ b/.github/workflows/gate-flip.yml
+@@ -177,3 +177,25 @@ jobs:
+         with:
+           name: gate-flip-sections
+           path: out/gate-flip/
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [quick, sections]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            quick: needs.which.outputs.quick == 'true'
++            sections: needs.which.outputs.sections == 'true'
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/portfolio.yml b/.github/workflows/portfolio.yml
+index fa56e97..43141db 100644
+--- a/.github/workflows/portfolio.yml
++++ b/.github/workflows/portfolio.yml
+@@ -307,3 +307,27 @@ jobs:
+             portfolio-time-summary.md
+             bundle.md
+           if-no-files-found: warn
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [plan, merge, report, fit]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            plan: !inputs.report && !inputs.sets && !inputs.api && !inputs.summary
++            merge: !cancelled() && !inputs.report && !inputs.sets && !inputs.api && !inputs.summary
++            report: inputs.report
++            fit: inputs.sets || inputs.api || inputs.summary
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/sections-gate.yml b/.github/workflows/sections-gate.yml
+index b855510..ca17645 100644
+--- a/.github/workflows/sections-gate.yml
++++ b/.github/workflows/sections-gate.yml
+@@ -162,3 +162,24 @@ jobs:
+             out/sections-gate.json
+             out/sections-gate.md
+           if-no-files-found: warn
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [retry]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            retry: needs.gate.result == 'success' && needs.gate.outputs.decided == 'false'
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/sweep.yml b/.github/workflows/sweep.yml
+index 27dc6e4..80fe4f8 100644
+--- a/.github/workflows/sweep.yml
++++ b/.github/workflows/sweep.yml
+@@ -126,3 +126,24 @@ jobs:
+           name: ${{ inputs.plan && format('sweep-{0}', matrix.cell.record) || 'sweep' }}
+           path: out/${{ matrix.cell.record }}
+           if-no-files-found: error
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [sweep]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            sweep: needs.plan.outputs.matrix != '[]'
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/xplat.yml b/.github/workflows/xplat.yml
+index 7bb4849..2f4c3f9 100644
+--- a/.github/workflows/xplat.yml
++++ b/.github/workflows/xplat.yml
+@@ -254,3 +254,24 @@ jobs:
+           path: |
+             xplat-near.md
+             xplat-near.json
++
++  # GitHub gives a run with a skipped job the conclusion success. This job writes each skip and its condition to the step summary.
++  skip-reasons:
++    name: Skip reasons
++    if: ${{ !cancelled() }}
++    needs: [near-summary]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - name: Write the reason of each skip
++        env:
++          NEEDS: ${{ toJSON(needs) }}
++          CONDITIONS: |
++            near-summary: !cancelled() && needs.summary.outputs.differs == 'true'
++        run: |
++          jq -r --arg conditions "$CONDITIONS" '
++            ($conditions | split("\n") | map(select(. != "") | capture("^(?<key>[^:]+): (?<value>.*)$")) | from_entries) as $starts
++            | to_entries | map(select(.value.result == "skipped") | "- This run skipped the job `\(.key)`. The job starts only when: `\($starts[.key])`")
++            | if length == 0 then "This run skipped no job." else .[] end
++          ' <<< "$NEEDS" >> "$GITHUB_STEP_SUMMARY"

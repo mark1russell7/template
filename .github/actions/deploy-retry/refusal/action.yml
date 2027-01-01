@@ -1,0 +1,12 @@
+name: deploy-retry-refusal
+description: Stands for actions/deploy-pages in the test of deploy-retry on a real runner. A status of 400 or more prints the errors of a refused deploy and fails.
+inputs:
+  status:
+    description: The HTTP status that GitHub gives to the deploy.
+    default: "500"
+outputs:
+  page_url:
+    description: The URL of the page. Only a status below 400 gives it.
+runs:
+  using: node24
+  main: refuse.ts

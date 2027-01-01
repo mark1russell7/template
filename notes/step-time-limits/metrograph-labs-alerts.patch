@@ -1,0 +1,23 @@
+diff --git a/.github/workflows/gates.yml b/.github/workflows/gates.yml
+index b4041d3..d3b772d 100644
+--- a/.github/workflows/gates.yml
++++ b/.github/workflows/gates.yml
+@@ -217,9 +217,16 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/pnpm-install@5ed5ba9613f48fce4c744bfbbced960d026438ac # main
+       # multimon-ng reads a WAV file through sox.
+       - name: Install the decoder
++        uses: mark1russell7/template/.github/actions/apt-install@TEMPLATE_COMMIT # main
++        with:
++          packages: multimon-ng sox
++          recommends: "false"
++          update: "true"
++          # Two tries end before the time limit of the job
++          limit: "120"
++          tries: "2"
++      - name: The version of the decoder
+         run: |
+-          sudo apt-get update
+-          sudo apt-get install --yes --no-install-recommends multimon-ng sox
+           multimon-ng -h 2>&1 | head -n 3 || true
+       - name: Make the audio of a weekly test
+         working-directory: packages/source-nwr

@@ -8,15 +8,27 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { permitInlineInPage } from "./bar/csp.ts";
 import type { BuildInfo } from "./chrome.ts";
 import { parseDataStamps, type DataStamps } from "./check/freshness.ts";
 import { git, headCommit } from "./data/git.ts";
-import { KPI_FILE, kpiFile, kpiText, type KpiInput } from "./data/kpi.ts";
+import { KPI_FILE, kpiFile, kpiText, type KpiInput, type KpiRules } from "./data/kpi.ts";
 import { renderDataStamp } from "./render/data-stamp.ts";
 import { hasIconLink, SITE_ICON_HREF } from "./render/icon.ts";
 import { normalizeBase } from "./site/site-url.ts";
 
 export type { BuildInfo } from "./chrome.ts";
+
+/**
+ * The address where the browser API server of Vitest starts its search for a port. Give it to the option `api` of the browser
+ * tests, or to a Vite server of a test. When a program holds the port, Vite takes the next free port. Thus no other program can
+ * take the port between a search and a listen. Read the port from the server, because it can be a later one.
+ *
+ * - Do not set `strictPort`. With it, Vite does not try the next port.
+ * - The host is `127.0.0.1`, not `localhost`. On Windows, `localhost` can be `::1`, and another program can listen there.
+ * - The port is below the ports that an operating system gives for the port 0. It is not one of the default ports of Vitest.
+ */
+export const BROWSER_API = { host: "127.0.0.1", port: 28_400 } as const;
 
 /** The environment variables that this module reads. */
 export type SiteEnv = Readonly<Record<string, string | undefined>>;
@@ -68,16 +80,27 @@ export interface SiteShellIconTag {
   readonly injectTo: "head";
 }
 
+/** The part of a built file that `siteShell` reads and changes. An HTML page is an asset with a text. */
+export interface SiteShellFile {
+  readonly type: "asset" | "chunk";
+  source?: string | Uint8Array;
+}
+
 /** The Vite plugin that `siteShell` gives. */
 export interface SiteShellPlugin {
   readonly name: string;
   config(config: SiteShellConfigInput): SiteShellConfig;
   /** This function gives the tags of the page `html`: the theme script, and the icon link when the page has no icon link. */
   transformIndexHtml(html?: string): (SiteShellTag | SiteShellIconTag)[];
+  /** This hook adds the hash of the theme script to the CSP `meta` of each built page that has one. It starts after Vite wrote the pages. */
+  readonly generateBundle: { readonly order: "post"; handler(options: unknown, files: Readonly<Record<string, SiteShellFile>>): void };
 }
 
-/** The input of `siteKpi`. Without a commit, the plugin takes `GITHUB_SHA`, else the head of the repository. */
-export type SiteKpiInput = Omit<KpiInput, "commit"> & { readonly commit?: string | undefined };
+/**
+ * The input of `siteKpi`: the data and the rules of the project. Without a commit, the plugin takes `GITHUB_SHA`, else the head of the repository.
+ * With `requireTargets`, a measure with no target and no reason stops the build.
+ */
+export type SiteKpiInput = Omit<KpiInput, "commit"> & KpiRules & { readonly commit?: string | undefined };
 
 /** The part of the context of a Rollup hook that `siteKpi` uses. */
 export interface SiteKpiContext {
@@ -102,9 +125,9 @@ export function siteKpi(input: SiteKpiInput | (() => SiteKpiInput), env: SiteEnv
     name: "site-pages-kpi",
     apply: "build",
     generateBundle() {
-      const data = typeof input === "function" ? input() : input;
+      const { requireTargets, ...data } = typeof input === "function" ? input() : input;
       const commit = data.commit ?? env["GITHUB_SHA"] ?? headCommit(process.cwd()) ?? "";
-      this.emitFile({ type: "asset", fileName: KPI_FILE, source: kpiText(kpiFile({ ...data, commit })) });
+      this.emitFile({ type: "asset", fileName: KPI_FILE, source: kpiText(kpiFile({ ...data, commit }, undefined, { requireTargets })) });
     },
   };
 }
@@ -160,7 +183,7 @@ export function siteStamps(input: DataStamps | (() => DataStamps)): SiteStampsPl
         if (stamp === undefined) return html;
         if (!marked) throw new Error(`The stamps have the page ${name}, and the page has no mark ${STAMP_MARK}.`);
         seen.add(name);
-        return html.replace(STAMP_MARK, renderDataStamp(stamp));
+        return html.replace(STAMP_MARK, () => renderDataStamp(stamp));
       },
     },
     generateBundle() {
@@ -248,13 +271,14 @@ function versionIn(file: string): string | undefined {
 }
 
 /**
- * This function makes the Vite plugin of a site. The plugin does these five operations:
+ * This function makes the Vite plugin of a site. The plugin does these six operations:
  *
  * - It sets `base` from `SITE_BASE`.
  * - It sets `build.target` to `es2022`.
  * - It defines `__BUILD__`, the value that `showBuild` shows.
  * - It adds `themeScript` to the `head` of each HTML page.
  * - It adds an icon link to the `head` of each HTML page with no icon link. Without it, the browser asks for `/favicon.ico`.
+ * - It adds the hash of the theme script to the policy of each built page with a CSP `meta`. Thus such a page needs no `'unsafe-inline'`.
  *
  * A `base` or a `build.target` in the config of the site has priority. The other values of `build`
  * and `define` in that config stay, because Vite merges them.
@@ -276,6 +300,16 @@ export function siteShell(options: SiteShellOptions): SiteShellPlugin {
       const icon = options.icon ?? SITE_ICON_HREF;
       if (icon !== false && !hasIconLink(html)) tags.push({ tag: "link", attrs: { rel: "icon", href: icon }, injectTo: "head" });
       return tags;
+    },
+    generateBundle: {
+      order: "post",
+      handler(_options, files) {
+        const script = themeScript(options.themeKey);
+        for (const [name, file] of Object.entries(files)) {
+          if (file.type !== "asset" || !name.endsWith(".html") || typeof file.source !== "string" || !file.source.includes(script)) continue;
+          file.source = permitInlineInPage(file.source, { scripts: [script] });
+        }
+      },
     },
   };
 }
