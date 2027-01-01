@@ -20,6 +20,26 @@ Each of the 21 sites has a patch for its own controls. Six of them are in the pa
 
 The patch of the other 15 sites also sets `sitePages.labels` to `"fail"`. The patches go to their own repositories. This folder has only the ones for a button of the kit.
 
+## The state of 2026-12-31
+
+The source of this state is the log of the newest green Pages run on `main` of each site. For `mark1russell7.github.io`, `packing` and `template`, it is the log of a CI run. Such a run opens the pages of `site-check-pages` at three widths. This state did not open the live sites.
+
+- 64 of the 65 sites ran the page check. Two of them have the fault, and 61 have no such control.
+- `Meds` has a template of 2026-12-20, which does not look for the fault.
+- `alerts` has the fault in `button.step` ([run 52927545395](https://github.com/metrograph-labs/alerts/actions/runs/52927545395)).
+- `packing` has the fault in `button.cover-grid-cell` ([run 52882500053](https://github.com/metrograph-labs/packing/actions/runs/52882500053), a pull request).
+- `render` does not open its pages in the site check, because its `.github/site.json` has no `"site-check": true`.
+- 17 repositories set `sitePages.labels` to `"fail"`.
+
+Each of the two sites with the fault has a new patch:
+
+| Repository | Commit | File | The change |
+| --- | --- | --- | --- |
+| `metrograph-labs/alerts` | `d090229` | `metrograph-labs-alerts.patch` | The name of a step starts with its number and its title. The probe of the site examines this. |
+| `metrograph-labs/packing` | `f68ed2a` | `metrograph-labs-packing-cells.patch` | The name of a square starts with its percent. A unit test examines this. |
+
+The unit test of `packing` passes with the patch, and fails on the old code. No browser opened the two patched pages, so the CI of each site must do the site check.
+
 ## The order of the work
 
 1. This change of `@mark1russell7/site-pages` goes to npm as 0.13.0.
