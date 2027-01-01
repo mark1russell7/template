@@ -28,7 +28,7 @@ The source of this state is the log of the newest green Pages run on `main` of e
 - `Meds` has a template of 2026-12-20, which does not look for the fault.
 - `alerts` has the fault in `button.step` ([run 52927545395](https://github.com/metrograph-labs/alerts/actions/runs/52927545395)).
 - `packing` has the fault in `button.cover-grid-cell` ([run 52882500053](https://github.com/metrograph-labs/packing/actions/runs/52882500053), a pull request).
-- `render` does not open its pages in the site check, because its `.github/site.json` has no `"site-check": true`.
+- `render` has no page check, because its `.github/site.json` has no `"site-check": true`. Its site check starts only the navigation crawl.
 - 17 repositories set `sitePages.labels` to `"fail"`.
 
 Each of the two sites with the fault has a new patch:

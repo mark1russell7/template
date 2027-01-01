@@ -1,9 +1,10 @@
 /**
  * The rule `site-check-on`: a repository that deploys a site with the Pages workflow turns on the check of its pages.
  *
- * The rule `site-check-in-ci` holds the job of the check. That job builds the site, but it opens a page only when
- * `.github/site.json` has `"site-check": true`, and the default is `false`. Thus a repository can pass that rule with a job that
- * opens no page.
+ * The rule `site-check-in-ci` holds the job of the check. That job builds the site, but it starts the page check
+ * (`site-pages check`) only when `.github/site.json` has `"site-check": true`, and the default is `false`. With
+ * `"site-bar": true`, the job opens the pages for the navigation crawl, which does not examine the widths, the schemes or
+ * the names of the buttons. Thus a repository can pass that rule with no page check.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,11 +24,12 @@ function siteCheckOf(text: string): { readonly value: unknown } | null {
   }
 }
 
+/** This rule needs `"site-check": true` in the site config of a repository that deploys a site, so each pull request gets the page check. */
 export const siteCheckOn: Rule = {
   id: "site-check-on",
   title: 'A repository that deploys a site with the Pages workflow has `"site-check": true` in `.github/site.json`.',
   reason:
-    'The job of `reusable-pages-check.yml` opens the pages in a browser only with `"site-check": true`. With no such key, the job builds the site and is green, also when a page is wider than a phone or the name of a button leaves out its text. On 2026-12-31, 1 of the 65 public repositories with a site had such a job.',
+    'The job of `reusable-pages-check.yml` starts the page check only with `"site-check": true`. With no such key, the job is green also when a page is wider than a phone or the name of a button leaves out its text. On 2026-12-31, 1 of the 65 public repositories with a site had no page check.',
   fix: 'Add `"site-check": true` to `.github/site.json`, and give the pages to check in `site-check-pages` (CI.md, "The site config"). Start the check on the built site before the merge, and repair the faults that it finds.',
   sources: [{ repo: "mark1russell7/template", rule: "site-check-on", doc: "a read of the site checks of each public repository on 2026-12-31" }],
   options: {
@@ -49,6 +51,6 @@ export const siteCheckOn: Rule = {
     if (config.value === true) return [];
     const line = text.split("\n").findIndex((each) => each.includes('"site-check"'));
     const state = config.value === undefined ? 'has no "site-check"' : `has "site-check": ${JSON.stringify(config.value)}`;
-    return [{ file: SITE_CONFIG_PATH, ...(line < 0 ? {} : { line: line + 1 }), message: `${SITE_CONFIG_PATH} ${state}, so the site check of a pull request opens no page. Set "site-check" to true.` }];
+    return [{ file: SITE_CONFIG_PATH, ...(line < 0 ? {} : { line: line + 1 }), message: `${SITE_CONFIG_PATH} ${state}, so no check of a pull request examines its pages at each width. Set "site-check" to true.` }];
   },
 };

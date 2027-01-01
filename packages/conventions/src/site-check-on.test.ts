@@ -38,18 +38,20 @@ describe("site-check-on", () => {
   it("finds a site config with no page check, which the rule site-check-in-ci passes", () => {
     const config = '{\n  "build": "b",\n  "out": "o",\n  "site-bar": true\n}\n';
     expect(outcomeOf(config, siteCheckInCi)).toEqual([]);
-    expect(outcomeOf(config)).toEqual([{ file: CONFIG, message: `${CONFIG} has no "site-check", so the site check of a pull request opens no page. Set "site-check" to true.` }]);
+    expect(outcomeOf(config)).toEqual([{ file: CONFIG, message: `${CONFIG} has no "site-check", so no check of a pull request examines its pages at each width. Set "site-check" to true.` }]);
   });
 
   it.each(["false", '"true"', "null", "1"])("finds the value %s, with its line", (value) => {
     expect(outcomeOf(`{\n  "build": "b",\n  "site-check": ${value}\n}\n`)).toEqual([
-      { file: CONFIG, line: 3, message: `${CONFIG} has "site-check": ${value}, so the site check of a pull request opens no page. Set "site-check" to true.` },
+      { file: CONFIG, line: 3, message: `${CONFIG} has "site-check": ${value}, so no check of a pull request examines its pages at each width. Set "site-check" to true.` },
     ]);
   });
 
   it("examines only a repository that deploys a site and has a site config that it can read", () => {
     const { ".github/workflows/pages.yml": _pages, ...noDeploy } = DEPLOYS;
     expect(outcomeOf("{}", siteCheckOn, noDeploy)).toHaveProperty("skipped", "no workflow deploys a site with the Pages workflow");
+    const testSite = { ...DEPLOYS, ".github/workflows/pages.yml": `${DEPLOYS[".github/workflows/pages.yml"]}    with:\n      deploy: false\n` };
+    expect(outcomeOf("{}", siteCheckOn, testSite)).toHaveProperty("skipped", "no workflow deploys a site with the Pages workflow");
     expect(outcomeOf(null)).toHaveProperty("skipped", expect.stringContaining("site-check-in-ci"));
     for (const text of ["{", "[]", "null"]) expect(outcomeOf(text)).toHaveProperty("skipped", expect.stringContaining("roadmap-parses"));
     const root = repos.folder();

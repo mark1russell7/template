@@ -10,7 +10,7 @@ The source of this state is the log of the newest Pages or CI run of each site, 
 
 - 8 sites show one shared bar and have `oneBar` set to `fail`: `algebra`, `codeatlas`, `highways`, `layout-contract`, `packing`, `systems`, `template` and `typeset`.
 - 4 sites show two bars, and their check only reports it: `AsyncBrowserContext`, `crawler`, `ireko` and `lag`.
-- `render` has no line in its log, because its site check opens no page. Its `oneBar` is not set.
+- `render` has no line in its log, because its site config does not start the page check. Its site check starts only the navigation crawl, which does not count the bars. Its `oneBar` is not set.
 - `bar-patches.ts` gives no patch for these 5 sites, because they have the bar. Each one needs the change of its row in the table.
 - The other 52 sites have no shared bar.
 
