@@ -53,10 +53,10 @@ describe("cli.ts, the bin site-pages", () => {
     for (const name of ["site-pages", "site-check", "data-stamps", "pages-build", "site-config"]) expect(action(name), name).not.toContain("packages/site-pages/src/");
   });
 
-  it("reaches the text package, the read entry of the optional package and the glob entry of the files package, which a start from the source with no install cannot find", () => {
+  it("reaches the text package, the read entry of the optional package, the bench and statistics packages and the glob entry of the files package, which a start from the source with no install cannot find", () => {
     const { files, outside } = reachable("cli.ts");
     expect(files).toEqual(expect.arrayContaining(["cli.ts", "build.ts", "render/releases.ts", "render/status.ts"]));
-    expect([...new Set(outside.map((found) => found.split(": ")[1]))].sort()).toEqual(["@mark1russell7/files/glob", "@mark1russell7/files/url-path", "@mark1russell7/optional/read", "@mark1russell7/text", "@mark1russell7/text/english", "@mark1russell7/text/html"]);
+    expect([...new Set(outside.map((found) => found.split(": ")[1]))].sort()).toEqual(["@mark1russell7/files/glob", "@mark1russell7/files/url-path", "@mark1russell7/optional/read", "@mark1russell7/rigor-bench", "@mark1russell7/rigor-statistics", "@mark1russell7/text", "@mark1russell7/text/english", "@mark1russell7/text/html"]);
   });
 
   it("gives the check its measure of the text for a reader with no script, also at the start with no install", () => {

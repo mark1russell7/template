@@ -2,7 +2,7 @@
 // home function above the floor still breaks, and the source of a home package in its own repository is not a copy.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { containsShape, functionsOf } from "@mark1russell7/code-shape";
+import { containsShapeKey, functionsOf } from "@mark1russell7/code-shape";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 import { HOMES, runChecks, type RuleResult } from "./index.ts";
@@ -37,7 +37,7 @@ function check(root: string): RuleResult {
 /** The names of the home functions whose body each function of `source` contains, with no floor. */
 function homesIn(source: string): string[] {
   const shapes = homeShapesOf(HOMES);
-  return functionsOf(source, { typescript: true }).flatMap((fn) => shapes.filter((shape) => containsShape(fn.tokens, shape.tokens)).map((shape) => shape.name));
+  return functionsOf(source, { typescript: true }).flatMap((fn) => shapes.filter((shape) => containsShapeKey(fn.tokens, shape.key)).map((shape) => shape.name));
 }
 
 /**
