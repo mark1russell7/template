@@ -7,7 +7,8 @@ The patch `workflow.patch` adds the job `ratchet` to `.github/workflows/reusable
 - It compares the functions of the changed files with the merge base of the pull request.
 - It fails when a new function is over a limit. The limits are 15 for the cognitive complexity, 20 for the cyclomatic complexity and 4 for the nesting depth.
 - It fails when the total excess of the repository rises.
-- It needs no install of the repository, and it waits for no other job.
+- It needs no install of the repository.
+- It also starts on a dispatched run of a pull request. The job `pull` then gives the base.
 
 The patch has three parts: the workflow, the text of `CI.md`, and the test `scripts/workflows/ratchet-job.test.ts`. The test fails when the job is not there, or when its mode is not `fail` by default.
 
