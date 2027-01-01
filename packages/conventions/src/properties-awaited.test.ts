@@ -57,6 +57,7 @@ describe("properties-awaited", () => {
     ["another local name", `import { unawaitedPropertiesOf as lost } from "${ENTRY}";\nlost({});\n`],
     ["a namespace", `import * as awaits from "${ENTRY}";\nawaits.unawaitedProperties(".");\n`],
     ["a dynamic import", `const { unawaitedProperties } = await import("${ENTRY}");\nunawaitedProperties(".");\n`],
+    ["a dynamic import with another local name", `const { unawaitedProperties: lost } = await import("${ENTRY}");\nlost(".");\n`],
     ["a dynamic import with a member", `(await import("${ENTRY}")).unawaitedProperties(".");\n`],
   ])("reads %s", (_form, text) => {
     expect(withTest(text)).toEqual([]);
@@ -68,6 +69,7 @@ describe("properties-awaited", () => {
     ["a string", `export const text = 'import { unawaitedProperties } from "${ENTRY}"; unawaitedProperties(".");';\n`],
     ["a local function with the same name", "const unawaitedProperties = (folder: string) => folder;\nunawaitedProperties('.');\n"],
     ["a member of another object", `import { unawaitedProperties } from "${ENTRY}";\nimport * as own from "./own.ts";\nown.unawaitedProperties(unawaitedProperties);\n`],
+    ["a comment in a file that does not parse", `// unawaitedProperties(".") of "${ENTRY}"\nexport const view = <p>text</p>;\n`],
     ["an import of another entry", 'import { unawaitedProperties } from "./awaits.ts";\nunawaitedProperties(".");\n'],
   ])("does not count %s", (_form, text) => {
     expect(withTest(text)).toHaveLength(1);
@@ -90,6 +92,11 @@ describe("properties-awaited", () => {
     const peer = { "fast-check": "^4.0.0 || ^5.0.0" };
     expect(breaksOf({}, { name: "lib", peerDependencies: peer, devDependencies: { "fast-check": "^4.11.0" } })).toEqual([]);
     expect(breaksOf({}, { name: "lib", peerDependencies: peer, devDependencies: { "fast-check": "^5.0.0" } })).toHaveLength(1);
+  });
+
+  it("counts such a peer range when no other field gives the version", () => {
+    expect(breaksOf({}, { name: "lib", peerDependencies: { "fast-check": "^4.0.0 || ^5.0.0" } })).toHaveLength(1);
+    expect(breaksOf({}, { name: "lib", peerDependencies: { "fast-check": "^4.0.0" } })).toEqual([]);
   });
 
   it.each(["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"])("reads the field %s", (field) => {
@@ -146,10 +153,15 @@ describe("the part with no read of properties-awaited", () => {
   it.each([
     ["src/gate.test.tsx", `${GATE}export const view = <p>text</p>;\n`],
     ["src/gate.test.ts", `${GATE}enum Kind { One }\n`],
-  ])("names the test %s that it cannot parse, and gives no wrong break", (path, text) => {
+  ])("reads the lines of the test %s, which does not parse", (path, text) => {
     expect(withTest(text, path)).toEqual([]);
-    expect(noReadOf(ROOT, { [path]: text })).toBe(`${path} names unawaitedProperties, but the rule cannot parse it. Write the test in TypeScript with no JSX and no enum`);
-    expect(noReadOf(ROOT, { [path]: text, "src/property-awaits.test.ts": GATE })).toBeUndefined();
+    expect(withTest(text.replace("= unawaitedProperties(", "= other("), path)).toHaveLength(1);
+  });
+
+  it("names a test that it cannot read, next to the break", () => {
+    const context = contextOf(ROOT, () => ["src/gone.test.ts"]);
+    expect(propertiesAwaited.check(context, {})).toHaveLength(1);
+    expect(propertiesAwaited.noRead?.(context, {})).toBe("the rule cannot read 1 test file(s) that git tracks, the first is src/gone.test.ts");
   });
 
   it("gives nothing when the rule reads each specifier, or finds version 5 in another field", () => {

@@ -20,6 +20,7 @@ import { isTestFile } from "./tsconfig-test.ts";
 const FAST_CHECK = "fast-check";
 const BEFORE = "<5.0.0";
 const FROM = ">=5.0.0";
+const PEER = "peerDependencies";
 
 /** The package that gives the check, and its entry. */
 const TESTKIT = "@mark1russell7/rigor-testkit";
@@ -34,7 +35,7 @@ const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** The source file of the entry, for a test in the package of the check itself. */
 const OWN_ENTRY = /^\.{1,2}\/(?:.*\/)?awaits(?:\.[jt]s)?$/;
 
-/** A specifier of `fast-check`: the package, the field, and if the package gets version 5. A specifier that is not a range gives null. */
+/** A specifier of `fast-check`: the package, the field, and if an install gives version 5. A specifier that is not a range gives null. */
 interface FastCheck {
   readonly info: PackageInfo;
   readonly field: string;
@@ -42,47 +43,58 @@ interface FastCheck {
   readonly isNew: boolean | null;
 }
 
-/**
- * This function tells if a range gives `fast-check` 5 or later, or null for a text that is not a range (`catalog:`, a tag).
- * An install takes the highest version of a range, so a range that accepts version 5 counts. A peer range that also accepts
- * an earlier version does not count: the package then takes the version of another field.
- */
-function givesNew(range: string, field: string): boolean | null {
+/** This function tells if a version can satisfy the two ranges, or null when `range` is not a range (`catalog:`, a tag). */
+function accepts(range: string, other: string): boolean | null {
   try {
-    return intersects(range, FROM) && (field !== "peerDependencies" || !intersects(range, BEFORE));
+    return intersects(range, other);
   } catch {
     return null;
   }
 }
 
-/** This function gives each specifier of `fast-check` in the packages of the repository, the root first. */
-const fastChecksOf = (context: RuleContext): FastCheck[] =>
-  rootAndCodePackages(context).flatMap((info) =>
+/**
+ * This function gives each specifier of `fast-check` in the packages of the repository, the root first. An install takes
+ * the highest version of a range, so a range that accepts version 5 counts. A peer range can also accept an earlier
+ * version. It then counts only when no other field has `fast-check`, because such a field gives the version.
+ */
+function fastChecksOf(context: RuleContext): FastCheck[] {
+  const all = rootAndCodePackages(context).flatMap((info) =>
     DEPENDENCY_FIELDS.flatMap((field) =>
       specifiersOf(info.manifest, field)
         .filter(([name]) => name === FAST_CHECK)
-        .map(([, specifier]) => ({ info, field, specifier, isNew: givesNew(specifier, field) })),
+        .map(([, specifier]) => ({ info, field, specifier, isNew: accepts(specifier, FROM) })),
     ),
   );
+  if (all.every(({ field }) => field === PEER)) return all;
+  return all.map((each) => (each.field === PEER && accepts(each.specifier, BEFORE) === true ? { ...each, isNew: false } : each));
+}
+
+/** This function tells if the lines of a text, without the comment lines, have the entry and a call of the check. */
+function textCallsCheck(text: string): boolean {
+  const lines = text.split("\n").filter((line) => !/^\s*(?:\/\/|\/?\*)/.test(line));
+  return lines.some((line) => line.includes(AWAITS_ENTRY)) && lines.some((line) => /\bunawaitedProperties(?:Of)?\(/.test(line));
+}
 
 /**
  * This function tells if a script imports the entry of the check and calls one of its functions. An import with another
- * local name counts, and so does a namespace or a dynamic import. A comment and a string do not count. A script that names
- * the check and does not parse (JSX, an `enum`) gives null.
+ * local name counts, and so does a namespace or a dynamic import. A comment and a string do not count. The parser does not
+ * read JSX or an `enum`: for such a script, the function reads the lines of the text.
  */
-function callsCheck(text: string, file: string, isEntry: (source: string) => boolean): boolean | null {
+function callsCheck(text: string, file: string, isEntry: (source: string) => boolean): boolean {
   if (!text.includes("unawaitedProperties")) return false;
   let nodes: AnyNode[];
   try {
     nodes = [...nodesOf(programOf(text, file))];
   } catch {
-    return null;
+    return textCallsCheck(text);
   }
+  const dynamic = nodes.some((node) => node.type === "ImportExpression" && isEntry(nameOf(node.source) ?? ""));
   const locals = new Set<string>();
   const namespaces = new Set<string>();
-  let dynamic = false;
   for (const node of nodes) {
-    if (node.type === "ImportExpression") dynamic ||= isEntry(nameOf(node.source) ?? "");
+    if (dynamic && node.type === "ObjectPattern") {
+      for (const each of node.properties) if (each.type === "Property" && CHECKS.has(nameOf(each.key) ?? "")) locals.add(nameOf(each.value) ?? "");
+    }
     if (node.type !== "ImportDeclaration" || !isEntry(nameOf(node.source) ?? "")) continue;
     for (const each of node.specifiers) {
       if (each.type === "ImportNamespaceSpecifier") namespaces.add(each.local.name);
@@ -92,13 +104,13 @@ function callsCheck(text: string, file: string, isEntry: (source: string) => boo
   return nodes.some((node) => {
     if (node.type !== "CallExpression") return false;
     const { callee } = node;
-    if (callee.type === "Identifier") return locals.has(callee.name) || (dynamic && CHECKS.has(callee.name));
+    if (callee.type === "Identifier") return locals.has(callee.name);
     if (callee.type !== "MemberExpression" || !CHECKS.has(nameOf(callee.property) ?? "")) return false;
     return dynamic || (callee.object.type === "Identifier" && namespaces.has(callee.object.name));
   });
 }
 
-/** The tests that git tracks: if one calls the check, and the tests that name the check and do not parse. */
+/** This function looks for a test that git tracks and that calls the check. It also gives the tests with no read. */
 function findCheck(context: RuleContext, files: readonly string[]): { readonly found: boolean; readonly unread: readonly string[] } {
   const own = rootAndCodePackages(context).filter((info) => info.manifest["name"] === TESTKIT);
   const unread: string[] = [];
@@ -108,12 +120,11 @@ function findCheck(context: RuleContext, files: readonly string[]): { readonly f
     try {
       text = readFileSync(join(context.root, path), "utf8");
     } catch {
+      unread.push(path);
       continue;
     }
     const inHome = own.some((info) => path.startsWith(inFolder(info.folder, "")));
-    const calls = callsCheck(text, path, (source) => source === AWAITS_ENTRY || (inHome && OWN_ENTRY.test(source)));
-    if (calls === true) return { found: true, unread: [] };
-    if (calls === null) unread.push(path);
+    if (callsCheck(text, path, (source) => source === AWAITS_ENTRY || (inHome && OWN_ENTRY.test(source)))) return { found: true, unread: [] };
   }
   return { found: false, unread };
 }
@@ -134,8 +145,7 @@ export const propertiesAwaited: Rule = {
     const first = fastChecksOf(context).find(({ isNew }) => isNew === true);
     if (first === undefined) return [];
     if (!CAN_READ_TYPESCRIPT) return { skipped: "this Node.js cannot remove the types of TypeScript: the rule needs Node.js 22.13 or later" };
-    const { found, unread } = findCheck(context, files);
-    if (found || unread.length > 0) return [];
+    if (findCheck(context, files).found) return [];
     const { info, field } = first;
     return [{ file: info.file, line: keyLine(info.text, field, FAST_CHECK) ?? 1, message: `${packageKey(info)} has ${FAST_CHECK} 5 or later, and no test of the repository calls unawaitedProperties of ${AWAITS_ENTRY}.` }];
   },
@@ -147,7 +157,7 @@ export const propertiesAwaited: Rule = {
     if (files === undefined || !CAN_READ_TYPESCRIPT || (!hasNew && unknown === undefined)) return undefined;
     const { found, unread } = findCheck(context, files);
     if (found) return undefined;
-    if (unread.length > 0) return `${unread.join(", ")} names unawaitedProperties, but the rule cannot parse it. Write the test in TypeScript with no JSX and no enum`;
+    if (unread.length > 0) return `the rule cannot read ${String(unread.length)} test file(s) that git tracks, the first is ${unread[0] ?? ""}`;
     if (hasNew || unknown === undefined) return undefined;
     return `the specifier "${unknown.specifier}" of ${FAST_CHECK} in ${unknown.info.file} is not a version range, so the rule does not know its version`;
   },
