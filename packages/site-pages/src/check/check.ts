@@ -919,7 +919,7 @@ export function summary(result: CheckResult): string {
   const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
   if (wide.length > 0) {
     lines.push(
-      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail for it. From ${WIDE_FONT_FAILS_FROM}, it fails a site with no field sitePages.wideFont in its package.json.`,
+      `${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail for it. From ${WIDE_FONT_FAILS_FROM}, it fails a site that gives no mode for the wide font.`,
       "",
       ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))),
       "",

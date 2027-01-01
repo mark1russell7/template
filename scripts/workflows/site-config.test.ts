@@ -176,6 +176,14 @@ describe("the site of the template", () => {
     assert.ok(!("error" in result), "error" in result ? result.error : "");
     assert.equal(result.config.env["SITE_BASE"], "/template");
     assert.equal(result.config["site-check"], true);
+    assert.equal(result.config["site-check-wide-font"], "fail", "The site of the template fits in a wide font.");
+  });
+
+  it("gives the audit of other sites a mode that fails no view for the wide font", () => {
+    const audit = jobOf(workflowAt(".github/workflows/site-audit.yml"), "audit").steps.map((step) => step.run ?? "").join("\n");
+    assert.match(audit, /check\/main\.ts --url/);
+    assert.ok(!audit.includes("--wide-font"), "The audit takes the mode from the field sitePages.wideFont.");
+    assert.equal(JSON.parse(read("package.json")).sitePages.wideFont, "report", "From WIDE_FONT_FAILS_FROM, a missing field is fail, also for a site that chose report or off.");
   });
 
   it("deploys from pages.yml with no site input, and checks each pull request in the job site of ci.yml", () => {

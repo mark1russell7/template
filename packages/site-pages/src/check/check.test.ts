@@ -768,7 +768,7 @@ describe.skipIf(browser === undefined)("checkSite in a browser", () => {
     expect(reporting.views.filter((view) => view.scheme === "dark").every((view) => view.wideFont === undefined)).toBe(true);
     expect(summary(reporting)).toContain("1 of 4 views fit only by the width of their fonts: in a wide font, they do not fit.");
     expect(summary(reporting)).toMatch(/- `\/fonts-only\/` at 360 px: the page is wider than the screen: \d+ &gt; 360/);
-    expect(summary(reporting)).toContain(`From ${WIDE_FONT_FAILS_FROM}, it fails a site with no field sitePages.wideFont`);
+    expect(summary(reporting)).toContain(`From ${WIDE_FONT_FAILS_FROM}, it fails a site that gives no mode for the wide font.`);
 
     const failing = await checkSite(options(pages, { widths: [360], schemes: ["light"], wideFont: "fail" }));
     expect(failing.ok).toBe(false);
