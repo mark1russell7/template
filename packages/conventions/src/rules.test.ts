@@ -8,7 +8,7 @@ import { RULES } from "./rules/index.ts";
 import { blockHash, sharedDocsRule, type HomeFetch } from "./rules/shared-docs.ts";
 import { lockedVersions, minorOf, publishedMinorRule, reachOf } from "./rules/published-minor.ts";
 import type { RegistryLookup } from "./rules/unreleased-change.ts";
-import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
+import { applyPageCalls, authorOf, consoleBreaks, consoleGate, consoleKind, convertGate, declaredName, isCliFile, hasTests, HOMES, messageOf, mitText, modulesOf, moduleUses, pagesCalls, signaturesOf, isGitSpecifier, isPinned, isSourcePath, parseJsonc, prPathFilters, reposOf, repositoryOfRemote, roadmapOfLine, runChecks, runFix, scheduleMinute, summaryName, unreleasedChangeRule, type Break, type CheckOptions, type Home, type RegistryAnswer, type RuleResult } from "./index.ts";
 import { API_REPORT_RANGE } from "./rules/api-report-script.ts";
 import { OWNERS } from "./owners.ts";
 import { matrixLimit, minuteField, planLimit, runnerBudget } from "./rules/runner-budget.ts";
@@ -501,6 +501,25 @@ describe("release-files", () => {
     const event = join(root, "..", `event-${fixtures++}.json`);
     writeFileSync(event, JSON.stringify({ pull_request: { body: "Text\n\nRelease-Edit: the release session asked for it\n" } }));
     expect(rule(root, "release-files", { base: "base", env: { GITHUB_EVENT_PATH: event } }).status).toBe("pass");
+  });
+
+  it("leaves out a commit whose change a merge dropped, as git log does for the files", () => {
+    const bot = "mark1russell7-release-train[bot]";
+    const file = "scripts/release/x.mjs";
+    /** A side branch with a commit of a person, a merge that keeps the file or drops its change, then a commit of the bot. */
+    const merged = (drop: boolean): string => {
+      const root = changed("README.md", "docs");
+      git(root, "switch", "-q", "-c", "side", "base");
+      writeFileSync(join(root, file), "person\n");
+      git(root, "commit", "-q", "-am", "a person changes the file");
+      git(root, "switch", "-q", "main");
+      git(root, "merge", "-q", "--no-ff", ...(drop ? ["-s", "ours"] : []), "-m", "merge side", "side");
+      writeFileSync(join(root, file), "bot\n");
+      git(root, "-c", `user.name=${bot}`, "commit", "-q", "-am", "sync");
+      return root;
+    };
+    expect(rule(merged(true), "release-files", { base: "base" }).status).toBe("pass");
+    expect(rule(merged(false), "release-files", { base: "base" }).breaks.map((item) => item.file)).toEqual([file]);
   });
 
   it("reads the body of the pull request of a dispatched run from the file of CONVENTIONS_PULL_REQUEST", () => {
@@ -1307,12 +1326,51 @@ describe("home-package", () => {
     expect(rule(changed("function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\n", "mark1russell7/rigor"), "home-package", { base: "base", env: {} }).status).toBe("pass");
   });
 
+  describe("a function that its home has as a member of a class", () => {
+    const COLORS = "function mixColor(a: number, b: number): number {\n  return a + b;\n}\nconst relativeLuminance = (c: number): number => c;\nexport function contrastRatio(a: number, b: number): number {\n  return a / b;\n}\nexport const readableOn = (c: number): number => c;\n";
+    const day = "2027-01-19";
+    /** The reason of a warning on a day, or undefined when the breaks fail the check. It starts no git. */
+    const decide = (breaks: readonly Break[], today: string): string | undefined => RULES.find((item) => item.id === "home-package")?.decide?.({}, { breaks, today });
+
+    it("warns until its day for the four color functions, and names the member to use", () => {
+      const result = rule(changed(COLORS), "home-package", { base: "base", env: {}, today: "2027-01-18" });
+      expect(result.status).toBe("warn");
+      expect(result.note).toBe(`A break of \`mixColor\`, \`relativeLuminance\`, \`contrastRatio\`, \`readableOn\` is a warning until ${day}.`);
+      expect(result.breaks.map((item) => /Use `([^`]+)` of `@mark1russell7\/vex-domains`/.exec(item.message)?.[1])).toEqual(["Color.mix", "Color.relativeLuminance", "Color.contrast", "Color.readableOn"]);
+      expect(decide(result.breaks, day)).toBeUndefined();
+    });
+
+    it("breaks at once when a different copy is in the same change", () => {
+      const home = (area: string): Home => HOMES.find((item) => item.area === area) as Home;
+      const color = { file: "src/a.ts", message: messageOf("src/a.ts", "mixColor", home("formulas")) };
+      const median = { file: "src/a.ts", message: messageOf("src/a.ts", "median", home("statistics")) };
+      expect(decide([color], "2027-01-18")).toBe(`A break of \`mixColor\` is a warning until ${day}.`);
+      expect(decide([color, median], "2027-01-18")).toBeUndefined();
+      expect(decide([median], "2027-01-18")).toBeUndefined();
+    });
+
+    it("takes only the whole name, in one home", () => {
+      const areas = (name: string): string[] => signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home.area);
+      for (const name of ["mixColor", "relativeLuminance", "contrastRatio", "readableOn"]) expect(areas(name), name).toEqual(["formulas"]);
+      for (const name of ["mixColors", "contrast", "mix", "readable"]) expect(areas(name), name).toEqual([]);
+    });
+  });
+
   it("passes in a repository of alsoIn, where the code of a home moves", () => {
     const code = "function medianOf(xs: number[]): number {\n  return xs[0] ?? 0;\n}\nfunction mulberry32(seed: number): number {\n  return seed;\n}\n";
     expect(rule(changed(code, "mark1russell7/algebra"), "home-package", { base: "base", env: {} }).status).toBe("pass");
     // The new name of the target repository after its rename.
     expect(rule(changed(code, "mark1russell7/math"), "home-package", { base: "base", env: {} }).status).toBe("pass");
     expect(rule(changed(code, "mark1russell7/other"), "home-package", { base: "base", env: {} }).breaks.length).toBe(2);
+  });
+
+  it("gives the atomic write to the package files, and passes in the repository that it moves from", () => {
+    for (const name of ["writeFileAtomic", "writeJsonAtomic", "writeAtomic", "atomicWriteFile"]) {
+      const homes = signaturesOf(HOMES).filter((item) => item.pattern.test(name)).map((item) => item.home);
+      expect(homes.map((home) => home.area), name).toEqual(["files"]);
+      expect(reposOf(homes[0] as Home), name).toEqual(expect.arrayContaining(["mark1russell7/files", "mark1russell7/client"]));
+      expect(messageOf("src/a.ts", name, homes[0] as Home)).toContain("`@mark1russell7/files`");
+    }
   });
 
   it("passes in the home after a move to the other owner, and breaks in a repository of the same name of a third owner", () => {
@@ -1497,6 +1555,40 @@ describe("api-report-script", () => {
 
 describe("license-file", () => {
   const MIT = mitText(2026, "Mark Russell");
+
+  /** The environment of a run in a repository with this visibility. */
+  function visibility(isPrivate: boolean): Record<string, string> {
+    const file = join(fixture({ "event.json": { repository: { private: isPrivate } } }), "event.json");
+    return { GITHUB_EVENT_PATH: file };
+  }
+
+  it("asks a private repository with a public package for no license file at its root", () => {
+    const root = workspace({}, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks.map((item) => item.file)).toEqual(["LICENSE"]);
+  });
+
+  it("writes no MIT text into a public repository whose root is UNLICENSED, because a person chooses the license", () => {
+    // The stamp writes this field into a private repository, and the repository becomes public later
+    const root = workspace({ license: "UNLICENSED", author: "Mark Russell" }, {});
+    expect(rule(root, "license-file", { env: visibility(true) }).breaks).toEqual([]);
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    expect(breaks[0]?.edits).toBeUndefined();
+    // The person writes the license into the field, and then the fix writes the file
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, author: "Mark Russell", license: "MIT" }));
+    expect(rule(root, "license-file", { env: visibility(false) }).breaks[0]?.edits?.[0]?.after).toContain("MIT License");
+  });
+
+  it("gives no license of a public package to a root that is UNLICENSED", () => {
+    const root = workspace({ license: "UNLICENSED" }, { "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT });
+    const breaks = rule(root, "license-file", { env: visibility(false) }).breaks;
+    expect(breaks.map((item) => [item.file, item.edits])).toEqual([["LICENSE", undefined]]);
+    expect(breaks[0]?.message).toContain("UNLICENSED");
+    // With no event file, the visibility is not known, and a run of the fix on a computer writes no text
+    expect(rule(root, "license-file", { env: {} }).breaks).toEqual([]);
+  });
 
   it("passes with a license file in each public package and at the root, and with no public package", () => {
     const root = workspace({ license: "MIT" }, { LICENSE: MIT, "packages/a/package.json": { name: "a", license: "MIT" }, "packages/a/LICENSE": MIT, "packages/b/package.json": { name: "b", private: true } });
@@ -2285,7 +2377,7 @@ describe("main-runs-finish", () => {
     const breaks = failed?.breaks ?? [];
     expect(breaks.map((item) => `${item.file}:${String(item.line)}`)).toEqual([".github/workflows/callable.yml:3", ".github/workflows/ci.yml:3", ".github/workflows/number.yml:3", ".github/workflows/shared.yml:3"]);
     expect(breaks[1]?.message).toContain("ci.yml gives each commit of main its own concurrency group. Each merge of a batch starts a full run");
-    // The fix knows only its own old form. A person changes the other form
+    // The fix knows its own old form and two earlier forms. A person changes another form
     const fixed = runFix({ root, only: [ID_RUNS] });
     expect(fixed.changed).toEqual([".github/workflows/callable.yml", ".github/workflows/ci.yml", ".github/workflows/shared.yml"]);
     expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(`  group: ci-${PUSH_GROUP}\n`);

@@ -1,6 +1,12 @@
 // The semver gate: the classes of the changes of a report, the fit of each changed export, the bump rules and the command.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { random } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
+import { findingRole, LIMIT_CODES, NOTE_CODES } from "./findings.ts";
 import {
   apiLevel,
   bumpOf,
@@ -18,7 +24,9 @@ import {
   type ApiChange,
   type Bump,
   type CliIo,
+  type FitResult,
   type GitRead,
+  type TypeDiagnostic,
 } from "./index.ts";
 
 /** A declaration of a report: its name in the root entry, its text, and true for a type-only export. */
@@ -149,18 +157,211 @@ describe("fitChanges", () => {
     expect(apiLevel(classifyReports(base, head), fits)).toBe("break");
   });
 
-  it("gives unchecked when the declarations do not compile", () => {
-    const fits = fitChanges(report([["T", "type T = Missing.Deep.Name;"]]), report([["T", "type T = Missing.Deep.Name | 1;"]]), typecheck);
-    expect(fits.map((fit) => fit.verdict)).toEqual(["unchecked"]);
+  it("gives a member of a missing namespace at each depth a stub", () => {
+    expect(verdictOf([["T", "type T = Missing.Deep.Name<1>[];"]], [["T", "type T = Missing.Deep.Name<1>[] | Missing.Deep[];"]])).toBe("fits");
+    expect(verdictOf([["T", "type T = Missing.Deep.Name<1>[];"]], [["T", "type T = Missing.Deep.Name<1>[] | 1;"]])).toBe("breaks");
   });
 
-  it("puts each check on its own line of old.ts, after the old declarations", () => {
-    const changes = classifyReports(report([["f", "declare function f(): void;"]]), report([["f", "declare function f(): string;"]]));
-    const program = fitProgram(report([["f", "declare function f(): void;"]]), report([["f", "declare function f(): string;"]]), changes);
-    const lines = (program.files["old.ts"] ?? "").split("\n");
-    expect(lines[program.firstCheckLine - 1]).toBe("function __fit0v(__n: typeof __New.f): typeof f { return __n; }");
-    expect(program.files["new.ts"]).toContain("export { f };");
+  it("gives unchecked when the declarations do not compile", () => {
+    expect(verdictOf([["T", "type T = string<1>;"]], [["T", "type T = string<1> | 1;"]])).toBe("unchecked");
   });
+
+  it("gives each declaration a file, and puts the check in the file of the old declaration", () => {
+    const dep: Decl = ["Dep", "interface Dep {\n    a: 1;\n}"];
+    const base = report([dep, ["f", "declare function f(): Dep;"]]);
+    const head = report([dep, ["f", "declare function f(): Dep | 1;"]]);
+    const program = fitProgram(base, head, classifyReports(base, head));
+    expect(program.checks).toHaveLength(1);
+    const [{ file, line, changes } = { file: "", line: 0, changes: [] }] = program.checks;
+    expect(program.files[file]?.split("\n")[line - 1]).toBe("function __fitV(__n: typeof __New.f): typeof f { return __n; }");
+    expect(changes.map((change) => change.name)).toEqual(["f"]);
+    // Dep is the same in the two reports, so the two sides import one file
+    const same = Object.keys(program.files).filter((name) => name.startsWith("same"));
+    expect(same).toHaveLength(1);
+    const users = Object.values(program.files).filter((text) => text.includes(`import { Dep as Dep } from "./${same[0] ?? ""}";`));
+    expect(users).toHaveLength(2);
+  });
+});
+
+/** One case of a code that is only a note: the same type with the finding (`noted`) and without it (`plain`), and a break of that type. */
+const NOTE_CASES: Readonly<Record<number, { readonly deps: readonly Decl[]; readonly noted: string; readonly plain: string; readonly broken: string }>> = {
+  2842: {
+    deps: [["Input", "interface Input {\n    a: string;\n    b: number;\n}"]],
+    noted: "type Read = ({ a: renamed }: Input) => string;",
+    plain: "type Read = ({ a }: Input) => string;",
+    broken: "type Read = ({ a: renamed }: Input) => number;",
+  },
+};
+
+/** This function gives the codes of the errors of the text `source` in a file with the name `name`, with the check of declaration files on. */
+function codesOf(name: string, source: string): number[] {
+  const folder = mkdtempSync(join(tmpdir(), "api-report-codes-"));
+  try {
+    writeFileSync(join(folder, name), source);
+    const tsc = join(dirname(createRequire(import.meta.url).resolve("typescript/package.json")), "bin/tsc");
+    const run = spawnSync(process.execPath, [tsc, "--noEmit", "--pretty", "false", "--strict", "--target", "esnext", name], { cwd: folder, encoding: "utf8" });
+    return parseTscOutput(run.stdout).map((item) => item.code);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** This function gives the one fit of a pair of reports. */
+function fitOf(before: readonly Decl[], after: readonly Decl[]): FitResult {
+  const fits = fitChanges(report(before), report(after), typecheck);
+  expect(fits).toHaveLength(1);
+  return fits[0] as FitResult;
+}
+
+describe("a finding in the declarations", () => {
+  it("has a case for each code that is only a note", () => {
+    expect(Object.keys(NOTE_CASES)).toEqual(Object.keys(NOTE_CODES));
+  });
+
+  for (const [code, { deps, noted, plain, broken }] of Object.entries(NOTE_CASES)) {
+    const at = (text: string): Decl[] => [...deps, ["Read", text]];
+    it(`takes TS${code} as a note: the checker gives it for source and not for a .d.ts file`, () => {
+      const source = [...deps.map(([, text]) => text), `export ${noted}`].join("\n");
+      expect(codesOf("source.ts", source)).toEqual([Number(code)]);
+      expect(codesOf("source.d.ts", source)).toEqual([]);
+    });
+
+    it(`compares the types next to TS${code} on the two sides, only at the base and only at the head`, () => {
+      for (const [before, after] of [[noted, plain], [plain, noted]] as const) {
+        const fit = fitOf(at(before), at(after));
+        expect(fit).toMatchObject({ verdict: "fits", reason: "" });
+        expect(fit.notes).toHaveLength(1);
+        expect(fit.notes?.[0]).toContain(`TS${code}: `);
+        expect(fit.notes?.[0]).toContain(NOTE_CODES[Number(code)]);
+      }
+      expect(fitOf(at(noted), at(broken))).toMatchObject({ verdict: "breaks", notes: expect.arrayContaining([expect.stringMatching(/^new\d+\.ts/), expect.stringMatching(/^old\d+\.ts/)]) });
+      expect(fitOf(at(plain), at(broken)).verdict).toBe("breaks");
+      expect(fitOf(at(broken), at(plain)).verdict).toBe("breaks");
+    });
+  }
+
+  // `Broken` gives an argument to a type that has no type parameter, so its type is unknown
+  const unknown: Decl[] = [["Plain", "interface Plain {\n    a: string;\n}"], ["Broken", "type Broken = Plain<string>;"]];
+
+  it("keeps an unknown type as an error for each change that uses it, with the line of the report", () => {
+    const before: Decl[] = [...unknown, ["Direct", "interface Direct {\n    b: Broken;\n}"], ["Far", "interface Far {\n    c: Direct;\n}"], ["Free", "interface Free {\n    d: 1;\n}"]];
+    const after = before.map(([name, text]): Decl => [name, name === "Plain" || name === "Broken" ? text : text.replace("\n}", "\n    more?: 1;\n}")]);
+    const [direct, far, free] = fitChanges(report(before), report(after), typecheck);
+    expect(free).toMatchObject({ change: { name: "Free" }, verdict: "fits" });
+    expect(direct).toMatchObject({ change: { name: "Direct" }, verdict: "unchecked" });
+    expect(far).toMatchObject({ change: { name: "Far" }, verdict: "unchecked", reason: direct?.reason });
+    const line = report(after).split("\n").indexOf("type Broken = Plain<string>;") + 1;
+    expect(direct?.reason).toMatch(/^The declarations do not compile in the check: same\d+\.ts\(2\): TS2315: /);
+    expect(direct?.reason).toContain(`The place is line ${line} of the report at the head, in index.d.ts#Broken.`);
+  });
+
+  it("finds an unknown type of the head, and gives the line inside a long declaration", () => {
+    const before: Decl[] = [["Plain", unknown[0]?.[1] ?? ""], ["Use", "interface Use {\n    a: 1;\n}"]];
+    const after: Decl[] = [["Plain", unknown[0]?.[1] ?? ""], ["Use", "interface Use {\n    a: 1;\n    b?: Plain<string>;\n}"]];
+    const line = report(after).split("\n").indexOf("    b?: Plain<string>;") + 1;
+    expect(fitOf(before, after).reason).toContain(`The place is line ${line} of the report at the head, in index.d.ts#Use.`);
+  });
+
+  it("does not hide an unknown type behind a note", () => {
+    const text = (last: string): string => `type Read = ({ a: renamed }: Input) => ${last};`;
+    const deps = NOTE_CASES[2842]?.deps ?? [];
+    expect(fitOf([...deps, ["Read", text("string<1>")]], [...deps, ["Read", text("1")]]).verdict).toBe("unchecked");
+    const missing: TypeDiagnostic = { file: "stubs.d.ts", line: 5, code: 2307, text: "Cannot find module 'x' or its corresponding type declarations." };
+    const [fit] = fitChanges(report([...deps, ["Read", text("1")]]), report([...deps, ["Read", text("2")]]), () => [missing]);
+    expect(fit).toMatchObject({ verdict: "unchecked", reason: expect.stringContaining("stubs.d.ts(5): TS2307: Cannot find module 'x'") });
+  });
+
+  it("gives no verdict after a syntax error, a limit of the checker or an error outside each declaration", () => {
+    const before: Decl[] = [["A", "type A = 1;"], ["B", "type B = 1;"], ["C", "type C = A;"]];
+    const after: Decl[] = [["A", "type A = 1 | 1;"], ["B", "type B = 1 | 1;"], ["C", "type C = A | A;"]];
+    /** This function gives the verdict of `B` after an error in the file that starts with `place` and has the text `has`. */
+    const verdict = (item: Partial<TypeDiagnostic>, place = "new", has = "type B "): string | undefined =>
+      fitChanges(report(before), report(after), (files) => {
+        const file = Object.keys(files).find((name) => name.startsWith(place) && files[name]?.includes(has)) ?? "";
+        expect(file).not.toBe("");
+        return [{ file, line: 1, code: 2315, text: "An error.", ...item }];
+      }).find((fit) => fit.change.name === "B")?.verdict;
+    expect(verdict({}, "new", "type A "), "an error of a declaration that B does not use").toBe("fits");
+    expect(verdict({}, "new", "type C "), "an error of a declaration that B does not use").toBe("fits");
+    expect(verdict({})).toBe("unchecked");
+    expect(verdict({ line: 2 }), "the export after the declaration").toBe("unchecked");
+    expect(verdict({}, "old")).toBe("unchecked");
+    expect(verdict({}, "stubs", "")).toBe("unchecked");
+    for (const code of [1005, 1128, ...Object.keys(LIMIT_CODES).map(Number)]) {
+      expect(findingRole(code)).toBe("whole");
+      expect(verdict({ code }, "new", "type A "), `TS${code}`).toBe("unchecked");
+    }
+  });
+
+  it("gives each verdict of the clean declarations also next to a note and to an unknown type (property, seeded)", () => {
+    const rng = random("api-report semver findings");
+    const pick = <T>(items: readonly [T, ...T[]]): T => items[rng.int(0, items.length - 1)] ?? items[0];
+    const TYPES = ["string", "number", '"a" | "b"', "Dep", "Dep[]"] as const;
+    const deps: Decl[] = [...unknown, ["Dep", "interface Dep {\n    a: string;\n    b: number;\n}"]];
+    /** One field: its name, its type and its question mark. */
+    type Field = readonly [name: string, type: string, optional: boolean];
+    const show = (kind: string, name: string, fields: readonly Field[], read: string): string => {
+      const lines = [...fields.map(([field, type, optional]) => `${field}${optional ? "?" : ""}: ${type}`), `read: (${read}: Dep) => void`];
+      if (kind === "function") return `declare function ${name}(${read}: Dep, input: { ${lines.join("; ")} }): ${fields[0]?.[1] ?? "void"};`;
+      const body = `{\n${lines.map((line) => `    ${line};`).join("\n")}\n}`;
+      return kind === "type" ? `type ${name} = ${body};` : `${kind === "class" ? "declare class" : kind} ${name} ${body}`;
+    };
+    const seen: Record<string, number> = {};
+    for (let run = 0; run < 3; run++) {
+      const sides = { clean: [[...deps], [...deps]], noted: [[...deps], [...deps]], mixed: [[...deps], [...deps]] } as const satisfies Record<string, readonly [Decl[], Decl[]]>;
+      const poisoned = new Set<string>();
+      for (let index = 0; index < 80; index++) {
+        const name = `X${index}`;
+        const kind = pick(["interface", "type", "class", "function"]);
+        const old = Array.from({ length: rng.int(1, 4) }, (_, at): Field => [`f${at}`, pick(TYPES), rng.next() < 0.3]);
+        const at = rng.int(0, old.length - 1);
+        const edit = pick(["drop", "optional", "required", "type", "mark"]);
+        const next: Field[] =
+          edit === "drop" ? old.filter((_, place) => place !== at)
+          : edit === "optional" || edit === "required" ? [...old, ["more", pick(TYPES), edit === "optional"]]
+          : old.map((field, place): Field => (place !== at ? field : edit === "type" ? [field[0], pick(TYPES), field[2]] : [field[0], field[1], !field[2]]));
+        // An unknown type on one side or on the two sides, and a renamed field on one side or on the two sides
+        const broken = rng.next() < 0.3 ? rng.int(1, 3) : 0;
+        const renamed = rng.int(1, 3);
+        if (broken > 0) poisoned.add(name);
+        for (const [side, fields] of [old, next].entries()) {
+          const has = (mask: number): boolean => (mask & (side + 1)) !== 0;
+          const read = has(renamed) ? "{ a: renamed, b }" : "{ a, b }";
+          const extra: Field[] = has(broken) ? [["wrong", "Broken", true]] : [];
+          sides.clean[side]?.push([name, show(kind, name, fields, "{ a, b }")]);
+          sides.noted[side]?.push([name, show(kind, name, fields, read)]);
+          sides.mixed[side]?.push([name, show(kind, name, [...fields, ...extra], read)]);
+        }
+      }
+      let findings: TypeDiagnostic[] = [];
+      const verdicts = ([before, after]: readonly [Decl[], Decl[]]): Map<string, string> => {
+        const fits = fitChanges(report(before), report(after), (files) => {
+          findings = [...typecheck(files)];
+          return findings;
+        });
+        return new Map(fits.map((fit) => [fit.change.name, fit.verdict]));
+      };
+      // `Broken` is in the clean pair too, and no change of that pair uses it. Without it, no declaration has a finding, so the verdicts are the verdicts of the old rule
+      const alone = sides.clean.map((side) => side.filter(([name]) => name !== "Broken")) as [Decl[], Decl[]];
+      const clean = verdicts(alone);
+      expect(findings.filter((item) => !item.file.startsWith("old") || !item.text.includes("not assignable") && ![2739, 2740, 2741].includes(item.code)), `seed ${rng.seed}, run ${run}`).toEqual([]);
+      const cleanNow = verdicts(sides.clean);
+      const noted = verdicts(sides.noted);
+      expect(findings.some((item) => item.code === 2842)).toBe(true);
+      const mixed = verdicts(sides.mixed);
+      for (const [name, verdict] of clean) {
+        const where = `seed ${rng.seed}, run ${run}, ${name}`;
+        seen[verdict] = (seen[verdict] ?? 0) + 1;
+        expect(cleanNow.get(name), where).toBe(verdict);
+        expect(noted.get(name), where).toBe(verdict);
+        expect(mixed.get(name), where).toBe(poisoned.has(name) ? "unchecked" : verdict);
+      }
+    }
+    // The pairs have the two verdicts, so the law is not empty
+    expect(seen["fits"]).toBeGreaterThan(30);
+    expect(seen["breaks"]).toBeGreaterThan(30);
+    expect(seen["unchecked"]).toBeUndefined();
+  }, 120_000);
 });
 
 describe("typeParametersOf", () => {
@@ -250,15 +451,13 @@ describe("api-report semver", () => {
     };
 
   /** This function starts the command in a fixture folder and gives its exit code and output. */
-  async function start(version: string, files: Record<string, string>, extra: readonly string[] = []): Promise<{ code: number; out: string }> {
-    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
+  async function start(version: string, files: Record<string, string>, extra: readonly string[] = [], current: string = head): Promise<{ code: number; out: string }> {
+    const { mkdirSync } = await import("node:fs");
     const root = mkdtempSync(join(tmpdir(), "api-report-semver-cli-"));
     try {
       mkdirSync(join(root, "test/api"), { recursive: true });
       writeFileSync(join(root, "package.json"), JSON.stringify({ name: "pkg", version }));
-      writeFileSync(join(root, "test/api/public-api.txt"), head);
+      writeFileSync(join(root, "test/api/public-api.txt"), current);
       let out = "";
       const io: CliIo = { cwd: root, env: {}, stdout: (text) => (out += text), stderr: (text) => (out += text) };
       const code = runSemverCli(["--base", "origin/main", ...extra], io, () => ({}), { git: git(files), typecheck });
@@ -284,6 +483,20 @@ describe("api-report semver", () => {
     const { code, out } = await start("1.0.0", {});
     expect(code).toBe(0);
     expect(out).toContain("no report at the base");
+  });
+
+  it("passes a PATCH bump for a feature next to a renamed field, shows the note one time, and fails the bump for a break", async () => {
+    const input: Decl = ["Input", "interface Input {\n    a: string;\n}"];
+    const read = (returns: string): Decl[] => ["f", "g"].map((name): Decl => [name, `declare const ${name}: (x: Use) => ${returns};`]);
+    const use: Decl = ["Use", "type Use = ({ a: renamed }: Input) => void;"];
+    const files = { "test/api/public-api.txt": report([input, use, ...read("string | number")]), "package.json": '{ "version": "0.5.0" }' };
+    const fits = await start("0.5.1", files, [], report([input, use, ...read("string")]));
+    expect(fits.out).toContain("pkg (.): pass: a new feature of the API: the bump patch from 0.5.0 is sufficient.");
+    expect(fits.out.match(/ {2}note: same\d+\.ts\(\d+\): TS2842: /g)).toHaveLength(1);
+    expect(fits.code).toBe(0);
+    const breaks = await start("0.5.1", files, [], report([input, use, ...read("boolean")]));
+    expect(breaks.out).toContain("pkg (.): FAIL: a break of the API needs a MINOR bump from 0.5.0");
+    expect(breaks.code).toBe(1);
   });
 
   it("gives exit code 2 for a wrong option", async () => {

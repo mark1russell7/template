@@ -5,10 +5,13 @@ import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { RETIRED_FILES } from "../../packages/conventions/src/retired.ts";
+import { needsEachCommit, OWN_GROUP } from "../../packages/conventions/src/rules/main-runs-finish.ts";
 import { minuteField, scheduleMinute } from "../../packages/conventions/src/rules/runner-budget.ts";
 import { parseRoadmap } from "../../packages/site-pages/src/index.ts";
 import { workflowShape } from "../../packages/conventions/src/template-current.ts";
 import { rootScripts } from "../../packages/conventions/src/template-files.ts";
+import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
+import { evaluateExpression, groupParts } from "../../packages/conventions/src/workflow-expression.ts";
 import { checkStamp, FIRST_CONVENTIONS, firstRoadmap, KEEP, type RootManifest, stamp, stampReleaseTrain, stampRoot } from "./stamp.ts";
 
 const template = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -81,9 +84,10 @@ describe("the stamp", () => {
   it("leaves no range of a package that the repository does not have", async () => {
     const { out } = await stamped();
     for (const path of ["package.json", "packages/site/package.json"]) assert.doesNotMatch(read(out, path), /workspace:/);
-    const root = JSON.parse(read(out, "package.json")) as { name: string; devDependencies: Record<string, string>; conventions?: unknown };
+    const root = JSON.parse(read(out, "package.json")) as { name: string; devDependencies: Record<string, string>; conventions?: unknown; apiReport?: unknown };
     assert.equal(root.name, "demo-repo-monorepo");
     assert.deepEqual(root.conventions, FIRST_CONVENTIONS, "The repository gets the first conventions, not the exceptions of the template");
+    assert.deepEqual(root.apiReport, { uniqueNames: true }, "The limits of undocumented name packages of the template, which the repository does not have");
     assert.equal(root.devDependencies["@mark1russell7/conventions"], "^9.8.7");
     assert.equal(root.devDependencies["@mark1russell7/template-cli"], "^9.8.7");
   });
@@ -121,6 +125,27 @@ describe("the stamp", () => {
     assert.match(pages, new RegExp(`cron: "${minuteField(minute, 1)} `));
   });
 
+  // GitHub keeps one run in progress and the newest run that waits in a group. The runs of push thus share one group for a
+  // branch: five merges in a row start the run of the first merge and the run of the last merge.
+  it("starts at most two runs on main for a row of merges, and it stops no run in progress (CI.md, \"One run for a row of merges\")", async () => {
+    const { out } = await stamped();
+    const pushed = readdirSync(join(out, ".github/workflows"))
+      .map((file) => ({ file, text: read(out, `.github/workflows/${file}`) }))
+      .filter(({ file, text }) => parseWorkflow(file, text).triggers.includes("push") && !needsEachCommit(file, text.split("\n")));
+    assert.deepEqual(pushed.map(({ file }) => file).sort(), ["ci.yml", "pages.yml", "queue.yml", "security.yml"]);
+    /** This function gives the parts of a group that are not the same for two merges, for example the commit or the ID of the run. */
+    const moving = (group: string, name: string): string[] =>
+      [...groupParts(group, "push", undefined, (path) => (path === "github.workflow" ? name : undefined))].filter((part) => part !== "ref");
+    assert.deepEqual(moving(OWN_GROUP, "CI"), ["commit"]);
+    for (const { file, text } of pushed) {
+      const { name, concurrency } = parseWorkflow(file, text);
+      assert.ok(concurrency, file);
+      assert.deepEqual(moving(concurrency.group, name), [], file);
+      const cancel = evaluateExpression(String(concurrency.cancelInProgress).replace(/^\$\{\{|\}\}$/g, ""), "push");
+      assert.equal(cancel?.truthy, false, file);
+    }
+  });
+
   it("copies no folder that only the template needs", async () => {
     const { out } = await stamped();
     for (const path of ["scripts", "renovate", ".github/actions", ".github/workflows/site-audit.yml", ".github/workflows/actions-test.yml", "pnpm-lock.yaml"]) {
@@ -137,9 +162,9 @@ describe("the stamp", () => {
     const security = read(out, ".github/workflows/security.yml");
     assert.ok(security.includes(`uses: mark1russell7/template/.github/actions/security-scan@${sha} # main`));
     // A sparse checkout before the action leaves a partial clone, and in a private repository the checkout of the base then fails
-    for (const each of security.split(/\n {6}- /).filter((text) => text.includes("sparse-checkout:"))) {
-      assert.match(each, /^if: github\.repository == 'mark1russell7\/template'\n/);
-    }
+    assert.doesNotMatch(security, /sparse-checkout|github\.repository ==/);
+    // The template itself runs the action of its own commit, so its file keeps the step
+    assert.match(read(template, ".github/workflows/security.yml"), /- if: github\.repository == 'mark1russell7\/template'\n[\s\S]*?sparse-checkout: \.github\/actions\n/);
     // The action chooses the scans: "auto" skips the parts that need GitHub Advanced Security in a private repository
     assert.doesNotMatch(security, /\b(dependency-review|codeql|osv-upload): /);
   });
@@ -172,6 +197,12 @@ describe("the stamp", () => {
     for (const path of KEEP) assert.ok(existsSync(join(out, path)), path);
   });
 
+  it("sets the license field UNLICENSED in each manifest of a private repository, and not in a public one", async () => {
+    const licenses = (out: string): unknown[] => ["package.json", "packages/site/package.json"].map((path) => (JSON.parse(read(out, path)) as { license?: unknown }).license);
+    assert.deepEqual(licenses((await stamped(undefined, { publicRepo: false })).out), ["UNLICENSED", "UNLICENSED"]);
+    assert.deepEqual(licenses((await stamped()).out), [undefined, undefined]);
+  });
+
   it("gives no license when nobody tells that the repository is public", async () => {
     const out = join(mkdtempSync(join(tmpdir(), "stamp-")), "demo-repo");
     await stamp({ name: "demo-repo", description: "x", template, out, ref: "HEAD", latest: () => "9.8.7" });
@@ -189,7 +220,8 @@ describe("the owner of the stamp", () => {
     const { out } = await stamped(undefined, { owner: "acme-labs" });
     const home = read(out, "packages/site/index.html");
     assert.match(home, /git clone https:\/\/github\.com\/acme-labs\/demo-repo\.git/);
-    assert.match(home, /<a href="https:\/\/github\.com\/acme-labs\/demo-repo">GitHub<\/a>/);
+    // The link to the repository is in the shared site bar. The Pages workflow makes the bar from the name of the repository
+    assert.equal((JSON.parse(read(out, ".github/site.json")) as Record<string, unknown>)["site-bar"], true);
     assert.match(read(out, "packages/site/src/page.test.ts"), /github\.com\/acme-labs\/demo-repo/);
     assert.match(read(out, ".github/workflows/pages.yml"), /https:\/\/acme-labs\.github\.io\/demo-repo\//);
     // The files that the stamp copies keep their prose about the template, and the jobs of ci.yml for the template do not run here

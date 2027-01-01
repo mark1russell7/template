@@ -1,31 +1,38 @@
 /**
  * The rule `shared-docs`: each shared block of a document agrees with its lock, and each linked block points to its
- * home at a pinned commit.
+ * home at a pinned commit. The home is on a server of others, so a fault of that server is a no read and not a break.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fetchTexts } from "../fetch-texts.ts";
+import { fetchTexts, type TextAnswer } from "../fetch-texts.ts";
+import { NO_READ_DAYS, noteRead, readReads, readsFile, staleRead, writeReads, type ReadDays } from "../reads-record.ts";
+import { serverFault } from "../text-load.ts";
 import { byCode } from "../workspace.ts";
-import { cleanPath, type Break, type Rule } from "../rule.ts";
+import { cleanPath, type Break, type Rule, type RuleContext } from "../rule.ts";
 
-/** The answer for one URL: the text of the file, or the reason why there is no text. */
-export type HomeAnswer = { readonly text: string } | { readonly error: string };
+/**
+ * The answer for one URL: the text of the file, or the reason why there is no text. `noRead` tells that the server or the
+ * connection is the cause (a 5xx, a time-out or a lost connection), so the answer tells nothing about the file.
+ */
+export type HomeAnswer = { readonly text: string } | { readonly error: string; readonly noRead?: true };
 
 /** A function that downloads each URL, and gives the answer for each URL. */
 export type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAnswer>;
 
-/** The time in milliseconds that the rule waits for one home. A home that does not answer in this time is a break. */
+/** The time in milliseconds that the rule waits for one home, with its new tries. A home that does not answer in this time is a no read. */
 export const HOME_TIMEOUT_MS = 30_000;
 
-/** This function downloads each URL, with no child process. Each download stops after `HOME_TIMEOUT_MS`. */
-export const githubFetch: HomeFetch = (urls) =>
-  new Map(
-    [...fetchTexts(urls, { timeoutMs: HOME_TIMEOUT_MS })].map(([url, answer]): [string, HomeAnswer] => {
-      if ("error" in answer) return [url, answer];
-      return [url, answer.status >= 200 && answer.status < 300 ? { text: answer.text } : { error: `HTTP ${String(answer.status)}` }];
-    }),
-  );
+/** This function makes the answer of a home from a download. Each status that is not a 2xx is an error. */
+export function homeAnswer(answer: TextAnswer): HomeAnswer {
+  if ("error" in answer) return answer;
+  if (answer.status >= 200 && answer.status < 300) return { text: answer.text };
+  const error = `HTTP ${String(answer.status)}`;
+  return serverFault(answer.status) ? { error, noRead: true } : { error };
+}
+
+/** This function downloads each URL, with no child process and with new tries. Each download stops after `HOME_TIMEOUT_MS`. */
+export const githubFetch: HomeFetch = (urls) => new Map([...fetchTexts(urls, { timeoutMs: HOME_TIMEOUT_MS })].map(([url, answer]) => [url, homeAnswer(answer)]));
 
 /** This function gives the SHA-256 of the lines of a block: the lines with LF line ends, and a last LF. */
 export const blockHash = (body: readonly string[]): string => createHash("sha256").update(`${body.join("\n")}\n`).digest("hex");
@@ -86,7 +93,72 @@ interface LinkedEntry {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const linkOf = (l: LinkedEntry): string => `https://github.com/${l.repo}/blob/${l.commit}/${l.path}`;
-const rawOf = (l: LinkedEntry): string => `https://raw.githubusercontent.com/${l.repo}/${l.commit}/${l.path}`;
+
+/** This function gives the URL of the text of a home at its commit. */
+export const homeUrl = (home: { readonly repo: string; readonly path: string; readonly commit: string }): string => `https://raw.githubusercontent.com/${home.repo}/${home.commit}/${home.path}`;
+
+/** The result of the compare of a linked block with its home: the same text, a difference that is a break, or no read. */
+export type LinkedResult = { readonly kind: "equal" } | { readonly kind: "different"; readonly message: string } | { readonly kind: "no read"; readonly message: string };
+
+/**
+ * This function compares a linked block with the answer of its home. A fault of the server is a no read. These are a
+ * difference: a file or a block that does not exist, a text with another hash, and each other error.
+ */
+export function compareLinked(id: string, sha256: string, url: string, answer: HomeAnswer): LinkedResult {
+  if ("error" in answer) {
+    return { kind: answer.noRead === true ? "no read" : "different", message: `the home of the linked block "${id}" did not answer at ${url}: ${answer.error}.` };
+  }
+  const home = blocksOf(answer.text, "shared", []).get(id);
+  if (home === undefined) return { kind: "different", message: `the home ${url} has no shared block "${id}".` };
+  const hash = blockHash(home.body);
+  return hash === sha256 ? { kind: "equal" } : { kind: "different", message: `the linked block "${id}" at ${url} has the hash ${hash}, not the hash of its lock.` };
+}
+
+/** A linked block with its lock file. */
+interface LinkedBlock {
+  readonly lock: string;
+  readonly id: string;
+  readonly entry: LinkedEntry;
+}
+
+/**
+ * This function downloads the homes of the linked blocks, and gives the breaks and the no reads. A no read is a break only
+ * when the record of the reads has no good read of the same link for `NO_READ_DAYS` days.
+ */
+function compareHomes(blocks: readonly LinkedBlock[], fetchHomes: HomeFetch, context: RuleContext): { readonly breaks: Break[]; readonly noReads: string[] } {
+  const answers = fetchHomes([...new Set(blocks.map(({ entry }) => homeUrl(entry)))]);
+  const today = context.today ?? new Date().toISOString().slice(0, 10);
+  const file = readsFile(context.root);
+  const before = file === undefined ? undefined : readReads(file);
+  const reads: Record<string, ReadDays> = {};
+  const breaks: Break[] = [];
+  const noReads: { readonly message: string; readonly days: ReadDays | undefined }[] = [];
+  for (const { lock, id, entry } of blocks) {
+    const url = homeUrl(entry);
+    // A home with no answer at all in the map has no reason, so it stays a break: a gate fails closed
+    const answer = answers.get(url) ?? { error: "no answer" };
+    const result = compareLinked(id, entry.sha256, url, answer);
+    const days = "text" in answer || result.kind === "no read" ? noteRead(before?.[url], "text" in answer, today) : before?.[url];
+    if (days !== undefined) reads[url] = days;
+    if (result.kind === "different") breaks.push({ file: lock, message: result.message });
+    if (result.kind !== "no read") continue;
+    if (days !== undefined && staleRead(days, today)) {
+      breaks.push({
+        file: lock,
+        message: `${result.message} The link has no good read since ${days.noReadSince ?? today}, ${String(NO_READ_DAYS)} days or more.`,
+        fix: "Open the link. Is the home gone? Then point the lock to a new home, or put the text of the block back. Does the link answer? Then start the check again.",
+      });
+      continue;
+    }
+    noReads.push({ message: result.message, days });
+  }
+  const kept = file !== undefined && writeReads(file, reads);
+  const daysText = (days: ReadDays | undefined): string =>
+    kept
+      ? `${before === undefined ? "The check has no earlier record. " : ""}The first no read is of ${days?.noReadSince ?? today}${days?.good === undefined ? "" : `, and the last good read is of ${days.good}`}. The check fails after ${String(NO_READ_DAYS)} days with no good read.`
+      : "The check cannot keep a record of the day, because it cannot write into the folder node_modules.";
+  return { breaks, noReads: noReads.map(({ message, days }) => `${message} This is a fault of the server or of the connection, not of the change. ${daysText(days)}`) };
+}
 
 /** This function tells if the rule downloads the homes, from the option `remote` and the environment. */
 function downloads(remote: string, env: Readonly<Record<string, string | undefined>>): boolean {
@@ -97,6 +169,8 @@ function downloads(remote: string, env: Readonly<Record<string, string | undefin
 
 /** This function makes the rule with the download function `fetchHomes`. The tests give a fake function. */
 export function sharedDocsRule(fetchHomes: HomeFetch = githubFetch): Rule {
+  // The check downloads the homes, and `noRead` tells what it did not read: one download for each context
+  const noReads = new WeakMap<RuleContext, string>();
   return {
     id: "shared-docs",
     title: "Each shared block of a document agrees with its lock file, and each linked block has the link to its home at the pinned commit, with the hash of the home block.",
@@ -124,7 +198,7 @@ export function sharedDocsRule(fetchHomes: HomeFetch = githubFetch): Rule {
       }
       if (locks.length === 0) return { skipped: "the repository has no file shared.lock.json" };
       const breaks: Break[] = [];
-      const remote: { lock: string; id: string; entry: LinkedEntry }[] = [];
+      const remote: LinkedBlock[] = [];
       for (const lockPath of locks) {
         if (!existsSync(join(context.root, lockPath))) {
           breaks.push({ file: lockPath, message: `the option locks names ${lockPath}, and the file does not exist.` });
@@ -191,23 +265,13 @@ export function sharedDocsRule(fetchHomes: HomeFetch = githubFetch): Rule {
       }
 
       if (remote.length > 0 && downloads(String(options["remote"]), context.env)) {
-        const answers = fetchHomes([...new Set(remote.map(({ entry }) => rawOf(entry)))]);
-        for (const { lock, id, entry } of remote) {
-          const url = rawOf(entry);
-          const answer = answers.get(url) ?? { error: "no answer" };
-          // A gate fails closed: a home that does not answer is a break, not a skip.
-          if ("error" in answer) {
-            breaks.push({ file: lock, message: `the home of the linked block "${id}" did not answer at ${url}: ${answer.error}.` });
-            continue;
-          }
-          const problems: MarkerProblem[] = [];
-          const home = blocksOf(answer.text, "shared", problems).get(id);
-          if (home === undefined) breaks.push({ file: lock, message: `the home ${url} has no shared block "${id}".` });
-          else if (blockHash(home.body) !== entry.sha256) breaks.push({ file: lock, message: `the linked block "${id}" at ${url} has the hash ${blockHash(home.body)}, not the hash of ${lock}.` });
-        }
+        const homes = compareHomes(remote, fetchHomes, context);
+        breaks.push(...homes.breaks);
+        if (homes.noReads.length > 0) noReads.set(context, homes.noReads.join(" "));
       }
       return breaks;
     },
+    noRead: (context) => noReads.get(context),
   };
 }
 

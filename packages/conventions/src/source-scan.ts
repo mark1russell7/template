@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGit } from "./rule.ts";
+import { runGit, runGitShow } from "./rule.ts";
 import { closeOf, lineAt, maskText } from "./rules/no-raw-loop.ts";
 
 /** One source file: its path from the root of the repository, with forward slashes, and its text. */
@@ -42,19 +42,85 @@ export function readSources(root: string, pick: (path: string) => boolean): Sour
   return sources;
 }
 
+/** The largest size of the files that one start of git gives, in bytes. A larger file is a group of its own. */
+const GROUP_BYTES = 64 * 1024 * 1024;
+
+/**
+ * This function reads the files of the commit `ref` that `pick` takes, from the objects of git. The work tree has no effect. Each path
+ * is from the top of the repository. A symbolic link and a submodule are not files. Git gives the texts in groups of `groupBytes`
+ * bytes. The function throws when git does not have the commit or does not give a text, because a gate with a hole is no pass.
+ *
+ * @example
+ * ```ts
+ * const sources = readSourcesAt("../other-repository", "origin/main", (path) => SCRIPT_FILE.test(path));
+ * const reads = sources.flatMap(({ path, text }) => wholeReads(path, text));
+ * ```
+ */
+export function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes: number = GROUP_BYTES): SourceText[] {
+  // After --end-of-options, a name that starts with a hyphen is no option of git.
+  const commit = runGit(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`])?.trim();
+  if (!commit) throw new Error(`git has no commit ${ref} in ${root}`);
+  const listed = runGit(root, ["ls-tree", "-r", "-l", "-z", "--full-tree", commit]);
+  if (listed === undefined) throw new Error(`git ls-tree gave no list of the files of ${ref} in ${root}`);
+  const groups: string[][] = [];
+  let room = 0;
+  for (const row of listed.split("\0")) {
+    const [, size, path] = /^100\d{3} blob [0-9a-f]+ +(\d+)\t([^]+)$/.exec(row) ?? [];
+    if (path === undefined || !pick(path)) continue;
+    const bytes = Number(size);
+    const group = groups.at(-1);
+    if (group !== undefined && bytes <= room) group.push(path);
+    else {
+      groups.push([path]);
+      room = groupBytes;
+    }
+    room -= bytes;
+  }
+  return groups.flatMap((paths) => {
+    const texts = runGitShow(root, paths.map((path) => `${commit}:${path}`));
+    return paths.map((path, index) => {
+      const text = texts[index];
+      if (text === undefined) throw new Error(`git gave no text of ${path} at ${ref} in ${root}`);
+      return { path, text };
+    });
+  });
+}
+
 /** A string literal of a source text: its content, and the offset of its first quote. */
 export interface Literal {
   readonly value: string;
   readonly start: number;
 }
 
+/** A piece of text in a source: the content of a string, or one part of a template between its expressions. */
+export interface TextPiece {
+  readonly value: string;
+  /** The offset of the first character of the value, and not of a quote. */
+  readonly start: number;
+}
+
+/** The strings of a source text, and its code. */
+export interface SourceLiterals {
+  readonly literals: readonly Literal[];
+  /** Each piece of text. It has the parts of a template with an expression, and a string with no last quote. */
+  readonly texts: readonly TextPiece[];
+  /** The code with each comment and the content of each literal as spaces. */
+  readonly code: string;
+}
+
 /**
- * This function gives the string literals of a text, and the code with each comment and the content of each literal as spaces. A
- * template with an expression is not a literal, but the literals in the expression are.
+ * This function gives the string literals of a text, its pieces of text and its code. The code has each comment and the content of
+ * each literal as spaces. A template with an expression is not a literal, but the literals in the expression are.
+ *
+ * @example
+ * ```ts
+ * literalsOf('f("a", `b ${c} d`);').texts.map(({ value }) => value); // ["a", "b ", " d"]
+ * ```
  */
-export function literalsOf(text: string): { readonly literals: readonly Literal[]; readonly code: string } {
+export function literalsOf(text: string): SourceLiterals {
   const code = maskText(text, { expressions: true });
   const literals: Literal[] = [];
+  const texts: TextPiece[] = [];
   let index = 0;
 
   /** This function reads code up to the `}` that ends the expression of a template, or up to the end of the text. */
@@ -74,19 +140,25 @@ export function literalsOf(text: string): { readonly literals: readonly Literal[
   const quoted = (quote: string): void => {
     const start = index++;
     let whole = true;
+    let part = index;
+    const piece = (): void => void texts.push({ value: text.slice(part, index), start: part });
     for (; index < code.length && code[index] !== quote; index++) {
-      if (quote !== "`" && code[index] === "\n") return;
+      if (quote !== "`" && code[index] === "\n") return piece();
       if (quote === "`" && code[index] === "$" && code[index + 1] === "{") {
         whole = false;
+        piece();
         index += 2;
         read(true);
+        part = index + 1;
       }
     }
+    piece();
     if (whole && code[index] === quote) literals.push({ value: text.slice(start + 1, index), start });
   };
 
   read(false);
-  return { literals: literals.sort((a, b) => a.start - b.start), code };
+  const inOrder = (a: TextPiece, b: TextPiece): number => a.start - b.start;
+  return { literals: literals.sort(inOrder), texts: texts.sort(inOrder), code };
 }
 
 /** The form of a use of the name of a module. The form `type` loads nothing. */
@@ -145,7 +217,7 @@ export interface RefusedArguments {
   readonly first: string;
   readonly second: string;
   /** The name of the one program that takes them safely, for example a wrapper. A variable that starts with the name counts too. */
-  readonly through?: string;
+  readonly through?: string | undefined;
   /** The reason and the repair. The problem ends with this text. */
   readonly why: string;
 }
@@ -179,7 +251,7 @@ export interface ProgramStartOptions {
   readonly use: string;
   /** The files that can use the module, each with its reason. The list only shrinks: an entry with no use is a problem. */
   readonly allowed?: ReadonlyMap<string, string>;
-  readonly refused?: readonly RefusedArguments[];
+  readonly refused?: readonly RefusedArguments[] | undefined;
 }
 
 /** The files that the gate of the program starts reads. */
@@ -228,6 +300,8 @@ export const PAGE_READS: readonly string[] = [
 export interface BrowserReadOptions {
   /** The specifiers of the helpers that open a page, for example `./test-browser.ts`. A test that imports one drives a browser. */
   readonly helpers?: readonly string[];
+  /** The patterns of the specifiers of a family of helpers, for example `/^\.\/[\w-]+-fixture\.ts$/`. */
+  readonly helperPatterns?: readonly RegExp[];
   /** The time limit of a poll, as the text of the code. The default is `20_000`. */
   readonly timeout?: string;
   /** The code that gives the browser of the computer, for example `testChannel()`. With it, a fixed `channel: "chrome"` is a problem. */
@@ -285,10 +359,12 @@ export function fixedChannelLines(text: string): number[] {
 }
 
 /** This function tells if a text imports playwright or one of the helpers. An import in a string does not count. */
-function drivesBrowser(text: string, helpers: readonly string[]): boolean {
+function drivesBrowser(text: string, { helpers = [], helperPatterns = [] }: BrowserReadOptions): boolean {
   const modules = new Set(["playwright", "playwright-core", "@playwright/test", ...helpers]);
   const { literals, code } = literalsOf(text);
-  return literals.some((literal) => modules.has(literal.value) && /(?:^|[\s;}])(?:from|import)$/.test(code.slice(0, literal.start).trimEnd()));
+  // The method `search` keeps no state, also for a pattern with the flag g
+  const opens = (specifier: string): boolean => modules.has(specifier) || helperPatterns.some((pattern) => specifier.search(pattern) >= 0);
+  return literals.some((literal) => opens(literal.value) && /(?:^|[\s;}])(?:from|import)$/.test(code.slice(0, literal.start).trimEnd()));
 }
 
 /** A test file. Its text can have the start of a browser as a sample, so only its imports tell that it drives a browser. */
@@ -307,7 +383,7 @@ export function browserReadProblems(sources: Iterable<SourceText>, options: Brow
   const problems: string[] = [];
   for (const { path, text } of sources) {
     if (!SCRIPT_FILE.test(path)) continue;
-    const drives = drivesBrowser(text, options.helpers ?? []);
+    const drives = drivesBrowser(text, options);
     if (!drives && (TEST_FILE.test(path) || !LAUNCH.test(maskText(text)))) continue;
     if (options.channel !== undefined) {
       for (const line of fixedChannelLines(text)) problems.push(`${path}:${line}: the file starts a fixed browser, so a computer with a different browser cannot start it. Write channel: ${options.channel}.`);
@@ -339,10 +415,16 @@ const CLOCK_TIMER = /\b(?:\w*[cC]lock|ticks)\.after\(/;
 /** The release of a timer: a clock with no hold, the option `unref: true` or a call of `unref`. */
 const RELEASE = /\bunrefClock\(|\bunref:\s*true\b|\.unref\(/;
 
+/** This function gives the line of the first held timer of a text, or undefined when the text has none. */
+function heldTimerLine(text: string): number | undefined {
+  const code = maskText(text, { expressions: true });
+  const start = CLOCK_TIMER.exec(code);
+  return start === null || RELEASE.test(code) ? undefined : lineAt(text, start.index);
+}
+
 /** This function tells if a text starts a timer on a clock and releases no timer. Such a timer keeps a process of Node.js alive. */
 export function startsHeldTimer(text: string): boolean {
-  const code = maskText(text, { expressions: true });
-  return CLOCK_TIMER.test(code) && !RELEASE.test(code);
+  return heldTimerLine(text) !== undefined;
 }
 
 /**
@@ -350,10 +432,13 @@ export function startsHeldTimer(text: string): boolean {
  * with no held timer is a problem too. An entry of `kept` gives the reason, for example the owner that cancels the timer.
  */
 export function heldTimerProblems(sources: Iterable<SourceText>, kept: ReadonlyMap<string, string> = new Map()): string[] {
-  const held = new Set<string>();
-  for (const { path, text } of sources) if (SCRIPT_FILE.test(path) && startsHeldTimer(text)) held.add(path);
+  const held = new Map<string, number>();
+  for (const { path, text } of sources) {
+    const line = SCRIPT_FILE.test(path) ? heldTimerLine(text) : undefined;
+    if (line !== undefined) held.set(path, line);
+  }
   return [
-    ...[...held].filter((path) => !kept.has(path)).sort().map((path) => `${path}: the file starts a timer on a clock and does not release it, so a process can stay alive. Use an unref clock, or add the file to the list with the owner that cancels the timer.`),
+    ...[...held.keys()].filter((path) => !kept.has(path)).sort().map((path) => `${path}:${String(held.get(path))}: the file starts a timer on a clock and does not release it, so a process can stay alive. Use an unref clock, or add the file to the list with the owner that cancels the timer.`),
     ...[...kept.keys()].filter((path) => !held.has(path)).map((path) => `${path}: the list names this file, but the file has no held timer. Remove its entry.`),
   ];
 }
@@ -394,9 +479,9 @@ export interface WholeReadEntry {
   readonly class: WholeReadClass;
   readonly why: string;
   /** The size where the read fails. Each class but `bounded` needs it. */
-  readonly rung?: string;
+  readonly rung?: string | undefined;
   /** The test that holds the read. The classes `chunked`, `limit-param` and `loud-limit` need it. */
-  readonly test?: string;
+  readonly test?: string | undefined;
 }
 
 const STDIN_WHOLE = /readFileSync\(\s*(?:0|(["'])\/dev\/stdin\1|process\.stdin\.fd)\s*[,)]/;
@@ -443,18 +528,22 @@ export function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly Wh
   const faults: string[] = [];
   const found = new Map(groupWholeReads(reads).map((group) => [`${group.file} ${group.kind}`, group.count]));
   const listed = new Set<string>();
+  const linesOf = (key: string): string => {
+    const lines = reads.filter((read) => `${read.file} ${read.kind}` === key).map((read) => read.line);
+    return `at the ${lines.length === 1 ? "line" : "lines"} ${lines.join(", ")}`;
+  };
   const isEmpty = (text: string | undefined): boolean => (text ?? "").trim() === "";
   for (const entry of ledger) {
     const key = `${entry.file} ${entry.kind}`;
     if (listed.has(key)) faults.push(`${key}: the ledger has two entries`);
     listed.add(key);
     const count = found.get(key);
-    if (count === undefined) faults.push(`${key}: the ledger has an entry, and the file has no such read`);
-    else if (count !== entry.count) faults.push(`${key}: the file has ${count} reads, and the ledger has ${entry.count}`);
+    if (count === undefined) faults.push(`${key}: the ledger has an entry, and the file has no such read. Remove the entry`);
+    else if (count !== entry.count) faults.push(`${key}: the file has ${count} ${count === 1 ? "read" : "reads"}, ${linesOf(key)}, and the ledger has ${entry.count}. Correct the entry`);
     if (isEmpty(entry.why)) faults.push(`${key}: the entry gives no reason`);
     if (entry.class !== "bounded" && isEmpty(entry.rung)) faults.push(`${key}: a ${entry.class} read gives the size where it fails`);
     if (entry.class !== "bounded" && entry.class !== "open" && isEmpty(entry.test)) faults.push(`${key}: a ${entry.class} read names its test`);
   }
-  for (const [key, count] of found) if (!listed.has(key)) faults.push(`${key}: ${count} whole ${count === 1 ? "read" : "reads"} with no entry in the ledger`);
+  for (const [key, count] of found) if (!listed.has(key)) faults.push(`${key}: ${count} whole ${count === 1 ? "read" : "reads"} with no entry in the ledger, ${linesOf(key)}. Read the output in chunks, or add an entry with its class and its reason`);
   return faults;
 }

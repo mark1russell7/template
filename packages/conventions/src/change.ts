@@ -10,7 +10,7 @@ import type { RuleContext } from "./rule.ts";
  * context of createContext starts git one time for all of them. The files of a commit are its files against its first
  * parent, also for a merge commit, and a renamed file gives its two names.
  */
-const LOG: readonly string[] = ["-c", "core.quotePath=false", "log", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x1e%H%x00%P%x00%s%x00%B%x00"];
+const LOG: readonly string[] = ["-c", "core.quotePath=false", "log", "--no-renames", "--name-only", "--diff-merges=first-parent", "--format=%x1e%H%x00%P%x00%an%x00%s%x00%B%x00"];
 
 /** The arguments of the one `git diff` of a check: the changed files (`--raw`), and then their added lines (`--patch`). */
 const DIFF: readonly string[] = ["-c", "core.quotePath=false", "diff", "--raw", "--patch", "--unified=0", "--irreversible-delete", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames"];
@@ -20,6 +20,8 @@ export interface ChangeCommit {
   readonly sha: string;
   /** The parents that the checkout knows. The commit at the edge of a shallow checkout has none. */
   readonly parents: readonly string[];
+  /** The name of the author. */
+  readonly author: string;
   readonly subject: string;
   readonly message: string;
   /** The files that the commit changes against its first parent. */
@@ -60,8 +62,8 @@ function parseLog(out: string): ChangeCommit[] {
     .split("\x1e")
     .slice(1)
     .map((record) => {
-      const [sha = "", parents = "", subject = "", message = "", names = ""] = record.split("\0");
-      return { sha, parents: parents.split(" ").filter((parent) => parent !== ""), subject, message, files: names.split(/\r?\n/).filter((name) => name !== "") };
+      const [sha = "", parents = "", author = "", subject = "", message = "", names = ""] = record.split("\0");
+      return { sha, parents: parents.split(" ").filter((parent) => parent !== ""), author, subject, message, files: names.split(/\r?\n/).filter((name) => name !== "") };
     });
 }
 

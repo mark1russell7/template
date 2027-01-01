@@ -1,0 +1,103 @@
+{
+  "format": "api-model/1",
+  "packages": [
+    {
+      "packageName": "@acme/lib",
+      "entries": [
+        {
+          "subpath": ".",
+          "names": [
+            {
+              "name": "Options",
+              "key": ".#Options",
+              "isType": false,
+              "kind": "declaration"
+            },
+            {
+              "name": "Other",
+              "key": "other-pkg#Other",
+              "isType": true,
+              "kind": "external"
+            },
+            {
+              "name": "layout",
+              "key": ".#layout",
+              "isType": false,
+              "kind": "declaration"
+            },
+            {
+              "name": "many",
+              "key": ".#many",
+              "isType": false,
+              "kind": "declaration"
+            },
+            {
+              "name": "ns",
+              "key": ".:ns#*",
+              "isType": false,
+              "kind": "namespace"
+            },
+            {
+              "name": "ns.inner",
+              "key": ".:ns.inner#inner",
+              "isType": false,
+              "kind": "declaration"
+            },
+            {
+              "name": "version",
+              "key": ".#version",
+              "isType": false,
+              "kind": "declaration"
+            }
+          ]
+        },
+        {
+          "subpath": "./svg",
+          "names": [
+            {
+              "name": "layout",
+              "key": ".#layout",
+              "isType": false,
+              "kind": "declaration"
+            },
+            {
+              "name": "toSvg",
+              "key": "./svg#toSvg",
+              "isType": false,
+              "kind": "declaration"
+            }
+          ]
+        },
+        {
+          "subpath": "./x.css",
+          "names": []
+        }
+      ],
+      "declarations": {
+        ".#Options": {
+          "text": "export interface Options {\n  readonly gap?: number;\n}",
+          "doc": "The options of {@link layout}."
+        },
+        ".#layout": {
+          "text": "export declare function layout(options: Options): void;",
+          "doc": "The layout of a tree.\n\n- It reads the options.\n- It gives nothing.\n\n@param options - The <options>.\n@returns Nothing.\n@example\nlayout({ gap: 2 });"
+        },
+        ".#many": {
+          "text": "export declare function many(a: string): string;\nexport declare function many(a: number): number;",
+          "doc": "The text of a value.\n\n@deprecated Use {@link layout}."
+        },
+        ".#version": {
+          "text": "export declare const version: string;",
+          "doc": "The version of the package.\n\n@internal Only for the tests."
+        },
+        "./svg#toSvg": {
+          "text": "export declare function toSvg(): string;"
+        },
+        ".:ns.inner#inner": {
+          "text": "export declare const inner: number;",
+          "doc": "The inner value."
+        }
+      }
+    }
+  ]
+}

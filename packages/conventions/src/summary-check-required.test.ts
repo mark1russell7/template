@@ -4,12 +4,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFixtures } from "@mark1russell7/rigor-testkit/git-fixture";
+import { countProcessStarts } from "@mark1russell7/rigor-testkit/process-starts";
 import { afterAll, describe, expect, it } from "vitest";
 import { runChecks, type RuleResult } from "./index.ts";
 import type { Rule } from "./rule.ts";
 import { missingChecks, OPTIONAL } from "./summary-checks.ts";
 import { applyCommand, githubRules, requiredChecksOf, summaryCheckRequired, summaryChecksOf, type RulesRead, type RulesReader } from "./rules/summary-check-required.ts";
 
+const counts = countProcessStarts();
 const repos = gitFixtures("conventions-summary-check-required-");
 afterAll(() => repos.remove());
 
@@ -219,7 +221,7 @@ describe("the rule summary-check-required", () => {
 });
 
 describe("githubRules", () => {
-  // The reader waits for its child process, so the server must run in another process: a server of this process would not answer.
+  // The reader stops this thread until its answer comes, so the server must run in another process: a server of this process would not answer.
   const SERVER = `
 const http = require("node:http");
 const routes = JSON.parse(process.argv[1]);
@@ -253,7 +255,9 @@ http.createServer((request, response) => {
       "/repos/example/lib": { status: 200, body: { default_branch: "trunk" } },
       "/repos/example/lib/rules/branches/trunk": { status: 200, body: [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "CI OK" }] } }] },
     });
+    const before = Object.fromEntries(counts);
     expect(githubRules("example/lib", undefined, { GITHUB_API_URL: url })).toEqual({ branch: "trunk", required: ["CI OK"] });
+    expect(Object.fromEntries(counts), "the read starts no process").toEqual(before);
     const paths = (await (await fetch(`${url}/paths`)).json()) as string[];
     expect(paths.slice(0, 2)).toEqual(["/repos/example/lib", "/repos/example/lib/rules/branches/trunk"]);
   });
@@ -268,7 +272,8 @@ http.createServer((request, response) => {
     expect(githubRules("example/none", "main", { GITHUB_API_URL: url })).toEqual({ error: expect.stringContaining("HTTP 404") });
   });
 
+  // The read itself has a limit of 20 s, and it starts a worker. A loaded runner needed more than the 5 s of a test
   it("gives an error when the server is not there", () => {
-    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String) });
-  });
+    expect(githubRules("example/lib", "main", { GITHUB_API_URL: "http://127.0.0.1:1" })).toEqual({ error: expect.any(String), noRead: true });
+  }, 30_000);
 });

@@ -28,7 +28,11 @@ type EventClass: .#EventClass
 type ExpressionValue: .#ExpressionValue
 FILTER_KEYS: .#FILTER_KEYS
 FIRST_CONTEXT_MINORS: .#FIRST_CONTEXT_MINORS
+type Finding: .#Finding
+type FixOptions: .#FixOptions
+type FixReport: .#FixReport
 type FixResult: .#FixResult
+type FixedRule: .#FixedRule
 GITHUB_YAML: .#GITHUB_YAML
 type GeneratedFacts: .#GeneratedFacts
 type GeneratedFault: .#GeneratedFault
@@ -44,6 +48,7 @@ type HiddenFailure: .#HiddenFailure
 type Home: .#Home
 type HomeAnswer: .#HomeAnswer
 type HomeFetch: .#HomeFetch
+type HomeMember: .#HomeMember
 type HomeModule: .#HomeModule
 type HomeShape: .#HomeShape
 type HomeState: .#HomeState
@@ -62,6 +67,7 @@ LADDER_FORMAT: .#LADDER_FORMAT
 LICENSE_TEXTS: .#LICENSE_TEXTS
 LOOK_ALIKE_WORDS: .#LOOK_ALIKE_WORDS
 type LinePlace: .#LinePlace
+type LinkedResult: .#LinkedResult
 type LockPlan: .#LockPlan
 MAP_RULE: .#MAP_RULE
 MATRIX_EXPAND_MAX: .#MATRIX_EXPAND_MAX
@@ -75,6 +81,7 @@ type MergeResult: .#MergeResult
 type Minor: .#Minor
 type ModuleUse: .#ModuleUse
 NOT_SOURCE: .#NOT_SOURCE
+NO_READ_DAYS: .#NO_READ_DAYS
 NO_READ_LINE: .#NO_READ_LINE
 NPM_REGISTRY: .#NPM_REGISTRY
 type NameHit: .#NameHit
@@ -122,6 +129,7 @@ PrivateNameListError: .#PrivateNameListError
 type PrivatePattern: .#PrivatePattern
 type PrivateSources: .#PrivateSources
 type ProseStep: .#ProseStep
+type PublishedPackage: .#PublishedPackage
 REAL_COMPARE: .#REAL_COMPARE
 RETIRED_FILES: .#RETIRED_FILES
 RULES: .#RULES
@@ -157,6 +165,7 @@ SUMMARY_GATES: .#SUMMARY_GATES
 type SecurityCaller: .#SecurityCaller
 type ServerPart: .#ServerPart
 type SharedBump: .#SharedBump
+type ShownResult: .#ShownResult
 type SourceWrite: .#SourceWrite
 type SummaryJob: .#SummaryJob
 TELEMETRY_ENTRY: .#TELEMETRY_ENTRY
@@ -199,6 +208,7 @@ callsSharedCi: .#callsSharedCi
 changelogSection: .#changelogSection
 cleanPath: .#cleanPath
 codePackages: .#codePackages
+compareLinked: .#compareLinked
 configsOfScript: .#configsOfScript
 consoleBreaks: .#consoleBreaks
 consoleGate: .#consoleGate
@@ -222,6 +232,7 @@ exportsRequire: .#exportsRequire
 filteredInstall: .#filteredInstall
 findHomes: .#findHomes
 firstNameMatch: .#firstNameMatch
+fixRepository: .#fixRepository
 followHashRule: .#followHashRule
 formatResult: .#formatResult
 gateAfterCancel: .#gateAfterCancel
@@ -246,6 +257,7 @@ homeShape: .#homeShape
 homeShapesOf: .#homeShapesOf
 importsPropagationEntry: .#importsPropagationEntry
 importsTelemetryEntry: .#importsTelemetryEntry
+inDependencyOrder: .#inDependencyOrder
 inFolder: .#inFolder
 installHook: .#installHook
 invalidPatternBreaks: .#invalidPatternBreaks
@@ -296,6 +308,7 @@ moduleUses: .#moduleUses
 modulesOf: .#modulesOf
 nameMatches: .#nameMatches
 namedVersions: .#namedVersions
+networkStepLimit: .#networkStepLimit
 noBuildOutput: .#noBuildOutput
 noConsole: .#noConsole
 noLocalPaths: .#noLocalPaths
@@ -355,6 +368,7 @@ privateTextBreaks: .#privateTextBreaks
 publishTextSafe: .#publishTextSafe
 publishedMinor: .#publishedMinor
 publishedMinorRule: .#publishedMinorRule
+publishedPackages: .#publishedPackages
 pushMainOnly: .#pushMainOnly
 rawLoopBreaks: .#rawLoopBreaks
 rawLoops: .#rawLoops
@@ -378,6 +392,7 @@ reposOf: .#reposOf
 repositoryIsPublic: .#repositoryIsPublic
 repositoryOfRemote: .#repositoryOfRemote
 repositoryPeak: .#repositoryPeak
+repositoryWorkflow: .#repositoryWorkflow
 requiredScripts: .#requiredScripts
 retiredFile: .#retiredFile
 retiredFiles: .#retiredFiles
@@ -415,6 +430,7 @@ sharedNames: .#sharedNames
 showFiles: .#showFiles
 signaturesOf: .#signaturesOf
 siteCheckInCi: .#siteCheckInCi
+siteCheckOn: .#siteCheckOn
 skippableJobs: .#skippableJobs
 sourceMain: .#sourceMain
 spansOf: .#spansOf
@@ -508,6 +524,8 @@ ChangeCause: ./select#ChangeCause
 ChangeReads: ./select#ChangeReads
 ChangeRule: ./select#ChangeRule
 ChangedFile: ./select#ChangedFile
+ConfigFacts: ./select#ConfigFacts
+ConfigTexts: ./select#ConfigTexts
 DATA_FILE: ./select#DATA_FILE
 DEFAULT_INERT_GLOBS: ./select#DEFAULT_INERT_GLOBS
 DEFAULT_TEST_GLOBS: ./select#DEFAULT_TEST_GLOBS
@@ -528,6 +546,15 @@ PAGE_FILE: ./select#PAGE_FILE
 PackageScriptRule: ./select#PackageScriptRule
 PageRoute: ./select#PageRoute
 REPOSITORY_GLOBAL_FILES: ./select#REPOSITORY_GLOBAL_FILES
+ReachCause: ./select#ReachCause
+ReachChange: ./select#ReachChange
+ReachChoice: ./select#ReachChoice
+ReachGate: ./select#ReachGate
+ReachInput: ./select#ReachInput
+ReachPick: ./select#ReachPick
+ReachTable: ./select#ReachTable
+ReachTest: ./select#ReachTest
+ReachWay: ./select#ReachWay
 Readers: ./select#Readers
 References: ./select#References
 ResultLimits: ./select#ResultLimits
@@ -538,7 +565,9 @@ SHARED_JOBS: ./select#SHARED_JOBS
 SPAWNS: ./select#SPAWNS
 ScanGlobs: ./select#ScanGlobs
 ScanPick: ./select#ScanPick
+ScriptCause: ./select#ScriptCause
 ScriptChoice: ./select#ScriptChoice
+ScriptPick: ./select#ScriptPick
 ScriptRule: ./select#ScriptRule
 SelectInput: ./select#SelectInput
 SelectScriptsInput: ./select#SelectScriptsInput
@@ -555,10 +584,12 @@ TestCause: ./select#TestCause
 TestChange: ./select#TestChange
 TestChoice: ./select#TestChoice
 TestEvent: ./select#TestEvent
+TestFacts: ./select#TestFacts
 TestKey: ./select#TestKey
 TestKeyInput: ./select#TestKeyInput
 TestOutcome: ./select#TestOutcome
 TestPackage: ./select#TestPackage
+TestPick: ./select#TestPick
 TestResult: ./select#TestResult
 TestResults: ./select#TestResults
 TestRules: ./select#TestRules
@@ -567,6 +598,11 @@ TextChange: ./select#TextChange
 ToolFile: ./select#ToolFile
 TracedInputs: ./select#TracedInputs
 WALKS: ./select#WALKS
+WorkChoice: ./select#WorkChoice
+WorkInput: ./select#WorkInput
+WorkReach: ./select#WorkReach
+WorkScripts: ./select#WorkScripts
+WorkTree: ./select#WorkTree
 WorkflowClosure: ./select#WorkflowClosure
 WorkspacePackage: ./select#WorkspacePackage
 addedLines: ./select#addedLines
@@ -577,8 +613,10 @@ buildReferences: ./select#buildReferences
 changeCause: ./select#changeCause
 changeReads: ./select#changeReads
 changedLists: ./select#changedLists
+configFacts: ./select#configFacts
 dependencyOnly: ./select#dependencyOnly
 globTest: ./select#globTest
+isReachTable: ./select#isReachTable
 joinResults: ./select#joinResults
 knownPasses: ./select#knownPasses
 listsOf: ./select#listsOf
@@ -600,6 +638,8 @@ parseTraced: ./select#parseTraced
 pruneResults: ./select#pruneResults
 pullRequestChange: ./select#pullRequestChange
 pullRequestSkip: ./select#pullRequestSkip
+reachOfTable: ./select#reachOfTable
+reachTable: ./select#reachTable
 readJobRules: ./select#readJobRules
 readResults: ./select#readResults
 readTraced: ./select#readTraced
@@ -615,11 +655,15 @@ scanGlobs: ./select#scanGlobs
 scanPicks: ./select#scanPicks
 select: ./select#select
 selectFromGit: ./select#selectFromGit
+selectReach: ./select#selectReach
 selectScripts: ./select#selectScripts
 selectTests: ./select#selectTests
+selectWork: ./select#selectWork
 selectionSummary: ./select#selectionSummary
 skippedJobs: ./select#skippedJobs
+testFacts: ./select#testFacts
 testKeys: ./select#testKeys
+testOfSnapshot: ./select#testOfSnapshot
 testSummary: ./select#testSummary
 toolJobs: ./select#toolJobs
 workflowClosure: ./select#workflowClosure
@@ -631,11 +675,16 @@ AddressRoute: ./import-closure#AddressRoute
 Closure: ./import-closure#Closure
 ClosureOptions: ./import-closure#ClosureOptions
 FileEdges: ./import-closure#FileEdges
+Specifiers: ./import-closure#Specifiers
+TEST_FILE: ./import-closure#TEST_FILE
 TreeReader: ./import-closure#TreeReader
 UnresolvedImport: ./import-closure#UnresolvedImport
 WorkspaceEntry: ./import-closure#WorkspaceEntry
+edgesOf: ./import-closure#edgesOf
 importClosure: ./import-closure#importClosure
+pathOf: ./import-closure#pathOf
 resolveImport: ./import-closure#resolveImport
+specifiersOf: ./import-closure#specifiersOf
 workTreeReader: ./import-closure#workTreeReader
 
 ## ./hot-spots (build/hot-spots.d.ts): names
@@ -682,7 +731,9 @@ PageRead: ./source-scan#PageRead
 ProgramStartOptions: ./source-scan#ProgramStartOptions
 RefusedArguments: ./source-scan#RefusedArguments
 SCRIPT_FILE: ./source-scan#SCRIPT_FILE
+SourceLiterals: ./source-scan#SourceLiterals
 SourceText: ./source-scan#SourceText
+TextPiece: ./source-scan#TextPiece
 UseForm: ./source-scan#UseForm
 ValueUse: ./source-scan#ValueUse
 WholeRead: ./source-scan#WholeRead
@@ -698,6 +749,7 @@ pageReads: ./source-scan#pageReads
 pollPageReads: ./source-scan#pollPageReads
 programStartProblems: ./source-scan#programStartProblems
 readSources: ./source-scan#readSources
+readSourcesAt: ./source-scan#readSourcesAt
 refusedArgumentLines: ./source-scan#refusedArgumentLines
 startsHeldTimer: ./source-scan#startsHeldTimer
 useForm: ./source-scan#useForm
@@ -719,13 +771,61 @@ addedLinesOfPatch: ./home-shape-measure#addedLinesOfPatch
 gateOf: ./home-shape-measure#gateOf
 hitId: ./home-shape-measure#hitId
 hitsOfCase: ./home-shape-measure#hitsOfCase
+isMeasured: ./home-shape-measure#isMeasured
 parseReviews: ./home-shape-measure#parseReviews
 reportText: ./home-shape-measure#reportText
 shapesFor: ./home-shape-measure#shapesFor
 
-## bin: 1 commands
+## ./procedures (build/procedures.d.ts): names
+
+GeneratedFilesInput: ./procedures#GeneratedFilesInput
+GeneratedFilesOutput: ./procedures#GeneratedFilesOutput
+GeneratedMergeCase: ./procedures#GeneratedMergeCase
+GeneratedMergeInput: ./procedures#GeneratedMergeInput
+GeneratedMergeOutput: ./procedures#GeneratedMergeOutput
+GeneratedViewTexts: ./procedures#GeneratedViewTexts
+type LinkedBlockInput: ./procedures#LinkedBlockInput
+type LinkedBlockResult: ./procedures#LinkedBlockResult
+type LinkedBlocksInput: ./procedures#LinkedBlocksInput
+type LinkedBlocksOutput: ./procedures#LinkedBlocksOutput
+type LoadParts: ./procedures#LoadParts
+type SourceGate: ./procedures#SourceGate
+type SourceGatesInput: ./procedures#SourceGatesInput
+type SourceGatesOutput: ./procedures#SourceGatesOutput
+checkGeneratedFiles: ./procedures#checkGeneratedFiles
+checkGeneratedMerge: ./procedures#checkGeneratedMerge
+checkSourceGates: ./procedures#checkSourceGates
+compareLinkedBlocks: ./procedures#compareLinkedBlocks
+generatedFilesCheck: ./procedures#generatedFilesCheck
+generatedFilesMergeCheck: ./procedures#generatedFilesMergeCheck
+generatedFilesModule: ./procedures#generatedFilesModule
+generatedFilesRegistry: ./procedures#generatedFilesRegistry
+linkedBlocksCompare: ./procedures#linkedBlocksCompare
+linkedBlocksModule: ./procedures#linkedBlocksModule
+linkedBlocksRegistry: ./procedures#linkedBlocksRegistry
+sourceGatesCheck: ./procedures#sourceGatesCheck
+sourceGatesModule: ./procedures#sourceGatesModule
+sourceGatesRegistry: ./procedures#sourceGatesRegistry
+
+## bin: commands
 
 conventions: ./build/cli.js
+
+## Names: form 2
+
+Clock: @mark1russell7/service#Clock
+FunctionShape: @mark1russell7/code-shape#FunctionShape
+Procedure: @procedures/client#Procedure
+ProcedureModule: @procedures/client#ProcedureModule
+ProcedureRegistry: @procedures/client#ProcedureRegistry
+
+## Private declarations
+
+### ~#Signature
+interface Signature {
+  readonly home: Home;
+  readonly pattern: RegExp;
+}
 
 ## Declarations
 
@@ -851,11 +951,40 @@ export declare const FILTER_KEYS: readonly ["paths", "paths-ignore", "branches",
 ### .#FIRST_CONTEXT_MINORS
 export declare const FIRST_CONTEXT_MINORS: ReadonlyMap<string, Minor>;
 
+### .#Finding
+interface Finding {
+  readonly file: string;
+  readonly line?: number;
+  readonly message: string;
+  readonly fix?: string;
+  readonly fixable: boolean;
+}
+
+### .#FixOptions
+interface FixOptions extends Omit<CheckOptions, "root"> {
+  readonly dryRun?: boolean;
+}
+
+### .#FixReport
+interface FixReport {
+  readonly dryRun: boolean;
+  readonly changed: readonly string[];
+  readonly passes: number;
+  readonly rules: readonly FixedRule[];
+  readonly failed: boolean;
+}
+
 ### .#FixResult
 interface FixResult {
   readonly changed: readonly string[];
   readonly passes: number;
   readonly result: CheckResult;
+}
+
+### .#FixedRule
+interface FixedRule extends Omit<RuleResult, "breaks"> {
+  readonly before: number;
+  readonly breaks: readonly Finding[];
 }
 
 ### .#GITHUB_YAML
@@ -928,6 +1057,7 @@ interface Home {
   readonly state: HomeState;
   readonly words: readonly string[];
   readonly signatures?: readonly string[];
+  readonly members?: readonly HomeMember[];
   readonly modules?: readonly string[];
   readonly note?: string;
 }
@@ -937,10 +1067,19 @@ type HomeAnswer = {
   readonly text: string;
 } | {
   readonly error: string;
+  readonly noRead?: true;
 };
 
 ### .#HomeFetch
 type HomeFetch = (urls: readonly string[]) => ReadonlyMap<string, HomeAnswer>;
+
+### .#HomeMember
+interface HomeMember {
+  readonly name: string;
+  readonly use: string;
+  readonly package: string;
+  readonly failsFrom: string;
+}
 
 ### .#HomeModule
 interface HomeModule {
@@ -1024,6 +1163,17 @@ interface LinePlace {
   readonly path?: string;
 }
 
+### .#LinkedResult
+type LinkedResult = {
+  readonly kind: "equal";
+} | {
+  readonly kind: "different";
+  readonly message: string;
+} | {
+  readonly kind: "no read";
+  readonly message: string;
+};
+
 ### .#LockPlan
 type LockPlan = {
   readonly kind: "none";
@@ -1092,6 +1242,9 @@ interface ModuleUse {
 ### .#NOT_SOURCE
 export declare const NOT_SOURCE: readonly string[];
 
+### .#NO_READ_DAYS
+export declare const NO_READ_DAYS = 7;
+
 ### .#NO_READ_LINE
 export declare const NO_READ_LINE: string;
 
@@ -1140,7 +1293,7 @@ export declare const OTEL_HOME = "@mark1russell7/otel-ts";
 export declare const OTEL_REGISTRARS: readonly string[];
 
 ### .#OWNERS
-export declare const OWNERS: readonly Owner[];
+declare const OWNERS: readonly Owner[];
 
 ### .#OptionSpec
 interface OptionSpec {
@@ -1156,7 +1309,7 @@ type OptionValue = string | number | boolean | readonly string[];
 type Options = Readonly<Record<string, OptionValue>>;
 
 ### .#Owner
-export interface Owner {
+interface Owner {
   readonly login: string;
   readonly kind: "user" | "organization";
   readonly plan: "pro" | "team";
@@ -1245,6 +1398,7 @@ interface ParsedInput {
   readonly description: string;
   readonly required: boolean;
   readonly default: string | number | boolean | null;
+  readonly options?: readonly string[];
 }
 
 ### .#ParsedJob
@@ -1287,6 +1441,7 @@ interface ParsedStep {
   readonly id: string;
   readonly env: Readonly<Record<string, string>>;
   readonly line: number;
+  readonly timeoutMinutes?: string;
 }
 
 ### .#ParsedWorkflow
@@ -1390,6 +1545,14 @@ interface PrivateSources {
 ### .#ProseStep
 type ProseStep = (options: PrePushOptions, io: Pick<CliIo, "stderr">, tipsOfPush: TipsOfPush, pathsOf: PathsOfCommit) => number;
 
+### .#PublishedPackage
+interface PublishedPackage {
+  readonly dir: string;
+  readonly manifest: Manifest & {
+    readonly name: string;
+  };
+}
+
 ### .#REAL_COMPARE
 export declare const REAL_COMPARE = "process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))";
 
@@ -1441,7 +1604,7 @@ interface ReplaceCall {
 }
 
 ### .#RepoRef
-export interface RepoRef {
+interface RepoRef {
   readonly owner: string;
   readonly name: string;
 }
@@ -1577,6 +1740,14 @@ interface SharedBump {
   readonly fixed: string;
   readonly target: BumpTarget;
   readonly advisories: readonly string[];
+}
+
+### .#ShownResult
+interface ShownResult {
+  readonly rules: readonly (Omit<RuleResult, "breaks"> & {
+    readonly breaks: readonly (Break | Finding)[];
+  })[];
+  readonly failed: boolean;
 }
 
 ### .#SourceWrite
@@ -1738,7 +1909,7 @@ export declare function addSummaryJob(text: string, file: string, commit?: strin
 };
 
 ### .#annotations
-export declare function annotations(result: CheckResult): string;
+export declare function annotations(result: ShownResult): string;
 
 ### .#apiReportScript
 export declare const apiReportScript: Rule;
@@ -1781,6 +1952,9 @@ declare const cleanPath: (path: string) => string;
 
 ### .#codePackages
 declare function codePackages(context: Pick<RuleContext, "rootPackage" | "packages">): readonly PackageInfo[];
+
+### .#compareLinked
+export declare function compareLinked(id: string, sha256: string, url: string, answer: HomeAnswer): LinkedResult;
 
 ### .#configsOfScript
 export declare function configsOfScript(script: string): string[];
@@ -1855,11 +2029,14 @@ declare function findHomes(query: string, homes?: readonly Home[]): readonly Hom
 ### .#firstNameMatch
 export declare function firstNameMatch(line: string, names: readonly NameRule[]): NameHit | undefined;
 
+### .#fixRepository
+export declare function fixRepository(folder: string, options?: FixOptions): FixReport;
+
 ### .#followHashRule
 export declare const followHashRule: Rule;
 
 ### .#formatResult
-export declare function formatResult(result: CheckResult): string;
+export declare function formatResult(result: ShownResult): string;
 
 ### .#gateAfterCancel
 export declare const gateAfterCancel: Rule;
@@ -1923,6 +2100,9 @@ export declare const importsPropagationEntry: (text: string) => boolean;
 
 ### .#importsTelemetryEntry
 export declare const importsTelemetryEntry: (text: string) => boolean;
+
+### .#inDependencyOrder
+export declare function inDependencyOrder(packages: readonly PublishedPackage[]): PublishedPackage[];
 
 ### .#inFolder
 declare const inFolder: (folder: string, file: string) => string;
@@ -2041,13 +2221,13 @@ declare function mergeHomes(base: readonly Home[], extra: readonly Home[]): read
 export declare function mergePrivateNames(lists: readonly PrivateNameList[]): PrivateNameList;
 
 ### .#mergeProblems
-export declare function mergeProblems(results: readonly MergeResult[]): string[];
+declare function mergeProblems(results: readonly MergeResult[]): string[];
 
 ### .#mergeTemplate
 export declare function mergeTemplate(path: string, template: string, own: string, has?: HasFile): TemplateMerge;
 
 ### .#mergeViews
-export declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
+declare function mergeViews(cases: readonly MergeCase[], views: ViewRenderers): MergeResult[];
 
 ### .#messageOf
 export declare function messageOf(file: string, name: string, home: Home): string;
@@ -2075,6 +2255,9 @@ export declare function nameMatches(line: string, names: readonly NameRule[]): N
 
 ### .#namedVersions
 export declare function namedVersions(title: string): string[];
+
+### .#networkStepLimit
+export declare const networkStepLimit: Rule;
 
 ### .#noBuildOutput
 export declare const noBuildOutput: Rule;
@@ -2122,10 +2305,10 @@ export declare function otelRegistrations(text: string): {
 }[];
 
 ### .#ownerOf
-export declare function ownerOf(login: string): Owner | undefined;
+declare function ownerOf(login: string): Owner | undefined;
 
 ### .#ownersOf
-export declare function ownersOf(value: string | undefined): string[];
+declare function ownersOf(value: string | undefined): string[];
 
 ### .#packNoBuildinfo
 export declare const packNoBuildinfo: Rule;
@@ -2265,6 +2448,9 @@ export declare const publishedMinor: Rule;
 ### .#publishedMinorRule
 export declare function publishedMinorRule(lookup?: RegistryLookup, now?: () => number): Rule;
 
+### .#publishedPackages
+export declare function publishedPackages(root: string): PublishedPackage[];
+
 ### .#pushMainOnly
 export declare const pushMainOnly: Rule;
 
@@ -2317,7 +2503,7 @@ export declare const replaceFunction: Rule;
 declare function replaceLine(text: string, line: number, lines: readonly string[]): string;
 
 ### .#repoKeyer
-export declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
+declare function repoKeyer(repos: readonly RepoRef[], separator?: string): (repo: RepoRef) => string;
 
 ### .#repoOf
 export declare function repoOf(context: RuleContext): string | undefined;
@@ -2333,6 +2519,9 @@ declare function repositoryOfRemote(url: string): string | undefined;
 
 ### .#repositoryPeak
 export declare function repositoryPeak(peaks: readonly WorkflowPeak[]): number;
+
+### .#repositoryWorkflow
+export declare function repositoryWorkflow(text: string, sha: string, owner?: string): string;
 
 ### .#requiredScripts
 export declare const requiredScripts: Rule;
@@ -2434,7 +2623,7 @@ export declare const sharedCi: Rule;
 export declare function sharedDocsRule(fetchHomes?: HomeFetch): Rule;
 
 ### .#sharedNames
-export declare function sharedNames(repos: readonly RepoRef[]): string[];
+declare function sharedNames(repos: readonly RepoRef[]): string[];
 
 ### .#showFiles
 declare function showFiles(context: Pick<RuleContext, "git" | "gitShow">, specs: readonly string[]): readonly (string | undefined)[];
@@ -2444,6 +2633,9 @@ export declare function signaturesOf(homes: readonly Home[]): Signature[];
 
 ### .#siteCheckInCi
 export declare const siteCheckInCi: Rule;
+
+### .#siteCheckOn
+export declare const siteCheckOn: Rule;
 
 ### .#skippableJobs
 export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly string[]>, own: ReadonlySet<string>): Set<string>;
@@ -2473,7 +2665,7 @@ export declare function summaryJob(s: SummaryJob): string[];
 export declare const summaryJobRule: Rule;
 
 ### .#summaryMarkdown
-export declare function summaryMarkdown(result: CheckResult): string;
+export declare function summaryMarkdown(result: ShownResult): string;
 
 ### .#summaryName
 export declare function summaryName(workflowName: string): string;
@@ -2682,6 +2874,9 @@ export declare function hitId(repo: string, kind: Case["kind"], ref: string, fil
 ### ./home-shape-measure#hitsOfCase
 export declare function hitsOfCase(change: Case, shapes: readonly HomeShape[], floor?: number): Hit[];
 
+### ./home-shape-measure#isMeasured
+export declare function isMeasured(path: string): boolean;
+
 ### ./home-shape-measure#parseReviews
 export declare function parseReviews(text: string): Review[];
 
@@ -2752,6 +2947,7 @@ export interface Closure {
 ### ./import-closure#ClosureOptions
 export interface ClosureOptions {
   readonly routes?: readonly AddressRoute[] | undefined;
+  readonly addresses?: boolean | undefined;
   readonly packages?: Readonly<Record<string, WorkspaceEntry>> | undefined;
   readonly pages?: boolean | undefined;
   readonly literals?: boolean | undefined;
@@ -2763,6 +2959,15 @@ export interface FileEdges {
   readonly to: readonly string[];
   readonly unresolved: readonly UnresolvedImport[];
 }
+
+### ./import-closure#Specifiers
+export interface Specifiers {
+  readonly must: readonly string[];
+  readonly can: readonly string[];
+}
+
+### ./import-closure#TEST_FILE
+export declare const TEST_FILE: RegExp;
 
 ### ./import-closure#TreeReader
 export interface TreeReader {
@@ -2782,11 +2987,20 @@ export interface WorkspaceEntry {
   readonly entry: string;
 }
 
+### ./import-closure#edgesOf
+export declare function edgesOf(reader: TreeReader, file: string, options?: ClosureOptions): FileEdges;
+
 ### ./import-closure#importClosure
 export declare function importClosure(reader: TreeReader, entry: string, options?: ClosureOptions): Closure;
 
+### ./import-closure#pathOf
+export declare function pathOf(from: string, specifier: string, { routes, packages }?: ClosureOptions): string | null;
+
 ### ./import-closure#resolveImport
 export declare function resolveImport(reader: TreeReader, from: string, specifier: string, options?: ClosureOptions): string | null;
+
+### ./import-closure#specifiersOf
+export declare function specifiersOf(file: string, text: string, options?: ClosureOptions): Specifiers;
 
 ### ./import-closure#workTreeReader
 export declare function workTreeReader(root: string): TreeReader;
@@ -2902,6 +3116,169 @@ export declare function walkGaps(calls: readonly (TemplateCall & {
 ### ./permissions#workflowGaps
 export declare function workflowGaps(text: string, owner: string, read: ReadAt, template?: string): Promise<PermissionGap[]>;
 
+### ./procedures#GeneratedFilesInput
+export interface GeneratedFilesInput {
+  readonly root: string;
+  readonly today?: string | undefined;
+}
+
+### ./procedures#GeneratedFilesOutput
+export interface GeneratedFilesOutput {
+  readonly status: string;
+  readonly note?: string | undefined;
+  readonly failsFrom?: string | undefined;
+  readonly breaks: readonly {
+    readonly file: string;
+    readonly line?: number | undefined;
+    readonly message: string;
+  }[];
+}
+
+### ./procedures#GeneratedMergeCase
+export interface GeneratedMergeCase {
+  readonly name: string;
+  readonly base: Readonly<Record<string, string>>;
+  readonly a: Readonly<Record<string, string>>;
+  readonly b: Readonly<Record<string, string>>;
+  readonly views?: Readonly<Record<string, GeneratedViewTexts>> | undefined;
+}
+
+### ./procedures#GeneratedMergeInput
+export interface GeneratedMergeInput {
+  readonly cases: readonly GeneratedMergeCase[];
+}
+
+### ./procedures#GeneratedMergeOutput
+export interface GeneratedMergeOutput {
+  readonly results: readonly MergeResult[];
+  readonly problems: readonly string[];
+}
+
+### ./procedures#GeneratedViewTexts
+export interface GeneratedViewTexts {
+  readonly base: string;
+  readonly a: string;
+  readonly b: string;
+  readonly merged: string;
+}
+
+### ./procedures#LinkedBlockInput
+interface LinkedBlockInput {
+  readonly id: string;
+  readonly repo: string;
+  readonly path: string;
+  readonly commit: string;
+  readonly sha256: string;
+}
+
+### ./procedures#LinkedBlockResult
+interface LinkedBlockResult {
+  readonly id: string;
+  readonly url: string;
+  readonly result: "equal" | "different" | "no read";
+  readonly message?: string | undefined;
+}
+
+### ./procedures#LinkedBlocksInput
+interface LinkedBlocksInput {
+  readonly blocks: readonly LinkedBlockInput[];
+}
+
+### ./procedures#LinkedBlocksOutput
+interface LinkedBlocksOutput {
+  readonly results: readonly LinkedBlockResult[];
+}
+
+### ./procedures#LoadParts
+interface LoadParts {
+  readonly clock?: Clock | undefined;
+  readonly random?: (() => number) | undefined;
+  readonly get?: ((url: string, init: {
+    readonly headers: Readonly<Record<string, string>>;
+    readonly signal: AbortSignal;
+  }) => Promise<{
+    readonly status: number;
+    text(): Promise<string>;
+  }>) | undefined;
+}
+
+### ./procedures#SourceGate
+type SourceGate = "programStarts" | "browserReads" | "heldTimers" | "wholeReads";
+
+### ./procedures#SourceGatesInput
+interface SourceGatesInput {
+  readonly root: string;
+  readonly ref?: string | undefined;
+  readonly ignore?: readonly string[] | undefined;
+  readonly programStarts?: {
+    readonly use: string;
+    readonly allowed?: Readonly<Record<string, string>> | undefined;
+    readonly refused?: readonly RefusedArguments[] | undefined;
+  } | undefined;
+  readonly browserReads?: {
+    readonly helpers?: readonly string[] | undefined;
+    readonly timeout?: string | undefined;
+    readonly channel?: string | undefined;
+  } | undefined;
+  readonly heldTimers?: {
+    readonly kept?: Readonly<Record<string, string>> | undefined;
+  } | undefined;
+  readonly wholeReads?: {
+    readonly ledger: readonly WholeReadEntry[];
+  } | undefined;
+}
+
+### ./procedures#SourceGatesOutput
+interface SourceGatesOutput {
+  readonly files: number;
+  readonly gates: readonly {
+    readonly gate: SourceGate;
+    readonly problems: readonly string[];
+  }[];
+}
+
+### ./procedures#checkGeneratedFiles
+export declare function checkGeneratedFiles({ root, today }: GeneratedFilesInput): GeneratedFilesOutput;
+
+### ./procedures#checkGeneratedMerge
+export declare function checkGeneratedMerge(input: GeneratedMergeInput): GeneratedMergeOutput;
+
+### ./procedures#checkSourceGates
+export declare function checkSourceGates(value: SourceGatesInput): SourceGatesOutput;
+
+### ./procedures#compareLinkedBlocks
+export declare function compareLinkedBlocks({ blocks }: LinkedBlocksInput, { get, ...parts }?: LoadParts): Promise<LinkedBlocksOutput>;
+
+### ./procedures#generatedFilesCheck
+export declare const generatedFilesCheck: Procedure<GeneratedFilesInput, GeneratedFilesOutput>;
+
+### ./procedures#generatedFilesMergeCheck
+export declare const generatedFilesMergeCheck: Procedure<GeneratedMergeInput, GeneratedMergeOutput>;
+
+### ./procedures#generatedFilesModule
+export declare const generatedFilesModule: ProcedureModule;
+
+### ./procedures#generatedFilesRegistry
+export declare function generatedFilesRegistry(): ProcedureRegistry;
+
+### ./procedures#linkedBlocksCompare
+export declare const linkedBlocksCompare: Procedure<LinkedBlocksInput, LinkedBlocksOutput>;
+
+### ./procedures#linkedBlocksModule
+export declare const linkedBlocksModule: ProcedureModule;
+
+### ./procedures#linkedBlocksRegistry
+export declare function linkedBlocksRegistry(): ProcedureRegistry;
+
+### ./procedures#sourceGatesCheck
+export declare const sourceGatesCheck: Procedure<SourceGatesInput, SourceGatesOutput>;
+
+### ./procedures#sourceGatesModule
+export declare const sourceGatesModule: ProcedureModule;
+
+### ./procedures#sourceGatesRegistry
+export declare function sourceGatesRegistry(): ProcedureRegistry;
+
 ### ./select#AffectedPackage
 export interface AffectedPackage {
   readonly id: string;
@@ -2951,6 +3328,21 @@ export interface ChangeRule {
 export interface ChangedFile {
   readonly path: string;
   readonly status: string;
+}
+
+### ./select#ConfigFacts
+export interface ConfigFacts extends Pick<ReachChange, "path" | "folder" | "every"> {
+  readonly dependencies: readonly string[];
+  readonly scripts: readonly string[];
+  readonly fields: readonly string[];
+  readonly words: readonly string[];
+}
+
+### ./select#ConfigTexts
+export interface ConfigTexts {
+  readonly path: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
 }
 
 ### ./select#DATA_FILE
@@ -3058,6 +3450,81 @@ export interface PageRoute {
 ### ./select#REPOSITORY_GLOBAL_FILES
 export declare const REPOSITORY_GLOBAL_FILES: readonly GlobalRule[];
 
+### ./select#ReachCause
+export type ReachCause = {
+  readonly kind: "global";
+  readonly files: readonly {
+    readonly path: string;
+    readonly reason: string;
+  }[];
+} | {
+  readonly kind: "unplaced";
+  readonly files: readonly string[];
+} | {
+  readonly kind: "files";
+};
+
+### ./select#ReachChange
+export interface ReachChange {
+  readonly path: string;
+  readonly users?: ReadonlySet<string>;
+  readonly words?: readonly string[];
+  readonly folder?: string;
+  readonly dependencies?: readonly string[];
+  readonly every?: string;
+}
+
+### ./select#ReachChoice
+export interface ReachChoice {
+  readonly everything: boolean;
+  readonly because: ReachCause;
+  readonly unplaced: readonly string[];
+  readonly count: number;
+  readonly selected: readonly ReachPick[];
+}
+
+### ./select#ReachGate
+export interface ReachGate extends ScanGlobs {
+  readonly file: string;
+}
+
+### ./select#ReachInput
+export interface ReachInput {
+  readonly tests: readonly ReachTest[];
+  readonly changes: readonly ReachChange[];
+  readonly always?: readonly string[];
+  readonly known?: readonly string[];
+}
+
+### ./select#ReachPick
+export interface ReachPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay;
+  readonly match?: string;
+}
+
+### ./select#ReachTable
+export interface ReachTable {
+  readonly tests: readonly string[];
+  readonly sets: readonly string[];
+  readonly files: Readonly<Record<string, number>>;
+  readonly globs: Readonly<Record<string, number>>;
+  readonly gates: readonly ReachGate[];
+}
+
+### ./select#ReachTest
+export interface ReachTest {
+  readonly path: string;
+  readonly loads: ReadonlySet<string>;
+  readonly inputs?: readonly string[];
+  readonly scans?: ScanGlobs;
+  readonly text?: string;
+}
+
+### ./select#ReachWay
+export type ReachWay = "test" | "snapshot" | "import" | "user" | "folder" | "input" | "scan" | "word";
+
 ### ./select#Readers
 export interface Readers {
   readonly loaders: Set<string>;
@@ -3113,6 +3580,12 @@ export interface ScanPick extends SelectedTest {
   readonly glob: string;
 }
 
+### ./select#ScriptCause
+export type ScriptCause = ScriptChoice["because"] | {
+  readonly kind: "global" | "unplaced";
+  readonly files: readonly string[];
+};
+
 ### ./select#ScriptChoice
 export interface ScriptChoice {
   readonly name: string;
@@ -3124,6 +3597,11 @@ export interface ScriptChoice {
   } | {
     readonly kind: "none";
   };
+}
+
+### ./select#ScriptPick
+export interface ScriptPick extends Omit<ScriptChoice, "because"> {
+  readonly because: ScriptCause;
 }
 
 ### ./select#ScriptRule
@@ -3146,6 +3624,7 @@ export interface SelectInput {
   readonly lockfile?: LockfileChange;
   readonly versions?: readonly string[];
   readonly run?: WorkflowClosure;
+  readonly unplaced?: readonly FileReason[];
 }
 
 ### ./select#SelectScriptsInput
@@ -3270,6 +3749,11 @@ export interface TestEvent {
   readonly ms: number;
 }
 
+### ./select#TestFacts
+export interface TestFacts extends Required<Pick<TestSelectInput, "changes" | "packages" | "data" | "bumped">> {
+  readonly because?: TestCause;
+}
+
 ### ./select#TestKey
 export interface TestKey {
   readonly path: string;
@@ -3298,6 +3782,14 @@ export interface TestOutcome {
 export interface TestPackage {
   readonly folder: string;
   readonly name: string;
+}
+
+### ./select#TestPick
+export interface TestPick {
+  readonly path: string;
+  readonly via: string;
+  readonly way: ReachWay | "graph" | "everything";
+  readonly match?: string;
 }
 
 ### ./select#TestResult
@@ -3352,6 +3844,40 @@ export interface TracedInputs {
 ### ./select#WALKS
 export declare const WALKS: RegExp;
 
+### ./select#WorkChoice
+export interface WorkChoice {
+  readonly everything: boolean;
+  readonly unplaced: readonly FileReason[];
+  readonly jobs: readonly JobChoice[];
+  readonly scripts: readonly ScriptPick[];
+  readonly tests: readonly TestPick[];
+  readonly testCount: number;
+  readonly selection: Selection;
+}
+
+### ./select#WorkInput
+export interface WorkInput extends Omit<SelectInput, "unplaced"> {
+  readonly scripts?: WorkScripts;
+  readonly tests?: {
+    readonly tree: WorkTree;
+  } | {
+    readonly reach: WorkReach;
+  };
+}
+
+### ./select#WorkReach
+export interface WorkReach extends Omit<ReachInput, "changes"> {
+  readonly facts?: readonly ReachChange[];
+}
+
+### ./select#WorkScripts
+export interface WorkScripts extends Pick<SelectScriptsInput, "scripts" | "packageScripts"> {
+  readonly unread?: readonly string[];
+}
+
+### ./select#WorkTree
+export type WorkTree = Pick<TestSelectInput, "paths" | "texts" | "rules" | "traced" | "refs">;
+
 ### ./select#WorkflowClosure
 export interface WorkflowClosure {
   readonly workflows: readonly string[];
@@ -3393,11 +3919,17 @@ export declare function changedLists(changes: Iterable<{
   readonly status: string;
 }>, paths: Iterable<string>): (path: string) => string[];
 
+### ./select#configFacts
+export declare function configFacts(texts: ConfigTexts): ConfigFacts | undefined;
+
 ### ./select#dependencyOnly
 export declare function dependencyOnly(path: string, base: string | undefined, head: string | undefined): boolean;
 
 ### ./select#globTest
 export declare function globTest(globs: readonly string[]): (path: string) => boolean;
+
+### ./select#isReachTable
+export declare function isReachTable(value: unknown): value is ReachTable;
 
 ### ./select#joinResults
 export declare function joinResults(stores: Iterable<TestResults>): TestResults;
@@ -3467,6 +3999,12 @@ export declare function pullRequestChange(reads?: ChangeReads): TextChange | nul
 ### ./select#pullRequestSkip
 export declare function pullRequestSkip(rules: readonly ChangeRule[], reads?: ChangeReads): string | false;
 
+### ./select#reachOfTable
+export declare function reachOfTable(table: ReachTable): (path: string) => ReadonlySet<string>;
+
+### ./select#reachTable
+export declare function reachTable(tests: Iterable<ReachTest>, always?: readonly string[]): ReachTable;
+
 ### ./select#readJobRules
 export declare function readJobRules(text: string): JobRule[];
 
@@ -3515,11 +4053,17 @@ export declare function select(input: SelectInput): Selection;
 ### ./select#selectFromGit
 export declare function selectFromGit(input: GitSelectInput): Selection;
 
+### ./select#selectReach
+export declare function selectReach(input: ReachInput): ReachChoice;
+
 ### ./select#selectScripts
 export declare function selectScripts(input: SelectScriptsInput): ScriptChoice[];
 
 ### ./select#selectTests
 export declare function selectTests(input: TestSelectInput): TestChoice;
+
+### ./select#selectWork
+export declare function selectWork(input: WorkInput): WorkChoice;
 
 ### ./select#selectionSummary
 export declare function selectionSummary(record: Selection | SelectionNoRead): string[];
@@ -3527,8 +4071,14 @@ export declare function selectionSummary(record: Selection | SelectionNoRead): s
 ### ./select#skippedJobs
 export declare function skippedJobs(record: Selection | SelectionNoRead, workflow?: string): string[];
 
+### ./select#testFacts
+export declare function testFacts(selection: Selection, packages: readonly WorkspacePackage[], prefix: string, versions?: readonly string[]): TestFacts;
+
 ### ./select#testKeys
 export declare function testKeys(input: TestKeyInput): TestKey[];
+
+### ./select#testOfSnapshot
+export declare function testOfSnapshot(path: string): string | undefined;
 
 ### ./select#testSummary
 export declare function testSummary(choice: TestChoice): string[];
@@ -3543,23 +4093,24 @@ export declare function workflowClosure(start: string, texts: ReadonlyMap<string
 export declare function workflowPath(ref: string | undefined): string | undefined;
 
 ### ./source-scan#BrowserReadOptions
-export interface BrowserReadOptions {
+interface BrowserReadOptions {
   readonly helpers?: readonly string[];
+  readonly helperPatterns?: readonly RegExp[];
   readonly timeout?: string;
   readonly channel?: string;
 }
 
 ### ./source-scan#Literal
-export interface Literal {
+interface Literal {
   readonly value: string;
   readonly start: number;
 }
 
 ### ./source-scan#PAGE_READS
-export declare const PAGE_READS: readonly string[];
+declare const PAGE_READS: readonly string[];
 
 ### ./source-scan#PageRead
-export interface PageRead {
+interface PageRead {
   readonly line: number;
   readonly shape: "resolves" | "await";
   readonly read: string;
@@ -3569,40 +4120,53 @@ export interface PageRead {
 }
 
 ### ./source-scan#ProgramStartOptions
-export interface ProgramStartOptions {
+interface ProgramStartOptions {
   readonly use: string;
   readonly allowed?: ReadonlyMap<string, string>;
-  readonly refused?: readonly RefusedArguments[];
+  readonly refused?: readonly RefusedArguments[] | undefined;
 }
 
 ### ./source-scan#RefusedArguments
-export interface RefusedArguments {
+interface RefusedArguments {
   readonly first: string;
   readonly second: string;
-  readonly through?: string;
+  readonly through?: string | undefined;
   readonly why: string;
 }
 
 ### ./source-scan#SCRIPT_FILE
-export declare const SCRIPT_FILE: RegExp;
+declare const SCRIPT_FILE: RegExp;
+
+### ./source-scan#SourceLiterals
+interface SourceLiterals {
+  readonly literals: readonly Literal[];
+  readonly texts: readonly TextPiece[];
+  readonly code: string;
+}
 
 ### ./source-scan#SourceText
-export interface SourceText {
+interface SourceText {
   readonly path: string;
   readonly text: string;
 }
 
+### ./source-scan#TextPiece
+interface TextPiece {
+  readonly value: string;
+  readonly start: number;
+}
+
 ### ./source-scan#UseForm
-export type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
+type UseForm = "type" | "import" | "export" | "require" | "dynamic import" | "name";
 
 ### ./source-scan#ValueUse
-export interface ValueUse {
+interface ValueUse {
   readonly line: number;
   readonly form: Exclude<UseForm, "type">;
 }
 
 ### ./source-scan#WholeRead
-export interface WholeRead {
+interface WholeRead {
   readonly file: string;
   readonly line: number;
   readonly kind: WholeReadKind;
@@ -3610,69 +4174,69 @@ export interface WholeRead {
 }
 
 ### ./source-scan#WholeReadClass
-export type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
+type WholeReadClass = "bounded" | "chunked" | "limit-param" | "loud-limit" | "open";
 
 ### ./source-scan#WholeReadEntry
-export interface WholeReadEntry {
+interface WholeReadEntry {
   readonly file: string;
   readonly kind: WholeReadKind;
   readonly count: number;
   readonly class: WholeReadClass;
   readonly why: string;
-  readonly rung?: string;
-  readonly test?: string;
+  readonly rung?: string | undefined;
+  readonly test?: string | undefined;
 }
 
 ### ./source-scan#WholeReadKind
-export type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
+type WholeReadKind = "stdin-whole" | "max-buffer" | "stream-join";
 
 ### ./source-scan#browserReadProblems
-export declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
+declare function browserReadProblems(sources: Iterable<SourceText>, options?: BrowserReadOptions): string[];
 
 ### ./source-scan#fixedChannelLines
-export declare function fixedChannelLines(text: string): number[];
+declare function fixedChannelLines(text: string): number[];
 
 ### ./source-scan#groupWholeReads
-export declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
+declare function groupWholeReads(reads: readonly WholeRead[]): Pick<WholeReadEntry, "file" | "kind" | "count">[];
 
 ### ./source-scan#heldTimerProblems
-export declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
+declare function heldTimerProblems(sources: Iterable<SourceText>, kept?: ReadonlyMap<string, string>): string[];
 
 ### ./source-scan#literalsOf
-export declare function literalsOf(text: string): {
-  readonly literals: readonly Literal[];
-  readonly code: string;
-};
+declare function literalsOf(text: string): SourceLiterals;
 
 ### ./source-scan#pageReads
-export declare function pageReads(text: string): PageRead[];
+declare function pageReads(text: string): PageRead[];
 
 ### ./source-scan#pollPageReads
-export declare function pollPageReads(text: string, timeout?: string): string;
+declare function pollPageReads(text: string, timeout?: string): string;
 
 ### ./source-scan#programStartProblems
-export declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
+declare function programStartProblems(sources: Iterable<SourceText>, options: ProgramStartOptions): string[];
 
 ### ./source-scan#readSources
-export declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+declare function readSources(root: string, pick: (path: string) => boolean): SourceText[];
+
+### ./source-scan#readSourcesAt
+declare function readSourcesAt(root: string, ref: string, pick: (path: string) => boolean, groupBytes?: number): SourceText[];
 
 ### ./source-scan#refusedArgumentLines
-export declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
+declare function refusedArgumentLines(text: string, refused: RefusedArguments): number[];
 
 ### ./source-scan#startsHeldTimer
-export declare function startsHeldTimer(text: string): boolean;
+declare function startsHeldTimer(text: string): boolean;
 
 ### ./source-scan#useForm
-export declare function useForm(before: string): UseForm;
+declare function useForm(before: string): UseForm;
 
 ### ./source-scan#valueUses
-export declare function valueUses(text: string, module: string): ValueUse[];
+declare function valueUses(text: string, module: string): ValueUse[];
 
 ### ./source-scan#wholeReadFaults
-export declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
+declare function wholeReadFaults(reads: readonly WholeRead[], ledger: readonly WholeReadEntry[]): string[];
 
 ### ./source-scan#wholeReads
-export declare function wholeReads(file: string, text: string): WholeRead[];
+declare function wholeReads(file: string, text: string): WholeRead[];
 
 ### ./workspace#reportFolders
 declare function reportFolders(root: string, globs?: readonly string[]): string[];

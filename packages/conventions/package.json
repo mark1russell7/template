@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/conventions",
-  "version": "0.74.12",
+  "version": "0.75.7",
   "description": "One check in CI for the conventions of a pnpm workspace that docs tell in prose: pinned git dependencies, source packages, tsconfig.test.json, no build output in git and more.",
   "keywords": [
     "conventions",
@@ -38,6 +38,7 @@
     "./missing-package": "./src/missing-package.ts",
     "./source-scan": "./src/source-scan.ts",
     "./home-shape-measure": "./src/home-shape-measure.ts",
+    "./procedures": "./src/procedures.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -107,6 +108,11 @@
         "import": "./build/home-shape-measure.js",
         "default": "./build/home-shape-measure.js"
       },
+      "./procedures": {
+        "types": "./build/procedures.d.ts",
+        "import": "./build/procedures.js",
+        "default": "./build/procedures.js"
+      },
       "./package.json": "./package.json"
     },
     "bin": {
@@ -124,23 +130,49 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "devDependencies": {
-    "@mark1russell7/cue": "^7.0.0",
+    "@mark1russell7/cue": "^9.0.0",
+    "@mark1russell7/rigor-chaos": "^0.5.0",
+    "@mark1russell7/rigor-proxy": "^0.5.3",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@mark1russell7/site-pages": "workspace:*",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
+    "@procedures/client": "^0.77.0",
     "@types/node": "^26.6.4",
     "@vitest/coverage-v8": "^5.0.3",
+    "fast-check": "^4.11.0",
     "tsdown": "^0.23.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "typescript": "^7.1.2",
+    "typescript-7-0": "npm:typescript@~7.0.2",
+    "vitest": "^5.0.3",
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@mark1russell7/code-shape": "^0.0.4",
     "@mark1russell7/collections": "^0.12.1",
     "@mark1russell7/files": "^0.0.13",
+    "@mark1russell7/optional": "^1.6.0",
+    "@mark1russell7/otel-ts": ">=0.16.9 <0.22.0",
     "@mark1russell7/rigor-generators": "^0.2.0",
+    "@mark1russell7/service": "^0.13.9",
     "@mark1russell7/text": "^0.0.40",
+    "@opentelemetry/api": "^1.10.0",
     "acorn": "^8.19.0",
     "semver": "^7.8.6",
     "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "@procedures/client": "^0.77.0",
+    "zod": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@procedures/client": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

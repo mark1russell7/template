@@ -13,8 +13,6 @@
  * it in each server package.
  */
 import { appendFileSync } from "node:fs";
-import { createServer } from "node:net";
-import type { AddressInfo } from "node:net";
 import { COMMON_CONTEXT_KEYS, contextValue, withContext } from "@mark1russell7/otel-ts/context";
 import { startNodeContext, type NodeLoggerProvider, type NodeMeterProvider } from "@mark1russell7/otel-ts/node/context";
 import { exportLoggerProvider, exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
@@ -26,7 +24,7 @@ import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/s
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { Client, createRegistry, defineProcedure, HttpTransport, WebSocketTransport, type Transport } from "@procedures/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { declare } from "./service.ts";
+import { assemble } from "./service.ts";
 import { proceduresModule } from "./procedures.ts";
 
 /** The token of the test. A caller with the token of the service can send its context to the handler. */
@@ -64,17 +62,6 @@ let telemetry: ReturnType<typeof startNodeContext> | undefined;
 let life: Lifecycle | undefined;
 const transports: Transport[] = [];
 let port = 0;
-
-/** This function gives a free TCP port of the loopback interface. */
-const freePort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port: free } = (probe.address() as AddressInfo);
-      probe.close(() => resolve(free));
-    });
-  });
 
 /**
  * The records of the test for the gate. The logger provider and the meter provider export in batches, so each read
@@ -115,9 +102,13 @@ beforeAll(async () => {
     ...(loggerFactory === undefined ? {} : { loggerProvider: (resource) => (loggers = loggerFactory(resource)) }),
     ...(meterFactory === undefined ? {} : { meterProvider: (resource) => (meters = meterFactory(resource)) }),
   });
-  port = await freePort();
   const registry = createRegistry(proceduresModule, { name: "context-gate", procedures: [gateProcedure] });
-  life = await declare({ port, probePort: await freePort(), profile: localDev, token: TOKEN, registry }).run({ process: embeddedProcess() });
+  // The service listens on port 0 itself, so no other process can take its ports between a pick and the start
+  const { service, ports } = assemble({ port: 0, probePort: 0, profile: localDev, token: TOKEN, registry });
+  life = await service.run({ process: embeddedProcess() });
+  // The run also gives a lifecycle after a start that failed. This line then shows the cause.
+  expect(life.errors).toEqual([]);
+  port = ports().port;
 });
 
 afterAll(async () => {

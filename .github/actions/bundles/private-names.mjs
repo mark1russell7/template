@@ -718,7 +718,7 @@ const LOG = [
 	"--no-renames",
 	"--name-only",
 	"--diff-merges=first-parent",
-	"--format=%x1e%H%x00%P%x00%s%x00%B%x00"
+	"--format=%x1e%H%x00%P%x00%an%x00%s%x00%B%x00"
 ];
 /** The parsed outputs of git of each context. More than 10 rules read the same output, and a diff can have many lines. */
 const parsedOf = /* @__PURE__ */ new WeakMap();
@@ -736,10 +736,11 @@ function readOnce(context, args, parse) {
 /** This function reads the output of `git log` with the arguments `LOG`. */
 function parseLog(out) {
 	return out.split("").slice(1).map((record) => {
-		const [sha = "", parents = "", subject = "", message = "", names = ""] = record.split("\0");
+		const [sha = "", parents = "", author = "", subject = "", message = "", names = ""] = record.split("\0");
 		return {
 			sha,
 			parents: parents.split(" ").filter((parent) => parent !== ""),
+			author,
 			subject,
 			message,
 			files: names.split(/\r?\n/).filter((name) => name !== "")

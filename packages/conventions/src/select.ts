@@ -17,7 +17,7 @@ import { getDescendants } from "@mark1russell7/collections/dag";
 import { globToRegExp } from "@mark1russell7/files/glob";
 import { DEPENDENCY_FIELDS, parseCatFileBatch } from "./rule.ts";
 import { dependencyOnly, type LockfileChange, type LockfileImporter, lockfileChange, toolJobs, workflowClosure, type WorkflowClosure, workflowPath } from "./select-lockfile.ts";
-import { globTest, scanPicks, selectTests, type TestChoice, type TestRules, testSummary } from "./select-tests.ts";
+import { globTest, scanPicks, selectTests, type TestCause, type TestChoice, type TestRules, type TestSelectInput, testSummary } from "./select-tests.ts";
 import { type TracedInputs, readTraced } from "./select-traced.ts";
 import { byCode, isWorkspaceFolder, parseWorkspaceGlobs, trimEndSlashes } from "./workspace.ts";
 
@@ -269,6 +269,8 @@ export interface SelectInput {
   readonly versions?: readonly string[];
   /** The workflows that this run loads. With no value, a change to each workflow selects everything. */
   readonly run?: WorkflowClosure;
+  /** The changed files that no rule of the caller places (`selectWork`). Such a file selects everything. */
+  readonly unplaced?: readonly FileReason[];
 }
 
 /** The name of the lockfile, from the workspace root. */
@@ -342,6 +344,7 @@ export function select(input: SelectInput): Selection {
     }
     placed.push({ ...file, package: packageOf(local, ids) });
   }
+  unplaced.push(...(input.unplaced ?? []).filter((item) => files.some((file) => file.path === item.path) && ![...globals, ...unplaced].some((seen) => seen.path === item.path)));
   const everything = globals.length > 0 || unplaced.length > 0;
   const changed = [...new Set(placed.flatMap((file) => (file.package === null ? [] : [file.package])))].sort(byCode);
   const locked = files.some((file) => file.path === prefix + LOCKFILE) ? importers?.filter((item) => item.id !== ".") : undefined;
@@ -514,21 +517,38 @@ function testsAt(
     }
     return texts;
   };
-  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
-  const all = (because: TestChoice["because"]): TestChoice => {
-    const scans = scanPicks(changes.map((change) => change.path), textsOf(testFiles), isTest);
+  const { because, ...facts } = testFacts(selection, packages, prefix, versions);
+  if (because !== undefined) {
+    const scans = scanPicks(facts.changes.map((change) => change.path), textsOf(testFiles), isTest);
     return { everything: true, because, count: testFiles.length, selected: [], scans };
-  };
-  if (selection.global.length > 0) return all({ kind: "global", files: selection.global.map((item) => item.path) });
-  if (selection.everything) return all({ kind: "unplaced", files: selection.unplaced.map((item) => item.path) });
-  // A test can start a tool of the root, so a new version of one selects each test.
-  if (selection.lockfile?.some((item) => item.id === ".")) return all({ kind: "global", files: [prefix + LOCKFILE] });
-  const folders = packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name }));
+  }
+  return selectTests({ ...facts, paths, texts: textsOf(paths), rules, ...(traced === undefined ? {} : { traced }) });
+}
+
+/** What a selection tells the test selection. With `because`, the selection selects each test. */
+export interface TestFacts extends Required<Pick<TestSelectInput, "changes" | "packages" | "data" | "bumped">> {
+  readonly because?: TestCause;
+}
+
+/**
+ * This function gives the facts of a selection for `selectTests`. The paths start at the workspace root: `prefix` is that
+ * root with a `/`, or `""`. The value `versions` has the changed manifests that changed only in versions.
+ */
+export function testFacts(selection: Selection, packages: readonly WorkspacePackage[], prefix: string, versions: readonly string[] = []): TestFacts {
+  const changes = selection.files.filter((file) => file.path.startsWith(prefix)).map((file) => ({ path: file.path.slice(prefix.length), status: file.status }));
   // The effect of these files is known, so only the tests that read them, or that load a changed dependency, run.
   const known = [...(selection.lockfile === undefined ? [] : [prefix + LOCKFILE, ...versions]), ...selection.tools.filter((item) => item.path.startsWith(".github/")).map((item) => item.path)];
-  const data = known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
-  const bumped = (selection.lockfile ?? []).map((item) => ({ folder: item.id, deps: item.deps, via: LOCKFILE }));
-  return selectTests({ changes, paths, texts: textsOf(paths), packages: folders, rules, data, bumped, ...(traced === undefined ? {} : { traced }) });
+  const facts = {
+    changes,
+    packages: packages.map((pkg) => ({ folder: pkg.id === "." ? "" : pkg.id, name: pkg.name })),
+    data: known.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length)),
+    bumped: (selection.lockfile ?? []).map((item) => ({ folder: item.id, deps: item.deps, via: LOCKFILE })),
+  };
+  if (selection.global.length > 0) return { ...facts, because: { kind: "global", files: selection.global.map((item) => item.path) } };
+  if (selection.everything) return { ...facts, because: { kind: "unplaced", files: selection.unplaced.map((item) => item.path) } };
+  // A test can start a tool of the root, so a new version of one selects each test.
+  if (selection.lockfile?.some((item) => item.id === ".")) return { ...facts, because: { kind: "global", files: [prefix + LOCKFILE] } };
+  return facts;
 }
 
 /** This function gives the lines of a text input: one value on each line, with no empty line and no `#` comment. */

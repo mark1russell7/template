@@ -12,6 +12,8 @@
  * port 0, reads the port, closes the server and gives the port away. Another process can take the port before the later
  * server listens. Such a helper is often in a file that no glob of tests matches, so this read does not use the globs.
  * A helper for a port with no server has the same code. It carries the marker, with its reason.
+ *
+ * A template of a script (`service.test.ts.tmpl`) gets both reads too. Each package from the template gets its fault.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,6 +36,9 @@ export const TEST_FILES: readonly string[] = [
 
 /** The files that the rule reads: the sources of JavaScript and TypeScript, without the declaration files. */
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+/** This function gives the path of the script that a template makes: the path without the end `.tmpl`. */
+const scriptOf = (path: string): string => path.replace(/\.tmpl$/, "");
 
 /** A line that is a comment: it starts with `//`, `/*` or `*`. */
 const COMMENT = /^\s*(?:\/\/|\/\*|\*)/;
@@ -89,7 +94,7 @@ const PICK_FIX =
  */
 export function testPortBreaks(file: string, text: string, isTest = true): Break[] {
   const lines = text.split(/\r?\n/);
-  const picks = portPicks(text, file);
+  const picks = portPicks(text, scriptOf(file));
   const hits: readonly (PortHit & { readonly isPick?: true })[] = [...(isTest ? portHits(text) : []), ...(picks ?? []).map((pick) => ({ ...pick, isPick: true as const }))];
   const breaks: Break[] = [];
   /** The line of each marker that a shape uses, and if a pick uses it. */
@@ -128,8 +133,8 @@ export function testPortBreaks(file: string, text: string, isTest = true): Break
   return breaks.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
 }
 
-/** This function tells if a file is a JavaScript or TypeScript file, and not a declaration file. */
-const isScript = (path: string): boolean => SCRIPT.test(path) && !path.endsWith(".d.ts");
+/** This function tells if a file is a JavaScript or TypeScript file or a template of one, and not a declaration file. */
+const isScript = (path: string): boolean => SCRIPT.test(scriptOf(path)) && !scriptOf(path).endsWith(".d.ts");
 
 /** This function tells if the rule reads the lines of a file for a port shape: a script that a glob of `files` matches. */
 export function isTestFile(path: string, files: readonly string[] = TEST_FILES): boolean {
@@ -181,7 +186,7 @@ export const testPorts: Rule = {
   },
   noRead(context) {
     const unread: string[] = [];
-    for (const { file, text } of scriptsOf(context, context.gitFiles() ?? [])) if (text.includes("listen(") && portPicks(text, file) === undefined) unread.push(file);
+    for (const { file, text } of scriptsOf(context, context.gitFiles() ?? [])) if (text.includes("listen(") && portPicks(text, scriptOf(file)) === undefined) unread.push(file);
     if (unread.length === 0) return undefined;
     return `the rule cannot parse ${unread.length} script(s) with a server, so it did not look for a pick of a free port in them (JSX, or a Node.js before 22.13): ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? " and more" : ""}`;
   },

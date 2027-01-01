@@ -35,8 +35,11 @@ export {
   type EntryFile,
   type Manifest,
 } from "./entries.ts";
+export { fitChanges, fitProgram, fitSelf, type FitCheck, type FitProgram, type FitResult, type FitStubs, type FitVerdict, type Typecheck, type TypeDiagnostic } from "./fit.ts";
 export { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId, type FailureKind, type FailureKinds } from "./failures.ts";
-export { apiModel, packageModel, type ApiDeclaration, type ApiEntry, type ApiModel, type ApiName, type ApiNameKind } from "./model.ts";
+export { REPORT_FORM, reportForm, reportGraph, type ReportGraph, type ReportNode } from "./links.ts";
+export { typeParametersOf } from "./names.ts";
+export { apiModel, MODEL_FORMAT, packageModel, undocumentedExports, type ApiDeclaration, type ApiEntry, type ApiModel, type ApiModelFile, type ApiName, type ApiNameKind } from "./model.ts";
 export { pageFaults, reportEntries, type ApiPage, type FrontmatterValue } from "./page.ts";
 export { referencePage } from "./reference.ts";
 export { apiReport, DEFAULT_TOOL, HEADER_LINES, packageReport, type PackageReportOptions, type ReportOptions } from "./report.ts";
@@ -48,9 +51,11 @@ export {
   runReports,
   summaryMarkdown,
   USAGE,
+  writeModel,
   type ApiReportConfig,
   type CliIo,
   type Mode,
+  type ModelOptions,
   type PackageResult,
   type RunOptions,
   type RunResult,
@@ -61,36 +66,30 @@ export {
   changesetBumps,
   checkBump,
   classifyReports,
-  FIT_FILES,
-  fitChanges,
-  fitProgram,
   largerBump,
   neededBump,
   parseVersion,
-  typeParametersOf,
   type ApiChange,
   type ApiChangeKind,
   type ApiExport,
   type ApiLevel,
   type Bump,
   type BumpCheck,
-  type FitProgram,
-  type FitResult,
-  type FitStubs,
-  type FitVerdict,
-  type Typecheck,
-  type TypeDiagnostic,
   type Version,
 } from "./semver.ts";
 export {
+  formatSelf,
   formatSemver,
   gitRead,
   parseTscOutput,
+  runSelf,
   runSemver,
   runSemverCli,
   SEMVER_USAGE,
   tscTypecheck,
   type GitRead,
+  type SelfOptions,
+  type SelfPackage,
   type SemverOptions,
   type SemverPackage,
   type SemverResult,

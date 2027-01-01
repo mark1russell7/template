@@ -1,14 +1,17 @@
 // The rule security-bumps on fixture lockfiles: the edit of pnpm-lock.yaml and of package-lock.json, and each case in
 // which the lockfile alone cannot take the fixed version.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
+import { countProcessStarts } from "@mark1russell7/rigor-testkit/process-starts";
 import satisfies from "semver/functions/satisfies.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { isBadVersion, parentsToRead, planNpmLock, planPnpmLock, type LockPlan, type ManifestOf, type ParentManifest } from "./lock-bump.ts";
 import { createContext, defaultOptions, RULES, type Break } from "./index.ts";
-import { SHARED_BUMPS, securityBumps, securityBumpsRule, type ManifestLookup } from "./rules/security-bumps.ts";
+import { npmManifests, SHARED_BUMPS, securityBumps, securityBumpsRule, type ManifestLookup } from "./rules/security-bumps.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "conventions-security-bumps-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -232,3 +235,33 @@ function mkdirFiles(root: string, files: Record<string, string>): void {
   mkdirSync(root);
   for (const [file, text] of Object.entries(files)) writeFileSync(join(root, file), text);
 }
+
+describe("npmManifests", () => {
+  it("gives the manifest or the error of each version, and starts no process", async () => {
+    // The lookup stops this thread until its answers come, so the server runs in a thread of its own
+    const server = new Worker(
+      `const { parentPort } = require("node:worker_threads");
+       const routes = { "/@x%2fone/1.0.0": [200, JSON.stringify({ name: "@x/one", dependencies: { a: "^1.0.0" }, peerDependencies: { b: "*" } })], "/text/1.0.0": [200, "not JSON"] };
+       require("node:http").createServer((request, response) => {
+         const [status, body] = routes[request.url] ?? [404, "{}"];
+         response.writeHead(status).end(body);
+       }).listen(0, "127.0.0.1", function () { parentPort.postMessage(this.address().port); });`,
+      { eval: true },
+    );
+    try {
+      const [port] = (await once(server, "message")) as [number];
+      const counts = countProcessStarts();
+      const before = Object.fromEntries(counts);
+      const packages = ["@x/one", "none", "text"].map((name) => ({ name, version: "1.0.0" }));
+      expect(Object.fromEntries(npmManifests(packages, `http://127.0.0.1:${String(port)}`))).toEqual({
+        "@x/one@1.0.0": { manifest: { dependencies: { a: "^1.0.0" }, peerDependencies: { b: "*" } } },
+        "none@1.0.0": { error: "HTTP 404" },
+        "text@1.0.0": { error: "the registry gave no JSON" },
+      });
+      expect(npmManifests([], "http://127.0.0.1:1").size).toBe(0);
+      expect(Object.fromEntries(counts)).toEqual(before);
+    } finally {
+      await server.terminate();
+    }
+  });
+});

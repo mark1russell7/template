@@ -71,7 +71,7 @@ The presets `vite`, `react` and `docs` also have the start of the telemetry of [
 
 ### A server package
 
-The preset `site` makes a first site: the name, one line, a command, and the links to the Releases page and the Status page.
+The preset `site` makes a first site: the name, one line, a command, and the links to the Releases page and the Status page. The site has the shared site bar from its first commit (`site-bar` in `.github/site.json`). Its own header holds only the theme button, and the build moves that button into the bar.
 
 ```sh
 pnpm package add site --preset=site --description="One line about the project." --npm=@scope/name

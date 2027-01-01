@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findBrowser, launch, type Browser } from "../check/browser.ts";
-import { createContentRegistry, type ContentEntry } from "./content.ts";
-import { Callout, PageFooter, SectionSidebar, Tab, TableOfContents, Tabs, ThemeToggle } from "./parts.tsx";
+import { createContentRegistry, type ContentEntry } from "../mdx/content.ts";
+import { Callout, PageFooter, SearchButton, SectionSidebar, Tab, TableOfContents, Tabs, ThemeToggle } from "./parts.tsx";
 import { ContentRegistryProvider, SiteLinkProvider } from "./providers.tsx";
 
 const KIT_CSS = readFileSync(new URL("../../styles/react.css", import.meta.url), "utf8");
@@ -50,6 +50,7 @@ const MARKUP = renderToStaticMarkup(
   <SiteLinkProvider path="/docs/guide/start/">
     <ContentRegistryProvider registry={REGISTRY}>
       <ThemeToggle />
+      <SearchButton onOpen={() => undefined} />
       <div>
         <SectionSidebar label="Docs" items={REGISTRY.sidebar("docs")} />
       </div>
@@ -124,6 +125,7 @@ const TARGETS = [
   ".sp-page-footer__neighbor",
   ".sp-tabs__tab[aria-selected='false']",
   ".sp-theme-toggle",
+  ".sp-search-button",
 ];
 
 type Styles = Record<string, Record<string, string>>;
@@ -238,6 +240,7 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
       return probe.rest[key] as Record<string, string>;
     };
     expect(at("sp-theme-toggle")).toMatchObject({ color: INK_SECONDARY });
+    expect(at("sp-search-button")).toMatchObject({ color: INK_SECONDARY });
     expect(at("sp-tabs__tab")).toMatchObject({ color: INK, "font-weight": "600" });
     expect(at("sp-toc__link")).toMatchObject({ color: INK_SECONDARY, "text-decoration-line": "none" });
     expect(at("sp-page-footer__neighbor")).toMatchObject({ color: INK, "text-decoration-line": "none" });
@@ -253,6 +256,7 @@ describe.skipIf(executable === undefined)("the parts of the React kit under the 
     expect(probe.hover[".sp-toc__link"]).toMatchObject({ color: ACCENT_STRONG, "text-decoration-line": "underline" });
     expect(probe.hover[".sp-tabs__tab[aria-selected='false']"]).toMatchObject({ color: INK });
     expect(probe.hover[".sp-theme-toggle"]).toMatchObject({ color: INK });
+    expect(probe.hover[".sp-search-button"]).toMatchObject({ color: INK });
   });
 
   it("removes the outer margins of the content of a callout and a tab panel in prose", () => {

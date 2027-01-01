@@ -565,6 +565,8 @@ export interface ParsedStep {
   readonly env: Readonly<Record<string, string>>;
   /** The line (from 1) of the first key of the step. A rule gives the line of a break of the step from it. */
   readonly line: number;
+  /** The time limit of the step in minutes (`timeout-minutes`), as text, or an empty text. An expression stays as it is. The reader always gives it. The field is optional, so an object that a caller made before stays valid. */
+  readonly timeoutMinutes?: string;
 }
 
 /** The `concurrency` of a workflow or of a job. GitHub runs at most one run of a group, and one more run of it waits. */
@@ -602,6 +604,8 @@ export interface ParsedInput {
   readonly required: boolean;
   /** The value of `default` as the parser reads it: a text, a number or a boolean. No default is null. */
   readonly default: string | number | boolean | null;
+  /** The texts of `options` of an input of the type `choice`, in the order of the file. Another input has no such key. */
+  readonly options?: readonly string[];
 }
 
 /** A job of a workflow, as the YAML parser reads it. */
@@ -795,7 +799,15 @@ function declaredInputs(value: unknown): Record<string, ParsedInput> {
   const inputs: Record<string, ParsedInput> = {};
   for (const [name, spec] of Object.entries(value)) {
     const keys = isObject(spec) ? spec : {};
-    inputs[name] = { type: optionalText(keys["type"]) || "string", description: optionalText(keys["description"]), required: keys["required"] === true, default: defaultOf(keys["default"]) };
+    const type = optionalText(keys["type"]) || "string";
+    const options = keys["options"];
+    inputs[name] = {
+      type,
+      description: optionalText(keys["description"]),
+      required: keys["required"] === true,
+      default: defaultOf(keys["default"]),
+      ...(type === "choice" && Array.isArray(options) ? { options: options.map(optionalText) } : {}),
+    };
   }
   return inputs;
 }
@@ -811,7 +823,7 @@ function parsedStep(value: unknown, line: number): ParsedStep {
   const step = isObject(value) ? value : {};
   const uses = actionOf(optionalText(step["uses"]));
   const label = optionalText(step["name"]) || uses || (optionalText(step["run"]).split("\n")[0] ?? "") || optionalText(step["id"]) || "step";
-  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), directory: optionalText(step["working-directory"]), id: optionalText(step["id"]), env: envOf(step), line };
+  return { label, if: optionalText(step["if"]), uses, secrets: [...secretsOf(step)], with: inputsOf(step), run: optionalText(step["run"]), directory: optionalText(step["working-directory"]), id: optionalText(step["id"]), env: envOf(step), line, timeoutMinutes: optionalText(step["timeout-minutes"]) };
 }
 
 /** This function gives the `concurrency` of a workflow or of a job: a group as one text, or a map with `group`. */

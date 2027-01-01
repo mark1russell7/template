@@ -4,6 +4,18 @@ import { readFileSync } from "node:fs";
 /** The state of a home: on npm, in a repository but not on npm, only on a roadmap, or with no package. */
 export type HomeState = "published" | "unpublished" | "planned" | "none";
 
+/** A function that a home has as a member of an export, and the name that a local copy of it has. */
+export interface HomeMember {
+  /** The whole name of a local copy, for example `mixColor`. */
+  readonly name: string;
+  /** The member that does the work of the copy, for example `Color.mix`. */
+  readonly use: string;
+  /** The package that exports the member. */
+  readonly package: string;
+  /** The first day (`YYYY-MM-DD`, UTC) on which a copy fails the check. Before that day, a copy is a warning. */
+  readonly failsFrom: string;
+}
+
 /** One area of code and its home. */
 export interface Home {
   /** The id of the area, in kebab case of lower-case letters and digits, for example `3d-stages`. */
@@ -40,6 +52,11 @@ export interface Home {
    * areas use (for example `parse` or `record`) are not signatures: they give false breaks.
    */
   readonly signatures?: readonly string[];
+  /**
+   * The functions that the home has as members of an export, for example `Color.mix`. The index of the exports has only
+   * the names of a module, so it cannot tell them. The rule home-package breaks on a local copy with the name of a member.
+   */
+  readonly members?: readonly HomeMember[];
   /**
    * The modules that only the home imports at run time, for example `node:sqlite`. The rule home-module of conventions
    * breaks on a value import of such a module in another repository. An `import type` does not break.
@@ -186,12 +203,14 @@ export const HOMES: readonly Home[] = [
   {
     area: "files",
     title: "Paths and files on Node.js",
-    covers: "paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
+    covers: "the atomic write of a file and a rename with a retry for Windows (entry /atomic), paths, home folder expansion, a path inside a folder, finding a file up the folders, glob matching, file walks with excludes, archives (entry /archive: ZIP reading with inflateRaw, CRC and size limits; tar and gzip planned), URL paths (entry /url-path, no node: import: no end slash, a join, a path under a base path): plain functions on node: modules only, for each general package. @procedures/fs builds on them",
     packages: ["@mark1russell7/files"],
     repo: "mark1russell7/files",
+    // The atomic write moves from @procedures/fs. Remove the entry when that package re-exports the functions of the home
+    alsoIn: ["mark1russell7/client"],
     state: "published",
-    words: ["path", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
-    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase"],
+    words: ["path", "atomic", "rename", "home folder", "expand home", "find up", "glob", "walk", "inside folder", "posix path", "zip", "archive", "unzip", "inflate", "tar", "gzip", "url path", "end slash", "trailing slash", "base path"],
+    signatures: ["expandHome", "findUp", "isInside", "globToRegExp", "matchesGlob", "readZipEntries", "withoutEndSlash", "joinUrlPath", "isUnderBase", "atomicWrite[A-Za-z0-9]*", "writeFileAtomic", "writeJsonAtomic", "writeAtomic"],
   },
   {
     area: "apps",
@@ -300,13 +319,12 @@ export const HOMES: readonly Home[] = [
   {
     area: "system-io",
     title: "Files, commands, git, GitHub and npm",
-    covers: "atomic file and JSON writes, globs, safe commands with argv and no shell, git, the GitHub CLI and API, npm registry lookups and the use measures of a package (weekly downloads, dependents from deps.dev, jsDelivr hits, each a pure request builder and extractor with the fetch as a parameter), HTTP requests, the frame and CSP rules of a response, JSON, YAML and CSV, environment variables",
+    covers: "file and JSON writes as procedures, globs, safe commands with argv and no shell, git, the GitHub CLI and API, npm registry lookups and the use measures of a package (weekly downloads, dependents from deps.dev, jsDelivr hits, each a pure request builder and extractor with the fetch as a parameter), HTTP requests, the frame and CSP rules of a response, JSON, YAML and CSV, environment variables",
     packages: ["@procedures/fs", "@procedures/shell", "@procedures/git", "@procedures/gh", "@procedures/npm", "@procedures/http", "@procedures/json", "@procedures/env"],
     repo: "mark1russell7/client",
     state: "published",
-    words: ["file", "atomic", "write", "spawn", "exec", "shell", "command", "github", "registry", "fetch", "yaml", "csv", "env"],
-    signatures: ["atomicWrite[A-Za-z0-9]*", "writeFileAtomic", "writeJsonAtomic", "writeAtomic"],
-    note: "The plain path, glob and walk functions go to the area files (mark1russell7/files). These packages wrap them as procedures.",
+    words: ["file", "write", "spawn", "exec", "shell", "command", "github", "registry", "fetch", "yaml", "csv", "env"],
+    note: "The plain path, glob and walk functions and the replacement of a file in one step go to the area files (mark1russell7/files). These packages wrap them as procedures.",
   },
   {
     area: "package-id",
@@ -688,6 +706,14 @@ export const HOMES: readonly Home[] = [
     repo: "mark1russell7/vex",
     state: "published",
     words: ["formula", "spreadsheet", "roll-up", "aggregate", "per record", "grid"],
+    members: (
+      [
+        ["mixColor", "Color.mix"],
+        ["relativeLuminance", "Color.relativeLuminance"],
+        ["contrastRatio", "Color.contrast"],
+        ["readableOn", "Color.readableOn"],
+      ] as const
+    ).map(([name, use]) => ({ name, use, package: "@mark1russell7/vex-domains", failsFrom: "2027-01-19" })),
   },
   {
     area: "reactive-ui",

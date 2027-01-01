@@ -9,7 +9,7 @@ const CSS = readFileSync(join(ROOT, "styles", "react.css"), "utf8");
 const RULES = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The root class of each part. Each selector of the stylesheet starts with one of them. */
-const PARTS = ["sp-callout", "sp-tabs", "sp-theme-toggle", "sp-sidebar", "sp-toc", "sp-page-footer"];
+const PARTS = ["sp-callout", "sp-tabs", "sp-theme-toggle", "sp-search-button", "sp-sidebar", "sp-toc", "sp-page-footer", "sp-shell", "sp-head", "sp-layout", "sp-cards", "sp-code", "sp-table", "sp-foot"];
 
 /** This function gives each selector of the stylesheet, also the selectors in a media query. */
 function selectors(rules: string): string[] {
@@ -36,7 +36,8 @@ describe("react.css", () => {
   });
 
   it("has a root class for each part of the entry", () => {
-    const source = readFileSync(join(ROOT, "src", "react", "parts.tsx"), "utf8");
+    const files = readdirSync(join(ROOT, "src", "react")).filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"));
+    const source = files.map((file) => readFileSync(join(ROOT, "src", "react", file), "utf8")).join("\n");
     const roots = new Set([...source.matchAll(/className=\{?(?:classNames\()?"(sp-[a-z-]+)"/g)].map((match) => match[1]));
     expect(roots).toEqual(new Set(PARTS));
   });
@@ -48,7 +49,7 @@ describe("react.css", () => {
   });
 
   it("reads each token of REACT_TOKENS, with its value as the fallback, and no other token", () => {
-    const reads = [...RULES.matchAll(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g)].map((match) => ({ name: match[1] ?? "", fallback: match[2]?.trim() }));
+    const reads = [...RULES.matchAll(/var\((--[\w-]+)(?:,\s*((?:[^()]|\([^()]*\))+))?\)/g)].map((match) => ({ name: match[1] ?? "", fallback: match[2]?.trim() }));
     const outside = reads.filter((read) => !read.name.startsWith("--sp-"));
     for (const read of outside) {
       expect(Object.keys(REACT_TOKENS), read.name).toContain(read.name);
@@ -58,9 +59,21 @@ describe("react.css", () => {
   });
 
   it("is in the exports of the package and in its files", () => {
+    const sheets = ["react", "tokens", "base"].map((name) => [`./${name}.css`, `./styles/${name}.css`] as const);
     const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { exports: Record<string, string>; publishConfig: { exports: Record<string, unknown> } };
-    expect(manifest.exports["./react.css"]).toBe("./styles/react.css");
-    expect(manifest.publishConfig.exports["./react.css"]).toBe("./styles/react.css");
+    for (const [name, file] of sheets) {
+      expect(manifest.exports[name]).toBe(file);
+      expect(manifest.publishConfig.exports[name]).toBe(file);
+    }
+  });
+});
+
+describe("the focus ring of react.css", () => {
+  it("is on each part that the pointer changes, so a keyboard shows its place too", () => {
+    const all = selectors(RULES);
+    const hovered = all.filter((selector) => selector.endsWith(":hover")).map((selector) => selector.slice(0, -":hover".length));
+    expect(hovered.length).toBeGreaterThan(4);
+    for (const selector of hovered) expect(all, selector).toContain(`${selector}:focus-visible`);
   });
 });
 

@@ -1,34 +1,30 @@
-# The records of the speed gates, one patch for each repository
+# The records of the speed gates, two patches that wait
 
-Two kinds of patches are here:
+Each bench of `algebra` and `geo` writes a gate record with `writeGateRecord`. The jobs give no folder, so nothing is kept. Each patch puts the action `gate-record` before the gate step and after it (refer to `CI.md`, "The records of a gate run"). It changes only files of `.github/workflows/`.
 
-- The programs of four repositories already write a gate record with `writeGateRecord`. Their jobs give no folder, so nothing is kept. Each patch puts the action `gate-record` before the gate step and after it (refer to `CI.md`, "The records of a gate run"). It changes only files of `.github/workflows/`.
-- A program of `coeval` and a program of `collections` write only the gate line. Their patches add the record to the program. The job of `coeval` already has the action, and the patch of `collections` adds it.
+The patches come from `main` of 2026-12-31: `algebra` at `4b8cd65` and `geo` at `63dd8dd`. They do not depend on each other. They replace the earlier patches of the two repositories.
 
-The patches do not depend on each other. The patches of `algebra`, `geo` and `system-stack` come from `main` of 2026-12-24. The other three come from `main` of 2026-12-25 (`otel-ts` `082ee07`, `coeval` `2976fca`, `collections` `165545d`).
+| Repository | Workflows | Breaks of the rule `gate-record` before | After | Command |
+| --- | --- | --- | --- | --- |
+| `mark1russell7/algebra` | `bench.yml`, `bench-bigfloat.yml`, `bench-expression.yml`, `bench-integer.yml`, `bench-polynomial.yml`, `bench-predicates.yml`, `bench-select.yml` | 7 | 0 | `git apply <template>/notes/gate-records/algebra.patch` |
+| `mark1russell7/geo` | `bench-suite.yml` | 1 | 0 | `git apply <template>/notes/gate-records/geo.patch` |
 
-To apply a patch:
+`<template>` is the path of a checkout of this repository. To apply a patch:
 
 1. Go to a clean checkout of `main` of that repository, and make a branch.
 2. Start the command of the table.
 3. Commit the change and open a pull request.
-4. After the merge of the last patch, remove this folder from the template.
+4. After the merge of the two patches, remove this folder from the template.
 
-| Repository | Workflows | Command |
-| --- | --- | --- |
-| `mark1russell7/algebra` | `bench.yml`, `bench-bigfloat.yml`, `bench-expression.yml`, `bench-integer.yml`, `bench-polynomial.yml`, `bench-predicates.yml`, `bench-select.yml` | `git apply <template>/notes/gate-records/algebra.patch` |
-| `mark1russell7/otel-ts` | `measure-cpu.yml`, `measure-memory.yml`, `measure-prune.yml`, `measure-queries.yml` | `git apply <template>/notes/gate-records/otel-ts.patch` |
-| `mark1russell7/geo` | `bench-suite.yml` | `git apply <template>/notes/gate-records/geo.patch` |
-| `mark1russell7/system-stack` | `bench.yml` | `git apply <template>/notes/gate-records/system-stack.patch` |
-| `mark1russell7/coeval` | no workflow: `packages/core/bench/regions.ts` | `git apply <template>/notes/gate-records/coeval.patch` |
-| `mark1russell7/collections` | `bench.yml`, and `packages/collections/bench/report.ts` | `git apply <template>/notes/gate-records/collections.patch` |
+The upload steps of `algebra` have a name. The monthly study uses two bench workflows with the same job id. With no name, the record of one bench replaces the record of the other. The suites of `geo` need no name, because each suite has a workflow file of its own.
 
-`<template>` is the path of a checkout of this repository.
+## How a record gets to a reader
 
-The conventions rule `gate-record` gives a break for each of these jobs before the patch, and no break after it. To see the result in a run, start the workflow by hand. The run then has an artifact whose name starts with `gate-run`.
+A reader takes the newest artifact with a name that starts with `gate-run`, of `main`. Thus a merge is not sufficient, and a bench must run on `main` after it:
 
-## The repositories with no patch
+- `algebra`: start one bench by hand on `main`. If not, the monthly study starts on the days 4 and 18.
+- `geo`: a push to `main` that changes a file of a suite starts its bench. You can also start it by hand.
 
-- `sqlite`: `packages/sqlite/bench/trace-cost.ts` writes only the line. Its lockfile has version 0.2.66 of `@mark1russell7/rigor-bench`, and `writeGateRecord` is in version 0.3.34 or later. Raise that package first.
-- `client`: its draft pull request 1170 has the records and a patch of the workflows.
-- `system-stack`: its pull request 369 also has the change of `bench.yml`. After its merge, do not apply the patch here.
+## The repositories that are done
+
+On 2026-12-31, the newest 300 artifacts of `coeval`, `otel-ts`, `collections`, `client`, `system-stack` and `sqlite` have a gate record from `main`. Their patches are gone from this folder.

@@ -8,9 +8,10 @@ import { unifiedDiff } from "./diff.ts";
 import { byCode, relativePath, type Manifest } from "./entries.ts";
 import { FAILURE_KINDS, warningText, warnsUntil, type FailureDays, type FailureId } from "./failures.ts";
 import { pageFaults, type ApiPage, type FrontmatterValue } from "./page.ts";
-import { apiModel } from "./model.ts";
+import { REPORT_FORM, reportForm } from "./links.ts";
+import { apiModel, MODEL_FORMAT, packageModel, undocumentedExports, type ApiModel, type ApiModelFile } from "./model.ts";
 import { referencePage } from "./reference.ts";
-import { DEFAULT_TOOL, documentedPackageReport, type DocumentedReport } from "./report.ts";
+import { DEFAULT_TOOL, documentedPackageReport, withoutCount, type DocumentedReport } from "./report.ts";
 import { runSemverCli } from "./semver-run.ts";
 import { globFolders, reportFolders, workspaceGlobs } from "@mark1russell7/conventions/workspace";
 
@@ -41,6 +42,11 @@ export interface ApiReportConfig {
   readonly uniqueNames?: boolean;
   /** The pages of an API. The command `check` holds their names against the report of each package. */
   readonly pages?: readonly ApiPage[];
+  /**
+   * The number of exports that can have no doc comment, for each package folder. The command `check` fails when a package
+   * has more, and also when it has fewer. Thus the number only goes down. A package with no number has no limit.
+   */
+  readonly undocumented?: Readonly<Record<string, number>>;
 }
 
 /** The command: `check` compares the reports, and `update` writes them. */
@@ -71,8 +77,12 @@ export interface PackageResult {
   /** The change from the committed report to the new report, in the unified format. */
   readonly diff?: string;
   readonly error?: string;
+  /** The form of the committed report, when it is not the form that `update` writes (`REPORT_FORM`). The command `check` accepts the form 1. */
+  readonly oldForm?: number;
   /** The faults of the hand-written pages of this package against its report. */
   readonly pageFaults?: readonly string[];
+  /** The fault of the doc comments of this package against its number of the field `undocumented`. */
+  readonly docFaults?: readonly string[];
   /** The failures that only warn until their day (`failsFrom` of `FAILURE_KINDS`). They do not fail the command. */
   readonly warnings?: readonly string[];
   /** The pages of each export that the command `update` wrote. */
@@ -120,7 +130,14 @@ export function readConfig(root: string): ApiReportConfig {
   }
   const pages = config["pages"];
   if (pages !== undefined) result.pages = readPages(pages);
-  const unknown = Object.keys(config).filter((key) => !["packages", "report", "tool", "includePrivate", "publishConfig", "entriesOnly", "uniqueNames", "pages"].includes(key));
+  const undocumented = config["undocumented"];
+  if (undocumented !== undefined) {
+    if (typeof undocumented !== "object" || undocumented === null || Array.isArray(undocumented)) throw new Error("apiReport.undocumented must be an object of package folders and numbers.");
+    const wrong = Object.entries(undocumented).find(([, limit]) => !Number.isSafeInteger(limit) || (limit as number) < 0);
+    if (wrong !== undefined) throw new Error(`apiReport.undocumented[${JSON.stringify(wrong[0])}] must be 0 or a larger integer.`);
+    result.undocumented = undocumented as Record<string, number>;
+  }
+  const unknown = Object.keys(config).filter((key) => !["packages", "report", "tool", "includePrivate", "publishConfig", "entriesOnly", "uniqueNames", "pages", "undocumented"].includes(key));
   if (unknown.length > 0) throw new Error(`apiReport has unknown fields: ${unknown.join(", ")}.`);
   return result;
 }
@@ -177,7 +194,7 @@ function textOf(file: string): string | undefined {
   return existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n") : undefined;
 }
 
-/** A fault of a page, with the kind of the failure. */
+/** A fault of a page or of the doc comments, with the kind of the failure. */
 interface PageFault {
   readonly id: FailureId;
   readonly text: string;
@@ -194,6 +211,17 @@ function faultsOfPages(root: string, entry: ApiPage, report: DocumentedReport, p
   const pages = entry.pages.map((page) => readFileSync(resolve(root, page), "utf8"));
   const names = pageFaults(report.text, packageName, pages, entry.except, entry.reference !== undefined);
   return [...faults, ...names.map((text): PageFault => ({ id: "page-names", text }))];
+}
+
+/** This function gives the fault of the doc comments of one package against its limit, or an empty list. */
+function faultsOfDocs(folder: string, limit: number, report: DocumentedReport, packageName: string): PageFault[] {
+  const missing = undocumentedExports(apiModel(report.text, packageName, report.docs));
+  if (missing.length === limit) return [];
+  const count = missing.length === 1 ? "1 export has no doc comment" : `${missing.length} exports have no doc comment`;
+  if (missing.length < limit) {
+    return [{ id: "doc-limit", text: `${count}, and the limit is ${limit}. Set apiReport.undocumented[${JSON.stringify(folder)}] to ${missing.length}, so the number does not go up again.` }];
+  }
+  return [{ id: "doc-missing", text: `${count}, and the limit is ${limit}: ${missing.join(", ")}. Write the doc comment of each new export in the source, and build the package.` }];
 }
 
 /** This function gives the kind of the failure of a package by its status. It gives undefined when the status is not a failure of the command. */
@@ -253,6 +281,7 @@ export function runReports(options: RunOptions): RunResult {
   const named = options.folders !== undefined && options.folders.length > 0;
   const folders = named ? (options.folders ?? []).map((folder) => resolve(root, folder)) : reportFolders(root, options.packages);
   const results: PackageResult[] = [];
+  const limits = new Map(Object.entries(options.undocumented ?? {}).map(([folder, count]) => [resolve(root, folder), { folder, count }]));
   const skipped = new Set<string>();
   for (const folder of folders) {
     const shown = relativePath(root, folder) || ".";
@@ -294,21 +323,30 @@ export function runReports(options: RunOptions): RunResult {
       results.push({ folder: shown, file: shownFile, status: "error", error: error instanceof Error ? error.message : String(error) });
       continue;
     }
-    const { text } = documented;
+    // A committed report of the form 1 is current when its text is the same without the sections of the form 2
+    const oldForm = options.mode === "check" && current !== undefined && reportForm(current) === 1 && documented.text !== documented.firstForm;
+    const text = oldForm ? documented.firstForm : documented.text;
     const ownPages = (options.pages ?? []).filter((entry) => resolve(root, entry.package) === folder);
     const written = options.mode === "update" ? ownPages.flatMap((entry) => writeReference(root, entry, documented, manifest.name ?? "")) : [];
     const found = options.mode === "check" ? ownPages.flatMap((entry) => faultsOfPages(root, entry, documented, manifest.name ?? "")) : [];
-    const faults = found.filter((fault) => warnsUntil(fault.id, options) === undefined).map((fault) => fault.text);
-    const warnings = found.flatMap((fault) => {
+    const limit = limits.get(folder);
+    const docs = options.mode === "check" && limit !== undefined ? faultsOfDocs(limit.folder, limit.count, documented, manifest.name ?? "") : [];
+    const failing = (list: readonly PageFault[]): string[] => list.filter((fault) => warnsUntil(fault.id, options) === undefined).map((fault) => fault.text);
+    const faults = failing(found);
+    const docFaults = failing(docs);
+    const warnings = [...found, ...docs].flatMap((fault) => {
       const day = warnsUntil(fault.id, options);
       return day === undefined ? [] : [warningText(fault.text, day)];
     });
     const onPages = {
+      ...(oldForm ? { oldForm: 1 } : {}),
       ...(faults.length > 0 ? { pageFaults: faults } : {}),
+      ...(docFaults.length > 0 ? { docFaults } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
       ...(written.length > 0 ? { writtenPages: written } : {}),
     };
-    if (current === text) {
+    // The command update writes the new heading, and the command check accepts the old one
+    if (current === text || (options.mode === "check" && current !== undefined && withoutCount(current) === text)) {
       results.push({ folder: shown, file: shownFile, status: "same", ...onPages });
       continue;
     }
@@ -326,6 +364,10 @@ export function runReports(options: RunOptions): RunResult {
       if (read.has(pageFolder) && !skipped.has(pageFolder)) continue;
       results.push({ folder: entry.package, file: entry.pages[0] ?? entry.reference ?? "", status: "error", error: "the field pages names a package that the command does not read" });
     }
+    for (const [folder, limit] of limits) {
+      if (read.has(folder) && !skipped.has(folder)) continue;
+      results.push({ folder: limit.folder, file: join(limit.folder, report).replaceAll("\\", "/"), status: "error", error: "the field undocumented names a package that the command does not read" });
+    }
     for (const folder of globbedFolders(root, options.packages)) {
       const file = join(folder, report);
       if (read.has(folder) || !existsSync(file)) continue;
@@ -338,7 +380,7 @@ export function runReports(options: RunOptions): RunResult {
   }
   let failed = false;
   const packages = results.map((result): PackageResult => {
-    if ((result.pageFaults?.length ?? 0) > 0) failed = true;
+    if ((result.pageFaults?.length ?? 0) + (result.docFaults?.length ?? 0) > 0) failed = true;
     const id = failureOf(result.status, options.mode);
     if (id === undefined) return result;
     const day = warnsUntil(id, options);
@@ -346,6 +388,42 @@ export function runReports(options: RunOptions): RunResult {
     return day === undefined ? result : { ...result, warnings: [warningText((options.kinds ?? FAILURE_KINDS)[id].title, day), ...(result.warnings ?? [])] };
   });
   return { mode: options.mode, packages, failed };
+}
+
+/** The options of `writeModel`. */
+export interface ModelOptions extends Pick<ApiReportConfig, "packages" | "includePrivate" | "publishConfig"> {
+  /** The root of the repository. */
+  readonly root: string;
+  /** The file to write, relative to `root`. */
+  readonly out: string;
+  /** The package folders. Without folders, the function reads each public package of the globs. */
+  readonly folders?: readonly string[];
+}
+
+/**
+ * This function writes the model of each package into one JSON file, with the format tag `api-model/1`, and
+ * gives the file. A site build reads this file. A named folder gets a model, also when its package is private.
+ */
+export function writeModel(options: ModelOptions): ApiModelFile {
+  const root = resolve(options.root);
+  const named = options.folders !== undefined && options.folders.length > 0;
+  const folders = named ? (options.folders ?? []).map((folder) => resolve(root, folder)) : reportFolders(root, options.packages);
+  const packages: ApiModel[] = [];
+  for (const folder of folders) {
+    const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Manifest;
+    if (manifest.private === true && !named && options.includePrivate !== true) continue;
+    try {
+      packages.push(packageModel(folder, options.publishConfig === undefined ? {} : { publishConfig: options.publishConfig }));
+    } catch (error) {
+      throw new Error(`${relativePath(root, folder) || "."}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  if (packages.length === 0) throw new Error("no package for the model. Name a package folder, or check the globs of the workspace.");
+  const file: ApiModelFile = { format: MODEL_FORMAT, packages };
+  const out = resolve(root, options.out);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
+  return file;
 }
 
 /** The most lines of the diff of one package in the output. */
@@ -377,7 +455,12 @@ export function formatResult(result: RunResult, tool: string = DEFAULT_TOOL): st
   for (const item of result.packages) {
     if ((item.pageFaults?.length ?? 0) > 0) out.push(`The page of the API of ${item.folder} differs from its report:`, ...(item.pageFaults ?? []).map((fault) => `  ${fault}`));
   }
+  for (const item of result.packages) {
+    if ((item.docFaults?.length ?? 0) > 0) out.push(`The doc comments of ${item.folder}:`, ...(item.docFaults ?? []).map((fault) => `  ${fault}`));
+  }
   list("Warnings", result.packages.filter((item) => (item.warnings?.length ?? 0) > 0), (item) => `${item.folder}: ${(item.warnings ?? []).join(" ")}`);
+  const old = result.packages.filter((item) => item.oldForm !== undefined).length;
+  if (old > 0) out.push(`${old} reports have an old form. The command check accepts them. ${tool} update writes the form ${REPORT_FORM}, and the semver gate then sees more changes.`);
   let text = `${out.join("\n")}\n`;
   if (!update) {
     for (const item of by("changed")) text += `\n${shortDiff(item.diff ?? "")}`;
@@ -392,7 +475,7 @@ export function formatResult(result: RunResult, tool: string = DEFAULT_TOOL): st
 export function summaryMarkdown(result: RunResult): string {
   const changed = result.packages.filter((item) => item.status === "changed" || item.status === "new");
   const other = result.packages.filter((item) => item.status === "stale" || item.status === "error");
-  const pages = result.packages.flatMap((item) => (item.pageFaults ?? []).map((fault) => `- \`${item.folder}\`: ${fault}`));
+  const pages = result.packages.flatMap((item) => [...(item.pageFaults ?? []), ...(item.docFaults ?? [])].map((fault) => `- \`${item.folder}\`: ${fault}`));
   const warnings = result.packages.flatMap((item) => (item.warnings ?? []).map((warning) => `- Warning: \`${item.folder}\`: ${warning}`));
   if (changed.length === 0 && other.length === 0 && pages.length === 0 && warnings.length === 0) return "";
   const out = ["### Public API reports", ""];
@@ -411,15 +494,19 @@ export interface CliIo {
 }
 
 /** The help text of the bin. */
-export const USAGE: string = `Usage: api-report <check | update> [options] [<package folder>...]
+export const USAGE: string = `Usage: api-report <check | update | model> [options] [<package folder>...]
        api-report semver [--base <commit>] [options] [<package folder>...]
+       api-report semver --self [options] [<package folder>...]
 
   check                  Compare each report with the built .d.ts files. Exit code 1 when a report differs, is missing or has no
                          package that the command reads, or when the command finds no package.
   update                 Write each report again, and each page of the field reference. Remove each report of a package that the
                          command does not read.
   semver                 Check that the version bump of each package fits the change of its API. Refer to api-report semver --help.
+  model                  Write the model of each package, with its doc comments, into the JSON file of --out. A site build
+                         reads this file.
 
+  --out <file>           The file of the command model, relative to the current folder.
   --root <folder>        The root of the repository. The default is the current folder.
   --packages <glob>      A glob of package folders. Use it again for more globs. The default is the globs of the workspace and a public root package.
   --report <path>        The path of the report in each package folder. The default is ${REPORT_FILE}.
@@ -432,16 +519,52 @@ export const USAGE: string = `Usage: api-report <check | update> [options] [<pac
   -h, --help             Show this text.
 
 The field "apiReport" of the root package.json can set packages, report, includePrivate, publishConfig, entriesOnly,
-uniqueNames, tool and pages.
+uniqueNames, tool, pages and undocumented (the count of exports with no doc comment of each package folder).
 `;
 
 /** An error of the arguments: exit code 2 and the help text. */
 class UsageError extends Error {}
 
+/** This function writes the file of the command `model`, and gives the exit code of the bin. */
+function modelCli(
+  io: CliIo,
+  root: string,
+  out: string | undefined,
+  packages: readonly string[],
+  folders: readonly string[],
+  flags: { readonly includePrivate?: boolean; readonly publishConfig?: boolean },
+): number {
+  if (out === undefined) {
+    io.stderr(`api-report: the command model needs --out <file>.\n\n${USAGE}`);
+    return 2;
+  }
+  try {
+    const config = readConfig(root);
+    const includePrivate = flags.includePrivate ?? config.includePrivate;
+    const publishConfig = flags.publishConfig ?? config.publishConfig;
+    const listed = packages.length > 0 ? packages : config.packages;
+    const file = writeModel({
+      ...(listed === undefined ? {} : { packages: listed }),
+      ...(includePrivate === undefined ? {} : { includePrivate }),
+      ...(publishConfig === undefined ? {} : { publishConfig }),
+      root,
+      out,
+      folders: folders.map((folder) => resolve(io.cwd, folder)),
+    });
+    const names = file.packages.map((model) => model.packageName).join(", ");
+    io.stdout(`api-report: wrote the model of ${names} to ${relativePath(io.cwd, out) || out}.\n`);
+    return 0;
+  } catch (error) {
+    io.stderr(`api-report: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+}
+
 /** This function starts the bin with the arguments `args`, and gives its exit code. */
 export function runCli(args: readonly string[], io: CliIo): number {
   if (args[0] === "semver") return runSemverCli(args.slice(1), io, readConfig);
-  let mode: Mode | undefined;
+  let mode: Mode | "model" | undefined;
+  let out: string | undefined;
   let root = io.cwd;
   const packages: string[] = [];
   const folders: string[] = [];
@@ -456,6 +579,8 @@ export function runCli(args: readonly string[], io: CliIo): number {
     try {
       if (arg === "check" || arg === "--check") mode = "check";
       else if (arg === "update" || arg === "--update") mode = "update";
+      else if (arg === "model") mode = "model";
+      else if (arg === "--out") out = resolve(io.cwd, value());
       else if (arg === "--root") root = resolve(io.cwd, value());
       else if (arg === "--packages") packages.push(value());
       else if (arg === "--report") flags.report = value();
@@ -475,8 +600,20 @@ export function runCli(args: readonly string[], io: CliIo): number {
     }
   }
   if (mode === undefined) {
-    io.stderr(`api-report: give the command check or update.\n\n${USAGE}`);
+    io.stderr(`api-report: give the command check, update or model.\n\n${USAGE}`);
     return 2;
+  }
+  if (mode !== "model" && out !== undefined) {
+    io.stderr(`api-report: the option --out is only for the command model.\n\n${USAGE}`);
+    return 2;
+  }
+  if (mode === "model") {
+    const unused = [flags.report !== undefined && "--report", flags.entriesOnly === true && "--entries-only", flags.uniqueNames === true && "--unique-names"].find((option) => option !== false);
+    if (unused !== undefined) {
+      io.stderr(`api-report: The command model does not use ${unused}.\n\n${USAGE}`);
+      return 2;
+    }
+    return modelCli(io, root, out, packages, folders, flags);
   }
   let result: RunResult;
   let tool: string;

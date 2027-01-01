@@ -1,0 +1,30 @@
+diff --git a/packages/site/src/corpus-cover-model.test.ts b/packages/site/src/corpus-cover-model.test.ts
+index 7efb7e6..51274d6 100644
+--- a/packages/site/src/corpus-cover-model.test.ts
++++ b/packages/site/src/corpus-cover-model.test.ts
+@@ -63,6 +63,12 @@ describe("corpus coverage of the site", () => {
+     expect(html).toContain("b by c: 2 of 4 pairs");
+   });
+ 
++  it("starts the name of each square with the percent that the square shows", () => {
++    const squares = [...coverGrid(DOC, VIEW, 2).matchAll(/aria-label="([^"]*)"[^>]*>([^<]*)<\/button>/g)];
++    expect(squares.length).toBeGreaterThan(0);
++    for (const [, name, text] of squares) expect(name).toMatch(new RegExp(`^${text} percent, `));
++  });
++
+   it("reads the row and the column of a pair from the flat list", () => {
+     const html = coverPairTable(DOC, VIEW, 0);
+     expect(html.match(/<tr><th scope="row"><code>y<\/code><\/th><td class="cempty">none<\/td><td>3<\/td>/)).not.toBeNull();
+diff --git a/packages/site/src/corpus-cover-model.ts b/packages/site/src/corpus-cover-model.ts
+index d87cdad..45f6166 100644
+--- a/packages/site/src/corpus-cover-model.ts
++++ b/packages/site/src/corpus-cover-model.ts
+@@ -130,7 +130,7 @@ export function coverGrid(doc: CorpusCoverDoc, view: CoverView, selected: number
+       const value = Math.round((square.covered / square.total) * 100);
+       const name = `${d.name} by ${doc.dimensions[column]!.name}: ${square.covered} of ${square.total} pairs`;
+       cells.push(
+-        `<button type="button" class="cover-grid-cell" data-pair="${square.pair}" aria-pressed="${square.pair === selected}" aria-label="${esc(name)}" title="${esc(name)}" style="--fill:${Math.round(value * COVER_FILL)}%">${value}</button>`,
++        `<button type="button" class="cover-grid-cell" data-pair="${square.pair}" aria-pressed="${square.pair === selected}" aria-label="${value} percent, ${esc(name)}" title="${esc(name)}" style="--fill:${Math.round(value * COVER_FILL)}%">${value}</button>`,
+       );
+     }
+     return `<span class="cover-grid-name" title="${esc(d.name)}"><small>${row + 1}</small> <code>${esc(d.name)}</code></span>${cells.join("")}`;

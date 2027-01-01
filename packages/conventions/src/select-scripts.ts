@@ -8,7 +8,7 @@
  * paths for a package, for example the folders that its `tsconfig.json` includes.
  *
  * The choice does not fail open: a file that no rule names selects nothing. Thus a caller uses it only for an early check,
- * and CI starts each script. A caller that skips a job of CI uses `select`.
+ * and CI starts each script. A caller that skips a job or a script of CI uses `selectWork`.
  */
 import { packageOf } from "./select.ts";
 import { globTest } from "./select-tests.ts";

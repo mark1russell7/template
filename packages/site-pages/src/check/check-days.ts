@@ -3,9 +3,10 @@
  * repository through an update pull request. A new check that fails at once blocks that pull request in each repository
  * that breaks it. Thus a new check warns first, as a new rule of `@mark1russell7/conventions` does.
  *
- * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `labels`, `notFound`) fails only when a site
- * asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
- * The mode field `noScript` has its own day, `NO_SCRIPT_FAILS_FROM`: from that day, its default is `fail`.
+ * A check with a mode field (`bareErrors`, `wideFont`, `textLayout`, `mainText`, `contrast`, `oneBar`, `nullText`)
+ * fails only when a site asks for it. A size budget and a budget of a first screen are also a choice of the site. They need no day.
+ * Three mode fields have a day of their own, and from that day their default is `fail`. The field `noScript` has
+ * `NO_SCRIPT_FAILS_FROM`, `labels` has `LABELS_FAILS_FROM`, and `notFound` has `NOT_FOUND_FAILS_FROM`.
  */
 
 /** The id of a check. A new measure is a new check: it gets its own id. */
@@ -13,11 +14,15 @@ export type CheckId =
   | "page-opens"
   | "island"
   | "width"
+  | "width-390"
   | "text-shown"
   | "text-layout"
   | "main-text"
   | "no-script"
   | "labels"
+  | "contrast"
+  | "one-bar"
+  | "null-text"
   | "first-screen"
   | "probe"
   | "bare-errors"
@@ -35,7 +40,10 @@ export type CheckId =
   | "nav-bar"
   | "nav-bar-repeat"
   | "nav-new-tab"
-  | "nav-click";
+  | "nav-click"
+  | "nav-depth"
+  | "nav-bar-width"
+  | "nav-bar-cover";
 
 /** One check. */
 export interface CheckKind {
@@ -57,11 +65,15 @@ export const CHECKS: CheckKinds = {
   "page-opens": { title: "The page does not open, or the browser does not answer." },
   island: { title: "An island of the page does not start." },
   width: { title: "The page is wider than the screen, or a box cuts its content." },
+  "width-390": { title: "The page is wider than a common phone, or a box cuts its content there.", failsFrom: "2027-01-25" },
   "text-shown": { title: "The page shows no text." },
   "text-layout": { title: "A text is past the left edge, on a text, or cut." },
   "main-text": { title: "The page shows no main element, or its main element shows no text." },
   "no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
   labels: { title: "The label of a control leaves out its visible text." },
+  contrast: { title: "A text has too little contrast to its background." },
+  "one-bar": { title: "The page has no bar at its top, or more than one." },
+  "null-text": { title: "The page shows the word null or undefined." },
   "first-screen": { title: "The count of the first screen failed." },
   probe: { title: "A check of the probe of the site failed." },
   "bare-errors": { title: "The page shows an error text outside an error view." },
@@ -80,6 +92,9 @@ export const CHECKS: CheckKinds = {
   "nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
   "nav-new-tab": { title: "A link of the site opens a new tab." },
   "nav-click": { title: "A click on a link does not show its page." },
+  "nav-depth": { title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.", failsFrom: "2027-01-18" },
+  "nav-bar-width": { title: "The site bar goes past the right edge of the screen.", failsFrom: "2027-01-18" },
+  "nav-bar-cover": { title: "The site bar covers a control of the page, or the page covers a link of the bar.", failsFrom: "2027-01-25" },
 };
 
 /** One problem with the id of its check. */

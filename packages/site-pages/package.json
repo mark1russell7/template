@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/site-pages",
-  "version": "0.12.0",
+  "version": "0.14.5",
   "description": "A release timeline page and a live status page for the site of a GitHub repository: JSON data and standalone HTML, made at deploy time.",
   "keywords": [
     "github-pages",
@@ -46,6 +46,8 @@
     "./demo.css": "./styles/demo.css",
     "./bench-chart.css": "./styles/bench-chart.css",
     "./react.css": "./styles/react.css",
+    "./tokens.css": "./styles/tokens.css",
+    "./base.css": "./styles/base.css",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -131,6 +133,8 @@
       "./demo.css": "./styles/demo.css",
       "./bench-chart.css": "./styles/bench-chart.css",
       "./react.css": "./styles/react.css",
+      "./tokens.css": "./styles/tokens.css",
+      "./base.css": "./styles/base.css",
       "./package.json": "./package.json"
     },
     "bin": {
@@ -166,8 +170,9 @@
     }
   },
   "devDependencies": {
-    "@mark1russell7/cue": "^7.0.0",
+    "@mark1russell7/cue": "^9.0.0",
     "@mark1russell7/rigor-testkit": "^0.2.13",
+    "@mdx-js/mdx": "^3.1.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/sdk-logs": "^3.1.2",
     "@opentelemetry/sdk-metrics": "^3.1.2",
@@ -180,6 +185,11 @@
     "playwright-core": "1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "rehype-autolink-headings": "^7.1.0",
+    "rehype-slug": "^6.0.0",
+    "remark-frontmatter": "^5.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-mdx-frontmatter": "^6.0.0",
     "tsdown": "^0.23.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",

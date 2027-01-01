@@ -1,5 +1,98 @@
 # @mark1russell7/site-pages
 
+## 0.14.5
+
+### Patch Changes
+
+- dddab3e: The width probe of a page also reads the boxes that scroll to the side. `widthRules(width, wide)` takes the selectors of the boxes that are wide by design. With this list, `measureWidth` also gives `scrolls`. `scrollProblems` gives one line for each kind of box. A call with no list gives the same measure as before.
+
+## 0.14.4
+
+### Patch Changes
+
+- ca94551: The entry `/react` has `ErrorBoundary`, `memoizePromise` and `memoizePromiseByKey`. The boundary shows a fallback for the part of a page that fails, and it keeps the rest of the page. The other two load a file one time and try again after a rejection. A rejection stays for one second, so React can show the error, and `reset` of the boundary drops it at once. A probe of `site-pages check` has the function `button(within, text)`. It finds a button by its text, and its error names the buttons that the area has.
+
+## 0.14.3
+
+### Patch Changes
+
+- 7ec673a: - `site-pages cue` works after an install from npm. Before this change, the command stopped with `ENOENT`, because it looked for `scroll-cue.css` outside the package. The command finds the file by its name in `exports`.
+  - `site-pages --help` also names the commands `nav`, `bar` and `cue`.
+  - `template --help` shows the help and exits with 0. The option also shows the help after a command, for example `template package add --help`. Before this change, that command read `--help` as the name of a new package.
+
+## 0.14.2
+
+### Patch Changes
+
+- 2d13d41: `site-pages bar` can put the bar below a header that is fixed to the top of the screen. It writes the bar into the element with the attribute `data-site-bar-place`. On such a page, the skip link comes before the header. A site can also set the background and the line of the bar for each theme, with `--site-bar-bg` and `--site-bar-rule`. `site-pages nav` has a new rule. The site bar must not cover a control of the page. The page must not cover a link of the bar. The rule gives a warning before 2027-01-25 and fails from that day. The click count also clicks the button of a closed popover that has a link or is empty. Thus it finds the links of such a menu. The new parts are optional, thus the version is a PATCH.
+
+## 0.14.1
+
+### Patch Changes
+
+- 5ed5ba9: `site-pages build` writes a reference page when the output folder has `reference.json` of `api-report model`. The page shows each export with its declaration and its doc comment, an index for each entry point and a filter. New exports: `readReference`, `renderReferencePage` and the types of the data.
+
+## 0.14.0
+
+### Minor Changes
+
+- cbd0104: `site-pages check` fails a site from 2027-01-25 when its `404.html` has no `noindex` rule, no title or the title of the home page. Before that day, it only reports the problem. This changes a default, thus the version is a MINOR. The page that `staticSitePlugin` writes by default passes. The field `sitePages.notFound` of package.json keeps the value of the site: `"fail"`, `"report"` or `"off"`.
+
+### Patch Changes
+
+- cbd0104: The new command `site-pages config` reads the site config of a repository (`.github/site.json`), or the inputs of a workflow. It writes the outputs `config` and `source` to the file of `GITHUB_OUTPUT`. A shared action can start it from the bundle, with each dependency in it.
+  
+  The commands `build`, `bar` and `nav` read their base paths and page paths with the URL path functions of `@mark1russell7/files`. Each path stays the same, with two exceptions. A run of slashes at the end of a path becomes one slash. For `build`, a base that starts with two slashes gets one slash, so a link does not go to a different host.
+- cbd0104: The entry `/mdx` has the build tools that the docs sites kept as copies. `mdxPlugins` gives the remark and rehype lists of a page: the frontmatter, the headings as `toc`, the anchors, the diagrams and the code colors. `readContentFiles` reads the content folder, and `contentSearchIndex` makes the search index of it. `codeTokenLines` makes the tokens of Shiki small for the browser. The entry `/vite` has `BROWSER_API`, the address where the server of a browser test starts its search for a port.
+
+## 0.13.2
+
+### Patch Changes
+
+- 39524e6: `site-pages check` has a probe of the word "null" or "undefined" in the visible text of a page. The probe is off until a site asks for it. Set `sitePages.nullText` in `package.json`, or give `--null-text report` or `--null-text fail`. A text in code does not count, and `data-null-ok` accepts an element.
+
+## 0.13.1
+
+### Patch Changes
+
+- c09a2db: The command `site-pages nav` counts the clicks from home at 1280 px and at 360 px, through the links that a reader can open at each width. It reports a page over the limit also when the sitemap does not have it. It reports a site bar that goes past the right edge of the screen. The two new rules give a warning before 2027-01-18, and they fail from that day.
+  
+  A link to the home URL with no `/` at its end is a link back to home. The rule on repeated links of the bar compares pages, not the texts of the URLs. A link to a part of a different page is not a repeat.
+  
+  When a menu stayed closed, the crawl does not know the clicks to a page behind it. Its message then says that it has no read of the clicks. A crawl that cannot read the home page stops with an error.
+  
+  The skip link is the first stop of each page with the site bar. The bar comes after the skip link of the page. A page with no such link gets one from the bar.
+  
+  The site of an owner is at the root of its host, and the other sites of the owner are folders of that host. The bar shows these sites in a list of their own with the name "Other sites". The command `site-pages nav` does not count them as pages of the site.
+
+## 0.13.0
+
+### Minor Changes
+
+- f9a78ec: The name of each shared button contains the text that the button shows. A person who controls the page by voice can then say that text.
+  
+  - `setupTheme` gives the theme button the name "Theme: light. Select to change." The name was "Color theme: light. Select to change." The new function `themeButtonName` gives the same name to a button that a site draws itself.
+  - The new function `setupSearchButton` adds the shortcut keys to the name of a search button, for example "Search Ctrl K". The search button of Starlight needs it.
+  - The React kit has the new component `SearchButton`.
+  - From 2027-01-25 (`LABELS_FAILS_FROM`), the site check fails a control whose label leaves out its visible text. Before that day, it only reports the control. A site sets `sitePages.labels` in its `package.json` to choose its mode.
+
+### Patch Changes
+
+- 979c660: The React kit has the full frame of a docs site, and the site check has three new cases. PATCH: each export, option and field is new, and the package is before 1.0.0.
+  
+  - New parts: `SiteShell`, `SiteHead`, `SiteFooter`, `DocsPage`, `CardGrid`, `Card`, `CodeBlock`, `ScrollTable` and `MarkdownTable`.
+  - New stylesheets: `tokens.css` has one set of colors with a light and a dark value, and one type scale. `base.css` has the styles of the elements and of the text. The two are in cascade layers, so each rule of a site wins.
+  - The parts of the kit show a focus ring, and their targets are 44 px on a touch screen. A callout has a light tint of its kind.
+  - `demo.css` and `bench-chart.css` read the `--color-*` tokens when a site has none of their own names. So a demo and a chart have the colors of the page.
+  - The site check has a contrast probe: `--contrast` or `sitePages.contrast`. It also has a probe for one bar on each page: `--one-bar` or `sitePages.oneBar`. Both only report by default. The summary names each page with a text that has no contrast reading.
+  - The site check also measures each page at 390 px. A page that is too wide there gives a warning. From 2027-01-25, it fails.
+
+## 0.12.1
+
+### Patch Changes
+
+- 9d031df: The offline worker makes no cache again after a page removed its caches. The worker answers an open page until the page closes, also after the page removed the registration. A request of that page made an empty cache with the old name, and the cache stayed on the device.
+
 ## 0.12.0
 
 ### Minor Changes

@@ -6,6 +6,7 @@
  *
  * The parts read the tokens of a site when they exist: --card or --surface, --sunk, --sunken, --well or
  * --panel, --fg or --ink, --muted or --quiet, --line or --rule, --accent, --focus or --link and --mono.
+ * After them, they read the --color-* tokens of tokens.css.
  * Without them, they use the --sp-demo-base tokens. The colors of a pass, a fail and a mark are the
  * tokens --sp-pass, --sp-pass-bg, --sp-fail, --sp-fail-bg and --sp-hit. Each base token and each of these
  * tokens has a dark value. The two dark rules below keep the same values, as the rules of shell.css do.
@@ -63,12 +64,12 @@
 .sp-cards,
 .sp-card,
 .sp-text {
-  --sp-demo-surface: var(--card, var(--surface, var(--sp-demo-base-surface)));
-  --sp-demo-sunken: var(--sunk, var(--sunken, var(--well, var(--panel, var(--sp-demo-base-sunken)))));
-  --sp-demo-ink: var(--fg, var(--ink, var(--sp-demo-base-ink)));
-  --sp-demo-muted: var(--muted, var(--quiet, var(--sp-demo-base-muted)));
-  --sp-demo-rule: var(--line, var(--rule, var(--sp-demo-base-rule)));
-  --sp-demo-accent: var(--accent, var(--focus, var(--link, var(--sp-demo-base-accent))));
+  --sp-demo-surface: var(--card, var(--surface, var(--color-surface, var(--sp-demo-base-surface))));
+  --sp-demo-sunken: var(--sunk, var(--sunken, var(--well, var(--panel, var(--color-surface-sunken, var(--sp-demo-base-sunken))))));
+  --sp-demo-ink: var(--fg, var(--ink, var(--color-ink, var(--sp-demo-base-ink))));
+  --sp-demo-muted: var(--muted, var(--quiet, var(--color-ink-muted, var(--sp-demo-base-muted))));
+  --sp-demo-rule: var(--line, var(--rule, var(--color-rule, var(--sp-demo-base-rule))));
+  --sp-demo-accent: var(--accent, var(--focus, var(--link, var(--color-accent, var(--sp-demo-base-accent)))));
   --sp-demo-mono: var(--mono, ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace);
 }
 

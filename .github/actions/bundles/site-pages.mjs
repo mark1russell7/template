@@ -12,6 +12,107 @@ import { createServer } from "node:http";
 import { pipeline } from "node:stream";
 
 /**
+* URL paths: the slash at the end of a path, the join of path parts, and the test of a path under a base path.
+*
+* The functions use `/` as the only separator. They do not read a query, a fragment, a percent escape or the segments
+* `.` and `..`. The entry imports no module, so a browser can load it.
+*
+* Each function reads the characters in a loop, with no regular expression. Thus a long run of slashes costs time that
+* grows linearly with the length.
+*/
+/** The character code of `/`. */
+const SLASH = 47;
+/** This function gives the index after the last character of `path` that is not a slash. It is 0 for slashes only. */
+function endOfName(path) {
+	let end = path.length;
+	while (end > 0 && path.charCodeAt(end - 1) === SLASH) end -= 1;
+	return end;
+}
+/** This function gives the index of the first character of `path` before `end` that is not a slash. */
+function startOfName(path, end) {
+	let start = 0;
+	while (start < end && path.charCodeAt(start) === SLASH) start += 1;
+	return start;
+}
+/**
+* This function gives `path` with exactly one slash at its end. A run of slashes at the end becomes one slash. The empty
+* text becomes `/`.
+*
+* @example
+* ```ts
+* withEndSlash("/docs"); // "/docs/"
+* withEndSlash("/docs/"); // "/docs/"
+* withEndSlash(""); // "/"
+* ```
+*/
+function withEndSlash(path) {
+	const end = endOfName(path);
+	if (end === path.length - 1) return path;
+	return end === 0 ? "/" : `${path.slice(0, end)}/`;
+}
+/**
+* This function joins the parts of a URL path with exactly one slash between two parts.
+*
+* - The result starts with one slash when the first part starts with a slash.
+* - The result ends with one slash when the last part ends with a slash.
+* - The function ignores each empty part. A part of slashes only adds no name.
+* - The function keeps the slashes inside a part.
+* - A run of slashes at the start becomes one slash. Thus the result is not a reference to a different host, as
+*   `//host/path` is.
+*
+* @example
+* ```ts
+* joinUrlPath("/docs/", "/guide", "start/"); // "/docs/guide/start/"
+* joinUrlPath("/", "docs"); // "/docs"
+* joinUrlPath("/docs", "", "guide"); // "/docs/guide"
+* ```
+*
+* @returns The joined path. It is the empty text when each part is empty, and `/` when each part has slashes only.
+*/
+function joinUrlPath(...parts) {
+	let seen = false;
+	let lead = false;
+	let trail = false;
+	let names = "";
+	for (const part of parts) {
+		if (part === "") continue;
+		if (!seen) lead = part.charCodeAt(0) === SLASH;
+		seen = true;
+		trail = part.charCodeAt(part.length - 1) === SLASH;
+		const end = endOfName(part);
+		const start = startOfName(part, end);
+		if (start === end) continue;
+		const name = part.slice(start, end);
+		names = names === "" ? name : `${names}/${name}`;
+	}
+	if (!seen) return "";
+	if (names === "") return "/";
+	return `${lead ? "/" : ""}${names}${trail ? "/" : ""}`;
+}
+/**
+* This function tells if `path` is the base path `base` or a path under it. A path is under the base only at a slash.
+* Thus `/docs2` is not under `/docs`.
+*
+* - The function ignores the slashes at the end of `base`. Thus `/docs` and `/docs/` are the same base.
+* - The empty base and a base of slashes only are the root. Each path is under the root.
+* - The function compares the characters exactly. It does not change the case, the percent escapes or a run of slashes.
+*
+* @example
+* ```ts
+* isUnderBase("/docs/x", "/docs/"); // true
+* isUnderBase("/docs", "/docs/"); // true
+* isUnderBase("/docs2", "/docs"); // false
+* ```
+*/
+function isUnderBase(path, base) {
+	const end = endOfName(base);
+	if (end === 0) return true;
+	if (path.length < end) return false;
+	for (let index = 0; index < end; index += 1) if (path.charCodeAt(index) !== base.charCodeAt(index)) return false;
+	return path.length === end || path.charCodeAt(end) === SLASH;
+}
+
+/**
 * This module has the English word forms: a count with a noun, a list of parts, the age of a time and a duration. It is
 * the entry `@mark1russell7/text/english`. The root entry has only `countOf`.
 */
@@ -216,6 +317,64 @@ function permitInlineInPage(html, content) {
 	return out + edit(html.slice(at));
 }
 
+/** The folders of the pages of site-pages. They are always a part of the site. */
+const SITE_PAGES = ["releases/", "status/"];
+/**
+* This function gives the pattern of the meta tag `site-check-other-paths` of an HTML page, or undefined for a page with no
+* such tag. It throws an error for a text that is not a regular expression.
+*/
+function otherPaths(html) {
+	for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+		const value = (name) => {
+			const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
+			return match?.[1] ?? match?.[2];
+		};
+		if (value("name") !== "site-check-other-paths") continue;
+		const content = value("content") ?? "";
+		if (content === "") return void 0;
+		try {
+			return new RegExp(content);
+		} catch {
+			throw new Error(`the meta tag site-check-other-paths has "${content}", which is not a regular expression`);
+		}
+	}
+}
+/**
+* This function gives the rule of the other sites, from the path of the site home (`base`) and the pattern of the site.
+* Each folder of a path counts, so `/packing/docs/` is a page of the site `/packing/`. A path that the built site has is
+* a page of the site, also when the pattern matches. The Releases page and the Status page are pages of the site too.
+*/
+function otherSites(base, pattern, has = () => false) {
+	if (pattern === void 0) return () => void 0;
+	return (path) => {
+		const parts = path.split("/").filter(Boolean);
+		if (!path.endsWith("/") && parts.at(-1)?.includes(".")) parts.pop();
+		for (let count = 1; count <= parts.length; count++) {
+			const folder = `${parts.slice(0, count).join("/")}/`;
+			if (SITE_PAGES.includes(folder) || has(folder)) return void 0;
+			if (pattern.test(`${base}${folder}`)) return folder;
+		}
+	};
+}
+
+/**
+* The slash rules of the paths that the commands read: the base path of a site, and a page from the site home.
+*
+* The functions of the package `@mark1russell7/files` do the work. This file has only the two joins that more than one
+* command uses.
+*/
+/**
+* This function gives a base path with one slash at its start and one slash at its end. For example, `repository`,
+* `/repository` and `repository/` give `/repository/`. An empty text gives `/`. The function does not read a full URL.
+*/
+function sitePathOf(base) {
+	return joinUrlPath("/", base, "/");
+}
+/** This function gives the path of a page from the site home, with no slash at its start. The home gives an empty text. */
+function pathFromHome(page) {
+	return joinUrlPath("/", page).slice(1);
+}
+
 /**
 * The shared site bar (`site-pages bar`). The Pages workflow writes one bar into each built HTML page of a site.
 * Thus each page of each site has the same way to each other page, and no site writes its own bar.
@@ -226,21 +385,38 @@ function permitInlineInPage(html, content) {
 *
 * The bar ends with a slot for the controls of the site, for example a theme button. Each element of a page with the
 * attribute `data-site-bar-tool` moves into the slot. Thus a site keeps its controls and has no header of its own.
+*
+* The header of some sites is fixed to the top of the screen. A bar at the start of the body covers it. Such a site
+* names a place for the bar with the attribute `data-site-bar-place`, below its header.
+*
+* The first stop of the keyboard on each page is a skip link. The bar comes after the skip link of the page. When the page
+* has no such link at its start, the bar has one of its own.
+*
+* The site of an owner is at the root of its host, and the other sites of the owner are folders of that host. The bar shows
+* these sites apart from the pages of the site.
 */
 /** The marker attribute of the bar. The navigation crawl looks for it. */
 const BAR_ATTRIBUTE = "data-site-bar";
+/** The marker attribute of the element that holds the bar, on a site whose own header is fixed to the top of the screen. */
+const BAR_PLACE_ATTRIBUTE = "data-site-bar-place";
 /**
-* The CSS of the bar. Each rule starts with `.spb`, so it changes only the bar. The reset of the bar has the weight of
+* The CSS of the bar. Each rule selects `.spb` or a part of it, so it changes only the bar. The reset of the bar has the weight of
 * one class: `:where()` adds no weight. Thus each later rule of the bar wins over the reset.
+*
+* The rule `a:focus~.spb` is for the skip link of a page, which comes before the bar. With the focus on that link, the bar
+* has no layer of its own. Thus the link shows over the bar.
+*
+* A site gives the bar the colors of its page with `--site-bar-bg` and `--site-bar-rule`, on `:root` or on `body`. The bar keeps
+* its own colors with no such value. A bar in a place of the site (`data-site-bar-place`) has no layer, so a fixed header stays over it.
 */
 const BAR_CSS = `
-.spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;
+.spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;
 color-scheme:light;position:relative;z-index:2147483000;display:block;margin:0;padding:0;background:var(--spb-bg);color:var(--spb-fg);
 border-bottom:1px solid var(--spb-rule);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 text-align:left;letter-spacing:normal;text-transform:none}
-@media (prefers-color-scheme:dark){.spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
-:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:#151a2b;--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:#2b3350;--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
-:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:#ffffff;--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:#d6dbe5;--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
+@media (prefers-color-scheme:dark){.spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}}
+:root[data-theme="dark"] .spb,:root.dark .spb{--spb-bg:var(--site-bar-bg,#151a2b);--spb-fg:#e6e9f3;--spb-muted:#a3abc2;--spb-rule:var(--site-bar-rule,#2b3350);--spb-accent:#93abff;--spb-wash:#1f2a4f;color-scheme:dark}
+:root[data-theme="light"] .spb,:root.light .spb{--spb-bg:var(--site-bar-bg,#ffffff);--spb-fg:#151c2e;--spb-muted:#5f6880;--spb-rule:var(--site-bar-rule,#d6dbe5);--spb-accent:#2346c4;--spb-wash:#e7ecfd;color-scheme:light}
 .spb :where(*:not(.spb-tools *)){box-sizing:border-box;margin:0;padding:0;font:inherit;letter-spacing:inherit}
 .spb-tools{display:flex;align-items:center;gap:8px}
 .spb-tools:empty{display:none}
@@ -255,7 +431,14 @@ text-align:left;letter-spacing:normal;text-transform:none}
 .spb-links a{display:inline-block;padding:4px 8px;min-height:32px;line-height:24px;border-radius:6px;color:var(--spb-accent);text-decoration:none;white-space:nowrap}
 .spb-links a[aria-current="page"]{background:var(--spb-wash);color:var(--spb-fg);font-weight:600}
 .spb-out{color:var(--spb-muted)!important}
+.spb-sites{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;color:var(--spb-muted)}
 .spb a:focus-visible{outline:2px solid var(--spb-accent);outline-offset:1px}
+.spb a.spb-skip{position:absolute;left:-9999px;top:0;z-index:1;padding:4px 12px;background:var(--spb-bg);color:var(--spb-accent)}
+.spb a.spb-skip:focus{left:8px;top:6px}
+a.spb-first{position:fixed;left:-9999px;top:6px;z-index:2147483647;padding:4px 12px;background:Canvas;color:LinkText}
+a.spb-first:focus{left:8px}
+a:focus~.spb{position:static;z-index:auto}
+[${BAR_PLACE_ATTRIBUTE}] .spb{z-index:auto}
 @media print{.spb{display:none}}
 `;
 /** This function gives the path of a page from the site home, with no `index.html`. The home is an empty text. */
@@ -268,7 +451,7 @@ function pagePath(file) {
 */
 function currentLink(links, path) {
 	let best;
-	for (const entry of links) if ((entry.path === "" ? path === "" : path === entry.path || entry.path.endsWith("/") && path.startsWith(entry.path)) && (best === void 0 || entry.path.length > best.path.length)) best = entry;
+	for (const entry of links) if ((entry.path === "" ? path === "" : path === entry.path || entry.path.endsWith("/") && isUnderBase(path, entry.path)) && (best === void 0 || entry.path.length > best.path.length)) best = entry;
 	return best;
 }
 /** This function gives the links of the bar to the pages of the site, in order: the home, the pages, Releases and Status. */
@@ -291,6 +474,17 @@ function barPages(options) {
 		return true;
 	});
 }
+/**
+* This function gives the options with each page of another site in `sites` and not in `pages`. The label in the bar stays.
+*/
+function splitSites(options, other) {
+	const sites = options.pages.filter((entry) => other(entry.path) !== void 0);
+	return sites.length === 0 ? options : {
+		...options,
+		pages: options.pages.filter((entry) => !sites.includes(entry)),
+		sites: [...options.sites ?? [], ...sites]
+	};
+}
 /** This function gives the HTML of the bar for the page at `path`. */
 function barHtml(options, path) {
 	const [owner = "", name = ""] = options.repository.split("/");
@@ -305,12 +499,14 @@ function barHtml(options, path) {
 	});
 	links.push(`<li><a class="spb-out" href="https://github.com/${escapeAttribute(options.repository)}">GitHub</a></li>`);
 	if (options.npm) links.push(`<li><a class="spb-out" href="https://www.npmjs.com/package/${escapeAttribute(options.npm)}">npm</a></li>`);
-	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${TOOLS_SLOT}</div></nav>${BAR_END}`;
+	const sites = (options.sites ?? []).map((entry) => `<li><a class="spb-out" href="${href(entry.path)}">${escapeAttribute(entry.label)}</a></li>`);
+	const others = sites.length === 0 ? "" : `<div class="spb-sites"><span>Other sites</span><ul class="spb-links" aria-label="Other sites">${sites.join("")}</ul></div>`;
+	return `<nav class="spb" ${BAR_ATTRIBUTE} aria-label="Site"><div class="spb-in"><div class="spb-id">${id}</div><ul class="spb-links">${links.join("")}</ul>${others}${TOOLS_SLOT}</div></nav>${BAR_END}`;
 }
 const TOOLS_SLOT = "<div class=\"spb-tools\" data-site-bar-tools></div>";
 const BAR_END = "<!--/site-bar-->";
 const BAR_PATTERN = /\n?<nav class="spb" data-site-bar[\s\S]*?<\/nav><!--\/site-bar-->/;
-const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div><\/nav><!--\/site-bar-->$/;
+const BAR_TOOLS_PATTERN = /<div class="spb-tools" data-site-bar-tools>([\s\S]*?)<\/div><\/div>(?:<span id="spb-end" tabindex="-1"><\/span>)?<\/nav><!--\/site-bar-->$/;
 const TOOL_PATTERN = /<([a-z][a-z0-9-]*)\b(?=[^>]*\sdata-site-bar-tool(?=[\s=>/]))[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 /**
 * This function takes each control of the site (`data-site-bar-tool`) out of the HTML, and gives the HTML and the
@@ -327,12 +523,60 @@ function takeTools(html) {
 		tools
 	};
 }
+const PLACE_PATTERN = new RegExp(`<[a-z][a-z0-9-]*\\b(?=[^>]*\\s${BAR_PLACE_ATTRIBUTE}(?=[\\s=>/]))[^>]*>`, "i");
 const STYLE_ID$1 = "site-bar-css";
 const STYLE_PATTERN$1 = /<style id="site-bar-css">[\s\S]*?<\/style>/;
 const SP_HEADER_PATTERN = /<header class="sp-header">[\s\S]*?<\/header>\n?/;
+const BAR_START = "<div class=\"spb-in\">";
+const BAR_LAST = `</div></nav>${BAR_END}`;
+/** The mark at the end of the bar. The skip link of the bar goes to it on a page whose `<main>` has no id. */
+const SKIP_MARK = "<span id=\"spb-end\" tabindex=\"-1\"></span>";
+const BEFORE_SKIP = /\s+|<!--[\s\S]*?-->|<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+const SKIP_LINK = /<a\b(?=[^>]*\shref=(?:"#[^"]+"|'#[^']+'|#[^\s>"']+))[^>]*>[\s\S]*?<\/a\s*>/iy;
+const MAIN_ID = /<main\b[^>]*?\sid=(?:"([^"\s]+)"|'([^'\s]+)'|([^\s>"']+))/i;
 /**
-* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, and its CSS comes last in
-* `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
+* This function gives the end of the skip links at the start of the HTML, or undefined when the HTML does not start with one.
+* A skip link is a link to a part of the same page. White space, comments, scripts and styles can come before it.
+*/
+function skipLinksEnd(html) {
+	let at = 0;
+	let end;
+	for (;;) {
+		BEFORE_SKIP.lastIndex = at;
+		SKIP_LINK.lastIndex = at;
+		const before = BEFORE_SKIP.exec(html);
+		const link = before === null ? SKIP_LINK.exec(html) : null;
+		const part = before ?? link;
+		if (part === null) return end;
+		at += part[0].length;
+		if (link !== null) end = at;
+	}
+}
+const FIRST_PATTERN = /\n<a class="spb-first"[^>]*>[^<]*<\/a>/;
+/**
+* This function gives a skip link and the bar for a page that starts with no skip link. The link goes to the `<main>` of the
+* page when it has an id. Otherwise the link goes to a mark at the end of the bar, so the next stop is the first control
+* after the bar. The link is the first link of the bar. On a page with a place, the bar comes after the header of the page.
+* Then `first` has the link, for the start of the body.
+*/
+function withSkipLink(bar, html, placed) {
+	const main = MAIN_ID.exec(html);
+	const id = main?.[1] ?? main?.[2] ?? main?.[3];
+	const link = `<a class="${placed ? "spb-first" : "spb-skip"}" href="#${id ?? "spb-end"}">Skip to the content</a>`;
+	const marked = id === void 0 ? bar.replace(BAR_LAST, () => `</div>${SKIP_MARK}</nav>${BAR_END}`) : bar;
+	return placed ? {
+		first: `\n${link}`,
+		bar: marked
+	} : {
+		first: "",
+		bar: marked.replace(BAR_START, () => `${link}${BAR_START}`)
+	};
+}
+/**
+* This function writes the bar into the HTML of one page. The bar comes first in `<body>`, after the skip link of the page.
+* On a page with an element `data-site-bar-place`, the bar goes into that element.
+* A page that does not start with a skip link gets one in the bar. With a place, that link is the first part of the body.
+* The CSS of the bar comes last in `<head>`. A bar from an earlier start goes away, so the function can start two times on one page. The header of a
 * page of site-pages also goes away. Each control of the site moves into the slot of the bar, and the controls of an
 * earlier bar stay in it. The function gives the HTML with no change when the page has no `<body>`. When the page has
 * a CSP `meta`, its policy gets the hash of the CSS.
@@ -341,13 +585,22 @@ function injectBar(html, bar) {
 	if (/<body\b[^>]*>/i.exec(html) === null) return html;
 	const old = BAR_PATTERN.exec(html)?.[0] ?? "";
 	const kept = BAR_TOOLS_PATTERN.exec(old)?.[1] ?? "";
-	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
+	const taken = takeTools(html.replace(STYLE_PATTERN$1, "").replace(BAR_PATTERN, "").replace(FIRST_PATTERN, "").replace(SP_HEADER_PATTERN, ""));
 	let out = taken.html;
 	const slot = `<div class="spb-tools" data-site-bar-tools>${kept}${taken.tools.join("")}</div>`;
-	const filled = bar.replace(TOOLS_SLOT, () => slot);
 	const style = `<style id="${STYLE_ID$1}">${BAR_CSS}</style>`;
 	out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, () => `${style}</head>`) : out.replace(/<body\b[^>]*>/i, (tag) => `${style}${tag}`);
-	out = out.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${filled}`);
+	const tag = /<body\b[^>]*>/i.exec(out);
+	const start = tag === null ? 0 : tag.index + tag[0].length;
+	const skip = skipLinksEnd(out.slice(start));
+	const place = PLACE_PATTERN.exec(out);
+	const linked = skip === void 0 ? withSkipLink(bar, out.slice(start), place !== null) : {
+		first: "",
+		bar
+	};
+	const filled = linked.bar.replace(TOOLS_SLOT, () => slot);
+	const at = place === null ? start + (skip ?? 0) : place.index + place[0].length;
+	out = `${out.slice(0, start)}${linked.first}${out.slice(start, at)}\n${filled}${out.slice(at)}`;
 	return permitInlineInPage(out, { styles: [BAR_CSS] });
 }
 /** This function gives the HTML files of a folder, as paths from the folder, in a stable order. */
@@ -363,8 +616,18 @@ function htmlFiles(root) {
 	walk(root);
 	return files;
 }
+/**
+* This function gives the options for a built site folder. A page that the home page of the folder names as another site
+* (`site-check-other-paths`) goes into `sites`, unless the folder has it.
+*/
+function barOptionsOf(out, options) {
+	const home = join(out, "index.html");
+	const pattern = existsSync(home) ? otherPaths(readFileSync(home, "utf8")) : void 0;
+	return splitSites(options, otherSites(options.base, pattern, (path) => existsSync(join(out, path))));
+}
 /** This function writes the bar into each HTML page of the built site folder, and gives the number of pages. */
-function applyBar(out, options) {
+function applyBar(out, given) {
+	const options = barOptionsOf(out, given);
 	const files = htmlFiles(out);
 	for (const file of files) {
 		const full = join(out, file);
@@ -377,8 +640,11 @@ function applyBar(out, options) {
 const BAR_HELP = `Usage: site-pages bar --out <dir> [options]
 
 Writes the shared site bar into each HTML page of the built site folder. The bar comes first in the
-body of the page. It has the portfolio of the owner, the name of the site, a link to each page of
-the site, GitHub and npm. The bar takes the place of the header of the pages of site-pages.
+body of the page, after the skip link of the page. A page with no skip link gets one in the bar.
+A site with a header that is fixed to the top names a place for the bar below that header, with
+the attribute data-site-bar-place.
+The bar has the portfolio of the owner, the name of the site, a link to each page of the site,
+GitHub and npm. The bar takes the place of the header of the pages of site-pages.
 
 Options:
   --out <dir>          The built site folder
@@ -386,7 +652,9 @@ Options:
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --site-name <name>   The name of the site in the bar (default: the name of the repository)
   --pages <list>       The pages of the site after the home, as label=path pairs separated by
-                       commas, for example "Demo=demo/,Docs=docs/"
+                       commas, for example "Demo=demo/,Docs=docs/". A page that the home page names
+                       as another site (the meta tag site-check-other-paths) shows apart, under
+                       "Other sites".
   --site-pages         Adds the links to releases/ and status/
   --npm <name>         The npm name of the package, for the npm link
   --portfolio <url>    The portfolio of the owner (default: https://<owner>.github.io/, and no
@@ -399,7 +667,7 @@ function parsePages(text) {
 	for (const pair of text.split(",").map((entry) => entry.trim()).filter(Boolean)) {
 		const at = pair.indexOf("=");
 		const label = at < 0 ? "" : pair.slice(0, at).trim();
-		const path = at < 0 ? "" : pair.slice(at + 1).trim().replace(/^\/+/, "");
+		const path = at < 0 ? "" : pathFromHome(pair.slice(at + 1).trim());
 		if (label === "" || path === "" || path.includes(":") || path.includes("\\")) return /* @__PURE__ */ new Error(`"${pair}" is not a pair of a label and a path from the site home, for example Docs=docs/`);
 		pages.push({
 			label,
@@ -446,7 +714,8 @@ function runBarCli(argv, io) {
 	const [owner = "", name = ""] = repository.split("/");
 	if (owner === "" || name === "") return usage("give --repo <owner/name> or set GITHUB_REPOSITORY");
 	const ownerSite = name.toLowerCase() === `${owner.toLowerCase()}.github.io`;
-	const base = `/${(text("base") ?? (ownerSite ? "/" : `/${name}/`)).replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	const rawBase = text("base") ?? (ownerSite ? "/" : `/${name}/`);
+	const base = sitePathOf(rawBase);
 	const pages = parsePages(text("pages") ?? "");
 	if (pages instanceof Error) return usage(pages.message);
 	const portfolio = text("portfolio") ?? (ownerSite ? void 0 : `https://${owner.toLowerCase()}.github.io/`);
@@ -459,12 +728,21 @@ function runBarCli(argv, io) {
 		npm: text("npm"),
 		portfolio
 	};
-	const count = applyBar(isAbsolute(out) ? out : resolve(io.cwd, out), options);
+	const folder = isAbsolute(out) ? out : resolve(io.cwd, out);
+	let shown;
+	let count;
+	try {
+		shown = barOptionsOf(folder, options);
+		count = applyBar(folder, options);
+	} catch (error) {
+		io.stderr(`site-pages bar: ${error instanceof Error ? error.message : String(error)}\n`);
+		return 1;
+	}
 	if (count === 0) {
 		io.stderr(`site-pages bar: ${out} has no HTML page\n`);
 		return 1;
 	}
-	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(options).map((entry) => entry.label).join(", ")}.\n`);
+	io.stdout(`site-pages bar: the bar is in ${count} pages, with ${barPages(shown).map((entry) => entry.label).join(", ")}.${shown.sites ? ` Other sites: ${shown.sites.map((entry) => entry.label).join(", ")}.` : ""}\n`);
 	return 0;
 }
 
@@ -489,7 +767,10 @@ const STYLE_ID = "site-cue-css";
 const SCRIPT_ID = "site-cue-js";
 const STYLE_PATTERN = /<style id="site-cue-css">[\s\S]*?<\/style>/;
 const SCRIPT_PATTERN = /<script id="site-cue-js">[\s\S]*?<\/script>/;
-/** This function gives `scroll-cue.css` of the package, the one source of the style of the cue. */
+/**
+* This function gives `scroll-cue.css` of the package, the one source of the style of the cue. It finds the file by the name in
+* `exports`, not by a path from this module: the build puts this module in a different folder.
+*/
 function cueCss() {
 	return "/*\n * @mark1russell7/site-pages/scroll-cue.css: a cue on a box that scrolls sideways.\n * The content fades at each edge that has more content. When the box is at an end, the fade of that end goes.\n * The cue uses only CSS. The fade shows along all of the edge, also over cells with their own background color.\n * A browser with no scroll timelines gets two covers that scroll with the content and two shades that stay at the edges.\n * In such a browser, the shade shows only where the content has no background color.\n *\n * Use: give the class scroll-cue to the box, and set --scroll-cue-bg to the background color of the box.\n *   <pre class=\"scroll-cue\">...</pre>\n *   .my-code.scroll-cue { --scroll-cue-bg: #f6f6f8; }\n * The box gets overflow-x: auto. A browser with scroll timelines keeps the background of the box, so a code block keeps\n * the color of its theme. In a browser with no scroll timelines, the background color of the box is --scroll-cue-bg.\n */\n.scroll-cue {\n  --scroll-cue-bg: Canvas;\n  --scroll-cue-shade: color-mix(in srgb, CanvasText 28%, transparent);\n  --scroll-cue-size: 1.25rem;\n  overflow-x: auto;\n  overscroll-behavior-x: contain;\n}\n\n@supports not (animation-timeline: scroll()) {\n  .scroll-cue {\n    background-color: var(--scroll-cue-bg);\n    background-image:\n      linear-gradient(to right, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to left, var(--scroll-cue-bg) 40%, transparent),\n      linear-gradient(to right, var(--scroll-cue-shade), transparent),\n      linear-gradient(to left, var(--scroll-cue-shade), transparent);\n    background-position: left center, right center, left center, right center;\n    background-size:\n      calc(var(--scroll-cue-size) * 2) 100%,\n      calc(var(--scroll-cue-size) * 2) 100%,\n      var(--scroll-cue-size) 100%,\n      var(--scroll-cue-size) 100%;\n    background-repeat: no-repeat;\n    background-attachment: local, local, scroll, scroll;\n  }\n}\n\n@property --scroll-cue-fade-left {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@property --scroll-cue-fade-right {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n\n@keyframes scroll-cue-fades {\n  0% {\n    --scroll-cue-fade-left: 0px;\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  4% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n  }\n  96% {\n    --scroll-cue-fade-right: calc(var(--scroll-cue-size) * 2);\n  }\n  100% {\n    --scroll-cue-fade-left: calc(var(--scroll-cue-size) * 2);\n    --scroll-cue-fade-right: 0px;\n  }\n}\n\n/*\n * A box with no overflow has no active timeline, so its fades stay at 0 and the mask hides nothing.\n * The rule uses only some of the animation longhands. With all of them, a minifier can write one `animation` line\n * that holds the timeline, and a browser refuses that line. Then the mask stays, and no box shows a cue.\n */\n@supports (animation-timeline: scroll()) {\n  .scroll-cue {\n    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    mask-image: linear-gradient(to right, transparent, #000 var(--scroll-cue-fade-left), #000 calc(100% - var(--scroll-cue-fade-right)), transparent);\n    animation-name: scroll-cue-fades;\n    animation-timing-function: linear;\n    animation-fill-mode: both;\n    animation-timeline: scroll(self inline);\n  }\n\n  /* The mask also hides all that is outside the box. Thus the ring of the keyboard focus goes inside the box. */\n  .scroll-cue:focus-visible {\n    outline-offset: -2px;\n  }\n}\n";
 }
@@ -673,7 +954,7 @@ function compareVersions(a, b) {
 * This function gives the kind of a version. The oldest version of the list is "first". The caller
 * tells if the version is the oldest.
 */
-function kindOf(version, oldest) {
+function kindOf$1(version, oldest) {
 	if (oldest) return "first";
 	const parsed = parseVersion(version);
 	if (!parsed) return "patch";
@@ -903,7 +1184,7 @@ var KpiError = class extends Error {
 		this.problems = problems;
 	}
 };
-const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 /** This function gives the fault of a time of the data, or an empty list. The name tells which field it is. */
 function timeProblems(at, name, now) {
@@ -923,7 +1204,7 @@ function targetProblems(value, index) {
 	let last;
 	value.forEach((target, at) => {
 		const name = `Target ${at} of measure ${index}`;
-		if (!isRecord(target)) {
+		if (!isRecord$1(target)) {
 			problems.push(`${name} is not an object.`);
 			return;
 		}
@@ -939,7 +1220,7 @@ function targetProblems(value, index) {
 }
 /** This function gives the faults of one measure. */
 function measureProblems(value, index, seen, now, requireTargets) {
-	if (!isRecord(value)) return [`Measure ${index} is not an object.`];
+	if (!isRecord$1(value)) return [`Measure ${index} is not an object.`];
 	const { id, value: amount, unit, at, notCounted, targets, noTarget } = value;
 	const problems = [];
 	if (typeof id !== "string" || !SLUG.test(id)) problems.push(`Measure ${index} has no id of lowercase words with single hyphens.`);
@@ -959,7 +1240,7 @@ function measureProblems(value, index, seen, now, requireTargets) {
 function engineProblems(value) {
 	if (value === void 0) return [];
 	if (!Array.isArray(value)) return ["The field engines is not a list."];
-	return value.flatMap((engine, index) => isRecord(engine) && isText(engine["name"]) && isText(engine["version"]) ? [] : [`Engine ${index} has no name and version.`]);
+	return value.flatMap((engine, index) => isRecord$1(engine) && isText(engine["name"]) && isText(engine["version"]) ? [] : [`Engine ${index} has no name and version.`]);
 }
 /**
 * This function gives the faults of a parsed `kpi.json`, or an empty list.
@@ -969,7 +1250,7 @@ function engineProblems(value) {
 * @param rules - The rules of the project on top of the format.
 */
 function kpiProblems(value, now = Date.now(), rules = {}) {
-	if (!isRecord(value)) return ["The file is not an object."];
+	if (!isRecord$1(value)) return ["The file is not an object."];
 	const problems = [];
 	if (value["format"] !== "kpi/1") problems.push(`The format is not ${KPI_FORMAT}.`);
 	const { project, at, commit, measures } = value;
@@ -1057,6 +1338,387 @@ function readKpi(text, now) {
 		measures,
 		engines
 	}, now);
+}
+
+/**
+* The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`). The
+* packages render and Vex use this form. `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
+* A result is a value (`Ok`) or an error (`Err`). `fromOptional` and `toOptional` convert between the two.
+*/
+/** The one absent value. */
+const none = Object.freeze({ tag: "none" });
+/** This function wraps a value of a step that succeeded. */
+const ok = (value) => ({
+	tag: "ok",
+	value
+});
+/** This function wraps the error of a step that failed. */
+const err = (error) => ({
+	tag: "err",
+	error
+});
+
+/**
+* The typed reads of unknown values, for example the value of a parsed JSON text. A reader gives a value of one type,
+* or `undefined` for a value of a different type. A decoder gives a `Result`: the value, or the path of the first bad
+* field. This entry has no dependency, and the root entry does not change.
+*/
+/** This function tells if a value is a record: an object that is not an array and not `null`. */
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/**
+* This function tells if a value is a plain object: a record whose prototype is `Object.prototype` or `null`. An object
+* literal, a value of `JSON.parse` and `Object.create(null)` are plain objects. An array, a class instance, a `Date` and
+* a `Map` are not. An object of a different realm, for example of `node:vm`, has a different `Object.prototype`. Thus
+* it is not a plain object.
+*/
+function isPlainObject(value) {
+	if (!isRecord(value)) return false;
+	const prototype = Object.getPrototypeOf(value);
+	return prototype === Object.prototype || prototype === null;
+}
+/**
+* This function gives a text with no space at its two ends. A value that is not a string gives `undefined`. A string
+* of only spaces also gives `undefined`, because an empty text is an absent text in most records.
+*/
+function readText(value) {
+	if (typeof value !== "string") return void 0;
+	const text = value.trim();
+	return text === "" ? void 0 : text;
+}
+/** This function gives a finite number. `NaN`, an infinity and a value that is not a number give `undefined`. */
+function readNumber(value) {
+	return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+/** This function gives a boolean. A value that is not a boolean gives `undefined`, also the text `"true"`. */
+function readBoolean(value) {
+	return typeof value === "boolean" ? value : void 0;
+}
+/** This function gives a record. An array, `null` and a value that is not an object give `undefined`. */
+function readRecord(value) {
+	return isRecord(value) ? value : void 0;
+}
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}(?::\d{2})?))?$/;
+const DAYS = [
+	31,
+	28,
+	31,
+	30,
+	31,
+	30,
+	31,
+	31,
+	30,
+	31,
+	30,
+	31
+];
+function daysIn(year, month) {
+	const leap = year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
+	return month === 2 && leap ? 29 : DAYS[month - 1] ?? 0;
+}
+/**
+* This function gives the time of an ISO 8601 text, in milliseconds since 1970-01-01T00:00:00Z. The text is a date, for
+* example `2026-11-18`, or a date and a time with a zone, for example `2026-11-18T10:30:00.5+01:00`.
+*
+* A date with no time is the start of that day in UTC. A time with no zone gives `undefined`, because a local time is
+* not one instant. A text that `Date.parse` reads, but that is not ISO 8601, gives `undefined`, for example
+* `Wed, 18 Nov 2026 10:30:00 GMT`. A day that its month does not have, for example `2026-02-30`, also gives `undefined`.
+*/
+function readTime(value) {
+	if (typeof value !== "string") return void 0;
+	const match = ISO_TIME.exec(value);
+	if (match === null) return void 0;
+	const [, y, mo, d, h = "00", mi = "00", s = "00", fraction = "", zone = "Z"] = match;
+	let offset = 0;
+	if (zone !== "Z") {
+		const zoneHours = Number(zone.slice(1, 3));
+		const zoneMinutes = zone.length > 3 ? Number(zone.slice(4, 6)) : 0;
+		if (zoneHours > 23 || zoneMinutes > 59) return void 0;
+		offset = (zone.startsWith("-") ? -1 : 1) * (zoneHours * 60 + zoneMinutes);
+	}
+	return instantOf(Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s), Number(fraction.padEnd(3, "0").slice(0, 3)), offset);
+}
+function instantOf(year, month, day, hour, minute, second, milliseconds, offset) {
+	if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 59) return void 0;
+	const date = /* @__PURE__ */ new Date(0);
+	date.setUTCFullYear(year, month - 1, day);
+	date.setUTCHours(hour, minute, second, milliseconds);
+	return date.getTime() - offset * 6e4;
+}
+const MONTHS$1 = [
+	"jan",
+	"feb",
+	"mar",
+	"apr",
+	"may",
+	"jun",
+	"jul",
+	"aug",
+	"sep",
+	"oct",
+	"nov",
+	"dec"
+];
+const DAYS_OF_WEEK = "mon|tue|wed|thu|fri|sat|sun";
+const MONTH_NAMES = MONTHS$1.join("|");
+const NAMED_ZONES = {
+	ut: 0,
+	utc: 0,
+	gmt: 0,
+	z: 0,
+	est: -300,
+	edt: -240,
+	cst: -360,
+	cdt: -300,
+	mst: -420,
+	mdt: -360,
+	pst: -480,
+	pdt: -420
+};
+const MAIL_TIME = new RegExp(String.raw`^(?:(?:${DAYS_OF_WEEK})\s*,\s*)?(\d{1,2})\s+(${MONTH_NAMES})\s+(\d{2,4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-]\d{4}|[a-z]{1,3})(?:\s*\([^()]*\))?$`, "i");
+const RFC_850_TIME = new RegExp(String.raw`^(?:mon|tues|wednes|thurs|fri|satur|sun)day, (\d{2})-(${MONTH_NAMES})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$`, "i");
+const ASCTIME = new RegExp(String.raw`^(?:${DAYS_OF_WEEK}) (${MONTH_NAMES}) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$`, "i");
+function fullYear(text) {
+	const year = Number(text);
+	if (text.length === 4) return year;
+	return text.length === 2 && year < 50 ? 2e3 + year : 1900 + year;
+}
+const monthOf = (name) => MONTHS$1.indexOf(name.toLowerCase()) + 1;
+/**
+* This function gives the time of a date of HTTP or of mail, in milliseconds since 1970-01-01T00:00:00Z. It reads the
+* three forms of RFC 9110 and the date and time of RFC 5322, the date of RSS. Some examples:
+*
+* - `Wed, 18 Nov 2026 10:30:00 GMT`, the IMF-fixdate of RFC 9110
+* - `Wednesday, 18-Nov-26 10:30:00 GMT` and `Wed Nov 18 10:30:00 2026`, the obsolete forms of RFC 9110
+* - `18 Nov 2026 10:30 -0500 (EST)` and `Wed, 18 Nov 2026 10:30:00 Z`, the forms of RFC 5322 and RSS
+*
+* Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
+* A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
+* military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
+* an end and a day that its month does not have also give `undefined`.
+*/
+function readHttpTime(value) {
+	if (typeof value !== "string") return void 0;
+	const mail = MAIL_TIME.exec(value);
+	if (mail !== null) {
+		const [, day = "", month = "", year = "", hour = "", minute = "", second = "00", zone = ""] = mail;
+		const offset = zoneOffset(zone);
+		return offset === void 0 ? void 0 : instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, offset);
+	}
+	const old = RFC_850_TIME.exec(value);
+	if (old !== null) {
+		const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = old;
+		return instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+	}
+	const asctime = ASCTIME.exec(value);
+	if (asctime === null) return void 0;
+	const [, month = "", day = "", hour = "", minute = "", second = "", year = ""] = asctime;
+	return instantOf(Number(year), monthOf(month), Number(day.trim()), Number(hour), Number(minute), Number(second), 0, 0);
+}
+function zoneOffset(zone) {
+	if (zone.startsWith("+") || zone.startsWith("-")) {
+		const hours = Number(zone.slice(1, 3));
+		const minutes = Number(zone.slice(3, 5));
+		if (hours > 23 || minutes > 59) return void 0;
+		return (zone.startsWith("-") ? -1 : 1) * (hours * 60 + minutes);
+	}
+	const name = zone.toLowerCase();
+	return Object.hasOwn(NAMED_ZONES, name) ? NAMED_ZONES[name] : void 0;
+}
+/** This function gives the kind of a value. */
+function kindOf(value) {
+	if (value === null) return "null";
+	return Array.isArray(value) ? "array" : typeof value;
+}
+/** This function makes a decoder from a reader. A value that the reader does not read gives an error with the name `expected`. */
+function decoderOf(reader, expected) {
+	return (value) => {
+		const read = reader(value);
+		return read === void 0 ? err({
+			path: [],
+			expected,
+			found: kindOf(value)
+		}) : ok(read);
+	};
+}
+/** This decoder gives a text with no space at its two ends (`readText`). */
+const decodeText = decoderOf(readText, "text");
+/** This decoder gives a finite number (`readNumber`). */
+const decodeNumber = decoderOf(readNumber, "number");
+/** This decoder gives a boolean (`readBoolean`). */
+const decodeBoolean = decoderOf(readBoolean, "boolean");
+/** This decoder gives the time of an ISO 8601 text (`readTime`). */
+const decodeTime = decoderOf(readTime, "time");
+/** This decoder gives the time of a date of HTTP or of mail (`readHttpTime`). */
+const decodeHttpTime = decoderOf(readHttpTime, "HTTP time");
+/** This decoder gives a record (`readRecord`). It does not examine the fields. */
+const decodeRecord = decoderOf(readRecord, "record");
+/**
+* This function makes the error of a bad field: its path, the expected value and the kind of the found value. The
+* error does not hold the value. A decoder that examines a rule between fields gives its error with this function.
+*/
+function decodeError(path, expected, value) {
+	return {
+		path,
+		expected,
+		found: kindOf(value)
+	};
+}
+/** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
+const DEFAULT_JSON_DEPTH = 64;
+function jsonProblem(value, path, depth, maxDepth) {
+	if (value === null || typeof value === "boolean") return void 0;
+	if (typeof value === "string") return value.isWellFormed() ? void 0 : decodeError([...path], "a text with no lone surrogate", value);
+	if (typeof value === "number") return Number.isFinite(value) ? void 0 : decodeError([...path], "a finite number", value);
+	if (!Array.isArray(value) && !isPlainObject(value)) return decodeError([...path], "a JSON value", value);
+	if (depth >= maxDepth) return decodeError([...path], `${maxDepth} levels or less of lists and records`, value);
+	const fields = value;
+	const keys = Array.isArray(value) ? Array.from(value.keys()) : Object.keys(fields);
+	for (const key of keys) {
+		path.push(key);
+		const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], path, depth + 1, maxDepth);
+		path.pop();
+		if (bad !== void 0) return bad;
+	}
+}
+/**
+* This function makes a decoder of a JSON value. The decoder gives the value as it is, or the path of its first node
+* that `JSON.stringify` does not write back as the same value:
+*
+* - a number that is not finite, a text or a key with a lone surrogate
+* - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
+* - a list or a record below `maxDepth` levels of lists and records
+*
+* The decoder reads only own keys that are texts. It does not copy the value.
+*/
+function jsonDecoder(options = {}) {
+	const maxDepth = options.maxDepth ?? 64;
+	return (value) => {
+		const bad = jsonProblem(value, [], 0, maxDepth);
+		return bad === void 0 ? ok(value) : err(bad);
+	};
+}
+/** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */
+const decodeJson = jsonDecoder();
+/**
+* The keys that code which writes a record by name must not use. A write of `__proto__` changes the prototype of a
+* record. Each record gets `constructor` from its prototype, and each function has a `prototype`.
+*/
+const UNSAFE_KEYS = Object.freeze([
+	"__proto__",
+	"constructor",
+	"prototype"
+]);
+const UNSAFE_KEY_SET = new Set(UNSAFE_KEYS);
+
+/**
+* The file `reference.json` in the built output folder of a site, format `api-model/1`. The command
+* `api-report model` writes it. It has the public API of each package: the entries, their names, the
+* declarations and the doc comments. The build of the pages reads it, and writes the reference page.
+*
+* This package does not import `api-report`, because `api-report` depends on a package that bundles this
+* package. Thus the format is the contract between the two packages, and this file declares its types.
+*/
+/** The name of the format. The command `api-report model` writes the same name. A reader refuses a different name. */
+const REFERENCE_FORMAT = "api-model/1";
+/** The name of the file in the built output folder of a site. */
+const REFERENCE_FILE = "reference.json";
+/** The kinds of a name of an entry. */
+const NAME_KINDS = /* @__PURE__ */ new Set([
+	"declaration",
+	"namespace",
+	"external",
+	"ambient"
+]);
+/** An error in the data of `reference.json`. The field `problems` has one line for each fault. */
+var ReferenceDataError = class extends Error {
+	problems;
+	constructor(problems) {
+		super(`${REFERENCE_FILE} is not correct: ${problems.join(" ")}`);
+		this.name = "ReferenceDataError";
+		this.problems = problems;
+	}
+};
+/** This function gives the faults of one name of an entry. */
+function nameProblems(value, where) {
+	if (!isRecord(value)) return [`${where} is not an object.`];
+	const problems = [];
+	if (typeof value["name"] !== "string" || value["name"] === "") problems.push(`${where} has no name.`);
+	if (typeof value["key"] !== "string" || value["key"] === "") problems.push(`${where} has no key.`);
+	if (typeof value["isType"] !== "boolean") problems.push(`${where} has no boolean isType.`);
+	if (typeof value["kind"] !== "string" || !NAME_KINDS.has(value["kind"])) problems.push(`${where} has no known kind.`);
+	return problems;
+}
+/** This function gives the faults of one package of the file. */
+function packageProblems(value, index) {
+	const where = `Package ${index}`;
+	if (!isRecord(value)) return [`${where} is not an object.`];
+	const problems = [];
+	if (typeof value["packageName"] !== "string" || value["packageName"] === "") problems.push(`${where} has no packageName.`);
+	const entries = value["entries"];
+	if (!Array.isArray(entries)) problems.push(`${where} has no list of entries.`);
+	else entries.forEach((entry, at) => {
+		const place = `Entry ${at} of package ${index}`;
+		if (!isRecord(entry) || typeof entry["subpath"] !== "string" || !Array.isArray(entry["names"])) problems.push(`${place} has no subpath and list of names.`);
+		else entry["names"].forEach((name, n) => problems.push(...nameProblems(name, `Name ${n} of ${place.toLowerCase()}`)));
+	});
+	const declarations = value["declarations"];
+	if (!isRecord(declarations)) problems.push(`${where} has no object of declarations.`);
+	else for (const [key, declaration] of Object.entries(declarations)) if (!(isRecord(declaration) && typeof declaration["text"] === "string" && (declaration["doc"] === void 0 || typeof declaration["doc"] === "string"))) problems.push(`The declaration ${key} of package ${index} has no text, or a doc that is not a text.`);
+	return problems;
+}
+/** This function gives the faults of a parsed `reference.json`, or an empty list. */
+function referenceProblems(value) {
+	if (!isRecord(value)) return ["The file is not an object."];
+	if (value["format"] !== "api-model/1") return [`The format is not ${REFERENCE_FORMAT}. Use the version of api-report that writes this format.`];
+	const packages = value["packages"];
+	if (!Array.isArray(packages) || packages.length === 0) return ["The file has no packages."];
+	return packages.flatMap((item, index) => packageProblems(item, index));
+}
+/** This function gives a copy of a name with only its known fields. */
+function cleanName({ name, key, isType, kind }) {
+	return {
+		name,
+		key,
+		isType,
+		kind
+	};
+}
+/** This function gives a copy of a package with only its known fields. */
+function cleanPackage({ packageName, entries, declarations }) {
+	const clean = Object.fromEntries(Object.entries(declarations).map(([key, { text, doc }]) => [key, doc === void 0 ? { text } : {
+		text,
+		doc
+	}]));
+	return {
+		packageName,
+		entries: entries.map(({ subpath, names }) => ({
+			subpath,
+			names: names.map(cleanName)
+		})),
+		declarations: clean
+	};
+}
+/**
+* This function reads the text of a `reference.json`, and gives the file with only its known fields.
+*
+* @throws ReferenceDataError when the text is not correct
+*/
+function readReference(text) {
+	let value;
+	try {
+		value = JSON.parse(text);
+	} catch (error) {
+		throw new ReferenceDataError([`The file is not JSON: ${error instanceof Error ? error.message : String(error)}`]);
+	}
+	const problems = referenceProblems(value);
+	if (problems.length > 0) throw new ReferenceDataError(problems);
+	return {
+		format: REFERENCE_FORMAT,
+		packages: value.packages.map(cleanPackage)
+	};
 }
 
 const VERSION_HEADING = /^##\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?(?:\s.*)?$/;
@@ -1151,7 +1813,7 @@ function parseChangelog(markdown) {
 		entries: raw.map(entryOf).filter((change) => change !== null)
 	}));
 }
-const KIND_WORDS = /* @__PURE__ */ new Set([
+const KIND_WORDS$1 = /* @__PURE__ */ new Set([
 	"major",
 	"minor",
 	"patch"
@@ -1181,7 +1843,7 @@ function sectionMarksBreak(section) {
 /** This function tells if a statement has only the kind of the version and words that state no change. */
 function namesOnlyKind(statement) {
 	const words = statement.toLowerCase().match(/[\p{L}\p{N}`]+/gu) ?? [];
-	return words.some((word) => KIND_WORDS.has(word)) && words.every((word) => KIND_WORDS.has(word) || FILL_WORDS.has(word));
+	return words.some((word) => KIND_WORDS$1.has(word)) && words.every((word) => KIND_WORDS$1.has(word) || FILL_WORDS.has(word));
 }
 /** This function gives the three numbers of a version without its pre-release text, or null for another text. */
 function versionCore(version) {
@@ -1840,7 +2502,7 @@ function stepKind(version, previous) {
 	if (previous === void 0) return "first";
 	const now = parseVersion(version);
 	const before = parseVersion(previous);
-	if (!now || !before) return kindOf(version, false);
+	if (!now || !before) return kindOf$1(version, false);
 	if (now.major !== before.major) return "major";
 	return now.minor !== before.minor ? "minor" : "patch";
 }
@@ -2047,7 +2709,7 @@ function mergeReleases(sources) {
 		return {
 			version,
 			date: dates.get(version) ?? sources.now ?? (/* @__PURE__ */ new Date()).toISOString(),
-			kind: kindOf(version, version === oldest),
+			kind: kindOf$1(version, version === oldest),
 			changes: sortedChanges(changes),
 			links
 		};
@@ -3000,7 +3662,36 @@ table.sp-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .sp-check-none .sp-dot-state{background:transparent;border:1.5px solid var(--sp-neutral)}
 .sp-labels{display:inline-flex;flex-wrap:wrap;gap:4px}
 /* A finger needs a larger target than a pointer */
-@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}}
+@media (pointer:coarse){.sp-chip{min-height:2.75rem;padding-inline:.9rem}.sp-ghost{min-height:2.75rem}.sp-header a,.sp-done>summary{padding-block:.7rem}.sp-header nav{padding-block:0}.sp-ref-index a{display:inline-block;padding-block:.6rem}.sp-ref-input{min-height:2.75rem}}
+
+/* The reference page */
+.sp-ref-input{font:inherit;padding:.3rem .6rem;border:1px solid var(--sp-rule-strong);border-radius:var(--sp-radius);background:var(--sp-surface);color:var(--sp-fg);width:18rem;max-width:100%;min-width:0}
+.sp-ref-input:focus-visible{border-color:var(--sp-accent)}
+.sp-ref-package{margin-top:2rem;min-width:0}
+.sp-ref-package>h2{font-family:var(--sp-mono);overflow-wrap:anywhere}
+.sp-ref-entry{margin-top:1.5rem;min-width:0}
+.sp-ref-entry>h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin:0 0 .5rem;padding-bottom:.25rem;border-bottom:2px solid var(--sp-rule-strong)}
+.sp-ref-entry>h3 code{font-size:1rem;background:none;padding:0}
+.sp-ref-index{display:flex;flex-wrap:wrap;gap:.25rem .9rem;margin:0 0 .75rem;padding:0;list-style:none;font-family:var(--sp-mono);font-size:.875rem}
+.sp-ref-index a{overflow-wrap:anywhere}
+.sp-ref-item{background:var(--sp-surface);border:1px solid var(--sp-rule);border-radius:var(--sp-radius);padding:.75rem 16px;margin-top:.75rem;min-width:0;scroll-margin-top:1rem}
+.sp-ref-item:target{border-color:var(--sp-accent);box-shadow:0 0 0 1px var(--sp-accent)}
+.sp-ref-item h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;margin:0 0 .5rem;font-size:1.05rem}
+.sp-ref-item h4 a{font-family:var(--sp-mono);color:var(--sp-fg);text-decoration:none;overflow-wrap:anywhere}
+.sp-ref-item h4 a:hover{color:var(--sp-accent)}
+.sp-ref-doc{max-width:70ch;color:var(--sp-fg-2)}
+.sp-ref-doc p,.sp-ref-doc ul,.sp-ref-doc ol{margin:0 0 .5rem}
+.sp-ref-doc ul,.sp-ref-doc ol{padding-left:1.4rem}
+.sp-ref-tags{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;margin:.5rem 0}
+.sp-ref-tags>div{display:contents}
+.sp-ref-tags dt{font-size:.8125rem;font-weight:600;color:var(--sp-muted);padding-top:.1rem}
+.sp-ref-tags dd{margin:0;min-width:0}
+.sp-ref-tags dd>:last-child{margin-bottom:0}
+.sp-ref-deprecated dt{color:var(--sp-bad-ink)}
+.sp-ref-code{margin:.5rem 0 0;padding:.6rem .75rem;background:var(--sp-sunken);border-radius:var(--sp-radius);overflow-x:auto;max-width:100%;font-family:var(--sp-mono);font-size:.8125rem;line-height:1.5;tab-size:2}
+.sp-ref-code code{background:none;padding:0;font-size:inherit;white-space:pre;overflow-wrap:normal}
+.sp-ref-also{color:var(--sp-muted);font-size:.875rem;margin:.75rem 0 0}
+@media (max-width:560px){.sp-ref-tags{grid-template-columns:minmax(0,1fr);gap:0}.sp-ref-tags dd{margin-bottom:.5rem}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 `;
 const NO_SCRIPT_CSS = `.sp-release[hidden],.sp-extra[hidden]{display:block!important}li.sp-extra[hidden]{display:list-item!important}
@@ -3011,7 +3702,7 @@ function repositoryName(repository) {
 }
 /** This function makes the complete HTML document of a page. */
 function pageShell(parts, options) {
-	const base = options.base.endsWith("/") ? options.base : `${options.base}/`;
+	const base = withEndSlash(options.base);
 	const name = options.siteName || repositoryName(options.repository);
 	const nav = (page, label) => `<a href="${escapeAttribute(`${base}${page}/`)}"${parts.current === page ? " aria-current=\"page\"" : ""}>${label}</a>`;
 	const commit = options.commit ? ` from ${link(`https://github.com/${options.repository}/commit/${options.commit}`, `<code>${escapeAttribute(options.commit.slice(0, 7))}</code>`)}` : "";
@@ -3030,7 +3721,7 @@ ${iconLink(options.icon)}
 </head>
 <body>
 <a class="sp-skip" href="#main">Skip to the content</a>
-<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeAttribute(base)}">${escapeAttribute(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}</nav></header>
+<header class="sp-header"><nav aria-label="Site"><a class="sp-home" href="${escapeAttribute(base)}">${escapeAttribute(name)}</a>${nav("releases", "Releases")}${nav("status", "Status")}${options.reference === true || parts.current === "reference" ? nav("reference", "Reference") : ""}</nav></header>
 <main id="main" class="sp-main">
 ${parts.main}
 </main>
@@ -3039,6 +3730,349 @@ ${parts.main}
 </body>
 </html>
 `;
+}
+
+/**
+* The standalone reference page: each export of each package, with its doc comment and its declaration.
+* The build renders the HTML from `reference.json`, and one small inline module adds the filter of the names.
+*/
+/** The first keyword of a declaration, after the words `export`, `default` and `declare`. */
+const HEAD = /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(abstract\s+class|const\s+enum|function|class|interface|type|enum|namespace|module|const|let|var)\b/;
+/** The word of a keyword that is not the word of the page. */
+const KIND_WORDS = {
+	"abstract class": "class",
+	"const enum": "enum",
+	module: "namespace",
+	const: "constant",
+	let: "variable",
+	var: "variable"
+};
+/**
+* This function gives the kind of a declaration from its first keyword: `function`, `class`, `interface`,
+* `type`, `enum`, `namespace`, `constant` or `variable`. A different text gives `declaration`.
+*/
+function declarationKind(text) {
+	const head = HEAD.exec(text.trimStart())?.[1];
+	if (head === void 0) return "declaration";
+	const word = head.replace(/\s+/g, " ");
+	return KIND_WORDS[word] ?? word;
+}
+/** The labels of the block tags of a doc comment. A tag that is not in this list shows with its name. */
+const TAG_LABELS = {
+	param: "Parameter",
+	typeParam: "Type parameter",
+	template: "Type parameter",
+	returns: "Returns",
+	return: "Returns",
+	throws: "Throws",
+	example: "Example",
+	remarks: "Remarks",
+	see: "See also",
+	defaultValue: "Default",
+	default: "Default",
+	deprecated: "Deprecated"
+};
+/** The tags for the authors of the code. The page does not show them, also when they have text. */
+const HIDDEN_TAGS = /* @__PURE__ */ new Set([
+	"internal",
+	"privateRemarks",
+	"hidden"
+]);
+/** The tags with a name before their text. */
+const NAMED_TAGS = /* @__PURE__ */ new Set([
+	"param",
+	"typeParam",
+	"template"
+]);
+/** This function replaces each inline tag `{@link target}` or `{@link target | text}` with Markdown. */
+function inlineTags(text, anchorOf) {
+	return text.replace(/\{@(?:link|linkcode|linkplain)\s+([^\s|}]+)(?:\s*\|\s*|\s+)?([^}]*)\}/g, (_all, target, label) => {
+		const shown = label.trim() === "" ? target : label.trim();
+		if (/^https?:\/\//i.test(target)) return `[${shown}](${target})`;
+		const anchor = anchorOf(target);
+		const code = shown === target ? `\`${shown}\`` : shown;
+		return anchor === void 0 ? `\`${shown}\`` : `[${code}](#${anchor})`;
+	});
+}
+/** This function gives the HTML of an inline text of a doc comment. */
+function inline(text, anchorOf) {
+	return inlineMarkdown(inlineTags(text, anchorOf));
+}
+/** This function gives the mark of a code fence at the start of a line, or undefined. */
+function fenceOf(line) {
+	return /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+}
+/** This function gives the HTML of a code block. */
+function codeBlock(lines) {
+	return `<pre class="sp-ref-code"><code>${escapeAttribute(lines.join("\n"))}</code></pre>`;
+}
+/** The start of a list item: its indent, its mark and its text. */
+const LIST_ITEM = /^(\s*)(?:[-*]|(\d+)[.)])\s+(.*)$/;
+/**
+* This function renders the lines of one list. The first line is an item. An item with a deeper indent starts a list in
+* the item above it. Each other line continues the text of its item.
+*/
+function listHtml(lines, anchorOf) {
+	const first = LIST_ITEM.exec(lines[0] ?? "");
+	const indent = first?.[1]?.length ?? 0;
+	const items = [];
+	for (const line of lines) {
+		const match = LIST_ITEM.exec(line);
+		const item = items[items.length - 1];
+		if (item === void 0 || match !== null && (match[1] ?? "").length <= indent) items.push({
+			text: match?.[3] ?? line.trim(),
+			inner: []
+		});
+		else if (match !== null || item.inner.length > 0) item.inner.push(line);
+		else item.text += ` ${line.trim()}`;
+	}
+	const html = items.map((item) => `<li>${inline(item.text, anchorOf)}${item.inner.length > 0 ? listHtml(item.inner, anchorOf) : ""}</li>`).join("");
+	const start = first?.[2];
+	if (start === void 0) return `<ul>${html}</ul>`;
+	return `<ol${Number(start) === 1 ? "" : ` start="${Number(start)}"`}>${html}</ol>`;
+}
+/** This function renders lines of a doc comment as HTML: paragraphs, lists and code fences. */
+function prose(lines, anchorOf) {
+	let html = "";
+	let paragraph = [];
+	let list = [];
+	let code = null;
+	let fence = "";
+	const flush = () => {
+		if (paragraph.length > 0) html += `<p>${inline(paragraph.join(" "), anchorOf)}</p>`;
+		if (list.length > 0) html += listHtml(list, anchorOf);
+		paragraph = [];
+		list = [];
+	};
+	for (const line of lines) {
+		const mark = fenceOf(line);
+		if (code !== null) {
+			if (mark !== void 0 && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) {
+				html += codeBlock(code);
+				code = null;
+			} else code.push(line);
+			continue;
+		}
+		if (mark !== void 0) {
+			flush();
+			code = [];
+			fence = mark;
+			continue;
+		}
+		if (line.trim() === "") {
+			flush();
+			continue;
+		}
+		if (LIST_ITEM.test(line)) {
+			if (paragraph.length > 0) {
+				html += `<p>${inline(paragraph.join(" "), anchorOf)}</p>`;
+				paragraph = [];
+			}
+			list.push(line);
+		} else if (list.length > 0 && /^\s/.test(line)) list.push(line);
+		else {
+			if (list.length > 0) flush();
+			paragraph.push(line.trim());
+		}
+	}
+	if (code !== null) html += codeBlock(code);
+	flush();
+	return html;
+}
+/** This function splits a doc comment into its blocks. A tag in a code fence is not a block tag. */
+function docBlocks(doc) {
+	const blocks = [{
+		tag: null,
+		lines: []
+	}];
+	let fence = null;
+	for (const line of doc.replace(/\r\n/g, "\n").split("\n")) {
+		const mark = fenceOf(line);
+		if (fence === null) {
+			const tag = /^\s*@(\w+)(?:\s(.*))?$/.exec(line);
+			if (tag !== null) {
+				blocks.push({
+					tag: tag[1] ?? "",
+					lines: (tag[2] ?? "").trim() === "" ? [] : [tag[2] ?? ""]
+				});
+				continue;
+			}
+			if (mark !== void 0) fence = mark;
+		} else if (mark !== void 0 && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+		blocks[blocks.length - 1]?.lines.push(line);
+	}
+	return blocks;
+}
+/** This function renders one block tag as a term and its description. A hidden tag or a tag without text gives no HTML. */
+function tagHtml(block, anchorOf) {
+	const tag = block.tag ?? "";
+	if (HIDDEN_TAGS.has(tag) || block.lines.every((line) => line.trim() === "")) return "";
+	let label = escapeAttribute(TAG_LABELS[tag] ?? `@${tag}`);
+	let lines = block.lines;
+	if (NAMED_TAGS.has(tag)) {
+		const named = /^\s*(\S+)\s*(?:-\s*)?(.*)$/.exec(lines[0] ?? "");
+		if (named !== null) {
+			label += ` <code>${escapeAttribute(named[1] ?? "")}</code>`;
+			lines = [named[2] ?? "", ...lines.slice(1)];
+		}
+	}
+	const body = tag === "example" && !lines.some((line) => fenceOf(line) !== void 0) ? codeBlock(trimBlank(lines)) : prose(lines, anchorOf);
+	return `<div${tag === "deprecated" ? " class=\"sp-ref-deprecated\"" : ""}><dt>${label}</dt><dd>${body}</dd></div>`;
+}
+/** This function removes the blank lines at the two ends of a list of lines. */
+function trimBlank(lines) {
+	let start = 0;
+	let end = lines.length;
+	while (start < end && (lines[start] ?? "").trim() === "") start++;
+	while (end > start && (lines[end - 1] ?? "").trim() === "") end--;
+	return lines.slice(start, end);
+}
+/**
+* This function renders the text of a doc comment as HTML. The text before the first tag gives paragraphs,
+* lists and code blocks. Each block tag, for example `@param`, gives a term and its description. A tag
+* `{@link name}` links to the article of the name when the page has it.
+*/
+function renderDoc(doc, anchorOf = () => void 0) {
+	const [main, ...tags] = docBlocks(doc);
+	const tagParts = tags.map((block) => tagHtml(block, anchorOf)).filter((part) => part !== "");
+	return prose(main?.lines ?? [], anchorOf) + (tagParts.length > 0 ? `<dl class="sp-ref-tags">${tagParts.join("")}</dl>` : "");
+}
+/** This function gives the import path of an entry: `pkg` for `.`, and `pkg/svg` for `./svg`. */
+function importPath(packageName, subpath) {
+	return subpath === "." ? packageName : `${packageName}${subpath.slice(1)}`;
+}
+/** This function gives the text of an anchor: the characters that are not safe in a URL become `-`. */
+function anchorText(text) {
+	return text.replace(/[^\w$.-]+/g, "-");
+}
+/** This function gives the text that is equal for the same declaration with the same name in two entries. */
+const articleKey = (item) => `${item.name}\n${item.key}`;
+/** This function gives the anchors of the articles of a package. Two articles with one anchor text get a number. */
+function anchorsOf(model, prefix, used) {
+	const byArticle = /* @__PURE__ */ new Map();
+	const byName = /* @__PURE__ */ new Map();
+	for (const entry of model.entries) for (const item of entry.names) {
+		if (byArticle.has(articleKey(item))) continue;
+		const base = `${prefix}${anchorText(item.name)}`;
+		let anchor = base;
+		for (let n = 2; used.has(anchor); n++) anchor = `${base}-${n}`;
+		used.add(anchor);
+		byArticle.set(articleKey(item), anchor);
+		if (!byName.has(item.name)) byName.set(item.name, anchor);
+	}
+	return {
+		byName,
+		of: (item) => byArticle.get(articleKey(item)) ?? ""
+	};
+}
+/** This function gives the note of a name without a declaration: an external name or a namespace. */
+function noteOf(item) {
+	if (item.kind === "external") {
+		const from = item.key.slice(0, item.key.lastIndexOf("#"));
+		return `<p>The entry exports this name of the package <code>${escapeAttribute(from)}</code>.</p>`;
+	}
+	if (item.kind === "namespace") return "<p>A namespace of the entry. The names of its members start with its name.</p>";
+	return "";
+}
+/** This function gives the article of one name. */
+function article(item, declaration, anchor, anchorOf) {
+	const kind = item.kind === "declaration" ? declarationKind(declaration?.text ?? "") : item.kind;
+	const pills = `<span class="sp-pill">${escapeAttribute(kind)}</span>${item.isType ? " <span class=\"sp-pill\">type only</span>" : ""}`;
+	const text = renderDoc(declaration?.doc ?? "", anchorOf);
+	const doc = text === "" ? "" : `<div class="sp-ref-doc">${text}</div>`;
+	const code = declaration === void 0 ? noteOf(item) : codeBlock([declaration.text]);
+	return `<article class="sp-ref-item" id="${escapeAttribute(anchor)}" data-sp-name="${escapeAttribute(item.name.toLowerCase())}"><h4><a href="#${escapeAttribute(anchor)}">${escapeAttribute(item.name)}</a> ${pills}</h4>${doc}${code}</article>`;
+}
+/** This function gives the short article of a second name of one declaration. It links to the article of the first name. */
+function aliasArticle(item, first, anchors) {
+	const anchor = escapeAttribute(anchors.of(item));
+	return `<article class="sp-ref-item" id="${anchor}" data-sp-name="${escapeAttribute(item.name.toLowerCase())}"><h4><a href="#${anchor}">${escapeAttribute(item.name)}</a> <span class="sp-pill">same as</span></h4><p>This name has the declaration of <a href="#${escapeAttribute(anchors.of(first))}"><code>${escapeAttribute(first.name)}</code></a>.</p></article>`;
+}
+/** This function gives the section of one package: a section of each entry, with an article of each name. */
+function packageSection(model, anchors) {
+	const anchorOf = (name) => anchors.byName.get(name);
+	const shown = /* @__PURE__ */ new Set();
+	const firsts = /* @__PURE__ */ new Map();
+	const entries = model.entries.map((entry) => {
+		const path = importPath(model.packageName, entry.subpath);
+		const articles = [];
+		const again = [];
+		for (const item of entry.names) {
+			const anchor = anchors.of(item);
+			const first = firsts.get(item.key);
+			if (shown.has(articleKey(item))) {
+				again.push(`<a href="#${escapeAttribute(anchor)}"><code>${escapeAttribute(item.name)}</code></a>`);
+				continue;
+			}
+			shown.add(articleKey(item));
+			if (first !== void 0) articles.push(aliasArticle(item, first, anchors));
+			else {
+				firsts.set(item.key, item);
+				articles.push(article(item, Object.hasOwn(model.declarations, item.key) ? model.declarations[item.key] : void 0, anchor, anchorOf));
+			}
+		}
+		const index = entry.names.length > 1 ? `<ul class="sp-ref-index" data-sp-index aria-label="${escapeAttribute(`The names of ${path}`)}">${entry.names.map((item) => `<li><a href="#${escapeAttribute(anchors.of(item))}">${escapeAttribute(item.name)}</a></li>`).join("")}</ul>` : "";
+		const none = entry.names.length === 0 ? "<p class=\"sp-muted\">This entry has no declaration file.</p>" : "";
+		const also = again.length === 0 ? "" : `<p class="sp-ref-also" data-sp-index>The entry also exports ${listOf(again)}. An earlier entry shows ${again.length === 1 ? "its declaration" : "their declarations"}.</p>`;
+		return `<section class="sp-ref-entry" data-sp-group><h3><code>${escapeAttribute(path)}</code> <span class="sp-count">${escapeAttribute(countOf(entry.names.length, "name"))}</span></h3>${index}${none}${articles.join("")}${also}</section>`;
+	});
+	return `<section class="sp-ref-package" data-sp-group><h2>${escapeAttribute(model.packageName)}</h2>${entries.join("")}</section>`;
+}
+/**
+* This function gives the lead line of the reference page: the counts of the exports and of the doc comments. A comment
+* that shows no text on the page does not count. An external name and a namespace have no declaration of the package.
+*/
+function referenceLead(file) {
+	const keys = file.packages.flatMap((model) => [...new Set(model.entries.flatMap((entry) => entry.names.map((item) => item.key)))].map((key) => model.declarations[key]));
+	const documented = keys.filter((declaration) => renderDoc(declaration?.doc ?? "") !== "").length;
+	const own = keys.filter((declaration) => declaration !== void 0).length;
+	const entries = file.packages.reduce((sum, model) => sum + model.entries.length, 0);
+	const names = listOf(file.packages.map((model) => model.packageName));
+	return `${countOf(keys.length, "export")} in ${countOf(entries, "entry point")} of ${names}. ${documented} of the ${own} declarations have a doc comment.`;
+}
+/** The ids of the page itself. An article with such a name gets a number. */
+const PAGE_IDS = ["main", "sp-ref-filter"];
+/** The ES module of the filter of the names. */
+const REFERENCE_SCRIPT = String.raw`
+const input = document.getElementById("sp-ref-filter");
+const count = document.querySelector("[data-sp-count]");
+const items = Array.from(document.querySelectorAll("[data-sp-name]"));
+const groups = Array.from(document.querySelectorAll("[data-sp-group]"));
+const indexes = Array.from(document.querySelectorAll("[data-sp-index]"));
+const show = () => {
+  const query = input.value.trim().toLowerCase();
+  let shown = 0;
+  for (const item of items) {
+    const hit = query === "" || item.dataset.spName.includes(query);
+    item.hidden = !hit;
+    if (hit) shown++;
+  }
+  for (const group of groups) group.hidden = query !== "" && !group.querySelector("[data-sp-name]:not([hidden])");
+  for (const index of indexes) index.hidden = query !== "";
+  count.textContent = query === "" ? items.length + " names" : shown + " of " + items.length + " names";
+};
+if (input && count) {
+  input.addEventListener("input", show);
+  show();
+}
+`;
+/**
+* This function renders the reference page of the packages of `reference.json`. Each declaration shows one
+* time, in the first entry that exports it. A later entry links to it. A second name of the declaration has a
+* short article of its own, so the filter finds each name.
+*/
+function renderReferencePage(file, options) {
+	const used = new Set(PAGE_IDS);
+	const many = file.packages.length > 1;
+	const sections = file.packages.map((model) => packageSection(model, anchorsOf(model, many ? `${anchorText(model.packageName)}--` : "", used)));
+	const lead = referenceLead(file);
+	return pageShell({
+		title: "Reference",
+		description: lead,
+		current: "reference",
+		main: `<h1>Reference</h1><p class="sp-lead">${escapeAttribute(lead)}</p><div class="sp-filters" data-sp-js><label class="sp-ref-filter" for="sp-ref-filter">Filter the names</label><input class="sp-ref-input" id="sp-ref-filter" type="search" autocomplete="off" spellcheck="false"><span class="sp-count" aria-live="polite" data-sp-count></span></div>${sections.join("")}<p class="sp-small sp-muted">Source: the built declaration files and their doc comments, read by <code>api-report model</code> when the site was built.</p>`,
+		script: REFERENCE_SCRIPT
+	}, options);
 }
 
 /**
@@ -3785,9 +4819,10 @@ function write(file, content, files) {
 /**
 * This function reads the sources and writes `data/releases.json`, `data/status.json`,
 * `releases/index.html` and `status/index.html` into the output folder. When the output folder has a
-* `kpi.json`, the status data and the status page show it.
+* `kpi.json`, the status data and the status page show it. When the output folder has a `reference.json`,
+* the function also writes `data/reference.json` and `reference/index.html`, and each page links the reference.
 *
-* @throws ReleaseDataError, RoadmapParseError or KpiError when a source on disk is not correct
+* @throws ReleaseDataError, RoadmapParseError, KpiError or ReferenceDataError when a source on disk is not correct
 */
 async function build(options) {
 	const { repoDir, repository, warn = () => {} } = options;
@@ -3815,6 +4850,8 @@ async function build(options) {
 	});
 	const kpiPath = join(out, KPI_FILE);
 	const kpi = existsSync(kpiPath) ? readKpi(readFileSync(kpiPath, "utf8"), Date.parse(now)) : void 0;
+	const referencePath = join(out, REFERENCE_FILE);
+	const reference = existsSync(referencePath) ? readReference(readFileSync(referencePath, "utf8")) : void 0;
 	const status = {
 		...await readStatusBoard({
 			repoDir,
@@ -3833,6 +4870,7 @@ async function build(options) {
 	const files = [];
 	write(join(out, "data", "releases.json"), `${JSON.stringify(releases, null, 2)}\n`, files);
 	write(join(out, "data", "status.json"), `${JSON.stringify(status, null, 2)}\n`, files);
+	if (reference !== void 0) write(join(out, "data", "reference.json"), `${JSON.stringify(reference, null, 2)}\n`, files);
 	if (!options.dataOnly) {
 		const page = {
 			repository,
@@ -3840,15 +4878,18 @@ async function build(options) {
 			siteName: options.siteName,
 			extraCss: options.css ? readFileSync(isAbsolute(options.css) ? options.css : resolve(repoDir, options.css), "utf8") : void 0,
 			generatedAt: now,
-			commit
+			commit,
+			reference: reference !== void 0
 		};
 		write(join(out, "releases", "index.html"), renderReleasesPage(releases, page), files);
 		write(join(out, "status", "index.html"), renderStatusPage(status, page), files);
+		if (reference !== void 0) write(join(out, "reference", "index.html"), renderReferencePage(reference, page), files);
 	}
 	return {
 		files,
 		releases,
-		status
+		status,
+		...reference === void 0 ? {} : { reference }
 	};
 }
 /** The help of the CLI. */
@@ -3856,6 +4897,8 @@ const HELP = `Usage: site-pages build --out <dir> [options]
 
 Writes <out>/data/releases.json, <out>/data/status.json, <out>/releases/index.html
 and <out>/status/index.html. Start it in the repository, after the build of the site.
+When <out>/reference.json exists ("api-report model --out <out>/reference.json" writes
+it), it also writes <out>/data/reference.json and <out>/reference/index.html.
 
 Options:
   --out <dir>           The built output folder of the site (necessary)
@@ -3880,6 +4923,28 @@ Usage: site-pages freshness --stamps <file> [options]
 
 Examine the data stamps of the measured pages of a site. See
 "site-pages freshness --help" for its options.
+
+Usage: site-pages config
+
+Read the site config of a repository for a workflow. See "site-pages config --help".
+`;
+/**
+* The help of the commands that `HELP` does not name. The type of `HELP` is its text, so a new line there breaks the
+* public API.
+*/
+const MORE_HELP = `
+Usage: site-pages nav (--out <dir> | --url <url>) [options]
+
+Follow the links of the site from its home page in a headless Chromium. See
+"site-pages nav --help" for its options.
+
+Usage: site-pages bar --out <dir> [options]
+
+Write the shared site bar into each HTML page. See "site-pages bar --help" for its options.
+
+Usage: site-pages cue --out <dir>
+
+Give each code block of each HTML page the scroll cue. See "site-pages cue --help".
 `;
 /**
 * This function reads the command line into the options of `build`.
@@ -3900,9 +4965,7 @@ function parseBuildArgs(argv, io) {
 	const repository = values.repo || io.env["GITHUB_REPOSITORY"] || originRepository(io.cwd) || "";
 	if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new UsageError(repository ? `--repo must be "owner/name", not "${repository}"` : "give --repo <owner/name> or set GITHUB_REPOSITORY");
 	const name = repository.split("/")[1] ?? "";
-	let base = values.base ?? (/\.github\.io$/i.test(name) ? "/" : `/${name}/`);
-	if (!base.startsWith("/")) base = `/${base}`;
-	if (!base.endsWith("/")) base = `${base}/`;
+	const base = sitePathOf(values.base ?? (/\.github\.io$/i.test(name) ? "/" : name));
 	const packages = (values.packages ?? []).flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean);
 	const changesets = values.changesets;
 	return {
@@ -3957,11 +5020,11 @@ async function runCli(argv, io) {
 		options = parseBuildArgs(argv, io);
 	} catch (error) {
 		if (!(error instanceof UsageError)) throw error;
-		io.stderr(`site-pages: ${error.message}\n\n${HELP}`);
+		io.stderr(`site-pages: ${error.message}\n\n${HELP}${MORE_HELP}`);
 		return 2;
 	}
 	if (options === "help") {
-		io.stdout(HELP);
+		io.stdout(`${HELP}${MORE_HELP}`);
 		return 0;
 	}
 	try {
@@ -3976,7 +5039,7 @@ async function runCli(argv, io) {
 		io.stdout(`site-pages: ${countOf(result.releases.length, "release")}, ${countOf(result.status.items.length, "roadmap item")} (${open} open), ${github}.\n` + result.files.map((file) => `  ${file}\n`).join(""));
 		return 0;
 	} catch (error) {
-		if (error instanceof ReleaseDataError || error instanceof RoadmapParseError || error instanceof KpiError || error?.code === "ENOENT") {
+		if (error instanceof ReleaseDataError || error instanceof RoadmapParseError || error instanceof KpiError || error instanceof ReferenceDataError || error?.code === "ENOENT") {
 			io.stderr(`site-pages: ${error.message}\n`);
 			return 1;
 		}
@@ -4640,6 +5703,7 @@ const MEASURE = `(() => {
 * - `$(selector)` and `$$(selector)` find elements,
 * - `type(element, text)` writes the text into an input or a text area, with an `input` event,
 * - `click(element)` clicks an element, or the first element of a selector. The click is an event that the script makes: it does not move the focus,
+* - `button(within, text)` finds the button with a text in an area, for example `click(button("#presets", "A quote"))`. It fails when the area has no such button,
 * - `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)` and `mouse.click(target)` give trusted mouse input, like the mouse of a person,
 * - `touchscreen.tap(target)` gives a trusted tap of one finger. Each of these functions waits until the browser has handled the input.
 *   A target is a selector, an element or a point `{ x, y }`. An element that another element covers fails the call.
@@ -4657,6 +5721,15 @@ function probeExpression(code) {
   const __el = (e) => { const el = typeof e === "string" ? document.querySelector(e) : e; if (!el) throw new Error("no element: " + e); return el; };
   const type = (e, text) => { const el = __el(e); el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   const click = (e) => __el(e).click();
+  const __words = (s) => s.replace(/\\s+/g, " ").trim();
+  const button = (within, text) => {
+    const areas = typeof within === "string" ? $$(within) : [__el(within)];
+    if (!areas.length) throw new Error("no element: " + within);
+    const all = areas.flatMap((area) => [...area.querySelectorAll("button")]);
+    const found = all.find((e) => __words(e.textContent) === __words(text));
+    if (!found) throw new Error("no button " + JSON.stringify(text) + (typeof within === "string" ? " in " + within : "") + ". The buttons are: " + (all.map((e) => JSON.stringify(__words(e.textContent))).join(", ") || "none"));
+    return found;
+  };
 ${POINTER_API}
   try {
     await (async () => {
@@ -4673,7 +5746,7 @@ ${code}
 * The one reader of a mode field of the site check. A mode field is a field of `sitePages` in the package.json of the working
 * folder, with a closed set of values. Its users are the bare error texts (`bareErrors`), the wide-font
 * pass (`wideFont`) and the text probe (`textLayout`). The probe of the main element (`mainText`) and the text with no script
-* (`noScript`) use it too.
+* (`noScript`) use it too. The probe of the word null (`nullText`) also uses it.
 */
 /**
 * This function reads the field `sitePages.<field>` of the package.json in `cwd`. No file, a file that is not JSON, or no field
@@ -4743,11 +5816,18 @@ const CHECKS = {
 	"page-opens": { title: "The page does not open, or the browser does not answer." },
 	island: { title: "An island of the page does not start." },
 	width: { title: "The page is wider than the screen, or a box cuts its content." },
+	"width-390": {
+		title: "The page is wider than a common phone, or a box cuts its content there.",
+		failsFrom: "2027-01-25"
+	},
 	"text-shown": { title: "The page shows no text." },
 	"text-layout": { title: "A text is past the left edge, on a text, or cut." },
 	"main-text": { title: "The page shows no main element, or its main element shows no text." },
 	"no-script": { title: "The HTML of the page has no h1 or too little text for a reader with no script." },
 	labels: { title: "The label of a control leaves out its visible text." },
+	contrast: { title: "A text has too little contrast to its background." },
+	"one-bar": { title: "The page has no bar at its top, or more than one." },
+	"null-text": { title: "The page shows the word null or undefined." },
 	"first-screen": { title: "The count of the first screen failed." },
 	probe: { title: "A check of the probe of the site failed." },
 	"bare-errors": { title: "The page shows an error text outside an error view." },
@@ -4765,7 +5845,19 @@ const CHECKS = {
 	"nav-bar": { title: "A page has no site bar." },
 	"nav-bar-repeat": { title: "The header of a page repeats a link of the site bar." },
 	"nav-new-tab": { title: "A link of the site opens a new tab." },
-	"nav-click": { title: "A click on a link does not show its page." }
+	"nav-click": { title: "A click on a link does not show its page." },
+	"nav-depth": {
+		title: "At one of the two widths, a page is too many clicks from home, or no link that a reader can open reaches it.",
+		failsFrom: "2027-01-18"
+	},
+	"nav-bar-width": {
+		title: "The site bar goes past the right edge of the screen.",
+		failsFrom: "2027-01-18"
+	},
+	"nav-bar-cover": {
+		title: "The site bar covers a control of the page, or the page covers a link of the bar.",
+		failsFrom: "2027-01-25"
+	}
 };
 /** This function splits findings into the problems that fail the command and the warnings before the day of their check. It gives each text one time. */
 function splitFindings(findings, days = {}) {
@@ -4837,6 +5929,199 @@ function budgetLine(result) {
 }
 
 /**
+* The contrast probe of the site check. It finds a text that a visitor cannot read well. The limits are those of WCAG 1.4.3. A
+* text needs a contrast of 4.5 to 1 to its background, and a large text needs 3 to 1. The probe reads each scheme, because the
+* colors are different.
+*
+* The probe reads the computed colors, with the opacity of each element around the text. It gives no answer when it cannot know
+* the background. Examples are an image, a gradient, a filter and a blend mode. An element out of the flow with no color of its
+* own is also an example. `skipped` counts these texts. A test compares the probe with the rule `color-contrast` of axe-core on the same page.
+*
+* The mode `report`, the default, gives the problems in `contrast` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.contrast` of its package.json, or with `--contrast fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const CONTRAST_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The probe gives at most this number of entries for a view. */
+const CONTRAST_LIMIT = 10;
+/**
+* This page expression gives the `ContrastReading` of the page. It draws each computed color on a canvas of one pixel, so it
+* reads each color format of CSS. The text of a control that is off has no limit, as in WCAG. A text with `aria-hidden`
+* counts, because a visitor sees it. A text of one letter and a text with no letter and no digit are symbols, so they do not
+* count. The script runs in the page, so it has its own form of the formula in `contrast-ratio.ts`. A test compares the two.
+*/
+const CONTRAST = `(() => {
+  const name = ${ELEMENT_NAME};
+  const root = document.documentElement;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const colors = new Map();
+  const rgba = (value) => {
+    let found = colors.get(value);
+    if (found === undefined) {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = "#000";
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      found = [r, g, b, a / 255];
+      colors.set(value, found);
+    }
+    return found;
+  };
+  // The color of a layer with the color of the layer below it
+  const over = (top, below) => {
+    const alpha = top[3] + below[3] * (1 - top[3]);
+    if (alpha === 0) return [0, 0, 0, 0];
+    const mix = (i) => (top[i] * top[3] + below[i] * below[3] * (1 - top[3])) / alpha;
+    return [mix(0), mix(1), mix(2), alpha];
+  };
+  const fade = (color, opacity) => [color[0], color[1], color[2], color[3] * opacity];
+  // What an element adds behind its content. The probe reads each element one time.
+  const layers = new Map();
+  const layerOf = (e) => {
+    let found = layers.get(e);
+    if (found === undefined) {
+      const s = getComputedStyle(e);
+      const painted = ["::before", "::after"].some((which) => {
+        const p = getComputedStyle(e, which);
+        return p.content !== "none" && p.position !== "static" && (p.backgroundImage !== "none" || rgba(p.backgroundColor)[3] > 0);
+      });
+      found = {
+        color: rgba(s.backgroundColor),
+        opacity: Number(s.opacity),
+        unknown: s.backgroundImage !== "none" || painted,
+        effect: s.filter !== "none" || s.mixBlendMode !== "normal" || (s.backdropFilter ?? "none") !== "none",
+        out: s.position === "absolute" || s.position === "fixed" || s.float !== "none",
+        hidden: (s.overflow !== "visible" && s.display !== "inline" && (e.clientWidth <= 1 || e.clientHeight <= 1)) || s.clipPath.startsWith("inset(50%"),
+      };
+      layers.set(e, found);
+    }
+    return found;
+  };
+  const isOff = (e) => e.closest(":disabled, [aria-disabled=true], [inert]") !== null || (e.closest("label")?.control?.disabled ?? false);
+  // The color of the window behind the page. The system color Canvas follows the color scheme of the root.
+  const probe = document.createElement("div");
+  probe.style.cssText = "display:none;background-color:Canvas";
+  root.append(probe);
+  const base = [...rgba(getComputedStyle(probe).backgroundColor).slice(0, 3), 1];
+  probe.remove();
+  const linear = (channel) => {
+    const share = channel / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (color) => 0.2126 * linear(color[0]) + 0.7152 * linear(color[1]) + 0.0722 * linear(color[2]);
+  const hex = (color) => "#" + [0, 1, 2].map((i) => Math.round(color[i]).toString(16).padStart(2, "0")).join("");
+  const low = new Map();
+  let texts = 0;
+  let skipped = 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.nodeValue.replace(/\\s+/g, " ").trim();
+    const e = node.parentElement;
+    if (text.length < 2 || !/[\\p{L}\\p{N}]/u.test(text) || e === null || e.closest("svg, script, style, noscript, template, option") !== null) continue;
+    if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || isOff(e)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) continue;
+    const s = getComputedStyle(e);
+    let front = rgba(s.webkitTextFillColor ?? s.color);
+    let back = [0, 0, 0, 0];
+    let known = s.webkitBackgroundClip !== "text" && s.backgroundClip !== "text";
+    let shown = true;
+    for (let at = e; at !== null; at = at.parentElement) {
+      const layer = layerOf(at);
+      if (layer.hidden) shown = false;
+      if (layer.effect) known = false;
+      if (back[3] < 1) {
+        if (layer.unknown) known = false;
+        front = over(front, layer.color);
+        back = over(back, layer.color);
+        // The element behind an element that is out of the flow is not always its parent
+        if (layer.out && back[3] < 1) known = false;
+      }
+      if (layer.opacity < 1) {
+        front = fade(front, layer.opacity);
+        back = fade(back, layer.opacity);
+      }
+    }
+    if (!shown) continue;
+    if (!known) {
+      skipped += 1;
+      continue;
+    }
+    texts += 1;
+    front = over(front, base);
+    back = over(back, base);
+    const [dark, light] = [luminance(front), luminance(back)].sort((a, b) => a - b);
+    const ratio = (light + 0.05) / (dark + 0.05);
+    const size = Number.parseFloat(s.fontSize);
+    const least = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio >= least) continue;
+    const entry = { element: name(e), text: text.slice(0, 60), color: hex(front), background: hex(back), ratio: Math.floor(ratio * 100) / 100, least };
+    const key = [entry.element, entry.color, entry.background, least].join(" ");
+    if (!low.has(key)) low.set(key, entry);
+  }
+  return { low: [...low.values()].sort((a, b) => a.ratio - b.ratio).slice(0, ${String(10)}), texts, skipped };
+})()`;
+/** This function gives the problems of a reading, each with the way to correct it. */
+function contrastProblems(reading) {
+	return reading.low.map((low) => `a text has a contrast of ${low.ratio.toFixed(2)} to 1, and the least is ${String(low.least)} to 1: ${low.element} shows "${low.text}" in ${low.color} on ${low.background}. Use a color that is farther from the background.`);
+}
+/**
+* This function reads the mode from the field `sitePages.contrast` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readContrastMode(cwd) {
+	return readModeField(cwd, "contrast", CONTRAST_MODES, "report");
+}
+
+/**
+* The bar probe of the site check. Each page has one bar at its top: the site bar, the head of the kit or a head of the site. Two
+* bars take the first screen of a phone, and a page with none gives no way to the rest of the site. Two bars come when a site
+* keeps its own head and the build adds the site bar.
+*
+* The mode `report`, the default, gives the problem in `oneBar` of the view, and the view does not fail. A site turns the
+* failure on with the field `sitePages.oneBar` of its package.json, or with `--one-bar fail`. The mode `off` skips the probe.
+*/
+/** The modes, for the CLI and package.json. */
+const ONE_BAR_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/**
+* This page expression gives the name of each bar that shows. A bar is the site bar (`data-site-bar`), or a `header` element of
+* the page. A `header` in an article, a section, an aside or the main part is not a bar. A bar in a bar is one bar.
+*/
+const BARS = `(() => {
+  const name = ${ELEMENT_NAME};
+  const all = [...document.querySelectorAll('[data-site-bar], header, [role="banner"]')].filter((e) =>
+    (e.hasAttribute("data-site-bar") || e.closest("main, article, section, aside, dialog, [role=main], [role=dialog]") === null) &&
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().height > 1);
+  return all.filter((e) => !all.some((other) => other !== e && other.contains(e))).map(name);
+})()`;
+/** This function gives the problem of the bars of a page, or an empty list for one bar. */
+function oneBarProblems(bars) {
+	if (bars.length === 1) return [];
+	if (bars.length === 0) return ["the page has no bar at its top: no site bar and no header element. Use SiteHead of the React kit, or the site bar."];
+	return [`the page has ${String(bars.length)} bars at its top: ${bars.join(", ")}. Keep one: the site bar or the head of the site.`];
+}
+/**
+* This function reads the mode from the field `sitePages.oneBar` of the package.json in `cwd`. No file or no field gives
+* `report`. A field with another value gives an Error.
+*/
+function readOneBarMode(cwd) {
+	return readModeField(cwd, "oneBar", ONE_BAR_MODES, "report");
+}
+
+/**
 * A static file server for the `check` command. It serves a built site folder at the path of the
 * site home, as GitHub Pages does. Thus the links of the site work as on the live site.
 */
@@ -4878,7 +6163,7 @@ function resolveFile(root, base, pathname) {
 	} catch {
 		return;
 	}
-	const home = base.endsWith("/") ? base : `${base}/`;
+	const home = withEndSlash(base);
 	if (decoded === home.slice(0, -1)) decoded = home;
 	if (!decoded.startsWith(home)) return void 0;
 	const top = resolve(root);
@@ -4940,7 +6225,7 @@ const GZIP_TYPES = /^(?:text\/|application\/(?:json|xml|wasm|manifest\+json)|ima
 async function serve(root, base, headers = {}, options = {}) {
 	const server = createServer((request, response) => {
 		const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-		const home = base.endsWith("/") ? base : `${base}/`;
+		const home = withEndSlash(base);
 		if (pathname === home.slice(0, -1) && home !== "/") {
 			response.writeHead(301, { location: home }).end();
 			return;
@@ -4974,7 +6259,7 @@ async function serve(root, base, headers = {}, options = {}) {
 	const address = server.address();
 	if (address === null || typeof address === "string") throw new Error("the server has no port");
 	return {
-		url: `http://127.0.0.1:${address.port}${base.endsWith("/") ? base : `${base}/`}`,
+		url: `http://127.0.0.1:${address.port}${withEndSlash(base)}`,
 		close: () => new Promise((done) => {
 			server.close(() => done());
 			server.closeAllConnections();
@@ -5064,8 +6349,9 @@ function readBareErrorMode(cwd) {
 * The probe is a copy of the rule `label-content-name-mismatch` of axe-core 4.14, because the site check starts with no
 * install. A test compares the copy with the real axe-core on the same page.
 *
-* The mode `report`, the default, gives the problems in `labels` of the view, and the view does not fail. A site turns the
-* failure on with the field `sitePages.labels` of its package.json, or with `--labels fail`. The mode `off` skips the probe.
+* The mode `report` gives the problems in `labels` of the view, and the view does not fail. The mode `fail` fails the view, and
+* the mode `off` skips the probe. The command has the default `report` before the day `LABELS_FAILS_FROM`, and `fail` from that
+* day. A site chooses its mode with the field `sitePages.labels` of its package.json, or with `--labels`.
 * A control of a package that the site cannot change goes to the accepted list `sitePages.labelsAccept`.
 */
 /** The modes, for the CLI and package.json. */
@@ -5074,6 +6360,13 @@ const LABEL_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a page with such a control. It applies to a site that gives no mode.
+*
+* On 2026-12-28, a read of the 65 public sites at 360 and 1280 px found 21 sites with such a control. The read had at most 6
+* pages of each site. The day gives each of them four weeks for its repair.
+*/
+const LABELS_FAILS_FROM = "2027-01-25";
 /** The largest number of controls that the page expression gives. */
 const LABEL_LIMIT = 8;
 /**
@@ -5158,11 +6451,11 @@ function labelProblem(label) {
 	return `a label leaves out the visible text: ${label.element} has the label "${label.label}" and shows "${label.text}". Start the label with the visible text, and put a space between elements.`;
 }
 /**
-* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives
-* `report`. A field with another value gives an Error.
+* This function reads the mode from the field `sitePages.labels` of the package.json in `cwd`. No file or no field gives the
+* default of the day `now`. A field with another value gives an Error.
 */
-function readLabelMode(cwd) {
-	return readModeField(cwd, "labels", LABEL_MODES, "report");
+function readLabelMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "labels", LABEL_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 /**
 * This function reads the accepted list from the field `sitePages.labelsAccept` of the package.json in `cwd`. No file or
@@ -5267,6 +6560,90 @@ function mainTextProblems({ shown, text }) {
 /** This function reads the field `sitePages.mainText` of the package.json in `cwd`. */
 function readMainTextMode(cwd) {
 	return readModeField(cwd, "mainText", MAIN_TEXT_MODES, "report");
+}
+
+/**
+* The rule of the words null and undefined in a visible text. The null probe of the site check (`null-text.ts`) and the page probes
+* (`../page-probes/null-text.ts`) use this one rule. The file is in this folder, because some workflows get only the folder
+* `check` of the package. It has no import, so a browser can load it too.
+*/
+/** The words that a DOM write of null or undefined shows. A word inside a name (`nullable`, `a.null`, `un-defined`) is not a hit. */
+const NULL_WORD = /(?<![\w.$-])(null|undefined)(?![\w-])/;
+/** The most characters of the text around a hit in a report. */
+const SNIPPET = 60;
+/**
+* This function gives each line of a visible text that shows the word null or undefined, as a short snippet around the word.
+* `allow` lists texts that a page can show, for example a page that explains the class. A line that holds one of them is not a hit.
+*/
+function nullTexts(text, allow = []) {
+	const hits = [];
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.replace(/\s+/g, " ").trim();
+		const match = NULL_WORD.exec(line);
+		if (match === null || allow.some((part) => line.includes(part))) continue;
+		const from = Math.max(0, match.index - SNIPPET / 2);
+		hits.push(`${from > 0 ? "…" : ""}${line.slice(from, from + SNIPPET)}${from + SNIPPET < line.length ? "…" : ""}`);
+	}
+	return hits;
+}
+
+/**
+* The probe of the text "null" and the text "undefined" of the site check. A write of a null value into a page shows that word, and
+* the page still opens, fits and logs nothing. This probe finds the word in the text that a person reads. The rule of the word is
+* `NULL_WORD` of `null-word.ts`. The page probes use it too, so this check and a browser test of an app agree.
+*
+* The word is also correct in many texts, for example "the null hypothesis". So the mode `off` is the default. A site turns the probe
+* on with the field `sitePages.nullText` of its package.json, or with `--null-text`. The mode `report` gives the texts in `nullText`
+* of the view, and `fail` also fails the view.
+*/
+/** The modes, for the CLI and package.json. */
+const NULL_TEXT_MODES = [
+	"fail",
+	"report",
+	"off"
+];
+/** The most texts that one view gives. */
+const NULL_TEXT_LIMIT = 20;
+/** The elements whose text is an example or no text of the page, and the elements that a site marks with `data-null-ok`. */
+const NULL_TEXT_SKIP = "pre, code, kbd, samp, script, style, template, noscript, [data-null-ok]";
+/**
+* This page expression gives each `NullText` of the page, at most `NULL_TEXT_LIMIT`. It also reads each open shadow root, and the value
+* and the placeholder of each text field. It does not read a hidden element, a hidden field, a password or an element of
+* `NULL_TEXT_SKIP`. An element with `opacity: 0` is hidden too.
+*/
+const NULL_TEXT = `(() => {
+  const word = new RegExp(${JSON.stringify(NULL_WORD.source)});
+  const skip = ${JSON.stringify(NULL_TEXT_SKIP)};
+  const name = ${ELEMENT_NAME};
+  const found = [];
+  const look = (e, text) => {
+    const line = text.replace(/\\s+/g, " ").trim();
+    if (found.length < ${String(20)} && word.test(line)) found.push({ element: name(e), text: line });
+  };
+  const visit = (e) => {
+    if (e.matches(skip)) return;
+    const seen = e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    if (e.localName === "input" || e.localName === "textarea") {
+      if (seen && e.type !== "hidden" && e.type !== "password") for (const text of [e.value, e.placeholder]) look(e, text);
+      return;
+    }
+    if (seen) look(e, [...e.childNodes].map((node) => (node.nodeType === 3 ? node.data : " ")).join(""));
+    if (e.shadowRoot) for (const child of e.shadowRoot.children) visit(child);
+    for (const child of e.children) visit(child);
+  };
+  visit(document.body);
+  return found;
+})()`;
+/** This function gives the problem of each text, with the way to correct it. */
+function nullTextProblems(found) {
+	return found.map(({ element, text }) => `the page shows the word null or undefined: ${element} "${nullTexts(text).join(" ")}". Give a text for the empty value, or add data-null-ok to the element.`);
+}
+/**
+* This function reads the mode from the field `sitePages.nullText` of the package.json in `cwd`. No file or no field gives `off`.
+* A field with another value gives an Error.
+*/
+function readNullTextMode(cwd) {
+	return readModeField(cwd, "nullText", NULL_TEXT_MODES, "off");
 }
 
 /**
@@ -5499,6 +6876,9 @@ function readTextLayoutMode(cwd) {
 * The check of the `404.html` of a built site. GitHub Pages serves this file for each unknown path. A copy of the
 * home page gives each wrong address the title of the home page. It also has no rule for search engines.
 *
+* The command has the default mode `report` before the day `NOT_FOUND_FAILS_FROM`, and `fail` from that day. A site chooses its
+* mode with the field `sitePages.notFound` of its package.json, or with `--not-found`.
+*
 * The code reads the files on disk. It needs no browser and no npm package.
 * The shared actions start the check with no install.
 */
@@ -5508,6 +6888,12 @@ const NOT_FOUND_MODES = [
 	"report",
 	"off"
 ];
+/**
+* The first day, in UTC, on which the command fails a site with such a `404.html`. It applies to a site that gives no mode.
+*
+* The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes on that day.
+*/
+const NOT_FOUND_FAILS_FROM = "2027-01-25";
 /** This function gives the value of an attribute of a tag, or undefined. The value has quotes, or it ends at a space. */
 function attribute(tag, name) {
 	const match = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
@@ -5557,9 +6943,12 @@ function checkNotFound(out, mode) {
 		problems: notFoundProblems(html, readPage(join(out, "index.html")))
 	};
 }
-/** This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. The default is `report`. */
-function readNotFoundMode(cwd) {
-	return readModeField(cwd, "notFound", NOT_FOUND_MODES, "report");
+/**
+* This function reads the mode from the field `sitePages.notFound` of the package.json in `cwd`. No file or no field gives the
+* default of the day `now`. A field with another value gives an Error.
+*/
+function readNotFoundMode(cwd, now = /* @__PURE__ */ new Date()) {
+	return readModeField(cwd, "notFound", NOT_FOUND_MODES, now.toISOString().slice(0, 10) < "2027-01-25" ? "report" : "fail");
 }
 
 /**
@@ -6141,6 +7530,11 @@ function screenLine(result) {
 	return `${result.ok ? "PASS" : "FAIL"} first screen ${result.page}${result.exact ? " (exact)" : ""}: ${counts}${problems}`;
 }
 
+/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
+function cell(text) {
+	return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
+}
+
 /**
 * The `site-pages check` command. It opens the pages of a built site (or of a live URL) in a
 * headless Chromium at phone and desktop widths, in the light and the dark scheme.
@@ -6153,12 +7547,24 @@ function screenLine(result) {
 *
 * The probe of the main element (`main-text.ts`) reports a page with no `main` element, or with one that shows no text.
 * The text probe (`text-layout.ts`) reports text past the left edge of the screen, texts that overlap and cut placeholders.
+* The contrast probe (`contrast.ts`) reports a text that is too near to the color of its background, in each scheme. The bar
+* probe (`one-bar.ts`) reports a page with no bar at its top or with more than one. The null probe (`null-text.ts`) finds the word
+* null or undefined on a page, when a site asks for it.
 *
 * The first view of each page also reads the HTML that the server sent, before any script changed it. The view reports, or fails,
 * an HTML with no `h1` or with too little text for a reader with no script (`noscript.ts`).
 */
-/** A view narrower than this width in CSS pixels is a phone. */
-const PHONE_WIDTH = 768;
+/** The width of a common phone in CSS pixels. The check measures each page at this width, also when `widths` does not have it. */
+const COMMON_PHONE_WIDTH = 390;
+/**
+* This function gives the width of the phone view that also measures the page at `COMMON_PHONE_WIDTH`: the phone width that is
+* the nearest to it. It gives undefined when `widths` has the common width, or has no phone.
+*/
+function nearPhoneWidth(widths) {
+	if (widths.includes(390)) return void 0;
+	const far = (width) => Math.abs(width - 390);
+	return widths.filter((width) => width < 768).toSorted((a, b) => far(a) - far(b))[0];
+}
 /** The default time limit of the scroll and of the islands of a view, in milliseconds. */
 const ISLAND_LIMIT_MS = 1e4;
 /**
@@ -6274,7 +7680,7 @@ async function checkSite(options) {
 	let browser;
 	try {
 		const home = server?.url ?? options.url ?? "";
-		homeUrl = new URL(home.endsWith("/") ? home : `${home}/`);
+		homeUrl = new URL(withEndSlash(home));
 		const origin = homeUrl.origin;
 		const start = async () => {
 			browser = await launch(executable, void 0, options.callMs);
@@ -6308,7 +7714,7 @@ async function checkSite(options) {
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		if (options.noScriptProblems === void 0 && options.noScriptChars !== false && options.noScript !== "off") log("the check does not read the HTML for a reader with no script: this start has no measure of the text");
 		for (const [index, path] of options.pages.entries()) {
-			const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+			const target = new URL(pathFromHome(path), homeUrl).href;
 			for (const width of options.widths) for (const scheme of options.schemes) {
 				const probe = scheme === options.schemes[0] ? probes[index] : void 0;
 				const first = width === options.widths[0] && scheme === options.schemes[0];
@@ -6351,7 +7757,7 @@ async function checkSite(options) {
 			const width = options.widths[0] ?? 1280;
 			const scheme = options.schemes[0] ?? "light";
 			for (const path of options.pages) {
-				const target = new URL(path.replace(/^\/+/, ""), homeUrl).href;
+				const target = new URL(pathFromHome(path), homeUrl).href;
 				const view = notReady === void 0 ? (await checkView(page, events, {
 					target,
 					path,
@@ -6423,6 +7829,9 @@ function viewLine(view) {
 		...mainReportedOnly(view),
 		...noScriptReportedOnly(view),
 		...labelsReportedOnly(view),
+		...contrastReportedOnly(view),
+		...barReportedOnly(view),
+		...nullReportedOnly(view),
 		...view.warnings ?? []
 	].map((entry) => `\n  ~ report only: ${entry}`).join("");
 	return `${view.ok ? "PASS" : "FAIL"}${view.retried ? " (retried)" : ""} ${view.page} ${view.width} ${view.scheme}${view.offline ? " offline" : ""}${measure}${screen}${probe}${problems}${notes}`;
@@ -6450,6 +7859,18 @@ function noScriptReportedOnly(view) {
 /** The problems of the label probe of a view that are not problems of the view: the mode is report. */
 function labelsReportedOnly(view) {
 	return (view.labels ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problems of the contrast probe of a view that are not problems of the view: the mode is report. */
+function contrastReportedOnly(view) {
+	return (view.contrast ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The problem of the bars of a view that is not a problem of the view: the mode is report. */
+function barReportedOnly(view) {
+	return (view.oneBar ?? []).filter((entry) => !view.problems.includes(entry));
+}
+/** The texts of a view with the word null or undefined that are not problems of the view: the mode is report. */
+function nullReportedOnly(view) {
+	return (view.nullText ?? []).filter((entry) => !view.problems.includes(entry));
 }
 /**
 * This function gives a page expression that waits until a service worker of the site controls the page. The expression gives an
@@ -6675,6 +8096,30 @@ async function checkView(page, events, input) {
 				if (labelMode === "fail") add("labels", ...found);
 			}
 		}
+		const contrastMode = options.contrast ?? "report";
+		if (contrastMode !== "off" && input.offline !== true) {
+			let found;
+			try {
+				const reading = await page.evaluate(CONTRAST);
+				found = contrastProblems(reading);
+				if (reading.skipped > 0) view.contrastUnread = reading.skipped;
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the contrast probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.contrast = found;
+				if (contrastMode === "fail") add("contrast", ...found);
+			}
+		}
+		const barMode = options.oneBar ?? "report";
+		if (barMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			const found = oneBarProblems(await page.evaluate(BARS));
+			if (found.length > 0) {
+				view.oneBar = found;
+				if (barMode === "fail") add("one-bar", ...found);
+			}
+		}
 		if (scheme === options.schemes[0] && input.offline !== true) try {
 			view.screen = await page.evaluate(SCREEN_COUNTS);
 		} catch (error) {
@@ -6698,6 +8143,20 @@ async function checkView(page, events, input) {
 			writeFileSync(file, Buffer.from(shot.data, "base64"));
 			view.shot = file;
 		}
+		if (width === nearPhoneWidth(options.widths) && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
+			const resize = async (to) => {
+				await page.send("Emulation.setDeviceMetricsOverride", {
+					width: to,
+					height: 900,
+					deviceScaleFactor: 1,
+					mobile: true
+				});
+				await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+			};
+			await resize(390);
+			add("width-390", ...widthProblems(await page.evaluate(MEASURE), 390));
+			await resize(width);
+		}
 		if (probe !== void 0) {
 			let checks;
 			try {
@@ -6713,6 +8172,20 @@ async function checkView(page, events, input) {
 		if (bare.length > 0) {
 			view.bareErrors = bare;
 			if (options.bareErrors === "fail") add("bare-errors", ...bare.map(bareErrorProblem));
+		}
+		const nullMode = options.nullText ?? "off";
+		if (nullMode !== "off" && scheme === options.schemes[0] && input.offline !== true) {
+			let found;
+			try {
+				found = nullTextProblems(await page.evaluate(NULL_TEXT));
+			} catch (error) {
+				if (error instanceof NoReplyError) throw error;
+				found = [`the null probe failed: ${error instanceof Error ? error.message : String(error)}`];
+			}
+			if (found.length > 0) {
+				view.nullText = found;
+				if (nullMode === "fail") add("null-text", ...found);
+			}
 		}
 		const wideMode = options.wideFont ?? "report";
 		if (wideMode !== "off" && scheme === options.schemes[0] && input.offline !== true && fits.length === 0) {
@@ -6745,10 +8218,6 @@ function offlineProblems(answer) {
 	if (answer.fallback) return ["the service worker does not keep the page: it gave the home page in its place"];
 	return [];
 }
-/** This function makes a text safe for a cell of a Markdown table. It escapes `\`, `|`, `<` and `>`. It changes each new line to a space. */
-function cell(text) {
-	return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, " ");
-}
 /** This function gives the Markdown summary of a result, for the job summary of a workflow. */
 function summary(result) {
 	const failed = result.views.filter((view) => !view.ok);
@@ -6765,6 +8234,8 @@ function summary(result) {
 	];
 	const reported = result.views.filter((view) => reportedOnly(view).length > 0);
 	if (reported.length > 0) lines.push(`${reported.length} of ${result.views.length} views show an error text with no error view. The check does not fail, because package.json has no field sitePages.bareErrors with the value fail.`, "", ...new Set(reported.flatMap((view) => reportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const nulls = result.views.filter((view) => nullReportedOnly(view).length > 0);
+	if (nulls.length > 0) lines.push(`${nulls.length} of ${result.views.length} views show the word null or undefined. The check does not fail, because its mode for this word is report.`, "", ...new Set(nulls.flatMap((view) => nullReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const wide = result.views.filter((view) => wideReportedOnly(view).length > 0);
 	if (wide.length > 0) lines.push(`${wide.length} of ${result.views.length} views fit only by the width of their fonts: in a wide font, they do not fit. A computer with wider fonts shows these problems. The check does not fail, because package.json has no field sitePages.wideFont with the value fail.`, "", ...new Set(wide.flatMap((view) => wideReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const texts = result.views.filter((view) => textReportedOnly(view).length > 0);
@@ -6774,11 +8245,17 @@ function summary(result) {
 	const scriptOnly = result.views.filter((view) => noScriptReportedOnly(view).length > 0);
 	if (scriptOnly.length > 0) lines.push(`The HTML of ${scriptOnly.length} page(s) has no h1 or too little text for a reader with no script. The check does not fail for it. From ${NO_SCRIPT_FAILS_FROM}, it fails a site with no field sitePages.noScript in its package.json.`, "", ...scriptOnly.flatMap((view) => noScriptReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`)), "");
 	const labelled = result.views.filter((view) => labelsReportedOnly(view).length > 0);
-	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail, because package.json has no field sitePages.labels with the value fail.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	if (labelled.length > 0) lines.push(`${labelled.length} of ${result.views.length} views have a control whose label leaves out its visible text. The check does not fail for it. From ${LABELS_FAILS_FROM}, it fails a site with no field sitePages.labels in its package.json.`, "", ...new Set(labelled.flatMap((view) => labelsReportedOnly(view).map((entry) => `- \`${view.page}\`: ${cell(entry)}`))), "");
+	const faint = result.views.filter((view) => contrastReportedOnly(view).length > 0);
+	if (faint.length > 0) lines.push(`${faint.length} of ${result.views.length} views have a text with too little contrast. The check does not fail, because package.json has no field sitePages.contrast with the value fail.`, "", ...new Set(faint.flatMap((view) => contrastReportedOnly(view).map((entry) => `- \`${view.page}\` in ${view.scheme}: ${cell(entry)}`))), "");
+	const unread = result.views.filter((view) => (view.contrastUnread ?? 0) > 0);
+	if (unread.length > 0) lines.push(`${unread.length} of ${result.views.length} views have texts with no contrast reading, because an image, a gradient or an effect is behind them. Look at these texts yourself.`, "", ...unread.map((view) => `- \`${view.page}\` at ${view.width} px in ${view.scheme}: ${String(view.contrastUnread)}`), "");
+	const barred = result.views.filter((view) => barReportedOnly(view).length > 0);
+	if (barred.length > 0) lines.push(`${barred.length} of ${result.views.length} views have no bar at the top, or more than one. The check does not fail, because package.json has no field sitePages.oneBar with the value fail.`, "", ...new Set(barred.flatMap((view) => barReportedOnly(view).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	const warned = result.views.filter((view) => (view.warnings ?? []).length > 0);
 	if (warned.length > 0) lines.push(`${warned.length} of ${result.views.length} views have a problem of a new check. The check does not fail before the day of each problem.`, "", ...new Set(warned.flatMap((view) => (view.warnings ?? []).map((entry) => `- \`${view.page}\` at ${view.width} px: ${cell(entry)}`))), "");
 	if (result.notFound !== void 0 && result.notFound.problems.length > 0) {
-		const effect = result.notFound.mode === "fail" ? "The check fails." : "The check does not fail, because package.json has no field sitePages.notFound with the value fail.";
+		const effect = result.notFound.mode === "fail" ? "The check fails." : `The check does not fail for it. From ${NOT_FOUND_FAILS_FROM}, it fails a site with no field sitePages.notFound in its package.json.`;
 		lines.push(`The page of an unknown path is not correct. ${effect}`, "", ...result.notFound.problems.map((problem) => `- ${cell(problem)}`), "");
 	}
 	if (result.screens !== void 0 && result.screens.length > 0) lines.push("| First screen | Words | Controls | Links | Labels | Result |", "| --- | ---: | ---: | ---: | ---: | --- |", ...result.screens.map((screen) => {
@@ -6816,7 +8293,9 @@ Options:
   --repo <owner/name>  The GitHub repository, for the default base (default: $GITHUB_REPOSITORY)
   --base </name/>      The path of the site home (default: "/<name>/", or "/" for <owner>.github.io)
   --pages <paths>      The pages, from the site home, separated by commas (default: /)
-  --widths <px>        The widths, separated by commas (default: 360,400,1280)
+  --widths <px>        The widths, separated by commas (default: 360,400,1280). The check also
+                       measures each page at 390 px, in the view of the phone width that is
+                       the nearest to it
   --schemes <list>     light, dark or both (default: light,dark)
   --probe <file>       A JavaScript file: the body of an async function with check(name, ok, detail),
                        wait, until, $, $$, type and click, and with the trusted input mouse and
@@ -6867,12 +8346,25 @@ Options:
   --labels <mode>      fail: a control whose aria-label or aria-labelledby leaves out its visible text fails the
                        view. report: the check reports it only. off: no such probe. Default: the
                        field sitePages.labels of the package.json in the working folder, else
-                       report. The field sitePages.labelsAccept gives the accepted controls, each
-                       with a selector and a reason.
+                       report before ${LABELS_FAILS_FROM} and fail from that day. The field
+                       sitePages.labelsAccept gives the accepted controls, each with a selector
+                       and a reason.
+  --contrast <mode>    fail: a text with a contrast below 4.5 to 1 to its background, or below 3 to 1 for a
+                       large text, fails the view. The check reads each scheme. report: the check
+                       reports it only. off: no such probe. Default: the field sitePages.contrast
+                       of the package.json in the working folder, else report.
+  --one-bar <mode>     fail: a page with no bar at its top, or with more than one, fails the view. A bar is
+                       the site bar or a header element of the page. report: the check reports it
+                       only. off: no such probe. Default: the field sitePages.oneBar of the
+                       package.json in the working folder, else report.
+  --null-text <mode>   fail: the word null or undefined in a visible text fails the view. report: the check
+                       reports it only. off: no such probe. A text in code does not count, and
+                       data-null-ok accepts an element. Default: the field sitePages.nullText
+                       of the package.json in the working folder, else off.
   --not-found <mode>   fail: a 404.html of --out with no noindex rule, or with the title of the home page,
                        fails the check. report: the check reports it only. off: no such read.
                        Default: the field sitePages.notFound of the package.json in the working
-                       folder, else report.
+                       folder, else report before ${NOT_FOUND_FAILS_FROM} and fail from that day.
   --screen-budget <page>=<counts>
                        The budget of the first screen of one page of --pages: the view at the
                        top of the page, before a scroll. For example
@@ -6954,6 +8446,9 @@ async function runCheckCli(argv, io) {
 				"text-layout": { type: "string" },
 				"main-text": { type: "string" },
 				labels: { type: "string" },
+				contrast: { type: "string" },
+				"one-bar": { type: "string" },
+				"null-text": { type: "string" },
 				"not-found": { type: "string" },
 				"screen-budget": {
 					type: "string",
@@ -7024,7 +8519,7 @@ async function runCheckCli(argv, io) {
 		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
 		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
 	}
-	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	if (base !== void 0) base = sitePathOf(base);
 	const at = (file) => isAbsolute(file) ? file : resolve(io.cwd, file);
 	/** This function reads a probe file. A TypeScript file loses its types. A file that cannot be read gives an Error. */
 	const readProbe = (file) => {
@@ -7089,6 +8584,15 @@ async function runCheckCli(argv, io) {
 	if (!LABEL_MODES.includes(labels)) return usage(`--labels must be fail, report or off, not "${labels}"`);
 	const labelsAccept = readAcceptedLabels(io.cwd);
 	if (labelsAccept instanceof Error) return usage(labelsAccept.message);
+	const contrast = text("contrast") ?? readContrastMode(io.cwd);
+	if (contrast instanceof Error) return usage(contrast.message);
+	if (!CONTRAST_MODES.includes(contrast)) return usage(`--contrast must be fail, report or off, not "${contrast}"`);
+	const oneBar = text("one-bar") ?? readOneBarMode(io.cwd);
+	if (oneBar instanceof Error) return usage(oneBar.message);
+	if (!ONE_BAR_MODES.includes(oneBar)) return usage(`--one-bar must be fail, report or off, not "${oneBar}"`);
+	const nullText = text("null-text") ?? readNullTextMode(io.cwd);
+	if (nullText instanceof Error) return usage(nullText.message);
+	if (!NULL_TEXT_MODES.includes(nullText)) return usage(`--null-text must be fail, report or off, not "${nullText}"`);
 	const notFound = text("not-found") ?? readNotFoundMode(io.cwd);
 	if (notFound instanceof Error) return usage(notFound.message);
 	if (!NOT_FOUND_MODES.includes(notFound)) return usage(`--not-found must be fail, report or off, not "${notFound}"`);
@@ -7137,6 +8641,9 @@ async function runCheckCli(argv, io) {
 		mainText,
 		labels,
 		labelsAccept,
+		contrast,
+		oneBar,
+		nullText,
 		notFound,
 		screenBudgets: [...screenBudgets.values()],
 		slowPhone,
@@ -7865,9 +9372,17 @@ async function runFreshnessCli(argv, io, fetcher) {
 * It also fails when a page has no visible link back to home, or when a link of the site opens a new tab.
 * A link to a missing page fails too.
 *
+* The crawl reads each page at `NAV_DESKTOP_WIDTH` and at `NAV_PHONE_WIDTH`. It counts the clicks at each of the two widths.
+* The count uses the links that a reader can open: a link that the page shows, or a link in a menu.
+* Each page of the crawl has the limit `maxClicks` at the two widths, also a page that the sitemap does not have.
+* The site bar of each page must fit in the screen at the two widths, and it must not cover a control of the page.
+*
 * The check clicks each link to the Releases page and the Status page.
 * A single-page application can catch such a click and show its own page in place of the page of site-pages.
 * A page with the site bar fails when its own header shows a link of the bar again.
+*
+* The site of an owner links to the other sites of its host. The home page names their paths in the meta tag
+* `site-check-other-paths`. The crawl gives these sites in `others`, and it does not open them.
 * The rules are functions with no I/O, so the tests call them with no browser.
 */
 /**
@@ -7894,7 +9409,9 @@ function sitePath(href, home) {
 	} catch {
 		return;
 	}
-	if (url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return void 0;
+	if (url.origin !== home.origin) return void 0;
+	if (`${url.pathname}/` === home.pathname) return "";
+	if (!url.pathname.startsWith(home.pathname)) return void 0;
 	const path = url.pathname.slice(home.pathname.length).replace(/(^|\/)index\.html$/, "$1");
 	const last = path.split("/").at(-1) ?? "";
 	if (last.includes(".") && !last.endsWith(".html")) return void 0;
@@ -7905,17 +9422,50 @@ function sitemapPaths(xml, home) {
 	const paths = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((match) => sitePath(match[1] ?? "", home));
 	return [...new Set(paths.filter((path) => path !== void 0))];
 }
+/** This function gives the paths of the URLs that are pages of the site, one time each. A page of another site of the host is not one. */
+function ownPaths(hrefs, home, other) {
+	const paths = hrefs.map((href) => sitePath(href, home));
+	return [...new Set(paths.filter((path) => path !== void 0 && other(path) === void 0))];
+}
+/** This function gives the links of a page, each with the other site of the host that it goes to. */
+function markSites(links, home, other) {
+	return links.map((link) => {
+		const path = sitePath(link.href, home);
+		const site = path === void 0 ? void 0 : other(path);
+		return site === void 0 ? link : {
+			...link,
+			site
+		};
+	});
+}
 /** The name of a page in a message: its path, or "the home page". */
 const named = (path) => path === "" ? "the home page" : `/${path}`;
 /**
-* This function gives the visible links of the header of a page that go to the same URL as a link of the site bar.
-* A link to a part of the current page is not a repeat. A page with no bar has no repeat.
+* This function gives the visible links of the header of a page that go to the same page as a link of the site bar.
+* Thus `/name`, `/name/` and `/name/index.html` are one page. A URL with a query is a page of its own.
+* A link to a part of a page is not a repeat, because no link of the bar goes there. A page with no bar has no repeat.
 */
-function barRepeats(page) {
+function barRepeats(page, home) {
 	if (!page.bar) return [];
-	const bar = new Set(page.links.filter((link) => link.place === "bar").map((link) => link.href));
-	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && bar.has(link.href));
+	const target = (href) => {
+		const path = href.includes("?") ? void 0 : sitePath(href, home);
+		return path === void 0 ? href : new URL(path, home).href;
+	};
+	const bar = new Set(page.links.filter((link) => link.place === "bar" && link.inPage !== true).map((link) => target(link.href)));
+	return page.links.filter((link) => link.place === "header" && link.visible && link.inPage !== true && link.part !== true && bar.has(target(link.href)));
 }
+/**
+* This function gives the smallest number of clicks from home to each page at one width. It follows only the links that a
+* reader can open at that width (`opens`). A page that no such link reaches is not in the result.
+*/
+function clicksFromHome(pages, width) {
+	const opens = new Map(pages.map((page) => [page.path, page.opens[width]]));
+	const clicks = /* @__PURE__ */ new Map([["", 0]]);
+	for (const [path, count] of clicks) for (const next of opens.get(path) ?? []) if (!clicks.has(next)) clicks.set(next, count + 1);
+	return clicks;
+}
+/** The two widths of the crawl, with their number of CSS pixels. */
+const WIDTHS = [["desktop", NAV_DESKTOP_WIDTH], ["phone", 360]];
 /** This function gives the problems of a crawl, each with the id of its check. */
 function navFindings(result, home, options) {
 	const problems = [];
@@ -7931,6 +9481,28 @@ function navFindings(result, home, options) {
 		if (page === void 0) add("nav-reach", `${named(path)} is in the sitemap, and no chain of links from home reaches it`);
 		else if (page.clicks > options.maxClicks) add("nav-clicks", `${named(path)} is ${page.clicks} clicks from home, over the limit of ${options.maxClicks}`);
 	}
+	if (unread.size === 0) {
+		const far = new Set(result.sitemap.filter((path) => (byPath.get(path)?.clicks ?? 0) > options.maxClicks));
+		const counts = WIDTHS.map(([width, pixels]) => {
+			const left = result.pages.filter((page) => page.menusLeft?.includes(pixels)).map((page) => named(page.path));
+			const closed = `${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`;
+			return {
+				pixels,
+				clicks: clicksFromHome(result.pages, width),
+				closed
+			};
+		});
+		for (const page of result.pages) {
+			if (page.path === "" || page.status >= 400 || far.has(page.path)) continue;
+			for (const { pixels, clicks, closed } of counts) {
+				const count = clicks.get(page.path);
+				if (count !== void 0 && count <= options.maxClicks) continue;
+				if (closed !== "") add("nav-depth", `no read of the clicks from home to ${named(page.path)} at ${pixels} px: the crawl did not open each menu of ${closed}, and it found ${count === void 0 ? "no way" : `a way of ${count} clicks`}. The limit is ${options.maxClicks}`);
+				else if (count === void 0) add("nav-depth", `no chain of links that a reader can open reaches ${named(page.path)} from home at ${pixels} px`);
+				else add("nav-depth", `${named(page.path)} is ${count} clicks from home at ${pixels} px, over the limit of ${options.maxClicks}`);
+			}
+		}
+	}
 	for (const page of result.pages) {
 		if (page.status >= 400) {
 			add("nav-status", `a link of ${named(page.from ?? "")} goes to ${named(page.path)}, which gives HTTP ${page.status}`);
@@ -7941,12 +9513,22 @@ function navFindings(result, home, options) {
 			else if (!page.homeAtPhone) add("nav-home", `${named(page.path)} shows no link back to home at ${360} px`);
 		}
 		if (options.requireBar && !page.bar) add("nav-bar", `${named(page.path)} has no site bar`);
-		const repeats = barRepeats(page);
+		for (const [width, pixels] of WIDTHS) if (page.barPast[width] > 0) add("nav-bar-width", `the site bar of ${named(page.path)} goes ${page.barPast[width]} px past the right edge of the screen at ${pixels} px`);
+		for (const [width, pixels] of WIDTHS) {
+			const { under, over } = page.barCover?.[width] ?? {
+				under: [],
+				over: []
+			};
+			const texts = (names) => `${names.slice(0, 4).map((name) => `"${name}"`).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+			if (under.length > 0) add("nav-bar-cover", `the site bar covers ${under.length === 1 ? "a control" : `${under.length} controls`} of ${named(page.path)} at ${pixels} px: ${texts(under)}. Give the bar a place below the fixed header (${BAR_PLACE_ATTRIBUTE})`);
+			if (over.length > 0) add("nav-bar-cover", `${named(page.path)} covers ${over.length === 1 ? "a link" : `${over.length} links`} of the site bar at ${pixels} px: ${texts(over)}`);
+		}
+		const repeats = barRepeats(page, home);
 		if (repeats.length > 0) {
 			const texts = repeats.map((link) => `"${link.text}"`).join(", ");
 			add("nav-bar-repeat", `the header of ${named(page.path)} shows ${repeats.length === 1 ? "a link" : `${repeats.length} links`} of the site bar again: ${texts}. Remove ${repeats.length === 1 ? "it" : "them"} from the header of the site`);
 		}
-		for (const link of page.links) if (link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
+		for (const link of page.links) if (link.site === void 0 && link.target !== "" && link.target !== "_self" && sitePath(link.href, home) !== void 0) add("nav-new-tab", `the link "${link.text}" of ${named(page.path)} opens ${named(sitePath(link.href, home) ?? "")} in a new tab, so the back button of the browser does not go back`);
 	}
 	for (const click of result.clicks) if (click.landed !== click.to) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} shows ${named(click.landed)}`);
 	else if (!click.shown) add("nav-click", `a click on the link to ${named(click.to)} of ${named(click.from)} does not show that page: the site shows its own page at that path`);
@@ -7961,8 +9543,11 @@ const CLICK_LINK = `function (pathname) {
   if (a) { a.removeAttribute("target"); a.click(); }
   return Boolean(a);
 }`;
-/** The expression that gives the links of the page and the marks of its header. */
-const NAV_SCAN = `(() => {
+/**
+* The function that gives the links of the page and the marks of its header. Its argument is the width of the screen. The
+* script does not read that width from the page, because a phone makes `innerWidth` larger for a page that is too wide.
+*/
+const NAV_SCAN = `function (width) {
   const shown = (el) => {
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) return false;
@@ -7981,11 +9566,160 @@ const NAV_SCAN = `(() => {
     url.hash = "";
     // A link with a fragment (also an empty one, "#") to the current page goes to a part of the page
     const inPage = full !== url.href && url.href === here.href;
+    const part = !inPage && new URL(full).hash !== "";
     const text = (a.textContent || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage };
+    return { href: url.href, text, target: a.getAttribute("target") || "", visible: shown(a), place: place(a), inPage, part };
   });
-  return { links, bar: document.querySelector("[data-site-bar]") !== null, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
-})()`;
+  const bar = document.querySelector("[data-site-bar]");
+  // A phone shows a page with no meta viewport at a larger width, and makes it smaller to fit in the screen
+  const room = Math.max(width, document.documentElement.clientWidth);
+  let barPast = 0;
+  for (const el of bar ? [bar, ...bar.querySelectorAll("*:not(svg *)")] : []) {
+    const box = el.getBoundingClientRect();
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(el).visibility !== "hidden") barPast = Math.max(barPast, Math.round(box.right - room));
+  }
+  return { links, bar: bar !== null, barPast, spHeader: document.querySelector(".sp-header") !== null, path: location.pathname };
+}`;
+/**
+* The function that gives the controls under the site bar, and the links of the bar under the page. It asks the browser for the
+* top element at the center of each control. It reads the page at its top. Then it scrolls until the bar is in the middle of
+* the space above it, where a fixed header is. That header can correctly be over the bar, so only the controls under the bar
+* count there.
+*
+* A control with a clip is a skip link for the keyboard, so it does not count. A control in a closed `details` has a box, but the
+* browser does not draw it, so it does not count. A control also does not count when a parent with an `overflow` cuts its center away.
+*/
+const NAV_COVER = `function () {
+  const bar = document.querySelector("[data-site-bar]");
+  const under = new Map();
+  const over = new Map();
+  const name = (el) => [el.getAttribute("aria-label"), el.textContent, el.getAttribute("title"), el.getAttribute("placeholder"), el.localName].map((text) => (text ?? "").replace(/\\s+/g, " ").trim()).find((text) => text !== "").slice(0, 40);
+  const seen = (el, x, y) => {
+    if (!el.checkVisibility()) return false;
+    let position = "static";
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0 || style.clip !== "auto" || style.clipPath !== "none") return false;
+      if (node === document.body || node === document.documentElement || position === "fixed") continue;
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      const own = node.getBoundingClientRect();
+      if (node !== el && style.overflowX !== "visible" && (x < own.left || x > own.right)) return false;
+      if (node !== el && style.overflowY !== "visible" && (y < own.top || y > own.bottom)) return false;
+      position = style.position;
+    }
+    return true;
+  };
+  const read = (all) => {
+    for (const el of document.querySelectorAll("a[href], button, input, select, textarea, summary, [role=button]")) {
+      const box = el.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) continue;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const top = document.elementFromPoint(x, y);
+      if (top === null || el.contains(top) || !seen(el, x, y)) continue;
+      if (!bar.contains(el) && bar.contains(top)) under.set(el, name(el));
+      if (all && bar.contains(el) && !bar.contains(top)) over.set(el, name(el));
+    }
+  };
+  if (bar !== null) {
+    const { scrollX: x, scrollY: y } = window;
+    scrollTo({ left: x, top: 0, behavior: "instant" });
+    read(true);
+    scrollTo({ left: x, top: bar.getBoundingClientRect().bottom / 2, behavior: "instant" });
+    read(false);
+    scrollTo({ left: x, top: y, behavior: "instant" });
+  }
+  return { under: [...under.values()], over: [...over.values()] };
+}`;
+/**
+* The function that gives the URLs of the links that a reader can open, with no fragment. A link counts when it has a box
+* on the page and no `visibility: hidden`. A box that an `overflow: hidden` cuts away does not count, and a box in an
+* area that scrolls counts. The opacity does not count, because a page can show a part only after a scroll.
+*
+* The function also opens each closed `details`. It clicks each shown control with `aria-expanded="false"`, one after the
+* other. Then it clicks each shown button of a closed popover that has a link or is empty.
+* A popover with a text and no link is a tip, so it stays closed. After each click it waits for the end of the transitions and adds the
+* links that then show. A control in a link stays closed, because its click leaves the page. The clicks stop at the time
+* `limit`, and `left` gives the controls that the function did not click.
+*/
+const NAV_OPENS = `async function (width, limit, most) {
+  const has = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return false;
+    let style = getComputedStyle(el);
+    if (style.visibility === "hidden") return false;
+    let { left, right, top, bottom } = box;
+    let position = style.position;
+    for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement && position !== "fixed"; node = node.parentElement) {
+      style = getComputedStyle(node);
+      // An absolute box goes out of a parent with no position
+      if (position === "absolute" && style.position === "static" && style.transform === "none") continue;
+      position = style.position;
+      const own = node.getBoundingClientRect();
+      const cut = (value) => value === "hidden" || value === "clip";
+      const scrolls = (value) => value === "auto" || value === "scroll";
+      if (cut(style.overflowX)) { left = Math.max(left, own.left); right = Math.min(right, own.right); }
+      if (cut(style.overflowY)) { top = Math.max(top, own.top); bottom = Math.min(bottom, own.bottom); }
+      if (scrolls(style.overflowX)) { left = own.left; right = own.right; }
+      if (scrolls(style.overflowY)) { top = own.top; bottom = own.bottom; }
+      if (right - left < 1 || bottom - top < 1) return false;
+    }
+    // A fixed box does not move with a scroll, and no scroll shows a box over the top of the page
+    if (position === "fixed" ? top >= innerHeight || bottom <= 0 : bottom + scrollY <= 0) return false;
+    return right > 0 && left < Math.max(width, document.documentElement.clientWidth);
+  };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const found = new Set();
+  const read = () => {
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (!has(a) || !URL.canParse(a.getAttribute("href"), location.href)) continue;
+      const url = new URL(a.getAttribute("href"), location.href);
+      url.hash = "";
+      found.add(url.href);
+    }
+  };
+  const used = new Set();
+  const closed = (what) => [...document.querySelectorAll(what)].filter((el) => !used.has(el) && has(el) && !el.closest("a[href]"));
+  const parts = () => {
+    for (let [el] = closed("details:not([open]) > summary"); el && used.size < most; [el] = closed("details:not([open]) > summary")) {
+      used.add(el);
+      el.parentElement.open = true;
+      read();
+    }
+  };
+  // The browser opens a popover, so its button has no aria-expanded
+  const popover = (el) => {
+    const menu = document.getElementById(el.getAttribute("popovertarget"));
+    // An empty popover can get its links when it opens
+    return menu !== null && menu.matches("[popover]:not(:popover-open)") && (menu.querySelector("a[href]") !== null || menu.textContent.trim() === "");
+  };
+  const menus = () => [...new Set([...closed("[aria-expanded=false]"), ...closed("[popovertarget]:not([popovertargetaction=hide])").filter(popover)])];
+  read();
+  parts();
+  const start = performance.now();
+  const end = start + limit;
+  let [el] = menus();
+  for (; el && used.size < most && performance.now() < end; [el] = menus()) {
+    used.add(el);
+    el.click();
+    const last = performance.now() + 500;
+    do await wait(50);
+    while (performance.now() < last && document.getAnimations().some((one) => one.playState === "running" && one.effect?.getComputedTiming().endTime !== Infinity));
+    read();
+    parts();
+  }
+  return { hrefs: [...found], left: menus().length, spent: performance.now() - start };
+}`;
+/** The most menus that the crawl opens on one page. A page that makes a new control for each click thus has an end. */
+const MENU_LIMIT = 100;
+/** The most time in milliseconds for the clicks on the menus of one page at one width. A site with many menus thus stays in the time of its crawl. */
+const MENU_TIME_MS = 2e3;
+/**
+* The most time in milliseconds for the clicks on the menus of one crawl. A site has 12 minutes for its two crawls. In the
+* runs of `site-audit.yml` of 2026-12-23, the longest site took 6.6 minutes. So two crawls with this time stay in the limit.
+*/
+const MENU_CRAWL_MS = 12e4;
 async function open(page, target, width, options) {
 	await page.send("Emulation.setDeviceMetricsOverride", {
 		width,
@@ -7999,6 +9733,7 @@ async function open(page, target, width, options) {
 		scan: {
 			links: [],
 			bar: false,
+			barPast: 0,
 			spHeader: false,
 			path: ""
 		}
@@ -8007,8 +9742,47 @@ async function open(page, target, width, options) {
 	await new Promise((done) => setTimeout(done, options.settleMs));
 	return {
 		status: await documentStatus(target),
-		scan: await page.evaluate(NAV_SCAN)
+		scan: await page.call(NAV_SCAN, width)
 	};
+}
+/**
+* This function gives the paths of the pages of the site that a reader can open from the page of the browser. `all` is false
+* when a menu stayed closed. The scan of the page comes first, because this function opens the menus of the page.
+*/
+async function openedPaths(page, scan, home, other, width, time, log) {
+	let hrefs;
+	let all = false;
+	const name = named(sitePath(new URL(scan.path, home).href, home) ?? scan.path);
+	try {
+		const opened = await page.call(NAV_OPENS, width, Math.min(MENU_TIME_MS, time.leftMs), MENU_LIMIT);
+		hrefs = opened.hrefs;
+		all = opened.left === 0;
+		time.leftMs = Math.max(0, time.leftMs - opened.spent);
+		if (opened.left > 0) log(`the crawl did not open ${opened.left} menus of ${name} at ${width} px: the time or the count has a limit`);
+	} catch (error) {
+		hrefs = scan.links.filter((link) => link.visible).map((link) => link.href);
+		log(`the crawl could not open the menus of ${name} at ${width} px, so only the links that the page showed count: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return {
+		paths: ownPaths(hrefs, home, other),
+		all
+	};
+}
+/**
+* This function gives the HTML of the home page. A home that it cannot read is an error. The home names the other sites of
+* the host, so a crawl with no home takes them as pages of the site.
+*/
+async function homeText(home) {
+	let cause;
+	try {
+		const response = await fetch(home);
+		if (response.ok) return await response.text();
+		await response.body?.cancel();
+		cause = `HTTP ${response.status}`;
+	} catch (error) {
+		cause = error instanceof Error ? error.message : String(error);
+	}
+	throw new Error(`no read of the home page ${home.href}: ${cause}`);
 }
 /** This function gives the HTTP status of the document at the URL, or 0 when the request fails. */
 async function documentStatus(target) {
@@ -8039,7 +9813,8 @@ async function shot(page, file, width) {
 * This function makes the browser write the bar into each HTML document of the site, at the response stage of the
 * request. A response that is not HTML, or a redirect, goes on with no change.
 */
-async function previewBar(page, home, bar) {
+async function previewBar(page, home, options, other) {
+	const bar = splitSites(options, other);
 	const fulfill = async (paused) => {
 		const status = paused.responseStatusCode ?? 200;
 		const headers = paused.responseHeaders ?? [];
@@ -8090,23 +9865,29 @@ async function crawlSite(options) {
 	const server = options.out !== void 0 ? await serve(options.out, options.base ?? "/") : void 0;
 	const start = server?.url ?? options.url;
 	if (start === void 0) throw new Error("give out or url");
-	const home = new URL(start.endsWith("/") ? start : `${start}/`);
+	const home = new URL(withEndSlash(start));
 	let browser;
 	const pages = [];
 	const clicks = [];
 	let sitemap = [];
 	let left = [];
+	const others = /* @__PURE__ */ new Set();
 	try {
+		const { out } = options;
+		const pattern = otherPaths(await homeText(home));
+		const other = otherSites(home.pathname, pattern, out === void 0 ? void 0 : (path) => existsSync(join(out, path)));
 		browser = await launch(executable);
 		const { page } = browser;
 		await Promise.all([page.send("Page.enable"), page.send("Runtime.enable")]);
-		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar);
+		if (options.previewBar !== void 0) await previewBar(page, home, options.previewBar, other);
 		try {
 			const response = await fetch(new URL("sitemap.xml", home));
 			if (response.ok) sitemap = sitemapPaths(await response.text(), home);
 		} catch {
 			sitemap = [];
 		}
+		for (const site of sitemap.map(other)) if (site !== void 0) others.add(site);
+		sitemap = sitemap.filter((path) => other(path) === void 0);
 		if (options.shots) mkdirSync(options.shots, { recursive: true });
 		const queue = [{
 			path: "",
@@ -8114,27 +9895,52 @@ async function crawlSite(options) {
 			from: void 0
 		}];
 		const seen = /* @__PURE__ */ new Set([""]);
+		const time = { leftMs: MENU_CRAWL_MS };
 		while (queue.length > 0 && pages.length < options.maxPages) {
 			const next = queue.shift();
 			if (next === void 0) break;
 			const target = new URL(next.path, home).href;
 			const desktop = await open(page, target, NAV_DESKTOP_WIDTH, options);
-			const homeAtPhone = (await open(page, target, 360, options)).scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const desktopCover = await page.call(NAV_COVER);
+			const desktopOpens = await openedPaths(page, desktop.scan, home, other, NAV_DESKTOP_WIDTH, time, log);
+			const phone = await open(page, target, 360, options);
+			const phoneCover = await page.call(NAV_COVER);
+			const phoneOpens = await openedPaths(page, phone.scan, home, other, 360, time, log);
+			const links = markSites(desktop.scan.links, home, other);
+			for (const { site } of links) if (site !== void 0) others.add(site);
+			const homeAtPhone = phone.scan.links.some((link) => link.visible && sitePath(link.href, home) === "");
+			const menusLeft = [...desktopOpens.all ? [] : [NAV_DESKTOP_WIDTH], ...phoneOpens.all ? [] : [360]];
 			const entry = {
 				path: next.path,
 				clicks: next.clicks,
 				status: desktop.status,
 				from: next.from,
-				links: desktop.scan.links,
+				links,
 				homeAtPhone,
-				bar: desktop.scan.bar
+				bar: desktop.scan.bar,
+				opens: {
+					desktop: desktopOpens.paths,
+					phone: phoneOpens.paths
+				},
+				barPast: {
+					desktop: desktop.scan.barPast,
+					phone: phone.scan.barPast
+				},
+				...desktop.scan.bar ? { barCover: {
+					desktop: desktopCover,
+					phone: phoneCover
+				} } : {},
+				...menusLeft.length > 0 ? { menusLeft } : {}
 			};
 			pages.push(entry);
 			log(`${next.clicks} ${named(next.path)} HTTP ${desktop.status}, ${desktop.scan.links.length} links${homeAtPhone ? "" : ", no home link at 360 px"}`);
 			if (desktop.status >= 400) continue;
-			for (const link of desktop.scan.links) {
-				const path = sitePath(link.href, home);
-				if (path === void 0 || seen.has(path)) continue;
+			for (const path of [
+				...ownPaths(links.map((link) => link.href), home, other),
+				...desktopOpens.paths,
+				...phoneOpens.paths
+			]) {
+				if (seen.has(path)) continue;
 				seen.add(path);
 				queue.push({
 					path,
@@ -8153,7 +9959,7 @@ async function crawlSite(options) {
 				await page.call(CLICK_LINK, new URL(to, home).pathname);
 				await Promise.race([landed, new Promise((done) => setTimeout(done, 3e3))]);
 				await new Promise((done) => setTimeout(done, options.settleMs));
-				const scan = await page.evaluate(NAV_SCAN);
+				const scan = await page.call(NAV_SCAN, NAV_DESKTOP_WIDTH);
 				const click = {
 					from: from.path,
 					to,
@@ -8165,8 +9971,7 @@ async function crawlSite(options) {
 			}
 		}
 		if (options.shots) for (const path of options.shotPages) for (const width of [NAV_DESKTOP_WIDTH, 360]) {
-			const clean = path.replace(/^\/+/, "");
-			await open(page, new URL(clean, home).href, width, options);
+			await open(page, new URL(pathFromHome(path), home).href, width, options);
 			await shot(page, join(options.shots, `${pageSlug(path)}-${width}.png`), width);
 		}
 	} finally {
@@ -8185,6 +9990,7 @@ async function crawlSite(options) {
 		home: home.href,
 		pages,
 		sitemap,
+		...others.size > 0 ? { others: [...others].sort() } : {},
 		clicks,
 		problems,
 		...warnings.length > 0 ? { warnings } : {},
@@ -8211,10 +10017,12 @@ function navSummary(result) {
 		""
 	];
 	if (result.unread.length > 0) lines.push(`**No read:** ${navUnreadText(result)}`, "");
+	if (result.others !== void 0 && result.others.length > 0) lines.push(`Other sites of the host, not opened: ${result.others.map(named).join(", ")}.`, "");
 	for (const problem of result.problems) lines.push(`- ${cell(problem)}`);
 	for (const warning of result.warnings ?? []) lines.push(`- ${cell(warning)}`);
-	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar |", "|---|---|---|---|---|");
-	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} |`);
+	const counts = WIDTHS.map(([width]) => clicksFromHome(result.pages, width));
+	lines.push("", "| Clicks | Page | HTTP | Home link at 360 px | Site bar | Clicks at 1280 px | Clicks at 360 px |", "|---|---|---|---|---|---|---|");
+	for (const page of result.pages) lines.push(`| ${page.clicks} | ${named(page.path)} | ${page.status} | ${page.homeAtPhone ? "yes" : "no"} | ${page.bar ? "yes" : "no"} | ${counts.map((clicks) => clicks.get(page.path) ?? "no way").join(" | ")} |`);
 	return `${lines.join("\n")}\n`;
 }
 const NAV_HELP = `Usage: site-pages nav (--out <dir> | --url <url>) [options]
@@ -8224,6 +10032,16 @@ page by page. It fails when a page of sitemap.xml is more than --max-clicks clic
 a page shows no link back to home at 1280 px or at 360 px, when a link of the site opens a new tab,
 or when a link goes to a missing page. It clicks each link to releases/ and status/, and fails when
 the page after the click does not have the header of site-pages.
+
+It counts the clicks at 1280 px and at 360 px through the links that a reader can open, also in a menu.
+From 2027-01-18, it fails when a page of the crawl is over --max-clicks at one of the two widths, or when
+the site bar goes past the right edge of the screen. Before that day, these two are warnings.
+From 2027-01-25, it fails when the site bar covers a control of the page, or when the page covers a link
+of the bar. Before that day, this is a warning. On a site with a fixed header, the attribute
+data-site-bar-place marks the element below the header that gets the bar.
+
+The home page can name the paths of the other sites of its host in the meta tag site-check-other-paths.
+The crawl names these sites, and it does not open them. A folder of --out is always a part of the site.
 
 Options:
   --out <dir>          The built site folder. The crawl serves it at --base.
@@ -8305,14 +10123,14 @@ async function runNavCli(argv, io) {
 		if (!name) return usage("give --base, --repo or set GITHUB_REPOSITORY");
 		base = /\.github\.io$/i.test(name) ? "/" : `/${name}/`;
 	}
-	if (base !== void 0) base = `/${base.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+	if (base !== void 0) base = sitePathOf(base);
 	let preview;
 	if (values["preview-bar"] === true) {
 		const repository = text("repo") ?? (url === void 0 ? io.env["GITHUB_REPOSITORY"] : repositoryOfUrl(url));
 		if (repository === void 0 || !repository.includes("/")) return usage("--preview-bar needs --repo for a site that is not on github.io");
 		const pages = parsePages(text("bar-pages") ?? "");
 		if (pages instanceof Error) return usage(pages.message);
-		const previewBase = base ?? (url === void 0 ? "/" : new URL(url.endsWith("/") ? url : `${url}/`).pathname);
+		const previewBase = base ?? (url === void 0 ? "/" : new URL(withEndSlash(url)).pathname);
 		const [owner = ""] = repository.split("/");
 		const ownerSite = repository.toLowerCase() === `${owner.toLowerCase()}/${owner.toLowerCase()}.github.io`;
 		preview = {
@@ -8392,6 +10210,299 @@ function noScriptProblems(html, minChars = 200) {
 	return problems;
 }
 
+/**
+* The site config of a repository: the one home of the inputs of its site build (CI.md, "The site config").
+*
+* The file `.github/site.json` of the repository holds them. `reusable-pages.yml` (build and deploy) and
+* `reusable-pages-check.yml` (the check of a pull request) read it with `main.ts` of this folder. Thus the two
+* workflows build the same site, and each value has one home. The rules of `@mark1russell7/conventions` read it too.
+*
+* A repository with no file gives the old inputs of `reusable-pages.yml`, and the resolver takes them. Thus an old
+* caller keeps its site. A repository that has the file and also gives a site input gets an error.
+*
+* In each string value, `{owner}` is the owner of the repository and `{repo}` is its name. This file imports nothing,
+* so the workflow starts it from the template commit with no install.
+*/
+/** The path of the site config in a repository. */
+const SITE_CONFIG_PATH = ".github/site.json";
+/** The keys of the site config, with their types and their defaults. */
+const SITE_CONFIG_KEYS = {
+	build: {
+		kind: "string",
+		default: ""
+	},
+	out: {
+		kind: "string",
+		default: ""
+	},
+	env: {
+		kind: "env",
+		default: {}
+	},
+	"github-token": {
+		kind: "boolean",
+		default: false
+	},
+	"node-version": {
+		kind: "string",
+		default: "26"
+	},
+	"node-version-file": {
+		kind: "string",
+		default: ""
+	},
+	"site-pages": {
+		kind: "boolean",
+		default: true
+	},
+	"site-pages-version": {
+		kind: "string",
+		default: ""
+	},
+	roadmap: {
+		kind: "string",
+		default: ""
+	},
+	base: {
+		kind: "string",
+		default: ""
+	},
+	packages: {
+		kind: "string",
+		default: ""
+	},
+	changesets: {
+		kind: "string",
+		default: ""
+	},
+	group: {
+		kind: "string",
+		default: ""
+	},
+	css: {
+		kind: "string",
+		default: ""
+	},
+	"site-name": {
+		kind: "string",
+		default: ""
+	},
+	"data-only": {
+		kind: "boolean",
+		default: false
+	},
+	"data-stamps": {
+		kind: "string",
+		default: ""
+	},
+	"site-check": {
+		kind: "boolean",
+		default: false
+	},
+	"site-check-pages": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-widths": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-probe": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-bare-errors": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-wide-font": {
+		kind: "string",
+		default: ""
+	},
+	"site-check-main": {
+		kind: "string",
+		default: "",
+		fileOnly: true
+	},
+	"site-check-playwright": {
+		kind: "string",
+		default: "1.64.1"
+	},
+	"playwright-browsers": {
+		kind: "string",
+		default: ""
+	},
+	"playwright-command": {
+		kind: "string",
+		default: "npx --no-install playwright"
+	},
+	artifacts: {
+		kind: "string",
+		default: "",
+		fileOnly: true
+	},
+	"artifacts-path": {
+		kind: "string",
+		default: "artifacts",
+		fileOnly: true
+	},
+	"site-bar": {
+		kind: "boolean",
+		default: false
+	},
+	"site-bar-pages": {
+		kind: "string",
+		default: ""
+	},
+	"site-bar-npm": {
+		kind: "string",
+		default: ""
+	},
+	"scroll-cue": {
+		kind: "boolean",
+		default: true
+	},
+	"indexnow-key": {
+		kind: "string",
+		default: ""
+	}
+};
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** This function puts the owner and the name of the repository in for {owner} and {repo}. */
+function fillRepository(value, repository) {
+	const [owner = "", repo = ""] = repository.split("/");
+	return value.replaceAll("{owner}", () => owner).replaceAll("{repo}", () => repo);
+}
+/** This function checks one value against the type of its key, and gives the value or an error. */
+function check(key, value, where, repository) {
+	const kind = SITE_CONFIG_KEYS[key].kind;
+	if (kind === "boolean") return typeof value === "boolean" ? { value } : { error: `${where}: "${key}" must be true or false.` };
+	if (kind === "string") return typeof value === "string" ? { value: fillRepository(value, repository) } : { error: `${where}: "${key}" must be a string.` };
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: `${where}: "env" must be an object of strings.` };
+	const env = {};
+	for (const [name, text] of Object.entries(value)) {
+		if (!NAME.test(name)) return { error: `${where}: "${name}" of "env" is not a name of an environment variable.` };
+		if (typeof text !== "string") return { error: `${where}: the value of "${name}" of "env" must be a string.` };
+		env[name] = fillRepository(text, repository);
+	}
+	return { value: env };
+}
+/**
+* This function gives the keys of the site config that the inputs of a workflow give with a value other than the default.
+* The input `env` of `reusable-pages.yml` is a JSON string, and `"{}"` or an empty string is its default.
+*/
+function inputsGiven(inputs) {
+	return Object.keys(SITE_CONFIG_KEYS).filter((key) => {
+		const value = inputs[key];
+		if (value === void 0) return false;
+		if (key === "env") return !(value === "" || typeof value === "string" && value.replace(/\s/g, "") === "{}");
+		return value !== SITE_CONFIG_KEYS[key].default;
+	});
+}
+/**
+* This function gives the site config of a repository from its file, or from the old inputs when it has no file. The
+* workflow uses only the file. Thus a repository with the file gets an error for a site input that is not its default.
+*/
+function resolveSiteConfig(input) {
+	const config = Object.fromEntries(Object.entries(SITE_CONFIG_KEYS).map(([key, spec]) => [key, spec.default]));
+	let source;
+	if (input.file !== void 0) {
+		const given = input.inputs === void 0 ? [] : inputsGiven(input.inputs);
+		if (given.length > 0) return { error: `The repository has ${input.path} and the workflow also gives the inputs ${given.join(", ")}. Give the site values only in ${input.path}.` };
+		let data;
+		try {
+			data = JSON.parse(input.file);
+		} catch (error) {
+			return { error: `${input.path} is not JSON: ${error.message}` };
+		}
+		if (data === null || typeof data !== "object" || Array.isArray(data)) return { error: `${input.path} must be a JSON object.` };
+		for (const [key, value] of Object.entries(data)) {
+			if (key === "$schema" || key === "$comment") continue;
+			if (!Object.hasOwn(SITE_CONFIG_KEYS, key)) return { error: `${input.path}: "${key}" is not a key of the site config. CI.md tells the keys.` };
+			const checked = check(key, value, input.path, input.repository);
+			if ("error" in checked) return checked;
+			config[key] = checked.value;
+		}
+		source = "file";
+	} else if (input.inputs !== void 0) {
+		for (const key of Object.keys(SITE_CONFIG_KEYS)) {
+			let value = input.inputs[key];
+			if (value === void 0) continue;
+			if (key === "env") {
+				if (value === "") continue;
+				try {
+					value = JSON.parse(String(value));
+				} catch (error) {
+					return { error: `The input env is not JSON: ${error.message}` };
+				}
+			}
+			const checked = check(key, value, "the inputs", input.repository);
+			if ("error" in checked) return checked;
+			config[key] = checked.value;
+		}
+		source = "inputs";
+	} else return { error: `The repository has no ${input.path}. The check of the site needs the file (CI.md, "The site config").` };
+	for (const key of ["build", "out"]) if (config[key] === "") return { error: `${source === "file" ? input.path : "the inputs of the workflow"} gives no "${key}". The site config needs "build" and "out".` };
+	return {
+		config,
+		source
+	};
+}
+
+/** The help text of the command `site-pages config`. */
+const CONFIG_HELP = `Usage: site-pages config
+
+Reads the site config of a repository, or the inputs of a workflow when the repository has no
+such file. The step of the shared action site-config starts it. It has no options and reads the
+environment:
+  CONFIG_ROOT        The folder of the checkout (default: this folder)
+  CONFIG_PATH        The path of the file in it (default: ${SITE_CONFIG_PATH})
+  INPUTS             The inputs of the workflow as JSON
+  GITHUB_REPOSITORY  The repository as owner/name
+  GITHUB_OUTPUT      The file that gets the outputs config and source (necessary)
+`;
+/** This function starts the command `config` with its arguments, without the word `config`. It gives the exit code. */
+function runConfigCli(argv, io) {
+	if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+		io.stdout(CONFIG_HELP);
+		return 0;
+	}
+	if (argv.length > 0) {
+		io.stderr(`site-pages config: the command has no options, not "${argv.join(" ")}"\n\n${CONFIG_HELP}`);
+		return 2;
+	}
+	if (!io.env["GITHUB_OUTPUT"]) {
+		io.stderr(`site-pages config: GITHUB_OUTPUT must name the file that gets the outputs\n\n${CONFIG_HELP}`);
+		return 2;
+	}
+	return runSiteConfigStep(io.env, (line) => io.stdout(`${line}\n`));
+}
+/** This function starts the step, and gives its exit code. */
+function runSiteConfigStep(env, log) {
+	const path = env["CONFIG_PATH"] || ".github/site.json";
+	const full = join(env["CONFIG_ROOT"] || ".", path);
+	let inputs;
+	if (env["INPUTS"] !== void 0 && env["INPUTS"] !== "") try {
+		inputs = JSON.parse(env["INPUTS"]);
+	} catch (error) {
+		log(`::error::The inputs are not JSON: ${error.message}`);
+		return 1;
+	}
+	const result = resolveSiteConfig({
+		file: existsSync(full) ? readFileSync(full, "utf8") : void 0,
+		path,
+		inputs,
+		repository: env["GITHUB_REPOSITORY"] ?? ""
+	});
+	if ("error" in result) {
+		log(`::error::${result.error}`);
+		return 1;
+	}
+	log(result.source === "file" ? `The site config is ${path}.` : `The repository has no ${path}, so the site config is the inputs of the workflow.`);
+	appendFileSync(env["GITHUB_OUTPUT"] ?? "", `config=${JSON.stringify(result.config)}\nsource=${result.source}\n`);
+	return 0;
+}
+
 const argv = process.argv.slice(2);
 const io = {
 	cwd: process.cwd(),
@@ -8400,7 +10511,7 @@ const io = {
 	stderr: (text) => process.stderr.write(text),
 	noScriptProblems
 };
-(argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
+(argv[0] === "check" ? runCheckCli(argv.slice(1), io) : argv[0] === "freshness" ? runFreshnessCli(argv.slice(1), io) : argv[0] === "nav" ? runNavCli(argv.slice(1), io) : argv[0] === "bar" ? Promise.resolve(runBarCli(argv.slice(1), io)) : argv[0] === "cue" ? Promise.resolve(runCueCli(argv.slice(1), io)) : argv[0] === "config" ? Promise.resolve(runConfigCli(argv.slice(1), io)) : runCli(argv, io)).then((code) => {
 	process.exitCode = code;
 }, (error) => {
 	process.stderr.write(`site-pages: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);

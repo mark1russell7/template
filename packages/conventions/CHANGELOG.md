@@ -1,5 +1,154 @@
 # @mark1russell7/conventions
 
+## 0.75.7
+
+### Patch Changes
+
+- eab6028: The new rule `site-check-on`: a repository that deploys a site has `"site-check": true` in `.github/site.json`.
+  
+  With no such key, the site job of a pull request does not start the page check. A page that is too wide for a phone is then green. The rule warns until 2027-01-25, and then it fails. PATCH: a new rule that warns first, before 1.0.0.
+
+## 0.75.6
+
+### Patch Changes
+
+- a546eb6: The fix of the rule `main-runs-finish` writes the new concurrency group for two more forms of the old one. The first is a group that splits only the runs of push. The second is a group that splits a run by hand by its inputs. The fix changes only the runs of push in such a group. When the new group gives two releases one group, the fix writes nothing, and the break stays. The fix also knows six more comments that the new group makes false. The new comment tells the group that each other run has.
+
+## 0.75.5
+
+### Patch Changes
+
+- Release the files that the current dependencies build. The shipped files differed from npm at the same version, and no code of the package changed (a dependency or tool update).
+
+## 0.75.4
+
+### Patch Changes
+
+- Release the files that the current dependencies build. The shipped files differed from npm at the same version, and no code of the package changed (a dependency or tool update).
+
+## 0.75.3
+
+### Patch Changes
+
+- 24f1693: - The new function `fixRepository(folder, options)` is the plain function behind `conventions fix`. It gives a report as JSON: the changed files, and the breaks that stay for each rule. It does not write to the console, and it does not stop the process. The command shows this report.
+  - `conventions fix --dry-run` and the option `dryRun` write no file. They name the files that the first fixes change.
+  - Each rule of a fix has a span and a point of its duration, with the number of its breaks before and after. A rule that throws has an error record, and the other rules go on. Before this change, a write that failed stopped the whole fix.
+  - The fix ends the work of one rule before it starts the next rule. Then it checks each rule again that a later fix can change.
+  - `@opentelemetry/api` was an optional peer. This version makes it a dependency, together with `@mark1russell7/otel-ts`.
+
+## 0.75.2
+
+### Patch Changes
+
+- 844115e: - The rule `network-step-limit` has the lower counts of 13 repositories. Each network command of their steps got a time limit, so these repositories need no option `baseline`.
+
+## 0.75.1
+
+### Patch Changes
+
+- 897bf03: - `conventions fix` corrects two breaks of the rule `network-step-limit`. A `curl` that asks a deployed site gets `--max-time 30`. Such a step has a variable with the output `page-url` of the shared Pages workflow. On 2026-12-29 this fix removed 66 of the 156 commands with no limit in the public repositories.
+  - After a fix, `conventions fix` sets the option `baseline` of the rule in the root `package.json` to the lower count. It does not raise a count.
+
+## 0.75.0
+
+### Minor Changes
+
+- ef983fb: - The rule `workflow-parses` reads each file `action.yml` of the repository, not only the actions of `.github/actions`. It reads a workflow with `parseWorkflow` and an action with `parseAction`. So a file with two documents, and a file with no `on`, `jobs` or `runs.using`, are breaks too. The break names the file and the line.
+  - The new rule `network-step-limit` names each `apt-get`, `curl`, `wget` and `docker pull` of a `run` step with no time limit. It is a ratchet: the package has the count of each public repository, and the count only goes down. The option `baseline` has the count of another repository. It fails from 2027-01-18.
+  - The rule `shared-ci` knows the new shared action `apt-install`. A local copy of it is a warning until 2027-01-18.
+  - `parseWorkflow` and `parseAction` give the time limit of each step in the new field `timeoutMinutes`.
+
+## 0.74.20
+
+### Patch Changes
+
+- a622f23: The map of homes gives the atomic write of a file to the area `files`. Its home is the entry `./atomic` of `@mark1russell7/files`. The rule `home-package` names that home for `writeFileAtomic`, and it accepts the function in that repository.
+
+## 0.74.19
+
+### Patch Changes
+
+- 5ed5ba9: `template-current`: a repository gets no `apiReport.undocumented` of the template. Its limits name the packages of the template, so the API check of the repository refuses them.
+
+## 0.74.18
+
+### Patch Changes
+
+- 1413580: `license-file`: a private repository needs no license file at its root, also with a public package. A public repository whose root `package.json` says `UNLICENSED` gets a break with no edit, so `conventions fix` writes no MIT text that nobody chose.
+  
+  `security-gate`: the fix writes a `security.yml` with no step that only the template needs. The fix of `template-current` also removes such a step from a workflow file that it adds. New export: `repositoryWorkflow`.
+  
+  `home-package`: a home can name functions that it has as members of an export (`Home.members`, new type `HomeMember`). The first four are color functions: `mixColor`, `relativeLuminance`, `contrastRatio` and `readableOn`, which are members of `Color` in `@mark1russell7/vex-domains`. A new local copy of one of them is a warning until 2027-01-19.
+
+## 0.74.17
+
+### Patch Changes
+
+- 925ccee: The text of the rule `dispatch-check-name` gives the correct reason. GitHub does not count a run by hand for a check of the ruleset. Such a run cannot replace the run of a pull request. The rule stays, because the commit lists the two checks with one name, and a reader can take the small run for the full run. PATCH: only a text changes.
+- 7dc25a1: The rule `test-ports` also reads the templates of scripts, for example `service.test.ts.tmpl`. Each package from a template gets a copy of its fault. A pick of a free port in a template fails from 2027-01-13, as in a script.
+- 1407fb6: The source gates are a procedure, `conventions.sourceGates.check`, and three readers find what they missed.
+  
+  - The new procedure is in the subpath `procedures`. It starts the gates of `source-scan` on a work tree or on a commit, with the lists of the repository as data.
+  - The reader that blanks comments and strings tells a division from a regular expression. It reads `x!`, `i++`, a spread and each keyword. Before, a file with `size[i]! / 2` could hide the code after it from `no-raw-loop`, `one-server`, `replace-function` and the source gates.
+  - The rule `dispatch-check-name` reports a count that a person types, for example `ROUNDS: ${{ inputs.rounds || '5' }}`. For an input of the type `choice`, it tries only the options.
+  - The problems of the held timers and of the whole reads give the line and the repair.
+- c9c1fe4: The rule `test-files-run` reads more forms of a runner, and its message names the list that misses a file.
+  
+  - A file that a script starts by its name (`node src/e2e/page.e2e.ts`) is read. A script for work (`dev`, `debug`, `watch`) or with `--watch` does not count. The entry of a build is read too, when the same script starts the output of that build. Before, the rule reported four such files of `pairrank`.
+  - The `include` of `css` and of `optimizeDeps` is not a list of tests. Before, this block gave "no read" for all of `visuals`, and one test file there had no runner.
+  - `projects` can have a glob of folders next to an inline project. Each folder gives its own config. A project that matches no folder gives "no read".
+  - `mergeConfig` with a base that has no tests is read.
+  - The globs of a config in another folder start in the folder of the command, as in Vitest.
+  
+  The new rule `manifest-in-gate-paths` finds a gate that has the code of a package in its `paths`, but not the `package.json` of that package. A change of `exports`, `type` or `scripts` changes no lock file, so it skips such a gate. `conventions fix` adds the line, and `version-bumps: skip` for the action `changes`. The rule warns until 2027-01-15.
+  
+  The message of `lock-in-gate-paths` says that a dependency update does not start the full gate. Before, it said that the gate has no run, and that was wrong for a gate with a smaller run.
+
+## 0.74.16
+
+### Patch Changes
+
+- 9347daa: The rule `shared-docs` tells a fault of a linked block from a fault of the server of its home. A 5xx, a 429, a time-out or a lost connection gets up to four new tries in the same 30 seconds. Each wait has a backoff and a jitter. After them, the result is a no read: a warning, and a break only after 7 days with no good read of the link. The rule counts the days from the file `node_modules/.cache/conventions/outside-reads.json`, so a CI job must keep this file between its runs. With no kept file, a no read is always a warning. A 404 and a changed text stay a break at once. The new procedure `conventions.linkedBlocks.compare` gives the same three results with spans, metrics and log records.
+
+## 0.74.15
+
+### Patch Changes
+
+- ccf3c1b: A download of a rule tries again after a fault of the server (for example HTTP 503) or a cut. It has two new tries in the same time limit. So one bad answer of GitHub or npm does not fail the check.
+- b7155a3: The fix of the rule `main-runs-finish` changes two earlier forms of the concurrency group. It also writes a new comment in place of an earlier comment above the group, because the new group makes that comment false. A different comment stays.
+
+## 0.74.14
+
+### Patch Changes
+
+- b834ddc: The new subpath `@mark1russell7/conventions/procedures` has the rule `generated-files` and its merge check as procedures of `@procedures/client`. A call gives a span and the metrics of its duration. The packages `@procedures/client` and `zod` are optional peers, so the check itself has no new dependency.
+- b834ddc: `conventions check` starts at most five processes: four of git, and one of the compiler. A branch that merged a newer `main` needs one more start of git, for the merge base. The rule `typed-files` reads all the configs in one process with TypeScript 7.1 too. Before, it started `tsc` one time for each config. The rules `summary-check-required` and `security-bumps` read the network in a thread. The findings are the same.
+
+## 0.74.13
+
+### Patch Changes
+
+- e56c57c: The entry `/import-closure` gives the parts of the closure to a tool with a walk of its own.
+  
+  - `edgesOf(reader, file, options)` gives the files that one file reads, and its imports with no file.
+  - `specifiersOf(file, text, options)` gives the module names of a text, with no read of a file.
+  - `pathOf(from, specifier, options)` gives the path that a module name names, also when no file has that path.
+  - `TEST_FILE` is the pattern of a test file.
+  - A `url( a.png )` with spaces gives the name `a.png`. A style with many spaces after `url(` needs no long time.
+  - The new option `addresses: false` follows an address of the routes only in an import, and not in quoted text.
+  
+  PATCH: new exports and a new optional option before 1.0.0. The closure of a file changes only for a `url()` with a space before its end, because the closure then has that file.
+- d36f86a: The entry `/select` has `selectWork`: for a list of changed files, it gives the jobs, the scripts and the test files, each with its reason. A file that no rule places selects everything. `selectReach` selects tests over an import graph of the caller, `reachTable` saves that graph as JSON, and `configFacts` gives the facts of a changed config.
+- e56c57c: The source gates read more, and the package gives the list of the published packages.
+  
+  - `readSourcesAt(root, ref, pick)` reads the files of a commit from the objects of git.
+  - `literalsOf(text)` has the new field `texts`: each piece of text with its offset, also the parts of a template.
+  - The new option `helperPatterns` of `browserReadProblems` gives a family of helpers that open a page.
+  - `publishedPackages(root)` gives the packages that are not private, each after its dependencies. `inDependencyOrder(packages)` gives that order for a list of packages.
+  - `isMeasured(path)` of the entry `home-shape-measure` tells if the measure examines a file.
+  
+  PATCH: new exports and a new optional option before 1.0.0. The present calls keep their results.
+
 ## 0.74.12
 
 ### Patch Changes

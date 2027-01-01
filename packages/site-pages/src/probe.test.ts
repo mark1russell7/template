@@ -4,7 +4,7 @@ import { probeScript } from "./check/probe.ts";
 import type { ProbeHelpers } from "./probe.ts";
 
 /** Each helper of the types. A helper that only one of the two sides has makes the typecheck or the test fail. */
-const NAMES = { check: true, wait: true, until: true, $: true, $$: true, type: true, click: true, mouse: true, touchscreen: true } satisfies Record<keyof ProbeHelpers, true>;
+const NAMES = { check: true, wait: true, until: true, $: true, $$: true, type: true, click: true, button: true, mouse: true, touchscreen: true } satisfies Record<keyof ProbeHelpers, true>;
 
 interface Result {
   readonly name: string;

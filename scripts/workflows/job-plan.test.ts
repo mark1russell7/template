@@ -200,7 +200,7 @@ describe("the plan of actions-test.yml", () => {
       // The actions start the bundle of site-pages, not its source. The check check:actions fails when a change of the source has no new bundle
       ".github/actions/bundles/site-pages.mjs": ["cue-ci", "data-stamps", "pages"],
       "packages/site-pages/src/render/html.ts": [],
-      "packages/site-pages/src/config/site-config.ts": ["pages"],
+      "packages/site-pages/src/config/site-config.ts": [],
       ".github/actions/clock-forward/clock.ts": ["clock-forward"],
       ".github/workflows/reusable-stamp.yml": ["stamp-runner"],
       "scripts/workflows/verified-tree.ts": ["release-tree"],
@@ -284,7 +284,7 @@ describe("the plan of actions-test.yml", () => {
     const actions = new Set([...tree.files].flatMap((file) => /^\.github\/actions\/([\w-]+)\/action\.yml$/u.exec(file)?.[1] ?? []));
     for (const files of inputs.values()) for (const file of files) actions.delete(/^\.github\/actions\/([\w-]+)\//u.exec(file)?.[1] ?? "");
     // The tests of these actions are the files .github/actions/*.test.ts and the other workflows of the template
-    assert.deepEqual([...actions].sort(), ["flip-tests", "gate-record", "give-way", "nightly-tick", "pass-stamp", "repeat-tests", "security-scan", "setup-electron", "stamp-gate", "upload-retry"]);
+    assert.deepEqual([...actions].sort(), ["apt-install", "flip-tests", "gate-record", "give-way", "nightly-tick", "pass-stamp", "repeat-tests", "security-scan", "setup-electron", "stamp-gate", "upload-retry"]);
   });
 });
 

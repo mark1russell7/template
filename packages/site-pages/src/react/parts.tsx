@@ -8,7 +8,7 @@ import { Children, isValidElement, useEffect, useId, useRef, useState, type Keyb
 import { withoutEndSlash } from "@mark1russell7/files/url-path";
 import { classNames } from "@mark1russell7/text/class-names";
 import { followingTheme, type Theme } from "../chrome.ts";
-import type { ContentPage, SidebarItem, TocEntry } from "./content.ts";
+import type { ContentPage, SidebarItem, TocEntry } from "../mdx/content.ts";
 import { useContentRegistry, useSiteLinks, useTheme } from "./providers.tsx";
 import { themeLabel } from "./theme.ts";
 
@@ -202,6 +202,36 @@ export function ThemeToggle(): ReactElement {
     >
       <ThemeIcon theme={theme} />
       <span className="sp-theme-toggle__label">{themeLabel(theme)}</span>
+    </button>
+  );
+}
+
+/** The properties of `SearchButton`. */
+export interface SearchButtonProps {
+  /** The visible word of the button. The default is "Search". */
+  readonly label?: string;
+  /** The visible shortcut keys. The default is "Ctrl K". A site can give "⌘ K" on a Mac. */
+  readonly keys?: string;
+  /** The value of `aria-keyshortcuts`. The site listens to these keys. */
+  readonly shortcuts?: string;
+  /** This function opens the search of the site. */
+  readonly onOpen: () => void;
+  /** This function starts when a pointer or the focus comes to the button. The site can load its search index then. */
+  readonly onPrepare?: () => void;
+}
+
+/**
+ * This component is the search button of a header. Its name is its word and its keys, so the name has all the text that the
+ * button shows. On a narrow screen the button shows only its icon, and it keeps the name.
+ */
+export function SearchButton({ label = "Search", keys = "Ctrl K", shortcuts = "Control+K Meta+K", onOpen, onPrepare }: SearchButtonProps): ReactElement {
+  return (
+    <button type="button" className="sp-search-button" aria-haspopup="dialog" aria-keyshortcuts={shortcuts} aria-label={`${label} ${keys}`} onClick={onOpen} onPointerEnter={onPrepare} onFocus={onPrepare}>
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="M12.6 12.6 17 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <span className="sp-search-button__label">{label}</span> <kbd className="sp-search-button__keys">{keys}</kbd>
     </button>
   );
 }

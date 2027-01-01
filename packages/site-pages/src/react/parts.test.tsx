@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { createContentRegistry, type ContentEntry } from "./content.ts";
+import { createContentRegistry, type ContentEntry } from "../mdx/content.ts";
 import {
   Callout,
   PageFooter,

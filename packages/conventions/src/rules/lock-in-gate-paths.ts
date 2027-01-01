@@ -4,12 +4,13 @@
  * the skip. A dependency update changes only the lock file and a `package.json`. So with no lock file in `paths`, a
  * new version of a bundler or a test library merges with no run of the gate.
  *
- * The rule `gate-trigger` finds the other form, a filter of the trigger itself.
+ * The rule `gate-trigger` finds the other form, a filter of the trigger itself. The rule `manifest-in-gate-paths` reads
+ * the same steps for the `package.json` of each package.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byCode, globToRegExp } from "../workspace.ts";
-import { repositoryOfRemote, type Break, type Rule } from "../rule.ts";
+import { repositoryOfRemote, type Break, type Rule, type RuleContext } from "../rule.ts";
 import { WORKFLOW, applySplices, blockEnd, childKeys, indentOf, keyValue, parseAction, parseWorkflow, workflowLines, type ParsedStep, type ParsedWorkflow } from "../workflow.ts";
 import { mayRun } from "../workflow-expression.ts";
 
@@ -38,11 +39,16 @@ export function pathsMatch(patterns: readonly string[], file: string): boolean {
   return match;
 }
 
+/** This function gives the patterns of a gate that a rule can read. No `paths` is each file, and an expression has no read: both give undefined. */
+export function readPatterns(input: string | undefined): string[] | undefined {
+  const patterns = patternsOf(input ?? "");
+  return patterns.length === 0 || patterns.some((pattern) => pattern.includes("${{")) ? undefined : patterns;
+}
+
 /** This function tells if the paths of a gate leave the lock file out. No `paths` is each file. An expression has no read. */
 export function lacksLock(input: string | undefined): boolean {
-  const patterns = patternsOf(input ?? "");
-  if (patterns.length === 0 || patterns.some((pattern) => pattern.includes("${{"))) return false;
-  return !pathsMatch(patterns, LOCK_FILE);
+  const patterns = readPatterns(input);
+  return patterns !== undefined && !pathsMatch(patterns, LOCK_FILE);
 }
 
 /** This function tells if a step installs the packages. `localSteps` gives the steps of an action in the repository. */
@@ -51,36 +57,52 @@ function installs(step: ParsedStep, localSteps: (uses: string) => readonly Parse
   return step.uses.startsWith("./") && localSteps(step.uses).some((inner) => INSTALL_ACTION.test(inner.uses) || INSTALL_COMMAND.test(inner.run));
 }
 
-/** A step of a gate whose paths leave the lock file out. */
-export interface LockGap {
+/** A step that skips the jobs of a gate by its paths. */
+export interface PathStep {
   readonly job: string;
   /** The name of the action: `changes` or `pass-stamp`. */
   readonly action: string;
   /** The line (from 1) of the step. */
   readonly line: number;
+  /** The inputs of the step. */
+  readonly with: Readonly<Record<string, string>>;
 }
 
+/** A step of a gate whose paths leave the lock file out. */
+export type LockGap = Pick<PathStep, "job" | "action" | "line">;
+
 /**
- * This function gives the steps of a workflow whose paths leave the lock file out. A workflow that installs no package
- * gives none, because a new lock file cannot change its result. A job that calls a workflow counts as an install. A job
+ * This function gives the steps of a workflow that skip a gate by its paths. A workflow that installs no package
+ * gives none, because no package can change its result. A job that calls a workflow counts as an install. A job
  * whose condition stops it on each pull request of `repository` gives none, for example a job of the template in a copy.
  */
-export function lockGaps(workflow: ParsedWorkflow, localSteps: (uses: string) => readonly ParsedStep[] = () => [], repository?: string): LockGap[] {
+export function pathSteps(workflow: ParsedWorkflow, localSteps: (uses: string) => readonly ParsedStep[] = () => [], repository?: string): PathStep[] {
   const jobs = workflow.jobs.filter((job) => mayRun(job.if, "pull_request", repository));
   if (!jobs.some((job) => job.uses !== "" || job.steps.some((step) => installs(step, localSteps)))) return [];
   return jobs.flatMap((job) =>
     job.steps.flatMap((step) => {
       const action = PATH_ACTION.exec(step.uses)?.[1];
-      return action !== undefined && lacksLock(step.with["paths"]) ? [{ job: job.id, action, line: step.line }] : [];
+      return action === undefined ? [] : [{ job: job.id, action, line: step.line, with: step.with }];
     }),
   );
 }
 
-/**
- * This function gives the text of the workflow with the lock file as the last pattern of `paths` of the step at `line`
- * (from 1). It writes only a block text (`paths: |`). It gives undefined for another form, because a person must write that.
- */
+/** This function gives the steps of `pathSteps` whose paths leave the lock file out. */
+export function lockGaps(workflow: ParsedWorkflow, localSteps?: (uses: string) => readonly ParsedStep[], repository?: string): LockGap[] {
+  return pathSteps(workflow, localSteps, repository).filter((step) => lacksLock(step.with["paths"])).map(({ job, action, line }) => ({ job, action, line }));
+}
+
+/** This function gives the text of the workflow with the lock file as the last pattern of `paths` of the step at `line` (from 1). */
 export function addLock(text: string, line: number): string | undefined {
+  return addPatterns(text, line, [LOCK_FILE]);
+}
+
+/**
+ * This function gives the text of the workflow with `patterns` at the end of `paths` of the step at `line` (from 1).
+ * After them, it writes each line of `inputs` as an input of the step. It writes only a block text (`paths: |`). It gives undefined for
+ * another form, because a person must write that.
+ */
+export function addPatterns(text: string, line: number, patterns: readonly string[], inputs: readonly string[] = []): string | undefined {
   const lines = workflowLines(text);
   const raw = text.split(/\r?\n/);
   const dash = line - 1;
@@ -100,9 +122,42 @@ export function addLock(text: string, line: number): string | undefined {
     while (end > paths + 1 && (raw[end - 1] ?? "").trim() === "") end -= 1;
     const first = raw.slice(paths + 1, end).find((value) => value.trim() !== "");
     if (first === undefined) return undefined;
-    return applySplices(text, [{ at: end, remove: 0, insert: [" ".repeat(indentOf(first)) + LOCK_FILE] }]);
+    const insert = [...patterns.map((pattern) => " ".repeat(indentOf(first)) + pattern), ...inputs.map((input) => " ".repeat(indentOf(raw[paths] ?? "")) + input)];
+    return applySplices(text, [{ at: end, remove: 0, insert }]);
   }
   return undefined;
+}
+
+/** A workflow file of the repository, with a function that gives its steps with paths. */
+export interface GateFile {
+  readonly file: string;
+  readonly text: string;
+  /** This function gives the steps of `pathSteps` for a text of this file, for example the text after an edit. */
+  readonly steps: (text: string) => PathStep[];
+}
+
+/** This function gives each workflow file of the repository in the order of the names. `files` are the files that git tracks. */
+export function pathGateFiles(context: Pick<RuleContext, "root" | "git" | "env">, files: readonly string[]): GateFile[] {
+  const tracked = new Set(files);
+  const read = (file: string): string | undefined => {
+    try {
+      return readFileSync(join(context.root, file), "utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  const localSteps = (uses: string): readonly ParsedStep[] => {
+    const folder = uses.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+    const file = [`${folder}/action.yml`, `${folder}/action.yaml`].find((path) => tracked.has(path));
+    const text = file === undefined ? undefined : read(file);
+    return file === undefined || text === undefined ? [] : parseAction(file, text).steps;
+  };
+  const remote = context.git(["remote", "get-url", "origin"]);
+  const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
+  return files.filter((path) => WORKFLOW.test(path)).sort(byCode).flatMap((file) => {
+    const text = read(file);
+    return text === undefined ? [] : [{ file, text, steps: (value: string) => pathSteps(parseWorkflow(file, value), localSteps, repository) }];
+  });
 }
 
 export const lockInGatePaths: Rule = {
@@ -122,34 +177,17 @@ export const lockInGatePaths: Rule = {
   check(context) {
     const files = context.gitFiles();
     if (files === undefined) return { skipped: "the root is not in a git repository" };
-    const tracked = new Set(files);
-    const read = (file: string): string | undefined => {
-      try {
-        return readFileSync(join(context.root, file), "utf8");
-      } catch {
-        return undefined;
-      }
-    };
-    const localSteps = (uses: string): readonly ParsedStep[] => {
-      const folder = uses.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
-      const file = [`${folder}/action.yml`, `${folder}/action.yaml`].find((path) => tracked.has(path));
-      const text = file === undefined ? undefined : read(file);
-      return file === undefined || text === undefined ? [] : parseAction(file, text).steps;
-    };
-    const remote = context.git(["remote", "get-url", "origin"]);
-    const repository = context.env["GITHUB_REPOSITORY"] ?? (remote === undefined ? undefined : repositoryOfRemote(remote));
     const breaks: Break[] = [];
-    for (const file of files.filter((path) => WORKFLOW.test(path)).sort(byCode)) {
-      const text = read(file);
-      if (text === undefined) continue;
-      for (const gap of lockGaps(parseWorkflow(file, text), localSteps, repository)) {
+    for (const { file, text, steps } of pathGateFiles(context, files)) {
+      const gaps = (value: string): PathStep[] => steps(value).filter((step) => lacksLock(step.with["paths"]));
+      const found = gaps(text);
+      for (const gap of found) {
         const after = addLock(text, gap.line);
-        const count = (value: string): number => lockGaps(parseWorkflow(file, value), localSteps, repository).length;
         breaks.push({
           file,
           line: gap.line,
-          message: `${file}: the paths of the action ${gap.action} in the job ${gap.job} have no ${LOCK_FILE}, so a dependency update passes the gate with no run.`,
-          ...(after !== undefined && count(after) < count(text) ? { edits: [{ file, before: text, after }] } : {}),
+          message: `${file}: the paths of the action ${gap.action} in the job ${gap.job} have no ${LOCK_FILE}, so a dependency update does not start the full gate.`,
+          ...(after !== undefined && gaps(after).length < found.length ? { edits: [{ file, before: text, after }] } : {}),
         });
       }
     }

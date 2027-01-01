@@ -14,6 +14,11 @@ export interface FailureKind {
    * release (`RULE_WARN_DAYS` of `@mark1russell7/conventions`).
    */
   readonly failsFrom?: string;
+  /**
+   * The field of `apiReport` that turns the kind on. An update of this package cannot give such a failure to a repository,
+   * because the repository sets the field itself. Thus the kind needs no day.
+   */
+  readonly onlyWith?: "undocumented";
 }
 
 /** The id of a kind of failure. */
@@ -25,6 +30,8 @@ export type FailureId =
   | "page-missing"
   | "page-reference"
   | "page-names"
+  | "doc-missing"
+  | "doc-limit"
   | "bump-too-small"
   | "bump-error";
 
@@ -40,6 +47,8 @@ export const FAILURE_KINDS: FailureKinds = {
   "page-missing": { title: "A page of the API does not exist." },
   "page-reference": { title: "The page of each export differs from the report." },
   "page-names": { title: "A name on a page is not a name of the report." },
+  "doc-missing": { title: "More exports than the limit have no doc comment.", onlyWith: "undocumented" },
+  "doc-limit": { title: "The limit of the exports with no doc comment is too high.", onlyWith: "undocumented" },
   "bump-too-small": { title: "The version bump is too small for the change of the API." },
   "bump-error": { title: "The command did not check the version bump." },
 };

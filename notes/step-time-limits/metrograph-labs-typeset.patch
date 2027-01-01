@@ -1,0 +1,17 @@
+diff --git a/.github/workflows/hyphen-train.yml b/.github/workflows/hyphen-train.yml
+index aa2bf97..ed99a4e 100644
+--- a/.github/workflows/hyphen-train.yml
++++ b/.github/workflows/hyphen-train.yml
+@@ -75,7 +75,11 @@ jobs:
+         with:
+           args: --frozen-lockfile --filter @typeset/conformance...
+       - name: Install patgen
+-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends texlive-binaries
++        uses: mark1russell7/template/.github/actions/apt-install@TEMPLATE_COMMIT # main
++        with:
++          packages: texlive-binaries
++          recommends: "false"
++          update: "true"
+       - name: Train and score
+         run: node packages/conformance/src/hyphen/train-main.ts --folder "$RUNNER_TEMP/hyphen" --patgen "$(command -v patgen)" --runs "$RUNS" --out "$GITHUB_WORKSPACE/hyphen-train"
+       - if: ${{ !cancelled() }}

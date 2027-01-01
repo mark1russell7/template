@@ -24,6 +24,9 @@ const BEFORE_FAILS_FROM: ReadonlySet<string> = new Set([
   "nav-home", "nav-bar", "nav-bar-repeat", "nav-new-tab", "nav-click",
 ]);
 
+/** The new checks that fail only when a site asks for it with a mode field of package.json. So an update of the package fails no site. */
+const FAILS_BY_MODE: ReadonlySet<string> = new Set(["contrast", "one-bar", "null-text"]);
+
 const findings: readonly Finding[] = [
   { id: "width", text: "wide" },
   { id: "island", text: "stuck" },
@@ -49,7 +52,7 @@ describe("the day failsFrom of a check", () => {
   it("each new check gives a real day", () => {
     for (const [id, check] of Object.entries(CHECKS)) {
       if (check.failsFrom === undefined) {
-        expect(BEFORE_FAILS_FROM.has(id), `The new check ${id} needs the field failsFrom, a day at least 14 days after its release.`).toBe(true);
+        expect(BEFORE_FAILS_FROM.has(id) || FAILS_BY_MODE.has(id), `The new check ${id} needs the field failsFrom, a day at least 14 days after its release, or a mode field.`).toBe(true);
         continue;
       }
       expect(check.failsFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
@@ -58,8 +61,9 @@ describe("the day failsFrom of a check", () => {
   });
 
   it("the findings of a crawl name their check, and the summary shows a warning", () => {
-    const page: NavPage = { path: "a/", clicks: 1, status: 200, from: "", links: [], homeAtPhone: false, bar: false };
-    const found = navFindings({ pages: [page], sitemap: [], clicks: [] }, new URL("https://owner.github.io/repo/"), { maxClicks: 2, requireBar: true });
+    const page: NavPage = { path: "a/", clicks: 1, status: 200, from: "", links: [], homeAtPhone: false, bar: false, opens: { desktop: [], phone: [] }, barPast: { desktop: 0, phone: 0 } };
+    const home: NavPage = { ...page, path: "", clicks: 0, from: undefined, homeAtPhone: true, bar: true, opens: { desktop: ["a/"], phone: ["a/"] } };
+    const found = navFindings({ pages: [home, page], sitemap: [], clicks: [] }, new URL("https://owner.github.io/repo/"), { maxClicks: 2, requireBar: true });
     expect(found.map((finding) => finding.id)).toEqual(["nav-home", "nav-bar"]);
     const { problems, warnings } = splitFindings(found, { today: before, checks: withDay("nav-bar") });
     expect(problems).toHaveLength(1);

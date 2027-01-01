@@ -66,6 +66,7 @@ export {
   type StatusBoardInput,
 } from "./data/status.ts";
 export { KPI_FILE, KPI_FORMAT, KpiError, kpiFile, kpiProblems, kpiText, readKpi, writeKpi, type KpiInput, type KpiRules } from "./data/kpi.ts";
+export { readReference, REFERENCE_FILE, REFERENCE_FORMAT, ReferenceDataError, referenceProblems } from "./data/reference.ts";
 export { escapeHtml, inlineMarkdown, safeUrl } from "./render/html.ts";
 export { hasIconLink, iconLink, SITE_ICON_HREF, SITE_ICON_SVG } from "./render/icon.ts";
 export { dayRange, longDate, shortDate, utcDay } from "./render/dates.ts";
@@ -83,10 +84,12 @@ export {
   type TimelineOptions,
 } from "./render/timeline.ts";
 export { releasesLead, renderReleasesPage, RELEASES_SCRIPT } from "./render/releases.ts";
+export { declarationKind, referenceLead, renderDoc, renderReferencePage, REFERENCE_SCRIPT, type AnchorOf } from "./render/reference.ts";
 export { classCounts, openGroups, renderStatusPage, sectionsOf, slugOf, statusLead, STATUS_SCRIPT, type BoardSection, type ItemGroup } from "./render/status.ts";
 export { probeScript, TYPESCRIPT_PROBE } from "./check/probe.ts";
 export { TEXT_LAYOUT, TEXT_LAYOUT_LIMIT, textLayoutProblems, type TextLayout } from "./check/text-layout.ts";
-export { hasNoindex, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
+export { hasNoindex, NOT_FOUND_FAILS_FROM, notFoundProblems, type NotFoundMode, type NotFoundResult } from "./check/not-found.ts";
+export { LABELS_FAILS_FROM, type LabelMode } from "./check/labels.ts";
 export { cronLines, type CronLine } from "./check/schedule.ts";
 export { NO_SCRIPT_FAILS_FROM, NO_SCRIPT_MIN_CHARS, type NoScriptMode } from "./check/noscript-mode.ts";
 export { noScriptProblems, noScriptText, type NoScriptText } from "./check/noscript.ts";

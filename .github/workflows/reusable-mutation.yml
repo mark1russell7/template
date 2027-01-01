@@ -132,7 +132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -140,7 +140,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           working-directory: ${{ inputs.working-directory }}
       # The jobs mutate and gate use scores --alone and --reports of rigor-mutation 0.1.8.
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -223,7 +223,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           working-directory: ${{ inputs.working-directory }}
       # A test that imports the build of a package finds no file in a checkout with no build, so the dry run of Stryker
@@ -317,39 +317,49 @@ jobs:
     needs: [plan, mutate]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.selections != '[]' && !inputs.dry-run && !inputs.plan-only }}
     runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    # GitHub cancels a job at this limit, and a cancelled run sends no notice. So each step has its own limit, and the sum of
+    # these limits is below this one: a step that stops at its limit fails the job.
+    timeout-minutes: 32
     defaults:
       run:
         shell: bash
         working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
+        timeout-minutes: 1
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 2
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
+        timeout-minutes: 10
         with:
           working-directory: ${{ inputs.working-directory }}
       # Two or more artifacts go each into its own folder: <path>/mutation-<selection>/. One lone artifact goes into
       # <path> itself, with no folder. The step Gate moves it into the folder of its selection.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           pattern: mutation-*
           path: ${{ runner.temp }}/mutation
       - name: Gate
+        timeout-minutes: 11
         env:
           LANE: ${{ inputs.lane }}
           SELECTIONS: ${{ needs.plan.outputs.selections }}
           REPORTS: ${{ runner.temp }}/mutation
           REPORT_ONLY: ${{ inputs.report-only }}
           TEST_COUNTS: ${{ inputs.test-counts }}
+          # The limit of the command, below the time limit of the step, so the summary tells that the gate has no verdict.
+          GATE_STOP: 10m
         run: |
           if [ "$REPORT_ONLY" = "true" ]; then title="Mutation gate (report only)"; else title="Mutation gate"; fi
           { echo "### $title"; echo; } >> "$GITHUB_STEP_SUMMARY"
@@ -379,12 +389,19 @@ jobs:
           # One command reads all the selections, so the gate of a package with "gateOver": "package" reads the sum of
           # its parts. A selection with no report is a no read: "scores" names the missing file.
           status=0
-          pnpm exec rigor-mutation scores "${names[@]}" --lane "$LANE" --reports "$REPORTS" --summary "$GITHUB_STEP_SUMMARY" "${options[@]}" || status=1
+          timeout --kill-after=30s "$GATE_STOP" pnpm exec rigor-mutation scores "${names[@]}" --lane "$LANE" --reports "$REPORTS" --summary "$GITHUB_STEP_SUMMARY" "${options[@]}" || status=$?
+          # A stopped gate gives no verdict, so it also fails a run that only reports.
+          if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+            echo "::error title=Mutation gate: no verdict::The gate stopped after $GATE_STOP, before it read ${#names[@]} selections."
+            echo "The gate stopped after $GATE_STOP. It gives no verdict." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           if [ "$REPORT_ONLY" = "true" ]; then exit 0; fi
           exit "$status"
       # The counts of the selections that passed. Commit the file as test-counts after a good run.
       - name: Test counts
         if: ${{ !cancelled() && inputs.test-counts != '' }}
+        timeout-minutes: 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-test-counts

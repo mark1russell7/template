@@ -27,6 +27,7 @@ The command writes these files into the output folder:
 | `data/status.json` | The roadmap items, the open pull requests and the open issues |
 | `releases/index.html` | The releases page |
 | `status/index.html` | The status page |
+| `data/reference.json`, `reference/index.html` | The reference page and its data, when the output folder has `reference.json` |
 
 The options:
 
@@ -74,7 +75,11 @@ A view fails for each of these problems:
 - A check of the probe fails, or the probe makes no check.
 - With `sitePages.textLayout` set to `"fail"`, a text starts past the left edge of the screen, two texts overlap, or a field cuts its placeholder.
 - With `sitePages.mainText` set to `"fail"`, the page shows no `main` element, or that element shows no text. The option `--main-text` and the key `site-check-main` of `.github/site.json` override the field.
-- With `sitePages.labels` set to `"fail"`, the label of a control leaves out its visible text.
+- The label of a control leaves out its visible text. Before 2027-01-25, only a site with `sitePages.labels` set to `"fail"` fails.
+- With `sitePages.contrast` set to `"fail"`, a text has a contrast below 4.5 to 1 to its background, or a large text below 3 to 1.
+- With `sitePages.oneBar` set to `"fail"`, the page has no bar at its top, or more than one.
+- With `sitePages.nullText` set to `"fail"`, the page shows the word "null" or "undefined".
+- The page does not fit at 390 px, the width of a common phone. From 2027-01-25 this problem fails the view. Before that day, it is a warning.
 - An Astro island does not start in the time limit. A hidden island and an island of a media query that does not match do not count.
 
 The first view of each page also reads the HTML that the server sent, before any script started. The check reports an HTML with no `h1`. It also reports an HTML with less than 200 characters of text (`NO_SCRIPT_MIN_CHARS`). The text in `head`, `script`, `style`, `template` and `noscript` does not count.
@@ -137,6 +142,7 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 | `check(name, ok, detail)` | Records a check. A false `ok` fails it, and `detail` tells why. |
 | `$(selector)`, `$$(selector)` | Find one element, or all of them |
 | `click(element)`, `type(element, text)` | Click an element, or write text into a field with an `input` event. The events are of the script: they do not move the focus |
+| `button(within, text)` | Find the button with a text in an area. The area is a selector or an element. The probe stops when the area has no such button |
 | `mouse.move(target)`, `mouse.down(target)`, `mouse.up(target)`, `mouse.click(target)` | Trusted mouse input, as the mouse of a person gives it |
 | `touchscreen.tap(target)` | A trusted tap of one finger |
 | `wait(ms)`, `until(fn, ms)` | Wait, or wait until `fn` gives a true value |
@@ -145,6 +151,14 @@ The probe is a JavaScript file or a TypeScript file (`.ts`, `.mts` or `.cts`). I
 type("#editor", "Utilize the cache.");
 check("the linter finds a word", await until(() => $$(".finding").length === 1), $$(".finding").length);
 ```
+
+A row of buttons often has no ids. Find such a button by its text:
+
+```js
+click(button("#presets", "A quote"));
+```
+
+A run of spaces in a text counts as one space. The error of a missing button names the buttons that the area has. A function of your probe with the same name replaces the helper.
 
 For a TypeScript probe, the check removes the types and the line `export {};` before it runs the probe. Thus the typecheck of the site examines the probe, and the site needs no build step for it. Each line stays at its position, so the line of an error is the line of the source. `probeScript` does the same operation for a script of your own.
 
@@ -199,6 +213,23 @@ By default, the check only reports each text, and the view does not fail. The lo
 
 The option `--bare-errors fail` or `--bare-errors report` overrides the field. In `reusable-pages.yml`, the key `site-check-bare-errors` of `.github/site.json` gives the option. A repository with one package uses the key: the field changes the `package.json` of its npm release. Turn the failure on when the report of the site gives no text.
 
+### The word null on a page
+
+A write of a null value into a page shows the word "null". The page opens and logs no error, so the other checks pass. The null probe finds "null" and "undefined" in the text that a person reads:
+
+- The probe reads the text of each visible element, also in each open shadow root. It also reads the value and the placeholder of each text field.
+- The probe is in the first scheme only, and not in an offline view. It runs after the probe of the site, so a text that an action shows also counts.
+- A text in `pre`, `code`, `kbd` or `samp` does not count. A longer word, for example `nullable`, does not count.
+- The word is correct in some texts, for example "the null hypothesis". Add `data-null-ok` to the element of such a text.
+
+By default, the probe is off. To start it, set the field `sitePages.nullText` to `"report"` or `"fail"`:
+
+```json
+{ "sitePages": { "nullText": "fail" } }
+```
+
+With `"report"`, the log, `summary.md` and `report.json` (the field `nullText` of a view) give the texts, and the view does not fail. The option `--null-text fail`, `--null-text report` or `--null-text off` overrides the field. A browser test of an app uses the same rule of the word: `nullTexts` of [the page probes](#the-probes-of-the-pages-of-an-app).
+
 ### Pages that fit only by the width of their fonts
 
 A page can fit a phone in the fonts of one computer and not in the fonts of another. A long word in a card fits 360 px in Arial, and the wider DejaVu Sans of a Linux computer pushes the page past the edge. The check finds this class of page on each computer:
@@ -251,7 +282,9 @@ GitHub Pages serves `404.html` for each unknown path. With `--out`, the check re
 - The page has no `robots` rule with `noindex`, so a search engine can keep a wrong address.
 - The page has no title, or it has the title of the home page.
 
-By default, the check only reports a problem. To make a problem fail the check, set the field `sitePages.notFound` to `"fail"`. The value `"off"` skips the read. The option `--not-found` overrides the field.
+The page that `staticSitePlugin` writes by default has its own title and a `noindex` rule, so it passes the check.
+
+Before 2027-01-25 (`NOT_FOUND_FAILS_FROM`), the check only reports a problem. From that day, a problem fails the check. To start before that day, set the field `sitePages.notFound` to `"fail"`. The value `"report"` keeps the report, and the value `"off"` skips the read. The option `--not-found` overrides the field.
 
 ### A new check warns first
 
@@ -279,18 +312,42 @@ The check reads each control with an `aria-label` or an `aria-labelledby`. A vis
 a label leaves out the visible text: a#row has the label "a 12 items" and shows "a12". Start the label with the visible text, and put a space between elements.
 ```
 
-By default, the check only reports each problem. To make each problem fail its view, set the field `sitePages.labels` to `"fail"`. A control of a package that the site cannot change goes to the accepted list, with a reason:
+Before 2027-01-25 (`LABELS_FAILS_FROM`), the check only reports each problem. From that day, each problem fails its view. To start before that day, set the field `sitePages.labels` to `"fail"`. The value `"report"` keeps the report after that day. A control of a package that the site cannot change goes to the accepted list, with a reason:
 
 ```json
 {
   "sitePages": {
     "labels": "fail",
-    "labelsAccept": [{ "selector": "site-search button[data-open-modal]", "reason": "The search button of Starlight has a label with no shortcut keys." }]
+    "labelsAccept": [{ "selector": "#vendor-help", "reason": "The package of the help button sets its label." }]
   }
 }
 ```
 
+The shared theme button and the shared search button pass the check (refer to "The page helpers"). The search button of Starlight fails it, and `setupSearchButton` repairs its name.
+
 The value `"off"` skips the probe. The option `--labels fail`, `--labels report` or `--labels off` overrides the field. The probe reads no icon font, so the name of an icon in the text can give a false problem.
+
+### Contrast, one bar and the width of a common phone
+
+The contrast probe reads the color of each text and the color behind it, in each scheme of `--schemes`. The least contrast is 4.5 to 1, and 3 to 1 for a text of 24 px or a bold text of 18.66 px. A test compares the probe with the rule `color-contrast` of axe-core.
+
+```text
+a text has a contrast of 4.47 to 1, and the least is 4.5 to 1: p#note shows "A gray text" in #777777 on #ffffff. Use a color that is farther from the background.
+```
+
+The probe gives no answer for a text on an image, a gradient or a filter. The summary names each page with such texts and their number. Look at these texts yourself.
+
+The bar probe counts the bars of the page: the site bar, and each `header` element outside the main part. Each page has one. A page with no bar gives no way to the other pages, and two bars fill the first screen of a phone.
+
+By default, the check only reports these problems. To make each problem fail its view, set the fields in `package.json`:
+
+```json
+{ "sitePages": { "contrast": "fail", "oneBar": "fail" } }
+```
+
+The value `"off"` skips the probe. The options `--contrast` and `--one-bar` override the fields.
+
+The check also measures each page at 390 px when `--widths` does not have this width. It changes the size of the open page, so this measure loads nothing. It uses the view of the nearest phone width and the first scheme.
 
 ### The first screen
 
@@ -349,7 +406,7 @@ The browser starts with no graphics card, and it draws WebGL in software (`--ena
 
 ## The site bar
 
-The command `site-pages bar` writes one shared bar into each HTML page of a built site. The bar comes first in the body of each page.
+The command `site-pages bar` writes one shared bar into each HTML page of a built site. The bar comes first in the body of each page, after the skip link of the page.
 
 ```sh
 site-pages bar --out dist --repo owner/name --pages "Demo=demo/,Docs=docs/" --site-pages --npm @owner/name
@@ -358,10 +415,16 @@ site-pages bar --out dist --repo owner/name --pages "Demo=demo/,Docs=docs/" --si
 - The bar has the portfolio of the owner and the name of the site. The name links to the home.
 - It has a link to the home, to each page of `--pages`, and to Releases and Status with `--site-pages`. The link of the current page has `aria-current="page"`.
 - It also links to the repository on GitHub, and to npm with `--npm`.
+- The site of an owner is at the root of its host, and the other sites of the owner are folders of the same host. The home page names their paths in the meta tag `site-check-other-paths`. A page of `--pages` that matches shows apart, under "Other sites". A folder of the built site is always a page of the site.
 - The bar takes the place of the header of the Releases page and the Status page.
+- The first stop of the keyboard on each page is a skip link. The bar comes after each skip link at the start of the body. A skip link is a link to a part of the same page, for example `<a class="skip" href="#main">`.
+- A page with no skip link at its start gets one in the bar. The link goes to the `<main>` of the page when it has an `id`. Otherwise it goes to the end of the bar (`#spb-end`).
 - The bar ends with a slot for the controls of the site. The command moves each element with the attribute `data-site-bar-tool` into the slot, in the order of the page. Thus a theme button stays, and the site needs no header of its own.
 - A single-page application makes its controls in the browser. It can put them into the slot `[data-site-bar-tools]` at run time.
 - Its CSS has its own class names, so the CSS of the site does not change the bar. It follows the light and the dark scheme. Its rows wrap at 360 px.
+- A site can give the bar the background of its own pages. Set `--site-bar-bg` for the background and `--site-bar-rule` for the line below the bar, on `:root` in each theme.
+- A header that is fixed to the top of the screen lies over the start of the body. Put an empty `<div data-site-bar-place></div>` below such a header. The command writes the bar into that element. The skip link of the bar then goes to the start of the body, before the header.
+- A Starlight site has such a header. Its component `Banner` is the correct location for the element.
 - The command can start two times on one folder. The second start gives the same pages.
 
 In `reusable-pages.yml`, the input `site-bar: true` starts the command before the upload. Then `site-pages nav --require-bar` crawls the built site, and a failure stops the deploy. Thus a site that turns on the bar removes the links of the bar from its own header in the same change. Then each page has one row of links.
@@ -396,12 +459,21 @@ site-pages nav --out dist --repo owner/name --max-clicks 2
 The command fails for each of these problems:
 
 - A page of `sitemap.xml` is more than `--max-clicks` clicks from home, or no chain of links from home reaches it.
+- A page of the crawl is more than `--max-clicks` clicks from home at 1280 px or at 360 px. This rule also reads the pages that `sitemap.xml` does not have.
 - A page shows no link back to home at 1280 px or at 360 px. A hidden link does not count.
 - A link to a page of the site opens a new tab. Then the back button of the browser cannot go back.
 - A link goes to a page that gives a status of 400 or more.
 - A click on a link to `releases/` or `status/` does not show the page of site-pages. A single-page application can catch the click and show its own page.
 - With `--require-bar`, a page has no shared site bar.
+- The site bar of a page goes past the right edge of the screen at 1280 px or at 360 px.
+- The site bar covers a control of the page, or the page covers a link of the bar. This rule gives a warning before 2027-01-25, and it fails from that day.
 - A page with the bar shows a link of the bar again in its own header or navigation. The check compares the target pages. The name of the site that links to the home counts too. A link to a part of the same page, for example `#use`, does not count. A link in a footer does not count.
+
+The count at each width uses the links that a reader can open at that width. A link in a closed menu counts when a control of the page opens the menu. Such a control is a `summary`, an element with `aria-expanded="false"` or a button with `popovertarget`. A closed popover with a text and no link is a tip, so its button does not count. A link that `overflow: hidden` cuts away does not count. The clicks on the menus of one page stop after 2 seconds at each width, and the log names a page with menus that stayed closed. The table of `summary.md` shows the clicks of each page at the two widths.
+
+The two rules at the two widths are new, and each one has its first day in `check-days.ts`. Before that day, they give a warning.
+
+The home page can name the paths of the other sites of its host in the meta tag `site-check-other-paths`. The crawl gives these sites in `others` of `report.json`, and it does not open them. The site can link to them in a new tab. The Releases page, the Status page and each folder of `--out` are pages of the site, also when the pattern matches. A crawl of a live site has no such folder. Thus the pattern must leave out the pages of the site itself, for example `^/(?!about/)[^/]+/$`.
 
 The crawl opens at most `--max-pages` pages (default: 60). When it stops at this limit, the pages that it did not open are a "no read". A no-read is not a pass: the command fails, and `report.json` lists the pages in `unread`. The summary shows their count and their paths. In `site-audit.yml`, each no-read is a warning on the check of the pull request.
 
@@ -746,7 +818,9 @@ The entry `@mark1russell7/site-pages/chrome` has small helpers for the script of
 | `h(tag, attrs, ...children)` | Makes an element. The attribute `class` sets the class name. `false`, `null` and `undefined` give no attribute and no child. |
 | `svg(tag, attrs, ...children)` | Makes an SVG element, with the rules of `h`. The attribute `class` sets the attribute `class`. |
 | `byId(id)` | Gives the element with the ID. It throws when the page has no such element. |
-| `setupTheme(button, storageKey)` | Makes a theme button: auto, light, dark, in turn. It sets `data-theme` on the `html` element and keeps the choice in `localStorage`. |
+| `setupTheme(button, storageKey)` | Makes a theme button: auto, light, dark, in turn. It sets `data-theme` on the `html` element and keeps the choice in `localStorage`. The name of the button starts with its text. |
+| `themeButtonName(theme)` | Gives the name of a button that shows "Theme: auto", "Theme: light" or "Theme: dark". A site with its own button uses it. |
+| `setupSearchButton(button)` | Gives a search button a name with its word and its shortcut keys, for example "Search Ctrl K". The keys are `kbd` elements. |
 | `currentTheme()`, `nextTheme(storageKey)`, `applyTheme(theme, storageKey)` | Read the theme, set the next theme, or set one theme. A site with its own button, for example a React component, uses them. |
 | `copyText(button, text, options)` | Copies a text. The button shows "Copied" or "Copy failed" for 1600 ms. |
 | `copyToClipboard(text)` | Copies a text with the Clipboard API, else with `document.execCommand`. It gives `true` after a copy. |
@@ -764,6 +838,21 @@ setupTheme(byId<HTMLButtonElement>("theme"), "my-site-theme");
 const copy = h("button", { type: "button", class: "copy" }, "Copy");
 copy.addEventListener("click", () => void copyText(copy, "pnpm add my-package"));
 byId("install").append(copy);
+```
+
+A site with Starlight puts this component at `src/components/Search.astro`. Its config names the component in `components: { Search: "./src/components/Search.astro" }`:
+
+```astro
+---
+import Default from "@astrojs/starlight/components/Search.astro";
+---
+
+<Default {...Astro.props} />
+<script>
+  import { setupSearchButton } from "@mark1russell7/site-pages/chrome";
+  const button = document.querySelector<HTMLElement>("site-search button[data-open-modal]");
+  if (button !== null) setupSearchButton(button);
+</script>
 ```
 
 The theme `auto` removes `data-theme`, and the CSS of the site then obeys `prefers-color-scheme`. Put this script in the `head` of the page, with the same key. It sets the theme before the first paint, so a dark page does not show white for a moment. A site with the plugin `siteShell` does not need this script, because the plugin adds it:
@@ -887,6 +976,25 @@ Two functions read a measure from GitHub at the build. Each result has the `at` 
 | `githubGreenRun({ owner, repo, token, workflow })` | The scheduled runs of a workflow that passed in a row, from the newest run |
 | `githubReleaseLag({ owner, repo, token, tagPrefix, branch, paths })` | The age in days of the oldest commit of the first-parent line of the branch that is not in the newest release of the tag prefix. A merge commit counts at its own date. Drafts and pre-releases do not count. With `paths` (for example `["packages/", "!packages/site/"]`), only a commit that changes a file in the paths counts. An entry is a file, a folder or a glob (the syntax of `matchesGlob` of `@mark1russell7/files/glob`, for example `"!packages/*/src/**/*.test.ts"`). The last entry that matches a file decides. |
 | `githubRunProgress({ owner, repo, token, runId })` | The state of one run and the time of the newest end of its jobs. The rule `hold` of the freshness gate reads it. |
+
+## The reference page
+
+The reference page shows each export of the packages, with its declaration and its doc comment. The data comes from `reference.json` at the root of the output folder.
+
+```sh
+api-report model --out dist/reference.json
+site-pages build --out dist
+```
+
+- The command `api-report model` of `@mark1russell7/api-report` writes the file in the format `api-model/1`.
+- `site-pages build` examines the file. A fault in the form stops the build with exit code 1.
+- The build writes `data/reference.json` and `reference/index.html`. The navigation of each page then has a Reference link.
+- The page has a section for each entry point, with its import path, an index and an article for each name.
+- A name of two entries has its article in the first entry only. A second name of one declaration has a short article that links to the first name.
+- The lead counts each exported name. Then it gives the count of the declarations of the packages, and how many of them have a doc comment.
+- The doc comments become HTML: paragraphs, bullet lists, numbered lists, code fences, `{@link}` and the block tags. The page does not show `@internal`, `@privateRemarks` or `@hidden`.
+- A filter at the top shows only the names that contain its text. Without JavaScript, the page shows each name.
+- `readReference(text)` reads the file for a site with its own components. `renderReferencePage(file, options)` gives the HTML of the page.
 
 ## The shell of a site
 
@@ -1086,6 +1194,7 @@ expect(bareErrorFinds(skeleton)).toHaveLength(0);
 ```
 
 - **The width of a page.** `measureWidth` finds each element past the right edge, also in an open shadow root. It finds each text box with a text smaller than 16 px too, because iOS Safari zooms into it. `PHONE_CSS` is a style that prevents these faults.
+- **The boxes that scroll to the side.** A person on a phone does not see the hidden part of such a box. `widthRules(390, ["pre"])` asks for these boxes and leaves out each box that is wide by design. `scrollProblems` then gives one line for each kind of box. Its second parameter has the names of the known boxes.
 - **The word null on a page.** `nullTexts` finds "null" and "undefined" in a visible text. `nullInserts` finds the cause in the source: a DOM insert with an argument that can be null.
 - **The graph of the modules.** `pageModules` gives the module scripts of a page and its import map. `readGraph` follows the static imports, and `moduleKeys` gives the addresses for the `modulepreload` hints. `styleSheets` and `styleImports` give the style sheets.
 - **The error text with no error view.** `bareErrorFinds` finds each error handler that writes the text of its error into the page. The second parameter has the names of the error view of the app.
@@ -1177,15 +1286,81 @@ const store = createBrowserPreferenceStore();
 | Export | What it does |
 | --- | --- |
 | `ThemeProvider`, `useTheme`, `ThemeToggle` | Keep the theme `auto`, `light` or `dark` in the store, and in the attribute `data-theme` of the root element. The themes are the themes of the entry `./chrome`. |
+| `SearchButton` | Shows the search button of a header. Its name has its word and its keys, for example "Search Ctrl K". The site gives `onOpen`, and `onPrepare` for the load of its index. |
 | `readThemeColors`, `useThemeColors`, `seriesColor` | Give the colors of the theme as values, for a chart or a diagram. |
 | `createBrowserPreferenceStore`, `createMemoryPreferenceStore`, `PreferenceStoreProvider`, `useStoredFlag` | Keep the preferences of a reader. The browser store works when the browser blocks the storage. |
 | `createContentRegistry`, `parsePageMeta`, `ContentRegistryProvider` | Make the sections, the sidebar and the order of the pages from the content files and their frontmatter. |
 | `SiteLinkProvider` | Give the link component of the router and the path of the page to the parts. The parts import no router. |
+| `SiteShell`, `SiteHead`, `SiteFooter` | Show the frame of each page: the link to the content, the head with its menu, the main part and the footer. |
+| `DocsPage` | Puts the sidebar, the title, the table of contents and the text of a page in their places. |
+| `CardGrid`, `Card` | Show cards in columns. The full card is the target of its link. |
+| `CodeBlock` | Shows code with a button that copies it. It is also the `pre` component of an MDX page. |
+| `ScrollTable`, `MarkdownTable` | Put a table in a box that scrolls. `MarkdownTable` is the `table` component of an MDX page. With it and `CodeBlock`, a site does not need `rehypeScrollCue`. |
 | `SectionSidebar`, `TableOfContents`, `PageFooter` | Show the pages of a section, the headings of a page, and the file to edit with the previous and the next pages. |
 | `mountApp`, `routePathOf` | Change a prerendered page to the live app with no flash. Refer to the next section. |
 | `getHandoffState`, `subscribeHandoff` | Give the state of this change (`none`, `pending` or `done`) for `useSyncExternalStore`. |
+| `ErrorBoundary` | Shows a fallback for the part of the page that fails, and keeps the rest of the page. Refer to the section about errors below. |
+| `memoizePromise`, `memoizePromiseByKey` | Load a file or a module one time, and try again after a rejection. |
 | `Callout`, `Tabs`, `Tab` | Show a note, a caution or a warning, and tabs that obey the WAI-ARIA pattern of tabs. |
 | `REACT_TOKENS` | Gives the tokens that `react.css` reads, with the value that it uses when the site does not set the token. |
+
+### The frame and the design of a site
+
+Four stylesheets have the design of a docs site. Import them in this order, and then the stylesheet of the site:
+
+```ts
+import "@mark1russell7/site-pages/tokens.css";
+import "@mark1russell7/site-pages/base.css";
+import "@mark1russell7/site-pages/scroll-cue.css";
+import "@mark1russell7/site-pages/react.css";
+```
+
+| Stylesheet | Contents | Cascade layer |
+| --- | --- | --- |
+| `tokens.css` | One set of colors with a light and a dark value, one type scale, the spaces, the radii and the shadows. | `sp-tokens` |
+| `base.css` | The styles of the elements, the focus ring, the buttons and the text of a page (`prose`). | `sp-base` |
+| `scroll-cue.css` | The cue of a code block or a table that scrolls. | none |
+| `react.css` | The styles of the parts. | none |
+
+A rule of the site wins over each rule in a layer. So a site keeps its own color with one line for each theme:
+
+```css
+:root { --color-accent: #7a2e8e; }
+:root[data-theme="dark"] { --color-accent: #d6a2e4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --color-accent: #d6a2e4; } }
+```
+
+The frame of a page needs only the data of the site:
+
+```tsx
+<SiteShell
+  head={<SiteHead name="My library" items={[{ href: "/docs", label: "Docs" }]} tools={<ThemeToggle />} />}
+  footer={<SiteFooter links={[{ href: `${import.meta.env.BASE_URL}llms.txt`, label: "llms.txt" }]}>MIT license.</SiteFooter>}
+>
+  <DocsPage title={page.title} sidebar={<SectionSidebar label="Docs" items={items} />} toc={<TableOfContents entries={headings} />}>
+    <Content components={{ pre: CodeBlock, table: MarkdownTable }} />
+  </DocsPage>
+</SiteShell>
+```
+
+The parts obey these rules, and tests hold each one:
+
+- The head has the height of the token `--header-height` at each width. No script measures it, so the page does not move at the load.
+- Each text has a contrast of 4.5 to 1 or more, in the light and the dark theme.
+- Each control shows a focus ring for the keyboard.
+- On a touch screen, each target is 44 px or more.
+
+### The copies of the parts in a site
+
+A site that has a copy of a part does not get the corrections of the part. This query lists the rules and the components of a site that are copies, each with its size in bytes. It is in the repository, not in the npm package:
+
+```sh
+node src/copies/main.ts my-site=../my-site/src
+```
+
+With `--check`, the command fails when a site has a copy.
+
+### The rules of the parts
 
 `TableOfContents` has the property `form`. The form `auto` is a box on a narrow screen and a column on a wide screen. The form `column` or `box` is the same at each width.
 
@@ -1226,6 +1401,34 @@ createRoot(element, options).render(<App />);
 - After 10 seconds (`timeoutMs`), the app shows also when an element still loads.
 - The performance measure `site-pages:handoff` has the time of the change. Its `detail` has the route and the cause: `quiet`, `settled` or `timeout`.
 
+### The errors and the loads of a page
+
+`ErrorBoundary` holds the render errors of one part of a page. `memoizePromise()` gives the same promise to each render, as `use()` of React needs it. Together they give a page with a button that loads the file again:
+
+```tsx
+import { Suspense, use } from "react";
+import { ErrorBoundary, memoizePromiseByKey } from "@mark1russell7/site-pages/react";
+
+const loadPage = memoizePromiseByKey((path) => fetchPage(path));
+
+function Page({ path }: { path: string }) {
+  return <article>{use(loadPage(path))}</article>;
+}
+
+<ErrorBoundary resetKey={path} fallback={(error, reset) => <FailedPage error={error} retry={reset} />} onError={report}>
+  <Suspense fallback={<p data-loading="">The page loads.</p>}>
+    <Page path={path} />
+  </Suspense>
+</ErrorBoundary>;
+```
+
+- A new `resetKey` clears the error, for example the path of a new page. The function `reset` renders the children again.
+- `onError` gets each error one time, with the stack of the components. Use it to write a log record.
+- `fallback` and `onError` always get an `Error`. A thrown value of another type is in its field `cause`.
+- A rejection of `memoizePromise()` stays for one second, because React reads it at the next render. After that second, the next call starts the load again.
+- `reset` drops the rejection at once, so the button of the fallback always starts a new load.
+- `memoizePromiseByKey()` keeps one promise for each key, with no limit. Use it for keys that the site knows.
+
 Each optional property of a part and of a provider also takes `undefined`. Thus a class of a CSS module (`string | undefined`) fits with `exactOptionalPropertyTypes`.
 
 The module of a page is a type parameter of the registry. An MDX site gives the type of its compiled modules, and the entry needs no MDX types.
@@ -1235,36 +1438,51 @@ The module of a page is a type parameter of the registry. An MDX site gives the 
 The entry `@mark1russell7/site-pages/mdx` has the build tools of MDX pages for `vite.config.ts`. It imports no Vite, no MDX and no unified. The site gives its own compiler, so the site owns the versions.
 
 ```ts
+import { join } from "node:path";
 import { createProcessor } from "@mdx-js/mdx";
 import mdx from "@mdx-js/rollup";
+import rehypeShiki from "@shikijs/rehype";
+import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
 import remarkFrontmatter from "remark-frontmatter";
-import { mdxFrontmatterPlugin, mdxPagePlugin, readPageTrees, rehypeExportToc, remarkMermaid, searchEntry, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
+import remarkGfm from "remark-gfm";
+import remarkMdxFrontmatter from "remark-mdx-frontmatter";
+import { contentSearchIndex, mdxFrontmatterPlugin, mdxPagePlugin, mdxPlugins, searchIndexPlugin } from "@mark1russell7/site-pages/mdx";
 
-const remarkPlugins = [remarkFrontmatter, remarkMermaid];
+const { remarkPlugins, rehypePlugins, treeOptions } = mdxPlugins({ remarkFrontmatter, remarkMdxFrontmatter, remarkGfm, rehypeSlug, rehypeAutolinkHeadings, rehypeShiki });
 
 export const plugins = [
   mdxFrontmatterPlugin(),
-  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins: [rehypeSlug, rehypeExportToc] })),
-  searchIndexPlugin(async (root) => {
-    const pages = await readContent(root); // The content files of the site.
-    const createTreeReader = (last) => createProcessor({ remarkPlugins, rehypePlugins: [rehypeSlug, last] });
-    const entries = await readPageTrees(createTreeReader, pages, (tree, index) => searchEntry(pages[index], tree));
-    return { entries, files: pages.map((page) => page.path) };
-  }),
+  mdxPagePlugin(mdx({ remarkPlugins, rehypePlugins })),
+  searchIndexPlugin((root) => contentSearchIndex(join(root, "content"), (last) => createProcessor(treeOptions(last)))),
 ];
 ```
 
+Each page module exports its component, its `frontmatter` and its headings as `toc`. The site can do more with the lists:
+
+- Without `rehypeShiki`, the code blocks have no colors. The options `languages` and `themes` change the languages and the themes.
+- The option `mermaid: false` is for a site with no component `Mermaid`.
+- The option `anchorClass` gives the class of the link of a heading. The default is `heading-anchor`.
+- To add a plug-in, make a new list: `rehypePlugins: [...rehypePlugins, rehypeScrollCue]`.
+
 | Export | What it does |
 | --- | --- |
+| `mdxPlugins(packages, options)` | Gives the remark and rehype lists of a page, and the lists of the compiler for the search index. |
 | `mdxFrontmatterPlugin()` | Serves `page.mdx?frontmatter`: a small module with only the frontmatter. A registry imports it, so each page stays in its own chunk. |
 | `mdxPagePlugin(compiler)` | Gives each `.mdx` file to the compiler of the site. It leaves out `?frontmatter` and `?raw`. |
 | `extractFrontmatter(source)`, `isFrontmatterRequest(id)`, `isRawRequest(id)` | Read the YAML block of a source, and know the two requests. |
 | `rehypeExportToc()`, `collectToc(tree)`, `tocExportNode(name, entries)` | Export the `h2` and `h3` headings of a page as `toc`. `TableOfContents` of the React kit shows them. |
 | `remarkMermaid()`, `replaceMermaidFences(tree)`, `parseFenceMeta(meta)` | Change a `mermaid` code fence into the component `Mermaid` of the site. |
+| `readContentFiles(contentDir)` | Reads each page of the content folder: its route, its section, its frontmatter, its problems and if it is a draft. |
+| `contentSearchIndex(contentDir, createProcessor, options)` | Makes the search index of the content folder with no draft. |
 | `searchIndexPlugin(build)` | Serves `virtual:search-index`: the title, the headings and the text of each page. |
 | `searchEntry(page, tree, limits)`, `pageText(tree)`, `searchText(text, limits)`, `readPageTrees(createProcessor, sources, read)` | Make the entry of a page from its HTML tree, so the headings have the `id` values of the page. |
 | `CODE_THEMES`, `CODE_LANGUAGES` | Give the light and dark themes and the languages of the code blocks to Shiki. |
+| `codeTokenLines(lines)` | Makes the tokens of Shiki small, so a page shows highlighted code with no Shiki in the browser. |
+
+### The port of a browser test
+
+The constant `BROWSER_API` of `@mark1russell7/site-pages/vite` is the address where the browser API server of Vitest starts its search for a port. Give it to the option `browser.api`. Vite takes the next port when a program holds the port, so two test runs on one computer do not stop each other. Do not set `strictPort`.
 
 ## The response explorer
 
@@ -1302,6 +1520,19 @@ The explorer obeys these rules:
 The view draws SVG, and it needs no framework, no font and no script from another server. It reads the tokens of a site when they exist, and it has its own colors for the light and the dark scheme. The keyboard reaches each control, and the arrow keys move a cursor on a chart. "Show the numbers" opens a table of the values.
 
 The entry also exports the pure core, for a site with its own view. These functions are `settle`, `viewOf`, `axisChoices`, `facetChoices`, `seriesChoices`, `holdControls`, `setMeasure`, `setAxis`, `setFacet`, `setSeries`, `setHold`, `planSteps`, `nextStepsCap`, `openRecord` and `numberTable`.
+
+## The site config of a workflow
+
+The command `site-pages config` reads `.github/site.json`, checks each value, and writes the outputs `config` and `source` of a workflow step. It has no options and reads the environment. `site-pages config --help` gives the variables.
+
+```yaml
+- id: config
+  env:
+    INPUTS: ${{ toJSON(inputs) }}
+  run: pnpm exec site-pages config
+```
+
+A repository with no such file gets the values of `INPUTS`. A wrong file or a wrong input gives exit code 1 and an annotation with the reason.
 
 ## A GitHub Pages workflow
 

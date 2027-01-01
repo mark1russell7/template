@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/suite-connect.yml b/.github/workflows/suite-connect.yml
+index 34e8d0f..ccc72c5 100644
+--- a/.github/workflows/suite-connect.yml
++++ b/.github/workflows/suite-connect.yml
+@@ -52,7 +52,7 @@ jobs:
+         run: |
+           archive="connectconformance-$RUNNER_VERSION-Linux-x86_64.tar.gz"
+           mkdir -p "$RUNNER_TEMP/connectconformance"
+-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
++          curl --max-time 120 --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+             "https://github.com/connectrpc/conformance/releases/download/$RUNNER_VERSION/$archive"
+           echo "$RUNNER_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/connectconformance"

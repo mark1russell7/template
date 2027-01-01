@@ -1,5 +1,25 @@
 # @mark1russell7/template-cli
 
+## 0.2.6
+
+### Patch Changes
+
+- 7ec673a: - `site-pages cue` works after an install from npm. Before this change, the command stopped with `ENOENT`, because it looked for `scroll-cue.css` outside the package. The command finds the file by its name in `exports`.
+  - `site-pages --help` also names the commands `nav`, `bar` and `cue`.
+  - `template --help` shows the help and exits with 0. The option also shows the help after a command, for example `template package add --help`. Before this change, that command read `--help` as the name of a new package.
+
+## 0.2.5
+
+### Patch Changes
+
+- 7dc25a1: The tests of the preset `service` do not pick a free port and give it to the service. Before the change, another process was able to take the port before the service started. In the new form, the service listens on port 0 itself. The new function `assemble` in `src/service.ts` gives the ports that the service has. Each test also shows the cause of a start that failed.
+
+## 0.2.4
+
+### Patch Changes
+
+- c09a2db: The preset `site` turns on the shared site bar (`site-bar` in `.github/site.json`). The header of the new page holds only the theme button, and the build moves that button into the bar. Thus a new site has the shared bar from its first commit, and no header that repeats it.
+
 ## 0.2.3
 
 ### Patch Changes

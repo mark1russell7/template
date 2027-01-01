@@ -1,0 +1,9 @@
+/* A header that is fixed to the top of the screen, as the header of Starlight is */
+body { margin: 0; font: 16px/1.5 sans-serif; }
+header { position: fixed; z-index: 10; inset: 0 0 auto; height: 56px; display: flex; gap: 16px; align-items: center; background: #ffffff; border-bottom: 1px solid #5f6880; }
+.frame { padding-top: 56px; min-height: 200vh; }
+.skip { position: fixed; top: 12px; left: 12px; clip: rect(0, 0, 0, 0); }
+/* A closed menu below the header. Its link keeps its box, but the menu cuts it away */
+.drop { position: absolute; top: 100%; left: 0; max-height: 0; overflow: hidden; }
+/* The box of the link is below the header, where the bar is, while the details is closed */
+.toc p { margin: 24px 0; }

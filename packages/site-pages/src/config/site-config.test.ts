@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSiteConfigStep } from "./main.ts";
+import { runSiteConfigStep } from "./step.ts";
 import { fillRepository, resolveSiteConfig, SITE_CONFIG_KEYS, SITE_CONFIG_PATH, type SiteConfig, type SiteConfigInput, type SiteConfigResult } from "./site-config.ts";
 
 const resolve = (over: Partial<SiteConfigInput>): SiteConfigResult =>

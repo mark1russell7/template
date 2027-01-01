@@ -1,0 +1,333 @@
+diff --git a/packages/site/e2e/smoke.spec.ts b/packages/site/e2e/smoke.spec.ts
+index ebe93c375..498e5a637 100644
+--- a/packages/site/e2e/smoke.spec.ts
++++ b/packages/site/e2e/smoke.spec.ts
+@@ -46,7 +46,7 @@ function encode(program: unknown): string {
+ 
+ /**
+  * This function opens a page and waits for the live app. A prerendered page shows the HTML of the
+- * build first, and the app renders next to it, hidden, until it is ready (lib/prerender-handoff.ts).
++ * build first, and the app renders next to it, hidden, until it is ready (mountApp of the site kit).
+  */
+ async function open(page: Page, path: string): Promise<void> {
+   await page.goto(path);
+diff --git a/packages/site/package.json b/packages/site/package.json
+index 005d06cd8..a4784624b 100644
+--- a/packages/site/package.json
++++ b/packages/site/package.json
+@@ -10,7 +10,7 @@
+     "@mark1russell7/backup": "^0.1.0",
+     "@mark1russell7/cue": "^2.1.1",
+     "@mark1russell7/optional": "^1.10.1",
+-    "@mark1russell7/site-pages": "^0.9.1",
++    "@mark1russell7/site-pages": "^0.14.4",
+     "@mark1russell7/text": "^0.0.49",
+     "@playwright/test": "1.66.1",
+     "@procedures/access": "workspace:*",
+diff --git a/packages/site/src/App.tsx b/packages/site/src/App.tsx
+index 296cb3128..f0e61156f 100644
+--- a/packages/site/src/App.tsx
++++ b/packages/site/src/App.tsx
+@@ -1,5 +1,6 @@
+ import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from "react";
+-import { ErrorBoundary } from "./components/ErrorBoundary";
++import { ErrorBoundary } from "@mark1russell7/site-pages/react";
++import { PageFailed } from "./components/PageFailed";
+ import { build, failedPackages } from "./data/site";
+ import { href, interceptLinks, routePath, useRoute } from "./lib/router";
+ import { catalogFailureFor, catalogFor, catalogScope, INITIAL_CATALOG_LOAD, nextCatalogLoad, type CatalogFailure } from "./lib/catalog-load";
+@@ -268,7 +269,11 @@ export function App(): ReactElement {
+         </div>
+       </header>
+       <main id="main" tabIndex={-1} className={["composer", "architecture", "status", "lab", "events", "docs"].includes(route.page) ? "main wide" : "main"}>
+-        <ErrorBoundary resetKey={routeKey}>
++        <ErrorBoundary
++          resetKey={routeKey}
++          fallback={(error) => <PageFailed error={error} />}
++          onError={(error, info) => console.error("The page stopped with an error", error, info.componentStack)}
++        >
+           <Suspense fallback={<PageLoading />}>{page}</Suspense>
+         </ErrorBoundary>
+       </main>
+diff --git a/packages/site/src/build-time/build.test.ts b/packages/site/src/build-time/build.test.ts
+index cb72fcdd9..5047f8402 100644
+--- a/packages/site/src/build-time/build.test.ts
++++ b/packages/site/src/build-time/build.test.ts
+@@ -1,7 +1,6 @@
+ import { readFile } from "node:fs/promises";
+ import { describe, it, expect } from "vitest";
+-import { colorTokens, headTags, pageHtml, PRERENDERED_ATTRIBUTE, prerenderMode } from "@mark1russell7/site-pages";
+-import { PRERENDERED_ATTRIBUTE as APP_PRERENDERED_ATTRIBUTE } from "../lib/readiness";
++import { colorTokens, headTags, pageHtml, prerenderMode } from "@mark1russell7/site-pages";
+ import { SITE_URL, type PageMeta } from "../lib/seo";
+ import { llmsTxt } from "./llms";
+ import { ogCard, ogImageAlt } from "./og-image";
+@@ -78,11 +77,6 @@ describe("the options of the static site", () => {
+     expect(html).toContain('<div id="root" data-prerendered="catalog/git.status"><h1>git.status</h1></div>');
+   });
+ 
+-  // The app finds the HTML of the build through this attribute (refer to `lib/prerender-handoff.ts`).
+-  it("marks a prerendered page with the attribute that the app reads", () => {
+-    expect(APP_PRERENDERED_ATTRIBUTE).toBe(PRERENDERED_ATTRIBUTE);
+-  });
+-
+   it("finds the accent color of styles/tokens.css, so the prerendered HTML follows the dark theme", async () => {
+     const tokens = colorTokens(await readFile(new URL("../styles/tokens.css", import.meta.url), "utf8"));
+     expect(tokens).toContainEqual(["#2346c4", "--color-accent"]);
+diff --git a/packages/site/src/build-time/static-routes.ts b/packages/site/src/build-time/static-routes.ts
+index a55277f29..7b87fc4a2 100644
+--- a/packages/site/src/build-time/static-routes.ts
++++ b/packages/site/src/build-time/static-routes.ts
+@@ -5,7 +5,7 @@
+  *
+  * - An HTML file for each page (refer to `lib/seo.ts`), with the head tags of the page and, from Chromium, the full
+  *   HTML of the page. Search engines and link previews read it with no JavaScript. The app replaces it with no
+- *   flash (refer to `lib/prerender-handoff.ts`).
++ *   flash (refer to `mountApp` of the site kit).
+  * - `404.html`: the app with an empty root element. For any other path, GitHub Pages serves this file, and the
+  *   router shows the page.
+  * - An Open Graph image for each page, in `og/`.
+diff --git a/packages/site/src/lib/readiness.ts b/packages/site/src/lib/readiness.ts
+index 84b3dc4c9..83132372b 100644
+--- a/packages/site/src/lib/readiness.ts
++++ b/packages/site/src/lib/readiness.ts
+@@ -6,12 +6,9 @@
+  *
+  * - The build waits for a ready page before it saves the HTML of the page (`build-time/static-routes.ts`).
+  * - In a page with saved HTML, the app renders into a hidden element. It shows that element
+- *   when the page is ready (`prerender-handoff.ts`).
++ *   when the page is ready (`mountApp` of the site kit).
+  *
+  * Add the attribute only while the placeholder shows. React writes `data-loading={false}` as
+  * the text "false", and the rule finds that attribute too: give `undefined` to remove it.
+  */
+ export const LOADING_SELECTOR = "[data-loading]";
+-
+-/** The attribute of the root element when it holds HTML from the build. Its value is the route of the HTML. */
+-export const PRERENDERED_ATTRIBUTE = "data-prerendered";
+diff --git a/packages/site/src/main.tsx b/packages/site/src/main.tsx
+index 70b19ff2a..7a0216303 100644
+--- a/packages/site/src/main.tsx
++++ b/packages/site/src/main.tsx
+@@ -16,7 +16,7 @@ import "./styles/gallery.css";
+ import { StrictMode } from "react";
+ import { createRoot } from "react-dom/client";
+ import { App } from "./App";
+-import { mountApp } from "./lib/prerender-handoff";
++import { mountApp } from "@mark1russell7/site-pages/react";
+ import { followHash } from "@mark1russell7/site-pages/chrome";
+ import { currentRoute, legacyHashUrl, redirect, routePath } from "./lib/router";
+ 
+@@ -31,7 +31,7 @@ followHash(() => {
+ 
+ const root = document.getElementById("root");
+ if (root) {
+-  const { element, options } = mountApp(root, routePath(currentRoute()), undefined, window.location.search);
++  const { element, options } = mountApp(root, routePath(currentRoute()), { query: window.location.search });
+   createRoot(element, options).render(
+     <StrictMode>
+       <App />
+diff --git a/packages/site/src/components/PageFailed.tsx b/packages/site/src/components/PageFailed.tsx
+new file mode 100644
+index 000000000..9c277d265
+--- /dev/null
++++ b/packages/site/src/components/PageFailed.tsx
+@@ -0,0 +1,26 @@
++import type { ReactElement } from "react";
++import { href } from "../lib/router";
++
++/**
++ * This component shows a message in place of a page that throws while it renders. For example, a link with 3000 nested
++ * lists can overflow the stack.
++ */
++export function PageFailed({ error }: { error: Error }): ReactElement {
++  return (
++    <section className="panel error-panel" role="alert">
++      <h1>This page stopped with an error</h1>
++      <p>
++        <code>{error.message}</code>
++      </p>
++      <p>A link can hold a program that is too large for the page. Open an empty Composer, or go to the home page.</p>
++      <p className="hero-actions">
++        <a className="primary" href={href("composer", undefined, { example: "nested" })}>
++          Open the Composer
++        </a>
++        <a className="secondary" href={href("")}>
++          Home page
++        </a>
++      </p>
++    </section>
++  );
++}
+diff --git a/packages/site/src/components/ErrorBoundary.tsx b/packages/site/src/components/ErrorBoundary.tsx
+deleted file mode 100644
+index 89082987f..000000000
+--- a/packages/site/src/components/ErrorBoundary.tsx
++++ /dev/null
+@@ -1,54 +0,0 @@
+-import { Component, type ErrorInfo, type ReactNode } from "react";
+-import { href } from "../lib/router";
+-
+-interface Props {
+-  children: ReactNode;
+-  /** A new key starts the boundary again, for example after a change of the page. */
+-  resetKey: string;
+-}
+-
+-interface State {
+-  error: Error | null;
+-  key: string;
+-}
+-
+-/**
+- * The boundary shows a message instead of a white page when a page throws while it renders
+- * (deep dive SITE-6: a link with 3000 nested lists overflowed the stack).
+- */
+-export class ErrorBoundary extends Component<Props, State> {
+-  override state: State = { error: null, key: this.props.resetKey };
+-
+-  static getDerivedStateFromError(error: Error): Partial<State> {
+-    return { error };
+-  }
+-
+-  static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+-    return props.resetKey !== state.key ? { error: null, key: props.resetKey } : null;
+-  }
+-
+-  override componentDidCatch(error: Error, info: ErrorInfo): void {
+-    console.error("The page stopped with an error", error, info.componentStack);
+-  }
+-
+-  override render(): ReactNode {
+-    if (!this.state.error) return this.props.children;
+-    return (
+-      <section className="panel error-panel" role="alert">
+-        <h1>This page stopped with an error</h1>
+-        <p>
+-          <code>{this.state.error.message}</code>
+-        </p>
+-        <p>A link can hold a program that is too large for the page. Open an empty Composer, or go to the home page.</p>
+-        <p className="hero-actions">
+-          <a className="primary" href={href("composer", undefined, { example: "nested" })}>
+-            Open the Composer
+-          </a>
+-          <a className="secondary" href={href("")}>
+-            Home page
+-          </a>
+-        </p>
+-      </section>
+-    );
+-  }
+-}
+diff --git a/packages/site/src/lib/prerender-handoff.ts b/packages/site/src/lib/prerender-handoff.ts
+deleted file mode 100644
+index ad8da5745..000000000
+--- a/packages/site/src/lib/prerender-handoff.ts
++++ /dev/null
+@@ -1,106 +0,0 @@
+-/**
+- * The change from the HTML of the build to the live app, with no flash (from the
+- * AsyncBrowserContext site).
+- *
+- * The build saves the HTML of each static page in its root element. The app renders into a
+- * hidden element next to it, and shows that element when it is ready. The reader sees the
+- * full page from the first frame.
+- */
+-
+-import type { RootOptions } from "react-dom/client";
+-import { LOADING_SELECTOR, PRERENDERED_ATTRIBUTE } from "./readiness";
+-
+-/** The element and the options for `createRoot`. */
+-export interface AppMount {
+-  element: HTMLElement;
+-  options: RootOptions;
+-}
+-
+-export interface HandoffTimes {
+-  /** The time without DOM changes before the swap, in milliseconds. */
+-  quietMs?: number;
+-  /** The maximum time from the first ready state to the swap, in milliseconds. */
+-  settleMs?: number;
+-  /** The maximum time to the swap, in milliseconds. After it, the swap occurs also when an element still loads. */
+-  timeoutMs?: number;
+-}
+-
+-/** The ID prefix of `useId()` in the hidden render. The HTML from the build has IDs without this prefix. */
+-export const HANDOFF_ID_PREFIX = "app-";
+-
+-// The width of the root element, no effect on the page height, and no access for the reader.
+-const HIDDEN_STYLE = "position:absolute;top:0;left:0;right:0;height:0;overflow:clip;opacity:0;visibility:hidden;pointer-events:none";
+-
+-/** This function starts `done` one time, when no element in `root` loads and the DOM in `root` does not change for `quietMs`. */
+-export function whenReady(root: HTMLElement, done: () => void, times: HandoffTimes = {}): void {
+-  const { quietMs = 100, settleMs = 1000, timeoutMs = 10_000 } = times;
+-  let finished = false;
+-  let quietTimer: number | undefined;
+-  let settleTimer: number | undefined;
+-  let observer: MutationObserver | undefined;
+-
+-  const finish = (): void => {
+-    if (finished) return;
+-    finished = true;
+-    observer?.disconnect();
+-    window.clearTimeout(quietTimer);
+-    window.clearTimeout(settleTimer);
+-    window.clearTimeout(deadline);
+-    done();
+-  };
+-  const check = (): void => {
+-    window.clearTimeout(quietTimer);
+-    if (root.firstElementChild === null || root.querySelector(LOADING_SELECTOR) !== null) {
+-      window.clearTimeout(settleTimer);
+-      settleTimer = undefined;
+-      return;
+-    }
+-    quietTimer = window.setTimeout(finish, quietMs);
+-    settleTimer ??= window.setTimeout(finish, settleMs);
+-  };
+-
+-  observer = new MutationObserver(check);
+-  observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+-  const deadline = window.setTimeout(finish, timeoutMs);
+-  check();
+-}
+-
+-/**
+- * This function gives the element that the app renders into.
+- *
+- * Without HTML from the build, it gives `container`. With HTML from the build for the same
+- * route, it adds a hidden element after `container`, and the app renders into it. When the
+- * page is ready, the function removes `container` and shows the new element. HTML of another
+- * route (`404.html` holds none, but a server can serve a wrong file) is removed at once.
+- */
+-export function mountApp(container: HTMLElement, routePath: string, times?: HandoffTimes, query = ""): AppMount {
+-  const prerendered = container.getAttribute(PRERENDERED_ATTRIBUTE);
+-  if (prerendered === null) return { element: container, options: {} };
+-  // A query changes the page (a program, an example, filters), and the HTML of the build shows
+-  // the page without it: the app renders at once, with no wrong content first
+-  if (prerendered !== routePath || query !== "") {
+-    container.replaceChildren();
+-    container.removeAttribute(PRERENDERED_ATTRIBUTE);
+-    return { element: container, options: {} };
+-  }
+-
+-  const live = document.createElement("div");
+-  live.setAttribute("style", HIDDEN_STYLE);
+-  live.inert = true;
+-  container.after(live);
+-  whenReady(
+-    live,
+-    () => {
+-      const id = container.id;
+-      const scroll = window.scrollY;
+-      container.remove();
+-      live.removeAttribute("style");
+-      live.inert = false;
+-      live.id = id;
+-      // The reader can have scrolled the static page: the live page keeps the position
+-      window.scrollTo({ top: scroll });
+-    },
+-    times,
+-  );
+-  return { element: live, options: { identifierPrefix: HANDOFF_ID_PREFIX } };
+-}

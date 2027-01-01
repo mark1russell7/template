@@ -578,7 +578,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c "http.extraheader=$auth" fetch --quiet --no-tags --depth=1 origin "$BEFORE" || echo "::notice::The checkout does not have $BEFORE, the commit before the push."
       # The pnpm version comes from "packageManager" in package.json
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -765,7 +765,7 @@ jobs:
         working-directory: .
         run: rm -rf .shared-actions
       # A step "uses" does not take the folder of defaults.run, so the step gives it.
-      - uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Setup command
@@ -773,6 +773,18 @@ jobs:
         env:
           COMMAND: ${{ inputs.setup }}
         run: eval "$COMMAND"
+      # The rule shared-docs keeps the days on which the server of a linked block did not answer. The cache takes this record
+      # from one run to the next one, so a server that is down for 7 days fails the check. The key is never equal to a saved
+      # one, so the step gets the newest record.
+      - name: Record of the outside reads
+        id: outside-reads
+        if: hashFiles('**/shared.lock.json') != ''
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.working-directory }}/node_modules/.cache/conventions/outside-reads.json
+          key: outside-reads-${{ inputs.working-directory }}-newest
+          restore-keys: outside-reads-${{ inputs.working-directory }}-
       # GitHub does not mask each line of a secret of more than one line, so this step masks each private pattern
       - name: Mask the private patterns
         env:
@@ -836,6 +848,15 @@ jobs:
             echo "::error::These scripts failed: ${failed[*]}"
             exit 1
           fi
+      # The key has the run, so the newest record is the last one that a run saved. It ends with the hash of the record, so a
+      # record that is equal to the restored one is not saved again.
+      - name: Save the record of the outside reads
+        if: ${{ !cancelled() && strategy.job-index == 0 && hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) != '' && !endsWith(steps.outside-reads.outputs.cache-matched-key, hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory))) }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.working-directory }}/node_modules/.cache/conventions/outside-reads.json
+          key: outside-reads-${{ inputs.working-directory }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ hashFiles(format('{0}/node_modules/.cache/conventions/outside-reads.json', inputs.working-directory)) }}
       # The step "Private names of the change" has continue-on-error, so that a break does not stop the install and the
       # scripts. This step fails the job when that step fails. The log of that step shows each place.
       - name: Jobs that this run skips
@@ -947,7 +968,8 @@ jobs:
           node -e 'process.exit(/\bapi-report\b/.test(require("./package.json").scripts?.["check:api"] ?? "") ? 0 : 1)' || exit 0
           no_read() { echo "::notice title=Version bump of the API change::No read: $1"; exit 0; }
           if [ -n "$PULL_BASE" ]; then base=$PULL_BASE; else base=$(git rev-parse --verify --quiet HEAD^1) || no_read "the checkout has no parent commit."; fi
-          pnpm exec api-report semver --help > /dev/null 2>&1 || no_read "the installed api-report has no command semver. Update @mark1russell7/api-report."
+          # An api-report before 0.7.0 answers "semver --help" with its general help and the exit code 0, so the text decides
+          [[ "$(pnpm exec api-report semver --help 2>&1 || true)" == *"api-report semver"* ]] || no_read "the installed api-report has no command semver. Update @mark1russell7/api-report."
           log="$RUNNER_TEMP/api-report-semver.log"
           status=0
           pnpm exec api-report semver --base "$base" > "$log" 2>&1 || status=$?
@@ -1018,7 +1040,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           package-json-file: ${{ inputs.working-directory }}/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1055,7 +1077,7 @@ jobs:
           rm -rf .shared-actions
       # The install has its own limit: 3 tries of 3 minutes. The other steps keep the deadline.
       - name: Install
-        uses: mark1russell7/template/.github/actions/pnpm-install@446c23e19e6c58f0a742b65d277238a82b9a86ee # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@316eedce2b0508a701eef50a9081ae31992afe9a # main
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Setup command

@@ -238,8 +238,15 @@ function marked(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+// A page can remove the caches and the registration, and the worker then still answers that open page. The open call of the browser makes
+// a cache that is gone, and nothing removes it again. So only the install opens the cache with no check.
 function kept(key) {
-  return caches.open(CACHE).then((cache) => cache.match(key));
+  return caches.match(key, { cacheName: CACHE });
+}
+
+// This function gives the result of use for the cache, or false when the cache is gone.
+function inCache(use) {
+  return caches.has(CACHE).then((there) => there && caches.open(CACHE).then(use));
 }
 
 function home() {
@@ -259,7 +266,7 @@ function tell(action, status, count) {
 // The home page gave a final status. A deploy can give such a status for a short time, so the first status only notes its time.
 // The copy goes only when a final status comes again after GRACE. Then the visitor has no site: the worker removes each cache of its base and its registration.
 function homeGone(status) {
-  return caches.open(CACHE).then((cache) =>
+  return inCache((cache) =>
     cache
       .match(MARK)
       .then((mark) => (mark ? mark.text() : ""))
@@ -283,7 +290,7 @@ function homeGone(status) {
 
 // The site does not give the page to the visitor now. The worker removes its copy, or not: it tells with true when it removed the copy.
 function forget(key, status) {
-  if (key !== START) return caches.open(CACHE).then((cache) => cache.delete(key)).then(() => true);
+  if (key !== START) return inCache((cache) => cache.delete(key)).then(() => true);
   return homeGone(status);
 }
 
@@ -310,7 +317,7 @@ function freshPage(event, key) {
         }
         if (!answer.ok || answer.redirected) return undefined;
         const copy = answer.clone();
-        return caches.open(CACHE).then((cache) => cache.put(key, copy).then(() => (key === START ? cache.delete(MARK) : undefined)));
+        return inCache((cache) => cache.put(key, copy).then(() => (key === START ? cache.delete(MARK) : undefined)));
       })
       .catch(() => undefined),
   );

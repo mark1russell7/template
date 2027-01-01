@@ -6,9 +6,9 @@
  * the rule cannot read is a "no read", and it is not a pass.
  */
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { changedPaths, rangeOf } from "../change.ts";
+import { fetchTexts } from "../fetch-texts.ts";
 import { OPTIONAL, missingChecks, summaryNameOf } from "../summary-checks.ts";
 import { byCode } from "../workspace.ts";
 import type { Break, Options, Rule, RuleContext } from "../rule.ts";
@@ -64,36 +64,35 @@ export type RulesRead = { readonly branch: string; readonly required: readonly s
 /** This function reads the rules of the default branch of a repository. `branch` names the branch, or the function asks for the default one. */
 export type RulesReader = (repo: string, branch: string | undefined, env: Readonly<Record<string, string | undefined>>) => RulesRead;
 
-// The child process of Node reads the API with fetch, one start for both requests. A token of the environment goes along:
-// the rules of a public repository are public, but a request with no token has a low limit on a shared runner.
-const READ_SCRIPT = `
-const [repo, named] = process.argv.slice(1);
-const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-const headers = { accept: "application/vnd.github+json", "user-agent": "conventions-check", "x-github-api-version": "2022-11-28", ...(token ? { authorization: "Bearer " + token } : {}) };
-const get = async (path) => {
-  const response = await fetch((process.env.GITHUB_API_URL || "https://api.github.com") + "/" + path, { headers, signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error("HTTP " + response.status + " for " + path);
-  return response.json();
-};
-(async () => {
-  const branch = named || (await get("repos/" + repo)).default_branch;
-  const rules = await get("repos/" + repo + "/rules/branches/" + encodeURIComponent(branch) + "?per_page=100");
-  process.stdout.write(JSON.stringify({ branch, rules }));
-})().catch((error) => { process.stderr.write(String(error && error.message ? error.message : error)); process.exit(1); });
-`;
-
-/** This function reads the rules of the default branch with a read-only request of the GitHub API, in one child process of Node. */
-export const githubRules: RulesReader = (repo, branch, env) => {
-  const result = spawnSync(process.execPath, ["-e", READ_SCRIPT, repo, branch ?? ""], { encoding: "utf8", timeout: 60_000, windowsHide: true, env: { ...process.env, ...env } });
-  if (result.error !== undefined || result.status !== 0) return { error: result.error?.message ?? (result.stderr.trim() || `the read ended with exit code ${String(result.status)}`) };
+/** This function gives the JSON of one read-only request of the GitHub API, or the reason why there is none. */
+function readApi(path: string, env: Readonly<Record<string, string | undefined>>): { readonly value: unknown } | { readonly error: string } {
+  // The rules of a public repository are public, but a request with no token has a low limit on a shared runner
+  const token = env["GH_TOKEN"] || env["GITHUB_TOKEN"];
+  const headers = { accept: "application/vnd.github+json", "user-agent": "conventions-check", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  const url = `${env["GITHUB_API_URL"] || "https://api.github.com"}/${path}`;
+  const answer = fetchTexts([url], { timeoutMs: 20_000, headers }).get(url) ?? { error: "no answer" };
+  if ("error" in answer) return answer;
+  if (answer.status < 200 || answer.status > 299) return { error: `HTTP ${String(answer.status)} for ${path}` };
   try {
-    const answer = JSON.parse(result.stdout) as { branch?: unknown; rules?: unknown };
-    const required = requiredChecksOf(answer.rules);
-    if (typeof answer.branch !== "string" || required === undefined) return { error: "the answer of the API has no list of rules" };
-    return { branch: answer.branch, required };
+    return { value: JSON.parse(answer.text) as unknown };
   } catch {
     return { error: "the answer of the API is not JSON" };
   }
+}
+
+/** This function reads the rules of the default branch with read-only requests of the GitHub API, with no child process. */
+export const githubRules: RulesReader = (repo, named, env) => {
+  const all = { ...process.env, ...env };
+  let branch: unknown = named;
+  if (!named) {
+    const about = readApi(`repos/${repo}`, all);
+    if ("error" in about) return about;
+    branch = (about.value as { default_branch?: unknown } | null)?.default_branch;
+  }
+  const rules = readApi(`repos/${repo}/rules/branches/${encodeURIComponent(String(branch))}?per_page=100`, all);
+  if ("error" in rules) return rules;
+  const required = requiredChecksOf(rules.value);
+  return typeof branch !== "string" || required === undefined ? { error: "the answer of the API has no list of rules" } : { branch, required };
 };
 
 /** This function gives the command that adds the ruleset for the checks of `repo`. A person with the right to change the settings of the repository starts it. */

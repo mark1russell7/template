@@ -174,10 +174,14 @@ On a pull request, the step "Changesets" examines the changesets (`.github/actio
 
 - A published package changes, and no changeset names it. Markdown, tests, fixtures, lockfiles, the files of `.github`, `renovate.json` and a change of only `devDependencies` or `scripts` in `package.json` need no changeset.
 - A changeset names a package that the repository does not have, or it does not parse.
+- A changeset names a package that Changesets versions together with a package that it does not version. `changeset version` stops at such a file, and the release fails. The message tells how to split the file.
+- A changeset names only packages that Changesets does not version. `changeset version` does not remove such a file. While it waits, the release run opens an empty version pull request and publishes nothing. The message names the `CHANGELOG.md` for its text.
 - A changeset gives `major` to a `0.x` package. changesets makes `1.0.0` from it. Before `1.0`, a breaking change is a `minor`. A decided `1.0` release adds the label `release-1.0`.
 - The pull request sets the version of a package by hand, and changesets of that package wait. A changeset on `main` counts too. The label `no-changeset` does not skip this case. Two repairs of a broken version pull request pass:
   - A version that goes down passes. It takes a wrong number back.
   - A branch that consumes the changesets of the package passes when the others came to `main` later. They wait for the next release.
+
+Changesets does not version a package of the list `ignore` of `.changeset/config.json`. For a private package, the setting `privatePackages.version` decides. With no setting, Changesets 3 does not version private packages, and Changesets 2 does. The check reads the version of `@changesets/cli` from `pnpm-lock.yaml`, or else from the root `package.json`.
 
 In a fixed group, a changeset of one member sets the version of all members. The other members that change get a note, not an error. The summary shows each package, its changeset and the release of each fixed group. Before `1.0`, a `minor` of a group is a breaking change, and the note asks for a migration note.
 
@@ -321,7 +325,15 @@ These runs keep the group of their commit:
 - A workflow with `push-files: "true"`. Each run examines only the files of its own push.
 - A workflow of the option `eachCommit` of the rule `main-runs-finish`.
 
-The rule `main-runs-finish` of `@mark1russell7/conventions` gives a warning for the old form until 2027-01-21, and `pnpm exec conventions fix` writes the new form.
+The rule `main-runs-finish` of `@mark1russell7/conventions` gives a warning for the old form until 2027-01-21, and `pnpm exec conventions fix` writes the new form. The release train starts the fix in each update of the package, so most repositories need no change by hand. The fix writes nothing when the new group gives two releases one group, or when it does not know the old group. Then the warning stays, and a person writes the group.
+
+A workflow can cancel an older run by hand of the same branch. Then the pushes need a group with a name of their own, or a run by hand on `main` stops the run of a push. The fix writes this form:
+
+```yaml
+concurrency:
+  group: lab-${{ github.event_name == 'push' && format('push-{0}', github.ref) || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+```
 
 ### A draft pull request of a private repository
 
@@ -474,7 +486,10 @@ jobs:
           pull-request: ${{ steps.pull.outputs.found == 'true' && steps.pull.outputs.number || '' }}
           paths: |
             packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
             .github/workflows/bench.yml
+          version-bumps: skip
 
   bench:
     needs: changes
@@ -498,13 +513,30 @@ jobs:
 
 A `push` filter can stay, because the ruleset reads only pull requests. With the patterns of the old filter, the gate runs on the same pull requests as before. `changes` also reads the old name of a moved file, so a move out of the gate paths starts the gate too. A pull request with 3000 files or more always starts the gate, because the API gives no more files. The conventions rule `gate-trigger` finds a pull request trigger with `paths` or `paths-ignore`. `actions-test.yml` of the template is an example.
 
+A gate that installs packages has two more files in its `paths`:
+
+- `pnpm-lock.yaml`: a dependency update changes this file. The conventions rule `lock-in-gate-paths` finds a gate with no lock file in its `paths`.
+- The `package.json` of each package whose code the gate has: a change of `exports`, `type` or `scripts` changes no lock file. The conventions rule `manifest-in-gate-paths` finds a gate without it. Give `version-bumps: skip` too, so a release pull request does not start the gate.
+
+A gate that these files cannot change gets an entry in `ignore` of the rule, with its reason. `conventions fix` writes the lines of the two rules.
+
+A gate that compares the base with the head reads a dependency only when each arm has its own install. With one install, a new version of a dependency is in the two arms, so the gate shows only that the code starts. These paired gates of the public repositories have one install for the two arms (2026-12-29):
+
+| Repository | Gate | What the two arms share |
+| --- | --- | --- |
+| `mark1russell7/coeval` | `bench.yml` | The two arms are bundles, and each bundle takes its packages from the install of the head. Each arm builds with the `esbuild` of its own lock file. |
+| `mark1russell7/client` | `ci.yml`, the speed gate of the store, and `stream-cost.yml`, only by `workflow_dispatch` | The source of the base is a folder in the package of the head. |
+| `metrograph-labs/highways` | `scale.yml`, only by `workflow_dispatch` | The worktree of the base has a link to `node_modules` of the head. |
+
+`speedGate` and `checkoutArm` of `@mark1russell7/rigor-bench` install each arm from its own lock file. The speed gates of rigor, headroom and visuals use them. The paired gates of vex, scheduler and packing install the base in a step of its own.
+
 ### A pass stamp of a timed gate
 
 A timed gate costs many runner minutes. A rebase of a pull request starts it again, but often the timed code is the same. The action `pass-stamp` skips a run whose inputs already passed:
 
 - The mode `check` makes the stamp: the SHA-256 of each tree entry that the patterns of `paths` keep, and of the lines of `extra`. A `pull_request` run stamps the merge commit and its base, so the checkout needs `fetch-depth: 2`.
 - It reads the cache key `pass-<name>-<stamp>`. A hit gives `hit=true` and the URL of the passed run in `run`.
-- Give each input of the timed code to `paths`. These are the code, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
+- Give each input of the timed code to `paths`. These are the code, the `package.json` of its packages, the lock file, the workflow and each limit file. Give the runner label and the Node.js major to `extra`. A missing input lets a slow change pass on an old pass.
 - On a hit, the job `changes` gives `match: false` and the output `pass`. Then `gate-summary` passes the skipped jobs, and its verdict names the passed run.
 - The summary job keeps the pass with the mode `save`, after `gate-summary`. Start it only when the gate jobs ran, not on a skip or a smoke run.
 - Each fault gives no stamp, so the gate runs. A cache entry of a pull request is only for that pull request. An entry of the default branch is for each pull request.
@@ -523,7 +555,12 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
       - id: changes
         uses: mark1russell7/template/.github/actions/changes@<commit> # main
         with:
-          paths: packages/core/src/**
+          paths: |
+            packages/core/src/**
+            packages/core/package.json
+            pnpm-lock.yaml
+            .github/workflows/bench.yml
+          version-bumps: skip
       - id: pass
         if: steps.changes.outputs.match == true
         uses: mark1russell7/template/.github/actions/pass-stamp@<commit> # main
@@ -532,6 +569,7 @@ A timed gate costs many runner minutes. A rebase of a pull request starts it aga
           name: bench
           paths: |
             packages/core/src/**
+            packages/core/package.json
             pnpm-lock.yaml
             .github/workflows/bench.yml
           extra: ubuntu-26.04
@@ -862,7 +900,31 @@ A git hook can start the checks of CI before a push, and only the checks that th
 - A package script is one script for each package, for example `typecheck`. Its globs start at the folder of the package. The field `reads` gives the files that the script of a package reads outside that folder.
 - The result has each script, its choice and its cause: the changed files that select it.
 
-This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script.
+This choice does not fail open: a file that no rule names selects no script. Thus only an early check uses it, and CI starts each script. The function `selectWork` fails open for the scripts too.
+
+### The choice of a change
+
+One call answers the whole question: which jobs, which scripts and which test files can this change affect? The function `selectWork` of the entry `@mark1russell7/conventions/select` takes only data, and it reads no file. Its input has these parts:
+
+- The changed files, and the graph of the packages with their dependents, as `select` reads them.
+- The rules of the jobs. A job names the packages and the paths that it reads.
+- The rules of the scripts, as `selectScripts` reads them. The field `unread` names the files that no script reads.
+- The tests, in one of two forms. The form `tree` has the paths and the texts of the head, and `selectTests` makes the graph of the names. The form `reach` has an import graph of the caller, and `selectReach` reads it.
+
+The result has each job and each script with its cause. It also has each selected test file with the change that selects it (`via`) and the way from the one to the other (`way`). A way is the test itself, its snapshot, an import or a user of the changed part. It is also a folder, a declared input, a scan or a word.
+
+The choice fails open:
+
+- A file has a place when it is in a package, or when a rule of a job, a script or a test names it. The folder of the root package gives no place. The glob of a scan gate gives no place, because the gate reads each file as text.
+- A file with no place selects everything: each job, each script and each test. The field `unplaced` names it.
+- A file with a place that no script rule names selects each script. A config with no known effect on the tests selects each test.
+- The order of the files changes nothing, and one more file does not take a job, a script or a test out. Property tests hold these two laws.
+
+A caller with a more exact graph gives its facts to `selectReach`:
+
+- `users` has the tests that use the changed part of a file, from a graph of the exports. The import closures then have no effect for that file.
+- `configFacts` reads the two texts of a changed config. It gives the changed dependencies, scripts and fields of a `package.json`, the changed dependencies of the lockfile, and the name of a workflow file. A text that it cannot read selects each test. A changed dependency with no `users` also selects each test, because the import closures do not show it.
+- `reachTable` turns the closures and the globs around one time, as plain JSON data. A process can save it, and `reachOfTable` then answers for one path without the graph.
 
 ### The change selection
 
@@ -1192,7 +1254,23 @@ The file `.github/actions/clock-forward/clock.ts` moves the clock. Node.js loads
 - `Date.now()`, `new Date()` and `Date()`
 - the functions of `Temporal.Now`
 
-These parts keep the real time: timers, `performance.now()`, the times of files, git, a browser and each program that is not Node.js. A test that compares `Date.now()` with the time of a file fails in this run. Give that test an explicit clock.
+### The clocks that keep the real time
+
+A date bomb in one of these places stays hidden in this run. A test that compares one of them with `Date.now()` fails in this run. Give such a test an explicit clock.
+
+| Clock | What to do |
+|---|---|
+| Timers, `performance.now()` and `performance.timeOrigin` | They give a length, so they do not need the clock. |
+| A child process or a worker thread with its own `env` | Keep `NODE_OPTIONS` and `CLOCK_FORWARD_MS` in its environment. |
+| `Date` in a context of `node:vm`, also in the `vmThreads` and `vmForks` pools of Vitest | Give the context a `Date`, or use the `forks` pool. |
+| `Intl.DateTimeFormat` with `format()` or `formatToParts()` and no date | Give it `new Date()`. |
+| The times of files | Set them with `utimes`. |
+| A shell, git and each program that is not Node.js | Give the date as an input. git reads `GIT_COMMITTER_DATE`. |
+| The clock of SQLite, for example `unixepoch()` | Give the time as a parameter. |
+| The check of a certificate by TLS | Compare `validTo` of `X509Certificate` with `new Date()`. |
+| A browser | Set the time in the page, for example with the clock of Playwright. |
+
+`.github/actions/clock-forward.test.ts` holds each row, except timers, SQLite and the browser. A run by hand on 2026-12-29 showed that SQLite keeps the real time. No run measured a browser.
 
 ## The rig records
 
@@ -1397,7 +1475,7 @@ The lane file `mutation.json` of the repository names the packages, their globs,
 
 The job `plan` checks the disabled mutants (`rigor-mutation disables`) and the relative paths of each package (`rigor-mutation load-check`). Then it gives the selections. Stryker copies the folder of each package, so a relative path that leaves the folder finds no file in the copy. A test file that does not load fails no test, so the plan fails before any runner starts. The job `mutate` starts Stryker for each selection on its own runner. Then it applies the gate of the package. A selection under its gate fails, and the message names it. The artifact `mutation-<selection>` has the HTML and JSON reports.
 
-Stryker stops after `stop-minutes`, before the time limit of the job. Then the job writes "no score" to the summary, uploads the report and fails. The job `gate` starts after each `mutate` job, also after a failure. It reads the reports of all the selections in one `scores` command (`--reports`) and applies the gate again. A selection with no report fails, and the gate names it.
+Stryker stops after `stop-minutes`, before the time limit of the job. Then the job writes "no score" to the summary, uploads the report and fails. The job `gate` starts after each `mutate` job, also after a failure. It reads the reports of all the selections in one `scores` command (`--reports`) and applies the gate again. A selection with no report fails, and the gate names it. The command of the gate stops after 10 minutes. A stopped gate fails, also with `report-only`. GitHub cancels a job at its time limit, and a cancelled run is not a red run, so nobody gets a notice. Thus each step of the job `gate` has its own time limit, and their sum is below the limit of the job. A step that stops at its limit fails the job.
 
 The gate of a package with parts applies to each part. With `"gateOver": "package"` in the lane, the job `gate` applies it to the sum of the mutants of all the parts. A part that has no report makes the package a no read. The job `mutate` of a part then applies no gate (`--alone`).
 
@@ -1429,6 +1507,7 @@ jobs:
           paths: |
             mutation.json
             mutation-disables.json
+            pnpm-lock.yaml
             .github/workflows/mutation.yml
   mutation:
     needs: changes
@@ -1487,7 +1566,7 @@ The gates are in the lane file, not in an input. Thus a local run and CI use the
 
 `reusable-pages.yml` has five jobs. The job `ref` decides if the commit of the event builds and deploys. It starts no code of the repository.
 
-The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it. A 4xx, a timeout and a failed deployment fail at once. A log with no status fails at once too. The job `indexnow` calls the search engines.
+The job `build` checks out the commit of the event, with no ref of its own. It installs, builds the site, adds the pages of `site-pages` and uploads the Pages artifact. It gets only read permissions. The job `deploy` deploys the artifact. It starts no code of the repository. Its action cancels a deployment after 606 s, before the job limit of 26 minutes. The job `deploy` uses the action `deploy-retry`. When GitHub refuses the first try with a server error (HTTP 5xx), the job waits 60 s and tries one more time. The summary of the job tells it, and the log tells which try passed. A 4xx, a timeout and a failed deployment fail at once. An error with no status fails at once too. The status comes from the errors that `deploy-pages` prints, which the action keeps in a file. The log pages of the runner cannot give it, because the runner holds them in a buffer until the action ends. No run on GitHub has shown the second try yet. The folder `notes/deploy-retry-runner` has the job that shows it, as a patch. From 2026-10-29 to 2026-12-29, five Pages deploys of 95 public repositories failed with a 5xx. Four had a 500, and one had a 502. The job `indexnow` calls the search engines.
 
 The job `failure-issue` opens an issue when a run on the default branch fails ("The issue of a failed run").
 
@@ -1593,14 +1672,22 @@ The job `site` of `ci.yml` checks the site of each pull request, and "CI OK" nee
 - With no `base`, and on the default branch, the gate checks all the rules. So the scheduled build of the default branch fails on old data. When the base does not build, the check of the change also has all the rules.
 - A scheduled build or a build after a release can build an older green commit. When that commit does not have the file of stamps yet, the gate warns and skips. When the build is of the commit of the workflow, a missing file fails the gate.
 - The workflow `site-audit.yml` of the template checks the live home of each public site each Monday. Start it by hand from the Actions tab.
+- The audit reads each public site. The input `skip` takes a site out, and each entry has its reason: `name=reason`. An entry with no reason, or with a name that no owner has, fails the run. The log and the summary name each skipped site with its reason.
 - The audit does not fail for a bad site. Its artifact `site-audit` has the screenshots, `report.json` of each site and `audit.json`.
 - The job `nav` of the audit starts `site-pages nav` on each site. Its artifact `site-nav` has the screenshots, `report.json` of each site and `nav.json`.
+- The command `node scripts/workflows/bar-patches.ts --out <folder>` writes the patch that turns the bar on for each public site. The repair of the old header is one step of it. A site with no patch has the reason in the table.
+- The query `node scripts/workflows/live-bars.ts` reads each live site and counts its bars at 1280 and at 390 pixels. With `--check`, a site fails if the shared bar is not its one bar. No workflow starts it. The check `oneBar` holds the deploy of a site only when its repository sets `fail`.
+- The field `sitePages` of this repository is also the setting of the audit. Thus a site with two bars, or with no bar, has a failed view in the audit.
+- The query `node scripts/workflows/bar-sites.ts --report nav.json` gives the state of the site bar on each public site. A site has it, can have it, needs a repair first, or has no read. The query needs a run that also crawled the sites with the bar (the input `preview-bar`).
 - The job `nav` has one job for each shard of 8 sites or fewer, not one job for each site. Each job waits for a runner of the account.
 - Each site has its own time limit: 5 minutes in the job `audit`, and 12 minutes in the job `nav` (10 minutes for each crawl). The step stops a site at its limit, names it in an error and goes on with the next site. The result is red.
 - A shard of the job `nav` stops after 40 minutes, before the job limit of 45 minutes. The step names each site that had no time left.
 - Each pull request starts `site-audit.yml`, so its check "Site audit OK" is always there. A pull request that changes the crawl starts the job `nav`. A pull request that changes the site check starts the job `compare`. A change of `site-audit.yml` starts only the jobs whose text changes.
 - `site-bar: true` writes the shared site bar into each built HTML page. `site-bar-pages` names the pages of the bar, for example `Demo=demo/,Docs=docs/`. `site-bar-npm` gives the npm link.
-- With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy.
+- The first stop of the keyboard on each page with the bar is a skip link. The bar comes after the skip link of the page. A page with no skip link gets one in the bar.
+- The site of an owner is at the root of its host. Its home page names the paths of the other sites in the meta tag `site-check-other-paths`. The bar shows such a page of `site-bar-pages` under "Other sites", and the crawl does not open it.
+- With `site-bar: true`, the crawl `site-pages nav` examines the built site. A page with no bar, a page more than 2 clicks from home or a page with no way back stops the deploy. The crawl reads each page at 1280 px and at 360 px. A bar wider than the screen is a warning first, and then a failure. The same applies to a bar that covers a control of the page, from 2027-01-25.
+- A site with a header that is fixed to the top gives the bar a place below that header: an empty `<div data-site-bar-place></div>`.
 - A header of the site that shows a link of the bar again also stops the deploy. Remove the links of the bar from the header of the site in the same change. Give each control of the header, for example a theme button, the attribute `data-site-bar-tool`. The bar then holds it.
 - `scroll-cue` (default `true`) gives each code block of each built HTML page the scroll cue of `site-pages cue`. A block wider than its box shows a fade at the edge with more content. The policy of a page with a CSP `meta` gets the hashes of the inline style and script. Thus a page needs no `'unsafe-inline'` for the cue or the site bar.
 - A code block with `data-overflow-ok` keeps no cue. `scroll-cue: false` stops the step.
@@ -1727,6 +1814,7 @@ The file `.github/site.json` is the one home of the values of the site. The depl
 - Thus `reusable-pages-check.yml` gets only `contents: read`. On a public repository, each read of `site-pages` works with this token.
 - The rule `roadmap-parses` of `@mark1russell7/conventions` reads the file. It reports a bad file on the pull request, before the deploy reads it.
 - The rule `site-check-in-ci` of `@mark1russell7/conventions` holds this form. It needs the file and a job that checks the site, in the needs of "CI OK".
+- The job starts the page check only when the file has `"site-check": true`. The key `site-bar` starts only the navigation crawl. The rule `site-check-on` needs this value, and it fails from 2027-01-25.
 - When `ci.yml` has a job `site` of its own, the check job gets the first free id of `site-check`, `site-check-2` and the next ones. The rule finds the check job by its workflow, not by its id.
 - The rule also finds a site input in the call of the deploy. It finds a deploy that a pull request starts, directly or through a call.
 - The preset `site` of `template-cli` writes `.github/site.json`, and the stamp writes the job `site` into `ci.yml`.
@@ -1897,11 +1985,11 @@ The workflows of the template call the shared workflows and actions by a local p
 
 The job `publish` of `release.yml` uses the pinned form of `npm-publish`, also in the template. A local action needs a checkout, and that job does no checkout.
 
-The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. The job `presets` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
+The stamp (`scripts/stamp/main.ts`, started by `new-repo.ps1`) copies only the files that its list `KEEP` names. It does not copy the shared workflows, the actions or `actions-test.yml`. It changes each local path and each pin of the template to the pinned form, with the commit of the template that it copies. It removes each step that runs only in the template, for example the first checkout of `security.yml`. The job `presets` of `ci.yml` makes a repository. With no hand edit, that repository must pass its install, its checks, its Pages build and the site check.
 
 The job starts the stamp with `--link`. Then each package of the template in that repository is a `link:` to its folder in the commit, not a range from npm. Thus a pull request can change a rule and the files that the stamp writes together. Without `--link`, the repository gets the rule from npm, which does not have the change before the release.
 
-The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. The option `--check` asks for a `LICENSE` only with `--public` too.
+The stamp gives the MIT license only with `--public`. A private repository gets no `LICENSE`, because the license gives rights to each reader, and nobody chose that. Each of its manifests has the license field `UNLICENSED`. When the repository becomes public later, the rule `license-file` breaks and writes no text. Write the license that you choose into the field, then `conventions fix` writes the file. The option `--check` asks for a `LICENSE` only with `--public` too.
 
 The rule `template-current` of conventions compares each older repository with the files of `KEEP`, and it warns of each missing part. `node scripts/stamp/main.ts --check <folder>` gives the same compare at a commit of the template.
 

@@ -41,6 +41,8 @@ export interface WorkspaceEntry {
 export interface ClosureOptions {
   /** The addresses of the site, in the order of the match: the first route with the prefix of an address counts. With none, an address is no edge. */
   readonly routes?: readonly AddressRoute[] | undefined;
+  /** False to follow an address of the routes only in an import, and not in quoted text. The default is true. */
+  readonly addresses?: boolean | undefined;
   /** The packages of the workspace by their name. An import of a different package is no edge. */
   readonly packages?: Readonly<Record<string, WorkspaceEntry>> | undefined;
   /** True to follow the address of a page in the start file. The default is true. */
@@ -74,7 +76,7 @@ const CODE = /\.(?:[cm]?[jt]sx?|html)$/;
 const STYLE = /\.css$/;
 const DATA = /\.json$/;
 /** A test file. An address or a file name is no edge to a test file, because a module reads no test file at run time. */
-const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+export const TEST_FILE: RegExp = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 /** A file over this size is a leaf: such a file is data. */
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -84,8 +86,8 @@ const IMPORT = /^[ \t]*(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"']+)["']|^[ 
 const PAGE_LOAD = /<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/g;
 /** An import of a style. */
 const STYLE_IMPORT = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g;
-/** A url() of a style: a font or a picture. */
-const STYLE_URL = /\burl\(\s*["']?([^"')]+)["']?\s*\)/g;
+/** A url() of a style: a font or a picture. Only one part of the pattern takes a space, so a text with many spaces stays fast. */
+const STYLE_URL = /\burl\(\s*["']?([^"'()\s][^"'()]*)(?:["']\s*)?\)/g;
 /** An address in quoted text, also after `${...}` of a template. A part `${...}` ends the address. */
 const ADDRESS = /(?<=["'`(=}])\/[^"'`\s?#)<>\\${}]+/g;
 /** A quoted file name with an extension: one or more segments, with no "/" at the start. */
@@ -105,8 +107,17 @@ export function workTreeReader(root: string): TreeReader {
   return { size, text: (path) => (size(path) === null ? null : readFileSync(join(root, path), "utf8")) };
 }
 
-/** This function gives the path that a module name of the file `from` names. It gives null for a module outside the repository and for a folder. */
-function pathOf(from: string, specifier: string, { routes = [], packages = {} }: ClosureOptions): string | null {
+/**
+ * This function gives the path that a module name of the file `from` names, also when no file has that path. It gives null for a module
+ * outside the repository and for a folder. `resolveImport` gives the file of the path.
+ *
+ * @example
+ * ```ts
+ * pathOf("src/a.ts", "../lib/b.js"); // "lib/b.js"
+ * pathOf("src/a.ts", "zod"); // null
+ * ```
+ */
+export function pathOf(from: string, specifier: string, { routes = [], packages = {} }: ClosureOptions = {}): string | null {
   const name = specifier.split(/[?#]/u, 1)[0] ?? "";
   if (name.startsWith("./") || name.startsWith("../")) return posix.join(posix.dirname(from), name);
   if (name.startsWith("/")) {
@@ -152,14 +163,24 @@ function inComment(text: string, index: number): boolean {
   return /^[ \t]*(?:\/\/|\/\*|\*)/.test(text.slice(text.lastIndexOf("\n", index - 1) + 1, index));
 }
 
-/** The module names of a text. A `must` name is an import, so it must name a file. */
-interface Names {
-  readonly must: string[];
-  readonly can: string[];
+/** The module names of a text. */
+export interface Specifiers {
+  /** The imports, in the order of the text. Each one that is a path must name a file. */
+  readonly must: readonly string[];
+  /** The addresses and the quoted file names of the options, and the files of a style. Each one can name a file. */
+  readonly can: readonly string[];
 }
 
-/** This function gives the module names of each kind in the text of a file. */
-function namesIn(file: string, text: string, options: ClosureOptions, start: boolean): Names {
+/**
+ * This function gives the module names in the text of a file. The name of the file tells the kind of the text. The function reads no
+ * file. With the option `pages: false`, the address of a page is not one of the names.
+ *
+ * @example
+ * ```ts
+ * specifiersOf("src/a.ts", 'import { b } from "./b.ts";').must; // ["./b.ts"]
+ * ```
+ */
+export function specifiersOf(file: string, text: string, options: ClosureOptions = {}): Specifiers {
   const all = (pattern: RegExp): string[] => [...text.matchAll(pattern)].map((match) => match[1] ?? match[0]);
   const literals = options.literals === true ? all(FILE_LITERAL).map((name) => (name.startsWith(".") ? name : `./${name}`)) : [];
   if (DATA.test(file)) return { must: [], can: literals };
@@ -172,24 +193,32 @@ function namesIn(file: string, text: string, options: ClosureOptions, start: boo
   if (page) must.push(...all(PAGE_LOAD));
   if (page || STYLE.test(file)) {
     must.push(...all(STYLE_IMPORT).filter((name) => !/^[a-z]+:/i.test(name)).map((name) => (/^[./]/.test(name) ? name : `./${name}`)));
-    can.push(...all(STYLE_URL));
+    can.push(...all(STYLE_URL).map((name) => name.trimEnd()));
   }
-  const { routes = [] } = options;
-  if (!STYLE.test(file) && routes.length > 0) {
+  const { routes = [], pages = true, addresses = true } = options;
+  if (addresses && !STYLE.test(file) && routes.length > 0) {
     for (const address of all(ADDRESS)) {
       const route = routes.find(({ prefix }) => address.startsWith(prefix));
-      if (route !== undefined && (start || route.pages !== true || !address.endsWith("/"))) can.push(address);
+      if (route !== undefined && (pages || route.pages !== true || !address.endsWith("/"))) can.push(address);
     }
   }
   return { must, can };
 }
 
-/** This function gives the edges of one file. A file that is not there, a large file and a file with no code have no edges. */
-function edgesOf(reader: TreeReader, file: string, options: ClosureOptions, start: boolean): FileEdges {
+/**
+ * This function gives the edges of one file. A file that is not there, a large file and a file with no code have no edges. With the
+ * option `pages: false`, a link to a page is no edge, as for each file of a walk after the first one.
+ *
+ * @example
+ * ```ts
+ * const { to } = edgesOf(workTreeReader("."), "src/index.ts", { pages: false });
+ * ```
+ */
+export function edgesOf(reader: TreeReader, file: string, options: ClosureOptions = {}): FileEdges {
   const size = CODE.test(file) || STYLE.test(file) || DATA.test(file) ? reader.size(file) : null;
   const text = size === null || size > MAX_BYTES ? null : reader.text(file);
   if (text === null) return { to: [], unresolved: [] };
-  const { must, can } = namesIn(file, text, options, start);
+  const { must, can } = specifiersOf(file, text, options);
   const to = new Set<string>();
   const unresolved: UnresolvedImport[] = [];
   for (const specifier of must) {
@@ -201,7 +230,7 @@ function edgesOf(reader: TreeReader, file: string, options: ClosureOptions, star
   }
   for (const name of can) {
     const found = resolveImport(reader, file, name, options);
-    if (found !== null && !TEST.test(found)) to.add(found);
+    if (found !== null && !TEST_FILE.test(found)) to.add(found);
   }
   return { to: [...to].sort(), unresolved };
 }
@@ -218,12 +247,13 @@ function edgesOf(reader: TreeReader, file: string, options: ClosureOptions, star
 export function importClosure(reader: TreeReader, entry: string, options: ClosureOptions = {}): Closure {
   const files = new Set([entry]);
   const unresolved: UnresolvedImport[] = [];
+  const noPages: ClosureOptions = { ...options, pages: false };
   // A set gives the items that join it during the walk too
   for (const file of files) {
     const start = file === entry && options.pages !== false;
     // The pages of the start file make its edges different, so the cache has only the edges of the other files
     const cached = start ? undefined : options.cache?.get(file);
-    const edges = cached ?? edgesOf(reader, file, options, start);
+    const edges = cached ?? edgesOf(reader, file, start ? options : noPages);
     if (!start) options.cache?.set(file, edges);
     unresolved.push(...edges.unresolved);
     for (const next of edges.to) files.add(next);

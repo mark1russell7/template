@@ -311,7 +311,7 @@ export function packageLoads(text: string, path: string): boolean {
 
 /** The places where a page loads a file: a `src` or `href` attribute, an import, a fetch or a worker. */
 const PAGE_LOAD =
-  /\b(?:src|href)\s*=\s*["']([^"']+)["']|\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']|\b(?:fetch|Worker|SharedWorker|importScripts)\s*\(\s*["'`]([^"'`]+)["'`]/g;
+  /\b(?:src|href)\s*=\s*["']([^"']+)["']|\bfrom\s*["']([^"']+)["']|\bimport\s*(?:\(\s*)?["']([^"']+)["']|\b(?:fetch|Worker|SharedWorker|importScripts)\s*\(\s*["'`]([^"'`]+)["'`]/g;
 
 /**
  * This function tells if a page loads a file. A relative address must come to the path of the file. An address from

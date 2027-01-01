@@ -1,0 +1,31 @@
+diff --git a/.github/workflows/site-shots.yml b/.github/workflows/site-shots.yml
+index a1ef0d7..7ad4e52 100644
+--- a/.github/workflows/site-shots.yml
++++ b/.github/workflows/site-shots.yml
+@@ -84,7 +84,7 @@ jobs:
+         run: |
+           pnpm --filter @algebra/site exec vite preview --port 4173 --strictPort &
+           url="http://localhost:4173/"
+-          for _ in $(seq 1 30); do curl -sf "$url" > /dev/null && break; sleep 1; done
++          for _ in $(seq 1 30); do curl --max-time 5 -sf "$url" > /dev/null && break; sleep 1; done
+           node "$RUNNER_TEMP/shots/shots.mjs" "$url" "$RUNNER_TEMP/shots/out"
+       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         if: always()
+diff --git a/.github/workflows/unit-fractions-certificate-ghcr.yml b/.github/workflows/unit-fractions-certificate-ghcr.yml
+index a1b11c8..1664998 100644
+--- a/.github/workflows/unit-fractions-certificate-ghcr.yml
++++ b/.github/workflows/unit-fractions-certificate-ghcr.yml
+@@ -59,11 +59,11 @@ jobs:
+         run: |
+           # certificate: the zip
+           api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions"
+-          art="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$api/runs/$RUN/artifacts?name=$NAME")"
++          art="$(curl --max-time 120 -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$api/runs/$RUN/artifacts?name=$NAME")"
+           id="$(jq -r '.artifacts[0].id // empty' <<<"$art")"
+           digest="$(jq -r '.artifacts[0].digest // empty' <<<"$art")"
+           [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Run $RUN has no artifact $NAME with a digest."; exit 1; }
+-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o certificate.zip "$api/artifacts/$id/zip"
++          curl --max-time 120 -fsSL -H "Authorization: Bearer $GH_TOKEN" -o certificate.zip "$api/artifacts/$id/zip"
+           got="sha256:$(sha256sum certificate.zip | cut -d' ' -f1)"
+           [[ "$got" == "$digest" ]] || { echo "::error::The zip digest $got is not the stored digest $digest."; exit 1; }
+           bytes="$(wc -c < certificate.zip)"

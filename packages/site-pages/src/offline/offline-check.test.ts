@@ -44,7 +44,7 @@ beforeAll(() => {
   const site = join(dir, "site");
   mkdirSync(join(site, "notes"), { recursive: true });
   const page = (title: string) =>
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="icon" href="data:,"></head><body><h1>${title}</h1><p id="state">waiting</p><script type="module" src="/main.js"></script></body></html>`;
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="icon" href="data:,"></head><body><h1>${title}</h1><p id="state">waiting</p><p id="gap">null</p><script type="module" src="/main.js"></script></body></html>`;
   writeFileSync(join(site, "index.html"), page("Home"));
   writeFileSync(join(site, "notes", "index.html"), page("Notes"));
   writeFileSync(join(site, "main.js"), 'document.getElementById("state").textContent = "ready";\n');
@@ -68,8 +68,11 @@ describe("runCheckCli --offline", () => {
 describe.skipIf(browser === undefined)("checkSite --offline in a browser", { timeout: 60_000 }, () => {
   it("passes a site whose service worker keeps each page", async () => {
     const out = await buildSite("kept", { manifest: { name: "Field notes" } });
-    const result = await checkSite(options(out));
+    const result = await checkSite({ ...options(out), nullText: "report" });
     const offline = result.views.filter((view) => view.offline === true);
+    // The null probe reads each page one time, and not in the offline view
+    expect(offline.map((view) => view.nullText)).toEqual([undefined, undefined]);
+    expect(result.views.filter((view) => view.offline !== true).map((view) => view.nullText?.length)).toEqual([1, 1]);
     expect(offline.map((view) => [view.page, view.ok, view.problems])).toEqual([
       ["/", true, []],
       ["/notes/", true, []],

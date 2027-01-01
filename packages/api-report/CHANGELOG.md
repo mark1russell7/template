@@ -1,5 +1,64 @@
 # @mark1russell7/api-report
 
+## 0.8.3
+
+### Patch Changes
+
+- a546eb6: `api-report semver --self` tells how to get a verdict when a report of the form 1 does not fit itself. The new note names the cause and the command `api-report update`.
+- Updated dependencies [a546eb6]
+  - @mark1russell7/conventions@0.75.6
+
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [ef983fb]
+  - @mark1russell7/conventions@0.75.0
+
+## 0.8.1
+
+### Patch Changes
+
+- 5ed5ba9: New command `api-report model --out <file>`: it writes the model of each public package, with its doc comments, to one JSON file in the format `api-model/1`. New exports: `writeModel`, `MODEL_FORMAT`, `ModelOptions` and `ApiModelFile`.
+  
+  New field `undocumented` of the settings: the count of exports with no doc comment that a package keeps. A higher count is a fault, and a lower count asks for a lower limit, so the count can only go down. New export: `undocumentedExports`.
+- Updated dependencies [5ed5ba9]
+  - @mark1russell7/conventions@0.74.19
+
+## 0.8.0
+
+### Minor Changes
+
+- cba4a35: The report has the form 2, and the semver gate reads each name as TypeScript reads it in the source.
+  
+  - A report tells the target of a name when the text does not tell it: a declaration, a module or `global`. It also has each private declaration that an export uses.
+  - A type of a namespace import, two declarations with one name and a type of a different package get a verdict. A report compared with itself has no break.
+  - **Stricter:** a change of a private declaration is a change of each export that uses it. So the gate can ask for a larger bump.
+  - `check` still accepts a report of the form 1, and `semver` reads the two forms. `api-report update` writes the form 2.
+  - New: `api-report semver --self`, `fitSelf`, `runSelf`, `formatSelf`, `reportForm` and `reportGraph`. `tscTypecheck` takes the folder of the package.
+  - **Breaking:** the export `FIT_FILES` is removed, because each declaration has its own file. `FitProgram` and `FitStubs` have new fields.
+
+### Patch Changes
+
+- 2ca082a: The heading of the commands in a report has no count: `## bin: commands`. Before, two pull requests that each added a command wrote the same new count. Git merged the two lines with no conflict, the count was wrong, and the check failed on main. The check accepts the old heading, so no committed report must change. `api-report update` writes the new heading.
+- Updated dependencies [925ccee]
+- Updated dependencies [7dc25a1]
+- Updated dependencies [1407fb6]
+- Updated dependencies [c9c1fe4]
+  - @mark1russell7/conventions@0.74.17
+
+## 0.7.4
+
+### Patch Changes
+
+- 7adb579: `api-report semver` compares the API of a package again when a declaration has a renamed field in the pattern of a parameter, for example `({ a: b }: Input) => void`. The checker gives the finding `TS2842` for it in source, and not in a `.d.ts` file. Before this change, one such finding stopped the comparison, and each changed export counted as a break.
+  
+  - The finding is a note: the output shows it, and the verdict does not change. The result of `fitChanges` has it in the new optional field `notes`.
+  - An error that can make a type unknown stays an error. It counts only for the changes that use its declaration, directly or through a different declaration.
+  - The text of an error names the line of the report and the key of the declaration.
+- Updated dependencies [9347daa]
+  - @mark1russell7/conventions@0.74.16
+
 ## 0.7.3
 
 ### Patch Changes

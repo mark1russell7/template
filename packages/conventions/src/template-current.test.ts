@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { mergeTemplate, rootScripts, RULES, runChecks, runFix, TEMPLATE_FILES, templateGaps, templateTexts, type CheckOptions, type RuleResult } from "./index.ts";
+import { mergeTemplate, repositoryWorkflow, rootScripts, RULES, runChecks, runFix, TEMPLATE_FILES, templateGaps, templateTexts, type CheckOptions, type RuleResult } from "./index.ts";
 import { templateCurrentRule } from "./rules/template-current.ts";
 import { TEMPLATE_TEXTS, textsOfClone } from "./template-files.ts";
 
@@ -103,6 +103,13 @@ describe("templateGaps", () => {
     const own = OWN_WORKFLOW.replace(/ {2}site:\n {4}uses: .*\n/, "").replace("[ci, own, site]", "[ci, own]");
     expect(places(CI, WORKFLOW, own, (file) => file !== ".github/site.json")).toEqual([]);
     expect(places(CI, WORKFLOW, own, () => true)).toEqual(["jobs.site missing", "jobs.ci-ok.needs[site] missing"]);
+  });
+
+  it("does not ask a repository for the limits of the packages of the template", () => {
+    const template = JSON.stringify({ apiReport: { uniqueNames: true, undocumented: { "packages/of-the-template": 3 } } });
+    expect(templateGaps("package.json", template, "{}", () => false).map((gap) => gap.place)).toEqual(["apiReport"]);
+    expect(templateGaps("package.json", template, '{"apiReport":{"uniqueNames":true}}', () => false)).toEqual([]);
+    expect(mergeTemplate("package.json", template, "{}", () => false).text).not.toContain("undocumented");
   });
 
   it("compares the shared scripts of package.json by command, and leaves the versions to the update tools", () => {
@@ -270,5 +277,48 @@ describe("the rule template-current", () => {
   it("gives a break for a file that does not parse", () => {
     const broken = result(repository({ [CI]: "jobs: [\n", "CLAUDE.md": "## One\n- a\n", ".gitignore": "dist/\n" }));
     expect(broken.breaks.map((item) => item.message).join()).toMatch(/does not parse/);
+  });
+});
+
+describe("repositoryWorkflow", () => {
+  const job = (...steps: string[]): string => ["jobs:", "  a:", "    steps:", ...steps, "  b:", "    uses: ./.github/workflows/reusable-ci.yml", ""].join("\n");
+  const ONLY = "      - if: github.repository == 'made-up/template'";
+  const KEPT = "      - run: echo kept # a comment";
+  const pinned = (text: string): string => text.replace("./.github/workflows/reusable-ci.yml", `mark1russell7/template/.github/workflows/reusable-ci.yml@${NEW} # main`);
+
+  it("removes a step of the template with the comments above it, and pins the rest", () => {
+    const text = job("      # The first comment", "", "      # A second comment", ONLY, "        run: |", "          echo one", "", "          echo two", "      # The comment of the kept step", KEPT);
+    expect(repositoryWorkflow(text, NEW)).toBe(pinned(job("      # The first comment", "", "      # The comment of the kept step", KEPT)));
+  });
+
+  it("removes a step at each place: the first, the middle and the last, also two in a row", () => {
+    const step = [ONLY, "        uses: actions/checkout@v6 # v6", "        with:", "          path: x # the end"];
+    for (const steps of [[...step, KEPT], [KEPT, ...step], [KEPT, ...step, ...step, KEPT], ["      - name: Named", "        if: github.repository == 'made-up/template' && always()", "        run: echo x", KEPT]])
+      expect(repositoryWorkflow(job(...steps), NEW)).toBe(pinned(job(...steps.filter((line) => line === KEPT))));
+  });
+
+  it("keeps a step with a different condition, a script that has the text, and the line ends", () => {
+    const text = job("      - if: github.repository != 'made-up/template'", "        run: |", "          - if: github.repository == 'made-up/template'", KEPT);
+    expect(repositoryWorkflow(text, NEW)).toBe(pinned(text));
+    const crlf = job(ONLY, "        run: echo x", KEPT).replaceAll("\n", "\r\n");
+    expect(repositoryWorkflow(crlf, NEW)).toBe(pinned(job(KEPT)).replaceAll("\n", "\r\n"));
+  });
+
+  it("keeps the last line of the script above, also when the line starts with a number sign", () => {
+    const script = ["      - run: |", "          echo one", "          # a line of the script"];
+    expect(repositoryWorkflow(job(...script, "      # The comment of the step", ONLY, "        run: echo x"), NEW)).toBe(pinned(job(...script)));
+  });
+
+  it("keeps the steps of a job that has only steps of the template, because a job with no step does not start", () => {
+    const text = job(ONLY, "        run: echo x", ONLY, "        run: echo y");
+    expect(repositoryWorkflow(text, NEW)).toBe(pinned(text));
+  });
+
+  it("changes no job of a file of the template, and leaves no gap", () => {
+    for (const [path, text] of Object.entries(templateTexts()).filter(([file]) => file.startsWith(".github/workflows/"))) {
+      const own = repositoryWorkflow(text, NEW);
+      expect(templateGaps(path, text, own), path).toEqual([]);
+      expect(own, path).not.toMatch(/^ +- if: github\.repository == /mu);
+    }
   });
 });

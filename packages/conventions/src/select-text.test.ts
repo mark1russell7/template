@@ -1,6 +1,6 @@
 // The text scans of the test selection: the same result as the regular expressions that they replace, in a linear time.
 import { describe, expect, it } from "vitest";
-import { nameTokens, withoutComments, withoutQuery, withoutTypeImports } from "./select-text.ts";
+import { namesWord, nameTokens, withoutComments, withoutQuery, withoutTypeImports } from "./select-text.ts";
 
 /** The regular expressions of before. They are right, but their time grows with the square of the length on some texts. */
 const NAME_TOKEN = /[\w@$+-][\w.@$+-]*\.[A-Za-z0-9]+/g;
@@ -64,5 +64,18 @@ describe("withoutComments", () => {
 describe("withoutQuery", () => {
   it("cuts an address at the first query or fragment", () => {
     expect(["/a/?b=1#c", "./a.ts?raw", "/a/#b?c", "/a/", ""].map(withoutQuery)).toEqual(["/a/", "./a.ts", "/a/", "/a/", ""]);
+  });
+});
+
+describe("namesWord", () => {
+  it("finds a name only as a whole word", () => {
+    expect(['"lint"', "run lint now", "bin/lint)", "lint", "a\nlint\n", "`lint`"].filter((text) => !namesWord(text, "lint"))).toEqual([]);
+    expect(['"lint:text"', "eslint", "lint-staged", "a.lint", "", "lin"].filter((text) => namesWord(text, "lint"))).toEqual([]);
+    expect(namesWord("eslint lint", "lint")).toBe(true);
+    expect(namesWord("a + b", "")).toBe(false);
+  });
+
+  it("reads many parts of a name in a linear time", () => {
+    expect(namesWord("lint".repeat(LENGTH), "lint")).toBe(false);
   });
 });
