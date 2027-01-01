@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "@mark1russell7/optional/read";
 import { SITE_CONFIG_PATH } from "@mark1russell7/site-pages/config";
 import { byCode } from "../workspace.ts";
 import type { Rule } from "../rule.ts";
@@ -18,7 +19,7 @@ import { PAGES_WORKFLOWS, pagesCalls } from "./pages-site.ts";
 function siteCheckOf(text: string): { readonly value: unknown } | null {
   try {
     const config: unknown = JSON.parse(text);
-    return typeof config === "object" && config !== null && !Array.isArray(config) ? { value: (config as Record<string, unknown>)["site-check"] } : null;
+    return isRecord(config) ? { value: config["site-check"] } : null;
   } catch {
     return null;
   }
