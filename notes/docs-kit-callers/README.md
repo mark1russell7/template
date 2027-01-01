@@ -16,7 +16,7 @@ These patches remove the copies of the handoff, the error boundary, the promise 
 1. `@mark1russell7/site-pages` 0.14.4 is on npm, and it has the four parts.
 2. In a site, apply the patch at the commit of the table, or at a newer one: `git apply --3way <file>`.
 3. Start `pnpm install`. The patches do not change the lockfile.
-4. If the patch uses `button`, the pin of the template in the workflows must be `ca945514` or newer. On 2026-12-31 only `text` has an older pin. The site check runs the bundle of its own commit, not the npm release. An older bundle has no `button`, and the probe then fails.
+4. If the patch uses `button`, the pin of the template in the workflows must be `ca945514` or newer. On 2027-01-01 each of the six sites of the button finder has such a pin. The site check runs the bundle of its own commit, not the npm release. An older bundle has no `button`, and the probe then fails.
 5. Start the type check, the tests and the site check of the repository.
 
 ## The patches
