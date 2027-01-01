@@ -204,8 +204,8 @@ importers:
         specifier: workspace:*
         version: link:packages/conventions
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/rigor-chaos':
         specifier: ^0.5.0
         version: 0.5.3
@@ -259,8 +259,8 @@ importers:
         version: 0.0.40
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.0
         version: 0.2.10
@@ -283,8 +283,8 @@ importers:
   packages/boundaries:
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
@@ -323,8 +323,8 @@ importers:
         specifier: ^2.13.0
         version: 2.16.0
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/otel-ts':
         specifier: ^0.16.9
         version: 0.16.9(112b8bbef8d89536b875a4ba7e7d9795)
@@ -447,8 +447,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/rigor-chaos':
         specifier: ^0.5.0
         version: 0.5.3
@@ -507,8 +507,8 @@ importers:
         specifier: workspace:*
         version: link:../conventions
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/packing':
         specifier: 0.6.1
         version: 0.6.1
@@ -565,8 +565,8 @@ importers:
         version: 2.9.1
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.0
+        version: 10.0.0
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.13
         version: 0.2.13(@mark1russell7/rigor-chaos@0.5.3)(@mark1russell7/rigor-proxy@0.5.5(zod@4.6.7))(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)(vitest@5.1.2)
@@ -1079,8 +1079,8 @@ packages:
     resolution: {integrity: sha512-3TG8Thm1dAa5yNfsSe3g2z/KI+tzEAuuiIaRTIQs7eH1EZqWCoAqZ5llWFhGUjRl9b6y7Z266qfllAguIJ9eew==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/cue@9.0.0':
-    resolution: {integrity: sha512-9Bqys10J2t6fTEfjmcry8jdlQXQJfDTjLA1MqferLTo/4m7gb/od9GV05cIezusZ8jNBapo7BE3eEVZx0Mp/iA==}
+  '@mark1russell7/cue@10.0.0':
+    resolution: {integrity: sha512-MeCDMvSy0OHz2+bhZGCXkAt4vN6RvnT+sC27fPT720JSEksF5nYl9GaU1bERF0TIz5qBbqPXLbRZ6GSHWdPdHA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1397,8 +1397,8 @@ packages:
     resolution: {integrity: sha512-IwKQHx9U+k5AbEzZ8q4CxImQCuYXSFhvzMOSgy5UGYrZRIBO9RES7SYrXDrKqQFtMl5qD2QbibffevUPsrUW+A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.2.0':
-    resolution: {integrity: sha512-RwATyhH9VchY4BdPh46isz+Zi7ebZwF89JcvKnZ+Cr4ie/FAPZSpfZu50ziHxtnLCzAxgNddit0CuYDPZs5TEQ==}
+  '@mark1russell7/text@0.3.0':
+    resolution: {integrity: sha512-2OHF4nxqeMi5g7t0b32HiIdpwrJcmxlXaLybXMbwLFf+8Ll56UA4Zq/jWl8qWZsL56Oade/VaPPdGuDyQQ7e8A==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/typeset@0.1.9':
@@ -3882,9 +3882,9 @@ snapshots:
     dependencies:
       '@mark1russell7/optional': 1.10.1
 
-  '@mark1russell7/cue@9.0.0':
+  '@mark1russell7/cue@10.0.0':
     dependencies:
-      '@mark1russell7/text': 0.2.0
+      '@mark1russell7/text': 0.3.0
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -4059,7 +4059,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.6': {}
 
-  '@mark1russell7/text@0.2.0': {}
+  '@mark1russell7/text@0.3.0': {}
 
   '@mark1russell7/typeset@0.1.9':
     dependencies:
