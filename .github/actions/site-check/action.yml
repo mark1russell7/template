@@ -27,7 +27,7 @@ inputs:
     default: ""
   site-check-wide-font:
     description: >-
-      What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json, and no field gives report.
+      What a view that fits in its own fonts but not in a wide font (Verdana or DejaVu Sans) does. fail: it fails the view. report: the check reports it only. off: the check skips the wide font. Empty reads the field sitePages.wideFont of package.json. No field gives report before 2027-01-25, and fail from that day.
     default: ""
   site-check-main:
     description: >-

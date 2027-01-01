@@ -1,0 +1,26 @@
+diff --git a/.github/site.json b/.github/site.json
+index 1cee87e..55a26a1 100644
+--- a/.github/site.json
++++ b/.github/site.json
+@@ -16,6 +16,7 @@
+   "site-name": "lag",
+   "data-stamps": "packages/site/dist/data-stamps.json",
+   "site-check": true,
++  "site-check-wide-font": "fail",
+   "site-check-pages": "/playground/,/,/releases/,/status/",
+   "site-check-probe": "packages/site/src/check-probe.ts",
+   "site-bar": true
+diff --git a/packages/site/src/playground/timeline/InpScatterPanel.tsx b/packages/site/src/playground/timeline/InpScatterPanel.tsx
+index 9b9eefb..9fdc006 100644
+--- a/packages/site/src/playground/timeline/InpScatterPanel.tsx
++++ b/packages/site/src/playground/timeline/InpScatterPanel.tsx
+@@ -108,7 +108,8 @@ const ScatterChart = memo(function ScatterChart({ points, thresholds, descriptio
+                         domain : [0, maxBlocking],
+                         ticks : [0, ...ticksOf(50, maxBlocking)],
+                         tickFormat : (tick : number) => tickText(tick),
+-                        label : "Blocking time of overlapping long frames (ms, log scale)",
++                        // The long label is wider than a phone in a wide font
++                        label : narrow ? "Blocking time of the frames (ms, log scale)" : "Blocking time of overlapping long frames (ms, log scale)",
+                         labelAnchor : "center",
+                         labelOffset : 36,
+                         grid : true,

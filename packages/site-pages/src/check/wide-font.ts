@@ -5,8 +5,9 @@
  * problem that shows only in the wide font is a page that fits by the width of its font, not by its layout. Each computer
  * finds it: the page fails before a computer with wider fonts shows it.
  *
- * The mode `report`, the default, gives the problems in `wideFont` of the view, and the view does not fail. A site turns the
- * failure on with the field `sitePages.wideFont` of its package.json, or with `--wide-font fail`. The mode `off` skips the pass.
+ * The mode `report` gives the problems in `wideFont` of the view, and the view does not fail. The mode `fail` fails the view, and
+ * the mode `off` skips the pass. The command has the default `report` before the day `WIDE_FONT_FAILS_FROM`, and `fail` from that
+ * day. A site chooses its mode with the field `sitePages.wideFont` of its package.json, or with `--wide-font`.
  */
 import { readModeField } from "./mode-field.ts";
 
@@ -15,6 +16,14 @@ export type WideFontMode = "fail" | "report" | "off";
 
 /** The modes, for the CLI and package.json. */
 export const WIDE_FONT_MODES: readonly WideFontMode[] = ["fail", "report", "off"];
+
+/**
+ * The first day, in UTC, on which the command fails a page that fits only by the width of its fonts. It applies to a site that
+ * gives no mode.
+ *
+ * On 2026-12-30, the site check read 64 public sites, and 4 sites had such a page. The day gives each of them time for its repair.
+ */
+export const WIDE_FONT_FAILS_FROM = "2027-01-25";
 
 /**
  * The wide fonts, in order. Verdana is on Windows and macOS. DejaVu Sans, of almost the same width, is on most Linux systems,
@@ -51,8 +60,8 @@ export function wideFontProblem(problem: string): string {
 
 /**
  * This function reads the mode from the field `sitePages.wideFont` of the package.json in `cwd`. No file or no field gives
- * `report`. A field with another value gives an Error.
+ * `report` before the day `WIDE_FONT_FAILS_FROM`, and `fail` from that day. A field with another value gives an Error.
  */
-export function readWideFontMode(cwd: string): WideFontMode | Error {
-  return readModeField(cwd, "wideFont", WIDE_FONT_MODES, "report");
+export function readWideFontMode(cwd: string, now: Date = new Date()): WideFontMode | Error {
+  return readModeField(cwd, "wideFont", WIDE_FONT_MODES, now.toISOString().slice(0, 10) < WIDE_FONT_FAILS_FROM ? "report" : "fail");
 }

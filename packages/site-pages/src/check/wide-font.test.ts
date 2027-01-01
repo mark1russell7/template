@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readModeField } from "./mode-field.ts";
-import { readWideFontMode, WIDE_FONT, WIDE_FONT_FAMILY, WIDE_FONT_KEEP, wideFontProblem } from "./wide-font.ts";
+import { readWideFontMode, WIDE_FONT, WIDE_FONT_FAILS_FROM, WIDE_FONT_FAMILY, WIDE_FONT_KEEP, wideFontProblem } from "./wide-font.ts";
 
 describe("WIDE_FONT", () => {
   it("is a valid script that sets the wide font with !important", () => {
@@ -41,15 +41,26 @@ describe("readWideFontMode", () => {
     return folder;
   };
 
-  it("gives report with no file, no JSON, no field sitePages or no field wideFont", () => {
-    expect(readWideFontMode(folder)).toBe("report");
-    expect(readWideFontMode(manifest("{"))).toBe("report");
-    expect(readWideFontMode(manifest(JSON.stringify({ name: "x" })))).toBe("report");
-    expect(readWideFontMode(manifest(JSON.stringify({ sitePages: { bareErrors: "fail" } })))).toBe("report");
+  it("gives report before the day WIDE_FONT_FAILS_FROM and fail from that day, when the site gives no mode", () => {
+    const from = new Date(`${WIDE_FONT_FAILS_FROM}T00:00:00Z`);
+    const before = new Date(from.getTime() - 1);
+    const both = (cwd: string): unknown[] => [readWideFontMode(cwd, before), readWideFontMode(cwd, from)];
+    expect(both(folder), "no file").toEqual(["report", "fail"]);
+    for (const text of ["{", JSON.stringify({ name: "x" }), JSON.stringify({ sitePages: { bareErrors: "report" } })]) {
+      expect(both(manifest(text)), text).toEqual(["report", "fail"]);
+    }
   });
 
-  it("gives each mode of the field, and an Error for another value", () => {
-    for (const mode of ["fail", "report", "off"]) expect(readWideFontMode(manifest(JSON.stringify({ sitePages: { wideFont: mode } })))).toBe(mode);
+  it("gives the mode of the field before the day and from the day", () => {
+    const from = new Date(`${WIDE_FONT_FAILS_FROM}T00:00:00Z`);
+    const before = new Date(from.getTime() - 1);
+    for (const mode of ["fail", "report", "off"]) {
+      const cwd = manifest(JSON.stringify({ sitePages: { wideFont: mode } }));
+      expect([readWideFontMode(cwd, before), readWideFontMode(cwd, from)], mode).toEqual([mode, mode]);
+    }
+  });
+
+  it("gives an Error for a value that is not a mode", () => {
     expect(readWideFontMode(manifest(JSON.stringify({ sitePages: { wideFont: "warn" } })))).toEqual(
       new Error(`the field sitePages.wideFont of package.json must be fail, report or off, not "warn"`),
     );
