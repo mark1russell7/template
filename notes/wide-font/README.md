@@ -34,8 +34,11 @@ The patch of `packing` also imports `scroll-cue.css` on the page. Without that s
 
 A site that cannot repair its page before the day sets `"site-check-wide-font": "report"` in `.github/site.json`.
 
-## The text of the workflow
+## The workflows
 
-`workflow.patch` corrects the description of the input `site-check-wide-font` in `reusable-pages.yml`. It changes only that text. Apply it with this change or after it.
+`workflow.patch` has two parts. Apply it before 2027-01-25.
+
+- `ci.yml`: the job `stamp` checks the site of a new repository with `--wide-font fail`. That step starts in this repository, so it reads the `report` of the root `package.json`. Without the patch, the job passes a new site that fails its own check from that day. The stamped site fits in the wide font today, so the patch fails no view.
+- `reusable-pages.yml`: the description of the input `site-check-wide-font` names the day. No behavior depends on it.
 
 Remove this folder when the 4 sites and the workflow have their patches.
