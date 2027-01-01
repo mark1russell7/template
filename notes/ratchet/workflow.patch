@@ -1,0 +1,138 @@
+diff --git a/.github/workflows/reusable-ci.yml b/.github/workflows/reusable-ci.yml
+index 930b2e98..7a6f65f0 100644
+--- a/.github/workflows/reusable-ci.yml
++++ b/.github/workflows/reusable-ci.yml
+@@ -219,6 +219,12 @@ on:
+           variable CI_SELECTION with the value shadow or off turns the skip off. Each other event starts each job.
+         type: boolean
+         default: false
++      ratchet:
++        description: >-
++          The mode of the job ratchet on a pull request: fail or warn. With fail, a new function over a limit fails the
++          CI, and so does a rise of the total excess of the repository. With warn, the job shows the same findings and passes.
++        type: string
++        default: fail
+     secrets:
+       CONVENTIONS_PRIVATE_PATTERNS:
+         description: >-
+@@ -1003,6 +1009,33 @@ jobs:
+           path: ~/.cache/test-inputs
+           key: test-inputs-${{ inputs.working-directory }}-${{ github.sha }}
+ 
++  # The ratchet of the functions, on each pull request. The atlas reads only the changed files, so the job needs no install
++  # of the repository. It is a job of its own, so a slow check does not delay its answer. A dispatched run of a pull request
++  # starts it too: the job pull then gives the base. On a pull request, the job pull does not start.
++  ratchet:
++    needs: pull
++    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}
++    runs-on: ${{ (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && (fromJSON(inputs.runners || '{}')['ubuntu-latest'] == 'run' && format('run-{0}-{1}', github.run_id, github.run_attempt) || fromJSON(inputs.runners || '{}')['ubuntu-latest'].run && fromJSON(format('["run-{0}-{1}","{2}"]', github.run_id, github.run_attempt, fromJSON(inputs.runners || '{}')['ubuntu-latest'].run)) || fromJSON(inputs.runners || '{}')['ubuntu-latest']) || 'ubuntu-latest' }}
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      # The merge base needs the history
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++          fetch-depth: 0
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@316eedce2b0508a701eef50a9081ae31992afe9a # main
++        with:
++          package-json-file: ${{ inputs.working-directory }}/package.json
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: "26"
++      - uses: metrograph-labs/codeatlas/.github/actions/ratchet@a75ef4792eaf5a72c77850ce64a2bcb621b323d8 # main
++        with:
++          mode: ${{ inputs.ratchet }}
++          base: ${{ needs.pull.outputs.base-sha }}
++
+   # The tests with coverage, in parallel with the job checks and with a time limit of their own. Thus the coverage does
+   # not make the job checks slower, and a slow coverage does not stop it. Not strict (coverage on main), the job does not
+   # fail the CI. The gate of release.yml does not start it, so a release does not wait for it.
+diff --git a/CI.md b/CI.md
+index 06718962..49765f34 100644
+--- a/CI.md
++++ b/CI.md
+@@ -76,6 +76,7 @@ On a pull request, the step "Version bump of the API change" starts `api-report
+ | `release-build` | (empty) | The input `build` of the `release.yml` of the repository, for the release check. |
+ | `release-node-version` | `26` | The input `node-version` of the `release.yml` of the repository, for the release check. |
+ | `release-window` | `true` | A pull request that changes a workflow or `scripts/release/` fails while a release of its base branch is open (refer to "The release window"). |
++| `ratchet` | `fail` | The mode of the job `ratchet` on a pull request: `fail` or `warn` (refer to "The ratchet of the functions"). |
+ | `pull-request-private` | `false` | In a private repository, the job `pull` finds the pull request of a dispatched run. The caller also gives `pull-requests: read` (refer to "A dispatched run of a pull request"). |
+ 
+ ### Coverage
+@@ -154,6 +155,21 @@ The job `release-check` of `reusable-ci.yml` has the three short checks of a pul
+ - The check has the name `release-check` only when the release check runs in it. Else its name is `changesets`. Thus a passed `release-check` always tells that the release build passed.
+ - A ruleset names only the summary jobs (refer to "The check of the ruleset"). A ruleset that names `ci / changesets` or `ci / release-window` blocks each merge after the move of the pin.
+ 
++### The ratchet of the functions
++
++On each pull request, the job `ratchet` of `reusable-ci.yml` compares the functions of the change with the merge base. It starts the action `ratchet` of `metrograph-labs/codeatlas`. The job fails in these cases:
++
++- A new function is over a limit.
++- An earlier function goes over a limit.
++- The total excess of the repository rises.
++
++The input `ratchet` gives the mode. The default is `fail`. With `warn`, the job shows the same findings and passes.
++
++- The job needs no install of the repository, because it reads only the changed files.
++- The selection does not skip the job. GitHub counts a skipped job as a pass.
++- A dispatched run of a pull request starts the job too. The job `pull` then gives its base.
++- The job uses one paid minute for each run in a private repository.
++
+ ### The release window
+ 
+ GitHub refuses the tag of a release (HTTP 403) when a workflow file changes between the version merge and the tag job (`RELEASING.md`, "A tag that GitHub refuses").
+diff --git a/scripts/workflows/ratchet-job.test.ts b/scripts/workflows/ratchet-job.test.ts
+new file mode 100644
+index 00000000..58a054cd
+--- /dev/null
++++ b/scripts/workflows/ratchet-job.test.ts
+@@ -0,0 +1,47 @@
++// The job ratchet of reusable-ci.yml (CI.md, "The ratchet of the functions"). Start it with "pnpm test:workflows".
++// GitHub counts a skipped job as a pass. Thus the job must start on each pull request, whatever the other jobs give, and
++// its result must reach the check of the ruleset.
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { test } from "node:test";
++import { parse } from "yaml";
++import { parseWorkflow } from "../../packages/conventions/src/workflow.ts";
++
++const source = readFileSync(new URL("../../.github/workflows/reusable-ci.yml", import.meta.url), "utf8");
++const job = parseWorkflow("reusable-ci.yml", source).jobs.find(({ id }) => id === "ratchet");
++
++interface Step {
++  readonly uses?: string;
++  readonly with?: Readonly<Record<string, unknown>>;
++}
++const raw = parse(source) as {
++  readonly on: { readonly workflow_call: { readonly inputs: Readonly<Record<string, { readonly default?: unknown }>> } };
++  readonly jobs: Readonly<Record<string, { readonly needs?: unknown; readonly "continue-on-error"?: unknown; readonly steps?: readonly Step[] }>>;
++};
++
++test("the job starts on each pull request and on a dispatched run of one, and no input turns it off", () => {
++  assert.ok(job !== undefined, "The workflow has the job ratchet.");
++  // The job pull does not start on a pull request. Thus the condition has !cancelled(), or GitHub skips the job too
++  assert.equal(job.if.trim(), "${{ !cancelled() && (github.event_name == 'pull_request' || needs.pull.outputs.found == 'true') }}");
++  assert.equal(raw.jobs["ratchet"]?.needs, "pull");
++  const step = raw.jobs["ratchet"]?.steps?.find(({ uses }) => uses?.startsWith("metrograph-labs/codeatlas/"));
++  assert.equal(step?.with?.["base"], "${{ needs.pull.outputs.base-sha }}");
++});
++
++test("a broken rule fails the CI by default, and the job does not hide the failure", () => {
++  assert.equal(raw.on.workflow_call.inputs["ratchet"]?.default, "fail");
++  assert.equal(raw.jobs["ratchet"]?.["continue-on-error"], undefined);
++  const step = raw.jobs["ratchet"]?.steps?.find(({ uses }) => uses?.startsWith("metrograph-labs/codeatlas/.github/actions/ratchet@"));
++  assert.match(step?.uses ?? "", /@[0-9a-f]{40}$/, "The pin of the action is a commit.");
++  assert.equal(step?.with?.["mode"], "${{ inputs.ratchet }}");
++});
++
++test("the version of pnpm comes from the package.json of the input working-directory", () => {
++  const setup = raw.jobs["ratchet"]?.steps?.find(({ uses }) => uses?.includes("/actions/setup-pnpm@"));
++  assert.equal(setup?.with?.["package-json-file"], "${{ inputs.working-directory }}/package.json");
++});
++
++test("the checkout has the history, so the action finds the merge base", () => {
++  const checkout = raw.jobs["ratchet"]?.steps?.find(({ uses }) => uses?.startsWith("actions/checkout@"));
++  assert.equal(checkout?.with?.["fetch-depth"], 0);
++});
