@@ -109,6 +109,7 @@ export {
   filteredInstall,
   sharedCi,
   siteCheckInCi,
+  siteCheckOn,
   sourceMain,
   testFilesRun,
   testPorts,

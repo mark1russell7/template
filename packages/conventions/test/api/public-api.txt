@@ -430,6 +430,7 @@ sharedNames: .#sharedNames
 showFiles: .#showFiles
 signaturesOf: .#signaturesOf
 siteCheckInCi: .#siteCheckInCi
+siteCheckOn: .#siteCheckOn
 skippableJobs: .#skippableJobs
 sourceMain: .#sourceMain
 spansOf: .#spansOf
@@ -2632,6 +2633,9 @@ export declare function signaturesOf(homes: readonly Home[]): Signature[];
 
 ### .#siteCheckInCi
 export declare const siteCheckInCi: Rule;
+
+### .#siteCheckOn
+export declare const siteCheckOn: Rule;
 
 ### .#skippableJobs
 export declare function skippableJobs(needsOf: ReadonlyMap<string, readonly string[]>, own: ReadonlySet<string>): Set<string>;
