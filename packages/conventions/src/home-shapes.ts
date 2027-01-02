@@ -7,7 +7,7 @@ import { rowsOfText } from "./home-shape-rows.ts";
  * A function that the root does not export has the path of its entry, for example /read.
  */
 export const HOME_SHAPES: Readonly<Record<string, { readonly version: string; readonly functions: readonly (readonly [name: string, length: number, weight: number, hash: string, entry?: string])[] }>> = {
-  "@mark1russell7/alerts": { version: "0.14.1", functions: rowsOfText(`ackChannels 31 4 oixyenm79w
+  "@mark1russell7/alerts": { version: "0.14.3", functions: rowsOfText(`ackChannels 31 4 oixyenm79w
 ackPress 17 0 bbb0i8pe94
 acknowledgmentOf 43 5 15g10ew23u6
 add 357 43 kdmjt3z382
@@ -19,6 +19,10 @@ advanceHealth 27 3 kmkkff5x3m
 ageCanary 209 28 107nukxon5x
 agreedAt 40 15 9z515g55gx
 allRetirements 39 3 4q1gc3yuc6
+answerNode 329 62 gl8jjuc6g5
+answeredInterests 160 33 6hyum8novb
+answeredWatch 70 13 kgtpygmn0v
+answeredWeight 32 3 aup03efw8h
 areasWithoutBlocks 63 13 8w646ear97
 asksForAck 79 15 9pzsfgoqii
 assessWithShadow 94 13 kl0f0rxixz
@@ -63,11 +67,10 @@ contactChannels 177 33 trkgz9fl80
 contactMessage 247 25 14gavz6kpgx
 contextSource 25 2 14gcvhc6xs
 copyDarkAt 26 9 15397fdvbl8
-copyProblems 370 50 aeee5bp7og
 copyStages 118 31 ihseksarfl
 coverage 126 15 aop5whval6
 coverageCandidates 44 0 10bhrb2okps
-coverageHoldAt 64 11 17t1rnb4gu7
+coverageHoldAt 180 31 l6j5zrvi8l
 coverageKinds 87 12 gj8xumeyra
 coverageLosses 385 58 o979auxtah
 coverageShort 20 5 13gaa94tdk0
@@ -137,7 +140,7 @@ incidents 43 3 rvh4gulp5k
 indicatorBreadth 186 23 5jlgk1nt70
 indicatorSurprise 98 12 2ou488htdy
 indicatorUnits 35 0 skodmcctgr
-interestsPayload 358 66 1694svylpdu
+interestsPayload 363 66 q15fsdsy2l
 isContactUrl 22 1 wqp3zss1ht
 isShape 20 4 86gkxbsray
 isSignal 30 11 iip0ok1in0
@@ -169,6 +172,7 @@ mapPayload 181 24 p2g3sti062
 matchPlaces 169 43 7nieb4khkm
 matchSubjects 61 5 qyc9yh138l
 measureOf 29 4 17hug5e7sp4
+measuredEdges 223 28 s5trod4u3c
 memoryLowAt 17 5 pgnorippe3
 messageKey 46 8 d48hx9fule
 messageOf 251 32 12j4w7aj338
@@ -286,11 +290,13 @@ sourceRegion 22 0 18atnikrowk
 staleMovingPlaces 50 5 sudz2rhpz2
 staleTime 33 10 ibgtxf25l3
 startHealth 23 0 r1uj903n2j
+stateOfCode 144 29 qkwrhsuvkt
 statusName 51 5 23ukdd0mzn
 statusProblems 137 25 11m5uyh5mlp
 statusWatches 93 14 fhwffhm0fv
 stepSizeText 71 18 13jsjacdxhd
 surpriseOf 352 65 9vg00vuohs
+systemHoldOf 30 1 11xgk783qoa
 tableLevel 161 42 cdymyu8foe
 threats 85 14 v85ycdlg26
 throttleProblems 180 32 7onzhin8x8
@@ -305,11 +311,11 @@ watchProblems 146 24 iqy7xk2nlo
 watchWithHoldings 98 22 qudir22mgo
 watchedDrillMiss 177 42 w7m1r63w6d
 watchedDrillReportAt 25 8 2fukk9jwz7
-watchedStates 72 8 an7gycj6ld
+watchedStates 68 8 10x19o7igth
 whyLine 189 40 119f3ochvm1
 withValues 27 1 aierbkzhd3
 workLayer 176 20 11szym3rk5x`) },
-  "@mark1russell7/algebra": { version: "0.9.28", functions: rowsOfText(`acceptQueueLimit 46 13 11vkucddwt4
+  "@mark1russell7/algebra": { version: "0.9.29", functions: rowsOfText(`acceptQueueLimit 46 13 11vkucddwt4
 addDays 30 10 evilnaes57 /clock
 addMonths 145 34 x5l0ilina0 /clock
 algebraProblems 229 35 2nhwkhgrtu
@@ -1019,7 +1025,7 @@ valueAt 16 2 hat8i20ste /structure
 visualizeDAG 96 23 yhm76mlh8u /dag
 window 46 10 185ic22d1kx
 zip 104 22 9f9aeiiu9b`) },
-  "@mark1russell7/conventions": { version: "0.76.1", functions: rowsOfText(`addReleaseMode 197 43 78dr9wra
+  "@mark1russell7/conventions": { version: "0.76.2", functions: rowsOfText(`addReleaseMode 197 43 78dr9wra
 addedLines 25 7 mk82gjj3sd /select
 addedLines 146 34 hol9i9acre /select
 addedLinesOfPatch 99 27 rbl0p13q7e /home-shape-measure
@@ -1295,7 +1301,7 @@ workflowGaps 17 0 vc0sp8niw0 /permissions
 workflowPeaks 392 57 nn2j9c3x91
 workflowShape 18 0 wfddq3551k
 workspaceGlobs 136 30 e997t7e7qx`) },
-  "@mark1russell7/cue": { version: "9.0.0", functions: rowsOfText(`cueEvalArgs 19 0 j8lbkhbsuc
+  "@mark1russell7/cue": { version: "10.0.0", functions: rowsOfText(`cueEvalArgs 19 0 j8lbkhbsuc
 cueFiles 39 9 lybnq6gnru
 dependenciesJsonText 23 5 11lvst1104i
 featureToFieldName 18 7 xrxzkadn1s
@@ -1307,7 +1313,7 @@ readFeatures 21 3 16maatjjbly
 resolveFeatures 23 0 dtybnrj2pu
 resolveFeatures 118 23 6med4acldy
 tsconfigPresetOf 27 8 i7yo29oyqm`) },
-  "@mark1russell7/desktop": { version: "0.1.19", functions: rowsOfText(`allowsNavigation 19 7 ip023qww4h
+  "@mark1russell7/desktop": { version: "0.1.20", functions: rowsOfText(`allowsNavigation 19 7 ip023qww4h
 allowsSender 19 6 15u7gtvam19
 allowsSiteNavigation 26 10 y9i5cjs1w
 captureWindowOptions 43 0 vroqovhpdp
@@ -1474,7 +1480,7 @@ planCopies 252 38 119spy6o7k9
 shownAnswer 102 13 m4jjp37or
 speedOf 125 23 2wnx60mio
 withRelease 81 9 wqi8y8mqc3`) },
-  "@mark1russell7/harness": { version: "0.17.4", functions: rowsOfText(`ackTrip 66 10 17nwnsk7emw
+  "@mark1russell7/harness": { version: "0.17.5", functions: rowsOfText(`ackTrip 66 10 17nwnsk7emw
 addressOf 19 0 sq6j8we827
 addressOf 33 6 kurkytrzxh
 arrivalOf 55 14 4wapn4473c
@@ -1487,6 +1493,7 @@ callOf 95 21 jemj85mdck
 cancelsOf 39 8 1064a0d1mp4
 cargoVersions 117 30 s83ginhl8
 cgroupKeyed 70 11 k5vznbtnts
+chargesOf 75 21 1fdnmb6cd
 clientOf 121 25 x60lt8st37
 clockOffsetOf 54 9 vbdkgq2cek
 closeOrExit 62 17 gxv4sm0qnn
@@ -1732,7 +1739,7 @@ standaloneCommand 31 1 j5jbumcifd
 staticRoutes 89 10 dbff6i8qq0
 statusViewOf 312 42 iz16abpw1p
 stealShare 28 9 mjn3uruaxs
-stepBand 130 31 wkbpw42b83
+stepBand 184 19 jm62j6v4a8
 streamEnded 21 0 nxvh387n26
 streamOf 223 51 pobtc1g9l3
 streamOf 73 17 amcsqllggm
@@ -2445,7 +2452,7 @@ readModulus 23 7 181joeupggx /unit-fractions
 readProblem 70 14 74g9voocju /unit-fractions
 readScope 75 5 uvut944lh6 /unit-fractions
 shift 48 11 dp4hb5k6i9 /unit-fractions`) },
-  "@mark1russell7/kind": { version: "0.15.14", functions: rowsOfText(`announcementsOf 107 9 p7quwggolc
+  "@mark1russell7/kind": { version: "0.15.15", functions: rowsOfText(`announcementsOf 107 9 p7quwggolc
 arpMacOf 64 16 1582xpc8x1g
 backendsAt 42 10 cjffjr9roy
 backlogEnd 46 8 qe6cghuiv9
@@ -2461,6 +2468,7 @@ capOf 37 7 17uew1gm2if
 cellBound 23 1 malc2hthpt
 cellsTable 143 13 sk1tvbojur
 certificateArgs 19 0 rqqdell6gj
+checkRun 52 9 w81raruhnm
 cidrOverlap 30 8 tv19yhue7d
 cidrRange 134 32 vbnrhur37n
 ciliumBackendsOf 186 35 3a5ulkiu2g
@@ -3213,7 +3221,7 @@ validationCodec 298 18 11bp6grwecj /structure
 validationFunctor 49 0 10e50b7fx9o /structure
 validationMonoid 119 0 wb73740o0s /structure
 validationsOf 296 20 58xdaex54t /structure`) },
-  "@mark1russell7/otel-sink": { version: "0.8.0", functions: rowsOfText(`addNote 136 25 16s22pk9p19
+  "@mark1russell7/otel-sink": { version: "0.8.1", functions: rowsOfText(`addNote 136 25 16s22pk9p19
 addSilence 136 13 m7zygeqngx
 alertDeliveryOf 56 12 bbpsqa9jsl
 alertingOf 36 9 12elu5q1uw4
@@ -3993,39 +4001,43 @@ locateInRings 237 68 8o98j0g9y9
 orient2d 17 0 oh2jr3vzo4
 orient2dExact 78 11 15cojrqat0t
 rayEdge 121 28 11e1o1qkhzd`) },
-  "@mark1russell7/quantity": { version: "0.8.1", functions: rowsOfText(`add 80 4 h9h86gq4jt
+  "@mark1russell7/quantity": { version: "0.9.0", functions: rowsOfText(`add 77 4 cwa5g9ty0i
 addAmounts 33 1 4rmry3obej /structure
 amountOf 42 4 wgj50jej79 /structure
 atomAbove 113 33 2u0dgbik2n
-compare 92 14 guwaki5tc5
+compare 149 24 gd2hk356bf
 compareAmounts 23 1 qzxyqo81st /structure
-convert 50 6 qk3gj81sqq
-divide 81 5 altvyrap00
+divide 82 9 dyiomdhnzx
 equalAmounts 18 2 sw2vv2r8p5 /structure
-extentSchema 78 3 dynte9gber /schema
-formatDuration 53 4 coeymy3gsh
-formatUnit 52 12 vupc0idb7t
+extentSchema 66 0 viqltrn6py /schema
+format 32 3 6ivqev1bbl
+formatDuration 54 12 2gr71ktt6z
+formatToParts 42 3 tkz66r6ade
+formatUnit 60 9 sa1hk7wqne
 hasValueIn 22 3 naypas7yep
 invertDimension 18 2 vb26oz2ct6 /structure
-isQuantity 45 17 13jm7ys06fy
-isQuantitySchema 49 13 3jsqtj8xks /schema
-mean 273 47 ob66f1kgbs
-multiply 61 1 i9fmm4629v
+isQuantity 43 18 fh5ftlfl5i
+isQuantitySchema 47 14 3hd35r8s7 /schema
+mean 337 55 6znkzz8fb8
+multiply 62 5 10d4b0ud6go
 multiplyAmounts 29 0 3llnknisq7 /structure
 negateAmount 18 0 a72jyoxo8h /structure
-quantity 72 12 17bzoew1ovr
+parseQuantity 103 29 16vb3h01er0
+quantity 36 11 st3kgte1fr
 quantityOf 53 4 14q8ep757yk /structure
-quantitySchema 94 9 13qlakjlk2e /schema
-ratio 108 13 1xy3oe9387
-round 61 10 15wloo6coe8
+quantitySchema 48 0 2quqev6oso /schema
+ratio 95 13 u3sl8m9udt
+round 40 7 14zrwdoxqex
 sameVector 26 3 70jbvby80k
-scale 93 8 179w2ax5dag
+scale 99 8 cuc1re921n
 scaleAmount 20 0 9gt34brjyo /structure
-sub 116 7 vbwxsq19gi
-sum 171 31 d72etwczyo
-toNanoseconds 87 13 6krabb23j3
+sub 123 9 bdqsmmvjxn
+sum 176 31 6upuunm9fr
+toNanoseconds 78 13 o7sh24nup7
 unbounded 16 0 15z3hcwy6dw
-unitSchema 51 3 16mxz21fh91 /schema`) },
+unitErrorCode 19 9 5r60ukt69l
+unitSchema 59 5 rnjvczgigi /schema
+unitsOfKind 30 1 zr7dclk0ue`) },
   "@mark1russell7/rational": { version: "0.1.9", functions: rowsOfText(`abs 19 3 1at69wc59d
 add 26 4 o3zm7sjnwr
 compare 35 12 vilwwutub8
@@ -4084,7 +4096,7 @@ setExpr 58 7 jgb02voipo
 setSlot 200 42 shbif8iqve
 signal 97 10 5i7cq5sm14 /signals/angular
 toposort 288 61 c1swethgg0`) },
-  "@mark1russell7/rigor-bench": { version: "0.5.13", functions: rowsOfText(`aaBand 185 27 182sepf7iaq
+  "@mark1russell7/rigor-bench": { version: "0.5.14", functions: rowsOfText(`aaBand 185 27 182sepf7iaq
 aaBias 341 57 vovpgo5pv6
 aaLimitOf 61 13 17kwnouzkm7
 aaOrders 262 32 jflrdfaskj
@@ -4335,7 +4347,7 @@ shrinkTarget 52 10 10srihuz18a
 stablePick 128 31 xwm4urhjg0
 stratifiedDesign 123 19 5uaoefmd79
 wideRandom 56 5 uitaojk1p2`) },
-  "@mark1russell7/rigor-mutation": { version: "0.4.12", functions: rowsOfText(`changedFiles 209 28 r6wz27ydne
+  "@mark1russell7/rigor-mutation": { version: "0.4.13", functions: rowsOfText(`changedFiles 209 28 r6wz27ydne
 collectFaults 105 11 yprsnngyil
 compareDisables 145 21 163wxi3twro
 computedImports 103 9 13rrt6hp714
@@ -4544,7 +4556,7 @@ verdictCounts 36 8 w4ufd5h5wu
 whenHolds 24 3 5synb589k5
 wilson 142 37 tdp8po0unh
 wilsonSampleSize 85 24 585507d50p`) },
-  "@mark1russell7/rigor-testkit": { version: "0.3.23", functions: rowsOfText(`appendMarkup 372 83 af2p8erwj3 /document
+  "@mark1russell7/rigor-testkit": { version: "0.3.24", functions: rowsOfText(`appendMarkup 372 83 af2p8erwj3 /document
 assertSpansEnded 116 11 17jd53fzmzm /otel
 behaviorCheck 162 11 13kn9vt1336 /behavior
 behaviorDigest 220 32 e1b6wytjw7 /behavior
@@ -4895,7 +4907,7 @@ worthEdgesIn 247 41 1lilff2su6 /worth
 worthPaths 275 54 h42u6jcakp /worth
 worthProblems 306 48 4mdi67iyyf /worth
 worthScores 102 15 oxahl9dwgz /simulate`) },
-  "@mark1russell7/service": { version: "0.15.12", functions: rowsOfText(`acquireInstanceLock 352 64 ag487cdk3g /host
+  "@mark1russell7/service": { version: "0.15.13", functions: rowsOfText(`acquireInstanceLock 352 64 ag487cdk3g /host
 adaptGrpc 236 28 osmmyufuso /grpc
 adaptWs 305 22 11d194901tq /websocket
 admissionMetrics 389 42 gtfn9gzzwd /otel
@@ -4926,7 +4938,7 @@ compression 119 15 lv2u3biifb
 compressionOf 136 22 1657u0qd1bn
 configOf 35 4 j8af92yiva /graph-runner
 consoleLogger 198 46 8nt4bptzzl
-cooperativeAbortAt 38 9 1135hbrnmee
+cooperativeAbortAt 28 7 k7yui9l8v4
 createVoterDisk 102 9 17gwyruqg37 /elected-sqlite
 cronCalendar 92 18 wwbkk12o9n /schedule
 cronSchedule 80 8 v9s35kigl7 /schedule
@@ -5000,7 +5012,7 @@ liveEvents 111 19 val7s661ug /authority
 livenessUrl 97 26 54rlnftyyd /liveness
 longestRetryAfter 34 7 yw4wuhr55o
 loop 63 7 14m05qs3h5u /loop
-loopErrorType 23 5 4yt5q9equl /otel
+loopErrorType 30 6 d83ebfmvie /otel
 mapOrdered 176 36 v4mh78of3h /channel
 matchesMessage 132 26 nfe66ghu46
 mayReissue 26 8 pms583qyap
@@ -5072,7 +5084,7 @@ renderTaskXml 265 35 vhn2re5mm5 /host
 retrier 60 11 qespat8e5i
 retry 190 46 sgmp4fele8
 retryAfterDelay 72 17 5xp61g3lec
-retryAfterSeconds 39 5 qyne8j01u8
+retryAfterSeconds 27 5 esl1exa6db
 retryBackoff 42 0 sh42285k3 /redis
 retryProblems 24 2 ifn87z0obj /rabbitmq
 retrySchedule 365 69 13vhgeaamuv /websocket
@@ -5134,7 +5146,7 @@ touchedNodes 94 14 uekid6hwxe /graph-runner
 traceIds 39 8 10e3y5r5e1k /otel
 tracedAdmission 219 28 170gyi72fgl /otel
 tracedAuthorityLog 257 31 1dam5ksuoj /otel
-tracedRound 236 35 26xvgphfsu /otel
+tracedRound 246 36 13k6qteske8 /otel
 turns 239 44 xbilk6zi1j /channel
 typeRecord 111 7 11ys83hfp9j /graph-runner
 typeRegistry 104 10 jnnfgyzxhj /graph-runner
@@ -5161,7 +5173,7 @@ wsDial 31 0 qugxutq4s2 /websocket
 wsMeetings 297 16 ag1yca3ju0 /websocket
 wsOptions 100 14 5fb2rtdz1h /websocket
 wsUrl 21 1 eqy5kt8skg /websocket`) },
-  "@mark1russell7/site-pages": { version: "0.14.7", functions: rowsOfText(`Callout 107 2 akiiz6z1ew /react
+  "@mark1russell7/site-pages": { version: "0.15.0", functions: rowsOfText(`Callout 107 2 akiiz6z1ew /react
 Card 150 20 sfj9rtngvc /react
 CardGrid 25 0 10v324olidv /react
 CodeBlock 369 42 ecxgkvlhgi /react
@@ -5843,27 +5855,27 @@ survivalAt 142 31 nel26uyye4
 weakestBound 61 22 efh5gsd5mx
 working 281 57 10xm3lf2os9`) },
   "@mark1russell7/template-cli": { version: "0.2.7", functions: [] },
-  "@mark1russell7/text": { version: "0.2.1", functions: rowsOfText(`agoOf 111 23 5cvlq0vafe /english
+  "@mark1russell7/text": { version: "0.3.0", functions: rowsOfText(`agoOf 111 23 5cvlq0vafe /english
 base64Size 32 8 dvxmk369fu /base64
 bm25Index 243 48 6c596fkbvy /bm25
-bm25Rank 65 10 u4ofynz5vr /bm25
-bm25RankTerms 345 74 1ywy1y73tx /bm25
+bm25Rank 75 10 17gwlibmq7n /bm25
+bm25RankTerms 355 74 ovow0l0loz /bm25
 camelCase 37 2 oo9i64mr8y /case
 caseWords 16 1 d2sqh2qeo6 /case
 classNames 107 31 tq8fesnmym /class-names
 compareCodePoints 147 34 fkbdqdylrm /order
 cosineSimilarity 71 13 sxfm940cxc /search
-countOf 19 2 991jupuh6c
-createPrinter 393 45 p6xlxopwfp /print
+countOf 24 5 h8qqlucwa9
 cssColor 73 11 15dccss6k26 /css
-cssPropertyName 39 3 pte4tjyqzz /css
+cssPropertyName 47 6 12v99vr5y3y /css
 decodeBase64 65 19 7ebp2utmlw /base64
 decodeBase64Url 48 8 5i51lj54pp /base64
 decodeReferences 145 30 lslk0glsb1 /references
 durationOf 152 27 1dt2kjrxal /english
 encodeBase64 42 10 10wriragzu3 /base64
 encodeBase64Url 25 0 9ynt6jkk0n /base64
-errorChain 75 18 od5pdf0s5 /chain
+endOnClosedPipe 26 3 54okvfuydh /print
+errorChain 36 9 iltoitgywy /chain
 errorCode 66 18 i3gjk4h3jl /chain
 errorMessage 102 29 h1s0m6lbfq
 escapeHtml 17 1 e8z3591chs
@@ -5871,61 +5883,61 @@ escapeShell 39 6 p6ljxr0y16 /shell
 escapeWorkflowData 22 0 bs7xg6t14n
 escapeWorkflowProperty 18 0 si110f8doi
 fillTemplate 72 13 15mfk5vtrva /template
-findSecretShapes 130 25 1553x2gctch /redact
-findSecretShapesInValue 277 51 bn20zjyysu /redact
+findSecretShapes 194 39 j7jorrcls1 /redact
 foldSpace 20 2 9vf3u9ddjf /space
-fuseRanks 196 42 h0yh9m882y /vector
+fuseRanks 282 58 ld07xd6ydi /vector
 graphemeCut 53 5 1662n64vpf4 /memo
 inverseDocumentFrequency 106 23 amfh38gn8m /search
 isSecretName 18 3 gbvcft2z0g /redact
 joinPresent 36 11 9v02865l0t /join
 listOf 76 16 gp87e5w1m7 /english
 lowerFirst 37 8 w2zyldh6kl /case
-markRanges 138 24 9cbqz8vi49 /word-index
-matchKey 25 1 k39zvjbvm0 /search
+markRanges 154 26 z4nhf8rc0h /word-index
+matchKey 32 1 15599q5al9v /search
 pad 180 42 mdcsyp1ynn /length
 partsAt 250 31 dbqswhhqxe /parts
-partsOf 46 12 pl9npn39hu /parts
+partsOf 29 9 qlqpy7e4i0 /parts
 partsOf 69 13 hnu9hfiece /parts
 pascalCase 25 0 13rcozkc6wj /case
 passageFinder 202 45 3ogeh1fzuy /passage
 passageKey 26 5 nlw0z9d93n /passage
 placeAt 100 25 8xypm3b86m /lines
-plainText 42 11 787dj74ifr /plain-text
+plainText 34 11 y92pf3tovy /plain-text
 pluralOf 103 24 qvxnc2fdbv /plural
+queryWords 20 1 ujzey8jgty /search
 rankerOf 86 9 gdrlyifcp3 /search
 redactAddressUsers 78 9 16w9vlpfd68 /redact
 redactHomeFolders 63 14 175ujxd15rh /redact
 redactSecretShapes 19 1 dqmv3571n2 /redact
-redactSecrets 180 33 adbctg9dat /redact
-sStem 119 24 11ksephe2c3 /english-search
+redactSecrets 179 34 w3d5fuv5jt /redact
+sStem 140 29 vnis7os5m1 /english-search
 searchKey 65 0 im9ug3u108
 searchTerms 18 1 lxebsynboj /word-index
-searchWords 94 19 itdp53fsjs /search
+searchWords 84 17 wk9yah8w5k /search
 sentenceCase 32 2 3oeu3l03h8 /case
-slugOf 82 11 zqi6am75io /slug
-snippetOf 307 75 pdiopqmu3o /word-index
-splitPassages 352 71 26hmzkh0n /passage
+slugOf 96 11 ggsyelkicd /slug
+snippetOf 369 84 v6l2alxgn3 /word-index
+splitPassages 335 69 aldt65k6z0 /passage
 templateVariables 66 9 88cm41yido /template
 termVector 139 33 xdjl57erdz /search
-termsIn 53 18 u9g3bp1m3c /word-index
+termsIn 66 20 12f3d5gh4ca /word-index
 textLines 300 61 vogvw1mlrw /lines
 textLinks 80 12 j3dtffuy9m /links
 textMemo 264 70 gtg4fgq36q /memo
-textWords 37 3 nbrkrcmend /word-index
+textWords 44 3 fig34n7gqw /word-index
 truncate 147 30 ichh69eznj /length
 typoEdits 51 11 m0hongxtk1 /typo
-typoSearch 137 24 xj6z3x3lzb /typo
-unitVector 105 27 12bze15485u /vector
+typoSearch 121 23 99cax5nhto /typo
+unitVector 194 43 bqmmt9bab2 /vector
 upperFirst 23 5 12ds7qcllux /case
 utf8Size 62 20 313sn122z5 /unicode
 vectorIndex 161 36 kjqgevsxl3 /vector
-vectorIndexBytes 133 22 48oqc015rd /vector
+vectorIndexBytes 139 22 q6i3ghp25i /vector
 vectorIndexOf 185 42 5sx3b4pitw /vector
-vectorRank 138 29 c30x9d2usu /vector
+vectorRank 172 33 3ran7q0es5 /vector
 wordAgrees 16 4 laqcyu09jr /word-index
 wordCounts 49 12 3m4lacssxt /word-index
-wordSearch 63 10 12rx4cr1dwm`) },
+wordSearch 47 9 tpn7460tlc`) },
   "@mark1russell7/typeset": { version: "0.9.1", functions: rowsOfText(`adjustmentRatio 83 26 m8m88p53df /breaking
 adjustmentRatios 51 6 3daai6w3ro /breaking
 balancedBreaker 95 25 yfm57epst4 /breaking
@@ -5967,7 +5979,7 @@ waitForWebFonts 155 24 at052o5qbd /web-fonts
 wordBreaks 45 5 dx0bs9hjfz /segmentation
 wordBreaksOf 229 53 lr43os3g89 /segmentation
 worstRatio 23 0 16m0yp1g8bs /breaking`) },
-  "@mark1russell7/vex": { version: "0.28.0", functions: rowsOfText(`addrExprs 21 2 10vmdzevo9e
+  "@mark1russell7/vex": { version: "0.29.0", functions: rowsOfText(`addrExprs 21 2 10vmdzevo9e
 asList 23 3 joyxb1d0ya
 axisExprs 51 13 12wod2kmjic
 axisTargets 296 44 gf6y3taleg
@@ -6045,13 +6057,13 @@ vexMachine 53 1 er363yn96f
 viewToQuery 271 26 121gslak9g8 /query
 withColumns 27 8 124iexekfz3 /table
 worstRow 45 7 k415bhq66a`) },
-  "@mark1russell7/vex-compiler": { version: "0.28.0", functions: rowsOfText(`emitModule 48 4 fjs8p14v2j /module
+  "@mark1russell7/vex-compiler": { version: "0.29.0", functions: rowsOfText(`emitModule 48 4 fjs8p14v2j /module
 emitModuleTypes 305 46 101d3hs4x0w /module
 emitSheetModule 26 0 gbxygu58rf /module
 functionText 23 4 8m1ercx68o /module
 generate 48 5 d81w6pej3s
 installTier2 60 11 17qbfkpg6aw`) },
-  "@mark1russell7/vex-domains": { version: "0.28.0", functions: rowsOfText(`isQuantityValue 39 9 4bpzyr056b /quantity
+  "@mark1russell7/vex-domains": { version: "0.29.0", functions: rowsOfText(`isQuantityValue 39 9 4bpzyr056b /quantity
 schemaOf 80 11 9g9if5na09
 schemaProgram 52 9 16n6f5t08yk
 schemaReport 68 7 r9aryzwvzq`) },
@@ -6639,7 +6651,9 @@ scheduleEvent 55 4 mb5v49tyw2 /service
 stepOfCall 39 9 r6k2t6nj2z /views
 triggerInputs 207 30 74dekf0uvl
 waitEndOf 113 33 14wfp0gp08r`) },
-  "@procedures/access": { version: "0.77.2", functions: rowsOfText(`accessAdmitItem 147 25 11vrarrmcgb
+  "@procedures/access": { version: "0.77.3", functions: rowsOfText(`accessAdmitItem 88 19 f2p0y1jtb4
+accessAdmitsAll 67 16 esk24nu0ge
+accessRightsKey 164 31 ru1ls3yezc
 accessWriteGuard 179 41 14b13awaglv
 asAccessList 166 30 silx4mhock
 canAccess 198 25 zilmzx669n /workspaces
@@ -6771,7 +6785,7 @@ betterAuthHandler 348 51 12frh6z65pd
 betterAuthPrincipalOf 289 43 187dei2j96u
 createBetterAuth 16 0 acicxojwhc
 headersOf 113 16 j3q34bcjl2`) },
-  "@procedures/browser": { version: "0.77.2", functions: rowsOfText(`browserCandidates 315 32 16fnb6gl4cz
+  "@procedures/browser": { version: "0.77.3", functions: rowsOfText(`browserCandidates 315 32 17il3uiwi5w
 browserDataFolders 158 15 kik7eg5h66
 chromeTime 53 17 l56oarsyxe
 chromiumBuilds 83 11 172fcy1jke5
@@ -6797,7 +6811,7 @@ sessionArgs 26 0 12st7iwp0fo
 takeShots 270 44 18gxf38nq1
 watchNetwork 262 34 l718qlxeb1
 withBrowserSession 26 8 12e6zjy6i00`) },
-  "@procedures/client": { version: "0.77.6", functions: rowsOfText(`absorbTimeout 40 12 18lvaghtf /client
+  "@procedures/client": { version: "0.77.7", functions: rowsOfText(`absorbTimeout 40 12 18lvaghtf /client
 addNarrowing 50 9 qkwakndqog
 admitsRow 39 12 faczymrqka
 applyPatch 257 34 vxflxzvajh
@@ -6831,6 +6845,7 @@ createAuthMiddleware 50 11 gfll0cac5q /client
 createBearerAuthMiddleware 26 3 u8bnx4oq27 /client
 createChannelPrefix 104 6 dtbbyv3kyd /events
 createCombinedTimeoutMiddleware 23 4 o204tg5wrd /client
+createDurationHistograms 130 21 1587stkhqpx /observed
 createElicit 39 4 2sfvg5lhy7
 createError 41 6 71mze6pkrr
 createErrorFromException 35 6 nqf7o20c7s
@@ -6893,6 +6908,7 @@ handleInCallScope 193 29 7ijopuz6xy
 handleSchema 82 8 qhxe9hhnwj
 handleScopeOf 24 7 z111wr3jow
 hasAmbientCredentials 19 7 13g331sfnie
+hasPrivateMessage 59 22 wm91uiw96g
 hashOf 75 16 r7emmzvxez
 headroomLease 86 10 3mt4tsxnaw
 hiddenReach 217 33 1163j2xq4xg
@@ -7010,6 +7026,7 @@ stringifyProcedureJson 18 4 rxu0l7lxp0
 subscribeRemote 282 51 gi397g5rno
 surfaceRule 44 10 10xada0j5qi
 takesRawInput 39 7 nmsxg20mnx
+telemetryErrorOf 110 31 nwo6a5uclk
 throttleChannel 66 15 5t0lirwcw9 /events
 timeoutInterceptor 18 0 l5zdleq6lb
 toJson 19 0 yxgi49gtna
@@ -7036,6 +7053,7 @@ watchFailure 46 9 17o4wnzfoej
 withEffects 34 2 zkssorp3fg
 withEventBusSignal 233 14 eonjhe5zs5
 withHintImages 22 0 ct6pnhh30p
+withPrivateMessage 94 15 3qx6ckxhdx
 withScope 40 8 10cjnic7qeh
 withinBudget 121 13 krhgj6te9 /observed
 withoutSecretHeaders 59 16 zy1g8vqfvx
@@ -7044,7 +7062,7 @@ wrapWithAsyncMiddlewares 24 5 jqnrmumfp0 /middleware
 writeLog 43 4 7g42xiw4yw
 writeRemainingTime 34 7 uvaos9x15t /client
 zodAdapter 223 30 5qrqgl8vt6`) },
-  "@procedures/collections": { version: "0.77.1", functions: rowsOfText(`contractVersionOf 16 3 7myh0te7re /testing
+  "@procedures/collections": { version: "0.77.2", functions: rowsOfText(`contractVersionOf 16 3 7myh0te7re /testing
 copyAsPatch 65 10 159xtk96uv2
 describeCollectionStorageContract 47 3 drlx5p4ofl /testing
 fingerprintOf 118 24 2xyo1v5l53
@@ -7127,7 +7145,7 @@ writeWrap 209 29 ur0tc3mbq1 /wraps`) },
 keyedLock 103 22 ws5pk34blv
 packageNodes 67 8 d9boau9jst
 repositoryRoot 47 11 ww3dbl82rz`) },
-  "@procedures/datastore": { version: "0.79.2", functions: rowsOfText(`adapterContract 156 17 z18ql0htg1 /testing
+  "@procedures/datastore": { version: "0.79.3", functions: rowsOfText(`adapterContract 156 17 z18ql0htg1 /testing
 adapterProblems 85 9 794kt4mgaw /contract
 asyncLiveOpening 62 11 gasjfel75h /contract
 blobFileBytes 311 59 fa31vtoudk /blob
@@ -7382,24 +7400,27 @@ switchList 63 3 khbxduw9yh /procedures
 thresholdCrossedEntry 80 3 102kdona7cv
 thresholdCrossedFact 155 18 11ivfrn3z6m
 thresholdProcedures 344 22 11cr7axi8z0 /procedures`) },
-  "@procedures/fs": { version: "0.79.0", functions: rowsOfText(`confineFsProcedures 61 8 pwmik90wmq
+  "@procedures/fs": { version: "0.79.1", functions: rowsOfText(`confineFsProcedures 61 8 pwmik90wmq
 confineToRoot 92 13 103057uvac4
-copy 20 0 retuy70tc5
-createFsModule 94 17 nlm5im57h5
+copy 25 0 oi1d1ghfpx
+createFsModule 160 34 vbdsahqhz5
 editFile 136 32 17369wsy84v
-entryInRoot 119 15 bwp0j2ef0c /root
+entryInRoot 180 27 ol15wfzwvn /root
 exists 22 0 vjudukt8ae
 fsHash 31 2 4xhn7j1v3d
 fsTemp 22 0 eon60rvobi
-fsWriteJson 22 0 mqt19m9cze
+fsWatch 44 11 5fhc428eyd
+fsWriteJson 20 0 retuy70tc5
 healNdjsonTail 62 13 1ek8zdoz35
 healNdjsonTailSync 58 10 9uoqhyjhoi
 holdRoot 221 47 mf11ht2bzf /root
-holdRoots 168 30 xs9v3gfr6k /root
-inRoot 141 18 t3oi5a0ihm /root
+holdRoots 176 30 186rz4jfujv /root
+inRoot 22 4 17k00sh4lpm /root
 isOtherShare 37 11 7vtma05xiy /root
-outsideRoot 23 1 zp8jbe1i8o /root
-read 33 2 czlk48alli
+isOutsideRoot 21 7 erppp8vfxk
+outsideRoot 26 1 6e63olqt3h /root
+read 71 10 5l0gpv3i0g
+readJson 59 7 q4ctkgavii
 realPathIsInside 24 4 r19m48po19 /root
 realPathOf 143 34 r8xm9aclg1 /root
 resolveRoot 60 14 cwnlxqhjqm /root
@@ -7407,7 +7428,7 @@ rootDecisionOf 173 28 ezzl37b2cz
 rootHoldOf 35 8 4lr31qfnvv
 rootRulesOf 363 83 11zr74t3lxu
 withLock 43 6 nuvm8rhhua`) },
-  "@procedures/gh": { version: "0.78.3", functions: rowsOfText(`accountRepositoriesList 108 17 6whb3ab5dh
+  "@procedures/gh": { version: "0.78.4", functions: rowsOfText(`accountRepositoriesList 108 17 6whb3ab5dh
 answerFault 46 8 12sci7ivyy1 /read-fault
 appJwtClaims 116 28 4gkxmonvre /app-token/node
 backstopAction 42 14 3tzti2cg97
@@ -7579,7 +7600,7 @@ waitingReleases 74 8 130klqb1at3 /release-runs
 workflowFacts 116 15 20rb1kax1z /green-skips
 workflowGroups 37 2 auf8etwegw /dispatch-group
 workflowName 103 19 kkzu530ej9 /scheduled-runs`) },
-  "@procedures/git": { version: "0.78.3", functions: rowsOfText(`addedLines 75 11 i605ocnwwy /join-check
+  "@procedures/git": { version: "0.78.4", functions: rowsOfText(`addedLines 75 11 i605ocnwwy /join-check
 applyDelta 333 109 ue71zb0mgz /repo-files
 askGit 206 21 9gr60cpak1 /ask
 badTarget 148 20 o7xgl7sks9 /merge-probe
@@ -7677,16 +7698,16 @@ readObjectsSync 57 12 k4rbresm44 /objects
 readWorktrees 319 48 140dgikbnxb
 reasonOf 75 10 r489wd82c3 /merge-probe
 removeLink 27 4 6c9y5ul7n5 /worktree-links
-runGitSync 166 17 mn5d88z4rq /objects
+runGitSync 163 17 4xscujbail /objects
 runNetworkGit 21 1 h85xxttxxh /network
-runNetworkGitSync 280 39 rgeo75ahwl /network
+runNetworkGitSync 271 39 vylxgy532k /network
 setAside 193 32 399n57h1gi /work-files
 sharedTreeRefusal 137 36 oaldwieddp /shared-tree
 unlinkOutside 187 19 5mn08ko853 /worktree-links
 unlinkRefusal 139 28 13ooxjh6orv /worktree-links
 workOntoHead 180 16 i898a73bgm /work-files
 worktreesFromFiles 282 67 njl50x8i5u /repo-files`) },
-  "@procedures/http": { version: "0.77.3", functions: rowsOfText(`createHostPolicy 88 15 4kc4l29d7x
+  "@procedures/http": { version: "0.77.4", functions: rowsOfText(`createHostPolicy 88 15 4kc4l29d7x
 createHttpModule 35 4 bp7yw373ib
 frameRefusal 366 41 crcqq445lb
 httpJson 376 69 gn5jz9plkj
@@ -7702,31 +7723,30 @@ parseCsp 121 26 9wchfqbyc2
 sourceListAllows 53 10 16lgemi3n5a
 specialClass 173 35 d3ygeq0fej
 systemResolver 49 6 a252n1veop`) },
-  "@procedures/json": { version: "0.77.0", functions: rowsOfText(`assertJson 211 36 9rie6xzwy9
-cloneJson 69 15 di9woqg5x6
-csvParse 42 0 jauekpc13g
-csvStringify 47 3 iqgtku31zo
-diffJson 18 3 13pj3418lsj
+  "@procedures/json": { version: "0.78.0", functions: rowsOfText(`assertJson 327 61 117jx0l5us7
+cloneJson 70 15 tvygnwrfva
+csvParse 20 3 13menj5jp28
+diffJson 46 3 153w0f500ke
 escapeToken 18 0 dpjljppmbz
 formatPointer 22 0 16dyhka6jqh
+formulaSafe 23 1 r0yplxik2w
 isPlainObject 39 15 ubsa6jqja2
-jsonDiff 31 1 17hjm9om78j
-jsonEqual 146 30 lyuy4glnr
-jsonPatch 58 3 pcrne36rgi
-jsonQuery 185 21 ypsbnfzw2u
+jsonEqual 151 32 tdwoluuyci
+jsonMergeThreeWay 68 3 wd8cubbecs
+jsonQuery 217 27 iyf9bg9kag
 jsonValidate 55 3 2nix7fmfs
 lookup 110 28 1gqow6c9q2
-mergeThreeWay 63 11 e937q6oxli
+mergePatch 22 1 xcdebgs3ms
+mergeThreeWay 69 11 2g4lsmts9u
 parseCsv 107 17 sspozllgwi
-parsePointer 219 31 7ocu5yl15a
-parseYaml 68 12 11ysi9zzdn7
-queryPath 78 18 5tmiejwy55
-stringifyCsv 366 69 14evgdne0bo
-stringifyYaml 139 20 s6zxj0ovb0
+parsePointer 225 33 15g94p1qi1r
+parseYaml 123 19 13s9eohm4cg
+queryPath 107 24 mjv0vg4kna
+stringifyYaml 193 36 ku1ic0aqag
 validateJson 88 13 d1mhlhzmxj
 yamlParse 28 4 mx5mgyjxbs
-yamlStringify 48 4 brs5tvim86`) },
-  "@procedures/llm": { version: "0.77.1", functions: rowsOfText(`connectionOf 68 9 lef1c324yd /browser
+yamlStringify 29 6 dqk25m64sx`) },
+  "@procedures/llm": { version: "0.77.2", functions: rowsOfText(`connectionOf 68 9 lef1c324yd /browser
 constrainedSchema 163 24 twsmb176jl
 createEmbedPace 24 1 17f21qpugjl
 createLlmModule 256 50 2ufmkbui6s
@@ -7756,7 +7776,7 @@ parseLlamaBench 293 27 2cso07h9zz
 retryAfterMs 127 33 1793gmgt9bp
 watchConnection 73 3 3zroqitljo /browser
 workerWasm 54 11 160yn3c4re2 /browser`) },
-  "@procedures/mcp-server": { version: "0.77.2", functions: rowsOfText(`assertLoopbackBind 20 5 3680ehsl8i
+  "@procedures/mcp-server": { version: "0.77.3", functions: rowsOfText(`assertLoopbackBind 20 5 3680ehsl8i
 createUntrustedEnvelopes 262 40 u96k9o8r64
 guardMcpRequest 124 24 14y3hpq211e
 importBundles 43 11 2oyok4jyq2
@@ -7864,7 +7884,7 @@ webPushRequest 194 30 ldj1biml47 /web-push
 webhookBody 27 4 17kfh0lo56i
 webhookRequest 153 16 sy1tov9w22
 webhookSecretText 63 7 10fpzz82jn6`) },
-  "@procedures/npm": { version: "0.77.1", functions: rowsOfText(`assertExistingPackageName 92 23 oc4rnv5rok /measures
+  "@procedures/npm": { version: "0.77.2", functions: rowsOfText(`assertExistingPackageName 92 23 oc4rnv5rok /measures
 checkIntegrity 143 34 zam9e3ojlx /measures
 depLags 95 14 oymczpd4u6 /lag
 depsDevDependentsRequest 46 5 15tg3z7mgyu /measures
@@ -7906,7 +7926,7 @@ resolveNpm 104 16 yu77ui03yi
 tarballIntegrity 86 23 34noqgvvq5 /measures
 updateKind 32 4 pv3qck5lbb /lag
 versionGap 111 33 146h5kvvdal /lag`) },
-  "@procedures/peer": { version: "0.77.0", functions: rowsOfText(`callOperations 48 2 35bjgu20uv
+  "@procedures/peer": { version: "0.77.1", functions: rowsOfText(`callOperations 48 2 35bjgu20uv
 checkServer 115 20 b5jw63j6iy /lockfile
 connect 143 16 xirf1cdav0
 copyCandidates 71 12 b3vo5igtkm /session-copy
@@ -7937,7 +7957,7 @@ readAllLockfiles 79 17 m03w0z681i /lockfile
 readBody 29 6 7drrenszgs /http
 readBytes 188 23 96yq5b7850 /http
 readLockfileForPort 25 5 spghk1pb2u /lockfile
-recordLogger 79 8 odhio3o74n
+recordLogger 82 8 vug7hj3omb
 refusedHeader 97 11 q4dyph8b6s /local-caller
 removeLockfileForPort 51 8 v8gwwzw4uh /lockfile
 sendJson 43 4 6bsdlrjetf /http
@@ -8030,7 +8050,7 @@ onConnectionState 176 22 ffto72p6kk
 onDescription 93 20 10xrfid2vdo
 randomPeerId 54 11 17nbyvl4o8p /relay
 restartDue 24 1 188vyn8nl2y`) },
-  "@procedures/schedule": { version: "0.77.2", functions: rowsOfText(`checkSchedule 192 50 17vlu2jpo69
+  "@procedures/schedule": { version: "0.77.3", functions: rowsOfText(`checkSchedule 192 50 17vlu2jpo69
 checkTimeZone 142 30 16fknv21589
 createScheduleModule 79 10 h1cwj5mq0u
 findProgram 83 19 gzie27idfl
@@ -8041,66 +8061,71 @@ scheduleAdd 229 33 uoavhg9fv1
 scheduleList 64 9 xwjy55loxb
 scheduleNext 116 15 10bosa84nza
 viewOf 59 14 lg5543dbuc`) },
-  "@procedures/shell": { version: "0.78.1", functions: rowsOfText(`acquireLock 272 58 vl1zbs12hm /lock
+  "@procedures/shell": { version: "0.79.0", functions: rowsOfText(`acquireLock 359 74 t4rlvpuup1 /lock
 acquireLockAsync 31 7 n3oe0xk8pp /lock
-acquireLockUnless 129 23 4s3ilbgchd /lock
+acquireLockUnless 186 31 hk1imhj096 /lock
 buildArgv 159 26 c6j1y45792
 cliArg 26 4 3c3c9axysp
 cliToolJsonOutputSchema 29 0 375vdynvkp
-cliToolOutputFields 88 0 i7rnhnfcfm
 commandFailure 37 2 bzwud8qojj
 commandWords 21 2 15zvo9cpgft /estimate
-createLineSplitter 330 70 12t2vmu4zqp
-endCommand 388 64 k56rzsq6vg
+endCommand 399 65 14qgwzv9ed0
 estimateStarts 209 45 2brtqbb4c4 /estimate
 execPathProgram 62 12 5qs00x2q4m
 execProgramSync 68 11 qy26pk2m1j
-findInPath 37 12 2u4qyfbj7k
+findInPath 33 9 dos8hnifid
 findProgram 97 23 cz3fm1siit
-judgeLock 251 36 c61avcb1s1 /lock
+isLockContention 24 10 nea30ye2jy /lock
+isProgram 38 10 7j2od8efe0
+judgeLock 320 50 38ruec8j4a /lock
 killTree 96 12 yaunr740c
 limitError 23 5 6f9z6xuekq
-outcomeOf 66 6 8lwd72lq7j
+outcomeOf 70 6 u6wh8qxgsr
 parseJsonDocument 31 9 z7onr3dadm
 parseJsonOutput 81 15 7i6va7npy
-parseOwner 113 41 10jh9pjx8eb /lock
-processRuns 25 5 ts8fs9y0lb /lock
-processStart 85 17 11qorgdn63b /lock
-processStartAsync 108 14 t7b9e2mk5n /lock
-processesOfRun 270 50 yv0evblbwz /leftovers
+parseNdjson 59 14 xm4dftfz6h
+parseOwner 152 52 djzhzggzhu /lock
+pathFolders 46 6 186212s7uxc
+processIdentity 61 18 c52rj2dv5t /lock
+processRuns 50 14 xufrwyozr3 /lock
+processStart 114 16 19k7jzjpmw /lock
+processStartAsync 144 14 jkp82wem5o /lock
+processesOfRun 274 51 wyq211uhpi /leftovers
 programCandidates 125 16 gxz2iy53m8
 programError 80 12 rhz8mazbnt
 programFilesFolders 25 4 z6emt031ky
-programNotFound 24 4 99kik54qdd
+programNotFound 43 10 4alj4sju0f
+programResultFields 88 0 i7rnhnfcfm
 readCommandText 26 1 rtzeurrdc6 /estimate
-readLock 89 17 2g4uzlas71 /lock
-readProgramCalls 321 68 ky1mtz87xp /estimate
+readLock 123 19 9d4xu0ai0r /lock
+readProgramCalls 71 5 12wxry1dpsq /estimate
 readWithin 66 14 131fqq87d2
 releaseHeld 22 3 6j3rv8n3gd /lock
-releaseLock 23 2 176mjcz678f /lock
-removeIfSame 87 18 dl2o7rwvgq /lock
+releaseLock 76 10 m12tyo5o3i /lock
+removeIfSame 103 23 a1dghljizb /lock
 requireProgram 44 9 th4s842sw6
-selfOwner 25 0 chqtflsk76 /lock
-shellExec 115 6 jnoavbu2d9
+runMark 19 0 x3rinppaoz /leftovers
+selfOwner 40 3 zpbncstkr6 /lock
+shellExec 121 6 23vom10n31
 shellLockRead 139 20 115vlppu52p
-shellRun 134 10 1fhpys9kog
-shellStream 92 9 obg9da5zl0
-shellWhich 125 19 1mjsj9pkb4
-spawnProgram 54 6 vlas5oos33
-spawnProgramSync 66 8 3xdyp7pcrk
-startCommandSpan 400 73 yaaqydvym1
-stopWords 122 19 150wxzm1xxp
-sweepProcesses 384 59 14l826sed2v /leftovers
+shellRun 155 11 lc9bxbrmkk
+shellStream 110 9 b7dgbj9bqm
+shellWhich 42 7 dt29or0h2x
+spawnProgram 156 24 14fq6nngtdy
+spawnProgramSync 249 39 3fd8ap3y11
+stopWords 142 21 dxn9jpvno9
 sweepRun 118 11 vmi2vjkxvg /leftovers
 sweepText 106 18 15or2xafcg9 /leftovers
-withFileLock 119 21 qywmrpeltf /lock
+whichProgram 194 32 uva9w8w2fl
+withFileLock 183 31 iu3dos16xm /lock
 withinLimit 23 6 cijfj0q6ei`) },
   "@procedures/signaldb": { version: "0.77.0", functions: rowsOfText(`documentCodec 104 19 lcsfw077ji`) },
-  "@procedures/speech": { version: "0.77.1", functions: rowsOfText(`createSpeechModule 36 4 b8pgmidnal
-createSpeechProcedures 112 6 10624nzznna
+  "@procedures/speech": { version: "0.77.2", functions: rowsOfText(`createSpeechModule 36 4 b8pgmidnal
+createSpeechProcedures 119 6 1381dc7pn2w
 createSpeechRunner 368 42 158ax5vcsk8
 findModel 27 4 186ugue5cv5
 findSpeechEngine 88 17 2jwq4anqnm
+findVoiceEngine 47 12 c9ldsap6g3
 mergeTracks 154 19 b7lkrxaft2
 modelCandidates 139 24 yn6su3he5g
 parseWhisperJson 328 75 i60s6iusmj
